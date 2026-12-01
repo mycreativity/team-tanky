@@ -4,8 +4,10 @@ import { generateMap } from '../src/sim/generator.js';
 import { hexCenter } from '../src/sim/hex.js';
 import { canCross, indexOf, levelAt, terrainAt } from '../src/sim/hexmap.js';
 import { TERRAIN } from '../src/sim/terrain.js';
+import { buildHeightfield } from '../src/world/heightfield.js';
+import { buildGroundMap } from '../src/world/groundmap.js';
 import {
-  NAV_CELL, TANK_RADIUS, MAX_SLOPE_TAN, blockCircle, relabelRegions,
+  NAV_CELL, TANK_RADIUS, MAX_SLOPE_TAN, buildNavGrid, cellIndex, blockCircle, relabelRegions,
   speedAt, mudAt, regionAt, segmentClear, nearestDrivable,
 } from '../src/world/navgrid.js';
 import { findNavPath } from '../src/sim/navpath.js';
@@ -83,10 +85,10 @@ test('no route across the sea', () => {
   assert.notEqual(regionAt(n, hexCenter(1, 1).x, hexCenter(1, 1).z), regionAt(n, hexCenter(11, 1).x, hexCenter(11, 1).z));
 });
 
-test('the crossing guarantee holds where the landscape alone would break it (seed 28)', () => {
-  // On seed 28 one cell under an allowed crossing is steeper than MAX_SLOPE_TAN; buildNavGrid opens it.
+test('crossings stay drivable and cliffs, sea and rock closed on seed 28', () => {
+  // Seed 28 held the one cell over seeds 0-49 where the landscape alone blocks an allowed
+  // crossing (slope 0.996 at a cell the line touches); buildNavGrid reopens it.
   const s = worldFrom(generateMap(28));
-  assert.ok(s.nav.forced.reduce((a, b) => a + b, 0) > 0);
   forEachNeighbourPair(s.map, (a, b) => {
     const pa = hexCenter(a.col, a.row), pb = hexCenter(b.col, b.row);
     if (canCross(s.map, a, b)) assert.ok(segmentClear(s.nav, pa, pb), `${a.col},${a.row}`);
@@ -98,6 +100,24 @@ test('the crossing guarantee holds where the landscape alone would break it (see
     const c = hexCenter(i % s.map.cols, (i / s.map.cols) | 0);
     if (s.map.terrain[i] === TERRAIN.SEA || s.map.terrain[i] === TERRAIN.ROCK) assert.equal(speedAt(s.nav, c.x, c.z), 0);
   }
+});
+
+test('rock under an allowed crossing is reopened, rock away from every crossing stays closed', () => {
+  const m = grassMap(), hf = buildHeightfield(m), gm = buildGroundMap(m);
+  const rockAt = (x, z) => { // pure rock in the ground-map texel of the nav node at (x, z)
+    const t = (Math.round(z - gm.minZ) * gm.width + Math.round(x - gm.minX)) * 4;
+    gm.data[t] = 0; gm.data[t + 1] = 0; gm.data[t + 2] = 255; gm.data[t + 3] = 0;
+  };
+  const a = hexCenter(3, 6), b = hexCenter(4, 6);
+  const line = { x: 42, z: 62 }; // a node 1 m from the line a-b
+  const corner = { x: 36, z: 56 }; // a node near the top corner of hex (3, 6), over 3 m from every crossing line
+  rockAt(line.x, line.z); rockAt(corner.x, corner.z);
+  const n = buildNavGrid(m, hf, gm);
+  assert.equal(n.forced[cellIndex(n, line.x, line.z)], 1);
+  assert.ok(speedAt(n, line.x, line.z) > 0);
+  assert.ok(segmentClear(n, a, b));
+  assert.equal(speedAt(n, corner.x, corner.z), 0);
+  assert.equal(n.forced[cellIndex(n, corner.x, corner.z)], 0);
 });
 
 test('base to base is found quickly', () => {

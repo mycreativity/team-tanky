@@ -4,7 +4,7 @@ import { generateMap } from '../src/sim/generator.js';
 import { hexCenter } from '../src/sim/hex.js';
 import { indexOf } from '../src/sim/hexmap.js';
 import { TERRAIN } from '../src/sim/terrain.js';
-import { speedAt } from '../src/world/navgrid.js';
+import { speedAt, blockCircle, relabelRegions } from '../src/world/navgrid.js';
 import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
 } from '../src/sim/game.js';
@@ -139,7 +139,7 @@ test('back from the background: bounded catch-up', () => {
 // ---------------------------------------------------------------------------
 // Extra tests for the issue's acceptance criteria and the interface
 
-test('an order to its own position while driving: no jump, and it comes back there', () => {
+test('an order to its own position while driving: no jump, it stops there', () => {
   const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
   orderMove(g, home.x + 70, home.z); run(g, 4);
   assert.ok(g.tank.speed > 5);
@@ -202,4 +202,19 @@ test('the same orders give exactly the same game', () => {
   assert.equal(a.time, b.time);
   assert.equal(a.tracks.count, b.tracks.count);
   assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * 4), b.tracks.data.subarray(0, b.tracks.count * 4));
+});
+
+test('a tank standing in a blocked cell drives out and on to its order', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  blockCircle(g.nav, home.x, home.z, 1.5); relabelRegions(g.nav); // say an obstacle appeared under it
+  assert.equal(speedAt(g.nav, home.x, home.z), 0);
+  const r = orderMove(g, home.x + 30, home.z);
+  assert.equal(r.ok, true);
+  let left = false;
+  for (let i = 0; i < 30 * 30 && g.tank.path; i++) {
+    stepGame(g);
+    if (speedAt(g.nav, g.tank.x, g.tank.z) > 0) left = true;
+    else assert.equal(left, false, 'never goes back into blocked ground once out');
+  }
+  assert.ok(Math.hypot(g.tank.x - home.x - 30, g.tank.z - home.z) < 0.3);
 });

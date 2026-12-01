@@ -13,8 +13,9 @@
 //     sqrt(2 * ACCEL * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
 //   - A step that would put the centre of the tank in a blocked cell is not taken: the tank
-//     stops (speed 0) and only turns that step. (A tank already standing in a blocked cell,
-//     which later obstacles could cause, may drive out of it.)
+//     stops (speed 0) and only turns that step. A tank already standing in a blocked cell
+//     (later obstacles could cause that) crawls at CRAWL_SPEED straight towards the nearest
+//     drivable point that orderMove planned from, and drives normally from there.
 //   - `mud` rises by MUD_RATE per second while the tank moves over ground with a mud weight
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
@@ -38,6 +39,7 @@ const SNAP = 8; // metres; a tap on blocked ground goes to the nearest drivable 
 const MUD_RATE = 0.15; // per second
 const WET_MUD = 127; // mud weight above which the ground is wet
 const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
+const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const STAMP_FLOATS = 4; // x, z, heading, wet
 
 export function createGame(map, nav) {
@@ -91,8 +93,12 @@ export function stepGame(game) {
   game.time += SIM_DT;
   if (!tank.path) { tank.speed = 0; return; }
 
-  dropPassedPoints(nav, tank);
-  let target = pickTarget(nav, tank);
+  // Standing in a blocked cell (later obstacles can cause this): crawl straight at the next
+  // waypoint, which orderMove made the nearest drivable point, until back on drivable ground.
+  const here = cellIndex(nav, tank.x, tank.z);
+  const stranded = here < 0 || nav.speed[here] === 0;
+  if (!stranded) dropPassedPoints(nav, tank);
+  let target = stranded ? tank.path[0] : pickTarget(nav, tank);
   if (!target) {
     // Lost sight of the path: plan again from here.
     const route = findNavPath(nav, { x: tank.x, z: tank.z }, tank.dest);
@@ -110,7 +116,8 @@ export function stepGame(game) {
   const error = Math.abs(diff - turn);
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
-  let wanted = error > STOP_ERROR ? 0 : speedAt(nav, tank.x, tank.z) * (1 - error / STOP_ERROR);
+  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z);
+  let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * remaining(tank)));
   const dv = ACCEL * SIM_DT;
   tank.speed = Math.max(0, tank.speed + Math.max(-dv, Math.min(dv, wanted - tank.speed)));
@@ -120,10 +127,9 @@ export function stepGame(game) {
   if (tank.speed > 0) {
     const step = tank.speed * SIM_DT;
     const nx = tank.x + Math.cos(tank.heading) * step, nz = tank.z + Math.sin(tank.heading) * step;
-    const from = cellIndex(nav, tank.x, tank.z), to = cellIndex(nav, nx, nz);
+    const to = cellIndex(nav, nx, nz);
     const intoBlocked = to < 0 || nav.speed[to] === 0;
-    const inBlocked = from < 0 || nav.speed[from] === 0;
-    if (intoBlocked && !inBlocked) tank.speed = 0;
+    if (intoBlocked && !stranded) tank.speed = 0;
     else { tank.x = nx; tank.z = nz; moved = step; }
   }
 
