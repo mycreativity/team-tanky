@@ -8,3 +8,4 @@ art/boards/*_verkeerd-licht*
 *.blend1
 shots/
 art/**/unused/
+__pycache__/
