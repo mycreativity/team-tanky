@@ -48,7 +48,8 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
 Steps after build (tools/blender/build_level.py runs them in this order):
     level.erode()          Task 14 fills it in; a no-op here
     level.fill_detail()    Task 8 fills it in; a no-op here
-    level.bake()           Task 4 computes it; here the placeholder R = G = 255, B = 0
+    level.bake()           bake.png from the terrain alone: sun visibility, sky visibility,
+                           sun-clear height (bake_visibility)
     level.export(folder)   writes level.json, height.u16, ground_a.png, ground_b.png,
                            bake.png, shore.png, props.json, decals.json
 
@@ -95,6 +96,22 @@ SHORE_UNIT = 0.5  # metres per unit of shore.png
 SEA_LEVEL = 0.0  # the water surface; the shore map's waterline is where the ground crosses it
 
 DEFAULT_SUN = (0.62, 0.40, -0.67)  # towards the sun; normalised on export
+
+# The bake (bake_visibility). The sun disk's angular width: the penumbra spans this angle,
+# centred on the sun's elevation (about 3 degrees: a soft, painted shadow edge).
+SUN_SOFT_ANGLE = math.radians(3.0)
+SKY_DIRECTIONS = 16
+SKY_RADIUS = 40.0  # metres; terrain further away does not darken the sky term
+SKY_FADE = 0.5  # occluders fade out between SKY_FADE * SKY_RADIUS and SKY_RADIUS
+# Distances (metres) sampled along each sky direction: every half metre near, sparser far.
+SKY_DISTANCES = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.5, 9.0, 11.0, 13.0, 15.5, 18.0,
+                 21.0, 24.5, 28.0, 32.0, 36.0, 40.0)
+# Occlusion gain, tuned on test_patch (G of 255): open plain 251 to 255, the 0.8 m mud low
+# about 213, the lower flank of the 12 m hill about 194, the foot of the 14 m massif about 156.
+SKY_GAIN = 3.5
+# Every sky sample is lowered by this many metres, so the height file's 0.01 m steps do not
+# draw faint contour lines into the sky term of a plain (they reached 10 of 255 without it).
+SKY_TOLERANCE = 0.02
 
 # family prefix -> (radius in metres at scale 1, blocks); see the table in the header.
 PROP_FAMILIES = {
@@ -350,11 +367,14 @@ class Level:
         """Detail props by deterministic rules; Task 8 fills it in. A no-op for now."""
 
     def bake(self):
-        """The ground visibility bake (Task 4). Placeholder: R = G = 255 (full sun and sky),
-        B = 0 (nothing to clear), A = 255."""
+        """The ground visibility bake: bake.png's RGBA from the terrain alone (props are never
+        baked), on the exported height (the metres level.js reads back). See bake_visibility."""
+        _, _, metres = self.quantized_height()
+        sun, sky, clear = bake_visibility(metres, HEIGHT_CELL, self.sun)
         rgba = np.zeros((self.nz, self.nx, 4), dtype=np.uint8)
-        rgba[..., 0] = 255
-        rgba[..., 1] = 255
+        rgba[..., 0] = np.floor(sun * 255.0 + 0.5)
+        rgba[..., 1] = np.floor(sky * 255.0 + 0.5)
+        rgba[..., 2] = np.minimum(np.floor(clear / BAKE_CLEAR_STEP + 0.5), 255)
         rgba[..., 3] = 255
         self.bake_rgba = rgba
 
@@ -509,6 +529,110 @@ def distance_to(target, cell, cap):
         np.minimum(d2[dz:], g2[:-dz] + add, out=d2[dz:])
         np.minimum(d2[:-dz], g2[dz:] + add, out=d2[:-dz])
     return np.minimum(np.sqrt(d2) * cell, cap)
+
+
+class _Shifter:
+    """Bilinear samples of a grid shifted by a constant offset: at(ox, oz)[j, i] is the grid
+    at node (i + ox, j + oz), in cells. Beyond the grid the ground is OFF_GRID metres deep, so
+    it never occludes anything (a sample that mixes in an off-grid node is that deep too)."""
+
+    OFF_GRID = -1e6
+
+    def __init__(self, h, margin):
+        self.nz, self.nx = h.shape
+        self.m = int(margin) + 2
+        self.p = np.full((self.nz + 2 * self.m, self.nx + 2 * self.m), self.OFF_GRID)
+        self.p[self.m:self.m + self.nz, self.m:self.m + self.nx] = h
+
+    def at(self, ox, oz):
+        i0, j0 = math.floor(ox), math.floor(oz)
+        fx, fz = ox - i0, oz - j0
+        if max(abs(i0), abs(j0)) + 1 >= self.m:
+            raise ValueError("offset beyond the shifter's margin")
+        p, m, nz, nx = self.p, self.m, self.nz, self.nx
+        a = p[m + j0:m + j0 + nz, m + i0:m + i0 + nx]
+        b = p[m + j0:m + j0 + nz, m + i0 + 1:m + i0 + 1 + nx]
+        c = p[m + j0 + 1:m + j0 + 1 + nz, m + i0:m + i0 + nx]
+        d = p[m + j0 + 1:m + j0 + 1 + nz, m + i0 + 1:m + i0 + 1 + nx]
+        top = a + (b - a) * fx
+        return top + (c + (d - c) * fx - top) * fz
+
+
+def bake_visibility(h, cell, sun):
+    """The ground visibility of a height grid h (nz, nx; metres, node spacing `cell`) from the
+    terrain alone, for the direction towards the sun `sun` (unit, y > 0). Returns float64
+    (nz, nx) grids (sun, sky, clear):
+
+    sun    0..1, the terrain's cast shadow towards the sun. One march per node towards the sun
+           (steps of `cell` metres, bilinear samples) finds the horizon: the steepest
+           elevation angle of the terrain seen in that direction. The sun is a disk of
+           SUN_SOFT_ANGLE across: visibility is smoothstep over that angle around the sun's
+           elevation, so a fixed angle gives a penumbra that widens with the distance to the
+           occluder. No N.L term: the renderer multiplies N.L live, from the live height.
+    clear  metres above the ground at which the hard sun ray (through the disk's centre)
+           clears the terrain: max over the march of (terrain - (ground + rise * distance)),
+           0 where the ground is lit. Visibility only grows with height, so one number per
+           column is exact; props take lit = smoothstep(clear - s, clear + s, y - ground).
+    sky    0..1, how much of the sky the terrain hides from the point: in SKY_DIRECTIONS
+           directions out to SKY_RADIUS metres (far samples fade out, so a hill does not pop
+           in at the radius) the horizon's elevation above the ground's own tangent plane;
+           occlusion = mean over directions of sin(that elevation), sky = 1 / (1 + SKY_GAIN *
+           occlusion). Measured from the tangent plane, a plain or an even slope of any tilt
+           stays at 1 (the renderer shades the tilt live, from N.y); hollows, creases, the
+           lower flanks of hills and the feet of cliffs and banks darken. The gain is tuned,
+           not physical: an honest cosine-weighted term barely sees a 0.8 m mud low, and the
+           board wants it visibly darker (see SKY_GAIN).
+    Deterministic: fixed directions and distances, plain numpy, no random sampling.
+    """
+    h = np.asarray(h, dtype=np.float64)
+    sx, sy, sz = (float(c) for c in sun)
+    horiz = math.hypot(sx, sz)
+    if not (sy > 0 and horiz > 0):
+        raise ValueError("the sun must stand above the horizon and not straight overhead")
+    ux, uz = sx / horiz, sz / horiz  # unit step towards the sun, horizontal
+    rise = sy / horiz  # tangent of the sun's elevation
+    elev = math.atan(rise)
+    half = SUN_SOFT_ANGLE / 2
+    if not elev - half > 0:
+        raise ValueError("the sun stands too low for the bake")
+
+    top, bottom = float(h.max()), float(h.min())
+    sun_reach = (top - bottom) / math.tan(elev - half)  # beyond it no terrain reaches the soft ray
+    steps = int(math.ceil(sun_reach / cell))
+    shifter = _Shifter(h, max(steps, SKY_RADIUS / cell) + 1)
+
+    # Sun: steepest tangent towards the sun, and the hard ray's clearance.
+    steepest = np.full(h.shape, -np.inf)
+    clear = np.zeros(h.shape)
+    for k in range(1, steps + 1):
+        d = k * cell
+        rel = shifter.at(ux * k, uz * k) - h
+        np.maximum(steepest, rel / d, out=steepest)
+        np.maximum(clear, rel - rise * d, out=clear)
+    horizon = np.arctan(steepest)  # -pi/2 where nothing was found
+    sun_vis = smoothstep(-half, half, elev - horizon)
+
+    # Sky: in each of SKY_DIRECTIONS directions the horizon's elevation above the ground's
+    # own tangent plane (the slope along that direction, from central differences over
+    # +-1 m), faded towards SKY_RADIUS; a plane of any tilt occludes nothing.
+    pad = np.pad(h, 2, mode="edge")
+    gx = (pad[2:-2, 4:] - pad[2:-2, :-4]) / (4.0 * cell)
+    gz = (pad[4:, 2:-2] - pad[:-4, 2:-2]) / (4.0 * cell)
+    occlusion = np.zeros(h.shape)
+    for a in range(SKY_DIRECTIONS):
+        ang = 2.0 * math.pi * (a + 0.5) / SKY_DIRECTIONS
+        dx, dz = math.cos(ang), math.sin(ang)
+        plane = np.arctan(gx * dx + gz * dz)  # the tangent plane's elevation that way
+        best = np.zeros(h.shape)
+        for d in SKY_DISTANCES:
+            rise_d = shifter.at(dx * d / cell, dz * d / cell) - h - SKY_TOLERANCE
+            above = np.arctan(rise_d / d) - plane
+            fade = 1.0 - float(smoothstep(SKY_FADE * SKY_RADIUS, SKY_RADIUS, d))
+            np.maximum(best, fade * np.sin(np.clip(above, 0.0, None)), out=best)
+        occlusion += best
+    occlusion /= SKY_DIRECTIONS
+    sky_vis = 1.0 / (1.0 + SKY_GAIN * occlusion)
+    return sun_vis, sky_vis, clear
 
 
 def _png_chunk(kind, data):

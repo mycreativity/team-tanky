@@ -53,9 +53,10 @@ def build(level):
     level.raise_(lambda dx, dz: 14.0 * (1 - smoothstep(14, 30, np.hypot(dx, dz * 1.15))), mx, mz, 36, "add")
     level.raise_(lambda dx, dz: 4.0 * (1 - smoothstep(6, 18, np.hypot(dx + 22, dz + 18))), mx, mz, 50, "add")
 
-    # Hill: round, soft shoulders.
+    # Hill: round, 12 m high, flanks up to a slope of 0.64 (steeper than the sun's 0.44, so
+    # the hill shades its own lee flank and the ground at its foot; still drivable).
     hx, hz = HILL
-    level.raise_(lambda dx, dz: 7.0 * np.exp(-(dx * dx + dz * dz) / (22.0 * 22.0)), hx, hz, 60, "add")
+    level.raise_(lambda dx, dz: 12.0 * np.exp(-(dx * dx + dz * dz) / (16.0 * 16.0)), hx, hz, 60, "add")
 
     # Mud low: 0.8 m down, wet and soft.
     ux, uz = MUD

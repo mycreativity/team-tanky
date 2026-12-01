@@ -87,11 +87,73 @@ for (const name of LEVELS) {
   });
 }
 
-test('test_patch: the bake is the placeholder (full sun and sky, nothing to clear)', async () => {
+// Where test_patch's landforms are (levels/test_patch/build.py).
+const HILL = { x: 150, z: 50 };
+const MUD = { x: 150, z: 134 };
+const CLIFF_FOOT = { x: 245, z: 72 }; // just past the massif's steep southern flank
+const PLAIN = { x: 200, z: 120 }; // open grass, clear of the hill, mud, pocket, massif and coast
+
+/** Bake channel c (0 R, 1 G, 2 B) at the texels within `r` metres (a square) of (x, z). */
+function bakeAround(level, c, x, z, r = 0) {
+  const b = level.bake;
+  const out = [];
+  for (let iz = Math.ceil((z - r - level.minZ) / b.cell); iz <= Math.floor((z + r - level.minZ) / b.cell); iz++) {
+    for (let ix = Math.ceil((x - r - level.minX) / b.cell); ix <= Math.floor((x + r - level.minX) / b.cell); ix++) {
+      out.push(b.data[(iz * b.nx + ix) * 4 + c]);
+    }
+  }
+  return out;
+}
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+
+/** The hill's lee (away from the sun, horizontally) and the distance from its centre to its
+ * foot that way: the first point less than 0.5 m above the plain beyond. */
+function hillLee(level, meta) {
+  const [sx, , sz] = meta.sun;
+  const l = Math.hypot(sx, sz);
+  const lee = { x: -sx / l, z: -sz / l };
+  const at = (r) => ({ x: HILL.x + lee.x * r, z: HILL.z + lee.z * r });
+  const plain = sampleHeight(level, at(50).x, at(50).z);
+  let foot = 0;
+  while (sampleHeight(level, at(foot).x, at(foot).z) >= plain + 0.5) foot += 0.5;
+  return { at, foot };
+}
+
+test('test_patch: the bake shades the lee of the hill and leaves its top in the sun', async () => {
+  const { meta, level } = await loadLevelFolder('test_patch');
+  const { at, foot } = hillLee(level, meta);
+  assert.ok(foot > 15 && foot < 40, `the hill's foot lies ${foot} m from its centre`);
+  assert.equal(Math.min(...bakeAround(level, 0, HILL.x, HILL.z, 1.5)), 255, 'R on the sunny top');
+  for (let r = foot - 10; r <= foot - 1; r += 1) {
+    const p = at(r);
+    const R = Math.max(...bakeAround(level, 0, p.x, p.z, 0.5));
+    assert.ok(R < 80, `R ${R} on the lee side ${(foot - r).toFixed(1)} m from the foot`);
+  }
+});
+
+test('test_patch: the sun-clear height is 0 on the sunny top and grows down the shaded lee', async () => {
+  const { meta, level } = await loadLevelFolder('test_patch');
+  const { at, foot } = hillLee(level, meta);
+  assert.equal(Math.max(...bakeAround(level, 2, HILL.x, HILL.z, 1.5)), 0, 'B on the sunny top');
+  let last = 0;
+  for (let r = foot - 19; r <= foot - 9; r += 2) {
+    const p = at(r);
+    const B = mean(bakeAround(level, 2, p.x, p.z, 0.5));
+    assert.ok(B > last, `B ${B.toFixed(1)} at ${(foot - r).toFixed(1)} m from the foot, after ${last.toFixed(1)}`);
+    last = B;
+  }
+  assert.ok(last >= 10, `B ${last.toFixed(1)} 9 m above the foot (expected 1 m or more)`);
+});
+
+test('test_patch: the mud low and the cliff foot see less sky than the open plain', async () => {
   const { level } = await loadLevelFolder('test_patch');
-  const b = level.bake.data;
-  for (let i = 0; i < b.length; i += 4) {
-    if (b[i] !== 255 || b[i + 1] !== 255 || b[i + 2] !== 0) assert.fail(`bake texel ${i / 4} is ${b[i]}, ${b[i + 1]}, ${b[i + 2]}`);
+  const plainR = Math.min(...bakeAround(level, 0, PLAIN.x, PLAIN.z, 5));
+  const plainG = mean(bakeAround(level, 1, PLAIN.x, PLAIN.z, 5));
+  assert.equal(plainR, 255, 'R on the open plain');
+  assert.ok(plainG >= 240, `G ${plainG.toFixed(1)} on the open plain`);
+  for (const [what, p] of [['mud low', MUD], ['cliff foot', CLIFF_FOOT]]) {
+    const G = Math.max(...bakeAround(level, 1, p.x, p.z, 1));
+    assert.ok(G <= plainG - 30, `G ${G} at the ${what}, open plain ${plainG.toFixed(1)}`);
   }
 });
 
