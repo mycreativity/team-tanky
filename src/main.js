@@ -132,15 +132,13 @@ function meanLandHeight(hf) {
 }
 
 function applyViewParam(rig, map, view) {
+  const parts = view ? view.split(',').map(Number) : [];
   if (view === 'overview') {
     rig.viewWidth = rig.maxViewWidth;
     // The focus starts at the centre of the bounds, which is what the overview fits.
-  } else if (view && /^-?[\d.]+,-?[\d.]+,[\d.]+$/.test(view)) {
-    const [x, z, w] = view.split(',').map(Number);
-    rig.focus.x = x;
-    rig.focus.z = z;
-    rig.viewWidth = w;
-  } else {
+  } else if (parts.length === 3 && parts.every(Number.isFinite) && parts[2] > 0) {
+    [rig.focus.x, rig.focus.z, rig.viewWidth] = parts;
+  } else { // no view, or one that is not three numbers: the default view
     const start = hexCenter(map.bases[0].col, map.bases[0].row);
     rig.focus.x = start.x;
     rig.focus.z = start.z;

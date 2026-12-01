@@ -142,6 +142,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
   return rig;
 }
 
+/** Clamps v to lo..hi; NaN gives lo, so a bad input can never lock the camera. */
 function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
+  return v > lo ? (v > hi ? hi : v) : lo;
 }

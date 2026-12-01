@@ -33,6 +33,12 @@ const HAZE_MAX_AWAY = 0.3;
 export const SEA_COLOR = '#3f6f8f'; // deep water (target S3), used by the placeholder sea
 
 const SHADOW_MAP_SIZE = 2048;
+// Axes of the shadow camera, which three.js points from the light at its target with
+// Object3D.DEFAULT_UP: its z axis is SUN_DIR.
+const _basis = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), THREE.Object3D.DEFAULT_UP);
+const LIGHT_X = new THREE.Vector3().setFromMatrixColumn(_basis, 0);
+const LIGHT_Y = new THREE.Vector3().setFromMatrixColumn(_basis, 1);
+const _centre = new THREE.Vector3();
 const SHADOW_MAX_RADIUS = 500; // metres; with more in view, shadows are off
 const SHADOW_RADIUS_STEP = 16; // radius rounded up to this, so texels keep their size while panning
 const MAX_PIXEL_RATIO = 2;
@@ -42,6 +48,8 @@ function srgbVec(hex) {
   const n = parseInt(hex.slice(1), 16);
   return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
+
+const hazed = new WeakSet(); // materials applyHaze has already set up
 
 /** Shared by every hazed material; the stage updates them. */
 export const hazeUniforms = {
@@ -89,8 +97,10 @@ const HAZE_GLSL = /* glsl */ `
 export function applyHaze(material) {
   // Meshes often share a material (a glTF model's parts do); hazing it twice would
   // declare the haze uniforms twice and break the shader.
-  if (material.userData.hazed) return material;
-  material.userData.hazed = true;
+  // A WeakSet rather than a flag in userData: Material.clone() copies userData but not
+  // onBeforeCompile, so a cloned material must be hazed again.
+  if (hazed.has(material)) return material;
+  hazed.add(material);
   const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (previous) previous(shader, renderer);
@@ -186,12 +196,17 @@ export function createStage(canvas) {
       sun.castShadow = true;
     }
     const r = Math.min(SHADOW_MAX_RADIUS, Math.ceil(radius / SHADOW_RADIUS_STEP) * SHADOW_RADIUS_STEP);
-    // Snap the centre to whole shadow texels to keep edges from crawling while panning.
+    // Snap the centre to whole shadow texels along the shadow camera's own x and y axes
+    // (it looks along -SUN_DIR, so they are rotated against the world), which keeps the
+    // texel grid fixed in the world and edges from crawling while panning.
     const texel = (2 * r) / SHADOW_MAP_SIZE;
-    const cx = Math.round(center.x / texel) * texel, cz = Math.round(center.z / texel) * texel;
+    const c = _centre.set(center.x, 0, center.z);
+    const u = Math.round(c.dot(LIGHT_X) / texel) * texel, v = Math.round(c.dot(LIGHT_Y) / texel) * texel;
+    const w = c.dot(SUN_DIR);
+    c.copy(LIGHT_X).multiplyScalar(u).addScaledVector(LIGHT_Y, v).addScaledVector(SUN_DIR, w);
     const reach = r + 150; // depth room for hills in front of and behind the centre
-    sun.target.position.set(cx, 0, cz);
-    sun.position.set(cx + SUN_DIR.x * reach, SUN_DIR.y * reach, cz + SUN_DIR.z * reach);
+    sun.target.position.copy(c);
+    sun.position.copy(c).addScaledVector(SUN_DIR, reach);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     const cam = sun.shadow.camera;
