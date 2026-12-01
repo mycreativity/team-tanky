@@ -9,7 +9,8 @@
 // crossing stays under slope 0.81 on the line between the centres, every cliff of two or
 // more levels exceeds 1.2 somewhere on that line (MAX_SLOPE_TAN is 0.95).
 // `data` adds the visible detail on top: gentle swells (target R1), small bumps per
-// terrain type, and mud lying 0.4 m lower (target R4).
+// terrain type, mud lying 0.4 m lower (target R4), and a noisy band along the coast that
+// moves the waterline off the hex outline (see COAST_* below).
 //
 // Both are plain Float32Arrays indexed iz * nx + ix, so later steps can write craters
 // into them and send them to the GPU again.
@@ -26,7 +27,27 @@ const OUTSIDE_HEIGHT = -3;
 // Per terrain number (SEA, SAND, GRASS, PATH, MUD, FOREST, ROCK).
 const BUMP_AMPLITUDE = [0, 0.15, 0.35, 0.1, 0.1, 0.5, 1.2];
 const ROLLING = [0, 1, 1, 0, 0, 1, 0]; // swells lie over sand, grass and forest
-const ROLLING_AMPLITUDE = 0.6;
+// fbm rarely leaves 0.3..0.7, so swells are about +-0.7 m in practice (target R1: up to
+// about a metre between crest and trough). Below the swell is limited on low land, see
+// ROLLING_DIP_FULL.
+const ROLLING_AMPLITUDE = 1.8;
+// Swells only dip fully where the base is this high; on low land near the water they
+// dip less, so driveable ground never sinks under the 0.3 m water level of navigation.
+const ROLLING_DIP_FROM = 0.8, ROLLING_DIP_FULL = 2.5;
+// Coast band: where the base lies between COAST_LOW and COAST_HIGH, noise on `data` raises
+// or lowers the shore by up to two metres, so the waterline shifts irregularly by several
+// metres and no 120 degree hex corners show in the shoreline. The band is zero at sea hex
+// centres (-1.5 m), at land hex centres (1.2 m) and on the lines between two land hex
+// centres, where the base stays above about 1 m (measured over seeds 0-49: navigation
+// keeps every allowed crossing open, see the Task 8 report).
+const COAST_AMPLITUDE = 7; // fbm rarely leaves 0.3..0.7: about +-1.4 m in practice
+const COAST_MAX_SHIFT = 2; // metres
+const COAST_WAVELENGTH = 16; // metres, close to the hex spacing so single hex lobes break up
+const COAST_SLOPE = [0.9, 1.8]; // base slope where the noise fades out (from, zero)
+const COAST_LOW = [-1.5, -0.8]; // base height where the band fades in (from, full)
+const COAST_HIGH = [0.3, 0.95]; // base height where it fades out again (from, zero)
+const COAST_DRY = [-0.2, 0.5]; // base height where lowering fades out (from, zero)
+const COAST_TOP = 0.9; // metres; raised shore never ends up higher than this
 const MUD_DIP = 0.4;
 
 /** All hexes plus 60 m of sea around them, rounded outwards to HF_CELL. */
@@ -47,6 +68,7 @@ export function buildHeightfield(map) {
   const nx = (b.maxX - b.minX) / cell + 1, nz = (b.maxZ - b.minZ) / cell + 1;
   const data = new Float32Array(nx * nz), base = new Float32Array(nx * nz);
   const h = new Float64Array(nx * nz); // base before the slope cap
+  const roll = new Float32Array(nx * nz); // the swells, added once the base is known
   const table = createHexTable(map);
   const seed = map.seed >>> 0;
   const idx = new Int32Array(7), wt = new Float64Array(7);
@@ -70,18 +92,53 @@ export function buildHeightfield(map) {
       if (sw === 0) { h[o] = OUTSIDE_HEIGHT; continue; }
       h[o] = clampedMean(table, idx, wt, se / sw, sw);
       let detail = 0;
-      if (sr > 0) detail += (fbm(seed + 1, x / 30, z / 30, 2) - 0.5) * 2 * ROLLING_AMPLITUDE * (sr / sw);
+      if (sr > 0) roll[o] = (fbm(seed + 1, x / 30, z / 30, 2) - 0.5) * 2 * ROLLING_AMPLITUDE * (sr / sw);
       if (sa > 0) detail += (fbm(seed, x / 9, z / 9) - 0.5) * 2 * (sa / sw);
       detail -= MUD_DIP * (sm / sw);
       data[o] = detail; // the base is added once the slope cap has run
     }
   }
   capSlope(h, nx, nz, MAX_BASE_SLOPE * cell);
-  for (let o = 0; o < h.length; o++) {
-    base[o] = h[o];
-    data[o] += h[o];
+  for (let iz = 0; iz < nz; iz++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const o = iz * nx + ix, hb = h[o];
+      base[o] = hb;
+      let r = roll[o];
+      if (r < 0) r *= smoothstep(ROLLING_DIP_FROM, ROLLING_DIP_FULL, hb);
+      data[o] += hb + r + coastShift(h, nx, nz, b, seed, ix, iz);
+    }
   }
   return { minX: b.minX, minZ: b.minZ, cell, nx, nz, data, base };
+}
+
+/**
+ * The coast band term of `data` at node (ix, iz): noise of up to +-COAST_MAX_SHIFT metres,
+ * weighted by the band and faded out on steep shores; 0 outside the band. Reads the
+ * capped base `h`. On a shore of slope 0.3 to 0.5 a metre of height moves the waterline
+ * two to three metres sideways.
+ */
+function coastShift(h, nx, nz, b, seed, ix, iz) {
+  const hb = h[iz * nx + ix];
+  if (hb <= COAST_LOW[0] || hb >= COAST_HIGH[1]) return 0;
+  const w = smoothstep(COAST_LOW[0], COAST_LOW[1], hb) * (1 - smoothstep(COAST_HIGH[0], COAST_HIGH[1], hb));
+  // Where a steep slope or a cliff meets the sea, noise would only roughen the wall.
+  const at = (i, j) => h[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
+  const slope = Math.hypot(at(ix + 1, iz) - at(ix - 1, iz), at(ix, iz + 1) - at(ix, iz - 1)) / (2 * HF_CELL);
+  const gentle = 1 - smoothstep(COAST_SLOPE[0], COAST_SLOPE[1], slope);
+  if (gentle === 0) return 0;
+  const x = (b.minX + ix * HF_CELL) / COAST_WAVELENGTH, z = (b.minZ + iz * HF_CELL) / COAST_WAVELENGTH;
+  let n = (fbm(seed + 71, x, z, 3) - 0.5) * 2 * COAST_AMPLITUDE;
+  n = Math.max(-COAST_MAX_SHIFT, Math.min(COAST_MAX_SHIFT, n));
+  // Lowering dry land a little way up the beach would leave pools behind it.
+  if (n < 0) n *= 1 - smoothstep(COAST_DRY[0], COAST_DRY[1], hb);
+  // Raising the shore above the beach behind it would build a ridge with a trough.
+  else n = Math.min(n, Math.max(0, COAST_TOP - hb));
+  return n * w * gentle;
+}
+
+function smoothstep(a, b, v) {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
 /**
