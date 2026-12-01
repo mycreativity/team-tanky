@@ -218,3 +218,81 @@ test('a tank standing in a blocked cell drives out and on to its order', () => {
   }
   assert.ok(Math.hypot(g.tank.x - home.x - 30, g.tank.z - home.z) < 0.3);
 });
+
+/**
+ * Steps until the tank stops (or `seconds` pass) and watches blocked ground: the tank never
+ * steps from drivable into blocked ground, and while it starts a step in blocked ground it
+ * moves at crawl speed at most. Returns the distance driven through blocked ground.
+ */
+function watchBlocked(g, seconds) {
+  let blocked = 0;
+  for (let i = 0; i < seconds * 30 && g.tank.path; i++) {
+    const x = g.tank.x, z = g.tank.z, wasBlocked = speedAt(g.nav, x, z) === 0;
+    stepGame(g);
+    const d = Math.hypot(g.tank.x - x, g.tank.z - z);
+    if (wasBlocked) { blocked += d; assert.ok(d <= 2.5 * SIM_DT + 1e-9, `crawls: ${d / SIM_DT} m/s`); }
+    else assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0, 'never enters blocked ground');
+  }
+  return blocked;
+}
+
+// Bound on escaping: the nearest drivable cell centre lies within SNAP (8 m), and the tank
+// rolls well under 1 m at crawl speed while it turns towards it, so at most 9 m in all.
+const ESCAPE_BOUND = 9;
+
+test('an obstacle dropped on a moving tank: it crawls out the short way and drives on', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  orderMove(g, home.x + 70, home.z); run(g, 3);
+  assert.ok(g.tank.speed > 5);
+  blockCircle(g.nav, g.tank.x, g.tank.z, 6); relabelRegions(g.nav);
+  const blocked = watchBlocked(g, 60);
+  assert.ok(blocked > 0 && blocked <= ESCAPE_BOUND, `${blocked} m through blocked ground`);
+  assert.equal(g.tank.path, null);
+  assert.ok(Math.hypot(g.tank.x - home.x - 70, g.tank.z - home.z) < 0.3);
+});
+
+test('an obstacle over the tank and its destination: it ends at a drivable snapped destination', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z }, goal = { x: home.x + 30, z: home.z };
+  orderMove(g, goal.x, goal.z);
+  while (Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) > 3) stepGame(g);
+  blockCircle(g.nav, goal.x, goal.z, 6); relabelRegions(g.nav);
+  const blocked = watchBlocked(g, 60);
+  assert.ok(blocked <= ESCAPE_BOUND, `${blocked} m through blocked ground`);
+  assert.equal(g.tank.path, null);
+  assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0);
+  assert.ok(speedAt(g.nav, g.tank.dest.x, g.tank.dest.z) > 0);
+  assert.ok(Math.hypot(g.tank.dest.x - goal.x, g.tank.dest.z - goal.z) <= 8);
+  assert.ok(Math.hypot(g.tank.x - g.tank.dest.x, g.tank.z - g.tank.dest.z) < 0.3);
+});
+
+test('an obstacle over the destination ahead: the tank never enters it and stops at its edge', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z }, goal = { x: home.x + 60, z: home.z };
+  orderMove(g, goal.x, goal.z); run(g, 2);
+  blockCircle(g.nav, goal.x, goal.z, 5); relabelRegions(g.nav);
+  assert.equal(watchBlocked(g, 60), 0);
+  assert.equal(g.tank.path, null);
+  assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0);
+  assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) <= 8);
+});
+
+test('buried with no drivable ground within 8 m: the tank stops where it is', () => {
+  const g = flat(); orderMove(g, g.tank.x + 70, g.tank.z); run(g, 3);
+  const x = g.tank.x, z = g.tank.z;
+  blockCircle(g.nav, x, z, 12); relabelRegions(g.nav);
+  stepGame(g);
+  assert.equal(g.tank.path, null); assert.equal(g.tank.speed, 0);
+  assert.equal(g.tank.x, x); assert.equal(g.tank.z, z);
+  assert.deepEqual(orderMove(g, x + 40, z), { ok: false, reason: 'unreachable' });
+});
+
+test('the clock survives an infinite or invalid elapsed time', () => {
+  const g = flat(); const clock = createClock();
+  orderMove(g, g.tank.x + 70, g.tank.z);
+  for (const t of [Infinity, NaN, -1, 0.05]) {
+    const alpha = clock.advance(g, t);
+    assert.ok(alpha >= 0 && alpha <= 1, `${t}: ${alpha}`);
+  }
+  assert.ok(Number.isFinite(g.tank.x) && g.time > 0);
+  const t0 = g.time; clock.advance(g, 0.1);
+  assert.ok(g.time > t0);
+});

@@ -53,40 +53,55 @@ function finish(nav, points) {
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DZ = [0, 0, 1, -1, 1, -1, 1, -1];
 
+// Search buffers per navigation grid, reused between calls (about 2.3 MB on a 550 x 326 grid;
+// allocating them per route would churn the garbage collector on phones). A cell's g and
+// prev are valid only when seen[cell] equals the current search number, so nothing needs
+// clearing between searches.
+const buffers = new WeakMap();
+
+function searchBuffers(nav) {
+  const n = nav.nx * nav.nz;
+  let b = buffers.get(nav);
+  if (!b || b.g.length !== n) {
+    b = { g: new Float64Array(n), prev: new Int32Array(n), seen: new Uint32Array(n), done: new Uint32Array(n), run: 0, heap: new CellHeap() };
+    buffers.set(nav, b);
+  }
+  if (++b.run === 0xffffffff) { b.seen.fill(0); b.done.fill(0); b.run = 1; }
+  b.heap.size = 0;
+  return b;
+}
+
 /** A* over cells. Returns the cell indices from start to goal inclusive, or null. */
 function searchCells(nav, start, goal) {
   const { nx, nz, cell, speed } = nav;
-  const n = nx * nz;
-  const g = new Float64Array(n).fill(Infinity);
-  const prev = new Int32Array(n).fill(-1);
-  const closed = new Uint8Array(n);
-  const heap = new CellHeap();
+  const { g, prev, seen, done, run, heap } = searchBuffers(nav);
   const gx = goal % nx, gz = Math.floor(goal / nx);
   const estimate = (ix, iz) => (Math.hypot(ix - gx, iz - gz) * cell) / MAX_SPEED;
-  g[start] = 0;
+  g[start] = 0; prev[start] = -1; seen[start] = run;
   heap.push(estimate(start % nx, Math.floor(start / nx)), start);
   while (heap.size) {
     const o = heap.pop();
-    if (closed[o]) continue;
-    closed[o] = 1;
+    if (done[o] === run) continue;
+    done[o] = run;
     if (o === goal) break;
     const ix = o % nx, iz = (o - ix) / nx, so = speed[o], go = g[o];
     for (let k = 0; k < 8; k++) {
       const jx = ix + DX[k], jz = iz + DZ[k];
       if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
       const p = jz * nx + jx, sp = speed[p];
-      if (sp === 0 || closed[p]) continue;
+      if (sp === 0 || done[p] === run) continue;
       // diagonal: both orthogonal cells beside the step must be drivable
       if (k >= 4 && (speed[iz * nx + jx] === 0 || speed[jz * nx + ix] === 0)) continue;
       const cost = go + ((k >= 4 ? SQRT2 : 1) * cell) / ((so + sp) / 2);
-      if (cost < g[p]) {
+      if (seen[p] !== run || cost < g[p]) {
         g[p] = cost;
         prev[p] = o;
+        seen[p] = run;
         heap.push(cost + estimate(jx, jz), p);
       }
     }
   }
-  if (!closed[goal]) return null;
+  if (done[goal] !== run) return null;
   const cells = [];
   for (let o = goal; o !== -1; o = prev[o]) cells.push(o);
   return cells.reverse();

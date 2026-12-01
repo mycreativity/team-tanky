@@ -13,9 +13,17 @@
 //     sqrt(2 * ACCEL * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
 //   - A step that would put the centre of the tank in a blocked cell is not taken: the tank
-//     stops (speed 0) and only turns that step. A tank already standing in a blocked cell
-//     (later obstacles could cause that) crawls at CRAWL_SPEED straight towards the nearest
-//     drivable point that orderMove planned from, and drives normally from there.
+//     stops (speed 0) and only turns that step. So a tank on drivable ground never enters
+//     blocked ground.
+//   - Stranded: when the ground under a tank becomes blocked (later obstacles, craters), it
+//     heads for the nearest drivable cell centre within SNAP metres of where it stands, with
+//     its speed held at or below CRAWL_SPEED, and plans its route again once it is back on
+//     drivable ground. So it crosses at most about SNAP metres of blocked ground (plus the
+//     little it rolls while turning at crawl speed). With no drivable cell that close it
+//     stops where it is. It never arrives inside blocked ground.
+//   - Whenever it plans again and its destination has become blocked or cut off, the
+//     destination moves to the nearest drivable point within SNAP metres in the tank's
+//     region; without one the tank stops.
 //   - `mud` rises by MUD_RATE per second while the tank moves over ground with a mud weight
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
@@ -52,6 +60,7 @@ export function createGame(map, nav) {
     tankPrev: { x: c.x, z: c.z, heading: 0 },
     tracks: { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) },
     odometer: { distance: 0, turn: 0 }, // driven distance and on-the-spot turn since the last stamp
+    stranded: false, // true while escaping blocked ground; the route is planned again after
   };
 }
 
@@ -93,18 +102,27 @@ export function stepGame(game) {
   game.time += SIM_DT;
   if (!tank.path) { tank.speed = 0; return; }
 
-  // Standing in a blocked cell (later obstacles can cause this): crawl straight at the next
-  // waypoint, which orderMove made the nearest drivable point, until back on drivable ground.
   const here = cellIndex(nav, tank.x, tank.z);
   const stranded = here < 0 || nav.speed[here] === 0;
-  if (!stranded) dropPassedPoints(nav, tank);
-  let target = stranded ? tank.path[0] : pickTarget(nav, tank);
-  if (!target) {
-    // Lost sight of the path: plan again from here.
-    const route = findNavPath(nav, { x: tank.x, z: tank.z }, tank.dest);
-    if (!route) { tank.path = null; tank.speed = 0; return; }
-    tank.path = route.points.slice(1);
-    target = pickTarget(nav, tank) ?? tank.path[0];
+  let target;
+  if (stranded) {
+    // Head for the nearest drivable ground; plan again once there.
+    target = nearestDrivable(nav, tank.x, tank.z, SNAP);
+    if (!target) { tank.path = null; tank.speed = 0; game.stranded = false; return; }
+    game.stranded = true;
+    tank.speed = Math.min(tank.speed, CRAWL_SPEED);
+  } else {
+    if (game.stranded) {
+      game.stranded = false;
+      if (!replan(nav, tank)) { tank.path = null; tank.speed = 0; return; }
+    }
+    dropPassedPoints(nav, tank);
+    target = pickTarget(nav, tank);
+    if (!target) {
+      // Lost sight of the path (the ground changed): plan again from here.
+      if (!replan(nav, tank)) { tank.path = null; tank.speed = 0; return; }
+      target = pickTarget(nav, tank) ?? tank.path[0];
+    }
   }
 
   // Turn towards the target.
@@ -118,7 +136,7 @@ export function stepGame(game) {
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
   const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
-  wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * remaining(tank)));
+  if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * remaining(tank)));
   const dv = ACCEL * SIM_DT;
   tank.speed = Math.max(0, tank.speed + Math.max(-dv, Math.min(dv, wanted - tank.speed)));
 
@@ -137,7 +155,29 @@ export function stepGame(game) {
   leaveTracks(game, moved, turn);
 
   const d = tank.dest;
-  if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE) { tank.speed = 0; tank.path = null; }
+  if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) {
+    tank.speed = 0; tank.path = null;
+  }
+}
+
+/**
+ * Plans again from where the tank stands to its destination. A destination that is no
+ * longer drivable or in the tank's region moves to the nearest drivable point within SNAP
+ * metres in that region. False when there is no such point or no route.
+ */
+function replan(nav, tank) {
+  const region = regionAt(nav, tank.x, tank.z);
+  if (!region) return false;
+  let dest = tank.dest;
+  if (regionAt(nav, dest.x, dest.z) !== region) {
+    dest = nearestDrivable(nav, dest.x, dest.z, SNAP, region);
+    if (!dest) return false;
+    tank.dest = dest;
+  }
+  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest);
+  if (!route) return false;
+  tank.path = route.points.slice(1);
+  return true;
 }
 
 /** Drops waypoints the tank is close to once it can see the one after them in a straight line. */
@@ -219,7 +259,8 @@ export function createClock() {
   let backlog = 0;
   return {
     advance(game, elapsedSeconds) {
-      if (elapsedSeconds > 0) backlog += elapsedSeconds;
+      if (elapsedSeconds > 0 && Number.isFinite(elapsedSeconds)) backlog += elapsedSeconds;
+      else if (elapsedSeconds === Infinity) backlog = MAX_CATCHUP_STEPS * SIM_DT; // away forever
       let steps = 0;
       while (backlog >= SIM_DT - 1e-9 && steps < MAX_CATCHUP_STEPS) {
         stepGame(game);
