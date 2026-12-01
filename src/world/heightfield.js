@@ -134,9 +134,8 @@ function capSlope(h, nx, nz, maxDiff) {
       if (ix + 1 < nx) changed = relax(h, o, o + 1, maxDiff) || changed;
       if (iz + 1 < nz) changed = relax(h, o, o + nx, maxDiff) || changed;
     }
-    if (!changed) return sweep;
+    if (!changed) return;
   }
-  return CAP_MAX_SWEEPS;
 }
 
 const CAP_TOLERANCE = 1e-4; // metres; stops endless sweeps over rounding-level excess
@@ -144,9 +143,10 @@ const CAP_TOLERANCE = 1e-4; // metres; stops endless sweeps over rounding-level 
 function relax(h, a, b, maxDiff) {
   const d = h[b] - h[a];
   if (Math.abs(d) <= maxDiff + CAP_TOLERANCE) return false;
-  if (d > maxDiff) { const m = (d - maxDiff) / 2; h[a] += m; h[b] -= m; return true; }
-  if (d < -maxDiff) { const m = (-d - maxDiff) / 2; h[a] -= m; h[b] += m; return true; }
-  return false;
+  const m = (Math.abs(d) - maxDiff) / 2 * Math.sign(d);
+  h[a] += m;
+  h[b] -= m;
+  return true;
 }
 
 /** Bilinear height of `data` at (x, z); -3 outside the grid. */

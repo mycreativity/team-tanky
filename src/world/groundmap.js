@@ -1,7 +1,9 @@
 // What the ground is made of, per square metre: a plain RGBA byte array over the same
 // worldBounds as the heightfield, one texel per metre. R is earth, G mud, B rock,
-// A sand; grass is whatever remains up to 255. Later steps can paint into it (craters,
-// scorched earth) and send it to the GPU again.
+// A sand; grass is whatever remains up to 255. Texel (i, j) holds the ground at the point
+// (minX + i, minZ + j), for the inclusive range minX..maxX by minZ..maxZ of worldBounds, so
+// width = maxX - minX + 1 and height = maxZ - minZ + 1; data index (j * width + i) * 4.
+// Later steps can paint into it (craters, scorched earth) and send it to the GPU again.
 //
 // Each texel first moves sideways by smooth noise (up to 3.5 m, wavelength about 15 m),
 // then takes the share of each terrain type from the same hex weights as the heightfield,
