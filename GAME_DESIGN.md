@@ -1,3 +1,5 @@
+> **Outdated.** This describes the first concept (one bully against a team). The current design is in docs/superpowers/specs/. The ideas about cover and camouflage may still be useful later.
+
 # team-tanky — Game Design Document
 
 > Levend document. Vastgelegd tijdens brainstorm. Nog niet definitief — open vragen staan onderaan.

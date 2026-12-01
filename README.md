@@ -1,61 +1,52 @@
 # team-tanky
 
-Asymmetrische 3D tank-arena voor mobiel: een team kleine tanks vecht samen tegen één grote **bully**-boss.
-Zie **[GAME_DESIGN.md](./GAME_DESIGN.md)** voor het volledige ontwerp.
+A browser tank game for phones, played on a generated island seen from above.
 
-## Prototype spike (deze repo)
+**Where it stands: step 1, the island prototype.** A seed (or a map file) becomes one continuous 3D island built from hex tiles, in a warm, low-sun look. You can pan and zoom over it. Trees, the sea, the tank and its tracks follow in the next stories.
 
-Een **client-only** single-player spike in Three.js — jij + AI-teamgenoten vs. een AI-bully.
-Alles draait in de browser (game-AI = simpele state machine, geen server), dus het kan direct op GitHub Pages.
+## Run it
 
-**Wat werkt:**
-- Rijdende tank, gekantelde vaste 3rd-person camera die de speler volgt
-- **Procedureel (seeded) terrein** met hoogteverschil (gras/zand/water/rots) + gestrooide bomen & rotsen; "🔀 Nieuwe map"-knop, `?seed=` reproduceerbaar
-- **Twin-stick besturing** met manuele aim + **klein richtvierkantje** en kleine soft-lock
-- **Locational damage op de bully**: Romp / Toren / Rups L / Rups R apart kapot (rupsen kapot = vast, toren kapot = kan niet richten, romp kapot = verslagen)
-- **Dekking & camo**: rotsen blokkeren schoten; stil in een bos-grove = **verborgen** (bully negeert je, geen soft-lock, half-transparant)
-- Grotere, tragere, harder rakende AI-bully + AI-teamgenoten
-- Echt 3D-vuurmodel: kleine tanks schieten **direct** op de 3D-positie (hoogte telt mee, heuvels/rotsen blokkeren), de bully **lobt** een ballistische granaat met splash; lead + spreiding; swept-sphere collision
-- Health-bars, respawn, username-onboarding (localStorage)
-- **Landscape + fullscreen** (fullscreen-knop; landscape-hint in portrait)
-
-**Besturing (artillerie-aim, UI in het Engels):**
-- Desktop: `WASD` rijden · muis zet richting · **RANGE**-slider zet afstand · **Space / FIRE** schiet
-- Mobiel: linker stick rijden · rechter stick richting · **RANGE**-slider afstand · **FIRE**-knop schiet
-- De speler-tank **lobt** een boog-granaat naar (richting × afstand); de camera kijkt verder vooruit bij grotere range
-
-## Lokaal draaien
-
-Statische bestanden — elke webserver werkt. Bijvoorbeeld:
+Static files, no build step and no dependencies. Three.js r160 is included in `vendor/`.
 
 ```bash
-python3 -m http.server 8000
-# open http://127.0.0.1:8000
+python3 -m http.server 8080 --bind 0.0.0.0
 ```
 
-> Three.js is **gevendored** in `vendor/three.module.js`, dus er is geen internet of build-stap nodig.
+Open `http://localhost:8080/` on the computer. On a phone in the same network, open `http://<computer's LAN IP>:8080/` (find the IP with `ipconfig getifaddr en0` on a Mac). Hold the phone in landscape. On iPhone, "Add to Home Screen" runs it without the browser bars.
 
-## Deployen op GitHub Pages
+Controls: drag to pan, pinch or use the mouse wheel to zoom.
 
-1. **Settings → Pages**
-2. **Source:** *Deploy from a branch*
-3. **Branch:** `main` · map `/ (root)` → **Save**
-4. Na een minuut staat het op `https://<owner>.github.io/team-tanky/`
+### URL options
 
-> Let op: voor Pages op een **private** repo is meestal een betaald plan nodig — zet de repo op **public** voor het gratis plan.
+| Option | Effect |
+|---|---|
+| `?seed=7` | Which island. Any text works; the default is 7. |
+| `?map=path/to/map.json` | Load a map file instead of generating one. If it cannot be loaded or is invalid, the error is shown and no island appears. |
+| `?view=overview` | Start fully zoomed out. |
+| `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. |
 
-## Structuur
+Options combine, for example `?seed=8&view=overview`.
 
+## Tests
+
+```bash
+npm test
 ```
-index.html              # entrypoint + importmap + HUD
-style.css               # HUD / overlay / touch-controls
-src/main.js             # de game (Three.js)
-vendor/three.module.js  # gevendorde Three.js r160
-GAME_DESIGN.md          # volledig game-ontwerp
-```
 
-## Volgende stappen
+Uses the test runner built into Node (`node --test`), no packages to install.
 
-- Line-of-sight: rotsen/heuvels ook AI-zicht laten blokkeren (nu blokkeren rotsen alleen schoten)
-- Escalatie-mechaniek voor lange potjes (map krimpt / sudden death)
-- Multiplayer (stap 2): realtime backend (PartyKit / Colyseus / eigen WS), client blijft op Pages
+`tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "seed=7&view=overview" overview.png`.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `docs/superpowers/specs/` | The design |
+| `docs/superpowers/plans/` | The build plan and the visual targets |
+| `art/LOOK_AND_FEEL.md`, `art/boards/` | The look, and the reference art boards |
+| `src/sim/` | Game rules: hex grid, map, generator, routes (plain JavaScript, no Three.js) |
+| `src/world/` | The shape of the world derived from the map: heightfield, ground blend |
+| `src/render/` | Drawing with Three.js |
+| `src/input/` | Taps, drags and pinches |
+| `tests/` | Tests |
+| `GAME_DESIGN.md` | The first concept, now outdated |

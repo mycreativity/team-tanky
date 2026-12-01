@@ -2,64 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>team-tanky — prototype spike</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🛡️</text></svg>" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="team-tanky" />
+  <meta name="theme-color" content="#a9c2d2" />
+  <title>team-tanky</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
     "imports": {
-      "three": "./vendor/three.module.js"
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
     }
   }
   </script>
+  <!-- Fetch the whole module graph at once instead of import by import. -->
+  <link rel="modulepreload" href="./vendor/three.module.js" />
+  <link rel="modulepreload" href="./src/main.js" />
+  <link rel="modulepreload" href="./src/sim/rng.js" />
+  <link rel="modulepreload" href="./src/sim/generator.js" />
+  <link rel="modulepreload" href="./src/sim/pathfind.js" />
+  <link rel="modulepreload" href="./src/sim/hexmap.js" />
+  <link rel="modulepreload" href="./src/sim/hex.js" />
+  <link rel="modulepreload" href="./src/sim/terrain.js" />
+  <link rel="modulepreload" href="./src/world/heightfield.js" />
+  <link rel="modulepreload" href="./src/world/hexblend.js" />
+  <link rel="modulepreload" href="./src/world/groundmap.js" />
+  <link rel="modulepreload" href="./src/render/stage.js" />
+  <link rel="modulepreload" href="./src/render/camera_rig.js" />
+  <link rel="modulepreload" href="./src/render/terrain_view.js" />
+  <link rel="modulepreload" href="./src/input/gestures.js" />
 </head>
 <body>
-  <!-- Username onboarding (low-friction, prototype) -->
-  <div id="overlay">
-    <div class="panel">
-      <h1>team-tanky</h1>
-      <p class="tag">prototype spike — you + AI team vs. the bully</p>
-      <label for="username">Choose a username</label>
-      <input id="username" maxlength="16" autocomplete="off" placeholder="e.g. Alex" />
-      <button id="start">Play</button>
-      <p class="hint">Desktop: WASD to move · mouse aims direction · slider sets range · Space / FIRE to shoot.<br/>Mobile: left stick moves, right stick aims, slider sets range, FIRE to shoot.</p>
-    </div>
-  </div>
-
-  <!-- HUD -->
-  <div id="hud" class="hidden">
-    <div id="topbar">
-      <span id="who"></span>
-      <span id="score"></span>
-    </div>
-    <button id="newmap">🔀 New map</button>
-    <button id="fsbtn" title="Fullscreen">⛶</button>
-    <span id="seedlabel"></span>
-    <div id="playerhp"><div id="playerhp-fill"></div><span id="playerhp-label">HP</span></div>
-    <div id="stealth">🫥 Hidden</div>
-    <div id="bullyparts">
-      <div class="ptitle">BULLY</div>
-      <div class="pb"><span>Hull</span><div class="pbf" id="pb-hull"></div></div>
-      <div class="pb"><span>Turret</span><div class="pbf" id="pb-turret"></div></div>
-      <div class="pb"><span>Track L</span><div class="pbf" id="pb-trackL"></div></div>
-      <div class="pb"><span>Track R</span><div class="pbf" id="pb-trackR"></div></div>
-    </div>
-    <div id="toast"></div>
-  </div>
-
-  <!-- Landscape hint: only visible in portrait on mobile -->
-  <div id="rotate"><div>🔄<br/>Rotate your device to<br/><b>landscape</b> to play</div></div>
-
-  <!-- Touch controls: left = move, right = aim direction, slider = range, FIRE = shoot -->
-  <div id="joystick" class="hidden"><div id="joystick-knob"></div></div>
-  <div id="aimstick" class="hidden"><div id="aimstick-knob"></div></div>
-  <div id="rangebox" class="hidden">
-    <span id="rangelabel">RANGE</span>
-    <input id="dist" type="range" min="10" max="72" value="34" step="1" />
-  </div>
-  <div id="firebtn" class="hidden">FIRE</div>
-
+  <canvas id="view"></canvas>
+  <div id="vignette"></div>
+  <div id="message" hidden></div>
+  <div id="rotate"><p>Rotate your device</p></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
