@@ -21,8 +21,9 @@ as `_part`).
                 surface (hidden inside the intact trunk)
     rock piles: _PART per boulder (1..n); foot stones and grass tufts carry the part of the
                 boulder they belong to
-    coast rocks: mesh `<kind>` (rock, bottom below the water) plus mesh `foam`, a flat ring at
-                local height 0 whose node the game puts at the water level
+    coast rocks: mesh `<kind>` (rock, bottom 2 m below local 0) plus mesh `foam`, a flat ring at
+                local height 0 in its own node; the renderer (Task 8) lifts the `foam` node to
+                world y = 0 (controller ruling), whatever the rock's own height
     bushes:     _PART per lump; everything else: _PART 1 (rubble 1..9)
 
 Shading rules: opaque geometry only; vertex colours carry only direction-free shading (ambient
@@ -138,7 +139,7 @@ def face_jitter(i, amount, seed=0):
 TRUNK_TALL = hexc("#3a2c22")
 TRUNK_DENSE = hexc("#4a3226")
 WOOD = hexc("#d8c08a")
-NEEDLE_LIT = hexc("#4f6a34")
+NEEDLE_LIT = hexc("#56723a")
 NEEDLE_MID = hexc("#2c4024")
 NEEDLE_DEEP = hexc("#111a0f")
 BUSH_LIT = hexc("#5f7438")
@@ -148,8 +149,8 @@ ROCK_SHADE = hexc("#4c4f5a")
 ROCK_CRACK = hexc("#2c2e35")
 COAST_ROCK = hexc("#8e8577")
 COAST_WET = hexc("#4d4a44")
-GRASS_CAP = hexc("#7d8a3c")
-GRASS_CAP_DRY = hexc("#9a9548")
+GRASS_SKIN = hexc("#75823c")
+GRASS_SKIN_DARK = hexc("#5a6831")
 TUFT_DRY = hexc("#c2b46a")
 TUFT_GREEN = hexc("#9aa04e")
 PEBBLE = hexc("#5e5650")
@@ -373,6 +374,8 @@ def finalize(geos, ground_z=0.0, ao_dist=3.0, crown_geos=None, crown_w=(0.45, 0.
                     n = fn
                 elif nm == "smooth":
                     n = vn[k]
+                elif nm == "round":
+                    n = (fn * 0.42 + vn[k] * 0.58).normalized()
                 elif nm == "soft":
                     n = (fn * 0.68 + vn[k] * 0.32).normalized()
                 elif nm == "up":
@@ -401,12 +404,12 @@ def finalize(geos, ground_z=0.0, ao_dist=3.0, crown_geos=None, crown_w=(0.45, 0.
 
 TREES = {
     # tall coastal pines: bare curved trunk for about half the height, open crown of flat pads
-    "pine_tall_a": dict(family="tall", seed=1101, height=17.0, pads=11, lean=3.0, curve=0.35,
-                        crown_from=0.52, reach=3.1, pad_r=1.65, tint=(1.0, 1.0, 1.0)),
-    "pine_tall_b": dict(family="tall", seed=2207, height=18.0, pads=9, lean=5.0, curve=0.5,
-                        crown_from=0.58, reach=2.7, pad_r=1.5, tint=(0.95, 0.99, 1.03)),
-    "pine_tall_c": dict(family="tall", seed=3313, height=15.5, pads=12, lean=1.5, curve=0.3,
-                        crown_from=0.48, reach=3.4, pad_r=1.75, tint=(1.05, 1.03, 0.94)),
+    "pine_tall_a": dict(family="tall", seed=1101, height=17.0, whorls=7, lean=3.0, curve=0.35,
+                        crown_from=0.52, reach=1.9, pad_r=0.9, tint=(1.0, 1.0, 1.0)),
+    "pine_tall_b": dict(family="tall", seed=2207, height=18.0, whorls=6, lean=5.0, curve=0.5,
+                        crown_from=0.58, reach=1.7, pad_r=0.85, tint=(0.95, 0.99, 1.03)),
+    "pine_tall_c": dict(family="tall", seed=3313, height=15.5, whorls=8, lean=1.5, curve=0.3,
+                        crown_from=0.48, reach=2.1, pad_r=0.95, tint=(1.05, 1.03, 0.94)),
     # dense conifers: crown of drooping, ragged needle tiers from low on the trunk to a point
     "pine_dense_a": dict(family="dense", seed=4421, height=15.0, tiers=9, lean=0.0, curve=0.1,
                          crown_from=0.26, radius=3.6, tint=(1.0, 1.0, 1.0)),
@@ -430,10 +433,10 @@ def foliage_shader(tint, bright, crown_axis):
     def sh(c):
         lo, hi = c.cl if c.cl else (c.p, c.p)
         t = clamp01((c.p.z - lo.z) / max(0.05, hi.z - lo.z))  # height within the clump
-        f = 0.06 + 1.0 * c.ao ** 1.8
-        f *= lerp(0.45, 1.0, t)
+        f = 0.04 + 1.05 * c.ao ** 1.8
+        f *= lerp(0.4, 1.0, t)
         if c.fn.z < -0.25:
-            f *= 0.4  # undersides
+            f *= 0.3  # undersides
         if c.crown:
             clo, chi = c.crown
             ax = crown_axis(c.p.z)
@@ -684,47 +687,49 @@ def far_pad(geo, centre, R, T, out_a, rng, part, cid, shader, n=8):
 
 
 def tall_crown(geo, spec, axis, rng, far, branch_shader):
-    """Open crown of flat pads on branches, high on the trunk, with gaps between them."""
+    """Open crown high on the trunk: irregular whorls of branches, each carrying one or two small,
+    flat needle pads (wider than thick), with sky gaps between them; narrow overall."""
     H = spec["height"]
-    n = spec["pads"]
+    W = spec["whorls"]
     z0 = spec["crown_from"] * H
-    golden = math.pi * (3.0 - math.sqrt(5.0))
     a0 = rng.uniform(0, TAU)
-    pads = []
-    # whorls of one to three pads, opposite each other, with clear gaps between the whorls
-    sizes = {9: [2, 1, 2, 1, 2, 1], 11: [2, 2, 1, 2, 2, 2], 12: [2, 2, 2, 1, 2, 2, 1]}[n]
-    nw = len(sizes)
-    for w, count in enumerate(sizes):
-        u = w / (nw - 1)
-        z = lerp(z0 + 0.6, H * 0.88, u) + rng.uniform(-0.25, 0.25)
-        aw = a0 + w * 2.2 + rng.uniform(-0.4, 0.4)
-        for k in range(count):
-            a = aw + math.pi * k + rng.uniform(-0.5, 0.5)
-            reach = spec["reach"] * lerp(1.0, 0.5, u) * rng.uniform(0.8, 1.1)
-            R = spec["pad_r"] * lerp(1.0, 0.82, u) * rng.uniform(0.85, 1.1)
-            T = R * rng.uniform(0.5, 0.6)
-            pads.append((z + rng.uniform(-0.3, 0.3) * k, a, reach, R, T))
-    parts = [1 + (i * 4 // len(pads)) for i in range(len(pads))] if far else \
-        [1 + min(13, i) for i in range(len(pads))]
-    for i, (z, a, reach, R, T) in enumerate(pads):
+    pads = []  # (z, angle, reach, R, T, on_branch_tip)
+    for w in range(W):
+        u = w / (W - 1)
+        z = lerp(z0 + 0.5, H * 0.86, u) + rng.uniform(-0.3, 0.3)
+        nb = (2, 1, 2, 3, 1, 2, 2, 1)[w % 8]
+        aw = a0 + w * 2.4 + rng.uniform(-0.4, 0.4)
+        for b in range(nb):
+            a = aw + TAU * b / nb + rng.uniform(-0.6, 0.6)
+            reach = spec["reach"] * lerp(1.0, 0.5, u) * rng.uniform(0.75, 1.1)
+            R = spec["pad_r"] * lerp(1.0, 0.8, u) * rng.uniform(0.85, 1.15)
+            T = R * rng.uniform(0.38, 0.46)
+            zb = z + rng.uniform(-0.25, 0.25)
+            pads.append((zb, a, reach, R, T, True))
+            if reach > 1.1 and len(pads) < spec.get("max_pads", 24):
+                # a second pad part-way along the branch, a little higher and off to one side
+                pads.append((zb + rng.uniform(0.15, 0.4), a + rng.uniform(-0.5, 0.5), reach * rng.uniform(0.45, 0.6),
+                             R * rng.uniform(0.75, 0.9), T * 0.9, False))
+    # the top: two small pads round the tip
+    for k in range(2):
+        pads.append((H * 0.93 + 0.35 * k, a0 + math.pi * k + rng.uniform(-0.4, 0.4), 0.35,
+                     spec["pad_r"] * 0.75, spec["pad_r"] * 0.32, True))
+    n = len(pads)
+    for i, (z, a, reach, R, T, tip) in enumerate(pads):
         prng = random.Random(spec["seed"] * 100 + i * 7)  # same outline near and far
-        bright = prng.uniform(0.9, 1.08)
+        bright = prng.uniform(0.88, 1.1)
         shader = foliage_shader(spec["tint"], bright, axis)
         out = Vector((math.cos(a), math.sin(a), 0.0))
-        base = axis(z - 0.9 * reach * 0.5)
         c = axis(z) + out * reach
         if far:
-            far_pad(geo, c, R * 1.1, T * 1.1, a, prng, parts[i], i, shader)
+            if tip:  # far: only the pads on branch tips, a little larger to cover the inner ones
+                far_pad(geo, c, R * 1.25, T * 1.2, a, prng, 1 + i * 4 // n, i, shader, n=6)
             continue
-        needle_pad(geo, c, R, T, a, prng, parts[i], i, shader, n=11)
-        if R > 1.2:
-            # a second, smaller lump on top, off-centre, makes the pad chunky and its outline ragged
-            side = Vector((-out.y, out.x, 0.0)) * prng.choice((-1.0, 1.0))
-            off = side * R * prng.uniform(0.35, 0.5) + out * R * prng.uniform(-0.1, 0.25) + Vector((0, 0, T * 0.3))
-            needle_pad(geo, c + off, R * 0.62, T * 0.75, a, prng, parts[i], i, shader, n=8, droop=0.2)
-        if reach > 0.6:
+        needle_pad(geo, c, R, T, a, prng, 1 + i * 14 // n, i, shader, n=8)
+        if tip and reach > 0.6:
             # branch from the trunk, up and out to the underside of the pad
-            branch(geo, base, c - Vector((0, 0, T * 0.25)) - out * R * 0.25, 0.09, branch_shader,
+            base = axis(z - 0.45 * reach)
+            branch(geo, base, c - Vector((0, 0, T * 0.3)) - out * R * 0.3, 0.08, branch_shader,
                    mid_lift=0.15 * reach, sides=3)
 
 
@@ -772,9 +777,9 @@ def shingle(geo, ax, z0, a_lo, a_hi, R, drop, thick, rng, part, cid, shader, c=9
 
 
 def dense_crown(geo, spec, axis, far):
-    """Tiers of drooping, toothed needle sectors from low on the trunk to a pointed top.
+    """Drooping needle clumps on a spiral from low on the trunk to a small ragged top tuft.
 
-    Sectors vary in reach, angle and height, so the outline is clumped and ragged, not a cone.
+    Clumps vary in reach, angle, droop and height, so the outline is clumped and ragged, not a cone.
     """
     H = spec["height"]
     nt = spec["tiers"]
@@ -788,73 +793,63 @@ def dense_crown(geo, spec, axis, far):
         # widest a little above the base, narrowing to the point
         return Rmax * lerp(1.0, 0.16, u ** 1.05) * (1.0 + 0.12 * math.sin(math.pi * min(1.0, u * 1.6)))
 
-    if far:
-        # far: one lumpy skirt per tier along the same profile as the near clumps
-        for t in range(nt):
-            u = t / (nt - 1)
-            z = lerp(z_base + 1.2, z_top, u ** 0.92)
-            R = profile(u)
-            prng = random.Random(spec["seed"] * 100 + t)
-            part = 1 + min(nparts - 1, t * nparts // nt)
-            sh = foliage_shader(spec["tint"], prng.uniform(0.92, 1.06), axis)
-            skirt(geo, axis(z), z, R * 1.05, lerp(1.6, 0.8, u) * (R / Rmax) ** 0.3 * 1.3,
-                  lerp(0.8, 0.45, u) * 1.3, prng, part, cid, sh, n=9 if u < 0.5 else 7)
-            cid += 1
-    if not far:
-        # near: clumps on a spiral (golden angle) with a continuous rise, so no ring lines up
-        # into a stacked-disc tier; reach, droop and height vary per clump (ragged outline)
-        crng = random.Random(spec["seed"] * 10 + 4)
-        n = int(round(nt * 3.4))
-        golden = math.pi * (3.0 - math.sqrt(5.0))
-        a0 = crng.uniform(0, TAU)
-        for i in range(n):
-            u = i / (n - 1)
-            z = lerp(z_base + 1.0, z_top, u ** 0.9) + crng.uniform(-0.25, 0.25)
-            R = profile(u)
-            a = a0 + i * golden + crng.uniform(-0.3, 0.3)
-            width = crng.uniform(1.7, 2.5) * lerp(1.0, 1.35, u)
-            reach = R * crng.uniform(0.72, 1.25)
-            drop = lerp(1.6, 0.8, u) * (R / Rmax) ** 0.3 * crng.uniform(0.8, 1.3)
-            thick = lerp(0.8, 0.45, u) * crng.uniform(0.85, 1.15)
-            prng = random.Random(spec["seed"] * 1000 + i)
-            part = 1 + min(nparts - 1, i * nparts // n)
-            sh = foliage_shader(spec["tint"], prng.uniform(0.85, 1.12), axis)
+    # clumps on a spiral (golden angle) with a continuous rise, so no ring lines up into a
+    # stacked-disc tier; reach, droop and height vary per clump (ragged outline). The far model
+    # uses the very same clumps, each as a simple wedge, so near and far share the silhouette.
+    crng = random.Random(spec["seed"] * 10 + 4)
+    n = int(round(nt * 3.4))
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    a0 = crng.uniform(0, TAU)
+    for i in range(n):
+        u = i / (n - 1)
+        z = lerp(z_base + 1.0, z_top, u ** 0.9) + crng.uniform(-0.25, 0.25)
+        R = profile(u)
+        a = a0 + i * golden + crng.uniform(-0.3, 0.3)
+        width = crng.uniform(1.7, 2.5) * lerp(1.0, 1.35, u)
+        reach = R * crng.uniform(0.72, 1.25)
+        drop = lerp(1.6, 0.8, u) * (R / Rmax) ** 0.3 * crng.uniform(0.8, 1.3)
+        thick = lerp(0.8, 0.45, u) * crng.uniform(0.85, 1.15)
+        prng = random.Random(spec["seed"] * 1000 + i)
+        part = 1 + min(nparts - 1, i * nparts // n)
+        sh = foliage_shader(spec["tint"], prng.uniform(0.82, 1.15), axis)
+        if far:
+            far_shingle(geo, axis(z), z, a - width / 2, a + width / 2, reach, drop, thick, prng, part, cid, sh,
+                        c=4 if u < 0.6 else 3)
+        else:
             shingle(geo, axis(z), z, a - width / 2, a + width / 2, reach, drop, thick, prng, part, cid, sh,
                     c=9 if u < 0.6 else 7)
-            cid += 1
-    # pointed top: a narrow upright tuft
+        cid += 1
+    # the top: a small ragged tuft of two or three upright needle clumps, not a spike
     prng = random.Random(spec["seed"] * 1000 + 999)
-    sh = foliage_shader(spec["tint"], 1.04, axis)
-    tip = axis(H)
-    base_z = z_top - 0.6
-    pts = [tip]
-    for k in range(5 if not far else 4):
-        a = TAU * k / (5 if not far else 4) + prng.uniform(-0.3, 0.3)
-        r = Rmax * 0.14 * prng.uniform(0.8, 1.2)
-        ax = axis(base_z)
-        pts.append(Vector((ax.x + math.cos(a) * r, ax.y + math.sin(a) * r, base_z + prng.uniform(-0.2, 0.2))))
-    ax = axis(base_z - 0.4)
-    pts.append(Vector((ax.x, ax.y, base_z - 0.5)))
-    add_hull(geo, pts, nparts, sh, "crown", cid)
+    sh = foliage_shader(spec["tint"], 1.06, axis)
+    for j in range(2 if far else 3):
+        zc = z_top - 0.1 + 0.5 * j
+        off = Vector((prng.uniform(-0.25, 0.25), prng.uniform(-0.25, 0.25), 0.0)) * (1.0 - 0.3 * j)
+        r = Rmax * 0.15 * (1.0 - 0.22 * j) * prng.uniform(0.9, 1.1)
+        c0 = axis(zc) + off
+        pts = [c0 + Vector((q.x * r * prng.uniform(0.8, 1.2), q.y * r * prng.uniform(0.8, 1.2),
+                            q.z * r * 1.6 * prng.uniform(0.85, 1.15))) for q in fib_sphere(6 if far else 9, prng, 0.5)]
+        add_hull(geo, pts, nparts, sh, "crown", cid)
+        cid += 1
 
 
-def skirt(geo, ax, z0, R, drop, thick, rng, part, cid, shader, n=8):
-    """Far-model needle tier: a closed, lumpy skirt (top fan + underside fan) whose edge bulges and
-    dips like the near model's clumps, 2n tris."""
-    rot = rng.uniform(0, TAU)
-    root = geo.vert(Vector((ax.x, ax.y, z0 + 0.3 * thick)), part)
+def far_shingle(geo, ax, z0, a_lo, a_hi, R, drop, thick, rng, part, cid, shader, c=4):
+    """Far-model clump: a simple drooping wedge (top fan, underside fan, two sides), 2(c-1)+2 tris."""
+    root = geo.vert(Vector((ax.x, ax.y, z0 + 0.4 * thick)), part)
     uroot = geo.vert(Vector((ax.x, ax.y, z0 - thick)), part)
     edge = []
-    for k in range(n):
-        a = rot + TAU * k / n + rng.uniform(-0.2, 0.2)
-        r = R * rng.uniform(0.7, 1.15)
-        edge.append(geo.vert(Vector((ax.x + math.cos(a) * r, ax.y + math.sin(a) * r,
-                                     z0 - drop * (r / R) + rng.uniform(-0.45, 0.45))), part))
-    for k in range(n):
-        k2 = (k + 1) % n
-        geo.tri(root, edge[k], edge[k2], shader, "crown", cid)
-        geo.tri(uroot, edge[k2], edge[k], shader, "crown", cid)
-    return 2 * n
+    for k in range(c):
+        a = lerp(a_lo, a_hi, k / (c - 1))
+        r = R * (0.8 if k in (0, c - 1) else rng.uniform(0.92, 1.05))
+        edge.append(geo.vert(Vector((ax.x + math.cos(a) * r, ax.y + math.sin(a) * r, z0 - drop * (r / R) ** 1.5)), part))
+    for k in range(c - 1):
+        geo.tri(root, edge[k], edge[k + 1], shader, "crown", cid)
+        geo.tri(uroot, edge[k + 1], edge[k], shader, "crown", cid)
+    for k, sgn in ((0, -1), (c - 1, 1)):
+        a = lerp(a_lo, a_hi, k / (c - 1))
+        geo.tri(root, edge[k], uroot, shader, "crown", cid,
+                outward=Vector((-math.sin(a), math.cos(a), 0.0)) * sgn)
+    return 2 * (c - 1) + 2
 
 
 # ---------------------------------------------------------------------------
@@ -941,10 +936,11 @@ def _spow(x, e):
     return math.copysign(abs(x) ** e, x)
 
 
-def boulder_points(rng, centre, axes, n, yaw, tilt_deg, tilt_dir, egg=0.12, flats=2, box=1.0, top_cut=None):
+def boulder_points(rng, centre, axes, n, yaw, tilt_deg, tilt_dir, egg=0.12, flats=2, box=1.0, top_cut=None,
+                   jitter=0.18, flat_off=(0.82, 0.92)):
     """Points of one rounded, soft-faceted granite boulder: a jittered egg (box < 1 makes it a
     rounded block with broad faces) with a few flat faces cut into it, tilted and turned."""
-    pts = fib_sphere(n, rng, 0.18)
+    pts = fib_sphere(n, rng, jitter)
     tilt = Matrix.Rotation(math.radians(tilt_deg), 3, Vector((-math.sin(tilt_dir), math.cos(tilt_dir), 0)))
     m = tilt @ Matrix.Rotation(yaw, 3, "Z")
     planes = []
@@ -953,7 +949,7 @@ def boulder_points(rng, centre, axes, n, yaw, tilt_deg, tilt_dir, egg=0.12, flat
         a = a0 + TAU * j / max(1, flats) + rng.uniform(-0.45, 0.45)
         nrm = Vector((math.cos(a), math.sin(a), rng.uniform(-0.15, 0.45))).normalized()
         reach = math.sqrt((nrm.x * axes[0]) ** 2 + (nrm.y * axes[1]) ** 2 + (nrm.z * axes[2]) ** 2)
-        planes.append((nrm, rng.uniform(0.82, 0.92) * reach))
+        planes.append((nrm, rng.uniform(*flat_off) * reach))
     planes.append((Vector((0, 0, -1)), rng.uniform(0.7, 0.8) * axes[2]))
     if top_cut is not None:
         planes.append((Vector((rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2), 1.0)).normalized(), top_cut * axes[2]))
@@ -961,7 +957,7 @@ def boulder_points(rng, centre, axes, n, yaw, tilt_deg, tilt_dir, egg=0.12, flat
     for p in pts:
         if box != 1.0:
             p = Vector((_spow(p.x, box), _spow(p.y, box), _spow(p.z, box)))
-        k = rng.uniform(0.95, 1.04)
+        k = rng.uniform(1.0 - jitter * 0.25, 1.0 + jitter * 0.2)
         w = 1.0 - egg * p.z  # egg: narrower at the top
         q = Vector((p.x * axes[0] * k * w, p.y * axes[1] * k * w, p.z * axes[2] * k))
         for nrm, off in planes:
@@ -999,8 +995,9 @@ def rock_shader(base, warm, others, foot_z, grass, seed, wet=None):
         if grass is not None:
             g = grass(c)
             if g > 0.0:
-                gc = lerp3(GRASS_CAP, GRASS_CAP_DRY, vnoise(c.p, 0.9, seed + 5))
-                gc = mul3(gc, lerp(0.5, 1.0, c.ao) * lerp(0.85, 1.0, n.z))
+                # dark olive, never brighter than the ground grass; darker where occluded
+                gc = lerp3(GRASS_SKIN_DARK, GRASS_SKIN, vnoise(c.p, 0.9, seed + 5))
+                gc = mul3(gc, lerp(0.55, 1.0, c.ao))
                 col = lerp3(col, gc, g)
         return col
 
@@ -1008,58 +1005,55 @@ def rock_shader(base, warm, others, foot_z, grass, seed, wet=None):
 
 
 def grass_rule(top_z, lo_z, seed, amount=1.0):
-    """Grass weight per face: on faces that look up, high on the pile, with an irregular edge that
-    follows the facets; a little runs down the sides where the noise allows."""
-    face_cache = {}
+    """Grass skin weight per corner (0..1): on the upper, up-facing surface of the pile, fading out
+    into the grey over the softened normal, the height and a noise, so the grass reads as a thin
+    skin that follows the rock and thins out down its shoulders (K3)."""
 
     def g(c):
-        if c.face in face_cache:
-            return face_cache[c.face]
-        n = c.fn
-        val = 0.0
-        if n.z > 0.25:
-            h = smooth(lo_z, top_z, c.p.z)
-            noise = vnoise(c.p, 0.6, seed)
-            v = smooth(0.25, 0.65, n.z) * smooth(0.15, 0.5, h * amount + (noise - 0.5) * 0.9)
-            val = 1.0 if v > 0.36 else 0.0  # crisp, facet-aligned edges
-        face_cache[c.face] = val
-        return val
+        n = (c.fn * 0.4 + c.vn * 0.6).normalized()
+        h = smooth(lo_z, top_z, c.p.z)
+        noise = vnoise(c.p, 0.5, seed)
+        up = smooth(0.4, 0.85, n.z)
+        v = up * smooth(0.25, 0.75, h * amount + (noise - 0.5) * 0.8)
+        return smooth(0.2, 0.75, v)
 
     return g
 
 
 TORS = {
     # boulders: (x, y, z_bottom, width, depth, height, tilt_deg, points); a z_bottom <= 0 sits on
-    # the ground (and reaches into it), > 0 rests on the others. Upright granite blocks with broad
-    # soft faces, packed so they lean on and into each other (rock_formation sheets, K1, K3).
-    "rock_tor_a": dict(seed=8111, grass=1.0, box=0.62, boulders=[
-        (0.0, 0.7, -0.3, 3.7, 3.2, 11.2, 4, 46),
-        (-2.7, 0.3, -0.3, 3.3, 3.0, 8.8, 10, 42),
-        (2.8, 0.0, -0.3, 4.6, 3.6, 7.6, 16, 44),
-        (-0.9, 2.5, 3.0, 3.1, 2.8, 6.2, 8, 34),
-        (-1.6, -1.0, -0.3, 3.0, 2.4, 3.8, 16, 34),
-        (0.7, -1.3, -0.3, 3.4, 2.6, 3.0, 14, 34),
-        (-4.7, -0.6, -0.3, 2.6, 2.3, 3.6, 12, 30),
-        (4.9, 1.4, -0.3, 2.9, 2.5, 4.8, 12, 30),
-        (4.1, -1.4, -0.3, 2.0, 1.8, 2.2, 16, 24),
-    ], stones=10),
-    "rock_tor_b": dict(seed=8222, grass=0.9, box=0.64, boulders=[
-        (-1.0, 0.5, -0.3, 3.3, 2.9, 9.4, 8, 44),
-        (1.5, 0.6, -0.3, 3.5, 3.1, 9.2, 6, 44),
-        (4.1, 0.2, -0.3, 3.3, 2.9, 6.8, 14, 38),
-        (-3.7, 0.1, -0.3, 2.9, 2.7, 6.0, 12, 36),
-        (0.2, -1.1, -0.3, 3.3, 2.5, 3.2, 14, 32),
-        (-2.1, -1.0, -0.3, 2.4, 2.1, 2.6, 16, 28),
-        (6.3, -0.5, -0.3, 2.3, 2.1, 3.2, 10, 28),
-        (0.3, 2.4, 3.4, 2.9, 2.5, 4.6, 10, 30),
-        (-5.8, -0.8, -0.3, 1.9, 1.7, 2.0, 8, 24),
+    # the ground (and reaches into it), > 0 rests on the others. Low, wide, rounded granite masses
+    # with soft facets and flattish tops, overlapping and leaning in, highest in the middle and
+    # stepping down to the sides; the pile is about 2.5 times as wide as high (K1, board crops).
+    "rock_tor_a": dict(seed=8111, grass=0.8, pack=0.8, top_cut=0.55, box=0.8, facets=0.55, boulders=[
+        (0.0, 1.0, -0.3, 7.2, 5.8, 5.4, 6, 64),
+        (0.4, 0.5, 3.8, 5.4, 4.4, 4.9, 8, 56),
+        (-4.7, 0.4, -0.3, 6.0, 5.0, 4.4, 10, 60),
+        (4.9, 0.2, -0.3, 6.4, 5.2, 4.8, 10, 60),
+        (-2.8, 1.8, 2.6, 4.4, 3.8, 3.2, 10, 48),
+        (-8.4, -0.4, -0.3, 4.4, 3.8, 2.6, 12, 48),
+        (8.6, 0.6, -0.3, 4.2, 3.6, 2.5, 12, 48),
+        (-1.8, -2.5, -0.3, 4.8, 3.8, 2.7, 12, 50),
+        (2.6, -2.7, -0.3, 4.2, 3.4, 2.3, 12, 48),
+        (2.2, 3.7, -0.3, 4.8, 4.0, 3.6, 8, 50),
+    ], stones=11),
+    "rock_tor_b": dict(seed=8222, grass=0.75, pack=0.8, top_cut=0.55, box=0.8, facets=0.55, boulders=[
+        (0.0, 0.6, -0.3, 6.4, 5.2, 4.8, 6, 62),
+        (3.7, 0.0, -0.3, 5.2, 4.4, 4.0, 10, 56),
+        (-3.9, 0.2, -0.3, 5.4, 4.6, 4.2, 10, 56),
+        (1.0, 1.2, 3.0, 4.6, 3.8, 3.6, 8, 50),
+        (-6.8, -0.4, -0.3, 3.6, 3.2, 2.3, 12, 44),
+        (6.6, -0.6, -0.3, 3.4, 3.0, 2.1, 12, 44),
+        (-0.8, -2.4, -0.3, 4.0, 3.2, 2.1, 12, 46),
+        (-1.8, 2.9, -0.3, 4.2, 3.6, 3.1, 8, 46),
     ], stones=9),
-    "rock_tor_c": dict(seed=8333, grass=1.35, box=0.72, boulders=[
-        (0.0, 0.5, -0.3, 4.4, 4.0, 7.4, 6, 52),
-        (3.0, -0.5, -0.3, 3.8, 3.3, 5.2, 12, 42),
-        (-2.7, -0.3, -0.3, 3.6, 3.3, 4.8, 12, 40),
-        (0.9, 2.8, -0.3, 3.4, 3.1, 5.4, 10, 40),
-        (1.0, -1.7, -0.3, 2.1, 1.9, 1.9, 14, 26),
+    "rock_tor_c": dict(seed=8333, grass=1.4, pack=0.82, top_cut=0.58, box=0.82, facets=0.6, boulders=[
+        (0.0, 0.3, -0.3, 7.4, 6.4, 5.4, 6, 66),
+        (3.9, -0.6, -0.3, 5.0, 4.4, 3.8, 10, 54),
+        (-3.8, -0.4, -0.3, 4.8, 4.4, 3.6, 10, 54),
+        (0.8, 3.1, -0.3, 4.8, 4.2, 4.0, 8, 50),
+        (-0.4, 0.8, 3.6, 4.4, 3.8, 3.1, 8, 48),
+        (1.5, -2.9, -0.3, 3.2, 2.8, 1.9, 12, 40),
     ], stones=7),
 }
 
@@ -1068,19 +1062,22 @@ def build_pile(spec, far, sink, palette, wet=None, grass_amount=None, foot_stone
     """A pile of boulders. Returns (geo, centres, top_z)."""
     prng = random.Random(spec["seed"] * 10 + 5)
     items = spec["boulders"]
-    cen = Vector((sum(b[0] for b in items) / len(items), sum(b[1] for b in items) / len(items), 0))
-    box = spec.get("box", 0.8)
+    cen = Vector((sum(b[0] for b in items) / len(items), sum(b[1] for b in items) / len(items), 0)) * spec.get("pack", 1.0)
+    box = spec.get("box", 0.88)
+    pack = spec.get("pack", 1.0)
     hulls, centres = [], []
     for i, b in enumerate(items):
         x, y, zb, w, d, h, tilt, n = b
+        x, y = x * pack, y * pack  # pack the masses into each other (overlap, deep crevices)
         brng = random.Random(spec["seed"] * 100 + i)  # same draw order near and far
         towards = cen - Vector((x, y, 0))
         tdir = math.atan2(towards.y, towards.x) if towards.length > 0.3 else brng.uniform(0, TAU)
         yaw = brng.uniform(0, TAU)
-        nn = max(10, n // 5) if far else n
+        nn = max(10, n // 5) if far else max(10, int(round(n * spec.get("facets", 1.0))))
         c0 = Vector((x, y, zb + h / 2))
-        pts, m = boulder_points(brng, c0, (w / 2, d / 2, h / 2), nn, yaw, tilt, tdir, egg=0.1, flats=5, box=box,
-                                top_cut=brng.uniform(0.8, 0.92))
+        pts, m = boulder_points(brng, c0, (w / 2, d / 2, h / 2), nn, yaw, tilt, tdir, egg=0.04, flats=3, box=box,
+                                top_cut=brng.uniform(spec.get("top_cut", 0.72), spec.get("top_cut", 0.72) + 0.1), jitter=0.09,
+                                flat_off=(0.86, 0.94))
         if far:
             pts = [c0 + (p - c0) * 1.05 for p in pts]  # the coarse hull lies inside; keep the outline
         low = min(p.z for p in pts)
@@ -1102,7 +1099,7 @@ def build_pile(spec, far, sink, palette, wet=None, grass_amount=None, foot_stone
         ids = [geo.vert(p, i + 1) for p in hv]
         ctr = sum(hv, Vector((0, 0, 0))) / len(hv)
         for t in ht:
-            geo.tri(ids[t[0]], ids[t[1]], ids[t[2]], sh, "soft", centre=ctr)
+            geo.tri(ids[t[0]], ids[t[1]], ids[t[2]], sh, "round", centre=ctr)
     geo.core = len(geo.f)  # the boulders; foot stones and grass follow
     # small stones around the foot (K4)
     if foot_stones and not far:
@@ -1132,100 +1129,24 @@ def build_pile(spec, far, sink, palette, wet=None, grass_amount=None, foot_stone
     return geo, centres, top_z
 
 
-def grass_tufts(geo, spec_seed, count, top_z):
-    """Small spiky grass tufts on the up-facing faces high on a pile (K3)."""
-    rng = random.Random(spec_seed * 10 + 11)
-    cands = []
-    for (a, b, c) in geo.f:
-        p0, p1, p2 = geo.v[a], geo.v[b], geo.v[c]
-        n = (p1 - p0).cross(p2 - p0)
-        if n.length < 1e-9:
-            continue
-        n.normalize()
-        ctr = (p0 + p1 + p2) / 3
-        if n.z > 0.75 and ctr.z > top_z * 0.45:
-            cands.append((ctr, geo.part[a]))
-    cands.sort(key=lambda t: (round(t[0].z, 4), round(t[0].x, 4), round(t[0].y, 4)))
-    if not cands:
-        return
-    for _ in range(count):
-        ctr, part = cands[rng.randrange(len(cands))]
-        base_z = ctr.z
-        a0 = rng.uniform(0, TAU)
-        for _b in range(5):
-            a = a0 + TAU * _b / 5 + rng.uniform(-0.4, 0.4)
-            d = Vector((math.cos(a), math.sin(a), 0))
-            side = Vector((-d.y, d.x, 0))
-            h = rng.uniform(0.3, 0.55)
-            w = rng.uniform(0.06, 0.09)
-            p0 = ctr + d * rng.uniform(0.0, 0.15) - Vector((0, 0, 0.05))
-            tip = p0 + d * rng.uniform(0.25, 0.45) + Vector((0, 0, h))
-
-            def s(c, z0=base_z):
-                return mul3(lerp3(GRASS_CAP, GRASS_CAP_DRY, 0.45), lerp(0.7, 1.15, smooth(z0 - 0.05, z0 + 0.6, c.p.z)))
-            for sgn in (-1.0, 1.0):  # both sides (the material culls back faces)
-                l = geo.vert(p0 - side * w, part)
-                r = geo.vert(p0 + side * w, part)
-                t = geo.vert(tip, part)
-                geo.tri(l, r, t, s, "up", outward=d * sgn + Vector((0, 0, 0.3)))
-
-
-def grass_clumps(geo, spec_seed, count, top_z):
-    """Chunky grass clumps on the highest up-facing faces and in the crevices between the top
-    boulders: the grass that runs over the top of an outcrop (K3, rock_formation sheets)."""
-    rng = random.Random(spec_seed * 10 + 12)
-    cands = []
-    for (a, b, c) in geo.f:
-        p0, p1, p2 = geo.v[a], geo.v[b], geo.v[c]
-        n = (p1 - p0).cross(p2 - p0)
-        if n.length < 1e-9:
-            continue
-        n.normalize()
-        ctr = (p0 + p1 + p2) / 3
-        if n.z > 0.55 and ctr.z > top_z * 0.15:
-            cands.append((ctr, n, geo.part[a]))
-    cands.sort(key=lambda t: (round(t[0].z, 4), round(t[0].x, 4), round(t[0].y, 4)))
-    if not cands:
-        return
-
-    def sh(c):
-        g = lerp3(hexc("#6f7d38"), hexc("#a09a4c"), clamp01(0.3 + 0.7 * c.ao * smooth(-0.4, 0.8, c.fn.z)))
-        return mul3(g, lerp(0.45, 1.0, c.ao))
-
-    for i in range(count):
-        ctr, n, part = cands[rng.randrange(len(cands))]
-        r = rng.uniform(0.45, 0.85)
-        t1 = n.cross(UP)
-        t1 = t1.normalized() if t1.length > 1e-6 else Vector((1, 0, 0))
-        t2 = n.cross(t1)
-        pts = []
-        for q in fib_sphere(12, rng, 0.4):
-            pts.append(ctr + t1 * (q.x * r * rng.uniform(0.8, 1.2)) + t2 * (q.y * r * rng.uniform(0.8, 1.2))
-                       + n * ((q.z * 0.5 + 0.15) * r * 0.8))
-        add_hull(geo, pts, part, sh, "soft")
-
-
 def build_tor(kind, far):
     spec = TORS[kind]
     geo, centres, top_z = build_pile(spec, far, 0.6, (ROCK_LIGHT, ROCK_WARM), grass_amount=spec["grass"],
                                      foot_stones=spec["stones"])
-    if not far:
-        grass_clumps(geo, spec["seed"], spec.get("clumps", 13), top_z)
-        grass_tufts(geo, spec["seed"], 9, top_z)
     return [(kind, geo)]
 
 
 COAST_SINK = 2.0
 COASTS = {
     # same boulder format; bottoms reach COAST_SINK below the water line (local 0)
-    "rock_coast_a": dict(seed=8444, box=0.66, groups=[[0, 1, 2, 3], [4]], boulders=[
+    "rock_coast_a": dict(seed=8444, box=0.8, groups=[[0, 1, 2, 3], [4]], boulders=[
         (0.0, 0.0, -2.0, 4.6, 3.9, 6.6, 8, 46),
         (2.8, 0.9, -2.0, 3.3, 2.9, 5.2, 14, 38),
         (-2.4, 1.1, -2.0, 3.1, 2.8, 4.8, 14, 36),
         (1.1, -2.0, -2.0, 2.3, 2.1, 3.5, 10, 30),
         (-5.0, -3.2, -2.0, 2.3, 2.0, 3.6, 10, 30),
     ]),
-    "rock_coast_b": dict(seed=8555, box=0.7, groups=[[0, 1], [2]], boulders=[
+    "rock_coast_b": dict(seed=8555, box=0.82, groups=[[0, 1], [2]], boulders=[
         (0.0, 0.0, -2.0, 3.9, 3.5, 5.8, 10, 44),
         (2.3, -1.0, -2.0, 2.6, 2.4, 4.2, 14, 34),
         (-3.2, 2.0, -2.0, 2.0, 1.8, 3.3, 8, 28),
@@ -1297,9 +1218,9 @@ def build_coast(kind, far):
 
 
 BOULDERS = {
-    "boulder_a": dict(seed=9001, grass=1.1, box=0.75, boulders=[(0.0, 0.0, -0.3, 2.7, 2.3, 3.0, 6, 110),
+    "boulder_a": dict(seed=9001, grass=1.1, box=0.85, boulders=[(0.0, 0.0, -0.3, 3.3, 2.8, 2.5, 6, 110),
                                                                 (1.7, -0.9, -0.15, 0.9, 0.8, 0.7, 10, 24)]),
-    "boulder_b": dict(seed=9002, grass=None, box=0.8, boulders=[(0.0, 0.0, -0.3, 3.1, 2.2, 2.0, 6, 112),
+    "boulder_b": dict(seed=9002, grass=None, box=0.88, boulders=[(0.0, 0.0, -0.3, 3.1, 2.2, 2.0, 6, 112),
                                                                 (-1.7, 0.8, -0.1, 0.8, 0.7, 0.6, 10, 22)]),
 }
 
