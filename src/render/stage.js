@@ -83,9 +83,14 @@ const HAZE_GLSL = /* glsl */ `
 
 /**
  * Adds the haze to a built-in material (Lambert, Standard, Basic...). Keeps any
- * onBeforeCompile the material already has, and runs it first.
+ * onBeforeCompile the material already has, and runs it first. Safe to call more than
+ * once on the same material.
  */
 export function applyHaze(material) {
+  // Meshes often share a material (a glTF model's parts do); hazing it twice would
+  // declare the haze uniforms twice and break the shader.
+  if (material.userData.hazed) return material;
+  material.userData.hazed = true;
   const previous = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     if (previous) previous(shader, renderer);
