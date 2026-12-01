@@ -3,7 +3,8 @@
 // y = focusY and viewWidth, the width in metres of what is in view at the focus height.
 //
 // Limits: viewWidth from MIN_VIEW_WIDTH to whatever shows all of `bounds` at the current
-// aspect ratio; the focus stays inside `bounds`.
+// aspect ratio; the focus stays inside `focusBounds` (the bounding rectangle of the land),
+// or inside `bounds` when that is not given.
 
 import * as THREE from 'three';
 
@@ -16,11 +17,13 @@ const SIN_T = Math.sin(TILT), COS_T = Math.cos(TILT);
 
 /**
  * @param {number} aspect width / height of the viewport
- * @param {{minX, minZ, maxX, maxZ}} bounds the area the focus stays in and the overview shows
- * @param {{focusY?: number}} [opts] height of the focus plane (default 0)
+ * @param {{minX, minZ, maxX, maxZ}} bounds the area the overview shows in full
+ * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}}} [opts] height of the
+ *   focus plane (default 0) and the rectangle the focus stays in (default bounds)
  */
 export function createCameraRig(aspect, bounds, opts = {}) {
   const focusY = opts.focusY ?? 0;
+  const fb = opts.focusBounds ?? bounds;
   const camera = new THREE.PerspectiveCamera(VFOV, aspect, 1, 1000);
   camera.rotation.set(-TILT, 0, 0, 'YXZ');
   const forward = new THREE.Vector3(0, -SIN_T, -COS_T);
@@ -28,7 +31,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
   const rig = {
     camera,
-    focus: { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 },
+    focus: { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 }, // the overview focus
     viewWidth: DEFAULT_VIEW_WIDTH,
     get maxViewWidth() { return maxViewWidth; },
 
@@ -93,8 +96,8 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     /** Applies the limits and moves the camera. */
     update() {
       rig.viewWidth = clamp(rig.viewWidth, MIN_VIEW_WIDTH, maxViewWidth);
-      rig.focus.x = clamp(rig.focus.x, bounds.minX, bounds.maxX);
-      rig.focus.z = clamp(rig.focus.z, bounds.minZ, bounds.maxZ);
+      rig.focus.x = clamp(rig.focus.x, fb.minX, fb.maxX);
+      rig.focus.z = clamp(rig.focus.z, fb.minZ, fb.maxZ);
       placeCamera();
     },
   };

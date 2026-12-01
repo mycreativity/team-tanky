@@ -10,7 +10,8 @@
 import { parseSeedParam } from './sim/rng.js';
 import { generateMap } from './sim/generator.js';
 import { parseMap } from './sim/hexmap.js';
-import { hexCenter } from './sim/hex.js';
+import { hexCenter, HEX_SIZE } from './sim/hex.js';
+import { TERRAIN } from './sim/terrain.js';
 import { buildHeightfield, worldBounds, raycastHeightfield } from './world/heightfield.js';
 import { buildGroundMap } from './world/groundmap.js';
 import { createStage } from './render/stage.js';
@@ -42,7 +43,10 @@ async function main() {
   stage.scene.add(terrain.group);
 
   let size = stage.resize();
-  const rig = createCameraRig(size.width / size.height, bounds, { focusY: meanLandHeight(hf) });
+  const rig = createCameraRig(size.width / size.height, bounds, {
+    focusY: meanLandHeight(hf),
+    focusBounds: landBounds(map) ?? bounds,
+  });
   applyViewParam(rig, map, params.get('view'));
 
   let pending = false;
@@ -104,6 +108,22 @@ async function loadMap() {
   return parseMap(await response.text()); // throws "Invalid map: ..." with the reason
 }
 
+/** Bounding rectangle of the land hexes (centres plus HEX_SIZE); null for a map without land. */
+function landBounds(map) {
+  let b = null;
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      if (map.terrain[row * map.cols + col] === TERRAIN.SEA) continue;
+      const c = hexCenter(col, row);
+      if (!b) b = { minX: c.x, minZ: c.z, maxX: c.x, maxZ: c.z };
+      b.minX = Math.min(b.minX, c.x); b.maxX = Math.max(b.maxX, c.x);
+      b.minZ = Math.min(b.minZ, c.z); b.maxZ = Math.max(b.maxZ, c.z);
+    }
+  }
+  if (b) { b.minX -= HEX_SIZE; b.minZ -= HEX_SIZE; b.maxX += HEX_SIZE; b.maxZ += HEX_SIZE; }
+  return b;
+}
+
 /** Average height of the land, used as the camera's focus plane. */
 function meanLandHeight(hf) {
   let sum = 0, n = 0;
@@ -114,7 +134,7 @@ function meanLandHeight(hf) {
 function applyViewParam(rig, map, view) {
   if (view === 'overview') {
     rig.viewWidth = rig.maxViewWidth;
-    // The focus is already the centre of the bounds.
+    // The focus starts at the centre of the bounds, which is what the overview fits.
   } else if (view && /^-?[\d.]+,-?[\d.]+,[\d.]+$/.test(view)) {
     const [x, z, w] = view.split(',').map(Number);
     rig.focus.x = x;
