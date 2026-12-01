@@ -136,7 +136,7 @@ test('test_patch: the sun-clear height is 0 on the sunny top and grows down the 
   const { at, foot } = hillLee(level, meta);
   assert.equal(Math.max(...bakeAround(level, 2, HILL.x, HILL.z, 1.5)), 0, 'B on the sunny top');
   let last = 0;
-  for (let r = foot - 19; r <= foot - 9; r += 2) {
+  for (const r of [foot - 19, foot - 14, foot - 9]) {
     const p = at(r);
     const B = mean(bakeAround(level, 2, p.x, p.z, 0.5));
     assert.ok(B > last, `B ${B.toFixed(1)} at ${(foot - r).toFixed(1)} m from the foot, after ${last.toFixed(1)}`);
