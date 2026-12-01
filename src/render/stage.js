@@ -12,8 +12,10 @@
 
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(0.62, 0.40, -0.67).normalize(); // towards the sun (target L1)
-const SUN_COLOR = '#ffe0b0';
+// Towards the sun (target L1). The level's level.json defines the sun; createStage copies
+// it in here, so this default only matters before a level is loaded.
+export const SUN_DIR = new THREE.Vector3(0.62, 0.40, -0.67).normalize();
+export const SUN_COLOR = '#ffe0b0';
 const SUN_INTENSITY = 5.0; // brief: 2.6, see the Task 8 report
 const SKY_COLOR = '#bcd4e6';
 const GROUND_COLOR = '#6b5a3c';
@@ -32,12 +34,24 @@ const HAZE_MAX_AWAY = 0.3;
 
 export const SEA_COLOR = '#3f6f8f'; // deep water (target S3), used by the placeholder sea
 
+// Ground light (terrain_view.js, research section 2):
+//   albedo * (sun * max(dot(N, L), 0) * min(bakedSun, liveShadow) + mix(coolShadow, sky, N.y * 0.5 + 0.5) * bakedSky)
+// The colours are sRGB; `sunScale` multiplies the (linear) sun colour. Tuned so open, flat
+// grass in the sun shows about the board's #8a8f45 and grass in a hill's shadow about
+// #3d4a2a (target L2): warm light from the sun term, cool shadow from the sky term.
+export const GROUND_LIGHT = {
+  sun: SUN_COLOR,
+  sunScale: 1.92,
+  sky: '#85a9ca',
+  coolShadow: '#55678a',
+};
+
 const SHADOW_MAP_SIZE = 2048;
 // Axes of the shadow camera, which three.js points from the light at its target with
-// Object3D.DEFAULT_UP: its z axis is SUN_DIR.
-const _basis = new THREE.Matrix4().lookAt(SUN_DIR, new THREE.Vector3(), THREE.Object3D.DEFAULT_UP);
-const LIGHT_X = new THREE.Vector3().setFromMatrixColumn(_basis, 0);
-const LIGHT_Y = new THREE.Vector3().setFromMatrixColumn(_basis, 1);
+// Object3D.DEFAULT_UP: its z axis is SUN_DIR. Set by setSunDirection.
+const LIGHT_X = new THREE.Vector3();
+const LIGHT_Y = new THREE.Vector3();
+const _basis = new THREE.Matrix4();
 const _centre = new THREE.Vector3();
 const SHADOW_MAX_RADIUS = 500; // metres; with more in view, shadows are off
 const SHADOW_RADIUS_STEP = 16; // radius rounded up to this, so texels keep their size while panning
@@ -53,7 +67,7 @@ const hazed = new WeakSet(); // materials applyHaze has already set up
 
 /** Shared by every hazed material; the stage updates them. */
 export const hazeUniforms = {
-  uHazeSunDir: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() },
+  uHazeSunDir: { value: new THREE.Vector2() }, // set by setSunDirection
   uHazeSun: { value: srgbVec(HAZE_SUN) },
   uHazeAway: { value: srgbVec(HAZE_AWAY) },
   uHazeNear: { value: new THREE.Vector2(200, 150) }, // start away from and towards the sun
@@ -165,7 +179,19 @@ function createSky() {
   return sky;
 }
 
-export function createStage(canvas) {
+/** Points the sun (SUN_DIR), the shadow camera's axes and the haze at `dir` [x, y, z]. */
+function setSunDirection(dir) {
+  SUN_DIR.set(dir[0], dir[1], dir[2]).normalize();
+  _basis.lookAt(SUN_DIR, new THREE.Vector3(), THREE.Object3D.DEFAULT_UP);
+  LIGHT_X.setFromMatrixColumn(_basis, 0);
+  LIGHT_Y.setFromMatrixColumn(_basis, 1);
+  hazeUniforms.uHazeSunDir.value.set(SUN_DIR.x, SUN_DIR.z).normalize();
+}
+setSunDirection(SUN_DIR.toArray());
+
+/** @param {{sun?: number[]}} [opts] `sun`: direction towards the sun, from the level. */
+export function createStage(canvas, opts = {}) {
+  if (opts.sun) setSunDirection(opts.sun);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)));
   renderer.shadowMap.enabled = true;

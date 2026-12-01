@@ -2,7 +2,7 @@
 
 export const DEFAULT_SEED = 7;
 
-/** Fast 32-bit seeded generator. Returns a function giving uniform values in [0, 1). */
+/** Fast 32-bit seeded random source. Returns a function giving uniform values in [0, 1). */
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {

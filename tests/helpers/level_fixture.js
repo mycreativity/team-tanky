@@ -189,7 +189,7 @@ export function levelFiles(level) {
  * A busier island for the driving and route tests, standing in for a real level: rolling
  * hills, mud, rock patches, a raised block with cliffs, groups of pines, loose bushes and
  * stones, and a sea channel across the middle with one bridge off the centre line (so the
- * route between the bases has to detour). Everything comes from a fixed-seed generator and
+ * route between the bases has to detour). Everything comes from a fixed-seed random source and
  * stays at least 40 m from the bases and 25 m from the bridge.
  * `island` as in fixtureLevel; default [400, 200]. Use [1000, 400] for a 1 km level.
  */

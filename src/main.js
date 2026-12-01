@@ -1,21 +1,17 @@
-// Entry point: builds the island from ?seed= or ?map=, and shows it with a camera you can
-// pan (drag) and zoom (pinch or wheel).
+// Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
+// a camera you can pan (drag) and zoom (pinch or wheel).
 //
 // URL options:
-//   ?seed=<text>            which island (default DEFAULT_SEED)
-//   ?map=<path/to/map.json> load a map file instead; on failure the error is shown
+//   ?level=<name>           which level folder (default DEFAULT_LEVEL); on failure the error is shown
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
-//   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers)
+//   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
+//                           also puts window.tanky = {renderer, scene, camera, level, terrain, render}
+//                           for the console
 //   ?q=<layer>:<level>,...  quality layers, e.g. ?q=shadows:low,effects:off
 
-import { parseSeedParam } from './sim/rng.js';
-import { generateMap } from './sim/generator.js';
-import { parseMap } from './sim/hexmap.js';
-import { hexCenter, HEX_SIZE } from './sim/hex.js';
-import { TERRAIN } from './sim/terrain.js';
-import { buildHeightfield, worldBounds, raycastHeightfield } from './world/heightfield.js';
-import { buildGroundMap } from './world/groundmap.js';
+import { loadLevel } from './level/load_level.js';
+import { raycastLevel } from './world/level.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
@@ -23,7 +19,9 @@ import { createGestures } from './input/gestures.js';
 import { parseQuality, createFpsMeter } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 
+const DEFAULT_LEVEL = 'test_patch'; // island_01 once it exists (Task 14)
 const RAY_MAX = 20000; // metres
+const WATER_LEVEL = 0.3; // metres; ground below is water
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -38,21 +36,20 @@ main().catch((err) => {
 });
 
 async function main() {
-  const map = await loadMap();
-  const hf = buildHeightfield(map);
-  const groundMap = buildGroundMap(map);
-  const bounds = worldBounds(map);
+  // The whole level is loaded and checked before anything is drawn: never half a world.
+  const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
+  const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const stage = createStage(canvas);
-  const terrain = createTerrainView(hf, groundMap, map);
+  const stage = createStage(canvas, { sun: level.sun });
+  const terrain = createTerrainView(level, stage.renderer, quality);
   stage.scene.add(terrain.group);
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
-    focusY: meanLandHeight(hf),
-    focusBounds: landBounds(map) ?? bounds,
+    focusY: meanLandHeight(level),
+    focusBounds: bounds, // the focus stays on the level
   });
-  applyViewParam(rig, map, params.get('view'));
+  applyViewParam(rig, level, params.get('view'));
 
   const debug = params.has('debug');
   const panel = debug ? createDebugPanel({ quality }) : null;
@@ -69,6 +66,7 @@ async function main() {
   function render() {
     pending = false;
     rig.update();
+    terrain.update(rig.camera, rig.focus);
     stage.setHazeDistance(rig.distance());
     stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
     stage.renderer.render(stage.scene, rig.camera);
@@ -91,9 +89,18 @@ async function main() {
   window.addEventListener('resize', onResize);
   window.addEventListener('orientationchange', onResize);
 
+  // A lost WebGL context (tab in the background, memory pressure): three.js stops drawing
+  // and, when the context comes back, sets itself up again. The textures are then remade
+  // from the Level's arrays, which are the authority, and the frame is drawn again.
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => {
+    terrain.rebuildTextures();
+    requestRender();
+  });
+
   const groundPoint = (x, y) => {
     const ray = rig.screenRay(x, y, size.width, size.height);
-    return raycastHeightfield(hf, ray.origin, ray.dir, RAY_MAX) || rig.focusPlanePoint(x, y, size.width, size.height);
+    return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || rig.focusPlanePoint(x, y, size.width, size.height);
   };
 
   const gestures = createGestures({
@@ -110,54 +117,27 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
+  if (debug) window.tanky = { renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, render: requestRender };
   requestRender();
 }
 
-async function loadMap() {
-  const path = params.get('map');
-  if (path === null) return generateMap(parseSeedParam(params.get('seed')));
-  let response;
-  try {
-    response = await fetch(path);
-  } catch (err) {
-    throw new Error(`Could not load map ${path}: ${err.message}`);
-  }
-  if (!response.ok) throw new Error(`Could not load map ${path}: HTTP ${response.status} ${response.statusText}`.trim());
-  return parseMap(await response.text()); // throws "Invalid map: ..." with the reason
-}
-
-/** Bounding rectangle of the land hexes (centres plus HEX_SIZE); null for a map without land. */
-function landBounds(map) {
-  let b = null;
-  for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
-      if (map.terrain[row * map.cols + col] === TERRAIN.SEA) continue;
-      const c = hexCenter(col, row);
-      if (!b) b = { minX: c.x, minZ: c.z, maxX: c.x, maxZ: c.z };
-      b.minX = Math.min(b.minX, c.x); b.maxX = Math.max(b.maxX, c.x);
-      b.minZ = Math.min(b.minZ, c.z); b.maxZ = Math.max(b.maxZ, c.z);
-    }
-  }
-  if (b) { b.minX -= HEX_SIZE; b.minZ -= HEX_SIZE; b.maxX += HEX_SIZE; b.maxZ += HEX_SIZE; }
-  return b;
-}
-
-/** Average height of the land, used as the camera's focus plane. */
-function meanLandHeight(hf) {
+/** Average height of the land (above the water), used as the camera's focus plane. */
+function meanLandHeight(level) {
   let sum = 0, n = 0;
-  for (let i = 0; i < hf.data.length; i++) if (hf.data[i] > 0) { sum += hf.data[i]; n++; }
+  for (const v of level.height.data) if (v > WATER_LEVEL) { sum += v; n++; }
   return n ? sum / n : 0;
 }
 
-function applyViewParam(rig, map, view) {
+function applyViewParam(rig, level, view) {
   const parts = view ? view.split(',').map(Number) : [];
   if (view === 'overview') {
     rig.viewWidth = rig.maxViewWidth;
-    // The focus starts at the centre of the bounds, which is what the overview fits.
+    // The focus starts at the centre of the level, which is what the overview fits.
   } else if (parts.length === 3 && parts.every(Number.isFinite) && parts[2] > 0) {
     [rig.focus.x, rig.focus.z, rig.viewWidth] = parts;
-  } else { // no view, or one that is not three numbers: the default view
-    const start = hexCenter(map.bases[0].col, map.bases[0].row);
+  } else { // no view, or one that is not three numbers: the default view, at the bay base
+    if (view) console.warn(`?view=: "${view}" is not "overview" or x,z,width; the default view is used`);
+    const start = level.bases.find((b) => b.kind === 'bay') ?? level.bases[0];
     rig.focus.x = start.x;
     rig.focus.z = start.z;
   }

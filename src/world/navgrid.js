@@ -115,7 +115,7 @@ export function cellIndex(nav, x, z) {
 /**
  * Calls fn(cellIndex) for every cell whose centre lies within `radius` of (x, z), clipped to
  * the grid. Stops and returns false as soon as fn returns false; true otherwise.
- * Works on anything with the grid fields {minX, minZ, cell, nx, nz} (a heightfield too).
+ * Works on anything with the grid fields {minX, minZ, cell, nx, nz} (a height grid too).
  */
 export function forEachCellInCircle(nav, x, z, radius, fn) {
   const { minX, minZ, cell, nx, nz } = nav;
