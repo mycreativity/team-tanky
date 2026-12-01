@@ -1,0 +1,205 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateMap } from '../src/sim/generator.js';
+import { hexCenter } from '../src/sim/hex.js';
+import { indexOf } from '../src/sim/hexmap.js';
+import { TERRAIN } from '../src/sim/terrain.js';
+import { speedAt } from '../src/world/navgrid.js';
+import {
+  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
+} from '../src/sim/game.js';
+import { worldFrom, mapFrom, grassMap, findShorePointInWater } from './world-helpers.js';
+
+// ---------------------------------------------------------------------------
+// Helpers
+
+/** Calls stepGame seconds * 30 times. */
+function run(game, seconds) {
+  for (let i = 0; i < Math.round(seconds * 30); i++) stepGame(game);
+}
+
+/** A game on grassMap(): 20 by 12 hexes, all grass at level 1, bases at (3, 6) and (16, 6). */
+function flat() {
+  const w = worldFrom(grassMap());
+  return createGame(w.map, w.nav);
+}
+
+const island = worldFrom(generateMap(7));
+
+// ---------------------------------------------------------------------------
+// The plan's tests
+
+test('fixed values and the starting state', () => {
+  assert.equal(SIM_DT, 1 / 30);
+  assert.equal(TRACK_SPACING, 0.5);
+  assert.equal(MAX_CATCHUP_STEPS, 5);
+  const g = flat(), c = hexCenter(3, 6);
+  assert.equal(g.tank.x, c.x); assert.equal(g.tank.z, c.z);
+  assert.equal(g.tank.heading, 0); assert.equal(g.tank.speed, 0); assert.equal(g.tank.mud, 0);
+  assert.equal(g.tank.path, null);
+  assert.equal(g.time, 0);
+  assert.equal(g.tracks.count, 0);
+  assert.deepEqual(g.tankPrev, { x: c.x, z: c.z, heading: 0 });
+});
+
+test('drives to the tapped point and stops there', () => {
+  const g = flat(); const goal = { x: g.tank.x + 70, z: g.tank.z + 13 };
+  assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+  run(g, 60);
+  assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3);
+  assert.equal(g.tank.path, null); assert.equal(g.tank.speed, 0);
+});
+
+test('moves smoothly: no jumps, no kinks', () => {
+  const g = flat(); orderMove(g, g.tank.x + 40, g.tank.z + 30);
+  let px = g.tank.x, pz = g.tank.z, ph = g.tank.heading;
+  for (let i = 0; i < 1800; i++) {
+    stepGame(g);
+    assert.ok(Math.hypot(g.tank.x - px, g.tank.z - pz) <= 9 * SIM_DT + 1e-6);
+    const dh = Math.abs(Math.atan2(Math.sin(g.tank.heading - ph), Math.cos(g.tank.heading - ph)));
+    assert.ok(dh <= 1.6 * SIM_DT + 1e-6);
+    px = g.tank.x; pz = g.tank.z; ph = g.tank.heading;
+  }
+});
+
+test('never leaves drivable ground on a real island', () => {
+  const w = island; const g = createGame(w.map, w.nav);
+  const b = hexCenter(w.map.bases[1].col, w.map.bases[1].row);
+  assert.equal(orderMove(g, b.x, b.z).ok, true);
+  for (let i = 0; i < 30 * 900 && g.tank.path; i++) { stepGame(g); assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0); }
+  assert.equal(g.tank.path, null);
+  assert.ok(Math.hypot(g.tank.x - b.x, g.tank.z - b.z) < 0.3);
+});
+
+test('rejections and snapping', () => {
+  const w = island; const g = createGame(w.map, w.nav);
+  assert.deepEqual(orderMove(g, w.hf.minX + 5, w.hf.minZ + 5), { ok: false, reason: 'blocked' }); // far out at sea
+  assert.deepEqual(orderMove(g, 1e6, 1e6), { ok: false, reason: 'blocked' });
+  const x = g.tank.x; run(g, 1); assert.equal(g.tank.x, x);
+  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
+  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
+  const g2 = createGame(two.map, two.nav), far = hexCenter(11, 1);
+  assert.deepEqual(orderMove(g2, far.x, far.z), { ok: false, reason: 'unreachable' });
+});
+
+test('a tap just off drivable ground goes to the nearest drivable point', () => {
+  const w = island; const g = createGame(w.map, w.nav);
+  const shore = findShorePointInWater(w, 4); // a point in the water at most 4 m from drivable land in the tank's region
+  assert.ok(shore);
+  assert.equal(speedAt(w.nav, shore.x, shore.z), 0);
+  const r = orderMove(g, shore.x, shore.z);
+  assert.equal(r.ok, true); assert.ok(speedAt(w.nav, r.dest.x, r.dest.z) > 0);
+  assert.ok(Math.hypot(r.dest.x - shore.x, r.dest.z - shore.z) <= 8);
+});
+
+test('new orders while driving: no jump, arrives at the last one', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  orderMove(g, home.x + 70, home.z); run(g, 3);
+  const x = g.tank.x, z = g.tank.z;
+  for (let i = 0; i < 20; i++) orderMove(g, home.x + (i % 2) * 20, home.z + 20); // rapid taps
+  assert.equal(g.tank.x, x); assert.equal(g.tank.z, z);
+  orderMove(g, home.x, home.z); run(g, 60);
+  assert.ok(Math.hypot(g.tank.x - home.x, g.tank.z - home.z) < 0.3);
+});
+
+test('an order to its own position changes nothing', () => {
+  const g = flat(); assert.equal(orderMove(g, g.tank.x + 0.2, g.tank.z).ok, true);
+  run(g, 1); assert.equal(g.tracks.count, 0);
+});
+
+test('tracks: one stamp per half metre, without a maximum', () => {
+  const g = flat(); orderMove(g, g.tank.x + 70, g.tank.z); run(g, 60);
+  const expected = 70 / TRACK_SPACING;
+  assert.ok(g.tracks.count > expected * 0.9 && g.tracks.count < expected * 1.3);
+  for (let i = 0; i < 400; i++) { orderMove(g, g.tank.x + (i % 2 ? -36 : 36), g.tank.z); run(g, 20); }
+  assert.ok(g.tracks.count > 20000);
+  assert.ok(g.tracks.data.length >= g.tracks.count * 4);
+});
+
+test('mud makes the tank dirty and it stays dirty', () => {
+  const m = grassMap(); for (let d = 1; d <= 5; d++) for (const r of [5, 6, 7]) m.terrain[indexOf(m, 3 + d, r)] = TERRAIN.MUD;
+  const w = worldFrom(m); const g = createGame(w.map, w.nav); const far = hexCenter(8, 6);
+  orderMove(g, far.x, far.z); run(g, 90);
+  assert.ok(g.tank.mud > 0.5 && g.tank.mud <= 1);
+  assert.ok(g.tracks.data[(g.tracks.count - 20) * 4 + 3] === 1);
+  const mud = g.tank.mud; const home = hexCenter(3, 6);
+  orderMove(g, home.x, home.z); run(g, 90); assert.ok(g.tank.mud >= mud);
+});
+
+test('back from the background: bounded catch-up', () => {
+  const g = flat(); const clock = createClock();
+  orderMove(g, g.tank.x + 70, g.tank.z);
+  clock.advance(g, 0.11); // three steps
+  const x = g.tank.x; const alpha = clock.advance(g, 600); // ten minutes away
+  assert.ok(g.tank.x - x <= 9 * SIM_DT * MAX_CATCHUP_STEPS + 1e-6);
+  assert.ok(alpha >= 0 && alpha <= 1);
+  assert.ok(Math.abs(g.time - (3 + MAX_CATCHUP_STEPS) * SIM_DT) < 1e-9);
+});
+
+// ---------------------------------------------------------------------------
+// Extra tests for the issue's acceptance criteria and the interface
+
+test('an order to its own position while driving: no jump, and it comes back there', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  orderMove(g, home.x + 70, home.z); run(g, 4);
+  assert.ok(g.tank.speed > 5);
+  const here = { x: g.tank.x, z: g.tank.z };
+  const r = orderMove(g, here.x, here.z);
+  assert.equal(r.ok, true);
+  assert.equal(g.tank.x, here.x); assert.equal(g.tank.z, here.z);
+  run(g, 30);
+  assert.equal(g.tank.path, null);
+  assert.ok(Math.hypot(g.tank.x - here.x, g.tank.z - here.z) < 0.3);
+});
+
+test('a tap on another island is refused, also while driving, and the tank keeps its order', () => {
+  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
+  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
+  const g = createGame(two.map, two.nav), near = hexCenter(2, 2), far = hexCenter(11, 1);
+  assert.equal(orderMove(g, near.x, near.z).ok, true);
+  run(g, 1);
+  assert.deepEqual(orderMove(g, far.x, far.z), { ok: false, reason: 'unreachable' });
+  run(g, 30);
+  assert.ok(Math.hypot(g.tank.x - near.x, g.tank.z - near.z) < 0.3);
+});
+
+test('a tap in the sea within 8 m of another island is unreachable, not snapped across', () => {
+  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
+  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
+  const g = createGame(two.map, two.nav);
+  const shore = hexCenter(9, 1); // the far island's beach
+  let x = shore.x; while (speedAt(two.nav, x, shore.z) > 0) x -= 0.5; // step out into the water
+  assert.deepEqual(orderMove(g, x - 1, shore.z), { ok: false, reason: 'unreachable' });
+});
+
+test('tankPrev holds the pose before the last step', () => {
+  const g = flat(); orderMove(g, g.tank.x + 30, g.tank.z); run(g, 2);
+  const before = { x: g.tank.x, z: g.tank.z, heading: g.tank.heading };
+  stepGame(g);
+  assert.deepEqual(g.tankPrev, before);
+  assert.notEqual(g.tank.x, before.x);
+});
+
+test('turning on the spot leaves one stamp per 0.2 rad', () => {
+  const g = flat(); orderMove(g, g.tank.x - 30, g.tank.z); // straight behind: turn half a circle first
+  run(g, 1.3); // it starts to drive once the heading error is under 0.8 rad, after about 1.46 s
+
+  assert.equal(g.tank.speed, 0);
+  const turned = Math.abs(Math.atan2(Math.sin(g.tank.heading), Math.cos(g.tank.heading)));
+  assert.ok(Math.abs(g.tracks.count - Math.floor(turned / 0.2)) <= 1, `${g.tracks.count} stamps after ${turned} rad`);
+});
+
+test('the same orders give exactly the same game', () => {
+  const play = () => {
+    const g = createGame(island.map, island.nav);
+    const b = hexCenter(island.map.bases[1].col, island.map.bases[1].row);
+    orderMove(g, b.x, b.z); run(g, 20);
+    orderMove(g, g.tank.x - 15, g.tank.z + 10); run(g, 10);
+    return g;
+  };
+  const a = play(), b = play();
+  assert.deepEqual(a.tank, b.tank);
+  assert.equal(a.time, b.time);
+  assert.equal(a.tracks.count, b.tracks.count);
+  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * 4), b.tracks.data.subarray(0, b.tracks.count * 4));
+});
