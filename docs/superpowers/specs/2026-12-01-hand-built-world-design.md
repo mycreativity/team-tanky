@@ -16,16 +16,21 @@ The reference is `art/boards/r2-B-gestileerd-warm_REFERENTIE.jpeg`. `art/LOOK_AN
 - **Hand-placed shapes, rule-filled small detail.** Everything you recognise as a shape is placed deliberately by the level script: hills, earth banks, muddy lows, paths, coast, tree groups, rock formations. Inside those, the script fills in the small things by fixed rules: grass tufts, pebbles, loose stones, small bushes, bare patches in the grass. The rules are deterministic, so running the script again gives the same result; nothing is an invented landscape.
 - **Base sites that fit the factions.** One end of the island has a bay with deep water for the fleet's harbour; the other end has a rock massif for the mountain faction's fort. In this step both sites stay empty (no buildings). Fairness is measured in travel times, routes and cover, not by mirrored terrain.
 - **Review moments.** The builder checks every kit part against its board crop itself. The owner reviews at three moments: (a) the first set of kit parts (trees, rocks, muddy low, hill with earth bank), (b) the ground with the owner's textures, (c) the first complete island. Work that builds on a moment waits for the owner's verdict on it.
-- **Test devices:** the OnePlus 7 (Chrome) and the iPhone 16 (Safari), as in the step-1 design. The work starts with a frame counter and a first measurement on both phones, so the detail budget is known before detail is added.
-- **Lighting approach C:** the light on the ground is baked in Blender in advance (soft hill and cliff shadows, sky light, dark corners). Trees, rocks, bushes and the tank get live sun shadows. Reason: baked light gives the painted look a phone cannot compute live; keeping the props out of the bake keeps permanent destruction correct (a fallen tree takes its shadow with it).
+- **Beauty first, phones later (decided 1 December 2026).** First a detailed, faithful version that runs smoothly on the owner's Mac in the browser, without holding back for phones. Only when the owner is happy with the look is it made to run on the phones (OnePlus 7, iPhone 16), as a separate phase. To keep that second phase possible, every expensive effect is a switchable quality layer, and its cost is measured and written down as it is added.
+- **Lighting approach C:** the light on the ground is baked in Blender in advance (soft hill and cliff shadows, sky light, dark corners). Trees, rocks, bushes and the tank get live sun shadows. Reason: baked light gives the painted look that live light cannot compute cheaply, and it stays usable on phones later; keeping the props out of the bake keeps permanent destruction correct (a fallen tree takes its shadow with it).
 
 ## Goals
 
 - A screenshot in the default view (about 130 m wide, camera as now), placed next to the board, shows the same world: the same kinds of shapes, light, colours, proportions and richness of detail. For every element in the detail inventory below, an in-game crop placed next to the board crop of that element is recognisably the same thing in the same style.
 - Every part of the kit is made once, checked against its board crop, and then reused many times without looking repeated.
 - The first level is a playable island with two base sites at the ends (a bay and a rock massif), at least two routes between them, and fair travel times, routes and cover for both sides.
-- At least 30 frames per second on the OnePlus 7 in the default view, also while panning and zooming. Where a detail and the frame rate conflict, the frame rate wins and the owner is told which detail was reduced.
+- Phase 1 (beauty): smooth (around 60 frames per second) in Chrome on the owner's Mac in the default view, also while panning and zooming. Detail and faithfulness come first.
+- Phase 2 (phones, after the owner approves the look): at least 30 frames per second on the OnePlus 7 and the iPhone 16. Effects are scaled down or switched off per quality layer; the owner is told which details were reduced.
 - Everything destruction (step 2) needs stays possible: trees and rocks are separate, breakable objects; the ground can still receive craters, tracks and scorch marks; nothing about a prop is baked into the ground.
+
+## Quality layers
+
+Every effect that costs real frame time (screen effects, shadow resolution, density of small detail, texture sizes, sea detail, the far LOD distance) is a quality layer with an on/off switch or a level, chosen at start-up and visible in `?debug`. Phase 1 runs everything at the highest level. The builder keeps a short cost log (what each layer costs on the Mac), so phase 2 starts with numbers instead of guesses.
 
 ## Not in this design
 
@@ -36,7 +41,7 @@ Multiple levels (the kit makes more levels cheap later, but this design delivers
 - A world that is "in the style of" but where elements visibly differ from the board (cones for trees, blobs for rocks, flat colour for ground, a flat sea).
 - A world where a repeated part is recognisable as the same copy.
 - Baked light that contradicts destruction: no baked tree or rock shadows on the ground.
-- A beautiful world that stutters on the phone.
+- A beautiful world built in a way that can never be brought to a phone (for example, depending on an effect that has no cheaper fallback).
 - Any trace of a grid: no hexagons, no straight lines or 120-degree corners in relief, ground or coast.
 
 ## Approaches considered
@@ -68,7 +73,7 @@ The level is a set of plain data files, so it can be saved, loaded, sent to anot
 
 ### Baked ground light
 
-Blender renders, for the ground only, the light that the phone cannot compute: the sun's soft shadows from hills, cliffs and landforms, the sky light, and the darkening in hollows and creases. It is stored as a texture over the island. Props are not part of this bake.
+Blender renders, for the ground only, the light that is too expensive to compute live: the sun's soft shadows from hills, cliffs and landforms, the sky light, and the darkening in hollows and creases. It is stored as a texture over the island. Props are not part of this bake.
 
 What is baked is **visibility, not finished light** (research, recommendation 1): per point of ground, how much of the sun it sees (soft hill and cliff shadows), how much of the sky it sees (darker in hollows and creases), and how high above the ground the sun ray clears the terrain. The game computes the sun's angle on the ground live from the height (so a crater later gets a lit and a shadow side) and combines baked and live shadow with a minimum, so a prop shadow inside a hill shadow does not darken twice. Warm light and cool shadow (L2) come from a warm sun term and a cool sky term. The terrain itself does not cast into the live shadow map; the bake carries its shadows. When the ground changes later (craters), the visibility is recomputed for that small area in the game.
 
@@ -109,7 +114,7 @@ This is the checklist each kit part and each level is held against. The builder 
 - Tree shadows are dappled: the gaps between crown clumps show in the shadow; under groups they merge (L3).
 - Pale warm haze towards the sun in the upper right, over sea and far land (L4); clear and saturated elsewhere.
 - Slight vignette (L6).
-- The board also shows depth-of-field blur at the top and bottom edge. The global constraints forbid full-screen post-processing for frame-rate reasons; see "Honest limits".
+- The board also shows depth-of-field blur at the top and bottom edge (tilt-shift). In phase 1 this is a screen effect; on phones it may have to go (see "Honest limits").
 
 **Relief**
 - Rolling ground everywhere, never flat for long (R1); hills with rounded shoulders, a lit side and a shadow side (R2).
@@ -153,14 +158,14 @@ The builder writes the prompts and says exactly what is needed; the owner genera
 2. **Close-up reference sheets** for the parts that are hardest to model from the board alone: a pine of each family seen from the game camera angle and from the side, a rock formation, a bush, a muddy low with puddles, an eroded bank. These give the builder shapes and colours to match; they are not used in the game.
 3. **Decal sheets**: puddle outlines, mossy mud edges, pebble clusters, path edges, foam patterns. Optional; the builder can make simpler versions itself.
 4. **The final say on the look** at the three review moments (see "Decisions").
-5. **Frame rates** from both phones when the builder asks (with `?debug`).
+5. **Frame rates** from both phones in phase 2, when the builder asks (with `?debug`).
 
 If an input is not there yet, the builder continues with a generated stand-in and replaces it when the input arrives.
 
 ## Honest limits
 
 - The board is a generated painting. Pixel-exact equality is not possible; the target is that each element is recognisably the same thing in the same style when placed side by side.
-- Depth-of-field blur at the top and bottom of the board is a full-screen effect; it is left out for the frame rate. The haze covers part of what it does at the top, and coarser detail towards the top and bottom edge gives a little of the impression. A real blur strip would be a partial screen pass and needs the owner's approval later.
+- Screen effects that make the board look like a photograph of a miniature (tilt-shift blur at top and bottom, soft contact shadows between objects, a gentle glow towards the sun) are allowed in phase 1 as quality layers. On phones some will likely have to go; the haze and baked shading then carry part of the look.
 - The soft light inside tree crowns and between rocks is approximated with baked vertex colours; it will be close, not equal.
 - Phone memory limits how sharp the baked ground light can be over the whole island; the sharpness comes from the textures and decals, the bake carries the soft light.
 
@@ -173,4 +178,4 @@ If an input is not there yet, the builder continues with a generated stand-in an
 
 ## Left to the builder
 
-File formats and resolutions of the level files (within the phone's memory and the 30 fps target), how landform stamps are blended, how the bake is set up in Blender, the island's exact size and shape (roughly a kilometre long, as in the step-1 design), the number of variants per kit part, the order of the work, and how the in-game crop checks are automated.
+File formats and resolutions of the level files (generous in phase 1, but each with a smaller fallback for phase 2), how landform stamps are blended, how the bake is set up in Blender, the island's exact size and shape (roughly a kilometre long, as in the step-1 design), the number of variants per kit part, the order of the work, and how the in-game crop checks are automated.
