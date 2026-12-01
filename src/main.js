@@ -6,6 +6,8 @@
 //   ?map=<path/to/map.json> load a map file instead; on failure the error is shown
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
+//   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers)
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=shadows:low,effects:off
 
 import { parseSeedParam } from './sim/rng.js';
 import { generateMap } from './sim/generator.js';
@@ -18,11 +20,14 @@ import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createGestures } from './input/gestures.js';
+import { parseQuality, createFpsMeter } from './render/quality.js';
+import { createDebugPanel } from './ui/debug_panel.js';
 
 const RAY_MAX = 20000; // metres
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
+const quality = parseQuality(params.get('q'));
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 addFullscreenButton();
@@ -49,6 +54,11 @@ async function main() {
   });
   applyViewParam(rig, map, params.get('view'));
 
+  const debug = params.has('debug');
+  const panel = debug ? createDebugPanel({ quality }) : null;
+  const meter = createFpsMeter();
+  let lastFrame = 0;
+
   let pending = false;
   function requestRender() {
     if (pending) return;
@@ -63,6 +73,14 @@ async function main() {
     stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
     stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
+    if (panel) {
+      const now = performance.now();
+      if (lastFrame) meter.frame(now - lastFrame);
+      lastFrame = now;
+      const info = stage.renderer.info.render;
+      panel.setStats({ fps: meter.fps, ms: meter.ms, drawCalls: info.calls, triangles: info.triangles });
+      requestRender(); // keep rendering every frame while the panel is open
+    }
   }
 
   function onResize() {

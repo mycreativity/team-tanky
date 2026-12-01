@@ -82,3 +82,18 @@ body {
     display: flex;
   }
 }
+
+#debug-panel {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 20;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #e8f0e0;
+  font: 12px/1.35 ui-monospace, Menlo, monospace;
+  pointer-events: none;
+  border-radius: 4px;
+}
+#debug-panel pre { margin: 0 0 6px; }
+#debug-panel pre:last-child { margin: 0; opacity: 0.75; }

@@ -1,0 +1,22 @@
+[
+  {"name": "pine_group", "box": [470, 580, 520, 520], "targets": ["T1", "T2", "T4", "T5", "T6"], "note": "Group of dense conifers, taller in the middle, with bushes and a young tree at the edge"},
+  {"name": "pine_tall", "box": [2160, 100, 380, 300], "targets": ["T2", "T3"], "note": "Tall slender pines with open clumped crowns on a bare trunk, at the coast"},
+  {"name": "pine_dense_edge", "box": [1080, 1160, 860, 376], "targets": ["T1", "T3", "T4"], "note": "Row of bushy dark conifers, clumped crowns, lit tops and dark undersides"},
+  {"name": "bush_cluster", "box": [820, 850, 260, 200], "targets": ["C1"], "note": "Low dense dark bushes in a cluster next to a stone"},
+  {"name": "rock_formation_large", "box": [1020, 330, 340, 200], "targets": ["K1", "K2"], "note": "Pile of large rounded boulders with cracks, pale lit tops, blue-grey shadow sides"},
+  {"name": "rock_formation_overgrown", "box": [1430, 215, 260, 170], "targets": ["K1", "K3"], "note": "Granite outcrop partly overgrown, grass over the top"},
+  {"name": "rock_coast", "box": [2420, 330, 260, 240], "targets": ["K5", "S1"], "note": "Formation at the waterline with boulders in the water and foam"},
+  {"name": "stones_around_rock", "box": [2050, 590, 260, 210], "targets": ["K4", "C3"], "note": "Boulder formation with small boulders and stones lying around it"},
+  {"name": "mud_low", "box": [860, 500, 800, 560], "targets": ["R4", "G4"], "note": "Mud in the lowest place: dark wet ground, puddles, mossy green patches"},
+  {"name": "puddle", "box": [860, 500, 500, 300], "targets": ["G4"], "note": "Flat puddles reflecting the sky inside dark mud with a darker wet rim"},
+  {"name": "eroded_bank", "box": [1490, 430, 220, 180], "targets": ["R3", "G5"], "note": "Dark steeper strip of exposed soil and rock on a hill flank"},
+  {"name": "hill_shoulder", "box": [2000, 820, 600, 300], "targets": ["R1", "R2"], "note": "Rounded hill shoulder with a lit side and a shadow side"},
+  {"name": "path_winding", "box": [1580, 370, 340, 160], "targets": ["G3", "C2"], "note": "Light worn path winding over a hill, soft edges where grass creeps in"},
+  {"name": "grass_patchwork", "box": [250, 380, 420, 280], "targets": ["G1", "G2"], "note": "Grass painted in directional strokes, yellow-olive to deeper green, with earth showing"},
+  {"name": "earth_patch_pebbles", "box": [200, 1280, 520, 256], "targets": ["G2", "C2", "C3"], "note": "Bare tan-to-ochre earth patch with small dark stones, longer grass at its edge"},
+  {"name": "beach_wet_edge", "box": [0, 380, 380, 300], "targets": ["S1"], "note": "Narrow beach, darker and wet at the waterline"},
+  {"name": "foam_lines", "box": [40, 250, 460, 330], "targets": ["S2", "S3", "S4"], "note": "Broken white foam lines parallel to the shore over green-blue shallows"},
+  {"name": "deep_water", "box": [0, 0, 600, 240], "targets": ["S3", "S4", "S5"], "note": "Muted blue deep water with a fine directional wave pattern"},
+  {"name": "haze_corner", "box": [2000, 0, 752, 200], "targets": ["L4", "S5"], "note": "Pale warm haze towards the sun over sea and far land, upper right"},
+  {"name": "tank_tracks", "box": [1280, 700, 880, 600], "targets": ["P1", "P2", "P3", "P4", "P5"], "note": "Tank in the mud with churned earth and double tracks across the ground"}
+]
