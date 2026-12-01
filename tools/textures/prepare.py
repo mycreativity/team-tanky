@@ -701,10 +701,10 @@ def make_strip(rgb, a, name, periodic):
         period = w - min(256, w // 5)
     ov = w - period
     out, _ = quilt_pass_x(prem, period, ov, [1, 1, 1, 1], cyclic=False)
-    if periodic:
-        # the strip now repeats; start it between two cleats rather than on a cleat edge
-        pair = np.abs(out - np.roll(out, 1, axis=1)).mean(axis=(0, 2))
-        out = np.roll(out, -int(np.argmin(pair)), axis=1)
+    # The strip now repeats, so where it starts is free: start it on the calmest
+    # column pair (between two cleats for the treads), away from any stroke edge.
+    pair = gauss_1d(np.abs(out - np.roll(out, 1, axis=1)).mean(axis=(0, 2)), 2)
+    out = np.roll(out, -int(np.argmin(pair)), axis=1)
     after = seam_ratio_x(out)
     oa = np.clip(out[:, :, 3] / 255.0, 0, 1)
     orgb = out[:, :, :3] / np.maximum(oa, 1e-3)[:, :, None]
@@ -833,18 +833,20 @@ def build_atlas(items):
 
 
 def resize_rgba_wrap(rgb, a, w, h):
-    pad = 16
-    sx, sy = w / rgb.shape[1], h / rgb.shape[0]
+    """Resize a strip that repeats along x to exactly w x h, keeping the period:
+    pad by wrapping and resample a source box of exactly W + 2 pw / sx columns, so
+    the scale is exactly w / W (no rounding drift at the ends)."""
+    src_w, src_h = rgb.shape[1], rgb.shape[0]
+    sx = w / src_w
+    pad, pw = 32, 8
     prem = np.concatenate([rgb * a[:, :, None], a[:, :, None]], axis=2)
     p = np.pad(prem, ((0, 0), (pad, pad), (0, 0)), mode='wrap')
-    bw = int(round(p.shape[1] * sx))
+    box = (pad - pw / sx, 0.0, pad + src_w + pw / sx, float(src_h))
     chans = []
     for c in range(4):
-        im = Image.fromarray(p[:, :, c].astype(np.float32), mode='F').resize((bw, h), Image.LANCZOS)
-        chans.append(np.asarray(im, dtype=np.float32))
-    r = np.stack(chans, axis=2)
-    o = int(round(pad * sx))
-    r = r[:, o:o + w]
+        im = Image.fromarray(p[:, :, c].astype(np.float32), mode='F')
+        chans.append(np.asarray(im.resize((w + 2 * pw, h), Image.LANCZOS, box=box), dtype=np.float32))
+    r = np.stack(chans, axis=2)[:, pw:pw + w]
     al = np.clip(r[:, :, 3], 0, 1)
     out = r[:, :, :3] / np.maximum(al, 1e-3)[:, :, None]
     return np.clip(out, 0, 255), al
@@ -869,7 +871,14 @@ def prepare_decals(preview):
               f'{sx:4d},{sy:4d},{sw:4d},{sh:4d}   {t["w"]:4d} x {t["h"]:4d}  {e.get("info", "")}')
     if preview:
         save_atlas_previews(rgba, table, preview)
-    return strips
+    # the seam test checks the strips as shipped: read back from the atlas pixels
+    shipped = []
+    for kind, before, _quilted in strips:
+        t = table[kind]
+        cell = rgba[t['y']:t['y'] + t['h'], t['x']:t['x'] + t['w']].astype(np.float32)
+        prem = np.concatenate([cell[:, :, :3] * cell[:, :, 3:4] / 255.0, cell[:, :, 3:4]], axis=2)
+        shipped.append((kind, before, seam_ratio_x(prem)))
+    return shipped
 
 
 def save_atlas_previews(rgba, table, preview):
@@ -933,7 +942,7 @@ def seam_test(tex_rows, strip_rows):
     for kind, before, after in strip_rows:
         ok = after <= SEAM_LIMIT
         failed |= not ok
-        print(f'{"decal " + kind:24s} {before:5.2f}/-     {after:5.2f}/-     {"":11s} {"":11s}  {"ok" if ok else "FAIL"}')
+        print(f'{"atlas " + kind:24s} {before:5.2f}/-     {after:5.2f}/-     {"":11s} {"":11s}  {"ok" if ok else "FAIL"}')
     return not failed
 
 
