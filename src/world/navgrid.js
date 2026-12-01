@@ -33,7 +33,8 @@
 // every 0.5 m, so it never calls a segment clear that the sampled check would refuse.
 // A tank moving along a clear segment therefore never enters a blocked cell.
 //
-// Trees and rocks become obstacles in Task 10 via blockCircle, with the tank radius added.
+// Trees, bushes and rocks become obstacles via applyObstacles (blockCircle with the tank
+// radius added); scatter.js keeps them off the crossing lines.
 
 import { hexCenter, neighbors } from '../sim/hex.js';
 import { canCross } from '../sim/hexmap.js';
@@ -125,16 +126,41 @@ export function cellIndex(nav, x, z) {
   return iz * nav.nx + ix;
 }
 
-/** Blocks every cell whose centre lies within `radius` of (x, z). Call relabelRegions after. */
-export function blockCircle(nav, x, z, radius) {
+/**
+ * Calls fn(cellIndex) for every cell whose centre lies within `radius` of (x, z), clipped to
+ * the grid. Stops and returns false as soon as fn returns false; true otherwise.
+ * Works on anything with the grid fields {minX, minZ, cell, nx, nz} (a heightfield too).
+ */
+export function forEachCellInCircle(nav, x, z, radius, fn) {
   const { minX, minZ, cell, nx, nz } = nav;
   const ix0 = Math.max(0, Math.ceil((x - radius - minX) / cell)), ix1 = Math.min(nx - 1, Math.floor((x + radius - minX) / cell));
   const iz0 = Math.max(0, Math.ceil((z - radius - minZ) / cell)), iz1 = Math.min(nz - 1, Math.floor((z + radius - minZ) / cell));
   const r2 = radius * radius;
   for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
     const dx = minX + ix * cell - x, dz = minZ + iz * cell - z;
-    if (dx * dx + dz * dz <= r2) nav.speed[iz * nx + ix] = 0;
+    if (dx * dx + dz * dz <= r2 && !fn(iz * nx + ix)) return false;
   }
+  return true;
+}
+
+/** Blocks every cell whose centre lies within `radius` of (x, z). Call relabelRegions after. */
+export function blockCircle(nav, x, z, radius) {
+  const speed = nav.speed;
+  forEachCellInCircle(nav, x, z, radius, (o) => { speed[o] = 0; return true; });
+}
+
+/**
+ * Makes trees, bushes and rocks obstacles: blocks every cell within radius + TANK_RADIUS of
+ * each prop with `blocks` set (loose stones do not block), then relabels the regions.
+ * The tank's centre can then pass between two loose trees whose obstacles do not overlap,
+ * and a forest whose obstacles close up cannot be entered. scatterProps keeps every
+ * blocking prop off the cells of the crossing lines (see scatter.js), so the crossing
+ * guarantee above still holds afterwards.
+ */
+export function applyObstacles(nav, props) {
+  for (const p of props) if (p.blocks) blockCircle(nav, p.x, p.z, p.radius + TANK_RADIUS);
+  relabelRegions(nav);
+  return nav;
 }
 
 /** Recomputes `region`: four-connected flood fill over drivable cells, numbered from 1 in scan order. */
