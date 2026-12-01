@@ -31,7 +31,6 @@
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires.
 
-import { hexCenter } from './hex.js';
 import { cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
 import { findNavPath } from './navpath.js';
 
@@ -53,10 +52,14 @@ const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 const STAMP_FLOATS = 4; // x, z, heading, wet
 
-export function createGame(map, nav) {
-  const c = hexCenter(map.bases[0].col, map.bases[0].row);
+/**
+ * A new game on a level (src/world/level.js) and its navigation grid (buildNavGrid(level)).
+ * The tank starts at the first base, facing +X.
+ */
+export function createGame(level, nav) {
+  const c = level.bases[0];
   return {
-    map,
+    level,
     nav,
     time: 0,
     tank: { x: c.x, z: c.z, heading: 0, speed: 0, mud: 0, path: null, dest: null },

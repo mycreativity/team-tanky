@@ -1,14 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMap } from '../src/sim/generator.js';
-import { hexCenter } from '../src/sim/hex.js';
-import { indexOf } from '../src/sim/hexmap.js';
-import { TERRAIN } from '../src/sim/terrain.js';
-import { speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
+import { buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
 } from '../src/sim/game.js';
-import { worldFrom, mapFrom, grassMap, findShorePointInWater } from './world-helpers.js';
+import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -18,13 +14,20 @@ function run(game, seconds) {
   for (let i = 0; i < Math.round(seconds * 30); i++) stepGame(game);
 }
 
-/** A game on grassMap(): 20 by 12 hexes, all grass at level 1, bases at (3, 6) and (16, 6). */
+/** The default fixture: open grass, bay base at (90.4, 141), massif base at (389.6, 141). */
+const flatLevel = fixtureLevel();
+
+/** A game on the default fixture, with its own navigation grid (tests change it). */
 function flat() {
-  const w = worldFrom(grassMap());
-  return createGame(w.map, w.nav);
+  return createGame(flatLevel, buildNavGrid(flatLevel));
 }
 
-const island = worldFrom(generateMap(7));
+/** Two islands: a sea channel at x = 240 between the bases. */
+const twoLevel = fixtureLevel({ channel: { x: 240 } });
+
+/** The busier island in place of a generated one: hills, mud, rock, cliffs, trees, a bridge. */
+const islandLevel = richLevel();
+const island = { level: islandLevel, nav: buildNavGrid(islandLevel) };
 
 // ---------------------------------------------------------------------------
 // The plan's tests
@@ -33,7 +36,7 @@ test('fixed values and the starting state', () => {
   assert.equal(SIM_DT, 1 / 30);
   assert.equal(TRACK_SPACING, 0.5);
   assert.equal(MAX_CATCHUP_STEPS, 5);
-  const g = flat(), c = hexCenter(3, 6);
+  const g = flat(), c = flatLevel.bases[0];
   assert.equal(g.tank.x, c.x); assert.equal(g.tank.z, c.z);
   assert.equal(g.tank.heading, 0); assert.equal(g.tank.speed, 0); assert.equal(g.tank.mud, 0);
   assert.equal(g.tank.path, null);
@@ -63,8 +66,8 @@ test('moves smoothly: no jumps, no kinks', () => {
 });
 
 test('never leaves drivable ground on a real island', () => {
-  const w = island; const g = createGame(w.map, w.nav);
-  const b = hexCenter(w.map.bases[1].col, w.map.bases[1].row);
+  const w = island; const g = createGame(w.level, w.nav);
+  const b = w.level.bases[1];
   assert.equal(orderMove(g, b.x, b.z).ok, true);
   for (let i = 0; i < 30 * 900 && g.tank.path; i++) { stepGame(g); assert.ok(speedAt(g.nav, g.tank.x, g.tank.z) > 0); }
   assert.equal(g.tank.path, null);
@@ -72,19 +75,17 @@ test('never leaves drivable ground on a real island', () => {
 });
 
 test('rejections and snapping', () => {
-  const w = island; const g = createGame(w.map, w.nav);
-  assert.deepEqual(orderMove(g, w.hf.minX + 5, w.hf.minZ + 5), { ok: false, reason: 'blocked' }); // far out at sea
+  const w = island; const g = createGame(w.level, w.nav);
+  assert.deepEqual(orderMove(g, w.level.minX + 5, w.level.minZ + 5), { ok: false, reason: 'blocked' }); // far out at sea
   assert.deepEqual(orderMove(g, 1e6, 1e6), { ok: false, reason: 'blocked' });
   const x = g.tank.x; run(g, 1); assert.equal(g.tank.x, x);
-  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
-  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
-  const g2 = createGame(two.map, two.nav), far = hexCenter(11, 1);
+  const g2 = createGame(twoLevel, buildNavGrid(twoLevel)), far = twoLevel.bases[1];
   assert.deepEqual(orderMove(g2, far.x, far.z), { ok: false, reason: 'unreachable' });
 });
 
 test('a tap just off drivable ground goes to the nearest drivable point', () => {
-  const w = island; const g = createGame(w.map, w.nav);
-  const shore = findShorePointInWater(w, 4); // a point in the water at most 4 m from drivable land in the tank's region
+  const w = island; const g = createGame(w.level, w.nav);
+  const shore = findShorePointInWater(w.level, w.nav, 4); // a point in the water at most 4 m from drivable land in the tank's region
   assert.ok(shore);
   assert.equal(speedAt(w.nav, shore.x, shore.z), 0);
   const r = orderMove(g, shore.x, shore.z);
@@ -117,12 +118,14 @@ test('tracks: one stamp per half metre, without a maximum', () => {
 });
 
 test('mud makes the tank dirty and it stays dirty', () => {
-  const m = grassMap(); for (let d = 1; d <= 5; d++) for (const r of [5, 6, 7]) m.terrain[indexOf(m, 3 + d, r)] = TERRAIN.MUD;
-  const w = worldFrom(m); const g = createGame(w.map, w.nav); const far = hexCenter(8, 6);
+  // A band of mud from 6 to 67 m east of the base, 21 m wide; the order goes 60.6 m into it.
+  const home = flatLevel.bases[0];
+  const L = fixtureLevel({ paint: [{ ground: 'mud', x0: home.x + 6, z0: home.z - 10.5, x1: home.x + 67, z1: home.z + 10.5 }] });
+  const g = createGame(L, buildNavGrid(L)); const far = { x: home.x + 60.6, z: home.z };
   orderMove(g, far.x, far.z); run(g, 90);
   assert.ok(g.tank.mud > 0.5 && g.tank.mud <= 1);
   assert.ok(g.tracks.data[(g.tracks.count - 20) * 4 + 3] === 1);
-  const mud = g.tank.mud; const home = hexCenter(3, 6);
+  const mud = g.tank.mud;
   orderMove(g, home.x, home.z); run(g, 90); assert.ok(g.tank.mud >= mud);
 });
 
@@ -153,9 +156,8 @@ test('an order to its own position while driving: no jump, it stops there', () =
 });
 
 test('a tap on another island is refused, also while driving, and the tank keeps its order', () => {
-  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
-  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
-  const g = createGame(two.map, two.nav), near = hexCenter(2, 2), far = hexCenter(11, 1);
+  const home = twoLevel.bases[0];
+  const g = createGame(twoLevel, buildNavGrid(twoLevel)), near = { x: home.x + 6.06, z: home.z + 10.5 }, far = twoLevel.bases[1];
   assert.equal(orderMove(g, near.x, near.z).ok, true);
   run(g, 1);
   assert.deepEqual(orderMove(g, far.x, far.z), { ok: false, reason: 'unreachable' });
@@ -164,11 +166,9 @@ test('a tap on another island is refused, also while driving, and the tank keeps
 });
 
 test('a tap in the sea within 8 m of another island is unreachable, not snapped across', () => {
-  const two = worldFrom(mapFrom(['2222000002222', '2222000002222', '2222000002222', '2222000002222']));
-  two.map.bases = [{ col: 1, row: 1 }, { col: 11, row: 1 }];
-  const g = createGame(two.map, two.nav);
-  const shore = hexCenter(9, 1); // the far island's beach
-  let x = shore.x; while (speedAt(two.nav, x, shore.z) > 0) x -= 0.5; // step out into the water
+  const g = createGame(twoLevel, buildNavGrid(twoLevel));
+  const shore = twoLevel.bases[1]; // on the far island; walk west to its shore
+  let x = shore.x; while (speedAt(g.nav, x, shore.z) > 0) x -= 0.5; // step out into the water
   assert.deepEqual(orderMove(g, x - 1, shore.z), { ok: false, reason: 'unreachable' });
 });
 
@@ -191,8 +191,8 @@ test('turning on the spot leaves one stamp per 0.2 rad', () => {
 
 test('the same orders give exactly the same game', () => {
   const play = () => {
-    const g = createGame(island.map, island.nav);
-    const b = hexCenter(island.map.bases[1].col, island.map.bases[1].row);
+    const g = createGame(island.level, island.nav);
+    const b = island.level.bases[1];
     orderMove(g, b.x, b.z); run(g, 20);
     orderMove(g, g.tank.x - 15, g.tank.z + 10); run(g, 10);
     return g;
@@ -299,11 +299,11 @@ test('the clock survives an infinite or invalid elapsed time', () => {
 
 test('an exit 7.5 to 8 m behind a moving tank: no drop leaves it stuck', () => {
   // The reviewer's sweep: tank at full speed along +X, a circle dropped on or just ahead of it.
-  const w = worldFrom(grassMap());
+  const w = { level: flatLevel, nav: buildNavGrid(flatLevel) };
   let withExit = 0, farExits = 0;
   for (let c = 0; c <= 3; c += 0.5) for (let R = 7; R <= 10; R += 0.2) {
     const nav = { ...w.nav, speed: w.nav.speed.slice(), region: w.nav.region.slice() };
-    const g = createGame(w.map, nav); const goal = { x: g.tank.x + 70, z: g.tank.z };
+    const g = createGame(w.level, nav); const goal = { x: g.tank.x + 70, z: g.tank.z };
     orderMove(g, goal.x, goal.z); run(g, 3);
     blockCircle(nav, g.tank.x + c, g.tank.z, R); relabelRegions(nav);
     const exit = nearestDrivable(nav, g.tank.x, g.tank.z, 8);
@@ -320,4 +320,5 @@ test('an exit 7.5 to 8 m behind a moving tank: no drop leaves it stuck', () => {
     assert.equal(r.ok, true, `${where}: a new order is refused`);
   }
   assert.ok(withExit > 50 && farExits > 10, `${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
+  console.log(`# stranded sweep: ${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
 });

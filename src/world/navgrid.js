@@ -1,121 +1,107 @@
-// The navigation grid: where the tank can drive and how fast, derived from the landscape.
+// The navigation grid: where the tank can drive and how fast, derived from a Level
+// (src/world/level.js): its height grid, its ground paint and its props.
 //
-// One square cell per heightfield node, centred on that node, so a cell covers
-// node +- NAV_CELL / 2 on both axes. The cell containing a point is the nearest node; every
+// One square cell of NAV_CELL metres per grid node, centred on that node, so a cell covers
+// node +- NAV_CELL / 2 on both axes. Node (ix, iz) sits at (minX + ix * NAV_CELL, minZ + iz * NAV_CELL),
+// nx = floor(width / NAV_CELL) + 1. The cell containing a point is the nearest node; every
 // lookup goes through cellIndex() so the tank, the router and segmentClear always agree.
+// The nodes fall on nodes of the 0.5 m height and ground grids.
 //
 // A cell is blocked (speed 0) when
-//   - water: the visible ground `hf.data` at the node is lower than 0.3 m;
-//   - too steep: the slope of the smooth base surface `hf.base` at the node, by central
-//     differences over one cell on each side (a 4 m stencil), is steeper than MAX_SLOPE_TAN;
-//   - rock: the rock weight of the ground-map texel at the cell centre is above 127.
-// Otherwise its speed is the weighted mean of earth 9, grass 7, sand 5 and mud 2.5 m/s,
-// with the weights of that same texel (rock does not count towards the mean).
+//   - water: the ground at the node is lower than WATER_LEVEL (0.3 m);
+//   - too steep: the slope of the height smoothed with a 4 m box (the mean over the square
+//     of +- 2 m around a point), by central differences 1 m either side of the node, is
+//     steeper than MAX_SLOPE_TAN;
+//   - rock: the rock weight of the ground texel at the node is above 127.
+// Otherwise its speed is the mean of GROUND_SPEED weighted by the other seven weights of that
+// texel (path 9, earth 8, grass 7, grass_dry 7, sand 5, sand_wet 5, mud 2.5 m/s). Path is the
+// fastest ground, so the router's estimate (9 m/s) never overestimates.
 //
-// Why these estimators (Task 7 report, seeds 0-49): with the node estimator one-level
-// crossings peak at slope 0.935 and cliffs of two or more levels never stay below 1.096.
-// Wider stencils reach the triple corners off the line and are steeper. Rock at the
-// cell-centre texel peaks at 120 along allowed crossings; a max over all texels of a cell
-// would block 22 crossings. Both margins are thin, so the guarantee below does not rely
-// on them.
-//
-// Guarantee: every crossing the hex map allows (canCross) can be driven in a straight
-// line between the two hex centres. After the landscape rules, every cell under such a
-// line that is blocked by slope or rock is opened again. Cells under water stay blocked.
-// Those lines only run through the two land hexes they join (within 1.5 m of the line no
-// third hex is reached), so sea, rock and forest hexes and cliffs between two other hexes
-// are never opened. `forced` marks the opened cells. Over seeds 0-49 it opens one cell
-// (seed 28, slope 0.996 on a cell the line touches near its edge); the Task 6 report has
-// the numbers.
+// Props: every prop with `blocks` set (trees and rock formations; see propBlocks in
+// level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it
+// (applyObstacles). Bushes, loose boulders, stones, tufts and rubble do not block.
 //
 // segmentClear checks every cell the segment touches, exactly (a cell touched only at a
 // corner or along an edge counts, up to 1e-6 m). That is a strict superset of sampling
 // every 0.5 m, so it never calls a segment clear that the sampled check would refuse.
 // A tank moving along a clear segment therefore never enters a blocked cell.
-//
-// Trees, bushes and rocks become obstacles via applyObstacles (blockCircle with the tank
-// radius added); scatter.js keeps them off the crossing lines.
 
-import { hexCenter, neighbors } from '../sim/hex.js';
-import { canCross } from '../sim/hexmap.js';
+import { GROUND, GROUND_SPEED } from './level.js';
 
-export const NAV_CELL = 2; // metres, the same grid as the heightfield
+export const NAV_CELL = 2; // metres
 export const TANK_RADIUS = 1.9; // metres, the tank as a circle for obstacles
-export const MAX_SLOPE_TAN = 0.95; // steepest drivable base slope (about 43 degrees)
+export const MAX_SLOPE_TAN = 0.95; // steepest drivable smoothed slope (about 43 degrees)
 
 const WATER_LEVEL = 0.3; // ground lower than this is water
 const ROCK_LIMIT = 127; // rock weight above this blocks
-const EARTH_SPEED = 9, GRASS_SPEED = 7, SAND_SPEED = 5, MUD_SPEED = 2.5;
+const SMOOTH_HALF = 2; // metres, half the width of the smoothing box
+const SLOPE_HALF = 1; // metres either side of the node for the central differences
+const SPEEDS = GROUND.map((k) => GROUND_SPEED[k]);
+const ROCK = GROUND.indexOf('rock'), MUD = GROUND.indexOf('mud');
 const EPS = 1e-6; // cells within this distance of a segment count as under it
 
 /**
- * Builds the navigation grid from the map, its heightfield and its ground map.
- * Returns {minX, minZ, cell, nx, nz, speed, mud, region, forced}:
- * speed in m/s (0 is blocked), mud weight 0-255, region numbers of connected drivable
- * areas from 1 (0 for blocked cells), forced is 1 where the crossing guarantee opened a cell.
+ * Builds the navigation grid of a level, with its blocking props applied.
+ * Returns {minX, minZ, cell, nx, nz, speed, mud, region}: speed in m/s (0 is blocked), mud
+ * weight 0-255, region numbers of connected drivable areas from 1 (0 for blocked cells).
  */
-export function buildNavGrid(map, hf, groundMap) {
-  const { nx, nz, minX, minZ, cell } = hf;
+export function buildNavGrid(level) {
+  const h = level.height, g = level.ground;
+  const cell = NAV_CELL, minX = level.minX, minZ = level.minZ;
+  const nx = Math.floor(level.width / cell + 1e-9) + 1, nz = Math.floor(level.depth / cell + 1e-9) + 1;
   const n = nx * nz;
   const nav = {
     minX, minZ, cell, nx, nz,
     speed: new Float32Array(n),
     mud: new Uint8Array(n),
     region: new Int32Array(n),
-    forced: new Uint8Array(n),
   };
-  const ground = new Float32Array(n); // ground speed ignoring every block
-  const water = new Uint8Array(n);
-  const gm = groundMap;
+  const box = boxMean(h, Math.round(SMOOTH_HALF / h.cell));
+  const d = Math.round(SLOPE_HALF / h.cell);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const o = iz * nx + ix;
-    const x = minX + ix * cell, z = minZ + iz * cell;
-    const t = texel(gm, x, z);
-    const earth = gm.data[t], mud = gm.data[t + 1], rock = gm.data[t + 2], sand = gm.data[t + 3];
-    const grass = 255 - earth - mud - rock - sand;
-    const rest = earth + mud + sand + grass;
-    ground[o] = rest > 0 ? (earth * EARTH_SPEED + grass * GRASS_SPEED + sand * SAND_SPEED + mud * MUD_SPEED) / rest : MUD_SPEED;
-    nav.mud[o] = mud;
-    water[o] = hf.data[o] < WATER_LEVEL ? 1 : 0;
-    const steep = baseSlope(hf, ix, iz) > MAX_SLOPE_TAN;
-    nav.speed[o] = water[o] || steep || rock > ROCK_LIMIT ? 0 : ground[o];
+    const x = ix * cell, z = iz * cell; // relative to (minX, minZ)
+    const hi = Math.min(h.nx - 1, Math.round(x / h.cell)), hj = Math.min(h.nz - 1, Math.round(z / h.cell));
+    const water = h.data[hj * h.nx + hi] < WATER_LEVEL;
+    const i0 = Math.max(0, hi - d), i1 = Math.min(h.nx - 1, hi + d);
+    const j0 = Math.max(0, hj - d), j1 = Math.min(h.nz - 1, hj + d);
+    const gx = (box(i1, hj) - box(i0, hj)) / ((i1 - i0) * h.cell);
+    const gz = (box(hi, j1) - box(hi, j0)) / ((j1 - j0) * h.cell);
+    const steep = Math.hypot(gx, gz) > MAX_SLOPE_TAN;
+    const gi = Math.min(g.nx - 1, Math.round(x / g.cell)), gj = Math.min(g.nz - 1, Math.round(z / g.cell));
+    const t = (gj * g.nx + gi) * 8;
+    let sum = 0, rest = 0;
+    for (let k = 0; k < 8; k++) {
+      if (k === ROCK) continue;
+      sum += g.data[t + k] * SPEEDS[k];
+      rest += g.data[t + k];
+    }
+    nav.mud[o] = g.data[t + MUD];
+    nav.speed[o] = water || steep || g.data[t + ROCK] > ROCK_LIMIT || rest === 0 ? 0 : sum / rest;
   }
-  keepCrossingsOpen(map, nav, ground, water);
-  relabelRegions(nav);
+  applyObstacles(nav, level.props);
   return nav;
 }
 
-/** Index into the RGBA ground map of the texel at the world point (x, z), clamped to it. */
-function texel(gm, x, z) {
-  const i = Math.min(gm.width - 1, Math.max(0, Math.round((x - gm.minX) / gm.texel)));
-  const j = Math.min(gm.height - 1, Math.max(0, Math.round((z - gm.minZ) / gm.texel)));
-  return (j * gm.width + i) * 4;
-}
-
-/** Slope (tangent) of hf.base at node (ix, iz): central differences, one-sided at the border. */
-function baseSlope(hf, ix, iz) {
-  const { nx, nz, base, cell } = hf;
-  const at = (i, j) => base[j * nx + i];
-  const x0 = Math.max(0, ix - 1), x1 = Math.min(nx - 1, ix + 1);
-  const z0 = Math.max(0, iz - 1), z1 = Math.min(nz - 1, iz + 1);
-  const gx = (at(x1, iz) - at(x0, iz)) / ((x1 - x0) * cell);
-  const gz = (at(ix, z1) - at(ix, z0)) / ((z1 - z0) * cell);
-  return Math.hypot(gx, gz);
-}
-
-/** Opens every non-water cell under the straight line of each crossing canCross allows. */
-function keepCrossingsOpen(map, nav, ground, water) {
-  for (let row = 0; row < map.rows; row++) for (let col = 0; col < map.cols; col++) {
-    const a = { col, row }, pa = hexCenter(col, row);
-    for (const b of neighbors(col, row)) {
-      if (b.row < row || (b.row === row && b.col < col)) continue; // each pair once
-      if (!canCross(map, a, b)) continue;
-      forEachCellOnSegment(nav, pa, hexCenter(b.col, b.row), (o) => {
-        if (nav.speed[o] === 0 && !water[o]) { nav.speed[o] = ground[o]; nav.forced[o] = 1; }
-        return true;
-      });
+/**
+ * The height grid smoothed with a box: returns (i, j) -> mean of the nodes within r nodes
+ * of node (i, j) on both axes, clipped to the grid. Uses a summed-area table.
+ */
+function boxMean(h, r) {
+  const { nx, nz, data } = h, w = nx + 1;
+  const sat = new Float64Array(w * (nz + 1));
+  for (let j = 0; j < nz; j++) {
+    let row = 0;
+    for (let i = 0; i < nx; i++) {
+      row += data[j * nx + i];
+      sat[(j + 1) * w + i + 1] = sat[j * w + i + 1] + row;
     }
   }
+  return (i, j) => {
+    const a = Math.max(0, i - r), b = Math.min(nx - 1, i + r) + 1;
+    const c = Math.max(0, j - r), e = Math.min(nz - 1, j + r) + 1;
+    return (sat[e * w + b] - sat[c * w + b] - sat[e * w + a] + sat[c * w + a]) / ((b - a) * (e - c));
+  };
 }
 
 /** Index of the cell containing (x, z), or -1 outside the grid. */
@@ -150,12 +136,10 @@ export function blockCircle(nav, x, z, radius) {
 }
 
 /**
- * Makes trees, bushes and rocks obstacles: blocks every cell within radius + TANK_RADIUS of
- * each prop with `blocks` set (loose stones do not block), then relabels the regions.
- * The tank's centre can then pass between two loose trees whose obstacles do not overlap,
- * and a forest whose obstacles close up cannot be entered. scatterProps keeps every
- * blocking prop off the cells of the crossing lines (see scatter.js), so the crossing
- * guarantee above still holds afterwards.
+ * Makes props obstacles: blocks every cell within radius + TANK_RADIUS of each prop with
+ * `blocks` set (trees and rock formations), then relabels the regions. The tank's centre can
+ * then pass between two loose trees whose obstacles do not overlap, and a forest whose
+ * obstacles close up cannot be entered.
  */
 export function applyObstacles(nav, props) {
   for (const p of props) if (p.blocks) blockCircle(nav, p.x, p.z, p.radius + TANK_RADIUS);

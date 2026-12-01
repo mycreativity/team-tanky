@@ -1,0 +1,325 @@
+// A level: the hand-built island as plain data, read from a level folder that a Blender
+// script exports (tools/blender). Pure JavaScript: this file parses and checks the files
+// and answers questions about the ground (height, normal, picking); loading the files is the
+// page's job, decoding the PNGs is png.js's.
+//
+// Coordinates: metres, Y up. A grid node (ix, iz) sits at (minX + ix * cell, minZ + iz * cell),
+// so a grid over a level of width W has nx = W / cell + 1 nodes along X (the same along Z).
+//
+// The level folder:
+//
+// level.json
+//   {
+//     "format": "team-tanky-level", "version": 1, "name": "...",
+//     "origin": [minX, minZ], "size": [width, depth],        metres, width and depth > 0
+//     "sun": [x, y, z],                                      direction towards the sun
+//     "height": {"file": "height.u16", "cell": 0.5, "nx", "nz", "min", "step": 0.01},
+//     "ground": {"files": ["ground_a.png", "ground_b.png"], "cell": 0.5, "nx", "nz",
+//                "channels": ["grass", "grass_dry", "earth", "path", "mud", "sand", "sand_wet", "rock"]},
+//     "bake":   {"file": "bake.png", "cell": 0.5, "nx", "nz", "clearStep": 0.1},
+//     "shore":  {"file": "shore.png", "cell": 1, "nx", "nz", "unit": 0.5},
+//     "props": "props.json", "decals": "decals.json",
+//     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
+//   }
+// height.u16   nx * nz little-endian Uint16, row by row (iz, then ix); metres = min + value * step.
+// ground_a.png nx * nz RGBA: grass, grass_dry, earth, path.
+// ground_b.png nx * nz RGBA: mud, sand, sand_wet, rock. The eight weights of a texel sum to 255.
+// bake.png     nx * nz RGBA: R sun visibility, G sky visibility, B height above the ground at
+//              which the sun ray clears the terrain, in steps of clearStep (0 to 25.5 m), A unused.
+// shore.png    nx * nz, R: signed distance to the waterline, 128 = waterline, one unit = 0.5 m,
+//              positive on land. RGB or RGBA; only R is kept.
+// props.json   {"props": [{"id", "kind", "x", "y", "z", "rot", "scale", "tint": [r, g, b],
+//              "radius", "blocks"?}]}. `blocks` is authoritative when present; without it the
+//              kind decides (propBlocks).
+// decals.json  {"decals": [{"id", "kind", "x", "z", "rot", "w", "d"}]}.
+// PNG rows run from the top of the image = iz 0 = minZ.
+//
+// Every problem gives Error('Invalid level: <what and where>'), never half a world.
+
+export const LEVEL_FORMAT = 'team-tanky-level';
+export const LEVEL_VERSION = 1;
+export const GROUND = ['grass', 'grass_dry', 'earth', 'path', 'mud', 'sand', 'sand_wet', 'rock'];
+export const GROUND_SPEED = { path: 9, earth: 8, grass: 7, grass_dry: 7, sand: 5, sand_wet: 5, mud: 2.5, rock: 0 };
+
+export const HEIGHT_CELL = 0.5, HEIGHT_STEP = 0.01;
+export const GROUND_CELL = 0.5;
+export const BAKE_CELL = 0.5, BAKE_CLEAR_STEP = 0.1;
+export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
+
+/**
+ * Prop kinds that are obstacles when props.json leaves `blocks` out: trees and rock
+ * formations block; bushes, loose boulders (1 to 2 m), stones, tufts, pebbles and rubble do
+ * not. Decided by the kind's prefix.
+ */
+const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_'];
+
+/** True when a prop of this kind is an obstacle for the tank (see BLOCKING_PREFIXES). */
+export function propBlocks(kind) {
+  return BLOCKING_PREFIXES.some((p) => kind.startsWith(p));
+}
+
+function invalid(what) {
+  throw new Error(`Invalid level: ${what}`);
+}
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const isName = (v) => typeof v === 'string' && v.length > 0;
+
+function num(v, where) {
+  if (!isNumber(v)) invalid(`${where} must be a number`);
+  return v;
+}
+
+function positive(v, where) {
+  if (num(v, where) <= 0) invalid(`${where} must be above 0`);
+  return v;
+}
+
+function same(v, fixed, where) {
+  if (num(v, where) !== fixed) invalid(`${where} must be ${fixed}, not ${v}`);
+  return v;
+}
+
+function vector(v, n, where) {
+  if (!Array.isArray(v) || v.length !== n || !v.every(isNumber)) invalid(`${where} must be ${n} numbers`);
+  return v;
+}
+
+/** Checks a grid entry: cell is fixed, nx and nz must match the level size. */
+function grid(meta, key, cell, extra) {
+  const g = meta[key];
+  if (!isObject(g)) invalid(`level.json has no "${key}"`);
+  same(g.cell, cell, `${key}.cell`);
+  const [w, d] = meta.size;
+  for (const [axis, size] of [['nx', w], ['nz', d]]) {
+    const cells = size / cell;
+    if (Math.abs(cells - Math.round(cells)) > 1e-6) invalid(`size ${size} m is not a whole number of ${key} cells (${cell} m)`);
+    if (g[axis] !== Math.round(cells) + 1) invalid(`${key}.${axis} must be ${Math.round(cells) + 1} (size / cell + 1), not ${g[axis]}`);
+  }
+  extra(g);
+  return g;
+}
+
+/** Parses and checks the text of level.json. Returns the parsed object (LevelMeta). */
+export function parseLevelJson(text) {
+  let meta;
+  try {
+    meta = JSON.parse(text);
+  } catch (e) {
+    invalid(`level.json is not JSON (${e.message})`);
+  }
+  if (!isObject(meta)) invalid('level.json is not an object');
+  if (meta.format !== LEVEL_FORMAT) invalid(`format must be "${LEVEL_FORMAT}", not ${JSON.stringify(meta.format)}`);
+  if (meta.version !== LEVEL_VERSION) invalid(`version must be ${LEVEL_VERSION}, not ${JSON.stringify(meta.version)}`);
+  if (typeof meta.name !== 'string') invalid('name must be a string');
+  vector(meta.origin, 2, 'origin');
+  vector(meta.size, 2, 'size');
+  positive(meta.size[0], 'size[0] (width)');
+  positive(meta.size[1], 'size[1] (depth)');
+  vector(meta.sun, 3, 'sun');
+  if (Math.hypot(...meta.sun) === 0) invalid('sun must not be zero');
+
+  grid(meta, 'height', HEIGHT_CELL, (g) => {
+    if (!isName(g.file)) invalid('height.file is missing');
+    num(g.min, 'height.min');
+    same(g.step, HEIGHT_STEP, 'height.step');
+  });
+  grid(meta, 'ground', GROUND_CELL, (g) => {
+    if (!Array.isArray(g.files) || g.files.length !== 2 || !g.files.every(isName)) invalid('ground.files must name two files');
+    if (!Array.isArray(g.channels) || g.channels.length !== GROUND.length || g.channels.some((c, i) => c !== GROUND[i])) {
+      invalid(`ground.channels must be ${JSON.stringify(GROUND)}`);
+    }
+  });
+  grid(meta, 'bake', BAKE_CELL, (g) => {
+    if (!isName(g.file)) invalid('bake.file is missing');
+    same(g.clearStep, BAKE_CLEAR_STEP, 'bake.clearStep');
+  });
+  grid(meta, 'shore', SHORE_CELL, (g) => {
+    if (!isName(g.file)) invalid('shore.file is missing');
+    same(g.unit, SHORE_UNIT, 'shore.unit');
+  });
+  if (!isName(meta.props)) invalid('props (the props file) is missing');
+  if (!isName(meta.decals)) invalid('decals (the decals file) is missing');
+
+  if (!Array.isArray(meta.bases) || meta.bases.length !== 2) invalid('there must be exactly two bases');
+  const [minX, minZ] = meta.origin, [w, d] = meta.size;
+  meta.bases.forEach((b, i) => {
+    if (!isObject(b)) invalid(`bases[${i}] is not an object`);
+    if (b.kind !== 'bay' && b.kind !== 'massif') invalid(`bases[${i}].kind must be "bay" or "massif", not ${JSON.stringify(b.kind)}`);
+    num(b.x, `bases[${i}].x`); num(b.z, `bases[${i}].z`);
+    positive(b.startRadius, `bases[${i}].startRadius`);
+    if (b.x < minX || b.x > minX + w || b.z < minZ || b.z > minZ + d) invalid(`bases[${i}] at (${b.x}, ${b.z}) lies outside the level`);
+  });
+  if (meta.bases[0].kind === meta.bases[1].kind) invalid('the bases must be one bay and one massif');
+  return meta;
+}
+
+/** Checks a decoded PNG against its grid. */
+function image(img, g, where) {
+  if (!img || !(img.data instanceof Uint8Array)) invalid(`${where} is missing`);
+  if (img.width !== g.nx || img.height !== g.nz) invalid(`${where} is ${img.width} x ${img.height}, expected ${g.nx} x ${g.nz}`);
+  if (img.data.length !== g.nx * g.nz * 4) invalid(`${where} has ${img.data.length} bytes of pixels, expected ${g.nx * g.nz * 4}`);
+  return img.data;
+}
+
+function list(file, key, where) {
+  const items = Array.isArray(file) ? file : isObject(file) ? file[key] : undefined;
+  if (!Array.isArray(items)) invalid(`${where} must hold a list "${key}"`);
+  return items;
+}
+
+function readProp(p, i) {
+  const where = `props.json props[${i}]`;
+  if (!isObject(p)) invalid(`${where} is not an object`);
+  if (!(isName(p.id) || isNumber(p.id))) invalid(`${where}.id is missing`);
+  if (!isName(p.kind)) invalid(`${where}.kind is missing`);
+  for (const k of ['x', 'y', 'z', 'rot', 'scale']) num(p[k], `${where}.${k}`);
+  positive(p.radius, `${where}.radius`);
+  vector(p.tint, 3, `${where}.tint`);
+  if (p.blocks !== undefined && typeof p.blocks !== 'boolean') invalid(`${where}.blocks must be true or false`);
+  return {
+    id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, rot: p.rot, scale: p.scale, tint: [...p.tint],
+    radius: p.radius, blocks: p.blocks ?? propBlocks(p.kind),
+  };
+}
+
+function readDecal(d, i) {
+  const where = `decals.json decals[${i}]`;
+  if (!isObject(d)) invalid(`${where} is not an object`);
+  if (!(isName(d.id) || isNumber(d.id))) invalid(`${where}.id is missing`);
+  if (!isName(d.kind)) invalid(`${where}.kind is missing`);
+  for (const k of ['x', 'z', 'rot']) num(d[k], `${where}.${k}`);
+  positive(d.w, `${where}.w`); positive(d.d, `${where}.d`);
+  return { id: d.id, kind: d.kind, x: d.x, z: d.z, rot: d.rot, w: d.w, d: d.d };
+}
+
+/**
+ * Builds the in-memory Level from a checked LevelMeta and the file contents:
+ * {height: raw bytes of height.u16, groundA, groundB, bake, shore: decoded PNGs
+ * ({width, height, data} as decodePng gives), props: parsed props.json, decals: parsed decals.json}.
+ *
+ * Level = {name, minX, minZ, width, depth, sun: [x, y, z] (unit length),
+ *   height: {cell, nx, nz, data: Float32Array metres},
+ *   ground: {cell, nx, nz, data: Uint8Array, 8 weights per texel in GROUND order},
+ *   bake: {cell, nx, nz, data: Uint8Array RGBA},
+ *   shore: {cell, nx, nz, data: Uint8Array, the R channel, one byte per texel},
+ *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...]}
+ */
+export function buildLevel(meta, files) {
+  if (!isObject(files)) invalid('no level files');
+  const h = meta.height, nh = h.nx * h.nz;
+  const raw = files.height;
+  if (!(raw instanceof Uint8Array)) invalid(`${h.file} is missing`);
+  if (raw.length !== nh * 2) invalid(`${h.file} has ${raw.length} bytes, expected ${nh * 2} (${h.nx} x ${h.nz} x 2)`);
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const height = new Float32Array(nh);
+  for (let i = 0; i < nh; i++) height[i] = h.min + view.getUint16(2 * i, true) * h.step;
+
+  const g = meta.ground, ng = g.nx * g.nz;
+  const a = image(files.groundA, g, g.files[0]), b = image(files.groundB, g, g.files[1]);
+  const ground = new Uint8Array(ng * 8);
+  for (let i = 0; i < ng; i++) {
+    const o = i * 8, p = i * 4;
+    ground[o] = a[p]; ground[o + 1] = a[p + 1]; ground[o + 2] = a[p + 2]; ground[o + 3] = a[p + 3];
+    ground[o + 4] = b[p]; ground[o + 5] = b[p + 1]; ground[o + 6] = b[p + 2]; ground[o + 7] = b[p + 3];
+    const sum = a[p] + a[p + 1] + a[p + 2] + a[p + 3] + b[p] + b[p + 1] + b[p + 2] + b[p + 3];
+    if (sum !== 255) invalid(`ground weights at texel (${i % g.nx}, ${Math.floor(i / g.nx)}) sum to ${sum}, not 255`);
+  }
+
+  const bake = image(files.bake, meta.bake, meta.bake.file).slice();
+  const s = meta.shore, sd = image(files.shore, s, s.file);
+  const shore = new Uint8Array(s.nx * s.nz);
+  for (let i = 0; i < shore.length; i++) shore[i] = sd[i * 4];
+
+  const props = list(files.props, 'props', 'props.json').map(readProp);
+  const decals = list(files.decals, 'decals', 'decals.json').map(readDecal);
+  const sl = Math.hypot(...meta.sun);
+  return {
+    name: meta.name,
+    minX: meta.origin[0], minZ: meta.origin[1], width: meta.size[0], depth: meta.size[1],
+    sun: meta.sun.map((c) => c / sl),
+    height: { cell: h.cell, nx: h.nx, nz: h.nz, data: height },
+    ground: { cell: g.cell, nx: g.nx, nz: g.nz, data: ground },
+    bake: { cell: meta.bake.cell, nx: meta.bake.nx, nz: meta.bake.nz, data: bake },
+    shore: { cell: s.cell, nx: s.nx, nz: s.nz, data: shore },
+    props, decals,
+    bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Questions about the ground
+
+const ranges = new WeakMap(); // height data -> {min, max}
+
+function heightRange(h) {
+  let r = ranges.get(h.data);
+  if (!r) {
+    r = { min: Infinity, max: -Infinity };
+    for (const v of h.data) { if (v < r.min) r.min = v; if (v > r.max) r.max = v; }
+    ranges.set(h.data, r);
+  }
+  return r;
+}
+
+/** Height of the ground at (x, z), bilinear between the grid nodes; outside the grid the lowest value of the grid. */
+export function sampleHeight(level, x, z) {
+  const h = level.height;
+  const u = (x - level.minX) / h.cell, v = (z - level.minZ) / h.cell;
+  if (!(u >= 0 && v >= 0 && u <= h.nx - 1 && v <= h.nz - 1)) return heightRange(h).min;
+  const i = Math.min(h.nx - 2, Math.floor(u)), j = Math.min(h.nz - 2, Math.floor(v));
+  const fu = u - i, fv = v - j, o = j * h.nx + i, d = h.data;
+  const top = d[o] + (d[o + 1] - d[o]) * fu;
+  const bottom = d[o + h.nx] + (d[o + h.nx + 1] - d[o + h.nx]) * fu;
+  return top + (bottom - top) * fv;
+}
+
+/** Unit normal of the ground at (x, z), {x, y, z}, from central differences one cell either side. */
+export function sampleNormal(level, x, z) {
+  const e = level.height.cell;
+  const gx = (sampleHeight(level, x + e, z) - sampleHeight(level, x - e, z)) / (2 * e);
+  const gz = (sampleHeight(level, x, z + e) - sampleHeight(level, x, z - e)) / (2 * e);
+  const l = Math.hypot(gx, 1, gz);
+  return { x: -gx / l, y: 1 / l, z: -gz / l };
+}
+
+const RAY_STEP = 0.25; // metres between samples along a ray (half a height cell)
+
+/**
+ * First point where the ray from `origin` along `dir` meets the ground or the water surface
+ * at y = 0, whichever comes first, within maxDist metres: {x, y, z}, or null.
+ * Samples every RAY_STEP metres, then refines the crossing by bisection.
+ */
+export function raycastLevel(level, origin, dir, maxDist) {
+  const l = Math.hypot(dir.x, dir.y, dir.z);
+  if (!(l > 0) || !(maxDist > 0)) return null;
+  const dx = dir.x / l, dy = dir.y / l, dz = dir.z / l;
+  const surface = (x, z) => Math.max(0, sampleHeight(level, x, z));
+  const above = (t) => origin.y + dy * t - surface(origin.x + dx * t, origin.z + dz * t);
+  // Nothing on the level stands higher than its highest node; start where the ray comes down to it.
+  const top = Math.max(0, heightRange(level.height).max);
+  let t0 = 0;
+  if (origin.y > top) {
+    if (dy >= 0) return null;
+    t0 = (origin.y - top) / -dy;
+  }
+  const end = Number.isFinite(maxDist) ? maxDist : t0 + 1e5;
+  if (t0 > end) return null;
+  if (above(t0) <= 0) return point(origin, dx, dy, dz, t0, surface);
+  for (let t = t0; t < end;) {
+    const next = Math.min(end, t + RAY_STEP);
+    if (above(next) <= 0) {
+      let a = t, b = next;
+      for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (above(m) <= 0) b = m; else a = m; }
+      return point(origin, dx, dy, dz, b, surface);
+    }
+    t = next;
+  }
+  return null;
+}
+
+function point(o, dx, dy, dz, t, surface) {
+  const x = o.x + dx * t, z = o.z + dz * t;
+  return { x, y: surface(x, z), z };
+}
