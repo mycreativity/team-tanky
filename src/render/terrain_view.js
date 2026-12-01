@@ -11,7 +11,8 @@
 
 import * as THREE from 'three';
 import { hash2, fbm } from '../sim/rng.js';
-import { applyHaze, SEA_COLOR } from './stage.js';
+import { bakeSunMask } from '../world/sunmask.js';
+import { applyHaze, SEA_COLOR, SUN_DIR } from './stage.js';
 
 export const CHUNK_CELLS = 32; // 64 m at HF_CELL = 2
 
@@ -32,14 +33,23 @@ const NOISE_SEED = 0x7a11;
 const WARP_TILE = 160; // features of about 40, 20 and 10 m
 const DETAIL_TILE = 57; // features of about 14, 7 and 3.5 m
 const BORDER_TILE = 23; // noise on the borders between terrains, features of 6, 3 and 1.5 m
+const SHADING_BLUR = 2, SHADING_BLUR_PASSES = 2; // box blur radius in cells and passes: sigma about 4 m
 const BUMP_TILT = 0.35; // normal tilt from the shading-only swells (about 0.2 in practice)
 const SHARPEN = 3; // power on the noisy shares; higher gives harder borders
 const WARP_METRES = 4.5; // how far the ground map lookup moves at most, per axis
-const UNDERWATER_FULL = 2.8; // metres below the water where the seabed has the sea colour
+const UNDERWATER_FULL = 1.6; // metres below the water where the seabed has the sea colour
 // The waterline is drawn where the ground is SHORE_LIFT metres below the water, give or
 // take SHORE_NOISE, so it does not follow the hex outline of the coast (placeholder sea).
-const SHORE_LIFT = 0.6;
-const SHORE_NOISE = 0.9;
+const SHORE_LIFT = 0.2; // the coast band in heightfield.js already makes the waterline irregular
+const SHORE_NOISE = 0.25;
+// A strip of sand follows the waterline itself (target S1), not the hex blend: full sand
+// up to BEACH_FULL metres above the water, none from BEACH_TOP. Not on rock or mud.
+const BEACH_FULL = 0.3, BEACH_TOP = 0.75;
+// Bare earth shows through grass in irregular patches (target G1). This also keeps
+// single grass hexes from showing as green discs among forest and trail hexes, whose
+// ground is partly earth. PATCH_EDGE is the noise level where a patch starts.
+const PATCH_EDGE = [0.64, 0.68];
+const PATCH_EARTH = 0.85; // share of the grass that turns into earth inside a patch
 const SHORE_TILE = 41; // metres per tile of the noise lookup, features of 10, 5 and 2.5 m
 const SEA_OPACITY = 0.6;
 const SEA_MARGIN = 6000; // metres the placeholder sea reaches beyond the world
@@ -62,8 +72,17 @@ const WALL_WAVELENGTH = 18; // metres
 const WALL_BLUR = 2; // box blur radius in cells on the weights, so the shift fades in smoothly
 
 export function createTerrainView(hf, groundMap, map) {
-  const normals = computeNormals(hf);
+  // Lighting reads a smoothed copy of the surface (see shadingHeights); the mesh itself
+  // keeps the exact heights of the heightfield.
+  const shading = shadingHeights(hf);
+  const normals = computeNormals(hf, shading);
   const offsets = wallOffsets(hf, map.seed >>> 0);
+  const t0 = performance.now();
+  const sunMask = bakeSunMask({ ...hf, data: shading }, SUN_DIR);
+  const sunMaskTex = new THREE.DataTexture(sunMask, hf.nx, hf.nz, THREE.RedFormat);
+  sunMaskTex.magFilter = sunMaskTex.minFilter = THREE.LinearFilter;
+  sunMaskTex.needsUpdate = true;
+  const bakeMs = performance.now() - t0;
   const groundTex = new THREE.DataTexture(groundMap.data, groundMap.width, groundMap.height, THREE.RGBAFormat);
   groundTex.magFilter = THREE.LinearFilter;
   groundTex.minFilter = THREE.LinearFilter;
@@ -83,6 +102,10 @@ export function createTerrainView(hf, groundMap, map) {
     uRock: { value: new THREE.Color(COLORS.rock) },
     uSand: { value: new THREE.Color(COLORS.sand) },
     uSea: { value: new THREE.Color(SEA_COLOR) },
+    uSunMask: { value: sunMaskTex },
+    // Heightfield grid for node textures: node (ix, iz) is texel (ix, iz).
+    uGrid: { value: new THREE.Vector3(hf.minX, hf.minZ, hf.cell) },
+    uGridSize: { value: new THREE.Vector2(hf.nx, hf.nz) },
   };
 
   const material = new THREE.MeshLambertMaterial();
@@ -90,14 +113,23 @@ export function createTerrainView(hf, groundMap, map) {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uGround, uNoise;
+        uniform sampler2D uGround, uNoise, uSunMask;
         uniform vec4 uGroundRect;
+        uniform vec3 uGrid;
+        uniform vec2 uGridSize;
         uniform vec3 uNoiseTiles;
         #define SHARPEN ${SHARPEN.toFixed(1)}
         uniform float uWarp;
         uniform vec3 uGrassDeep, uGrassDry, uEarth, uMud, uRock, uSand, uSea;
-        ${SHORE_GLSL}`)
+        ${SHORE_GLSL}
+        float n3s(vec2 wp) { return texture2D(uNoise, wp * uNoiseTiles.z + 0.53).z; }`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'getDirectionalLightInfo( directionalLight, directLight );',
+        'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= terrainSunMask;'))
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // Cast shadows of the relief itself, baked at load (sunmask.js), applied to the
+        // sunlight below in lights_fragment_begin.
+        float terrainSunMask = texture2D(uSunMask, ((vHazeWorld.xz - uGrid.xy) / uGrid.z + 0.5) / uGridSize).r;
         {
           vec2 wp = vHazeWorld.xz;
           vec4 n1 = texture2D(uNoise, wp * uNoiseTiles.x);
@@ -105,6 +137,15 @@ export function createTerrainView(hf, groundMap, map) {
           vec2 warp = (n1.xy - 0.5) * 2.0 * uWarp + (n2.xy - 0.5) * 0.8 * uWarp;
           vec4 g = texture2D(uGround, (wp + warp - uGroundRect.xy + 0.5) / uGroundRect.zw);
           float grass = max(0.0, 1.0 - g.r - g.g - g.b - g.a);
+          float patchNoise = n1.w * 0.7 + texture2D(uNoise, wp * uNoiseTiles.z + 0.21).w * 0.3;
+          float bare = grass * smoothstep(${PATCH_EDGE[0].toFixed(3)}, ${PATCH_EDGE[1].toFixed(3)}, patchNoise) * ${PATCH_EARTH.toFixed(2)};
+          g.r += bare;
+          grass -= bare;
+          float beach = (1.0 - smoothstep(${BEACH_FULL.toFixed(2)}, ${BEACH_TOP.toFixed(2)}, vHazeWorld.y + (n3s(wp) - 0.5) * 0.3))
+            * max(0.0, 1.0 - 2.0 * (g.b + g.g));
+          g *= 1.0 - beach;
+          grass *= 1.0 - beach;
+          g.a += beach;
           // Crisp, irregular borders instead of soft blends: each share is scaled by its
           // own noise, then sharpened. Where one terrain clearly dominates nothing changes.
           vec4 n3 = texture2D(uNoise, wp * uNoiseTiles.z + 0.53);
@@ -121,7 +162,7 @@ export function createTerrainView(hf, groundMap, map) {
           // UNDERWATER_FULL metres; the second term makes sure the deep seabed matches
           // the plane beyond the terrain.
           float depth = -vHazeWorld.y - shoreLift(wp);
-          diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(-0.7, 0.0, depth) * g.a);
+          diffuseColor.rgb *= mix(1.0, 0.55, smoothstep(-0.5, 0.0, depth) * g.a);
           float under = max(smoothstep(0.0, ${UNDERWATER_FULL.toFixed(1)}, depth), smoothstep(1.5, 2.6, -vHazeWorld.y));
           diffuseColor.rgb = mix(diffuseColor.rgb, uSea, under);
         }`)
@@ -147,7 +188,10 @@ export function createTerrainView(hf, groundMap, map) {
   for (let cz = 0; cz < czCount; cz++) {
     for (let cx = 0; cx < cxCount; cx++) {
       const mesh = new THREE.Mesh(buildChunk(hf, normals, offsets, cx * CHUNK_CELLS, cz * CHUNK_CELLS), material);
-      mesh.castShadow = true;
+      // The relief shades itself through the baked sun mask, from the smoothed surface;
+      // in the shadow map it would cast the small hex terrace steps as well. Objects
+      // still cast into the shadow map onto the ground.
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.name = `terrain ${cx},${cz}`;
@@ -155,7 +199,7 @@ export function createTerrainView(hf, groundMap, map) {
     }
   }
   group.add(createPlaceholderSea(hf, uniforms.uNoise));
-  return { group, material, uniforms };
+  return { group, material, uniforms, sunMask, bakeMs };
 }
 
 /**
@@ -193,6 +237,7 @@ function createPlaceholderSea(hf, noiseUniform) {
     uNoise: noiseUniform,
     uHeight: { value: heightTex },
     uHeightRect: { value: new THREE.Vector4(hf.minX, hf.minZ, (hf.nx - 1) * hf.cell, (hf.nz - 1) * hf.cell) },
+    uGridSize: { value: new THREE.Vector2(hf.nx, hf.nz) },
   };
   surface.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, seaUniforms);
@@ -200,13 +245,15 @@ function createPlaceholderSea(hf, noiseUniform) {
       .replace('#include <common>', `#include <common>
         uniform sampler2D uNoise, uHeight;
         uniform vec4 uHeightRect;
+        uniform vec2 uGridSize;
         ${SHORE_GLSL}`)
       .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
         {
           vec2 wp = vHazeWorld.xz;
           vec2 uv = (wp - uHeightRect.xy) / uHeightRect.zw;
           float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-          float ground = mix(${HEIGHT_TEX_MIN.toFixed(1)}, ${HEIGHT_TEX_MAX.toFixed(1)}, texture2D(uHeight, clamp(uv, 0.0, 1.0)).r);
+          vec2 tuv = (clamp(uv, 0.0, 1.0) * (uGridSize - 1.0) + 0.5) / uGridSize; // node centres
+          float ground = mix(${HEIGHT_TEX_MIN.toFixed(1)}, ${HEIGHT_TEX_MAX.toFixed(1)}, texture2D(uHeight, tuv).r);
           ground = mix(${HEIGHT_TEX_MIN.toFixed(1)}, ground, inside);
           diffuseColor.a *= smoothstep(0.0, 0.25, -ground - shoreLift(wp));
         }`);
@@ -221,9 +268,24 @@ function createPlaceholderSea(hf, noiseUniform) {
   return group;
 }
 
+/**
+ * Heights for lighting only: the swells and bumps of `data` on top of a blurred base
+ * (SHADING_BLUR). The hex blend makes every hex a small terrace, flat near its centre and
+ * steeper towards its neighbours; under the low sun those terraces showed as a lattice of
+ * light and dark spots. Blurring the base over about 4 m removes the lattice and keeps
+ * hills, cliffs and the detail of `data`.
+ */
+function shadingHeights(hf) {
+  let blurred = Float32Array.from(hf.base);
+  for (let pass = 0; pass < SHADING_BLUR_PASSES; pass++) blurred = boxBlur(blurred, hf.nx, hf.nz, SHADING_BLUR);
+  const out = new Float32Array(hf.data.length);
+  for (let i = 0; i < out.length; i++) out[i] = hf.data[i] - hf.base[i] + blurred[i];
+  return out;
+}
+
 /** Normals of the whole grid from central differences, so chunk seams match. */
-function computeNormals(hf) {
-  const { nx, nz, data, cell } = hf;
+function computeNormals(hf, data) {
+  const { nx, nz, cell } = hf;
   const out = new Float32Array(nx * nz * 3);
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
