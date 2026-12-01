@@ -16,11 +16,13 @@
 //     stops (speed 0) and only turns that step. So a tank on drivable ground never enters
 //     blocked ground.
 //   - Stranded: when the ground under a tank becomes blocked (later obstacles, craters), it
-//     heads for the nearest drivable cell centre within SNAP metres of where it stands, with
-//     its speed held at or below CRAWL_SPEED, and plans its route again once it is back on
-//     drivable ground. So it crosses at most about SNAP metres of blocked ground (plus the
-//     little it rolls while turning at crawl speed). With no drivable cell that close it
-//     stops where it is. It never arrives inside blocked ground.
+//     picks the nearest drivable cell centre within SNAP metres as its exit and keeps that
+//     exit until it is out (a new one, within SNAP + EXIT_MARGIN, only if the exit itself
+//     becomes blocked). Its speed is held at or below CRAWL_SPEED, and it stops at once
+//     while facing more than STOP_ERROR away from the exit, so it only ever moves towards
+//     the exit and crosses at most about SNAP metres of blocked ground. It never steps off
+//     the grid. Back on drivable ground it plans its route again. With no drivable cell
+//     within SNAP it stops where it is. It never arrives inside blocked ground.
 //   - Whenever it plans again and its destination has become blocked or cut off, the
 //     destination moves to the nearest drivable point within SNAP metres in the tank's
 //     region; without one the tank stops.
@@ -48,6 +50,7 @@ const MUD_RATE = 0.15; // per second
 const WET_MUD = 127; // mud weight above which the ground is wet
 const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
+const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 const STAMP_FLOATS = 4; // x, z, heading, wet
 
 export function createGame(map, nav) {
@@ -60,7 +63,7 @@ export function createGame(map, nav) {
     tankPrev: { x: c.x, z: c.z, heading: 0 },
     tracks: { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) },
     odometer: { distance: 0, turn: 0 }, // driven distance and on-the-spot turn since the last stamp
-    stranded: false, // true while escaping blocked ground; the route is planned again after
+    stranded: null, // the exit {x, z} while escaping blocked ground; the route is planned again after
   };
 }
 
@@ -106,14 +109,18 @@ export function stepGame(game) {
   const stranded = here < 0 || nav.speed[here] === 0;
   let target;
   if (stranded) {
-    // Head for the nearest drivable ground; plan again once there.
-    target = nearestDrivable(nav, tank.x, tank.z, SNAP);
-    if (!target) { tank.path = null; tank.speed = 0; game.stranded = false; return; }
-    game.stranded = true;
+    // Head for the nearest drivable ground and keep that exit until out (searching again
+    // only if it became blocked too); plan again once there.
+    const exit = game.stranded;
+    if (!exit || speedAt(nav, exit.x, exit.z) === 0) {
+      game.stranded = nearestDrivable(nav, tank.x, tank.z, exit ? SNAP + EXIT_MARGIN : SNAP);
+      if (!game.stranded) { tank.path = null; tank.speed = 0; return; }
+    }
+    target = game.stranded;
     tank.speed = Math.min(tank.speed, CRAWL_SPEED);
   } else {
     if (game.stranded) {
-      game.stranded = false;
+      game.stranded = null;
       if (!replan(nav, tank)) { tank.path = null; tank.speed = 0; return; }
     }
     dropPassedPoints(nav, tank);
@@ -132,6 +139,8 @@ export function stepGame(game) {
   const turn = Math.max(-maxTurn, Math.min(maxTurn, diff));
   tank.heading = wrapAngle(tank.heading + turn);
   const error = Math.abs(diff - turn);
+  // Stranded and facing away from the exit: stop at once rather than roll away from it.
+  if (stranded && error > STOP_ERROR) tank.speed = 0;
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
   const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z);
@@ -147,7 +156,7 @@ export function stepGame(game) {
     const nx = tank.x + Math.cos(tank.heading) * step, nz = tank.z + Math.sin(tank.heading) * step;
     const to = cellIndex(nav, nx, nz);
     const intoBlocked = to < 0 || nav.speed[to] === 0;
-    if (intoBlocked && !stranded) tank.speed = 0;
+    if (to < 0 || (intoBlocked && !stranded)) tank.speed = 0;
     else { tank.x = nx; tank.z = nz; moved = step; }
   }
 

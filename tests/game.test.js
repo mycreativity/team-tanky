@@ -4,7 +4,7 @@ import { generateMap } from '../src/sim/generator.js';
 import { hexCenter } from '../src/sim/hex.js';
 import { indexOf } from '../src/sim/hexmap.js';
 import { TERRAIN } from '../src/sim/terrain.js';
-import { speedAt, blockCircle, relabelRegions } from '../src/world/navgrid.js';
+import { speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
 } from '../src/sim/game.js';
@@ -295,4 +295,29 @@ test('the clock survives an infinite or invalid elapsed time', () => {
   assert.ok(Number.isFinite(g.tank.x) && g.time > 0);
   const t0 = g.time; clock.advance(g, 0.1);
   assert.ok(g.time > t0);
+});
+
+test('an exit 7.5 to 8 m behind a moving tank: no drop leaves it stuck', () => {
+  // The reviewer's sweep: tank at full speed along +X, a circle dropped on or just ahead of it.
+  const w = worldFrom(grassMap());
+  let withExit = 0, farExits = 0;
+  for (let c = 0; c <= 3; c += 0.5) for (let R = 7; R <= 10; R += 0.2) {
+    const nav = { ...w.nav, speed: w.nav.speed.slice(), region: w.nav.region.slice() };
+    const g = createGame(w.map, nav); const goal = { x: g.tank.x + 70, z: g.tank.z };
+    orderMove(g, goal.x, goal.z); run(g, 3);
+    blockCircle(nav, g.tank.x + c, g.tank.z, R); relabelRegions(nav);
+    const exit = nearestDrivable(nav, g.tank.x, g.tank.z, 8);
+    if (!exit) continue;
+    withExit++;
+    const d = Math.hypot(exit.x - g.tank.x, exit.z - g.tank.z);
+    if (d >= 7.4) farExits++;
+    const blocked = watchBlocked(g, 120);
+    const where = `c=${c} R=${R.toFixed(1)} exit ${d.toFixed(2)} m`;
+    assert.ok(blocked <= 9, `${where}: ${blocked} m through blocked ground`);
+    assert.ok(speedAt(nav, g.tank.x, g.tank.z) > 0, `${where}: stuck in blocked ground`);
+    assert.equal(g.tank.path, null, where);
+    const r = orderMove(g, g.tank.x - 20, g.tank.z + 10);
+    assert.equal(r.ok, true, `${where}: a new order is refused`);
+  }
+  assert.ok(withExit > 50 && farExits > 10, `${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
 });
