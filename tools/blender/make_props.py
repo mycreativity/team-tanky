@@ -198,56 +198,59 @@ def fib_sphere(n, rng, jitter):
 
 
 def clump(geo, centre, R, Hc, rng, part, shader_fn, n=16, lobes=2, apex_z=None, tilt=0.0,
-          tilt_dir=0.0, spindle=False, flat=False):
-    """One chunky, irregular clump of needles: a flattened, lobed convex hull.
+          tilt_dir=0.0, flat=False, stretch=1.0, droop=0.0):
+    """One irregular clump of needles: a lobed convex hull.
 
-    The underside is flat (it is shaded dark), the top is a low dome, and a few points are pushed
-    out as irregular lobes so the outline from above is ragged without being a regular star.
+    flat=True gives a needle pad: much wider than thick, a flat top, a flat dark underside and an
+    outer edge that droops; `stretch` lengthens it along `tilt_dir` (outward from the trunk) so it
+    reads as a branch of needles. flat=False gives a rounder tuft (shrubs, the top of a pine).
     `shader_fn(z0, z1)` returns the face shader for the clump's actual height range.
     Returns the number of triangles added.
     """
     c = Vector(centre)
     rot = rng.uniform(0.0, TAU)
     rotm = Matrix.Rotation(tilt, 3, Vector((-math.sin(tilt_dir), math.cos(tilt_dir), 0.0)))
+    # stretch along the outward direction, squeeze across it
+    ca, sa = math.cos(tilt_dir), math.sin(tilt_dir)
+    ex, ey = stretch, 1.0 / math.sqrt(stretch)
+
+    def shape(p):
+        u = p.x * ca + p.y * sa
+        v = -p.x * sa + p.y * ca
+        u *= ex
+        v *= ey
+        return Vector((u * ca - v * sa, u * sa + v * ca, p.z))
+
     pts = []
-    if spindle:
-        # the leader at the top of a pointed pine: narrow, tall and irregular, ending in a tip
-        levels = [(-0.45, 0.75, 3), (-0.05, 1.0, 4), (0.35, 0.62, 3), (0.7, 0.3, 2)]
-        if n < 12:
-            levels = [(-0.35, 0.9, 3), (0.3, 0.6, 2)]
-        for (hz, rf, cnt) in levels:
-            off = rng.uniform(0, TAU)
-            for k in range(cnt):
-                a = off + TAU * k / cnt + rng.uniform(-0.3, 0.3)
-                r = R * rf * rng.uniform(0.8, 1.1)
-                pts.append(Vector((math.cos(a) * r, math.sin(a) * r, Hc * (hz + rng.uniform(-0.06, 0.06)))))
-        pts.append(Vector((rng.uniform(-0.05, 0.05) * R, rng.uniform(-0.05, 0.05) * R, Hc)))
-    else:
-        n_top = 3 if n >= 12 else 0
-        n_bot = 2 if n >= 12 else 1
-        n_ring = n - n_top - n_bot - 1
-        lobe_idx = rng.sample(range(n_ring), min(lobes, n_ring))
-        for i in range(n_ring):
-            a = rot + TAU * i / n_ring + rng.uniform(-0.28, 0.28) * TAU / n_ring
-            r = R * rng.uniform(0.78, 0.98)
-            if i in lobe_idx:
-                r *= rng.uniform(1.12, 1.26)
+    n_top = 3 if n >= 12 else 0
+    n_bot = 2 if n >= 12 else 1
+    n_ring = n - n_top - n_bot - 1
+    lobe_idx = rng.sample(range(n_ring), min(lobes, n_ring))
+    for i in range(n_ring):
+        a = rot + TAU * i / n_ring + rng.uniform(-0.28, 0.28) * TAU / n_ring
+        r = R * rng.uniform(0.8, 0.98)
+        if i in lobe_idx:
+            r *= rng.uniform(1.12, 1.26)
+        if flat:
+            z = Hc * rng.uniform(-0.12, 0.06) - droop * Hc * (r / R) ** 2
+        else:
             z = Hc * rng.uniform(-0.2, 0.12)
-            pts.append(Vector((math.cos(a) * r, math.sin(a) * r, z)))
-        for k in range(n_top):
-            a = rot + TAU * (k + 0.5) / n_top + rng.uniform(-0.4, 0.4)
-            r = R * rng.uniform(0.32, 0.58)
-            top_z = rng.uniform(0.36, 0.44) if flat else rng.uniform(0.3, 0.46)
-            if flat:
-                r *= 1.25  # broad, flat-topped pad (pine), not a round puff (broadleaf)
-            pts.append(Vector((math.cos(a) * r, math.sin(a) * r, Hc * top_z)))
-        pts.append(Vector((rng.uniform(-0.15, 0.15) * R, rng.uniform(-0.15, 0.15) * R,
-                           Hc * (rng.uniform(0.44, 0.5) if flat else rng.uniform(0.5, 0.62)))))
-        for k in range(n_bot):
-            a = rot + TAU * k / n_bot + rng.uniform(-0.5, 0.5)
-            r = R * rng.uniform(0.25, 0.5)
-            pts.append(Vector((math.cos(a) * r, math.sin(a) * r, -Hc * rng.uniform(0.34, 0.42))))
-    world = [c + rotm @ p for p in pts]
+        pts.append(Vector((math.cos(a) * r, math.sin(a) * r, z)))
+    for k in range(n_top):
+        a = rot + TAU * (k + 0.5) / n_top + rng.uniform(-0.4, 0.4)
+        if flat:
+            r, z = R * rng.uniform(0.4, 0.62), Hc * rng.uniform(0.34, 0.42)
+        else:
+            r, z = R * rng.uniform(0.32, 0.58), Hc * rng.uniform(0.3, 0.46)
+        pts.append(Vector((math.cos(a) * r, math.sin(a) * r, z)))
+    pts.append(Vector((rng.uniform(-0.15, 0.15) * R, rng.uniform(-0.15, 0.15) * R,
+                       Hc * (rng.uniform(0.42, 0.48) if flat else rng.uniform(0.5, 0.62)))))
+    for k in range(n_bot):
+        a = rot + TAU * k / n_bot + rng.uniform(-0.5, 0.5)
+        r = R * rng.uniform(0.25, 0.5)
+        pts.append(Vector((math.cos(a) * r, math.sin(a) * r,
+                           -Hc * (rng.uniform(0.3, 0.36) if flat else rng.uniform(0.34, 0.42)))))
+    world = [c + rotm @ shape(p) for p in pts]
     if apex_z is not None:
         top = max(range(len(world)), key=lambda i: world[i].z)
         world[top].z = apex_z
@@ -262,14 +265,14 @@ def clump(geo, centre, R, Hc, rng, part, shader_fn, n=16, lobes=2, apex_z=None, 
     return len(ht)
 
 
-def gradient_shader(dark, lit, z0, z1, gamma=0.85):
-    """Lit on top, dark underneath; faces that look down are a touch darker still."""
+def gradient_shader(dark, lit, z0, z1, gamma=1.3):
+    """Lit on top, dark underneath; faces that look down are darker still."""
 
     def sh(p, n):
         t = clamp01((p.z - z0) / max(1e-6, z1 - z0)) ** gamma
         col = lerp3(dark, lit, t)
         if n.z < -0.2:
-            col = mul3(col, 0.9)
+            col = mul3(col, 0.85)
         return col
 
     return sh
@@ -280,86 +283,118 @@ def gradient_shader(dark, lit, z0, z1, gamma=0.85):
 # ---------------------------------------------------------------------------
 
 PINES = {
-    # family, seed, clump count, lean in degrees, trunk visible fraction, crown radius, tint
+    # family, seed, clump count, lean in degrees, trunk visible fraction, crown reach (m), tint
     "pine_a": dict(family="pointed", seed=1101, clumps=12, lean=0.0, trunk_vis=0.30,
-                   crown_r=3.0, tint=(1.0, 1.0, 1.0)),
+                   crown_r=2.9, tint=(1.0, 1.0, 1.0)),
     "pine_b": dict(family="pointed", seed=2207, clumps=11, lean=5.0, trunk_vis=0.27,
-                   crown_r=2.5, tint=(0.94, 0.98, 1.02)),
+                   crown_r=2.4, tint=(0.94, 0.98, 1.02)),
     "pine_c": dict(family="pointed", seed=3313, clumps=14, lean=0.0, trunk_vis=0.32,
-                   crown_r=3.2, tint=(1.05, 1.03, 0.94)),
-    "pine_d": dict(family="round", seed=4421, clumps=14, lean=6.0, trunk_vis=0.33,
-                   crown_r=4.4, tint=(0.94, 0.96, 0.92)),
-    "pine_e": dict(family="round", seed=5527, clumps=13, lean=0.0, trunk_vis=0.30,
-                   crown_r=3.9, tint=(0.88, 0.92, 0.94)),
+                   crown_r=3.1, tint=(1.04, 1.02, 0.95)),
+    "pine_d": dict(family="round", seed=4421, clumps=11, lean=6.0, trunk_vis=0.52,
+                   crown_r=4.3, tint=(0.9, 0.93, 0.9)),
+    "pine_e": dict(family="round", seed=5527, clumps=10, lean=0.0, trunk_vis=0.48,
+                   crown_r=3.8, tint=(0.86, 0.9, 0.92)),
 }
 
-NEAR_CLUMP_POINTS = 16  # convex hull of 16 points: at most 28 triangles
-FAR_CLUMP_POINTS = 7    # at most 10 triangles
-ROUND_CLUMP_POINTS = 14  # broad pines have more, smaller clumps: at most 24 triangles each
+NEAR_CLUMP_POINTS = 14  # shrub lumps: convex hull of 14 points, at most 24 triangles
+BLOB_POINTS = 7         # one tuft of a needle pad: at most 10 triangles
+
+
+def blob(geo, centre, r, thick, a, rng, part, shader_fn, stretch=1.3):
+    """One flat tuft of needles: a convex hull of 7 points, longer along direction `a`."""
+    ca, sa = math.cos(a), math.sin(a)
+    pts = []
+    rot = rng.uniform(0, TAU)
+    for i in range(BLOB_POINTS - 2):
+        t = rot + TAU * i / (BLOB_POINTS - 2) + rng.uniform(-0.35, 0.35)
+        rr = r * rng.uniform(0.72, 1.0)
+        u, v = math.cos(t) * rr * stretch, math.sin(t) * rr / math.sqrt(stretch)
+        pts.append(Vector((centre.x + u * ca - v * sa, centre.y + u * sa + v * ca,
+                           centre.z + thick * rng.uniform(-0.18, 0.08))))
+    pts.append(centre + Vector((rng.uniform(-0.2, 0.2) * r, rng.uniform(-0.2, 0.2) * r, thick * 0.5)))
+    pts.append(centre + Vector((rng.uniform(-0.15, 0.15) * r, rng.uniform(-0.15, 0.15) * r, -thick * 0.45)))
+    hv, ht = hull(pts)
+    sh = shader_fn(min(p.z for p in hv), max(p.z for p in hv))
+    ids = [geo.vert(p, part) for p in hv]
+    ctr = sum(hv, Vector((0, 0, 0))) / len(hv)
+    for tri_ in ht:
+        geo.tri(ids[tri_[0]], ids[tri_[1]], ids[tri_[2]], sh, centre=ctr)
+    return len(ht)
+
+
+def needle_pad(geo, base, d, rng, part, shader_fn):
+    """A branch of needles: three overlapping flat tufts from the trunk outwards.
+
+    Together they make a ragged, non-convex pad, much wider than thick, drooping at the tip.
+    """
+    a = d["a"]
+    out = Vector((math.cos(a), math.sin(a), 0.0))
+    side = Vector((-out.y, out.x, 0.0))
+    n = 0
+    for j in range(3):
+        t = (j + 0.55) / 3.0
+        c = (base + out * (d["reach"] * t) + side * (rng.uniform(-1.0, 1.0) * d["fan"] * d["width"])
+             + Vector((0, 0, -d["droop"] * d["reach"] * t * t + rng.uniform(-0.12, 0.12))))
+        r = d["width"] * lerp(0.74, 0.5, t) * rng.uniform(0.9, 1.1)
+        n += blob(geo, c, r, d["thick"] * lerp(1.0, 0.75, t), a + rng.uniform(-0.3, 0.3), rng, part,
+                  shader_fn, stretch=d["stretch"])
+    return n
+
+
+def pad(rng, z, reach, a, width=0.68, thick=(0.65, 1.0), droop=0.12, fan=0.25, stretch=1.25):
+    """Descriptor of a needle pad whose tip reaches `reach` metres from the trunk."""
+    return dict(kind="pad", z=z, a=a, reach=reach, width=max(1.0, reach * width),
+                thick=min(thick[1], max(thick[0], reach * 0.3)), droop=droop, fan=fan,
+                stretch=stretch)
 
 
 def crown_layout(spec, rng, far):
-    """Return clump descriptors: (centre, R, Hc, kwargs) in tree space (no lean applied)."""
+    """Return crown descriptors in tree space (no lean applied)."""
     H = PINE_H
     z_base = spec["trunk_vis"] * H
     cr = spec["crown_r"]
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    a0 = rng.uniform(0, TAU)
     out = []
     if spec["family"] == "pointed":
+        # flat, drooping needle pads in irregular tiers with gaps; pads shrink towards the top,
+        # which ends in a small ragged tuft. Far: one wide pad per tier and the tuft.
+        tiers = {11: [2, 2, 2, 2, 2], 12: [3, 2, 2, 2, 2], 14: [3, 3, 2, 2, 2, 1]}[spec["clumps"]]
         if far:
-            # three tiers and the leader, merged into four clumps
-            for k, (u, s) in enumerate([(0.0, 1.0), (0.42, 0.8), (0.8, 0.58)]):
-                z = lerp(z_base + 1.3, H - 4.4, u)
-                a = rng.uniform(0, TAU)
-                off = 0.18 * cr * s
-                out.append(((math.cos(a) * off, math.sin(a) * off, z), cr * s * 0.95, 2.4 * s,
-                            dict(lobes=1)))
-            out.append(((0.0, 0.0, H - 3.0), 1.0, 3.0, dict(spindle=True, apex_z=H)))
-            return out
-        tiers = {11: [3, 3, 2, 2, 1], 12: [3, 3, 3, 2, 1], 14: [3, 3, 3, 2, 2, 1]}[spec["clumps"]]
+            tiers = [1, 1, 1]
         nt = len(tiers)
-        golden = math.pi * (3.0 - math.sqrt(5.0))
-        a0 = rng.uniform(0, TAU)
         for t, count in enumerate(tiers):
-            if t == nt - 1:
-                out.append(((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), H - 2.7), 0.95, 2.7,
-                            dict(spindle=True, apex_z=H)))
-                continue
-            u = t / (nt - 2)
-            z = lerp(z_base + 0.9, H - 4.0, u ** 0.95)
-            R = cr * lerp(0.6, 0.38, u)
-            dist = cr * lerp(0.4, 0.24, u)
+            u = t / (nt - 1)
+            z = lerp(z_base + 0.6, H - 2.9, u) + rng.uniform(-0.25, 0.25)
+            reach = cr * lerp(1.0, 0.42, u)
             for k in range(count):
-                a = a0 + t * golden * 2.0 + TAU * k / count + rng.uniform(-0.45, 0.45)
-                Rk = R * rng.uniform(0.82, 1.12)
-                d = dist * rng.uniform(0.6, 1.45)  # some clumps reach out, others hug the trunk
-                c = (math.cos(a) * d, math.sin(a) * d, z + rng.uniform(-0.4, 0.4))
-                out.append((c, Rk, Rk * rng.uniform(0.56, 0.68),
-                            dict(lobes=3, tilt=math.radians(rng.uniform(8, 18)), tilt_dir=a)))
+                a = a0 + t * golden * 1.6 + TAU * k / count + rng.uniform(-0.5, 0.5)
+                rk = reach * rng.uniform(0.82, 1.1)
+                if far:
+                    # one wide tuft per tier, a little off the trunk on alternating sides
+                    out.append(dict(kind="farpad", z=z, a=a, reach=rk * 1.1, thick=1.4, off=0.18,
+                                    size=0.85, stretch=1.2))
+                else:
+                    out.append(pad(rng, z + rng.uniform(-0.2, 0.2), rk, a))
+        out.append(dict(kind="tuft", z=H - 1.5, far=far))
         return out
-    # round, open crown
+    # broad pine: a long bare trunk and, high up, a few layers of long horizontal needle branches,
+    # widest in the middle so the crown is rounded and open, with a flat top (no spire)
+    layers = {11: [3, 3, 3, 2], 10: [3, 3, 2, 2]}[spec["clumps"]]
+    zs = [z_base + 0.6, z_base + 2.5, z_base + 4.4, H - 1.1]
+    reaches = [0.85, 1.0, 0.8, 0.45]
     if far:
-        for k in range(3):
-            a = 0.4 + TAU * k / 3 + rng.uniform(-0.2, 0.2)
-            d = cr * 0.34
-            out.append(((math.cos(a) * d, math.sin(a) * d, z_base + 3.0 + k * 1.4), cr * 0.6,
-                        cr * 0.3, dict(lobes=1)))
-        out.append(((0.0, 0.0, H - 1.9), cr * 0.52, cr * 0.36, dict(lobes=1)))
-        return out
-    # many smaller, flat-topped pads read as a pine; a few big puffs would read as a broadleaf
-    rings = {14: [6, 5, 3], 13: [6, 4, 3]}[spec["clumps"]]
-    a0 = rng.uniform(0, TAU)
-    zs = [z_base + 2.2, z_base + 4.7, H - 2.1]
-    dists = [0.6, 0.38, 0.2]
-    sizes = [0.35, 0.34, 0.3]
-    for r, count in enumerate(rings):
+        layers, zs, reaches = [3, 1], [z_base + 2.6, H - 1.4], [0.95, 0.4]
+    for li, count in enumerate(layers):
         for k in range(count):
-            a = a0 + r * 1.1 + TAU * k / count + rng.uniform(-0.3, 0.3)
-            d = cr * dists[r] * rng.uniform(0.85, 1.12)
-            z = zs[r] + rng.uniform(-0.5, 0.5)
-            R = cr * sizes[r] * rng.uniform(0.88, 1.12)
-            kw = dict(lobes=3, flat=True, tilt=math.radians(rng.uniform(3, 8)), tilt_dir=a)
-            kw["n"] = ROUND_CLUMP_POINTS
-            out.append(((math.cos(a) * d, math.sin(a) * d, z), R, R * rng.uniform(0.46, 0.54), kw))
+            a = a0 + li * 1.3 + TAU * k / count + rng.uniform(-0.35, 0.35)
+            rk = cr * reaches[li] * rng.uniform(0.85, 1.1)
+            z = zs[li] + rng.uniform(-0.35, 0.35)
+            if far:
+                out.append(dict(kind="farpad", z=z, a=a, reach=rk, thick=0.9, off=0.45, size=0.55,
+                                stretch=1.35))
+            else:
+                out.append(pad(rng, z, rk, a, width=0.6, thick=(0.6, 0.85), droop=0.08, fan=0.3))
     return out
 
 
@@ -461,7 +496,7 @@ def build_pine(kind, far=False, tint_override=None):
     if far:
         walls(upper, [h_break, trunk_top])
     else:
-        rings = walls(upper, [h_break, 0.45 * H, 0.7 * H, trunk_top])
+        rings = walls(upper, [h_break, 0.5 * H, trunk_top])
         top = upper.vert(axis(trunk_top + 0.6), 0)
         last = rings[-1]
         for k in range(sides):
@@ -473,9 +508,8 @@ def build_pine(kind, far=False, tint_override=None):
     lit = mul3(NEEDLE_LIT, tint)
     dark = mul3(NEEDLE_DARK, tint)
     crown_min = [1e9]
-    for i, (c, R, Hc, kw) in enumerate(layout):
+    for i, d in enumerate(layout):
         part = i + 1
-        cl = axis(c[2]) + Vector((c[0], c[1], 0.0))
         prng = random.Random(spec["seed"] * 100 + i * 7 + (3 if far else 0))
         bright = prng.uniform(0.93, 1.07)
 
@@ -483,16 +517,31 @@ def build_pine(kind, far=False, tint_override=None):
             crown_min[0] = min(crown_min[0], z0)
             return gradient_shader(mul3(dark, bright), mul3(lit, bright), z0, z1)
 
-        args = dict(kw)
-        args.setdefault("n", FAR_CLUMP_POINTS if far else NEAR_CLUMP_POINTS)
-        clump(upper, cl, R, Hc, prng, part, shader_fn, **args)
-        if spec["family"] == "round" and not far and math.hypot(c[0], c[1]) > 0.45 * spec["crown_r"]:
-            # a thin branch from the trunk out to the clump, visible in the gaps
-            branch(upper, axis(c[2] - 1.3), cl - Vector((0, 0, Hc * 0.2)), 0.11, trunk_shader)
+        if d["kind"] == "pad":
+            base = axis(d["z"])
+            needle_pad(upper, base, d, prng, part, shader_fn)
+            if spec["family"] == "round" and d["reach"] > 0.45 * spec["crown_r"]:
+                # a thin branch from the trunk up and out under the pad, visible in the gaps
+                out_dir = Vector((math.cos(d["a"]), math.sin(d["a"]), 0.0))
+                branch(upper, axis(d["z"] - 1.5), base + out_dir * d["reach"] * 0.55
+                       - Vector((0, 0, d["thick"] * 0.3)), 0.1, trunk_shader)
+        elif d["kind"] == "tuft":
+            # the top of a pointed pine: two small upright tufts, ragged, ending at the top
+            top = axis(d["z"])
+            blob(upper, top, 0.62, 1.1, prng.uniform(0, TAU), prng, part, shader_fn, stretch=1.1)
+            if not d["far"]:
+                blob(upper, axis(d["z"] + 0.8) + Vector((prng.uniform(-0.1, 0.1), 0.0, 0.0)),
+                     0.4, 1.4, prng.uniform(0, TAU), prng, part, shader_fn, stretch=1.0)
+        else:  # far pad: a single flat tuft along the branch
+            out_dir = Vector((math.cos(d["a"]), math.sin(d["a"]), 0.0))
+            blob(upper, axis(d["z"]) + out_dir * d["reach"] * d["off"], d["reach"] * d["size"],
+                 d["thick"], d["a"], prng, part, shader_fn, stretch=d["stretch"])
 
     def crown_post(p, col, part):
         if 1 <= part <= 14:
-            return mul3(col, lerp(0.7, 1.0, smooth(crown_min[0], crown_min[0] + 2.4, p.z)))  # L5
+            col = mul3(col, lerp(0.7, 1.0, smooth(crown_min[0], crown_min[0] + 2.4, p.z)))  # L5
+            # lower tiers sit in the shade of the upper ones
+            return mul3(col, lerp(0.85, 1.0, clamp01((p.z - crown_min[0]) / (H - crown_min[0]))))
         return col
 
     stump.post = crown_post
@@ -577,34 +626,36 @@ def build_shrub(kind, far=False):
 # Rocks, stones, rubble
 # ---------------------------------------------------------------------------
 
-# Boulder: (x, y, z, ax, ay, az, tilt_deg, points). Tilts lean boulders on their neighbours.
+# Boulder: (x, y, z, ax, ay, az, tilt_deg, points, on_ground), in metres before the final fit.
+# Like weathered granite tors: big, soft, rounded masses with flat tops; the tallest part is a
+# boulder resting on another one, never a single tall pointed block.
 ROCKS = {
-    "rock_a": dict(seed=8111, width=12.5, boulders=[
-        (0.0, 0.4, 2.4, 3.1, 2.6, 2.7, 6, 36),
-        (3.4, -0.7, 1.3, 2.2, 1.9, 1.8, 18, 26),
-        (-3.1, -0.3, 1.2, 2.1, 1.8, 1.6, 16, 26),
-        (1.3, -2.5, 0.5, 1.4, 1.2, 1.0, 10, 18),
-        (-1.2, 2.8, 0.8, 1.8, 1.5, 1.4, 12, 22),
+    "rock_a": dict(seed=8111, width=12.5, spread=1.15, boulders=[
+        (0.0, 0.0, 1.0, 3.4, 2.9, 3.0, 3, 40, True),
+        (0.6, 0.3, 3.9, 2.5, 2.1, 2.6, 8, 30, False),
+        (3.7, -0.5, 0.8, 2.0, 1.8, 1.7, 14, 26, True),
+        (-3.5, 0.4, 0.7, 1.9, 1.7, 1.6, 12, 22, True),
+        (1.3, -2.7, 0.3, 1.2, 1.0, 0.9, 8, 18, True),
     ]),
-    "rock_b": dict(seed=8222, width=14.0, boulders=[
-        (-1.2, 0.2, 2.1, 2.8, 2.3, 2.6, 8, 34),
-        (2.3, 0.6, 1.8, 2.4, 2.1, 2.1, 14, 26),
-        (5.0, -0.4, 0.9, 1.7, 1.5, 1.4, 20, 20),
-        (-4.3, 0.5, 1.0, 1.9, 1.6, 1.5, 18, 22),
-        (0.6, -2.2, 0.6, 1.5, 1.2, 1.1, 10, 18),
-        (-2.4, -2.0, 0.4, 1.1, 1.0, 0.9, 8, 14),
-        (3.3, 2.6, 0.5, 1.3, 1.1, 1.0, 12, 16),
+    "rock_b": dict(seed=8222, width=14.0, spread=1.0, boulders=[
+        (-1.0, 0.0, 1.2, 2.9, 2.4, 3.0, 3, 36, True),
+        (2.7, 0.4, 1.0, 2.5, 2.2, 2.6, 6, 30, True),
+        (0.7, 0.1, 3.9, 2.0, 1.7, 1.8, 10, 24, False),
+        (-4.5, 0.3, 0.6, 1.9, 1.6, 1.6, 12, 24, True),
+        (5.3, -0.3, 0.5, 1.6, 1.4, 1.4, 12, 20, True),
+        (-1.6, -2.4, 0.3, 1.1, 1.0, 0.9, 8, 16, True),
+        (2.4, 2.6, 0.3, 1.2, 1.0, 1.0, 8, 18, True),
     ]),
-    "rock_c": dict(seed=8333, width=13.0, boulders=[
-        (0.0, 0.0, 2.2, 2.4, 2.1, 2.5, 5, 30),
-        (2.6, 0.9, 1.6, 1.9, 1.7, 1.8, 16, 22),
-        (-2.5, 1.0, 1.4, 1.8, 1.6, 1.6, 15, 22),
-        (1.0, 2.8, 1.0, 1.5, 1.3, 1.3, 12, 20),
-        (-0.6, -2.5, 0.9, 1.6, 1.3, 1.2, 14, 20),
-        (3.8, -1.4, 0.5, 1.1, 1.0, 0.9, 10, 16),
-        (-3.9, -1.2, 0.5, 1.2, 1.0, 0.9, 10, 16),
-        (-1.5, 3.4, 0.3, 0.9, 0.8, 0.7, 8, 14),
-        (4.2, 1.9, 0.3, 0.8, 0.7, 0.6, 8, 14),
+    "rock_c": dict(seed=8333, width=13.0, spread=1.05, boulders=[
+        (0.0, 0.0, 1.1, 3.0, 2.7, 2.8, 3, 32, True),
+        (-0.4, 0.5, 3.8, 1.9, 1.7, 1.7, 8, 26, False),
+        (3.4, 0.8, 0.8, 2.0, 1.8, 1.8, 10, 24, True),
+        (-3.3, 1.0, 0.8, 1.9, 1.7, 1.7, 10, 20, True),
+        (1.0, 3.2, 0.6, 1.6, 1.4, 1.4, 8, 20, True),
+        (-0.8, -3.1, 0.5, 1.6, 1.3, 1.3, 8, 16, True),
+        (4.4, -1.8, 0.3, 1.1, 1.0, 0.9, 8, 16, True),
+        (-4.5, -1.6, 0.3, 1.2, 1.0, 0.9, 8, 14, True),
+        (-1.8, 3.7, 0.2, 0.9, 0.8, 0.7, 6, 14, True),
     ]),
 }
 ROCK_TOP = 6.0
@@ -612,9 +663,9 @@ ROCK_SINK = 0.8
 
 
 def boulder_points(rng, centre, axes, tilt_deg, n, tilt_towards=None):
-    """Points for one rounded, faceted boulder: a jittered ellipsoid with a flat top, a flat
-    underside and one or two flat side faces, tilted so it leans on its neighbours."""
-    pts = fib_sphere(n, rng, 0.35)
+    """Points for one rounded, faceted boulder: a gently jittered ellipsoid with a broad flat top,
+    a flat underside and two soft flat sides, tilted so it leans on its neighbours."""
+    pts = fib_sphere(n, rng, 0.15)
     yaw = rng.uniform(0, TAU)
     if tilt_towards is not None and tilt_towards.length > 1e-6:
         tdir = math.atan2(tilt_towards.y, tilt_towards.x)
@@ -622,17 +673,17 @@ def boulder_points(rng, centre, axes, tilt_deg, n, tilt_towards=None):
         tdir = rng.uniform(0, TAU)
     tilt = Matrix.Rotation(math.radians(tilt_deg), 3, Vector((-math.sin(tdir), math.cos(tdir), 0)))
     m = tilt @ Matrix.Rotation(yaw, 3, "Z")
-    planes = [(Vector((0, 0, 1)), rng.uniform(0.48, 0.6) * axes[2]),
-              (Vector((0, 0, -1)), rng.uniform(0.55, 0.7) * axes[2])]
+    planes = [(Vector((0, 0, 1)), rng.uniform(0.5, 0.6) * axes[2]),
+              (Vector((0, 0, -1)), rng.uniform(0.6, 0.7) * axes[2])]
     a0 = rng.uniform(0, TAU)
-    for j in range(3 if n >= 12 else 1):
-        a = a0 + TAU * j / 3 + rng.uniform(-0.5, 0.5)
-        nrm = Vector((math.cos(a), math.sin(a), rng.uniform(-0.15, 0.45))).normalized()
+    for j in range(2 if n >= 12 else 1):
+        a = a0 + math.pi * j + rng.uniform(-0.6, 0.6)
+        nrm = Vector((math.cos(a), math.sin(a), rng.uniform(-0.1, 0.25))).normalized()
         reach = math.sqrt((nrm.x * axes[0]) ** 2 + (nrm.y * axes[1]) ** 2 + (nrm.z * axes[2]) ** 2)
-        planes.append((nrm, rng.uniform(0.7, 0.84) * reach))
+        planes.append((nrm, rng.uniform(0.86, 0.93) * reach))
     out = []
     for p in pts:
-        k = rng.uniform(0.8, 1.06)
+        k = rng.uniform(0.93, 1.03)
         q = Vector((p.x * axes[0] * k, p.y * axes[1] * k, p.z * axes[2] * k))
         for nrm, off in planes:
             d = q.dot(nrm)
@@ -702,42 +753,38 @@ def build_rock(kind, far=False):
     spec = ROCKS[kind]
     rng = random.Random(spec["seed"] * 10 + (1 if far else 0))
     prng = random.Random(spec["seed"] * 10 + 5)
-    bs = spec["boulders"]
-    # uniform scale so the top sits at ROCK_TOP and the lowest point at -ROCK_SINK
-    tops = [b[2] + b[5] for b in bs]
-    bots = [b[2] - b[5] * 0.6 for b in bs]
-    s = (ROCK_TOP + ROCK_SINK) / (max(tops) - min(bots))
-    dz = -ROCK_SINK - min(bots) * s
-    items = []
-    chosen = bs[:3] if far else bs
+    chosen = spec["boulders"][:3] if far else spec["boulders"]
+    items, grounded = [], []
     for i, b in enumerate(chosen):
-        # pull boulders 15% towards the middle so neighbours interpenetrate and lean on each other
-        c = (b[0] * s * 0.85, b[1] * s * 0.85, b[2] * s + dz)
-        axes = (b[3] * s, b[4] * s, b[5] * s)
-        n = 10 if far else b[7]
+        # pull boulders 20% towards the middle so they fuse into one mass with crevices between
+        sp = spec["spread"]  # horizontal size of the whole formation
+        c = (b[0] * 0.8 * sp, b[1] * 0.8 * sp, b[2])
+        axes = (b[3] * sp, b[4] * sp, b[5] * 0.78)
         if far and i > 0:
-            axes = (axes[0] * 1.15, axes[1] * 1.15, axes[2] * 1.05)
-        tilt = b[6] if i == 0 else b[6] + 10.0
-        items.append((c, axes, tilt, n, i + 1))
+            # the far version has only three boulders: make the side one cover the others
+            axes = (axes[0] * 1.35, axes[1] * 1.25, axes[2] * 1.05)
+        tilt = b[6] if i == 0 else b[6] + 8.0
+        items.append((c, axes, tilt, 10 if far else b[7], i + 1))
+        grounded.append(b[8])
+
     def adjust(all_pts):
-        # scale the whole formation uniformly so the main boulder spans -ROCK_SINK..ROCK_TOP
-        main = all_pts[0]
-        zmin = min(p.z for p in main)
-        zmax = max(p.z for p in main)
+        # one uniform scale so the formation spans -ROCK_SINK..ROCK_TOP, then (a little) narrower
+        # if needed so it is about twice as wide as high
+        zmin = min(p.z for pts in all_pts for p in pts)
+        zmax = max(p.z for pts in all_pts for p in pts)
         k = (ROCK_TOP + ROCK_SINK) / (zmax - zmin)
         shift = -ROCK_SINK - zmin * k
-        # then pull it in horizontally to the formation's width (about twice its height)
         xs = [p.x for pts in all_pts for p in pts]
-        f = min(1.0, spec["width"] / ((max(xs) - min(xs)) * k))
+        f = max(0.85, min(1.0, spec["width"] / ((max(xs) - min(xs)) * k)))
         kv = Vector((k * f, k * f, k))
         out, xforms = [], []
         for i, pts in enumerate(all_pts):
             q = [Vector((p.x * kv.x, p.y * kv.y, p.z * k + shift)) for p in pts]
             extra = 0.0
-            if i > 0:
-                # every other boulder reaches at least 0.3 m into the ground, never below -ROCK_SINK
+            if grounded[i]:
+                # boulders on the ground reach at least 0.3 m into it, never below -ROCK_SINK
                 extra = min(0.0, -0.3 - min(p.z for p in q))
-                q = [Vector((p.x, p.y, max(-ROCK_SINK, min(ROCK_TOP, p.z + extra)))) for p in q]
+                q = [Vector((p.x, p.y, max(-ROCK_SINK, p.z + extra))) for p in q]
             out.append(q)
             xforms.append((kv, Vector((0.0, 0.0, shift + extra))))
         return out, xforms
@@ -1084,7 +1131,7 @@ def verify_all(names):
 # ---------------------------------------------------------------------------
 
 SUN_DIR = Vector((0.62, 0.67, 0.40)).normalized()  # towards the sun (three.js (0.62,0.40,-0.67))
-GROUND = hexc("#7b8340")
+GROUND = hexc("#bbc866")  # lit by the check light it shows about #8a8f45 (L2 sunlit grass)
 
 
 def setup_scene():
@@ -1105,10 +1152,10 @@ def setup_scene():
     if getattr(world, "node_tree", None) is None:
         world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == "BACKGROUND")
-    bg.inputs[0].default_value = (0.36, 0.44, 0.58, 1.0)
-    bg.inputs[1].default_value = 0.85
+    bg.inputs[0].default_value = (0.55, 0.62, 0.75, 1.0)
+    bg.inputs[1].default_value = 0.6
     light = bpy.data.lights.new("sun", "SUN")
-    light.energy = 3.6
+    light.energy = 1.3  # with the sky: a lit face shows about its baked colour
     light.color = tuple(to_linear(c) for c in hexc("#ffe0b0"))
     light.angle = math.radians(3.0)
     sun = bpy.data.objects.new("sun", light)
