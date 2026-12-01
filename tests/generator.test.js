@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap, generateMapDetailed, checkRules } from '../src/sim/generator.js';
-import { createMap, indexOf, serializeMap } from '../src/sim/hexmap.js';
+import { createMap, indexOf, serializeMap, terrainAt } from '../src/sim/hexmap.js';
 import { TERRAIN } from '../src/sim/terrain.js';
-import { hexDistance } from '../src/sim/hex.js';
+import { HEX_SPACING, hexCenter, hexDistance, neighbors } from '../src/sim/hex.js';
 
 test('the same seed gives exactly the same map', () => {
   assert.equal(serializeMap(generateMap(7)), serializeMap(generateMap(7)));
@@ -84,9 +84,43 @@ test('checkRules reports unfair base sites', () => {
   assert.ok(broken.includes('two-routes'));
 });
 
-test('base sites lie at the two ends of the island', () => {
-  for (const seed of [7, 8, 9]) {
+// Steps from each land hex to the sea (1 = on the coast), 0 for sea.
+function coastDistances(m) {
+  const land = (c, r) => terrainAt(m, c, r) !== TERRAIN.SEA;
+  const dist = new Int32Array(m.cols * m.rows);
+  const queue = [];
+  for (let r = 0; r < m.rows; r++) {
+    for (let c = 0; c < m.cols; c++) {
+      if (land(c, r) && neighbors(c, r).some((h) => !land(h.col, h.row))) { dist[indexOf(m, c, r)] = 1; queue.push({ col: c, row: r }); }
+    }
+  }
+  for (let q = 0; q < queue.length; q++) {
+    const h = queue[q];
+    for (const n of neighbors(h.col, h.row)) {
+      if (!land(n.col, n.row) || dist[indexOf(m, n.col, n.row)]) continue;
+      dist[indexOf(m, n.col, n.row)] = dist[indexOf(m, h.col, h.row)] + 1;
+      queue.push(n);
+    }
+  }
+  return dist;
+}
+
+test('base sites lie near the island ends: within two hexes of the nearest valid site to column 10 / 70', () => {
+  for (let seed = 0; seed < 60; seed++) {
     const m = generateMap(seed);
-    assert.ok(m.bases[0].col < 20 && m.bases[1].col > 60, `seed ${seed}`);
+    const coast = coastDistances(m);
+    m.bases.forEach((base, side) => {
+      const target = hexCenter(side ? 70 : 10, 25);
+      const away = (h) => { const p = hexCenter(h.col, h.row); return Math.hypot(p.x - target.x, p.z - target.z); };
+      let nearest = Infinity;
+      for (let r = 0; r < m.rows; r++) {
+        for (let c = 0; c < m.cols; c++) {
+          const inBand = side ? c > m.cols * 0.75 : c < m.cols * 0.25;
+          if (inBand && coast[indexOf(m, c, r)] >= 5) nearest = Math.min(nearest, away({ col: c, row: r }));
+        }
+      }
+      assert.ok(away(base) <= nearest + 2 * HEX_SPACING + 1e-6,
+        `seed ${seed} base ${side}: ${((away(base) - nearest) / HEX_SPACING).toFixed(2)} hexes further than needed`);
+    });
   }
 });

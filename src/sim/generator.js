@@ -487,7 +487,9 @@ function placeBases(map, coast) {
   const offset = Math.round(cols * 0.125);
   const targets = [{ col: offset, row: Math.floor(rows / 2) }, { col: cols - offset, row: Math.floor(rows / 2) }];
   const midX = hexCenter(Math.floor(cols / 2), Math.floor(rows / 2)).x;
-  // candidate sites per side, scored on closeness to the target and flatness
+  // Candidate sites per side. Closeness to the target decides: only sites at most two
+  // hex spacings further from it than the nearest valid site are considered, and among
+  // those flatness and fairness break the tie.
   const sides = targets.map((target, side) => {
     const t = hexCenter(target.col, target.row);
     const list = [];
@@ -508,16 +510,17 @@ function placeBases(map, coast) {
           if (inBounds(map, cc, r) && coast[indexOf(map, cc, r)] > 0) landNear++;
         }
       }
-      list.push({ h, score: Math.hypot(p.x - t.x, p.z - t.z) + bumps * 8, dx: Math.abs(p.x - midX), land: landNear / total });
+      const dist = Math.hypot(p.x - t.x, p.z - t.z);
+      list.push({ h, dist, score: dist + bumps * 3, dx: Math.abs(p.x - midX), land: landNear / total });
     }
-    list.sort((p, q) => p.score - q.score);
-    return list.slice(0, 40);
+    const nearest = Math.min(...list.map((c) => c.dist));
+    return list.filter((c) => c.dist <= nearest + 2 * HEX_SPACING);
   });
-  // the pair that is good on its own and fair: as far from the middle, as much land around
+  // within those, the pair that is flattest and fairest: as far from the middle, as much land around
   let pick = null, pickScore = Infinity;
   for (const p of sides[0]) {
     for (const q of sides[1]) {
-      const score = p.score + q.score + 6 * Math.abs(p.dx - q.dx) + 2000 * Math.max(0, Math.abs(p.land - q.land) - 0.04);
+      const score = p.score + q.score + 2 * Math.abs(p.dx - q.dx) + 500 * Math.max(0, Math.abs(p.land - q.land) - 0.04);
       if (score < pickScore) { pickScore = score; pick = [p.h, q.h]; }
     }
   }
