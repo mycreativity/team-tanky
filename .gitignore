@@ -3,3 +3,7 @@ node_modules/
 *.log
 .vscode/
 .idea/
+art/boards/*_afgevallen*
+art/boards/*_verkeerd-licht*
+*.blend1
+shots/
