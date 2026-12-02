@@ -36,3 +36,20 @@ export function nextShadowWindow(current, focus, viewRadius, dirty = false) {
   const radius = Math.ceil((viewRadius * WINDOW_SCALE) / RADIUS_STEP) * RADIUS_STEP;
   return { x: focus.x, z: focus.z, radius, viewRadius, redraw: true };
 }
+
+// Live shadows fade out with the zoom instead of switching off (owner, 2 December 2026: they
+// "disappear abruptly" when zooming out). Up to SHADOW_FADE_START of SHADOW_MAX_RADIUS of view
+// radius they are at full strength, then they fade smoothly to nothing at SHADOW_MAX_RADIUS,
+// where the shadow map is switched off. The cap is 1000 m of view radius (a view about 1250 m
+// wide; island_01's overview is just beyond it): the 4096 map then covers 4800 m, about 1.2 m
+// a texel, soft but enough for trees, which are a few pixels wide on screen there. The baked
+// ground shadows and the props' contact blobs do not depend on it and stay at every zoom.
+export const SHADOW_MAX_RADIUS = 1000; // metres of view radius
+export const SHADOW_FADE_START = 0.7; // share of SHADOW_MAX_RADIUS where the fade begins
+
+/** Strength of the live (shadow map) shadows for a view radius: 1 up close, 0 from the cap on. */
+export function liveShadowFade(viewRadius) {
+  if (!(viewRadius < SHADOW_MAX_RADIUS)) return 0; // also Infinity and NaN (horizon in view)
+  const t = Math.min(1, Math.max(0, (viewRadius - SHADOW_FADE_START * SHADOW_MAX_RADIUS) / ((1 - SHADOW_FADE_START) * SHADOW_MAX_RADIUS)));
+  return 1 - t * t * (3 - 2 * t);
+}

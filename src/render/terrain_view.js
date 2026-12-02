@@ -382,6 +382,7 @@ const LIGHT = /* glsl */ `
     DirectionalLightShadow terrainShadow = directionalLightShadows[ 0 ];
     liveShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], terrainShadow.shadowMapSize,
       terrainShadow.shadowBias, terrainShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
+    liveShadow = mix(1.0, liveShadow, uLiveShadowFade); // fades out with the zoom (stage.js)
   #endif
   vec4 baked = texture2D(uBake, tuv);
   float sunVis = min(baked.r, liveShadow);

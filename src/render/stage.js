@@ -10,6 +10,9 @@
 // minimum of both maps (LIVE_SHADOW_GLSL; the props use it, the ground reads only the sun's
 // map until Task 17 switches it). The `shadows` quality layer: off (no shadow maps), low
 // (2048, only trees and rock piles cast), high (4096, every prop but the detail casts).
+// Zooming out, the live shadows fade to nothing between 70 % and 100 % of a view radius of
+// 1000 m (shadow_window.js liveShadowFade, uniform uLiveShadowFade), and only then is the map
+// switched off, so they never pop; the baked ground shadows stay at every zoom.
 //
 // Haze (target L4) is not three.js Fog. Every material that should fade into the
 // distance calls applyHaze(material): its fragment shader then mixes towards a haze
@@ -21,7 +24,7 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
-import { nextShadowWindow } from './shadow_window.js';
+import { nextShadowWindow, liveShadowFade } from './shadow_window.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
 // it in here, so this default only matters before a level is loaded.
@@ -75,7 +78,6 @@ const LIGHT_X = new THREE.Vector3();
 const LIGHT_Y = new THREE.Vector3();
 const _basis = new THREE.Matrix4();
 const _centre = new THREE.Vector3();
-const SHADOW_MAX_RADIUS = 500; // metres of view radius; with more in view, shadows are off
 const MAX_PIXEL_RATIO = 2;
 
 /**
@@ -92,6 +94,7 @@ export const LIVE_SHADOW_GLSL = /* glsl */ `
       liveShadow = min( liveShadow, receiveShadow ? getShadow( directionalShadowMap[ i ], liveShadowLight.shadowMapSize, liveShadowLight.shadowBias, liveShadowLight.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0 );
     }
     #pragma unroll_loop_end
+    liveShadow = mix( 1.0, liveShadow, uLiveShadowFade );
   #endif
 `;
 
@@ -105,6 +108,9 @@ const hazed = new WeakSet(); // materials applyHaze has already set up
 
 /** Shared by every hazed material; the stage updates them. */
 export const hazeUniforms = {
+  // Not haze, but every lit material is hazed, so this is how the live shadows' zoom fade
+  // reaches the ground, the decals and the props (LIVE_SHADOW_GLSL, terrain_view.js LIGHT).
+  uLiveShadowFade: { value: 1 },
   uHazeSunDir: { value: new THREE.Vector2() }, // set by setSunDirection
   uHazeSun: { value: srgbVec(HAZE_SUN) },
   uHazeAway: { value: srgbVec(HAZE_AWAY) },
@@ -114,6 +120,7 @@ export const hazeUniforms = {
 };
 
 const HAZE_PARS = /* glsl */ `
+uniform float uLiveShadowFade; // live shadow strength, 1 up close, 0 zoomed out (setShadowFocus)
 uniform vec2 uHazeSunDir;
 uniform vec3 uHazeSun;
 uniform vec3 uHazeAway;
@@ -308,11 +315,14 @@ export function createStage(canvas, opts = {}) {
   /**
    * Keeps the cached shadow window over the view: `radius` is the view radius (the furthest
    * screen point on the ground from the focus). The sun's shadow map is drawn again only when
-   * nextShadowWindow says so; beyond SHADOW_MAX_RADIUS shadows are off.
+   * nextShadowWindow says so. The live shadows fade out towards SHADOW_MAX_RADIUS
+   * (liveShadowFade); from there on the map is off.
    */
   function setShadowFocus(center, radius) {
     if (shadows === 'off') return;
-    if (!(radius <= SHADOW_MAX_RADIUS)) {
+    const fade = liveShadowFade(radius);
+    hazeUniforms.uLiveShadowFade.value = fade;
+    if (fade <= 0) { // at or past SHADOW_MAX_RADIUS: the shadows have faded out
       if (sun.castShadow) sun.castShadow = false; // recompiles the lit materials once
       return;
     }
