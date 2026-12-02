@@ -12,7 +12,7 @@
     5
   ],
   "frame": "glTF local frame, metres, Y up: base at y = 0, the plinth 0.3 m below; the doorway faces local +z; collider circles [dx, dz, r] at scale 1.",
-  "height": 10.394,
+  "height": 10.582,
   "kind": "ruin_tower",
   "parts": {
     "beams": 10,

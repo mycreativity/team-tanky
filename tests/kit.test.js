@@ -71,6 +71,102 @@ function model(name) {
   return out;
 }
 
+/** Values of a float VEC3 or scalar accessor, or of an index accessor, as a flat array. */
+function values({ json, bin }, index) {
+  const acc = json.accessors[index];
+  const n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[acc.type];
+  const size = { 5126: 4, 5125: 4, 5123: 2, 5121: 1 }[acc.componentType];
+  const view = json.bufferViews[acc.bufferView];
+  const stride = view.byteStride ?? size * n;
+  const base = (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+  const read = { 5126: (o) => bin.readFloatLE(o), 5125: (o) => bin.readUInt32LE(o), 5123: (o) => bin.readUInt16LE(o),
+    5121: (o) => bin.readUInt8(o) }[acc.componentType];
+  const out = [];
+  for (let i = 0; i < acc.count; i++) for (let k = 0; k < n; k++) out.push(read(base + i * stride + k * size));
+  return out;
+}
+
+/** Every triangle of a model as [[x, y, z] x 3] (glTF axes, node translations included). */
+function triangles(name) {
+  const glb = readGlb(`${MODELS}${name}.glb`);
+  const out = [];
+  for (const node of glb.json.nodes) {
+    if (node.mesh === undefined) continue;
+    const t = node.translation ?? [0, 0, 0];
+    for (const prim of glb.json.meshes[node.mesh].primitives) {
+      const pos = values(glb, prim.attributes.POSITION);
+      const idx = prim.indices !== undefined ? values(glb, prim.indices) : pos.map((_, i) => i).filter((i) => i < pos.length / 3);
+      const v = (i) => [pos[3 * i] + t[0], pos[3 * i + 1] + t[1], pos[3 * i + 2] + t[2]];
+      for (let i = 0; i < idx.length; i += 3) out.push([v(idx[i]), v(idx[i + 1]), v(idx[i + 2])]);
+    }
+  }
+  return out;
+}
+
+// Projections for the occupancy masks: top-down (x, z), from the side (x, y), and along the
+// game camera's view (50 degrees down, looking along -z: screen up is (0, cos 50, -sin 50)).
+const TILT = (50 * Math.PI) / 180;
+const VIEWS = {
+  top: (p) => [p[0], p[2]],
+  side: (p) => [p[0], p[1]],
+  camera: (p) => [p[0], p[1] * Math.cos(TILT) - p[2] * Math.sin(TILT)],
+};
+const MASK = 64;
+
+/** Pixels of a MASK x MASK grid over `box` ([x0, y0, x1, y1]) covered by the projected triangles. */
+function coverage(tris, view, box) {
+  const [x0, y0, x1, y1] = box;
+  const sx = MASK / (x1 - x0);
+  const sy = MASK / (y1 - y0);
+  const grid = new Uint8Array(MASK * MASK);
+  for (const tri of tris) {
+    const q = tri.map((p) => { const [u, v] = view(p); return [(u - x0) * sx, (v - y0) * sy]; });
+    const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+    if (Math.abs(area) < 1e-12) continue;
+    const ia = Math.max(0, Math.floor(Math.min(q[0][0], q[1][0], q[2][0])));
+    const ib = Math.min(MASK - 1, Math.ceil(Math.max(q[0][0], q[1][0], q[2][0])));
+    const ja = Math.max(0, Math.floor(Math.min(q[0][1], q[1][1], q[2][1])));
+    const jb = Math.min(MASK - 1, Math.ceil(Math.max(q[0][1], q[1][1], q[2][1])));
+    for (let j = ja; j <= jb; j++) {
+      for (let i = ia; i <= ib; i++) {
+        const px = i + 0.5;
+        const py = j + 0.5;
+        let inside = true;
+        for (let k = 0; k < 3 && inside; k++) {
+          const a = q[k];
+          const b = q[(k + 1) % 3];
+          const e = (b[0] - a[0]) * (py - a[1]) - (px - a[0]) * (b[1] - a[1]);
+          if (e * area < 0) inside = false;
+        }
+        if (inside) grid[j * MASK + i] = 1;
+      }
+    }
+  }
+  return grid;
+}
+
+/** {view: {near, far, iou}}: covered pixels of near and far in each view, on the near model's box. */
+function silhouettes(kind) {
+  const near = triangles(kind);
+  const far = triangles(`${kind}_far`);
+  const out = {};
+  for (const [name, view] of Object.entries(VIEWS)) {
+    const pts = near.flat().map(view);
+    const us = pts.map((p) => p[0]);
+    const vs = pts.map((p) => p[1]);
+    const pad = 0.04 * Math.max(Math.max(...us) - Math.min(...us), Math.max(...vs) - Math.min(...vs));
+    const box = [Math.min(...us) - pad, Math.min(...vs) - pad, Math.max(...us) + pad, Math.max(...vs) + pad];
+    const a = coverage(near, view, box);
+    const b = coverage(far, view, box);
+    let na = 0;
+    let nb = 0;
+    let both = 0;
+    for (let i = 0; i < a.length; i++) { na += a[i]; nb += b[i]; both += a[i] & b[i]; }
+    out[name] = { near: na, far: nb, iou: both / (na + nb - both) };
+  }
+  return out;
+}
+
 function meta(kind) {
   const path = `${MODELS}${kind}.json`;
   assert.ok(existsSync(path), `assets/models/${kind}.json (kit metadata) is missing`);
@@ -96,6 +192,20 @@ for (const kind of STRUCTURES) {
       assert.ok(Math.abs(sf - sn) <= 0.06 * sn, `${'xyz'[i]} extent far ${sf.toFixed(2)} vs near ${sn.toFixed(2)}`);
     }
     assert.ok(far.tris < near.tris / 4, `far ${far.tris} triangles vs near ${near.tris}`);
+  });
+}
+
+for (const kind of ['ruin_tower', 'bridge_old']) {
+  // props.fit_far forces the far box onto the near box, so the box test above cannot catch a far
+  // model that fills it differently: this compares what they cover
+  test(`kit: ${kind}_far covers the near model's silhouette within 6 % (64 x 64 masks: top, side, game camera)`, () => {
+    const s = silhouettes(kind);
+    for (const [view, { near, far, iou }] of Object.entries(s)) {
+      const d = far / near - 1;
+      assert.ok(Math.abs(d) <= 0.06, `${view}: far covers ${far} pixels, near ${near} (${(100 * d).toFixed(1)} %)`);
+      assert.ok(iou >= 0.8, `${view}: far and near overlap ${(100 * iou).toFixed(1)} % (IoU)`);
+    }
+    console.log(`# ${kind}: ${Object.entries(s).map(([v, x]) => `${v} ${(100 * (x.far / x.near - 1)).toFixed(1)} % (IoU ${(100 * x.iou).toFixed(0)} %)`).join(', ')}`);
   });
 }
 

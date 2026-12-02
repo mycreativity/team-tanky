@@ -18,14 +18,17 @@ Output (assets/models/, only these files are written):
 Check images go to shots/structures/.
 
 ruin_tower (palette: the board's granite and the huts' planks)
-    A broken square stone signal tower of the early 20th century: 5 x 5 m, walls of rough granite
-    blocks 0.62 m thick in courses, dressed quoins at the corners, on a plinth of rough stones.
-    The top is broken off along a slanting line: 10.4 m at the back-west corner down to about
-    5 m at the front-east, stepped along the courses, loose stones on the broken edge. A
+    A broken square stone signal tower of the early 20th century: 5 x 5 m, walls 0.62 m thick of
+    rubble-stone masonry (stones of irregular size in wandering courses, their faces drawn in at
+    the edges so the joints open into deep V-grooves, a dark recessed core behind them), stacks
+    of big quoin stones at the corners, on a plinth of rough stones. Shaded like the rock kit
+    (rocks.py grade: warm tops, cool grey sides leaning blue-grey, #4c4f5a in the joints). The
+    top is broken off along a slanting line: about 10.5 m at the back-west corner down to about
+    5 m at the front-east, stepped along the stones, loose stones on the broken edge. A
     doorway with a timber lintel in the front wall (local +Z in glTF, Blender -Y, so it faces the
     game camera at rot 0), window slits, the timber joists of two floors (those of the upper
-    floor sag onto the broken east wall and stick out past it, one hangs broken from its socket), a timber stair
-    along the inner back wall, fallen stones and beams at the foot (most on the front-east side,
+    floor sag onto the broken east wall and stick out past it, one hangs broken from its
+    socket), a timber stair along the inner back wall, fallen stones and beams at the foot (most on the front-east side,
     where the top came down) and a heap of rubble inside.
     Built for breaking: _PART per piece (RUIN_PARTS): 0 plinth and ground, 1/2 the front wall
     west and east of the door, 3/4 the back wall low and high, 5/6 the west wall low and high,
@@ -94,12 +97,17 @@ NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # more than a hut: every stone of their walls is its own block.
 LIMITS = {"ruin_tower": (6000, 500), "bridge_old": (6000, 500)}
 
-# Palette (sRGB): the board's granite (lit tops and sides) and the huts' planks
-STONE_LIT = hexc("#a89c86")
-STONE_SIDE = hexc("#9a9690")
-STONE_JOINT = hexc("#6a645a")  # the core between blocks: reads as deep mortar joints
-STONE_DARK = hexc("#3e3b37")  # the arch's back wall: a deep recess in shade
-MOSS = hexc("#5a6831")  # GRASS_SKIN_DARK of props.py
+# Palette (sRGB): the board's granite as the rock kit grades it (rocks.py TOP_WARM ... CRACK: the
+# same `rock` family in the game, calibrated there against the board crops: lit tops read about
+# #a89c86, lit sides about #9a9690, shadow sides, joints and undersides deep blue-grey #4c4f5a),
+# and the huts' planks
+TOP_WARM = hexc("#bfb6a6")  # lit tops
+SIDE_COOL = hexc("#a4a19c")  # sides
+SIDE_BLUE = hexc("#6e727e")  # steep faces lean blue-grey
+STONE_SHADE = hexc("#4c4f5a")  # joints, undersides, occlusion
+STONE_CRACK = hexc("#2e3038")  # the deepest joints
+STONE_DARK = hexc("#34363c")  # the arch's back wall: a deep recess in shade
+MOSS = hexc("#4f5a2c")  # rocks.py GRASS_DARK: moss on stone, a dark olive skin
 GRASS = hexc("#75823c")
 EARTH = hexc("#a2845a")  # the ground's earth, on the bridge deck
 SETT = hexc("#9a8e78")
@@ -107,22 +115,28 @@ WOOD_DARK, WOOD_LIGHT = kit.WOOD_DARK, kit.WOOD_LIGHT
 
 
 def stone_shader(tone, damp=1.2, moss=0.0, ao_lo=0.32):
-    """Granite, direction-free: lit stone on up-facing faces, the side tone on vertical ones,
-    darker in occlusion (joints, inside), on undersides and low down (damp). `tone` multiplies
-    the palette per block; `moss` greens the up-facing faces and the lowest courses."""
+    """Granite graded as rocks.py grades its boulders, direction-free: warm on up-facing faces,
+    cool grey on the sides leaning blue-grey on steep ones, deep blue-grey in occlusion (joints,
+    inside, undersides), darker feet (damp). `tone` multiplies the palette per stone; `moss`
+    greens the up-facing faces; `ao_lo` above 0.32 weakens the occlusion term (far models, whose
+    big faces have too few corners for it)."""
+    occl = max(0.0, min(1.0, (1.0 - ao_lo) / 0.68))
 
     def sh(c):
-        up = smooth(0.35, 0.85, c.fn.z)
-        base = lerp3(STONE_SIDE, STONE_LIT, up)
-        base = (base[0] * tone[0], base[1] * tone[1], base[2] * tone[2])
+        up = c.fn.z
+        col = lerp3(SIDE_COOL, TOP_WARM, smooth(0.25, 0.85, up))
+        col = lerp3(col, SIDE_BLUE, 0.3 * (1.0 - smooth(-0.3, 0.45, up)))
+        if up < -0.1:
+            col = lerp3(col, STONE_SHADE, 0.25 + 0.35 * smooth(-0.1, -0.7, up))
+        col = (col[0] * tone[0], col[1] * tone[1], col[2] * tone[2])
         if moss > 0.0:
-            base = lerp3(base, MOSS, moss * (0.35 + 0.65 * up))
-        f = lerp(ao_lo, 1.04, smooth(0.05, 0.55, c.ao))
+            col = lerp3(col, MOSS, moss * (0.35 + 0.65 * smooth(0.0, 0.8, up)))
+        dark = min(1.0, (1.0 - c.ao) * 1.35) * occl
+        col = lerp3(col, STONE_SHADE, smooth(0.08, 0.55, dark) * 0.85)
+        col = lerp3(col, STONE_CRACK, smooth(0.55, 0.95, dark) * 0.85)
         if damp > 0.0:
-            f *= lerp(0.8, 1.0, smooth(0.0, damp, c.p.z))
-        if c.fn.z < -0.5:
-            f *= 0.72  # undersides
-        return mul3(base, f)
+            col = mul3(col, lerp(0.74, 1.0, smooth(0.0, damp, c.p.z)))
+        return col
 
     return sh
 
@@ -228,46 +242,135 @@ def rt_wall_part(wall, t, z):
     return RUIN_PARTS["wall_%s_%s" % (wall, "low" if z < RT_SPLIT else "high")]
 
 
-def rt_courses(rng):
-    zs = [RT_PLINTH]
-    while zs[-1] < 10.8:
-        zs.append(zs[-1] + rng.uniform(0.38, 0.66))
-    return zs
+RT_QUOIN = 1.05  # the corner stones reach this far along each wall from the corner
+RT_RES = 0.05  # metres: the step of a wall's skyline (ruin_layout)
+
+
+def rt_jag(xc, yc, z):
+    """How far under the break plane a stone at (xc, yc), resting at z, still stays (-0.95..0.15)."""
+    return -1.1 * hash01(int(xc * 10 + 500), int(yc * 10 + 500), int(z * 10), 31) ** 1.6 + 0.15
+
+
+def rt_centre(wall, t):
+    h = RT_W / 2
+    return {"front": (t, -h + RT_T / 2), "back": (t, h - RT_T / 2), "west": (-h + RT_T / 2, t), "east": (h - RT_T / 2, t)}[wall]
+
+
+def rt_keep(wall, t, z0, z1):
+    """(kept, loose) for a stone of `wall` centred at t from z0 to z1: it stays when its top is
+    under the break plane less its own jag (and RT_TOP); those near the edge are loose."""
+    xc, yc = rt_centre(wall, t)
+    limit = min(RT_TOP, rt_break(xc, yc) + rt_jag(xc, yc, z0))
+    loose = z1 > limit - 0.55 and hash01(int(xc * 10 + 500), int(yc * 10 + 500), int(z0 * 10), 47) < 0.45
+    return z1 <= limit, loose
+
+
+def ruin_quoins(rng, out):
+    """Stacks of big corner stones, each reaching RT_QUOIN along both walls: one stone over the
+    corner along one wall and its partner along the other, the long side alternating per stone."""
+    h = RT_W / 2
+    for ci, (sx, sy) in enumerate(((-1, -1), (1, -1), (1, 1), (-1, 1))):
+        xw = "front" if sy < 0 else "back"
+        yw = "west" if sx < 0 else "east"
+        z = RT_PLINTH
+        k = 0
+        alive = {xw: True, yw: True}
+        while z < RT_TOP:
+            hgt = rng.uniform(0.5, 0.74)
+            over_x = (k + ci) % 2 == 0  # the stone along the x wall covers the corner
+            spans = []
+            for wall, covers in ((xw, over_x), (yw, not over_x)):
+                s_ = 1 if (sx if wall == xw else sy) > 0 else -1
+                inner = h - (0.0 if covers else RT_T)
+                t0, t1 = sorted((s_ * inner, s_ * (h - RT_QUOIN)))
+                spans.append((wall, t0, t1))
+            for wall, t0, t1 in spans:
+                if not alive[wall]:
+                    continue
+                keep, loose = rt_keep(wall, (t0 + t1) / 2, z, z + hgt)
+                if not keep:
+                    alive[wall] = False
+                    continue
+                out.append(dict(wall=wall, t0=t0, t1=t1, z0=z, z1=z + hgt, quoin=True, loose=loose,
+                                part=RUIN_PARTS["loose_top"] if loose else rt_wall_part(wall, (t0 + t1) / 2, z)))
+            z += hgt
+            k += 1
+
+
+def ruin_fill(rng, wall, out):
+    """One wall between its quoins, filled like rubble masonry: a skyline of the stones laid so
+    far; the next stone goes on its lowest point, as long as the skyline there stays level
+    within 0.12 m and up to a random length, with a random height, so the courses wander and
+    the stones differ in size. Openings are skipped (stones stop under them and carry on over
+    them); a stone over the break plane ends its stretch of the skyline for good."""
+    h = RT_W / 2
+    a = -h + RT_QUOIN
+    n = int(round((2 * h - 2 * RT_QUOIN) / RT_RES))
+    sky = [RT_PLINTH] * n
+    dead = [False] * n
+    opens = []
+    for o0, o1, oz0, oz1 in RT_OPENINGS[wall]:
+        oz1 = max(oz1, RT_DOOR[2] + 0.26) if wall == "front" and o0 == RT_DOOR[0] else oz1  # over the timber lintel
+        i0, i1 = int(round((o0 - a) / RT_RES)), int(round((o1 - a) / RT_RES)) - 1
+        opens.append([max(0, i0), min(n - 1, i1), oz0, oz1, False])
+    t_at = lambda i: a + i * RT_RES  # noqa: E731
+    for _ in range(4000):
+        alive = [i for i in range(n) if not dead[i]]
+        if not alive:
+            break
+        i0 = min(alive, key=lambda i: (sky[i], i))
+        base0 = sky[i0]
+        # an opening under this point: carry the skyline over it once the stones reach it
+        jumped = False
+        for o in opens:
+            if not o[4] and o[0] <= i0 <= o[1] and base0 >= o[2] - 0.12:
+                for i in range(o[0], o[1] + 1):
+                    sky[i] = max(sky[i], o[3])
+                o[4] = True
+                jumped = True
+        if jumped:
+            continue
+        cap = None
+        for o in opens:
+            if not o[4] and o[0] <= i0 <= o[1]:
+                cap = o[2]
+        want = int(round(rng.uniform(0.45, 1.35) / RT_RES))
+        j = i0
+        while j + 1 < n and j + 1 - i0 + 1 <= want and not dead[j + 1] and sky[j + 1] <= base0 + 0.12:
+            if any(not o[4] and (o[0] <= j + 1 <= o[1]) != (o[0] <= i0 <= o[1]) for o in opens):
+                break  # stones do not reach into or out of an opening's stretch
+            j += 1
+        base = max(sky[i0:j + 1])
+        if (j - i0 + 1) * RT_RES < 0.3:
+            # a narrow pocket between higher stones: a small stone up to its lower neighbour
+            nb = [sky[i] for i in (i0 - 1, j + 1) if 0 <= i < n and not dead[i]]
+            top = min(nb) if nb else base + 0.3
+            top = max(top, base + 0.12)
+        else:
+            top = base + rng.uniform(0.3, 0.7)
+        if cap is not None and top > cap:
+            top = max(cap, base + 0.12) if base < cap - 0.12 else top
+        t0, t1 = t_at(i0), t_at(j + 1)
+        keep, loose = rt_keep(wall, (t0 + t1) / 2, base, top)
+        if not keep:
+            for i in range(i0, j + 1):
+                dead[i] = True
+            continue
+        out.append(dict(wall=wall, t0=t0, t1=t1, z0=base, z1=top, quoin=False, loose=loose,
+                        part=RUIN_PARTS["loose_top"] if loose else rt_wall_part(wall, (t0 + t1) / 2, base)))
+        for i in range(i0, j + 1):
+            sky[i] = top
 
 
 def ruin_layout():
-    """The blocks of the four walls, course by course, as [dict]: front and back run through the
-    corners on even courses, the side walls on odd ones (bonded corners; the end blocks, the
-    quoins, longer). A block stays when its top is under the break plane less a jag of its own;
-    those near the edge are loose. Shared by the near and the far model."""
+    """The stones of the four walls as [dict(wall, t0, t1, z0, z1, quoin, loose, part)] (t along
+    the wall: x for front and back, y for west and east): the corner quoins, then the rubble
+    fill of each wall. Shared by the near and the far model."""
     rng = random.Random(7350)
-    h = RT_W / 2
-    zs = rt_courses(rng)
     out = []
-    for k in range(len(zs) - 1):
-        z0, z1 = zs[k], zs[k + 1]
-        for wall in ("front", "back", "west", "east"):
-            through = (k % 2 == 0) == (wall in ("front", "back"))
-            a, b = (-h, h) if through else (-h + RT_T, h - RT_T)
-            for t0, t1, end in lay_course(rng, a, b, 0.5, 1.45, quoin=(0.85, 1.25) if through else None):
-                tc = (t0 + t1) / 2
-                xc, yc = {"front": (tc, -h + RT_T / 2), "back": (tc, h - RT_T / 2),
-                          "west": (-h + RT_T / 2, tc), "east": (h - RT_T / 2, tc)}[wall]
-                jag = -1.1 * hash01(int(xc * 10 + 500), int(yc * 10 + 500), k, 31) ** 1.6 + 0.15
-                limit = min(RT_TOP, rt_break(xc, yc) + jag)
-                if z1 > limit:
-                    continue
-                pieces = [(t0, t1)]
-                for o0, o1, oz0, oz1 in RT_OPENINGS[wall]:
-                    if t0 < o1 and t1 > o0 and z0 < oz1 and z1 > oz0:
-                        # a block across an opening is cut back to the opening's sides
-                        pieces = [(t0, min(t1, o0)), (max(t0, o1), t1)]
-                loose = z1 > limit - 0.55 and hash01(int(xc * 10 + 500), int(yc * 10 + 500), k, 47) < 0.45
-                for p0, p1 in pieces:
-                    if p1 - p0 < 0.12:
-                        continue
-                    out.append(dict(wall=wall, t0=p0, t1=p1, z0=z0, z1=z1, quoin=end and through, loose=loose,
-                                    part=RUIN_PARTS["loose_top"] if loose else rt_wall_part(wall, (p0 + p1) / 2, z0)))
+    ruin_quoins(rng, out)
+    for wall in ("front", "back", "west", "east"):
+        ruin_fill(rng, wall, out)
     return out
 
 
@@ -281,27 +384,88 @@ def rt_box(wall, t0, t1):
     return xo, xo + RT_T, t0, t1
 
 
+def rt_faces(lo, hi, ch):
+    """The faces of a wall stone on the tower's outside (inset ch) and inside (ch / 2)."""
+    h = RT_W / 2
+    faces = []
+    for ax in (0, 1):
+        for v in (lo[ax], hi[ax]):
+            if abs(abs(v) - h) < 0.06:
+                faces.append((ax, v, ch))
+            elif abs(abs(v) - (h - RT_T)) < 0.06:
+                faces.append((ax, v, ch * 0.5))
+    return faces
+
+
+def stone(geo, rng, lo, hi, part, shader, faces, jit=0.03, rot=None, pivot=None, bottom=False):
+    """A dressed rubble stone: a block from lo to hi whose seen faces, `faces` [(axis, coordinate,
+    inset)], are drawn in by their inset at the edges, so the joints between neighbours open into
+    deep V-grooves and the stone reads rounded; corners jittered."""
+    pts = [Vector((x, y, z)) for z in (lo.z, hi.z) for x, y in ((lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y))]
+    ctr = (lo + hi) / 2
+    out = []
+    for p in pts:
+        q = p.copy()
+        for ax, v, inset in faces:
+            if abs(p[ax] - v) < 1e-6:
+                for o in (0, 1, 2):
+                    if o == ax:
+                        continue
+                    d = ctr[o] - p[o]
+                    q[o] = q[o] + math.copysign(min(inset, abs(d) * 0.45), d) if abs(q[o] - p[o]) < 1e-9 else q[o]
+        q += Vector((rng.uniform(-jit, jit), rng.uniform(-jit, jit), rng.uniform(-jit, jit) * 0.6))
+        out.append(q)
+    if rot is not None:
+        pv = pivot if pivot is not None else ctr
+        out = [pv + rot @ (p - pv) for p in out]
+    block(geo, out, part, shader, bottom)
+
+
 def ruin_walls(geo, rng, layout):
-    """The wall blocks: rough, each face standing a little in or out, joints open, loose ones on
-    the broken edge turned a little."""
+    """The wall stones, joints open, each face a little in or out, loose ones on the broken edge
+    turned a little; behind them a recessed dark core, so the joints read deep."""
     for b in layout:
         x0, x1, y0, y1 = rt_box(b["wall"], b["t0"], b["t1"])
-        g = 0.025
+        g = 0.02
+        push = rng.uniform(-0.04, 0.04)
         if b["wall"] in ("front", "back"):
-            push = rng.uniform(-0.045, 0.045)
-            lo, hi = Vector((x0 + g, y0 + push, b["z0"])), Vector((x1 - g, y1 + push, b["z1"] - 0.035))
+            lo, hi = Vector((x0 + g, y0 + push, b["z0"])), Vector((x1 - g, y1 + push, b["z1"] - 0.03))
         else:
-            push = rng.uniform(-0.045, 0.045)
-            lo, hi = Vector((x0 + push, y0 + g, b["z0"])), Vector((x1 + push, y1 - g, b["z1"] - 0.035))
+            lo, hi = Vector((x0 + push, y0 + g, b["z0"])), Vector((x1 + push, y1 - g, b["z1"] - 0.03))
         tone = stone_tone(rng)
         if b["quoin"]:
-            tone = mul3(tone, 1.06)  # dressed quoins, a shade lighter
+            tone = mul3(tone, 1.05)  # dressed quoins, a shade lighter
         damp = b["z0"] < 1.2
-        moss = (0.28 if damp else 0.12) if rng.random() < (0.55 if damp else 0.12) else 0.0
+        moss = (0.3 if damp else 0.14) if rng.random() < (0.55 if damp else 0.14) else 0.0
         rot = None
         if b["loose"]:
             rot = Matrix.Rotation(rng.uniform(-0.14, 0.14), 3, "Z") @ Matrix.Rotation(rng.uniform(-0.09, 0.09), 3, "X")
-        rough_block(geo, rng, lo, hi, b["part"], stone_shader(tone, damp=1.6, moss=moss), jit=0.03, rot=rot)
+        ch = rng.uniform(0.05, 0.1) if not b["quoin"] else rng.uniform(0.03, 0.06)
+        stone(geo, rng, lo, hi, b["part"], stone_shader(tone, damp=1.6, moss=moss), rt_faces(lo, hi, ch), rot=rot)
+    # the core: 0.5 m columns, 0.1 m behind both faces, up to just under the stones over them
+    core = stone_shader((0.62, 0.63, 0.68), damp=1.6)
+    h = RT_W / 2
+    for wall in ("front", "back", "west", "east"):
+        a, b_ = (-h, h) if wall in ("front", "back") else (-h + RT_T, h - RT_T)
+        n = int(round((b_ - a) / 0.5))
+        for i in range(n):
+            t0, t1 = a + (b_ - a) * i / n, a + (b_ - a) * (i + 1) / n
+            top = min(rt_wall_top(layout, wall, t0 + (t1 - t0) * (k + 0.5) / 4) for k in range(4)) - 0.12
+            spans = [(RT_PLINTH - 0.05, top)]
+            for o0, o1, oz0, oz1 in RT_OPENINGS[wall]:
+                if t0 < o1 and t1 > o0:
+                    lo_z = oz0 if oz0 > RT_PLINTH else RT_PLINTH - 0.05
+                    spans = [(z0, min(z1, lo_z)) for z0, z1 in spans] + [(max(z0, oz1 + 0.05), z1) for z0, z1 in spans]
+            x0, x1, y0, y1 = rt_box(wall, t0, t1)
+            for z0, z1 in spans:
+                if z1 - z0 < 0.2:
+                    continue
+                if wall in ("front", "back"):
+                    lo, hi = Vector((x0, y0 + 0.1, z0)), Vector((x1, y1 - 0.1, z1))
+                else:
+                    lo, hi = Vector((x0 + 0.1, y0, z0)), Vector((x1 - 0.1, y1, z1))
+                pts = [Vector((x, y, z)) for z in (lo.z, hi.z) for x, y in ((lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y))]
+                block(geo, pts, rt_wall_part(wall, (t0 + t1) / 2, z0), core)
 
 
 def ruin_plinth(geo, rng):
@@ -516,7 +680,7 @@ def ruin_far(geo):
     layout = ruin_layout()
     # big faces have their corners only: less occlusion than the blocks, which their own joints
     # darken (matched to the near model's mean colour in the LOD renders)
-    stone = stone_shader((1.0, 1.0, 1.0), damp=1.6, ao_lo=0.6)
+    stone = stone_shader((0.85, 0.85, 0.85), damp=1.6, ao_lo=0.6)
 
     def slab(wall, t0, t1, z0, z1, part):
         x0, x1, y0, y1 = rt_box(wall, t0, t1)
@@ -534,7 +698,9 @@ def ruin_far(geo):
             t0, t1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
             z1 = mean_top(wall, t0, t1)
             if z1 > RT_PLINTH + 0.2:
-                slab(wall, t0, t1, -0.2, z1, rt_wall_part(wall, 0.0, 0.0 if z1 < RT_SPLIT + 2 else RT_SPLIT))
+                # one slab from the ground up carries its wall's low part: the far model is drawn
+                # beyond 300 m, where a broken upper wall alone does not need to show
+                slab(wall, t0, t1, -0.2, z1, rt_wall_part(wall, (t0 + t1) / 2, 0.0))
     d0, d1, dt = RT_DOOR
     for a, b, part in ((-h, d0, P["wall_front_w"]), (d1, h, P["wall_front_e"])):
         n = 3
@@ -589,7 +755,7 @@ ARCH_CZ = ARCH_SPRING + ARCH_RISE - ARCH_R  # centre of the arch circle (below t
 # ground at its origin, and the level raises the ground there to the deck (drivable through the
 # height map). Built 6 m up (gorge floor at z = 0), it is lowered by this when finished.
 EXPORT_DROP = {"bridge_old": BR_DECK}
-FAR_TONE = (0.9, 0.9, 0.88)  # far bridge faces: the blocks' mean with their joints
+FAR_TONE = (0.855, 0.855, 0.836)  # far bridge faces: the blocks' mean with their joints
 FAR_AO = 0.85  # far bridge: occlusion mostly left out (see bridge_core)
 BRIDGE_PARTS = {"core": 0, "arch": 1, "face_s": 2, "face_n": 3, "parapet_s": 4, "parapet_n": 5, "deck": 6, "trim": 7}
 
@@ -634,8 +800,9 @@ def bridge_faces(geo, rng, side):
                 tone = stone_tone(rng)
                 if abs(x0) > BR_L / 2 - 0.1 or abs(x1) > BR_L / 2 - 0.1:
                     tone = mul3(tone, 1.06)  # dressed quoins at the ends
-                rough_block(geo, rng, Vector((x0 + 0.02, ylo + push, z0)), Vector((x1 - 0.02, yhi + push, z1 - 0.03)), part,
-                            stone_shader(tone, damp=2.0, moss=moss))
+                lo, hi = Vector((x0 + 0.025, ylo + push, z0)), Vector((x1 - 0.025, yhi + push, z1 - 0.035))
+                stone(geo, rng, lo, hi, part, stone_shader(tone, damp=2.0, moss=moss),
+                      [(1, hi.y if side > 0 else lo.y, rng.uniform(0.05, 0.1))], jit=0.025)
         z = z1
         k += 1
     # voussoirs: wedge stones round the arch, standing 0.05 m proud of the face
@@ -735,7 +902,7 @@ def bridge_core(geo, rng, far=False):
     inner ends are the piers' faces under the arch), the spandrel core faces (seen in the joints)
     and the soffit."""
     P = BRIDGE_PARTS
-    joint = stone_shader((0.72, 0.7, 0.66), damp=2.0)
+    joint = stone_shader((0.62, 0.63, 0.68), damp=2.0)
     if far:
         # the far model's faces are the visible stone, and too few corners for occlusion: a
         # little darker than the blocks' tone (their joints), occlusion mostly left out
@@ -1160,6 +1327,11 @@ def run(kinds, cam=None, render=None):
     checks pass."""
     render = kit.RENDER if render is None else render
     os.makedirs(OUT_DIR, exist_ok=True)
+    # Run from props.py, this module's `kit` is a second copy of props.py with its own material
+    # cache: share the material props.py made already, or Blender names ours "props.001" and the
+    # files differ from a run of this script alone
+    if "props" in bpy.data.materials:
+        kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
     for far in (False, True):
         for kind in kinds:
