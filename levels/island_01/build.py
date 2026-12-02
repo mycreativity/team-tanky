@@ -1,0 +1,426 @@
+"""island_01: the first real island, built by hand from the kit.
+
+About 1,000 m of land from west to east and 330 to 380 m from north to south. The fleet's
+bay base lies at the west end beside a deep bay; the mountain faction's massif base lies at
+the east end, south of the rock massif on its grassy mound. Two main routes run between them,
+one through the north half and one through the south half, with a cross path in the middle
+and spurs to the coast. Everything recognisable as a shape is placed here by hand; the small
+detail (tufts, pebbles, stones, small bushes) comes from level.fill_detail().
+
+Build: Blender --background --factory-startup --python tools/blender/build_level.py -- island_01
+
+Where things are (x, z; the camera looks north, along -z):
+
+    bay base        (142, 298), the bay (88, 296) west of it, the fisherman's hut on the
+                    bay's north-east shore
+    massif base     (975, 300), the massif (975, 236) north of it
+    routes          ROUTE_N (north), ROUTE_S (south), CROSS at x ~ 550 and the spurs
+    coast           beaches, grass running to the water, rock at the water (cliffs on the
+                    north-east and north coast) and coast rocks; see COAST
+    shapes          HILLS, BANKS, MUDS, WOODS, TALL_LINES, TORS, MASSIF_ROCKS, COAST_ROCKS
+
+Review views (default width 130 m; Task 14 shots):
+
+    bay base and the hut   ?level=island_01&view=140,280,130
+    coast with rocks       ?level=island_01&view=300,436,130
+    a tree group           ?level=island_01&view=470,330,130
+    a hill with a bank     ?level=island_01&view=636,296,130
+    the big muddy low      ?level=island_01&view=724,296,130
+    massif base            ?level=island_01&view=975,270,130
+    overview               ?level=island_01&view=550,290,1100
+
+Order: the outline and the sea, the plain with broad rises and swells, earth patches, the
+bases, the coast sections and the bay, the massif, hills, banks and muddy lows, the paths,
+the hut, the rocks, the woods; then the trees too close to a path's centre line or to
+another trunk are taken out. level.erode() and level.fill_detail() follow (build_level.py).
+"""
+
+import math
+
+import numpy as np
+
+from kit import landforms as lf
+from level_lib import HEIGHT_CELL, distance_to, smoothstep
+
+SIZE = (1100, 580)
+ORIGIN = (0, 0)
+
+PLAIN = 2.2  # the plain under the swells and the broad rises; the water is at 0
+SEA = -6.0
+BAY_BASE = (142.0, 298.0)
+BAY = (88.0, 296.0)
+BAY_RADIUS = 55.0
+MASSIF_BASE = (975.0, 300.0)
+MASSIF = (975.0, 236.0)
+
+# The island's outline, walking with the land on the left: the south coast eastwards, the
+# east coast northwards, the north coast westwards, the west coast southwards (a closed
+# loop; smoothed by a closed spline). Never straight, never a regular corner.
+OUTLINE = [
+    (62, 404), (108, 442), (176, 463), (255, 471), (330, 456), (402, 474), (470, 492), (542, 480), (612, 461),
+    (684, 470), (752, 484), (822, 471), (888, 452), (948, 428), (1006, 398),
+    (1046, 352), (1064, 292), (1058, 228), (1036, 172),
+    (992, 130), (930, 112), (862, 121), (792, 104), (722, 97), (652, 112), (584, 126), (512, 113), (442, 96),
+    (372, 106), (300, 124), (232, 118), (162, 138), (106, 172),
+    (68, 216), (48, 270), (44, 334),
+]
+
+# Coast sections along the outline: (kind, from, to[, cliff height]) by the nearest outline
+# points; consecutive sections overlap so their faded ends meet.
+COAST = [
+    ("beach", (40, 360), (270, 470)),
+    ("slope", (240, 468), (430, 480)),
+    ("beach", (400, 476), (575, 474)),
+    ("slope", (545, 478), (780, 482)),
+    ("beach", (750, 484), (905, 446)),
+    ("slope", (880, 455), (1062, 250)),
+    ("cliff", (1062, 270), (880, 118), 9.0),
+    ("slope", (900, 114), (700, 100)),
+    ("beach", (730, 99), (540, 122)),
+    ("cliff", (560, 124), (390, 100), 6.5),
+    ("slope", (410, 101), (150, 145)),
+    ("beach", (175, 135), (40, 300)),
+]
+
+# Routes (paths, graded by lf.path; every point by hand).
+ROUTE_N = [BAY_BASE, (168, 266), (214, 236), (272, 214), (336, 214), (398, 226), (462, 214), (528, 206),
+           (596, 199), (664, 210), (734, 201), (800, 212), (858, 232), (902, 262), (938, 290), MASSIF_BASE]
+ROUTE_S = [BAY_BASE, (178, 332), (232, 366), (296, 386), (366, 381), (436, 397), (508, 392), (576, 398),
+           (648, 392), (718, 386), (790, 376), (852, 358), (906, 336), (945, 316), MASSIF_BASE]
+CROSS = [(530, 207), (541, 252), (556, 300), (566, 348), (574, 397)]
+# Spurs from the routes to the coast (a beach, a viewpoint by the north cliff).
+SPURS = [
+    [(296, 386), (318, 414), (352, 432)],
+    [(664, 210), (652, 186), (640, 160), (636, 132)],
+]
+
+# Shapes, every one by hand (centre, rot, scale, seed). Banks face the camera's side
+# (local +z towards south-east to south-west), each at its own size and turn, so no two
+# hills read as the same stamp.
+HILLS = [
+    ((424.0, 286.0), 0.4, 0.75, 1501),  # mid-island ridge, tall pines on its crest
+    ((300.0, 166.0), 2.8, 0.5, 1502),  # by the north coast
+    ((812.0, 300.0), 1.9, 0.75, 1503),
+    ((382.0, 430.0), 1.0, 0.45, 1504),  # by the south coast
+    ((214.0, 430.0), 2.3, 0.4, 1505),
+]
+BANKS = [
+    ((252.0, 298.0), 0.75, 0.72, 1511),  # bank to the south-east, in the hill's shade
+    ((636.0, 300.0), -0.3, 0.8, 1512),  # bank to the south
+    ((686.0, 162.0), 0.5, 0.48, 1513),
+    ((784.0, 428.0), 0.25, 0.45, 1514),
+    ((900.0, 400.0), -0.7, 0.42, 1515),
+]
+MUDS = [
+    ((334.0, 318.0), 1.25, 0.72, 1521),
+    ((724.0, 292.0), 0.3, 0.85, 1522),  # the big muddy low east of the middle
+    ((548.0, 432.0), 2.2, 0.46, 1523),
+    ((476.0, 168.0), 0.9, 0.4, 1524),
+    ((214.0, 360.0), 1.7, 0.36, 1525),
+]
+# Pine woods (name, [(x, z, radius, family)]): each group by hand, two or three groups
+# side by side make one irregular mass; clearings, muddy lows and hills lie between them.
+# Dense pines in the open, tall pines at the coast and on crests, mixed where they meet.
+WOODS = [
+    ("west of the bank hill", [(196.0, 256.0, 15.5, "dense"), (184.0, 284.0, 11.5, "dense")]),
+    ("along the south route", [(214.0, 340.0, 17.0, "dense"), (248.0, 352.0, 14.5, "dense"), (284.0, 358.0, 13.0, "mixed")]),
+    ("behind the bank hill", [(282.0, 264.0, 14.5, "dense")]),
+    ("east of the west massif", [(372.0, 266.0, 17.0, "dense"), (394.0, 242.0, 11.5, "dense")]),
+    ("south of the first muddy low", [(330.0, 362.0, 11.5, "dense"), (372.0, 332.0, 10.5, "mixed")]),
+    ("the ridge's crest", [(424.0, 286.0, 11.5, "tall")]),
+    ("north of the middle massif", [(458.0, 246.0, 17.0, "dense"), (492.0, 256.0, 13.0, "dense")]),
+    ("south of the middle massif", [(452.0, 342.0, 17.0, "dense"), (484.0, 354.0, 15.5, "dense"), (514.0, 342.0, 11.5, "dense")]),
+    ("east of the cross path", [(598.0, 250.0, 17.0, "dense"), (626.0, 238.0, 11.5, "dense")]),
+    ("on the bank hill's back", [(662.0, 262.0, 11.5, "dense")]),
+    ("south of the second bank", [(598.0, 354.0, 14.5, "mixed"), (638.0, 358.0, 17.0, "dense"), (676.0, 352.0, 15.5, "dense"), (708.0, 358.0, 11.5, "dense")]),
+    ("north of the big muddy low", [(752.0, 246.0, 17.0, "dense"), (784.0, 258.0, 13.0, "dense")]),
+    ("between the bank and the big muddy low", [(684.0, 334.0, 7.0, "dense")]),
+    ("east hill's crest", [(812.0, 300.0, 10.5, "tall")]),
+    ("round the east hill", [(852.0, 282.0, 15.5, "dense"), (860.0, 336.0, 15.5, "dense")]),
+    ("bay headland, north", [(176.0, 196.0, 13.0, "tall"), (204.0, 178.0, 11.5, "tall"), (138.0, 194.0, 9.0, "dense")]),
+    ("north coast west", [(238.0, 168.0, 17.0, "tall"), (268.0, 188.0, 11.5, "dense")]),
+    ("north hill's crest", [(300.0, 166.0, 10.5, "tall")]),
+    ("behind the north cliff", [(346.0, 182.0, 14.5, "dense"), (378.0, 170.0, 15.5, "dense"), (420.0, 182.0, 11.5, "mixed")]),
+    ("east of the cliff", [(512.0, 182.0, 13.0, "dense")]),
+    ("north beach wood", [(584.0, 160.0, 17.0, "dense"), (612.0, 182.0, 10.5, "dense")]),
+    ("by the small bank", [(716.0, 188.0, 11.5, "dense")]),
+    ("north coast east", [(760.0, 160.0, 17.0, "dense"), (794.0, 180.0, 11.5, "dense")]),
+    ("north-east coast", [(842.0, 166.0, 15.5, "tall"), (876.0, 190.0, 13.0, "dense"), (916.0, 198.0, 13.0, "dense")]),
+    ("bay headland, south", [(112.0, 372.0, 13.0, "tall"), (80.0, 362.0, 10.5, "tall"), (188.0, 412.0, 14.5, "dense")]),
+    ("south hill", [(214.0, 430.0, 8.0, "tall"), (248.0, 420.0, 14.5, "dense"), (272.0, 438.0, 11.5, "dense")]),
+    ("south coast, middle west", [(382.0, 430.0, 9.0, "tall"), (418.0, 422.0, 13.0, "dense"), (452.0, 440.0, 15.5, "tall")]),
+    ("by the small muddy low", [(500.0, 428.0, 13.0, "dense")]),
+    ("south coast, middle east", [(598.0, 426.0, 15.5, "dense"), (632.0, 430.0, 11.5, "mixed")]),
+    ("south coast east", [(690.0, 420.0, 15.5, "dense"), (724.0, 432.0, 10.5, "tall")]),
+    ("by the south banks", [(822.0, 418.0, 13.0, "dense"), (858.0, 410.0, 13.0, "tall")]),
+    ("more north", [(650.0, 140.0, 10.0, "tall"), (736.0, 150.0, 9.0, "dense"), (880.0, 248.0, 9.0, "dense")]),
+    ("east cliff top", [(1030.0, 250.0, 10.0, "tall"), (1000.0, 182.0, 10.0, "tall")]),
+    ("between the middle woods", [(432.0, 330.0, 10.0, "dense")]),
+    ("south of the bay", [(160.0, 432.0, 10.0, "dense")]),
+    ("along the north shore", [(196.0, 134.0, 9.0, "tall"), (276.0, 136.0, 8.0, "dense"), (386.0, 130.0, 8.0, "tall"),
+                               (552.0, 132.0, 8.0, "tall"), (610.0, 128.0, 7.0, "tall"), (680.0, 128.0, 8.0, "tall"),
+                               (810.0, 130.0, 8.0, "tall"), (880.0, 146.0, 9.0, "dense")]),
+    ("along the south shore", [(500.0, 460.0, 8.0, "tall"), (595.0, 458.0, 7.0, "tall"), (690.0, 455.0, 7.0, "tall"),
+                               (760.0, 452.0, 8.0, "tall")]),
+    ("round the bases", [(152.0, 244.0, 8.0, "dense"), (124.0, 345.0, 8.0, "tall"), (930.0, 236.0, 9.0, "dense"),
+                         (1025.0, 290.0, 9.0, "dense"), (970.0, 410.0, 8.0, "dense")]),
+    ("the massif's south", [(934.0, 382.0, 15.5, "dense"), (962.0, 358.0, 11.5, "dense"), (1016.0, 330.0, 11.5, "mixed")]),
+]
+# Tall pines one by one along crests and at the coast (kind, x, z, scale).
+TALL_LINES = [
+    ("pine_tall_a", 432.0, 136.0, 1.0), ("pine_tall_b", 446.0, 132.0, 1.05), ("pine_tall_c", 458.0, 138.0, 0.95),
+    ("pine_tall_b", 506.0, 140.0, 0.9), ("pine_tall_a", 518.0, 136.0, 1.0), ("pine_tall_c", 920.0, 150.0, 1.0),
+    ("pine_tall_a", 948.0, 146.0, 0.95), ("pine_tall_b", 1000.0, 174.0, 1.05), ("pine_tall_c", 1022.0, 214.0, 0.9),
+    ("pine_tall_a", 214.0, 452.0, 0.9), ("pine_tall_b", 560.0, 466.0, 1.0), ("pine_tall_c", 742.0, 470.0, 0.95),
+]
+# Granite tors inland (rock_outcrop), the lone massifs (massif_outcrop) and coast rocks:
+# outcrops at the waterline, found from an inland point towards the sea.
+TORS = [((404.0, 346.0), 1701), ((544.0, 172.0), 1702), ((770.0, 342.0), 1703), ((150.0, 388.0), 1704),
+        ((236.0, 282.0), 1705), ((835.0, 255.0), 1706), ((608.0, 292.0), 1707), ((892.0, 300.0), 1708),
+        ((380.0, 300.0), 1709)]
+MASSIF_ROCKS = [("massif_b", (498.0, 300.0), 0.95, 1711), ("massif_small", (690.0, 240.0), 1.0, 1712),
+                ("massif_small", (1010.0, 380.0), 0.9, 1713), ("massif_b", (330.0, 250.0), 0.85, 1714)]
+COAST_ROCKS = [((300.0, 440.0), (0.0, 1.0), 1721), ((650.0, 450.0), (0.0, 1.0), 1722),
+               ((790.0, 150.0), (0.0, -1.0), 1723), ((330.0, 150.0), (0.0, -1.0), 1724),
+               ((990.0, 375.0), (0.6, 0.8), 1725), ((90.0, 400.0), (-0.6, 0.8), 1726),
+               ((430.0, 450.0), (0.0, 1.0), 1727), ((880.0, 430.0), (0.2, 1.0), 1728),
+               ((250.0, 140.0), (0.0, -1.0), 1729), ((560.0, 128.0), (0.0, -1.0), 1730),
+               ((700.0, 440.0), (0.0, 1.0), 1731), ((1030.0, 300.0), (1.0, 0.0), 1732)]
+TRUNK_GAP = 2.8  # metres between pine trunks where two groups of a wood meet
+ROUTE_CLEAR = 3.6  # metres from a path's centre line that blocking trees keep clear, so a tank passes
+HUT_DIR = (-0.55, -0.83)  # from the bay base towards the hut's stretch of shore
+
+
+# -- outline helpers -------------------------------------------------------------------
+
+def closed_spline(points, spacing=1.0):
+    """A closed Catmull-Rom spline through the points, resampled every `spacing` metres:
+    (N, 2), the first point not repeated at the end."""
+    P = np.asarray(points, dtype=np.float64)
+    n = len(P)
+    t = np.linspace(0.0, 1.0, 48, endpoint=False)[:, None]
+    parts = []
+    for i in range(n):
+        p0, p1, p2, p3 = P[(i - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]
+        parts.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                            + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
+    dense = np.vstack(parts + [P[:1]])
+    seg = np.hypot(*np.diff(dense, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    m = int(math.ceil(cum[-1] / spacing))
+    s = np.linspace(0.0, cum[-1], m, endpoint=False)
+    return np.stack([np.interp(s, cum, dense[:, 0]), np.interp(s, cum, dense[:, 1])], axis=1)
+
+
+def wander(loop, seed):
+    """The loop pushed in and out along its normal by a slow wander (headlands and coves of
+    30 to 120 m) and a faster one (10 to 30 m), so the coast never runs smooth for long."""
+    seg = np.roll(loop, -1, axis=0) - np.roll(loop, 1, axis=0)
+    seg /= np.maximum(np.hypot(seg[:, 0], seg[:, 1]), 1e-9)[:, None]
+    normal = np.stack([seg[:, 1], -seg[:, 0]], axis=1)  # to the left of the walk: inland
+    t = np.arange(len(loop), dtype=np.float64)
+    r = lf.Rand(seed, "wander")
+    n = len(loop)
+    # Periodic along the loop: the noise is read on a circle, so the start meets the end.
+    a = t / n * 2.0 * math.pi
+    rad = n / (2.0 * math.pi)
+    cx, cz = rad * np.cos(a), rad * np.sin(a)
+    w = 10.0 * np.tanh(lf.fbm(cx, cz, r.seed(), 70.0, 2) / 0.4) + 3.5 * lf.fbm(cx, cz, r.seed(), 22.0, 2) / 0.4
+    return loop + normal * w[:, None]
+
+
+def land_mask(level, loop):
+    """Nodes inside the closed loop (even-odd scanlines along x, one per node row)."""
+    X, Z = level.grid_xz()
+    xs = X[0]
+    a = loop
+    b = np.roll(loop, -1, axis=0)
+    mask = np.zeros(level.height.shape, dtype=bool)
+    for j in range(level.nz):
+        z = level.min_z + j * HEIGHT_CELL
+        cross = (a[:, 1] <= z) != (b[:, 1] <= z)
+        if not cross.any():
+            continue
+        aa, bb = a[cross], b[cross]
+        xc = np.sort(aa[:, 0] + (z - aa[:, 1]) * (bb[:, 0] - aa[:, 0]) / (bb[:, 1] - aa[:, 1]))
+        for k in range(0, len(xc) - 1, 2):
+            mask[j] |= (xs >= xc[k]) & (xs < xc[k + 1])
+    return mask
+
+
+def signed_distance(level, mask, cap=60.0):
+    """Metres to the outline, positive on land (capped at `cap`)."""
+    return np.where(mask, distance_to(~mask, HEIGHT_CELL, cap), -distance_to(mask, HEIGHT_CELL, cap))
+
+
+def section(loop, start, end, step=6.0):
+    """The outline from the point nearest `start` to the point nearest `end`, in loop order,
+    every `step` metres."""
+    i0 = int(np.argmin(np.hypot(loop[:, 0] - start[0], loop[:, 1] - start[1])))
+    i1 = int(np.argmin(np.hypot(loop[:, 0] - end[0], loop[:, 1] - end[1])))
+    idx = np.arange(i0, i1 + 1) if i1 >= i0 else np.concatenate([np.arange(i0, len(loop)), np.arange(0, i1 + 1)])
+    k = max(1, int(round(step)))
+    pts = loop[idx][::k]
+    if (idx[-1] - idx[0]) % k:
+        pts = np.vstack([pts, loop[idx[-1]][None]])
+    return [tuple(map(float, p)) for p in pts]
+
+
+def waterline(level, x, z, dx, dz, reach=120.0):
+    """The first point from (x, z) along (dx, dz) where the ground drops below the water."""
+    l = math.hypot(dx, dz)
+    dx, dz = dx / l, dz / l
+    for k in range(int(reach / 0.25)):
+        px, pz = x + dx * k * 0.25, z + dz * k * 0.25
+        if not level.inside(px, pz):
+            break
+        if level.sample_height(px, pz) <= 0.0:
+            return px, pz
+    raise ValueError(f"no water within {reach} m of ({x}, {z}) towards ({dx:.2f}, {dz:.2f})")
+
+
+# -- the build -----------------------------------------------------------------------
+
+def build(level):
+    loop = wander(closed_spline(OUTLINE, 1.0), seed=1400)
+    land = land_mask(level, loop)
+    s = signed_distance(level, land)
+    X, Z = level.grid_xz()
+
+    # The plain, the gentle swells (R1) and broad rises of a few metres over the island, so
+    # it is never flat for long; then the sea beyond the outline. The coast landforms shape
+    # the shore itself.
+    # The bay and the bay base sit on low ground (lf.bay carves down to about 2.8 m only).
+    rise = 3.2 * np.tanh(lf.fbm(X, Z, lf.Rand(1401, "rises").seed(), 130.0, 3) / 0.45) + 1.4
+    bay_d = np.hypot(X - BAY[0], Z - BAY[1])
+    low = smoothstep(180.0, 240.0, bay_d)
+    level.raise_grid(np.full(level.height.shape, PLAIN) + np.clip(rise, -0.6, None) * smoothstep(5.0, 60.0, s) * low)
+    lf.swells(level, seed=1402, amplitude=0.7)
+    level.raise_grid(2.7 + 60.0 * smoothstep(175.0, 215.0, bay_d), "min")  # no swell above the bay's carve
+    level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s) + 60.0 * smoothstep(14, 40, s), "min")
+
+    # Bare earth and dry grass patches (G1, G2) first; the landforms paint over them.
+    lf.earth_patches(level, seed=1403, cover=0.28, dry=0.2)
+
+    # Bases first: cliff_wall keeps their start areas clear.
+    level.base("bay", *BAY_BASE, 12)
+    level.base("massif", *MASSIF_BASE, 12)
+
+    # The coast, section by section, then the bay.
+    for i, sec in enumerate(COAST):
+        kind, a, b = sec[:3]
+        pts = section(loop, a, b)
+        if kind == "beach":
+            lf.beach(level, pts, seed=1410 + i)
+        elif kind == "slope":
+            lf.coast_slope(level, pts, seed=1410 + i)
+        else:
+            lf.cliff(level, pts, sec[3], seed=1410 + i)
+    lf.bay(level, *BAY, BAY_RADIUS, seed=1430)
+
+    # The massif with its grassy spur towards the massif base.
+    m = lf.massif(level, *MASSIF, seed=1431)
+    to_base = math.atan2(MASSIF_BASE[1] - MASSIF[1], MASSIF_BASE[0] - MASSIF[0])
+    off = abs(math.atan2(math.sin(to_base - m["spur_dir"]), math.cos(to_base - m["spur_dir"])))
+    assert off < 0.6, f"the massif's spur points {off:.2f} rad away from the massif base"
+
+    # Hills, banks and muddy lows.
+    for (x, z), rot, sc, seed in HILLS:
+        lf.hill(level, x, z, rot=rot, scale=sc, seed=seed)
+    for (x, z), rot, sc, seed in BANKS:
+        lf.hill_bank(level, x, z, rot=rot, scale=sc, seed=seed)
+    for (x, z), rot, sc, seed in MUDS:
+        lf.mud_low(level, x, z, rot=rot, scale=sc, seed=seed)
+
+    # Routes before the groups: the groups placed after them keep off the treads.
+    lf.path(level, ROUTE_N, 3.6, seed=1440)
+    lf.path(level, ROUTE_S, 3.6, seed=1441)
+    lf.path(level, CROSS, 3.0, seed=1442)
+    for i, spur in enumerate(SPURS):
+        lf.path(level, spur, 2.6, seed=1443 + i)
+
+    # The fisherman's hut on the bay's shore.
+    place_hut(level)
+
+    # Rocks: tors, the lone massifs, coast rocks at the waterline.
+    for (x, z), seed in TORS:
+        tor = lf.rock_outcrop(level, x, z, seed=seed)
+        assert not tor["coast"], f"the tor at ({x}, {z}) must stand inland"
+    for kind, (x, z), sc, seed in MASSIF_ROCKS:
+        lf.massif_outcrop(level, x, z, kind, scale=sc, seed=seed)
+    for (x, z), (dx, dz), seed in COAST_ROCKS:
+        wx, wz = waterline(level, x, z, dx, dz)
+        rocks = lf.rock_outcrop(level, wx, wz, seed=seed)
+        assert rocks["coast"], f"the coast rocks from ({x}, {z}) must stand at the waterline"
+
+    # Pines last: groups, then single tall pines on crests and at the coast.
+    for w, (_, groups) in enumerate(WOODS):
+        for g, (x, z, radius, family) in enumerate(groups):
+            lf.tree_group(level, x, z, radius, family, seed=1600 + 10 * w + g)
+    for i, (kind, x, z, sc) in enumerate(TALL_LINES):
+        lf._place(level, kind, x, z, 0.7 + 2.3 * i, sc, lf._tint(lf.Rand(1650, i), 0.07), 2.5)
+    clear_routes(level, ROUTE_CLEAR)
+    thin_trunks(level, TRUNK_GAP)
+
+
+def thin_trunks(level, gap):
+    """Where two groups of a wood meet, a later pine closer than `gap` to an earlier one is
+    taken out (the groups do not see each other's trees)."""
+    kept, pines = [], []
+    for p in level.props:
+        if p["kind"].startswith("pine_"):
+            if any((p["x"] - q["x"]) ** 2 + (p["z"] - q["z"]) ** 2 < gap * gap for q in pines):
+                continue
+            pines.append(p)
+        kept.append(p)
+    level.props = kept
+
+
+def clear_routes(level, margin):
+    """Blocking trees whose trunk stands within `margin` metres of a path's centre line are
+    taken out (a tree at the tread's edge would close the path to a 1.9 m tank)."""
+    lines = [line for _, line in level.path_checks]
+    keep = []
+    for p in level.props:
+        if p["blocks"] and p["kind"].startswith("pine_"):
+            near = False
+            for line in lines:
+                d = np.hypot(line[:, 0] - p["x"], line[:, 1] - p["z"])
+                if d.min() < margin + p["radius"]:
+                    near = True
+                    break
+            if near:
+                continue
+        keep.append(p)
+    level.props = keep
+
+
+def place_hut(level):
+    """The hut on the shore beside the bay base: the first dry ground (1.2 m up) along
+    HUT_DIR from the base's side of the bay, a few metres inland, its footprint levelled,
+    its door (local +z) facing the water; loose stones and a boulder by it."""
+    bx, bz = BAY_BASE
+    l = math.hypot(*HUT_DIR)
+    ux, uz = HUT_DIR[0] / l, HUT_DIR[1] / l
+    # From the base out along HUT_DIR until the water, then back inland to dry, level ground.
+    wx, wz = waterline(level, bx, bz, ux, uz)
+    sx, sz = BAY[0] - wx, BAY[1] - wz  # towards the bay's middle: the open water
+    sl = math.hypot(sx, sz)
+    sx, sz = sx / sl, sz / sl
+    x, z = wx, wz
+    while level.sample_height(x, z) < 1.2:
+        x, z = x - sx * 0.5, z - sz * 0.5
+    x, z = x - sx * 4.5, z - sz * 4.5
+    d = math.hypot(x - bx, z - bz)
+    assert d > 12.0 + 3.5 + 2.0, f"the hut at ({x:.1f}, {z:.1f}) is {d:.1f} m from the bay base"
+    rot = math.atan2(sx, sz)  # local +z (the door) towards the water
+    lf._seat(level, x, z, rot, 4.2, 3.2)
+    hut = level.place("hut_fisher", x, z, rot, 1.0)
+    assert hut is not None, "the hut stands on a path's tread"
+    r = lf.Rand(1460, "hut")
+    for k in range(6):
+        a, rr = r.angle(), r.uniform(5.0, 8.0)
+        lf._place(level, r.choice(lf.STONES), x + rr * math.cos(a), z + rr * math.sin(a), r.angle(), r.uniform(0.8, 1.5),
+                  None, 0.8)
+    lf._place(level, "boulder_b", x + 5.5 * uz, z - 5.5 * ux, r.angle(), 0.8, None, 1.5)
+    return hut

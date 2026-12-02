@@ -15,6 +15,8 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     cliff(level, points, height, seed)           a steep rock face, high on the land side
     massif(level, x, z, seed, kind, scale)       the mountain faction's massif: one authored
                                                  massif model on a grassy mound
+    massif_outcrop(level, x, z, kind, rot, scale, seed)  a lone massif model (massif_b,
+                                                 massif_small) on a low grassy rise
     bay(level, x, z, radius, seed)               deep water pocket with a gentle shore
     tree_group(level, x, z, radius, family, seed)  5 to 20 pines, bushes and a young tree
     rock_outcrop(level, x, z, seed)              rock pile with stones around; at the
@@ -1402,6 +1404,53 @@ def massif(level, x, z, seed=0, kind=MASSIF_MODEL, scale=1.2):
     trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
     return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"],
                       model=model["id"] if model else None)
+
+
+def massif_outcrop(level, x, z, kind="massif_b", rot=None, scale=1.0, seed=0):
+    """A lone granite massif away from the base (massif_b, or massif_small as a satellite):
+    the kit model on a low grassy rise (about 2.5 m, 26 m across at scale 1, lobed), its
+    front turned towards the sun (`rot` None) or by hand, the footprint levelled, earth at its
+    foot, scan boulders fallen at the front and stones around (K1, K3, K4). Smaller than
+    massif() (no spur, no pine group): an outcrop in the middle of the island, the board's
+    large overgrown rocks."""
+    log = _Log(level)
+    rand = Rand(seed, "massif_outcrop", x, z)
+    R = 13.0 * scale * (1.25 if kind != "massif_small" else 1.0)
+    blob = Blob(rand, x, z, R, aspect=rand.uniform(1.15, 1.4), rot=rand.angle(), amp=0.14, wobble=0.04)
+    patch = _Patch.around(level, x, z, R * 1.6 + 6.0)
+    rho = blob.rho(patch.X, patch.Z)
+    patch.height(2.5 * scale * np.clip(1.0 - rho * rho, 0.0, None) ** 1.5)
+    if rot is None:
+        rot = (math.atan2(level.sun[0], level.sun[2]) + rand.uniform(-0.35, 0.35)) % TWO_PI
+    model = None
+    if _kit_kinds([kind]):
+        half = {"massif_a": (13.0, 6.0), "massif_b": (10.0, 5.0), "massif_small": (6.5, 5.0)}[kind]
+        _seat(level, x, z, rot, half[0] * scale, half[1] * scale)
+        model = level.place(kind, x, z, rot, scale, _tint(rand, 0.04))
+    nE = fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    patch.paint("grass", 0.45 * (1.0 - smoothstep(0.7, 1.1, rho)))
+    if model is not None:
+        foot = np.zeros(patch.X.shape)
+        for cx, cz, cr in _footprint_world(model):
+            d = np.hypot(patch.X - cx, patch.Z - cz)
+            foot = np.maximum(foot, 1.0 - smoothstep(cr * 0.9, cr + 2.5, d))
+        patch.paint("earth", 0.55 * foot * smoothstep(-0.2, 0.15, nE))
+    span = R * 0.75
+    c, s_ = math.cos(rot), math.sin(rot)
+    for kinds, n, lo, hi, s_lo, s_hi, clear in ((BOULDERS, 3, 0.95, 1.3, 1.0, 1.7, 1.8),
+                                                (RUBBLE, 1, 1.0, 1.3, 0.8, 1.1, 1.2),
+                                                (STONES, 10, 1.05, 1.9, 0.8, 1.7, 0.7)):
+        for _ in range(n * 6):
+            if n <= 0:
+                break
+            a = rand.angle()
+            rr = span * rand.uniform(lo, hi)
+            if kinds is BOULDERS:  # fallen at the front (local +z)
+                a = math.atan2(c, s_) + rand.uniform(-1.0, 1.0)
+            if _place(level, rand.choice(kinds), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+                      rand.uniform(s_lo, s_hi), None, clear):
+                n -= 1
+    return log.result(model=model["id"] if model else None)
 
 
 def _footprint_world(p):

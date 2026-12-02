@@ -56,7 +56,7 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
     level.base(kind, x, z, start_radius)      'bay' or 'massif', exactly one of each
 
 Steps after build (tools/blender/build_level.py runs them in this order):
-    level.erode()          Task 14 fills it in; a no-op here
+    level.erode()          the global wear pass after the stamps (see _Erosion)
     level.fill_detail()    the small detail by rule (see "Detail" below)
     level.bake()           bake.png from the terrain alone: sun visibility, sky visibility,
                            sun-clear height (bake_visibility)
@@ -100,6 +100,7 @@ change; levels built before the change keep the old circles in props.json until 
     tuft_         0.3 m               no
     pebbles_      0.2 m               no
     rubble_       0.5 m               no
+    hut_          3.5 m               yes      the fisherman's hut (but see COLLIDERS)
 
 Detail (fill_detail, Task 8): everything recognisable as a shape is placed by the level
 script; inside those shapes this pass adds the small things by fixed rules, in this order:
@@ -108,8 +109,9 @@ script; inside those shapes this pass adds the small things by fixed rules, in t
     C2  grass tufts in small clusters at grass/earth edges and along paths (where grass and
         bare ground meet), and sparse ones in open grass;
     C3  pebbles and small dark stones on earth and paths;
-    C4  wherever a 20 x 20 m square of open land (above 0.45 m, not rock, slope below 0.9) is
-        still empty, a cluster of tufts (or pebbles on bare ground) near its middle.
+    C4  wherever a 17.5 x 17.5 m window of open land (above 0.45 m, not rock, slope below 0.9),
+        scanned every 2.5 m, is still empty, a cluster of tufts (or pebbles on bare ground)
+        in it: every 20 x 20 m square at any offset then holds a prop.
 Tufts, pebbles and stones carry "detail": true in props.json (the game draws them near the
 camera only and they cast no shadow); the bushes are ordinary props. Nothing lands on water,
 on steep rock or inside another prop's footprint. Randomness comes from hashes of the grid
@@ -177,6 +179,7 @@ PROP_FAMILIES = {
     "tuft_": (0.3, False),
     "pebbles_": (0.2, False),
     "rubble_": (0.5, False),
+    "hut_": (3.5, True),
 }
 
 # kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
@@ -206,6 +209,9 @@ COLLIDERS = {
                  (4.2, 6.2, 3.7), (4.4, -0.5, 4.1), (8.5, 0.0, 4.3)],
     "massif_small": [(-3.8, 4.1, 2.1), (-3.3, -0.6, 3.8), (-0.3, 5.8, 0.8), (1.1, -0.4, 4.4), (3.2, 0.7, 3.1),
                      (4.1, 4.9, 1.6)],
+    # The fisherman's hut (props.py): two circles over its 6 x 4.4 m walls, by hand (the loose
+    # planks, the crate and the rope do not block).
+    "hut_fisher": [(-1.5, 0.0, 2.0), (1.5, 0.0, 2.0)],
 }
 
 # fill_detail (see "Detail" in the header).
@@ -219,8 +225,17 @@ DETAIL_BUSHES = ("bush_a", "bush_b", "bush_c")
 DETAIL_TUFT_SPACING = 2.5  # metres between tuft cluster candidates
 DETAIL_BARE_SPACING = 3.5  # metres between pebble candidates
 DETAIL_EMPTY = 20.0  # C4: no empty square of this size on open land
-DETAIL_EMPTY_CELL = 5.0  # metres; the C4 occupancy grid
-DETAIL_EMPTY_OPEN = 0.6  # a square counts as open land when this share of its nodes is
+DETAIL_EMPTY_CELL = 2.5  # metres; the C4 occupancy grid and the step of its window scan
+DETAIL_EMPTY_OPEN = 0.6  # a window counts as open land when this share of its nodes is
+DETAIL_EMPTY_PASSES = 3  # scans of the windows; a window refused in one is tried again
+
+# erode (see _Erosion).
+ERODE_SEED = 0xE20DE
+ERODE_SOFTEN = 0.7  # share of the way to the 1.5 m mean where stamps overlap
+ERODE_FACE = 0.95  # tangent; steeper faces are not softened
+ERODE_FLOW_PASSES = 48  # metres of flow path the catchment follows
+ERODE_RILL_CELLS = 8.0  # catchment (1 m cells) where a rill starts
+ERODE_RILL_CUT = 0.06  # metres a rill cuts into a slope (twice on a face)
 
 BASE_KINDS = ("bay", "massif")
 FILES = ("level.json", "height.u16", "ground_a.png", "ground_b.png", "bake.png", "shore.png",
@@ -284,6 +299,11 @@ class Level:
         self.path_dir = None  # (nz, nx, 3): summed w * cos 2a, w * sin 2a, w (add_path_direction)
         self.no_props = None  # (nz, nx) bool: nodes props keep off (keep_props_off)
         self.path_checks = []  # (name, centre line) re-checked at export (add_path_check)
+        # Which local height stamps changed each node (erode() softens where two overlap):
+        # the window of the last stamp that changed it, and how often that window changed.
+        self.stamp_hits = np.zeros((self.nz, self.nx), dtype=np.int16)
+        self._stamp_last = np.full((self.nz, self.nx), -1, dtype=np.int32)
+        self._stamp_ids = {}
         self._next_id = 1  # prop ids: ascending, never reused (props can be removed)
         self.props = []
         self.decals = []
@@ -372,7 +392,21 @@ class Level:
         v = self._eval(fn, DX, DZ)
         mask = within & np.isfinite(v)
         target = self.height[sl]
+        before = target.copy()
         self._apply_height(target, v, mask, mode)
+        self._count_stamp(sl, before, target)
+
+    def _count_stamp(self, sl, before, after):
+        """Remembers which nodes a local height stamp changed (more than 2 cm). Calls with
+        the same window count as one stamp (a landform raises, cuts and fills its own patch
+        in several calls); a node changed by two different windows lies where stamps overlap."""
+        key = (sl[0].start, sl[0].stop, sl[1].start, sl[1].stop)
+        sid = self._stamp_ids.setdefault(key, len(self._stamp_ids))
+        changed = np.abs(after - before) > 0.02
+        last = self._stamp_last[sl]
+        new = changed & (last != sid)
+        self.stamp_hits[sl][new] += 1
+        last[changed] = sid
 
     def paint(self, channel, fn, x, z, radius, mode="add"):
         """Ground stamp: fn(dx, dz) -> weight of `channel` on every node within radius."""
@@ -389,7 +423,17 @@ class Level:
     def raise_grid(self, values, mode="add"):
         """Height over the whole grid from an (nz, nx) array; NaN leaves a node alone."""
         v = np.broadcast_to(np.asarray(values, dtype=np.float64), self.height.shape)
-        self._apply_height(self.height, v, np.isfinite(v), mode)
+        mask = np.isfinite(v)
+        if mask.all():  # a whole-grid pass (a plain, swells, the sea), not a stamp
+            self._apply_height(self.height, v, mask, mode)
+            return
+        js, is_ = np.nonzero(mask.any(axis=1))[0], np.nonzero(mask.any(axis=0))[0]
+        if not len(js):
+            return
+        sl = (slice(int(js[0]), int(js[-1]) + 1), slice(int(is_[0]), int(is_[-1]) + 1))
+        before = self.height[sl].copy()
+        self._apply_height(self.height, v, mask, mode)
+        self._count_stamp(sl, before, self.height[sl])
 
     def paint_grid(self, channel, w, mode="add"):
         """Paint over the whole grid from an (nz, nx) array of weights; NaN leaves a node alone."""
@@ -569,7 +613,13 @@ class Level:
     # -- steps after build ---------------------------------------------------
 
     def erode(self):
-        """Erosion of the height and ground; Task 14 fills it in. A no-op for now."""
+        """The global pass after the stamps, before fill_detail and the bake (research
+        section 8, as Anno 117 runs one over its placed island parts): softens the ground where
+        stamps overlap, cuts run-off rills down slopes and banks, and paints wear: earth on
+        moderate slopes and along the rills, grey rock on faces too steep to drive, worn earth
+        and dry grass beside paths, dry grass on convex sunny tops, loose earth where run-off
+        collects. See _Erosion for the rules. Deterministic (fixed passes, hashed noise)."""
+        _Erosion(self).run()
 
     def fill_detail(self, seed=DETAIL_SEED):
         """The small detail by rule (see "Detail" in the module header); returns the number of
@@ -772,6 +822,136 @@ def _box_blur(a, r):
     c = np.pad(c, ((1, 0), (1, 0)))
     n = 2 * r + 1
     return (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / (n * n)
+
+
+class _Erosion:
+    """One erode() pass over a level (see Level.erode).
+
+    Height (small, never on what a placement or a rule relies on: path treads, start areas,
+    under blocking props, water and the wet shore below 0.6 m, mud floors):
+      soften   where two height stamps overlap (Level.stamp_hits >= 2), the ground is blended
+               towards its 1.5 m mean (two box passes), so seams and creases between stamps
+               melt; faces steeper than ERODE_FACE keep their shape;
+      rills    flow is routed downhill (D8, steepest descent) on a 1 m grid over the height
+               plus a fine fixed noise, so it gathers into rills; where the catchment passes
+               ERODE_RILL_CELLS on a slope the ground is cut by up to ERODE_RILL_CUT (twice on
+               faces: the run-off lines of an eroded bank).
+    Paint:
+      earth on slopes between tangent 0.2 and 0.6 in noisy patches, more on convex flanks
+      (G5); grey rock (below the blocking share) on faces steeper than tangent 1.15; earth
+      along the rills on slopes, damp dark soil (mud) along them on faces too steep to drive;
+      worn earth and dry grass along paths, beside the tread; dry grass on convex tops facing
+      the sun; loose earth where run-off collects on flat ground.
+    """
+
+    def __init__(self, level):
+        self.level = level
+        self.h = level.height
+        g = np.clip(level.ground, 0.0, None)
+        self.g = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-12)
+        gz, gx = np.gradient(self.h, HEIGHT_CELL)
+        self.gx, self.gz = gx, gz
+        self.slope = np.hypot(gx, gz)
+        X, Z = level.grid_xz()
+        self.X, self.Z = X, Z
+
+    def keep(self):
+        """1 where the height must stay as it is, blended out over about 2 m."""
+        lv = self.level
+        hard = (self.h < 0.6) | (self.g[..., 4] > 0.4)
+        if lv.no_props is not None:
+            hard |= lv.no_props
+        for b in lv.bases:
+            hard |= np.hypot(self.X - b["x"], self.Z - b["z"]) <= b["startRadius"] + 3.0
+        for p in lv.props:
+            if not p["blocks"]:
+                continue
+            for cx, cz, cr in _footprint(p):
+                r = cr + 1.5
+                i0, i1 = max(0, int((cx - r - lv.min_x) / HEIGHT_CELL)), min(lv.nx, int((cx + r - lv.min_x) / HEIGHT_CELL) + 2)
+                j0, j1 = max(0, int((cz - r - lv.min_z) / HEIGHT_CELL)), min(lv.nz, int((cz + r - lv.min_z) / HEIGHT_CELL) + 2)
+                if i0 >= i1 or j0 >= j1:
+                    continue
+                sub = (self.X[j0:j1, i0:i1] - cx) ** 2 + (self.Z[j0:j1, i0:i1] - cz) ** 2 <= r * r
+                hard[j0:j1, i0:i1] |= sub
+        soft = _box_blur(_box_blur(hard.astype(np.float64), 2), 2)
+        return np.maximum(hard, np.clip(soft * 2.0, 0.0, 1.0))
+
+    def soften(self, keep):
+        lv = self.level
+        mean = _box_blur(_box_blur(self.h, 2), 1)
+        overlap = _box_blur((lv.stamp_hits >= 2).astype(np.float64), 4)
+        face = smoothstep(ERODE_FACE - 0.2, ERODE_FACE + 0.1, self.slope)
+        w = ERODE_SOFTEN * np.clip(overlap * 1.5, 0.0, 1.0) * (1.0 - keep) * (1.0 - face)
+        self.h += (mean - self.h) * w
+        return float(w.max(initial=0.0))
+
+    def flow(self):
+        """Catchment in cells of 1 m (D8 on a 1 m grid), upsampled to the 0.5 m grid."""
+        lv = self.level
+        hs = _box_blur(self.h, 1)[::2, ::2]
+        Xs, Zs = self.X[::2, ::2], self.Z[::2, ::2]
+        hs = hs + 0.12 * (_value_noise(Xs, Zs, 3.0, ERODE_SEED) - 0.5) + 0.06 * (_value_noise(Xs, Zs, 1.3, ERODE_SEED + 1) - 0.5)
+        nz, nx = hs.shape
+        dirs = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
+        pad = np.pad(hs, 1, mode="edge")
+        best = np.zeros((nz, nx))
+        rec = np.full((nz, nx), -1, dtype=np.int8)
+        for k, (dj, di) in enumerate(dirs):
+            drop = (hs - pad[1 + dj:1 + dj + nz, 1 + di:1 + di + nx]) / math.hypot(dj, di)
+            better = drop > best
+            best = np.where(better, drop, best)
+            rec[better] = k
+        acc = np.ones((nz, nx))
+        for _ in range(ERODE_FLOW_PASSES):
+            nxt = np.ones((nz, nx))
+            for k, (dj, di) in enumerate(dirs):
+                give = np.where(rec == k, acc, 0.0)
+                # every node hands its catchment to the neighbour it drains to
+                src = give[max(0, -dj):nz - max(0, dj), max(0, -di):nx - max(0, di)]
+                nxt[max(0, dj):nz - max(0, -dj), max(0, di):nx - max(0, -di)] += src
+            acc = nxt
+        up = np.repeat(np.repeat(acc, 2, axis=0), 2, axis=1)[:lv.nz, :lv.nx]
+        return _box_blur(up, 1)
+
+    def run(self):
+        lv = self.level
+        keep = self.keep()
+        self.soften(keep)
+        gz, gx = np.gradient(self.h, HEIGHT_CELL)
+        slope = np.hypot(gx, gz)
+        acc = self.flow()
+        rill = smoothstep(ERODE_RILL_CELLS, 3.0 * ERODE_RILL_CELLS, acc) * smoothstep(0.12, 0.25, slope)
+        face = smoothstep(0.85, 1.0, slope)
+        cut = ERODE_RILL_CUT * rill * (1.0 + face) * (1.0 - np.maximum(keep, (self.h < 0.6).astype(np.float64)))
+        self.h -= cut
+        self.rills = float((rill > 0.5).mean())
+
+        n1 = _value_noise(self.X, self.Z, 7.0, ERODE_SEED + 2)
+        n2 = _value_noise(self.X, self.Z, 2.6, ERODE_SEED + 3)
+        n3 = _value_noise(self.X, self.Z, 11.0, ERODE_SEED + 4)
+        dry_land = (self.h > 0.6).astype(np.float64)
+        lap = _box_blur(self.h, 6) - self.h  # > 0 in hollows, < 0 on convex ground
+        convex = smoothstep(0.0, 0.25, -lap)
+        # G5: earth on moderate slopes, more on convex flanks; rock on faces nobody drives.
+        patchy = smoothstep(0.4, 0.62, 0.7 * n1 + 0.3 * n2)
+        lv.paint_grid("earth", 0.5 * smoothstep(0.2, 0.6, slope) * patchy * (0.6 + 0.4 * convex) * dry_land)
+        lv.paint_grid("rock", 0.42 * smoothstep(1.15, 1.6, slope) * smoothstep(0.3, 0.5, n2) * dry_land)
+        # Run-off: earth along the rills, damp soil on faces, loose earth where it collects.
+        lv.paint_grid("earth", 0.55 * rill * (1.0 - face) * dry_land)
+        lv.paint_grid("mud", 0.4 * rill * face * dry_land)
+        collect = smoothstep(4.0 * ERODE_RILL_CELLS, 12.0 * ERODE_RILL_CELLS, acc) * (1.0 - smoothstep(0.05, 0.12, slope))
+        lv.paint_grid("earth", 0.3 * collect * smoothstep(0.02, 0.1, lap) * smoothstep(0.35, 0.6, n3) * dry_land)
+        # Wear beside paths: worn earth and dry grass in patches along the verges.
+        if lv.path_dir is not None and lv.no_props is not None:
+            near = np.clip(_box_blur(_box_blur(lv.path_dir[..., 2], 4), 4) * 1.6, 0.0, 1.0)
+            verge = near * (1.0 - lv.no_props)
+            lv.paint_grid("grass_dry", 0.4 * verge * smoothstep(0.35, 0.65, n3) * dry_land)
+            lv.paint_grid("earth", 0.3 * verge * smoothstep(0.55, 0.8, n2) * dry_land)
+        # Dry grass on convex tops that face the sun.
+        sun = lv.sun
+        facing = smoothstep(0.02, 0.15, -(gx * sun[0] + gz * sun[2]) / math.hypot(sun[0], sun[2]))
+        lv.paint_grid("grass_dry", 0.3 * convex * facing * smoothstep(0.05, 0.25, slope) * smoothstep(0.4, 0.7, n1) * dry_land)
 
 
 class _Spots:
@@ -1006,9 +1186,17 @@ class _DetailFill:
             self.put(kind, px, pz, rot, sc, tint, True, 0.2 if stone else 0.0)
 
     def fill_empty(self):
-        """C4: a cluster of tufts (pebbles on bare ground) in every empty square of open land."""
+        """C4: a cluster of tufts (pebbles on bare ground) in every empty window of open land.
+        Windows of DETAIL_EMPTY - DETAIL_EMPTY_CELL metres (17.5 m) are scanned every
+        DETAIL_EMPTY_CELL (2.5 m): any 20 x 20 m square, wherever it lies, holds one of them
+        whole, so once every such window holds a prop no 20 m square of open land is empty,
+        whatever its offset (tests scan at a 1 m step). Occupancy counts prop centres and
+        collider circles in 2.5 m cells; a window is open land when DETAIL_EMPTY_OPEN of its
+        nodes are. A window whose cluster is refused everywhere (a path's tread, a steep
+        spot) is tried again with fresh candidates, up to DETAIL_EMPTY_PASSES times."""
         lv = self.level
         C = DETAIL_EMPTY_CELL
+        k = int(round((DETAIL_EMPTY - C) / C))
         cols, rows = int(math.ceil(lv.width / C)), int(math.ceil(lv.depth / C))
         occ = np.zeros((rows, cols), dtype=bool)
 
@@ -1023,33 +1211,43 @@ class _DetailFill:
             if "colliders" in p:
                 for cx, cz, cr in _footprint(p):
                     mark(cx - 0.7 * cr, cz - 0.7 * cr, cx + 0.7 * cr, cz + 0.7 * cr)
-        # Share of open nodes per cell.
+        # Share of open nodes per cell, then per window (summed-area table).
         per = int(round(C / HEIGHT_CELL))
-        op = np.zeros((rows, cols))
-        for r_ in range(rows):
-            for c_ in range(cols):
-                blk = self.open[r_ * per:(r_ + 1) * per + 1, c_ * per:(c_ + 1) * per + 1]
-                op[r_, c_] = blk.mean() if blk.size else 0.0
-        k = int(round(DETAIL_EMPTY / C))
-        for r_ in range(rows - k + 1):
-            for c_ in range(cols - k + 1):
-                if occ[r_:r_ + k, c_:c_ + k].any() or op[r_:r_ + k, c_:c_ + k].mean() < DETAIL_EMPTY_OPEN:
-                    continue
-                r = self.rand(51, c_, r_)
-                x0, z0 = lv.min_x + (c_ + k / 2) * C, lv.min_z + (r_ + k / 2) * C
-                for _ in range(24):
-                    x, z = x0 + (r() - 0.5) * 2 * C, z0 + (r() - 0.5) * 2 * C
-                    j, i = self.node(x, z)
-                    if not self.open[j, i] or not self.spots.free(x, z, 0.3):
+        o = self.open.astype(np.float64)
+        pad = np.zeros((rows * per, cols * per))
+        hh, ww = min(o.shape[0], rows * per), min(o.shape[1], cols * per)
+        pad[:hh, :ww] = o[:hh, :ww]
+        op = pad.reshape(rows, per, cols, per).mean(axis=(1, 3))
+        sat = np.pad(np.cumsum(np.cumsum(op, axis=0), axis=1), ((1, 0), (1, 0)))
+        win_open = (sat[k:, k:] - sat[:-k, k:] - sat[k:, :-k] + sat[:-k, :-k]) / (k * k)
+        half = k * C / 2.0
+        for attempt in range(DETAIL_EMPTY_PASSES):
+            left = 0
+            for r_ in range(rows - k + 1):
+                for c_ in range(cols - k + 1):
+                    if win_open[r_, c_] < DETAIL_EMPTY_OPEN or occ[r_:r_ + k, c_:c_ + k].any():
                         continue
-                    if self.bare[j, i] > 0.5 or self.path[j, i] > 0.5 or self.mud[j, i] > 0.35:
-                        got = self.put(DETAIL_PEBBLES[int(r() * 2) % 2], x, z, r() * 6.3, 0.8 + 0.5 * r(),
-                                       self.tint(r, 0.06), True, 0.0) is not None  # None on a path's tread
-                    else:
-                        got = self.tuft_cluster(r, x, z, 2 + int(r() * 2))
-                    if got:
-                        mark(x, z, x, z)
-                        break
+                    r = self.rand(51 + 7 * attempt, c_, r_)
+                    x0, z0 = lv.min_x + c_ * C + half, lv.min_z + r_ * C + half
+                    got = False
+                    for n in range(40):
+                        reach = (0.45 if n < 16 else 0.95) * (half - 0.6)  # near the middle first
+                        x, z = x0 + (r() - 0.5) * 2 * reach, z0 + (r() - 0.5) * 2 * reach
+                        j, i = self.node(x, z)
+                        if not self.open[j, i] or not self.spots.free(x, z, 0.3):
+                            continue
+                        if self.bare[j, i] > 0.5 or self.path[j, i] > 0.5 or self.mud[j, i] > 0.35:
+                            got = self.put(DETAIL_PEBBLES[int(r() * 2) % 2], x, z, r() * 6.3, 0.8 + 0.5 * r(),
+                                           self.tint(r, 0.06), True, 0.0) is not None  # None on a path's tread
+                        else:
+                            got = self.tuft_cluster(r, x, z, 2 + int(r() * 2)) > 0
+                        if got:
+                            mark(x, z, x, z)
+                            break
+                    if not got:
+                        left += 1
+            if not left:
+                break
 
     def run(self):
         self.counts = {}
