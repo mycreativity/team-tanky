@@ -882,6 +882,7 @@ WET = hexc("#4d4a44")  # coast rocks at the water line
 GRASS_DARK = hexc("#4f5a2c")  # moss and grass on rock: a dark olive skin, never lime
 GRASS_LIGHT = hexc("#66733a")
 FOAM = hexc("#f2f1ea")
+WARM_LIT = hexc("#d8bc90")  # massif faces turned to the light (the sheet's lit beige)
 
 AO_DIRS = []
 
@@ -898,7 +899,7 @@ def _ao_dirs(n=32):
 
 
 def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, tone=0.06, ledge=False, crev_w=0.9,
-          pal=None, moss=False, crev_reach=1.0, streaks=0.0):
+          pal=None, moss=False, crev_reach=1.0, streaks=0.0, light=None):
     """Per-corner normals and colours. `grass` 0..1.5 sets how much of the top carries the thin
     olive skin; `wet` is the water line height (coast rocks); `moss` uses moss_weight (up-facing
     AND concave or tucked under a neighbour) instead of grass_weight."""
@@ -951,6 +952,23 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
     top_z = hi.z
     mw = [moss_weight(geo.v[k], vn[k], ao[k], curv[k], top_z, ground_z or 0.0, grass, seed)
           for k in range(nv)] if moss else None
+    if moss:
+        # moss per facet (crisp patches instead of smears across facets), then grown twice over
+        # the neighbouring up-facing facets that lean towards moss too, so the patches read as
+        # mats on the ledges and in the hollows, not specks
+        mavg = [sum(mw[k] for k in f) / 3.0 for f in geo.f]
+        gfs = [0.85 * smooth(0.15, 0.3, m) * smooth(0.55, 0.8, fn.z) for m, fn in zip(mavg, fns)]
+        vfaces = [[] for _ in range(nv)]
+        for fi, f in enumerate(geo.f):
+            for k in f:
+                vfaces[k].append(fi)
+        for _ in range(2):
+            grown = list(gfs)
+            for fi, f in enumerate(geo.f):
+                if mavg[fi] > 0.05 and fns[fi].z > 0.7:
+                    m = max(gfs[fj] for k in f for fj in vfaces[k])
+                    grown[fi] = max(gfs[fi], min(0.85, m) * smooth(0.7, 0.85, fns[fi].z))
+            gfs = grown
     bz = {}
     for p, b in zip(geo.v, geo.bi):
         z0, z1 = bz.get(b, (1e9, -1e9))
@@ -961,8 +979,8 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
         bt = 1.0 + tone * (hash01(geo.bi[f[0]], seed, 5) * 2.0 - 1.0)  # each boulder a little different
         if streaks:  # painted granite: each facet a little lighter or darker
             bt *= 1.0 + streaks * (hash01(fi, seed, 7) * 2.0 - 1.0)
-        if moss:  # moss per facet, so the patches have crisp edges instead of smears across facets
-            gface = 0.85 * smooth(0.2, 0.36, sum(mw[k] for k in f) / 3.0) * smooth(0.55, 0.8, fn.z)
+        if moss:
+            gface = gfs[fi]
         for k in f:
             p = geo.v[k]
             n = (fn * normal_face + vn[k] * (1.0 - normal_face)).normalized()
@@ -971,6 +989,10 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
             top_c, side_c, blue_c = pal or (TOP_WARM, SIDE_COOL, SIDE_BLUE)
             col = lerp3(side_c, top_c, smooth(0.25, 0.85, up))
             col = lerp3(col, blue_c, 0.3 * (1.0 - smooth(-0.3, 0.45, up)))
+            if light is not None:  # faces turned up, most of all towards the light: broad warm beige
+                w = smooth(0.0, 0.55, fn.z) * (0.55 + 0.45 * smooth(-0.2, 0.5, fn.dot(light)))
+                w = max(w, 0.8 * smooth(0.1, 0.6, fn.dot(light)))
+                col = lerp3(col, WARM_LIT, 0.85 * w)
             if up < -0.1:
                 col = lerp3(col, SHADE, 0.25 + 0.35 * smooth(-0.1, -0.7, up))
             # the scan's own light and dark, low-passed, as a gentle modulation
@@ -1285,71 +1307,82 @@ CLIFFS = {
 # second opinion): tall granite masses of very different heights and widths pressed together,
 # some leaning, deep dark vertical clefts where they meet, every edge strongly rounded, domed
 # tops with stepped shoulders, a skirt of big rounded scan boulders piled at the foot. One kit
-# model per massif. Each mass is its own closed shell (a voxel union would fill the clefts): a
-# superellipsoid (a squarish rounded footprint, near-vertical sides, a domed top), displaced by
-# low-frequency noise stretched vertically (tall planar facets) and a few vertical grooves,
-# tapered and leaned, then collapsed and planar-dissolved into large irregular facets like the
-# board's stylised rocks. The masses interpenetrate; where they meet the crease is a cleft,
-# darkened by the crevice and AO terms of grade().
+# model per massif. Each mass starts as a dense closed shell: a superellipsoid (a squarish
+# rounded footprint, near-vertical sides, a domed top) with a stepped shoulder, displaced by
+# low-frequency noise stretched vertically, pressed flat against random planes (large
+# chiselled facets) and cut by vertical grooves, then tapered and leaned. The masses overlap at
+# the back and inside, and stand 0.5 to 0.7 m apart along the front: a voxel union melts them
+# into one shell (the meeting lines stay as creases, darkened by the crevice term of grade())
+# while the front gaps stay open as deep clefts; the union is collapsed and planar-dissolved
+# into large facets like the board's stylised rocks.
 # masses: (w, d, h, (x, y), yaw deg, lean x deg, lean y deg, taper, side exponent, top exponent)
 #   side exponent: the footprint's squareness (0.5 squarish .. 1.0 elliptic)
 #   top exponent: the dome (0.3 a broad shoulder with a rounded rim .. 0.8 a high round dome)
-#   a mass's triangles follow its surface area (mass_tris / far_mass_tris in all)
+#   the union of all masses (voxel size `voxel`) is decimated to mass_tris / far_mass_tris
 # loose (foot boulders, scans of the rock piles and coast rocks): (piece, (w, d, h), (x, y),
-#   yaw deg, tilt deg, sink as a fraction of h)
+#   yaw deg, tilt deg, sink as a fraction of h, target): each slides from (x, y) towards its
+#   target (-1 the massif, else the index of an earlier boulder) until it presses into the
+#   massif or a boulder, so they pile against the foot
 MASSIF_SINK = 1.5
+# The light in the massif's own frame once a level has turned its front away from the sun
+# (LEVEL_YAW): from behind (+Y) and 24 degrees up. Faces turned to it get a warm albedo.
+MASSIF_LIGHT = Vector((0.0, 0.916, 0.401))
 MASSIF_PALETTE = (hexc("#c4b59c"), hexc("#a5a29c"), hexc("#73767f"))  # lit tops, sides, steep shade
 MASSIFS = {
-    # the sheet's middle massif: about 26 x 13 m, 11.6 m high: the tallest broad mass set back
-    # in the middle, a tall slab leaning out on the left, a broad lower mass in front of it, a
-    # deep cleft right of the centre, two masses stepping down to the right, low shoulders at
-    # both ends, a boulder pile at the left foot
-    "massif_a": dict(seed=6101, grass=1.8, mass_tris=1120, far_mass_tris=340, boulder_tris=80, masses=[
-        (11.0, 7.4, 11.4, (2.0, 1.2), 4, 0.0, 1.5, 0.82, 0.35, 0.32),
-        (7.4, 6.0, 8.2, (-3.6, -1.4), 8, -1.0, -0.5, 0.84, 0.35, 0.26),
-        (4.8, 6.0, 9.2, (-9.0, 0.6), -10, -6.0, 0.0, 0.76, 0.4, 0.42),
-        (4.6, 5.4, 7.0, (3.4, -2.0), -6, 1.0, -1.0, 0.84, 0.35, 0.28),
-        (4.0, 5.4, 8.0, (8.6, -0.4), 10, 3.0, 0.0, 0.80, 0.4, 0.34),
-        (4.4, 4.4, 3.8, (8.2, -4.4), -20, 2.0, -3.0, 0.82, 0.5, 0.34),
-        (4.0, 5.0, 5.4, (12.0, 0.6), 20, 6.0, 0.0, 0.80, 0.45, 0.38),
-        (5.0, 5.0, 8.6, (-3.4, 2.4), -6, -2.0, 1.5, 0.82, 0.4, 0.34),
+    # the sheet's middle massif: about 26 x 13 m, 11.6 m high: the tallest broad mass and two
+    # lower ones at the back, melted together; in front of them four slabs side by side with
+    # deep clefts between them (a slab leaning out on the left, a broad lower one, two stepping
+    # down to the right), a low shoulder at the right end; a boulder pile at the left foot
+    "massif_a": dict(seed=6101, grass=1.8, voxel=0.15, mass_tris=950, far_mass_tris=330, boulder_tris=85, masses=[
+        (11.0, 7.4, 11.4, (2.0, 1.6), 2, 0.0, 1.5, 0.84, 0.32, 0.25),
+        (6.0, 6.0, 9.0, (-5.0, 2.6), 0, -2.0, 1.5, 0.86, 0.32, 0.27),
+        (5.6, 5.4, 8.6, (8.0, 1.6), 0, 2.0, 1.0, 0.86, 0.32, 0.27),
+        (5.2, 6.0, 9.2, (-9.2, 0.0), 0, -5.0, 0.0, 0.82, 0.3, 0.33),
+        (7.2, 5.6, 8.2, (-2.65, -1.4), 0, 0.0, -0.5, 0.88, 0.28, 0.20),
+        (5.0, 5.4, 7.2, (3.8, -1.6), 0, 0.0, -1.0, 0.88, 0.28, 0.21),
+        (4.6, 5.4, 8.0, (8.95, -0.8), 0, 3.0, 0.0, 0.86, 0.3, 0.27),
+        (4.0, 5.0, 5.4, (12.4, 0.4), 16, 6.0, 0.0, 0.84, 0.4, 0.31),
     ], loose=[
-        (N4, (4.4, 3.8, 3.4), (-9.6, -4.6), 30, 8, 0.25),
-        (M1[3], (3.0, 2.6, 2.4), (-6.0, -5.0), 120, 10, 0.3),
-        (M2[5], (2.4, 2.1, 1.8), (-11.6, -4.2), 250, 10, 0.35),
-        (M2[2], (2.4, 2.0, 1.7), (1.0, -5.4), 200, 8, 0.45),
-        (N3, (3.0, 2.6, 2.2), (11.6, -3.6), 80, 8, 0.3),
-        (N6, (3.0, 2.6, 2.4), (-9.4, 3.6), 300, 8, 0.35),
+        (N4, (4.6, 4.0, 3.4), (-7.8, -5.8), 30, 8, 0.25, -1),
+        (M1[3], (3.0, 2.6, 2.4), (-4.8, -6.6), 120, 12, 0.3, 0),
+        (M2[5], (2.2, 1.9, 1.7), (-10.8, -4.8), 250, 12, 0.3, 0),
+        (M2[3], (1.6, 1.4, 1.2), (-7.0, -8.8), 40, 10, 0.3, 0),
+        (N3, (3.4, 3.0, 2.6), (11.0, -5.0), 80, 8, 0.3, -1),
+        (M2[2], (2.2, 1.9, 1.6), (8.4, -6.0), 200, 12, 0.3, 4),
     ]),
-    # the sheet's left massif: about 22 x 11 m, 10.2 m high: a narrow slab leaning out on the
-    # left, a broad mass in the middle, a deep cleft, a tall slab at the back right with a
-    # narrower one in front of it, low rounded ends, one big boulder at the front
-    "massif_b": dict(seed=6202, grass=1.8, mass_tris=760, far_mass_tris=300, boulder_tris=80, masses=[
-        (6.4, 6.6, 9.2, (-5.8, 0.4), -8, -4.0, 0.0, 0.78, 0.4, 0.4),
-        (9.4, 7.4, 8.4, (0.6, -0.6), 6, 0.0, -0.5, 0.82, 0.35, 0.26),
-        (6.4, 7.0, 10.0, (6.8, 1.8), -10, 1.5, 1.5, 0.80, 0.4, 0.34),
-        (4.6, 5.0, 7.0, (8.0, -2.0), 14, 2.5, -1.5, 0.82, 0.45, 0.3),
-        (4.6, 5.0, 4.6, (11.0, -0.2), -24, 4.0, 0.0, 0.82, 0.5, 0.36),
-        (7.0, 5.0, 8.2, (-1.0, 3.2), 4, 0.0, 1.5, 0.82, 0.4, 0.32),
-        (4.0, 4.6, 5.0, (-8.6, -1.2), -20, -4.0, 0.0, 0.82, 0.5, 0.38),
+    # the sheet's left massif: about 22 x 11 m, 10 m high: two masses at the back melted
+    # together; in front a slab leaning out on the left, a broad mass in the middle and a tall
+    # slab on the right, deep clefts between them, low shoulders at both ends; one big boulder
+    # with a small pile at the front, two more at the right foot
+    "massif_b": dict(seed=6202, grass=1.8, voxel=0.15, mass_tris=600, far_mass_tris=290, boulder_tris=85, masses=[
+        (7.0, 6.0, 9.6, (2.4, 2.4), 0, 1.0, 1.5, 0.86, 0.32, 0.27),
+        (7.0, 5.0, 8.2, (-3.4, 3.0), 0, 0.0, 1.5, 0.86, 0.32, 0.25),
+        (5.4, 6.0, 9.2, (-6.6, 0.0), 0, -5.0, 0.0, 0.82, 0.3, 0.33),
+        (8.4, 6.4, 8.4, (0.65, -1.0), 0, 0.0, -0.5, 0.88, 0.28, 0.20),
+        (4.8, 5.6, 9.8, (7.6, 0.4), 0, 2.0, 0.5, 0.84, 0.3, 0.27),
+        (3.6, 4.2, 5.0, (-9.0, -1.2), -20, -4.0, 0.0, 0.82, 0.5, 0.31),
+        (4.0, 4.4, 4.6, (11.6, -1.2), -24, 4.0, 0.0, 0.82, 0.5, 0.29),
     ], loose=[
-        (N4, (5.0, 4.2, 3.4), (-5.8, -5.2), 40, 6, 0.25),
-        (M2[3], (1.8, 1.6, 1.4), (3.0, -5.6), 0, 10, 0.3),
-        (M2[5], (3.0, 2.6, 2.2), (-1.4, -4.8), 300, 10, 0.3),
-        (N6, (2.8, 2.4, 2.2), (6.8, -4.6), 100, 8, 0.35),
+        (N4, (5.0, 4.2, 3.4), (-4.6, -7.0), 40, 6, 0.25, -1),
+        (M2[3], (1.8, 1.6, 1.4), (-6.0, -8.6), 0, 10, 0.3, 0),
+        (M2[5], (2.6, 2.2, 2.0), (-7.6, -6.6), 300, 10, 0.3, 0),
+        (N6, (3.0, 2.6, 2.4), (8.0, -5.6), 100, 8, 0.3, -1),
+        (M1[3], (2.2, 1.9, 1.6), (10.8, -4.6), 250, 10, 0.3, 3),
     ]),
-    # the sheet's right massif: about 13 x 11 m, 8 m high: one broad rounded mass with a hump
-    # behind it and a shoulder on the right, a low mass at the left front, boulders at the foot
-    "massif_small": dict(seed=6303, grass=1.8, mass_tris=400, far_mass_tris=200, boulder_tris=80, masses=[
-        (9.6, 7.2, 7.9, (-0.6, -0.6), 14, 0.0, 0.0, 0.80, 0.5, 0.4),
-        (7.0, 4.4, 6.2, (-0.2, 2.6), -10, 0.0, 2.0, 0.84, 0.5, 0.34),
-        (4.4, 5.0, 6.2, (4.0, 0.2), -16, 3.0, 0.0, 0.80, 0.45, 0.36),
-        (4.4, 4.0, 3.6, (-4.2, -3.2), 30, -2.0, -2.0, 0.80, 0.5, 0.36),
+    # the sheet's right massif: about 13 x 11 m, 8 m high: one broad rounded mass with a lower
+    # one melted on behind it, a shoulder on the right and a low mass at the left front; a big
+    # boulder with a pile at the front, one at the right foot, one at the back
+    "massif_small": dict(seed=6303, grass=1.8, voxel=0.15, mass_tris=340, far_mass_tris=190, boulder_tris=80, masses=[
+        (9.6, 7.2, 7.9, (-0.6, -0.6), 14, 0.0, 0.0, 0.8, 0.5, 0.33),
+        (7.0, 4.4, 6.2, (-0.2, 2.6), -10, 0.0, 2.0, 0.84, 0.5, 0.27),
+        (4.4, 5.0, 6.2, (4.6, 0.6), -16, 3.0, 0.0, 0.8, 0.45, 0.29),
+        (4.4, 4.0, 3.6, (-4.2, -3.2), 30, -2.0, -2.0, 0.8, 0.5, 0.29),
     ], loose=[
-        (N3, (3.2, 2.8, 2.4), (-1.0, -5.0), 60, 8, 0.25),
-        (M2[5], (2.2, 2.0, 1.6), (-3.8, -5.4), 200, 10, 0.35),
-        (M1[3], (2.6, 2.2, 2.0), (4.6, -3.8), 250, 8, 0.3),
-        (N6, (2.4, 2.0, 1.8), (-4.4, 3.0), 120, 8, 0.35),
+        (N3, (3.6, 3.2, 2.8), (-1.0, -6.5), 60, 8, 0.25, -1),
+        (M2[5], (2.2, 2.0, 1.6), (-3.8, -6.2), 200, 10, 0.3, 0),
+        (M2[2], (1.6, 1.4, 1.2), (1.2, -7.0), 20, 10, 0.3, 0),
+        (M1[3], (2.6, 2.2, 2.0), (4.8, -5.0), 250, 8, 0.3, -1),
+        (N6, (2.4, 2.0, 1.8), (-5.0, 3.6), 120, 8, 0.35, -1),
     ]),
 }
 
@@ -1358,64 +1391,9 @@ def _spow(x, e):
     return math.copysign(abs(x) ** e, x)
 
 
-def _faceted(bm, tris, planar_deg, voxel):
-    """Voxel-remesh a closed mesh (an even triangulation, so no fan from the shell's poles
-    survives), collapse it to about `tris` triangles, then merge near-coplanar triangles into
-    larger facets; repeat with a smaller goal until it fits (collapse ratios are not exact)."""
-    me = bpy.data.meshes.new("mass_tmp")
-    bm.to_mesh(me)
-    bm.free()
-    obj = bpy.data.objects.new("mass_tmp", me)
-    bpy.context.scene.collection.objects.link(obj)
-    mod = obj.modifiers.new("remesh", "REMESH")
-    mod.mode = "VOXEL"
-    mod.voxel_size = voxel
-    mod.adaptivity = 0.0
-    dg = bpy.context.evaluated_depsgraph_get()
-    rem = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
-    obj.modifiers.clear()
-    obj.data = rem
-    bpy.data.meshes.remove(me)
-    bm = bmesh.new()
-    bm.from_mesh(rem)
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    bm.to_mesh(rem)
-    bm.free()
-    mid = rem.copy()
-    goal = tris * 1.15 if planar_deg else tris
-    for attempt in range(12):
-        old = obj.data
-        obj.data = mid.copy()
-        bpy.data.meshes.remove(old)
-        _apply_decimate(obj, decimate_type="COLLAPSE", ratio=min(1.0, goal / len(obj.data.polygons)),
-                        use_collapse_triangulate=True)
-        bm = bmesh.new()
-        bm.from_mesh(obj.data)
-        bmesh.ops.dissolve_degenerate(bm, dist=1e-3, edges=bm.edges[:])
-        if planar_deg:
-            bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(planar_deg), verts=bm.verts[:], edges=bm.edges[:])
-        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
-        loose = [v for v in bm.verts if not v.link_faces]
-        if loose:
-            bmesh.ops.delete(bm, geom=loose, context="VERTS")
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-        if len(bm.faces) <= tris or attempt == 11:
-            break
-        goal *= 0.85 * tris / len(bm.faces) + 0.15
-        bm.free()
-    bpy.data.meshes.remove(mid)
-    bm.verts.index_update()
-    v = [x.co.copy() for x in bm.verts]
-    f = [tuple(x.index for x in face.verts) for face in bm.faces]
-    bm.free()
-    data = obj.data
-    bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.meshes.remove(data)
-    return v, f
-
-
-def mass_shell(m, seed, tris, far):
-    """One granite mass: (verts, faces), z from -MASSIF_SINK to its domed top."""
+def mass_shell(m, seed):
+    """One granite mass as a dense closed shell: (verts, triangles), z from -MASSIF_SINK to its
+    domed top. build_massif melts the shells together and decimates the union."""
     w, d, h, (x0, y0), yaw, lean_x, lean_y, taper, e_side, e_top = m
     rng = random.Random(seed)
     sn = rng.randrange(1 << 20)
@@ -1515,35 +1493,74 @@ def mass_shell(m, seed, tris, far):
         p = rot @ Vector((v.co.x * t, v.co.y * t, 0.0)) + tl * max(0.0, z)
         v.co = Vector((p.x + x0, p.y + y0, z))
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    return _faceted(bm, tris, 0.0 if far else 15.0, size / 30.0)
+    bm.verts.index_update()
+    v = [x.co.copy() for x in bm.verts]
+    f = [tuple(x.index for x in face.verts) for face in bm.faces]
+    bm.free()
+    return v, f
 
 
-def _mass_area(m):
-    w, d, h = m[0], m[1], m[2]
-    return math.pi * w * d / 4.0 + math.pi * (w + d) / 2.0 * h
+def _inside_depth(bvh, pts):
+    """The deepest any of `pts` lies inside the closed surface in `bvh` (0 if all are outside)."""
+    depth = 0.0
+    for q in pts:
+        hit = bvh.ray_cast(q, UP, 100.0)  # inside a closed surface the first face above faces up
+        if hit[0] is not None and hit[1].dot(UP) > 0.0:
+            depth = max(depth, bvh.find_nearest(q)[3])
+    return depth
 
 
 def build_massif(spec, far):
-    """The masses (one _PART each) and the foot boulders (scans, their own parts)."""
-    geo = Geo()
-    masses = spec["masses"]
-    total = sum(_mass_area(m) for m in masses)
-    budget = spec["far_mass_tris"] if far else spec["mass_tris"]
-    for i, m in enumerate(masses):
-        tris = max(16 if far else 40, int(budget * _mass_area(m) / total))
-        v, f = mass_shell(m, spec["seed"] * 31 + i, tris, far)
-        geo.add(v, f, i + 1, i, [1.0] * len(v), [1.0] * len(v))
-    geo.core = len(geo.f)
-    nb = len(masses)
-    big = max(max(lo[1]) for lo in spec["loose"])
-    for j, (piece, dims, (x, y), yaw, tilt, sink) in enumerate(spec["loose"]):
+    """The masses melted into one shell (one _PART per mass), then the foot boulders (scans,
+    their own parts) piled against it."""
+    src = Geo()
+    for i, m in enumerate(spec["masses"]):
+        v, f = mass_shell(m, spec["seed"] * 31 + i)
+        src.add(v, f, i + 1, i, [1.0] * len(v), [1.0] * len(v))
+    src.core = len(src.f)
+    # the union keeps the open front clefts (wider than two voxels) and melts the overlapping
+    # back and inner halves into one mass; the meeting lines stay as creases
+    tris = spec["far_mass_tris"] if far else spec["mass_tris"]
+    geo = fuse(src, spec["voxel"], tris, spec["seed"], smooth_passes=1, planar=0.0 if far else 12.0)
+    if len(geo.f) > tris:
+        raise RuntimeError("%s: the fused masses have %d triangles, over the budget of %d"
+                           % (spec["name"], len(geo.f), tris))
+    parts = {int(p) for p in geo.part}
+    if parts != set(range(1, len(spec["masses"]) + 1)):
+        raise RuntimeError("%s: masses %s are not joined to the rest" % (
+            spec["name"], sorted(set(range(1, len(spec["masses"]) + 1)) - parts)))
+    nb = len(spec["masses"])
+    # foot boulders: each slides along the line from its start (x, y) towards its target (the
+    # massif's middle, or an earlier boulder) until it presses `bite` metres into what is
+    # already there, so they pile against the foot and against each other, partly sunk
+    lo, hi = geo.bounds()
+    mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0.0))
+    placed_v, placed_f = list(geo.v), list(geo.f)
+    centres = []
+    big = max(max(lo_[1]) for lo_ in spec["loose"])
+    for j, (piece, dims, (x, y), yaw, tilt, sink, target) in enumerate(spec["loose"]):
         rel = max(dims) / big
-        tris = 12 if far else max(40, int(round(spec["boulder_tris"] * rel)))
-        low = stylise(piece, tris, 0.0 if far else 12.0, 4, 0.25)
-        pts = boulder_points(low, dims, "z", yaw, tilt, math.atan2(-y, -x))
+        btris = 12 if far else max(40, int(round(spec["boulder_tris"] * rel)))
+        low = stylise(piece, btris, 0.0 if far else 12.0, 4, 0.25)
+        aim = mid if target < 0 else centres[target]
+        d = Vector((aim.x - x, aim.y - y, 0.0))
+        d = d.normalized() if d.length > 1e-6 else Vector((0.0, 1.0, 0.0))
+        pts = boulder_points(low, dims, "z", yaw, tilt, math.atan2(d.y, d.x))
         zmin = min(q.z for q in pts)
-        pts = [q + Vector((x, y, -sink * dims[2] - zmin)) for q in pts]
+        pts = [q + Vector((0.0, 0.0, -sink * dims[2] - zmin)) for q in pts]
+        bvh = BVHTree.FromPolygons(placed_v, placed_f, all_triangles=True)
+        start = Vector((x, y, 0.0)) - d * 6.0
+        off = start
+        for step in range(160):
+            off = start + d * (0.1 * step)
+            if _inside_depth(bvh, [q + off for q in pts]) >= spec.get("bite", 0.3):
+                break
+        pts = [q + off for q in pts]
+        centres.append(Vector((off.x, off.y, 0.0)))
         geo.add(pts, low.f, nb + j + 1, 200 + j, low.lum, low.ao)
+        base = len(placed_v)
+        placed_v += pts
+        placed_f += [(a + base, b + base, c + base) for a, b, c in low.f]
     return geo
 
 
@@ -1608,7 +1625,7 @@ def build_kind(kind, far=False):
         out = [(kind, geo)]
     elif fam == "massif":
         spec = MASSIFS[kind]
-        geo = build_massif(spec, far)
+        geo = build_massif(dict(spec, name=kind), far)
         out = [(kind, geo)]
     elif fam in CLIFF_FAMILIES:
         spec = CLIFFS[kind]
@@ -1636,7 +1653,7 @@ def build_kind(kind, far=False):
         grade(geo, 0.0, 3.0, grass=spec["grass"], seed=seed, normal_face=nf, ledge=True, crev_w=spec["crev"])
     elif fam == "massif":
         grade(geo, 0.0, 3.5, grass=spec["grass"], seed=seed, normal_face=0.75 * nf, crev_w=1.0, pal=MASSIF_PALETTE,
-              moss=True, crev_reach=1.8, streaks=0.05)
+              moss=True, crev_reach=1.2, streaks=0.05, light=MASSIF_LIGHT)
     else:
         grade(geo, 0.0, 0.6, seed=seed, normal_face=nf)
     if fam in ("boulder", "stone"):
@@ -2201,10 +2218,11 @@ def _tank(loc, yaw=0.3):
 
 
 MASSIF_SHOTS = [("massif_a", 36.0, (-9.0, -10.5)), ("massif_b", 32.0, (9.0, -9.5)), ("massif_small", 26.0, (7.0, -8.0))]
-# The levels turn a massif's front (local +Z, Blender -Y) towards the sun (landforms.massif:
-# rot = atan2(sun.x, sun.z)); in Blender that is this yaw, and the game camera (looking north)
-# then sees its back three-quarter.
-LEVEL_YAW = math.atan2(SUN_DIR.x, -SUN_DIR.y)
+# The levels will turn a massif's front (local +Z, Blender -Y) away from the sun, towards the
+# camera (landforms.massif: rot = atan2(sun.x, sun.z) + pi, level plan Task 3); in Blender that
+# is this yaw: the game camera (looking north, into the sun) sees the front three-quarter in
+# the shade and the tops and back slopes lit, as on the owner's sheet.
+LEVEL_YAW = math.atan2(SUN_DIR.x, -SUN_DIR.y) + math.pi
 
 
 def render_massifs(cam, out_dir):
@@ -2319,6 +2337,9 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     cam = setup_scene()
     kinds = [k for k in KINDS if k.startswith(ONLY)]
+    if not kinds:
+        print("--only=%s matches no kind (kinds: %s)" % (ONLY, ", ".join(KINDS)))
+        raise SystemExit(2)
     jobs = [(k, False) for k in kinds] + [(k, True) for k in kinds]
     for kind, far in jobs:
         name = kind + ("_far" if far else "")
