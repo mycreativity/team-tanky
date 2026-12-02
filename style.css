@@ -115,5 +115,19 @@ body {
 }
 #debug-panel[hidden] { display: none; }
 #debug-panel pre { margin: 0 0 6px; }
-#debug-panel pre:nth-child(2) { margin: 0 0 6px; opacity: 0.75; }
+#debug-panel .debug-layers { pointer-events: auto; margin: 0 0 6px; }
+#debug-panel .debug-layer { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; }
+#debug-panel .debug-layer span { width: 7.5em; opacity: 0.75; }
+#debug-panel .debug-layer button {
+  min-width: 44px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(232, 240, 224, 0.35);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#debug-panel .debug-layer button[aria-pressed="true"] { background: #e8f0e0; color: #111; border-color: #e8f0e0; cursor: default; }
 #debug-panel .debug-toggle { display: block; pointer-events: auto; cursor: pointer; }

@@ -13,7 +13,8 @@
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off,
+//                           resolution:medium (pixel ratio at most 1 / 1.5 / 2); also buttons in the debug panel
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -27,7 +28,7 @@ import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
-import { parseQuality, createFpsMeter } from './render/quality.js';
+import { parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
 
@@ -57,7 +58,7 @@ async function main() {
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows });
+  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows, maxPixelRatio: PIXEL_RATIO_CAP[quality.resolution] });
   const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
@@ -169,7 +170,7 @@ async function main() {
   // While the panel is open every frame is drawn, so its frame rate is real; closed, the
   // game draws only when something asks for a frame again.
   const setPanel = (on) => {
-    if (on && !panel) panel = createDebugPanel({ quality, grid, onGrid: setGrid });
+    if (on && !panel) panel = createDebugPanel({ quality, grid, onGrid: setGrid, onQuality: reloadWithQuality });
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
     lastFrame = 0;
@@ -177,6 +178,17 @@ async function main() {
     requestRender();
   };
   const debugButton = addDebugButton(() => setPanel(!panelOpen));
+  // A quality layer is read once, when the scene is built, so changing one reloads the page:
+  // same level and grid, the camera where it is now, the panel open. The browser revalidates
+  // its cached files, so the reload costs little.
+  function reloadWithQuality(name, value) {
+    const next = new URLSearchParams(location.search);
+    const q = formatQuality({ ...quality, [name]: value });
+    if (q) next.set('q', q); else next.delete('q');
+    next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
+    next.set('debug', '');
+    location.search = next.toString().replace(/=(?=&|$)/g, '');
+  }
   if (debug) setPanel(true);
 
   if (debug) {

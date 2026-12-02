@@ -237,15 +237,17 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high'}} [opts] `sun`: direction towards the
- *   sun, from the level; `shadows`: the quality layer (default high)
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', maxPixelRatio?: number}} [opts] `sun`:
+ *   direction towards the sun, from the level; `shadows`: the quality layer (default high);
+ *   `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer; default 2)
  */
 export function createStage(canvas, opts = {}) {
   if (opts.sun) setSunDirection(opts.sun);
   const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
   const mapSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)));
+  const maxRatio = opts.maxPixelRatio > 0 ? opts.maxPixelRatio : MAX_PIXEL_RATIO;
+  renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, maxRatio)));
   renderer.shadowMap.enabled = shadows !== 'off';
   // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
   // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
