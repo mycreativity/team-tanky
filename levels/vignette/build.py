@@ -4,7 +4,7 @@ About 150 x 100 m of composed land filling the default review view, packed at th
 the board's middle (its layout was read off the board and moved where the kit needs room):
 the sea in the top corners and a headland between them; a beach on the left, grass running
 down to the water with coast rocks at the waterline on the right; a ridge on the headland
-with a few tall pines; three dense pine groups with bushes at their edges; two granite tors
+with a few tall pines; five dense pine groups with bushes at their edges; two granite tors
 with stones around them; a muddy low with standing water in the middle; a hill whose flank
 breaks open into an eroded bank facing the low; a winding path; bare earth patches; and
 gentle swells (R1) under all of it. The two bases (and the bay and the massif they need) lie
@@ -15,7 +15,7 @@ Review view (the board's framing: sea in the top corners, the muddy low in the m
 and rocks around it):
 
     tools/screenshot.sh "level=vignette&view=170,124,130" vignette.png
-    (in a browser: http://localhost:8080/?level=vignette&view=170,124,130)
+    (in a browser, on the owner's server: http://localhost:8000/?level=vignette&view=170,124,130)
 
 At that view the frame shows x ~ 105..235 at the bottom (84..256 at the top), z ~ 62..163.
 Where things are (x, z; the camera looks north, along -z):
