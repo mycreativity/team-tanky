@@ -610,8 +610,11 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
 
   /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
   function setGrid(on) {
+    on = !!on;
     if (on) gridOverlay.prepare();
-    if (on === !!material.defines?.TERRAIN_GRID) return;
+    // The define's value is '' (falsy), so test for the key, not the value: reading the value
+    // made a grid that was on look off, and switching it off then did nothing.
+    if (on === ('TERRAIN_GRID' in (material.defines ?? {}))) return;
     material.defines = on ? { TERRAIN_GRID: '' } : {};
     material.needsUpdate = true;
   }
