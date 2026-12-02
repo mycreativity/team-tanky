@@ -29,7 +29,8 @@
 // from every instance in the shadow pass (stage.staticCaster): from the near models while a
 // sector is within reach of the near range, from the far models well beyond it (props_cull.js
 // casterFar; switching back to near asks the stage for a redraw). The `shadows` layer decides
-// who casts: low only trees and rock piles, high every prop here.
+// who casts (low only trees and rock piles, high every prop here) and how soon a sector casts
+// from its far models (CASTER_MARGINS: low sooner).
 //
 // Contact darkening (L5): a soft dark blob on the ground under every prop (one per collider
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
@@ -60,7 +61,7 @@ import { groundingOf } from './grounding.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
 } from './props_layout.js';
-import { casterFar, lodKeep, partition, refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
+import { CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
 const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
@@ -545,6 +546,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const models = opts.models ?? await loadKitModels(level);
   const shared = lightUniforms(level);
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
+  const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
   const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
   const depthMaterial = createPropDepthMaterial();
   const materials = {};
@@ -744,7 +746,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       let redraw = false;
       for (const s of sectors) {
         if (s.farCasters.length === 0) continue;
-        const far = casterFar(s.castFar, s.nearest, lodDistance, LOD_BAND, eager);
+        const far = casterFar(s.castFar, s.nearest, lodDistance, LOD_BAND, eager, casterMargins);
         if (far === s.castFar) continue;
         if (!far && (!opts.shadowPass || s.farCasters.some((m) => m.userData.shadowPass === opts.shadowPass()))) redraw = true;
         s.castFar = far;

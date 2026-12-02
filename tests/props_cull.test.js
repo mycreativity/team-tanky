@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CASTER_FAR_MARGIN, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN, refillMargin,
+  CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN, refillMargin,
   refillStep, sphereInFrustum,
 } from '../src/render/props_cull.js';
 
@@ -65,6 +65,10 @@ test('casterFar: near casters while near models can be drawn, far beyond a wider
   // eager (a redraw is coming anyway): everything within the far margin switches to near at once
   assert.equal(casterFar(true, mid, L, BAND, true), false);
   assert.equal(casterFar(true, nearEdge + CASTER_FAR_MARGIN + 1, L, BAND, true), true);
+  // per `shadows` level: low switches sooner; Infinity margins mean near models always
+  assert.equal(casterFar(false, nearEdge + CASTER_MARGINS.low.far + 1, L, BAND, false, CASTER_MARGINS.low), true);
+  assert.ok(CASTER_MARGINS.low.far < CASTER_MARGINS.high.far && CASTER_MARGINS.low.near > 0);
+  assert.equal(casterFar(true, 1e6, L, BAND, false, { near: Infinity, far: Infinity }), false);
   // LOD distance Infinity (debug: near models only): never far
   assert.equal(casterFar(true, 1e6, Infinity, BAND), false);
 });

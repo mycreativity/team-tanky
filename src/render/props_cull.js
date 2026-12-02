@@ -16,12 +16,19 @@
 // casts with its far models once it is well beyond the range where its near models can be
 // drawn (casterFar), and with its near models again before they can be drawn: switching back
 // to near casters asks for a redraw (props_view.js), so a drawn near model never has a far
-// model's shadow. At the default view every sector in the shadow window casts near.
+// model's shadow. At the default view every sector in the shadow window casts near. The margins
+// are part of the `shadows` quality layer (CASTER_MARGINS): low switches to far casters sooner.
 
 export const REFILL_STEP_MIN = 2; // metres the camera may move before the lists are made again
 export const REFILL_STEP_SHARE = 0.01; // ... or this share of its distance to the focus, if larger
-export const CASTER_NEAR_MARGIN = 60; // metres beyond the near band where a sector casts near again
-export const CASTER_FAR_MARGIN = 120; // metres beyond the near band from where it casts far
+// Shadow casters, per `shadows` quality level: metres beyond the near band where a sector casts
+// near again (near) and from where it casts far (far). Infinity: always near models.
+export const CASTER_MARGINS = {
+  high: { near: 60, far: 120 },
+  low: { near: 30, far: 60 },
+};
+export const CASTER_NEAR_MARGIN = CASTER_MARGINS.high.near;
+export const CASTER_FAR_MARGIN = CASTER_MARGINS.high.far;
 
 /** How far (m) the camera may move before the instance lists are made again. */
 export function refillStep(cameraDistance) {
@@ -71,14 +78,14 @@ export function partition(n, keep, order, slotOf) {
 
 /**
  * Whether a sector casts with its far models, given what it did (wasFar) and its nearest
- * distance to the camera. Near casters within CASTER_NEAR_MARGIN beyond the near band, far
- * beyond CASTER_FAR_MARGIN; in between it keeps what it had (no flicker, few redraws).
- * `eager`: the cached map is about to be drawn again anyway, so every sector within
- * CASTER_FAR_MARGIN switches to near now, rather than each forcing a redraw of its own later.
+ * distance to the camera. Near casters within margins.near beyond the near band, far beyond
+ * margins.far; in between it keeps what it had (no flicker, few redraws). `eager`: the cached
+ * map is about to be drawn again anyway, so every sector within margins.far switches to near
+ * now, rather than each forcing a redraw of its own later.
  */
-export function casterFar(wasFar, nearest, lod, band, eager = false) {
+export function casterFar(wasFar, nearest, lod, band, eager = false, margins = CASTER_MARGINS.high) {
   const edge = lod + band;
-  if (nearest <= edge + (eager ? CASTER_FAR_MARGIN : CASTER_NEAR_MARGIN)) return false;
-  if (nearest > edge + CASTER_FAR_MARGIN) return true;
+  if (nearest <= edge + (eager ? margins.far : margins.near)) return false;
+  if (nearest > edge + margins.far) return true;
   return wasFar;
 }
