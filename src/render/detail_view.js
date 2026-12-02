@@ -1,0 +1,155 @@
+// The rule-filled small detail (fill_detail in tools/blender/level_lib.py: props with
+// "detail": true): grass tufts, pebbles and loose stones, drawn near the camera only.
+//
+// The detail props are gathered in 32 m cells (props_layout.js). Every frame update(camera)
+// works out the cells the view reaches (the four screen corners on the lowest and highest
+// ground, plus a margin, and never beyond the fade distance from the camera); only when that
+// set changes are the instances of those cells copied into one InstancedMesh per kind and
+// model part. Instances shrink to nothing over the last 15 % of the fade distance, so nothing
+// pops at the edge of the range when zooming out. Same light as the props (props_view.js):
+// live sun, baked hill shade, haze. They receive shadows and cast none (their set changes
+// with the camera, the cached shadow map does not).
+//
+// The `detail` quality layer: high draws every detail prop out to 380 m from the camera, low
+// a fixed half of them out to 240 m, off none.
+
+import * as THREE from 'three';
+import { createPropMaterial, lightUniforms } from './props_view.js';
+import {
+  bakeAt, buildDetailIndex, cellsInRect, detailKeep, isDetail, PART_MASK_ALL, propFamily,
+} from './props_layout.js';
+
+const DETAIL = { high: { density: 1, fade: 380 }, low: { density: 0.5, fade: 240 }, off: null };
+const FADE_START = 0.85; // of the fade distance
+const MARGIN = 8; // metres beyond the screen corners
+
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _ray = new THREE.Vector3();
+
+/**
+ * @param {object} level the Level (its props with detail: true)
+ * @param {{detail?: string}} quality quality layers (quality.js)
+ * @param {{models: Map}} opts the kit models (props_view.js loadKitModels; createPropsView returns them)
+ * @returns {{group: THREE.Group, update(camera): void, stats: object}}
+ */
+export function createDetailView(level, quality = {}, opts = {}) {
+  const group = new THREE.Group();
+  group.name = 'detail';
+  const setting = DETAIL[quality.detail] === undefined ? DETAIL.high : DETAIL[quality.detail];
+  const stats = { props: 0, drawn: 0, refills: 0 };
+  if (!setting || !opts.models) return { group, update() {}, stats };
+
+  const items = level.props.filter((p) => isDetail(p) && detailKeep(p, setting.density) && opts.models.get(p.kind));
+  stats.props = items.length;
+  const index = buildDetailIndex(level, items);
+  const shared = lightUniforms(level);
+  const lod = [setting.fade * FADE_START, 0, setting.fade];
+  const materials = {};
+  const material = (family) => (materials[family] ??= createPropMaterial(shared, family, lod));
+
+  // Per kind: the model's parts, one InstancedMesh each, sized for every prop of the kind;
+  // per prop its packed instance data, copied into the meshes when its cell is in view.
+  const kinds = new Map();
+  for (const p of items) {
+    if (!kinds.has(p.kind)) kinds.set(p.kind, { model: opts.models.get(p.kind), props: [] });
+    kinds.get(p.kind).props.push(p);
+  }
+  const slot = new Map(); // prop id -> {kind, matrices: Float32Array per part, tint, base, prop}
+  for (const [kind, k] of kinds) {
+    k.meshes = k.model.parts.map((part) => {
+      const src = part.geometry;
+      const geometry = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(src.attributes)) geometry.setAttribute(name, attr);
+      if (src.index) geometry.setIndex(src.index);
+      const n = k.props.length;
+      geometry.setAttribute('aBase', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2));
+      geometry.setAttribute('aProp', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
+      geometry.setAttribute('aPartMask', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(PART_MASK_ALL), 1));
+      const mesh = new THREE.InstancedMesh(geometry, material(propFamily(kind)), n);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      mesh.name = `detail ${kind}/${part.name}`;
+      mesh.count = 0;
+      mesh.frustumCulled = false; // the instances change; they are within the view anyway
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      return { mesh, part };
+    });
+    for (const p of k.props) {
+      _q.setFromAxisAngle(_y, p.rot);
+      const base = new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q, _s.setScalar(p.scale));
+      const b = bakeAt(level, p.x, p.z);
+      slot.set(p.id, {
+        matrices: k.meshes.map(({ part }) => _m.copy(base).multiply(part.matrix).toArray(new Float32Array(16))),
+        tint: p.tint, base: [p.x, p.z], prop: [p.y, b.clear, b.sun, b.sky],
+      });
+    }
+  }
+
+  let lastKey = '';
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  let minY = Infinity, maxY = -Infinity;
+  for (const p of items) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+
+  /** The ground rectangle the view reaches, clipped to the fade distance; null when nothing is near. */
+  function viewRect(camera) {
+    camera.updateMatrixWorld();
+    const c = camera.position, fade = setting.fade;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const y0 of [minY, maxY]) {
+      for (const [x, y] of corners) {
+        _ray.set(x, y, 0.5).unproject(camera).sub(c);
+        const t = _ray.y < -1e-6 ? (y0 - c.y) / _ray.y : Infinity;
+        const px = t < Infinity ? c.x + _ray.x * t : c.x + Math.sign(_ray.x) * fade;
+        const pz = t < Infinity ? c.z + _ray.z * t : c.z - fade;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz);
+      }
+    }
+    x0 = Math.max(x0 - MARGIN, c.x - fade); x1 = Math.min(x1 + MARGIN, c.x + fade);
+    z0 = Math.max(z0 - MARGIN, c.z - fade); z1 = Math.min(z1 + MARGIN, c.z + fade);
+    if (x0 > x1 || z0 > z1 || c.y - maxY > fade) return null;
+    return { minX: x0, minZ: z0, maxX: x1, maxZ: z1 };
+  }
+
+  function refill(cells) {
+    for (const k of kinds.values()) for (const m of k.meshes) m.mesh.count = 0;
+    for (const cell of cells) {
+      for (const p of index.cells.get(cell) ?? []) {
+        const k = kinds.get(p.kind), d = slot.get(p.id);
+        k.meshes.forEach(({ mesh }, part) => {
+          const i = mesh.count++;
+          mesh.instanceMatrix.array.set(d.matrices[part], i * 16);
+          mesh.instanceColor.array.set(d.tint, i * 3);
+          mesh.geometry.getAttribute('aBase').array.set(d.base, i * 2);
+          mesh.geometry.getAttribute('aProp').array.set(d.prop, i * 4);
+        });
+      }
+    }
+    let drawn = 0;
+    for (const k of kinds.values()) {
+      for (const { mesh } of k.meshes) {
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor.needsUpdate = true;
+        mesh.geometry.getAttribute('aBase').needsUpdate = true;
+        mesh.geometry.getAttribute('aProp').needsUpdate = true;
+        mesh.visible = mesh.count > 0;
+      }
+      drawn += k.meshes[0].mesh.count;
+    }
+    stats.drawn = drawn;
+    stats.refills++;
+  }
+
+  function update(camera) {
+    shared.uViewPos.value.copy(camera.position);
+    const rect = viewRect(camera);
+    const cells = rect ? cellsInRect(index, rect) : [];
+    const key = cells.length ? `${cells[0]}:${cells[cells.length - 1]}:${cells.length}` : '';
+    if (key === lastKey) return;
+    lastKey = key;
+    refill(cells);
+  }
+
+  return { group, update, stats };
+}

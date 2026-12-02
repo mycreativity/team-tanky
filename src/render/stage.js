@@ -1,6 +1,16 @@
 // The stage: renderer, sun and sky light, the sky dome, the view-dependent haze and the
 // one shadow map. Everything else is added to `scene` by the other views.
 //
+// Shadows (research section 9): the sun's shadow map is cached. It covers a window around the
+// focus (shadow_window.js) and is drawn again only when the focus has moved more than a
+// quarter of the window, the zoom has changed by more than 20 %, or a prop changed
+// (invalidateShadow). Moving things (the tank, Task 17) get their own small shadow map from a
+// second, lightless DirectionalLight fitted around them every frame (addMover): static
+// casters (staticCaster) skip that map and movers skip the cached one. Receivers take the
+// minimum of both maps (LIVE_SHADOW_GLSL; the props use it, the ground reads only the sun's
+// map until Task 17 switches it). The `shadows` quality layer: off (no shadow maps), low
+// (2048, only trees and rock piles cast), high (4096, every prop but the detail casts).
+//
 // Haze (target L4) is not three.js Fog. Every material that should fade into the
 // distance calls applyHaze(material): its fragment shader then mixes towards a haze
 // colour that depends on the horizontal view direction relative to the sun, pale warm
@@ -11,6 +21,7 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
+import { nextShadowWindow } from './shadow_window.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
 // it in here, so this default only matters before a level is loaded.
@@ -46,16 +57,34 @@ export const GROUND_LIGHT = {
   coolShadow: '#55678a',
 };
 
-const SHADOW_MAP_SIZE = 2048;
+const SHADOW_MAP_SIZE = { low: 2048, high: 4096 }; // per `shadows` quality level
+const MOVER_MAP_SIZE = 1024;
+const MOVER_MARGIN = 4; // metres around the movers' bounding spheres
 // Axes of the shadow camera, which three.js points from the light at its target with
 // Object3D.DEFAULT_UP: its z axis is SUN_DIR. Set by setSunDirection.
 const LIGHT_X = new THREE.Vector3();
 const LIGHT_Y = new THREE.Vector3();
 const _basis = new THREE.Matrix4();
 const _centre = new THREE.Vector3();
-const SHADOW_MAX_RADIUS = 500; // metres; with more in view, shadows are off
-const SHADOW_RADIUS_STEP = 16; // radius rounded up to this, so texels keep their size while panning
+const SHADOW_MAX_RADIUS = 500; // metres of view radius; with more in view, shadows are off
 const MAX_PIXEL_RATIO = 2;
+
+/**
+ * GLSL for a material's fragment shader (after the shadow map includes): `liveShadow`, the
+ * minimum over every directional shadow map (the sun's cached map and the movers' map).
+ * Expects a `float liveShadow` declared before it.
+ */
+export const LIVE_SHADOW_GLSL = /* glsl */ `
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow liveShadowLight;
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+      liveShadowLight = directionalLightShadows[ i ];
+      liveShadow = min( liveShadow, receiveShadow ? getShadow( directionalShadowMap[ i ], liveShadowLight.shadowMapSize, liveShadowLight.shadowBias, liveShadowLight.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0 );
+    }
+    #pragma unroll_loop_end
+  #endif
+`;
 
 /** sRGB hex to a vec3 of its plain 0..1 components. The haze is mixed after colour conversion. */
 function srgbVec(hex) {
@@ -189,15 +218,21 @@ function setSunDirection(dir) {
 }
 setSunDirection(SUN_DIR.toArray());
 
-/** @param {{sun?: number[]}} [opts] `sun`: direction towards the sun, from the level. */
+/**
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high'}} [opts] `sun`: direction towards the
+ *   sun, from the level; `shadows`: the quality layer (default high)
+ */
 export function createStage(canvas, opts = {}) {
   if (opts.sun) setSunDirection(opts.sun);
+  const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
+  const mapSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)));
-  renderer.shadowMap.enabled = true;
-  // PCF with a radius rather than the brief's PCFSoftShadowMap: PCFSoft ignores the
-  // radius and gives edges only about two texels (0.2 m) wide in the default view;
-  // radius 3 gives about 0.6 m, closer to the soft edges of target L3. Same 2048 map.
+  renderer.shadowMap.enabled = shadows !== 'off';
+  // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
+  // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
+  // in the default view; radius 1.5 keeps edges soft (L3) and still shows the gaps between
+  // crown clumps.
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor(new THREE.Color(HAZE_AWAY));
 
@@ -208,39 +243,139 @@ export function createStage(canvas, opts = {}) {
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  sun.castShadow = shadows !== 'off';
+  sun.shadow.mapSize.set(mapSize, mapSize);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 1.5; // PCF taps this many texels apart: edges about 0.4 m wide at the default view (L3)
+  sun.shadow.autoUpdate = false; // cached: drawn again only when setShadowFocus says so
   scene.add(sun, sun.target);
 
-  function setShadowFocus(center, radius) {
-    if (radius > SHADOW_MAX_RADIUS) {
-      if (sun.castShadow) sun.castShadow = false; // recompiles the lit materials once
-    } else if (!sun.castShadow) {
-      sun.castShadow = true;
-    }
-    const r = Math.min(SHADOW_MAX_RADIUS, Math.ceil(radius / SHADOW_RADIUS_STEP) * SHADOW_RADIUS_STEP);
+  // Movers' shadow map: no light of its own (intensity 0), only a shadow. Added after the
+  // sun so the sun stays directional shadow 0 (the ground reads only that one for now).
+  const mover = new THREE.DirectionalLight(0xffffff, 0);
+  mover.castShadow = false; // on while there are movers; switching recompiles the lit materials once
+  mover.shadow.mapSize.set(MOVER_MAP_SIZE, MOVER_MAP_SIZE);
+  mover.shadow.bias = sun.shadow.bias;
+  mover.shadow.normalBias = sun.shadow.normalBias;
+  mover.shadow.radius = sun.shadow.radius;
+  scene.add(mover, mover.target);
+  const movers = new Set();
+
+  let window_ = null; // the cached shadow window (shadow_window.js)
+  let dirty = true;
+  let shadowRedraws = 0;
+
+  /** Points a shadow-casting directional light at a square window of half-size r around (x, z). */
+  function aimLight(light, x, y, z, r, size) {
     // Snap the centre to whole shadow texels along the shadow camera's own x and y axes
     // (it looks along -SUN_DIR, so they are rotated against the world), which keeps the
-    // texel grid fixed in the world and edges from crawling while panning.
-    const texel = (2 * r) / SHADOW_MAP_SIZE;
-    const c = _centre.set(center.x, 0, center.z);
+    // texel grid fixed in the world and edges from crawling between redraws.
+    const texel = (2 * r) / size;
+    const c = _centre.set(x, y, z);
     const u = Math.round(c.dot(LIGHT_X) / texel) * texel, v = Math.round(c.dot(LIGHT_Y) / texel) * texel;
     const w = c.dot(SUN_DIR);
     c.copy(LIGHT_X).multiplyScalar(u).addScaledVector(LIGHT_Y, v).addScaledVector(SUN_DIR, w);
     const reach = r + 150; // depth room for hills in front of and behind the centre
-    sun.target.position.copy(c);
-    sun.position.copy(c).addScaledVector(SUN_DIR, reach);
-    sun.target.updateMatrixWorld();
-    sun.updateMatrixWorld();
-    const cam = sun.shadow.camera;
+    light.target.position.copy(c);
+    light.position.copy(c).addScaledVector(SUN_DIR, reach);
+    light.target.updateMatrixWorld();
+    light.updateMatrixWorld();
+    const cam = light.shadow.camera;
     if (cam.right !== r || cam.far !== 2 * reach) {
       cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
       cam.near = 1; cam.far = 2 * reach;
       cam.updateProjectionMatrix();
     }
+  }
+
+  /**
+   * Keeps the cached shadow window over the view: `radius` is the view radius (the furthest
+   * screen point on the ground from the focus). The sun's shadow map is drawn again only when
+   * nextShadowWindow says so; beyond SHADOW_MAX_RADIUS shadows are off.
+   */
+  function setShadowFocus(center, radius) {
+    if (shadows === 'off') return;
+    if (!(radius <= SHADOW_MAX_RADIUS)) {
+      if (sun.castShadow) sun.castShadow = false; // recompiles the lit materials once
+      return;
+    }
+    if (!sun.castShadow) {
+      sun.castShadow = true;
+      dirty = true;
+    }
+    const next = nextShadowWindow(window_, center, radius, dirty);
+    window_ = next;
+    dirty = false;
+    if (!next.redraw) return;
+    aimLight(sun, next.x, 0, next.z, next.radius, mapSize);
+    sun.shadow.needsUpdate = true;
+    shadowRedraws++;
+  }
+
+  /** Something in the shadow window changed (a prop was hidden, moved, added): draw it again. */
+  function invalidateShadow() {
+    dirty = true;
+  }
+
+  /**
+   * A static caster: drawn into the sun's cached map with `shadowCount` instances (an
+   * InstancedMesh may draw fewer in the main pass, e.g. far LOD sectors), never into the
+   * movers' map.
+   */
+  function staticCaster(mesh) {
+    let mainCount = 0;
+    mesh.onBeforeShadow = (r, object, camera, shadowCamera) => {
+      if (!object.isInstancedMesh) return;
+      mainCount = object.count;
+      object.count = shadowCamera === mover.shadow.camera ? 0 : (object.userData.shadowCount ?? object.count);
+    };
+    mesh.onAfterShadow = (r, object) => {
+      if (object.isInstancedMesh) object.count = mainCount;
+    };
+    return mesh;
+  }
+
+  /**
+   * A moving object (the tank, falling trees, Task 17): it casts into the movers' small shadow
+   * map, which follows the movers every frame (updateMovers), and not into the sun's cached
+   * map. Its meshes need castShadow themselves. Returns a function that removes it again.
+   */
+  function addMover(object) {
+    if (shadows === 'off') return () => {};
+    movers.add(object);
+    object.traverse((m) => {
+      if (!m.isMesh) return;
+      let range = null;
+      m.onBeforeShadow = (r, o, camera, shadowCamera, geometry) => {
+        if (shadowCamera !== sun.shadow.camera) return;
+        range = geometry.drawRange.count;
+        geometry.drawRange.count = 0; // renderBufferDirect draws nothing
+      };
+      m.onAfterShadow = (r, o, camera, shadowCamera, geometry) => {
+        if (range !== null) geometry.drawRange.count = range;
+        range = null;
+      };
+    });
+    if (!mover.castShadow) mover.castShadow = true;
+    return () => {
+      movers.delete(object);
+      if (movers.size === 0) mover.castShadow = false;
+    };
+  }
+
+  const _sphere = new THREE.Sphere(), _box = new THREE.Box3();
+  /** Fits the movers' shadow map around every mover; call once per frame before rendering. */
+  function updateMovers() {
+    if (movers.size === 0 || !sun.castShadow) {
+      if (mover.castShadow && movers.size === 0) mover.castShadow = false;
+      return;
+    }
+    _box.makeEmpty();
+    for (const o of movers) _box.expandByObject(o);
+    _box.getBoundingSphere(_sphere);
+    const r = Math.max(4, Math.ceil(_sphere.radius + MOVER_MARGIN));
+    aimLight(mover, _sphere.center.x, _sphere.center.y, _sphere.center.z, r, MOVER_MAP_SIZE);
   }
 
   function setHazeDistance(d) {
@@ -255,5 +390,11 @@ export function createStage(canvas, opts = {}) {
     return { width, height };
   }
 
-  return { renderer, scene, sun, hemi, setShadowFocus, setHazeDistance, resize };
+  return {
+    renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, addMover, updateMovers,
+    setHazeDistance, resize,
+    /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
+    get shadowRedraws() { return shadowRedraws; },
+    get shadowWindow() { return window_; },
+  };
 }

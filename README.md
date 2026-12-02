@@ -2,7 +2,7 @@
 
 A browser tank game for phones, played on a hand-built island seen from above.
 
-**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, painted with the owner's ground textures and decals (bare patches, path and earth edges, moss, pebbles, eroded banks) and standing water in the muddy lows, with the light and shadow of the hills baked in Blender. You can pan and zoom over it. Props, water, the tank and its tracks follow in the next tasks.
+**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, painted with the owner's ground textures and decals (bare patches, path and earth edges, moss, pebbles, eroded banks) and standing water in the muddy lows, with the light and shadow of the hills baked in Blender. The kit props stand on it: pines, bushes, granite piles, coast rocks with foam, boulders and stones, with live sun shadows, the hills' baked shade on their trunks, and rule-filled grass tufts, pebbles and stones near the camera. You can pan and zoom over it. Water, the tank and its tracks follow in the next tasks.
 
 ## Run it
 
@@ -23,7 +23,7 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 | `?level=test_patch` | Which level folder under `levels/` to load; the default is `test_patch`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. |
-| `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals) and `detail` (`high`, `low`, `off`: the ground grid's density). `shadows`, `effects` and `water` are parsed but not used yet. Unknown layers or levels are ignored with a console note. |
+| `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals), `detail` (`high`, `low`, `off`: the ground grid's density and the small detail props: all tufts, pebbles and stones out to 380 m from the camera, a fixed half out to 240 m, or none) and `shadows` (`high`: cached 4096 shadow map, every prop casts; `low`: 2048, only trees and rock piles cast; `off`: no shadows). `effects` and `water` are parsed but not used yet. Unknown layers or levels are ignored with a console note. |
 | `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers). |
 
 Options combine, for example `?level=test_patch&view=overview`.

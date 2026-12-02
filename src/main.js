@@ -6,9 +6,9 @@
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
-//                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, render}
-//                           for the console
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low
+//                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
+//                           detail, stage, rig, render} for the console
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -17,6 +17,8 @@ import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createDecalsView } from './render/decals_view.js';
+import { createPropsView, loadKitModels } from './render/props_view.js';
+import { createDetailView } from './render/detail_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import { parseQuality, createFpsMeter } from './render/quality.js';
@@ -44,14 +46,22 @@ async function main() {
   const painted = quality.textures === 'high';
   const art = painted ? loadArt() : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
+  const models = loadKitModels(level); // a missing model warns and leaves its props out
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const stage = createStage(canvas, { sun: level.sun });
+  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows });
   const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
   const decals = atlas ? createDecalsView(level, atlas, quality, terrain) : null;
   if (decals) stage.scene.add(decals.group);
+  // The props are in place before the first frame, so `ready` (screenshots) includes them.
+  const props = await createPropsView(level, quality, {
+    terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
+  });
+  stage.scene.add(props.group);
+  const detail = createDetailView(level, quality, { models: props.models });
+  stage.scene.add(detail.group);
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
@@ -76,8 +86,11 @@ async function main() {
     pending = false;
     rig.update();
     terrain.update(rig.camera, rig.focus);
+    props.update(rig.camera);
+    detail.update(rig.camera);
     stage.setHazeDistance(rig.distance());
     stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
+    stage.updateMovers();
     stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
     if (panel) {
@@ -105,6 +118,7 @@ async function main() {
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
     if (decals) decals.rebuildTextures();
+    stage.invalidateShadow(); // the cached shadow map is gone with the context
     requestRender();
   });
 
@@ -127,7 +141,12 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
-  if (debug) window.tanky = { renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, render: requestRender };
+  if (debug) {
+    window.tanky = {
+      renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig,
+      render: requestRender,
+    };
+  }
   requestRender();
 }
 
