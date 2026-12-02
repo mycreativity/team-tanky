@@ -21,7 +21,8 @@
 // space, as for the canvas. So the scene target is flagged, its texture is sRGB, and its
 // storage is plain RGBA8 (internalFormat), so nothing decodes or encodes it again: the
 // target holds exactly the bytes the canvas would have held, and with every effect at zero
-// the composite reproduces the plain path (checked in the Task 15 report).
+// the composite reproduces the plain path pixel for pixel below a pixel ratio of 1.5 (where
+// both use 4x MSAA; checked in the Task 15 report). Above it only the edges differ (2x).
 
 import * as THREE from 'three';
 import { buildScreenMap, sunScreenDirection } from './effects_maps.js';
@@ -35,7 +36,7 @@ const AO_RADIUS = 1.5;
 const AO_BIAS = 0.3;
 const AO_STRENGTH = 1.0;
 const AO_SAMPLES = 10;
-const AO_MIN_PX = 2; // below this radius in half-size pixels (wide zoom) the shadows fade out
+const AO_MIN_PX = 3; // below this radius in half-size pixels (wide zoom) the shadows fade out
 
 // The scene target is multisampled 4x like the canvas, but only 2x from this pixel ratio
 // up: on a DPR 2 screen a pixel is a quarter of a CSS pixel, so 2x is enough for the edges,
@@ -66,11 +67,15 @@ const DEPTH_PARS = /* glsl */ `
   uniform sampler2D tDepth;
   uniform float uNear, uFar;
   uniform vec2 uProj; // tan(fov / 2) * aspect, tan(fov / 2)
+  uniform vec2 uDepthSize; // the depth texture's size in pixels
   float viewZAt(vec2 uv) {
     float d = texture2D(tDepth, uv).x;
     return (uNear * uFar) / ((uFar - uNear) * d - uFar);
   }
+  // At the centre of the depth pixel that is read, so position and depth belong together
+  // (otherwise a slope seen from far away steps and fakes occlusion).
   vec3 viewPosAt(vec2 uv) {
+    uv = (floor(uv * uDepthSize) + 0.5) / uDepthSize;
     float z = viewZAt(uv);
     return vec3((uv * 2.0 - 1.0) * uProj * -z, z);
   }`;
@@ -200,7 +205,8 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
 
   const proj = new THREE.Vector2();
   const near = { value: 1 }, far = { value: 1000 };
-  const depthUniforms = { tDepth: { value: depthTexture }, uNear: near, uFar: far, uProj: { value: proj } };
+  const depthSize = new THREE.Vector2(1, 1);
+  const depthUniforms = { tDepth: { value: depthTexture }, uNear: near, uFar: far, uProj: { value: proj }, uDepthSize: { value: depthSize } };
   const halfTexel = new THREE.Vector2();
   const fullTexel = new THREE.Vector2();
 
@@ -248,6 +254,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     aoBlurTarget.setSize(hw, hh);
     halfTexel.set(1 / hw, 1 / hh);
     fullTexel.set(1 / size.x, 1 / size.y);
+    depthSize.copy(size);
     compositeMaterial.uniforms.uSigmaPx.value = 0; // set with the map in render()
   }
   resize();
