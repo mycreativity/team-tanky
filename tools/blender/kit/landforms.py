@@ -1121,8 +1121,10 @@ def _shore_profile(shore, land_w, sea_w, depth, land_shape, sea_shape):
 
 def beach(level, shoreline_points, seed=0):
     """A sand beach (S1) along the shoreline: a gentle sand slope 11 to 21 m wide rising
-    from the waterline to a low grass bank behind it, sand_wet at the waterline and on the
-    shallow seabed, a shelf down to -3.5 m about 30 m out. Dry grass patches where sand
+    from the waterline to a low grass bank behind it, a narrow sand_wet band at the waterline
+    (from about 0.1 m deep to 0.15 m up, a metre or two: the board's wet strip) and sand on the shallow seabed
+    (seen through the clear shallows; a dark seabed showed as streaks), a shelf down to -3.5 m
+    about 30 m out. Dry grass patches where sand
     meets grass; a few stones and pebbles on the sand, tufts at its inland edge."""
     log = _Log(level)
     pts = np.asarray(shoreline_points, dtype=np.float64)
@@ -1148,7 +1150,7 @@ def beach(level, shoreline_points, seed=0):
     nG = fbm(patch.X, patch.Z, rand.seed(), 4.0)
     seaward = smoothstep(-sea_w * 1.3, -sea_w, s)
     patch.paint("sand", (1.0 - smoothstep(land_w * 0.8, land_w * 1.06, s + 2.5 * nS / 0.4)) * seaward * shore.ew)
-    patch.paint("sand_wet", (1.0 - smoothstep(0.12, 0.42 + 0.1 * nW, h)) * smoothstep(-2.6, -1.2, h) * shore.ew)
+    patch.paint("sand_wet", (1.0 - smoothstep(0.04, 0.14 + 0.04 * nW, h)) * smoothstep(-0.16, -0.03, h) * shore.ew)
     edge = smoothstep(land_w * 0.8, land_w * 0.95, s) * (1.0 - smoothstep(land_w * 1.15, land_w * 1.45, s))
     patch.paint("grass_dry", 0.5 * edge * smoothstep(-0.1, 0.15, nG) * shore.ew)
 
@@ -1312,7 +1314,7 @@ def bay(level, x, z, radius=38.0, seed=0):
     near = 1.0 - smoothstep(1.0, 1.2, rho)
     n = fbm(patch.X, patch.Z, rand.seed(), 5.0)
     patch.paint("sand", (1.0 - smoothstep(0.8, 1.3, h + 0.4 * n)) * near)
-    patch.paint("sand_wet", (1.0 - smoothstep(0.1, 0.4, h)) * smoothstep(-2.6, -1.0, h) * near)
+    patch.paint("sand_wet", (1.0 - smoothstep(0.04, 0.16, h)) * smoothstep(-0.16, -0.03, h) * near)  # narrow, as beach()
     for _ in range(12):
         a = rand.angle()
         rr = edge_along(field, x, z, a, 0.9, reach)

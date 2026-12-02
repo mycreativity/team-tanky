@@ -49,18 +49,24 @@ import { buildSeaBlocks, makeWaveNormals, rectHasSea, smoothShore, WAVE_SIZE } f
 import { propColliders } from '../world/level.js';
 
 export const ANIM_FPS = 30; // frames a second while the sea is on screen and nothing else moves
+// The shader's time wraps every TIME_WRAP seconds (float precision after hours). Over one wrap
+// the bands advance a whole number of bands (BAND_SPEED * TIME_WRAP = 120, the band keys are
+// taken mod 120), the wave tiles drift whole tiles and the swash makes whole cycles, so the
+// wrap is invisible; only the glint twinkle and the breakup of the waterline wash and the rock
+// collars change their pattern once per wrap.
+export const TIME_WRAP = 1000;
 
 const SEA_SIZE = 40000; // metres; reaches far beyond any view into the haze
 const SEA_SEGMENTS = 64; // the surface is split so world positions interpolate precisely
 
 const DEEP = '#3f6f8f'; // S3
-const SHALLOW = '#5f9a9a'; // S3
-const SHORE_TINT = '#86998c'; // the turbid, light water over the first metre or so
+const SHALLOW = '#4f7d88'; // S3's #5f9a9a, bluer as measured on the board's crops (beach_wet_edge, foam_lines: #426476 to #577687 near the shore)
+const SHORE_TINT = '#73898c'; // the turbid water over the first metre or so: the seabed shows only softly
 const FOAM = '#f2f1ea';
 const SKY = '#b8cdd8'; // light streaks on the wave crests
 const GLINT = '#fff3d6';
 const SHALLOW_TO_DEEP = [1.4, 6.0]; // metres of depth
-const CLEAR_DEPTH = 1.15; // 1/m: alpha = 1 - exp(-CLEAR_DEPTH * depth)
+const CLEAR_DEPTH = 1.9; // 1/m: alpha = 1 - exp(-CLEAR_DEPTH * depth); opaque from about 2.2 m
 const OUTSIDE_DEPTH = 12; // metres, outside the level
 const EDGE_FADE = 20; // metres inside the level's edge over which it turns to OUTSIDE_DEPTH
 
@@ -68,8 +74,8 @@ const WAVE_TILE = [21, 8.3]; // metres per tile of the two wave scales
 const BAND_SPACING = 3.8; // metres between foam bands
 const BAND_SPEED = 0.12; // bands a second towards the shore (about 0.45 m/s)
 const BAND_REACH = 17; // metres from the waterline to the furthest band
-const BAND_CORE = [0.55, 0.2]; // metres of solid foam behind a band's front, near the shore and furthest out
-const BAND_TRAIL = [1.5, 0.5]; // metres over which a band frays out seawards into spray, near and far
+const BAND_CORE = [0.7, 0.25]; // metres of solid foam behind a band's front, near the shore and furthest out
+const BAND_TRAIL = [2.6, 0.9]; // metres of lacy foam trailing a band seawards, near and far
 
 const ROCK_FOAM_REACH = 4.5; // metres beyond the rock's circles the foam quad reaches
 const ROCK_FOAM_CIRCLES = 5;
@@ -83,6 +89,21 @@ float sHash(vec2 p) {
 float sNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), w = f * f * (3.0 - 2.0 * f);
   return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), w.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + 1.0), w.x), w.y);
+}
+// Cell noise: distances to the nearest and second-nearest of one random point per unit cell.
+// Foam lace is where the two are nearly equal (the edges between cells).
+vec2 sCells(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float f1 = 8.0, f2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y));
+      vec2 o = vec2(sHash(i + g), sHash(i + g + 17.31));
+      float d = length(g + o - f);
+      if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
+    }
+  }
+  return vec2(f1, f2);
 }
 // Foam from a mask (1 = solid foam, 0 = none): the mask less a fine noise, cut, so the foam
 // has ragged, torn edges and fraying spray where the mask is weak (the board's surf).
@@ -122,15 +143,20 @@ const SEA_FRAGMENT = /* glsl */ `
   #else
     if (alpha >= 1.0) discard;
   #endif
-  float sea = mix(64.0, -texture2D(uSeaShore, ((p - uSGrid.xy) / uSGrid.z + 0.5) / uSSize).r, inside); // metres from the waterline
+  vec2 suv = ((p - uSGrid.xy) / uSGrid.z + 0.5) / uSSize;
+  float shoreHere = texture2D(uSeaShore, suv).r;
+  float sea = mix(64.0, -shoreHere, inside); // metres from the waterline
+  // Towards the land (the shore distance's gradient), for the foam lace that travels with its band.
+  vec2 toLand = vec2(texture2D(uSeaShore, suv + vec2(1.0 / uSSize.x, 0.0)).r, texture2D(uSeaShore, suv + vec2(0.0, 1.0 / uSSize.y)).r) - shoreHere;
+  toLand = dot(toLand, toLand) > 1e-6 ? normalize(toLand) : vec2(0.0, 1.0);
 
   // Colour by depth; the shallow/deep boundary wobbles (no contour line).
   float nBig = sNoise(p / 29.0), nMid = sNoise(p / 11.0 + 3.7);
   float dz = depth + (nBig - 0.5) * 2.2 * smoothstep(0.6, 3.0, depth) + (nMid - 0.5) * 0.8 * smoothstep(0.4, 2.0, depth);
   vec3 water = mix(uShallow, uDeep, smoothstep(${SHALLOW_TO_DEEP[0].toFixed(2)}, ${SHALLOW_TO_DEEP[1].toFixed(2)}, dz));
-  water = mix(water, uShoreTint, (1.0 - smoothstep(0.1, 1.1, depth)) * 0.55);
+  water = mix(water, uShoreTint, (1.0 - smoothstep(0.15, 1.2, depth)) * 0.6);
   water *= 0.93 + 0.14 * sNoise(p / 71.0 + 8.3);
-  water = mix(vec3(dot(water, vec3(0.2126, 0.7152, 0.0722))), water, 0.78); // the board's sea is muted
+  water = mix(vec3(dot(water, vec3(0.2126, 0.7152, 0.0722))), water, 0.85); // the board's sea is muted
 
   // Waves (S4): two drifting scales of the generated normal map.
   vec2 uv1 = p / ${WAVE_TILE[0].toFixed(1)} + vec2(0.013, 0.021) * uTime;
@@ -167,29 +193,44 @@ const SEA_FRAGMENT = /* glsl */ `
   float sd = sea + warp;
   float phase = sd / ${BAND_SPACING.toFixed(2)} + uTime * ${BAND_SPEED.toFixed(3)} + sNoise(p / 53.0 + 2.1) * 1.6;
   float band = floor(phase);
-  vec2 bo = vec2(band * 7.13, band * 3.71);
+  float key = mod(band, 120.0); // whole bands per TIME_WRAP
+  vec2 bo = vec2(key * 7.13, key * 3.71);
   // Metres behind the band's front (seawards), the front itself ragged.
   float um = fract(phase) * ${BAND_SPACING.toFixed(2)} + (sNoise(p * 1.3 + bo) - 0.5) * 0.45 * (1.0 - smoothstep(0.1, 0.3, pm));
   float near = 1.0 - smoothstep(2.0, ${BAND_REACH.toFixed(1)}, sd);
   float core = mix(${BAND_CORE[1].toFixed(2)}, ${BAND_CORE[0].toFixed(2)}, near);
   float trail = mix(${BAND_TRAIL[1].toFixed(2)}, ${BAND_TRAIL[0].toFixed(2)}, near);
-  float profile = smoothstep(0.0, 0.06 + pm, um) * (um < core ? 0.92 : 0.78 * exp(-(um - core) / (0.7 * trail)))
-                * (1.0 - smoothstep(core + trail * 0.7, core + trail * 1.2, um));
+  float front = smoothstep(0.0, 0.06 + pm, um);
+  float profile = front * (um < core ? 0.95 : 0.7 * exp(-(um - core) / (0.35 * trail)));
+  // The lace behind the front: a net of foam (cell edges) in a frame that moves with the band
+  // (the waterline point behind it, plus the distance behind the front), thinning out seawards.
+  float lacing = front * smoothstep(core * 0.5, core * 1.2, um) * (1.0 - smoothstep(core + trail * 0.35, core + trail, um));
   // Each band breaks into pieces of its own (the noise is keyed to the band, so the gaps
   // travel with it); further out the pieces are fewer and shorter.
   float brk = 0.7 * sNoise(p / 5.5 + bo) + 0.3 * sNoise(p / 1.9 + bo.yx);
   float threshold = mix(0.56, 0.4, near);
   float keep = smoothstep(threshold - 0.04, threshold + 0.16, brk);
   float mask = profile * keep * mix(0.6, 1.0, near) * (1.0 - smoothstep(${(BAND_REACH - 4).toFixed(1)}, ${BAND_REACH.toFixed(1)}, sd)) * smoothstep(0.3, 1.2, sd);
-  float bands = foamCut(mask, p, bo, pm);
+  float laceMask = lacing * keep * mix(0.5, 1.0, near) * (1.0 - smoothstep(${(BAND_REACH - 4).toFixed(1)}, ${BAND_REACH.toFixed(1)}, sd)) * smoothstep(0.3, 1.2, sd);
+  float laceFoam = 0.0;
+  if (laceMask > 0.001 && pm < 0.3) { // the cell noise only where there can be lace
+    vec2 lp = p + toLand * (sea + um);
+    lp += (vec2(sNoise(p * 0.55 + bo), sNoise(p * 0.55 + bo.yx + 5.0)) - 0.5) * 1.6; // no regular net
+    vec2 cells = sCells(lp * 1.1 + bo);
+    float lace = 1.0 - smoothstep(0.03, 0.08 + pm * 2.0, (cells.y - cells.x) * (0.7 + 0.9 * smoothstep(core, core + trail, um)));
+    lace *= smoothstep(0.22, 0.5, sNoise(p * 0.8 + bo.yx)); // torn: the lace only in places
+    laceFoam = lace * smoothstep(0.05, 0.45, laceMask - 0.25 * sNoise(p * 1.7 + bo.yx)) * (1.0 - smoothstep(0.12, 0.3, pm));
+  }
+  float bands = mask > 0.001 ? foamCut(mask, p, bo, pm) : 0.0;
+  bands = max(bands, laceFoam * 0.82);
   // Zoomed out, the pieces are smaller than a pixel: a soft brightening instead of flicker.
   bands = mix(bands, near * 0.14 * keep, smoothstep(0.25, 0.6, pm));
   // The wash along the waterline, a metre or so wide whatever the slope, sliding up and down a
   // little, in pieces; it starts at the exact waterline (depth 0).
-  float swash = 0.25 * sin(uTime * 0.8 + nMid * 6.2832);
+  float swash = 0.25 * sin(uTime * ${(2 * Math.PI * 127 / 1000).toFixed(6)} + nMid * 6.2832); // 127 cycles per TIME_WRAP
   float washMask = (1.0 - smoothstep(0.2, 1.3, sea + (nMid - 0.5) * 0.8 + swash)) * smoothstep(0.0, 0.04, depth);
   washMask *= 0.7 * smoothstep(0.35, 0.7, sNoise(p / 4.1 + vec2(0.0, uTime * 0.04)));
-  float wash = foamCut(washMask, p, vec2(3.1, 8.7), pm);
+  float wash = washMask > 0.001 ? foamCut(washMask, p, vec2(3.1, 8.7), pm) : 0.0;
   float foam = clamp(max(bands, wash * 0.92), 0.0, 1.0);
 
   // Foam is not flat white: a little darker and bluer in its thin and shaded parts.
@@ -309,10 +350,13 @@ export function createWaterView(level, quality = {}) {
   const ray = new THREE.Vector3();
   const VIEW_MARGIN = 24; // metres around the view where foam may already show
   /** True when some sea lies in the camera's view (the four corner rays met with y = 0). */
+  const rect = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
+  const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   function wantsFrames(camera) {
     camera.updateMatrixWorld();
-    const rect = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
-    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    rect.minX = rect.minZ = Infinity;
+    rect.maxX = rect.maxZ = -Infinity;
+    for (const [x, y] of CORNERS) {
       ray.set(x, y, 0.5).unproject(camera).sub(camera.position);
       if (ray.y >= -1e-6) return true; // the horizon is in view, and the sea with it
       const t = -camera.position.y / ray.y;
@@ -323,8 +367,9 @@ export function createWaterView(level, quality = {}) {
     return rectHasSea(blocks, rect);
   }
 
+  /** time: seconds (any start); the shader gets it wrapped to TIME_WRAP. */
   function update(time) {
-    timeUniform.value = time;
+    timeUniform.value = ((time % TIME_WRAP) + TIME_WRAP) % TIME_WRAP;
   }
 
   function rebuildTextures() {
@@ -388,7 +433,7 @@ const ROCK_FOAM_FRAGMENT = /* glsl */ `
   float collar = (dd < 0.15 ? 1.0 : 0.7 * exp(-(dd - 0.15) / 0.6));
   float ph = fract(dd / 1.7 - uTime * 0.12);
   float ring = smoothstep(0.0, 0.1, ph) * (1.0 - smoothstep(0.15, 0.45, ph)) * (1.0 - smoothstep(0.5, ${(ROCK_FOAM_REACH - 0.8).toFixed(1)}, dd));
-  ring *= smoothstep(0.4, 0.65, sNoise(w / 1.6 + floor(dd / 1.7 - uTime * 0.12) * 3.1)) * step(0.2, dd);
+  ring *= smoothstep(0.4, 0.65, sNoise(w / 1.6 + mod(floor(dd / 1.7 - uTime * 0.12), 120.0) * 3.1)) * step(0.2, dd);
   float mask = max(collar * mix(0.7, 1.0, n2), ring * 0.65);
   float a = foamCut(mask, w, vec2(5.3, 1.7), pm);
   if (a < 0.01) discard;
