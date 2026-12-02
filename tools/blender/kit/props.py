@@ -159,7 +159,7 @@ GRASS_SKIN_DARK = hexc("#5a6831")
 # within about +10 % of the grass beside them, measured); the game lights them exactly like the ground beneath them (detail_view.js)
 TUFT_DRY = hexc("#a89e4e")
 TUFT_GREEN = hexc("#9a9a4c")
-PEBBLE = hexc("#5e5650")
+PEBBLE = hexc("#7a6b5a")  # grey-brown, a shade darker than the earth (#a2845a) they lie on
 FOAM = hexc("#f2f1ea")
 
 # ---------------------------------------------------------------------------
@@ -1106,7 +1106,7 @@ def build_pebbles(kind):
     for i in range(spec["count"]):
         rr = spec["spread"] * math.sqrt(rng.random())
         a = rng.uniform(0, TAU)
-        s = rng.uniform(0.06, 0.17)
+        s = rng.uniform(0.045, 0.12)
         c = Vector((math.cos(a) * rr, math.sin(a) * rr, s * 0.25))
         pts = [c + Vector((p.x * s * rng.uniform(0.9, 1.3), p.y * s, p.z * s * 0.6)) for p in fib_sphere(6, rng, 0.5)]
         pts = [Vector((p.x, p.y, max(-0.02, p.z))) for p in pts]
@@ -1114,7 +1114,7 @@ def build_pebbles(kind):
         base = mul3(PEBBLE, tone)
 
         def sh(c, base=base):
-            return mul3(lerp3(base, mul3(base, 1.25), smooth(0.2, 0.9, c.fn.z)), lerp(0.7, 1.0, c.ao))
+            return mul3(lerp3(mul3(base, 0.85), mul3(base, 1.3), smooth(0.1, 0.9, c.fn.z)), lerp(0.8, 1.0, c.ao))
         add_hull(geo, pts, 1, sh, "soft")
     return [(kind, geo)]
 

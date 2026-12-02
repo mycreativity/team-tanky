@@ -17,13 +17,22 @@
 // shrink away gently between TUFT_FADE metres from the camera, so at the default 130 m view
 // they sink into the painted ground instead of reading as spikes.
 //
+// Pebbles and loose stones (C3, K4) get the same ground light (STONE_FAMILY: no wrap, full sky,
+// a small albedo lift for their facets) and are set into the ground (grounding.js: sunk 20-40 %
+// of their height into the drawn surface, tilted with the slope, a darker foot band, a wet line
+// in mud and standing water) with a soft contact blob under each (props_view.js createBlobs).
+// Pebbles shrink away between PEBBLE_FADE metres (subtle texture at 130 m, gone beyond about
+// 200 m), loose stones between STONE_FADE (still there around rock piles at 130 m). In standing
+// water only a few stones and pebbles are kept (WATER_KEEP), sunk deeper.
+//
 // The `detail` quality layer: high draws every detail prop out to 380 m from the camera, low
 // a fixed half of them out to 240 m, off none.
 
 import * as THREE from 'three';
-import { createPropMaterial, lightUniforms } from './props_view.js';
+import { createBlobs, createPropMaterial, instanceData, lightUniforms, propMatrix } from './props_view.js';
+import { waterDepthAt } from './grounding.js';
 import {
-  bakeAt, buildDetailIndex, cellsInRect, detailKeep, isDetail, PART_MASK_ALL, propFamily,
+  buildDetailIndex, cellsInRect, detailKeep, isDetail, PART_MASK_ALL,
 } from './props_layout.js';
 
 const DETAIL = { high: { density: 1, fade: 380 }, low: { density: 0.5, fade: 240 }, off: null };
@@ -31,8 +40,18 @@ const FADE_START = 0.85; // of the fade distance
 const MARGIN = 8; // metres beyond the screen corners
 const TUFT_FADE = [60, 230]; // metres: tufts start shrinking at the first, are gone at the second
 const TUFT_FAMILY = [0, 1, 1, 0]; // wrap, sky saturation, sky gain, grass dulling: the ground's light
+const STONE_FAMILY = [0.05, 1, 1, 0];
+const STONE_ALBEDO = 1.1;
+const PEBBLE_FADE = [45, 190]; // metres
+const STONE_FADE = [90, 290]; // metres
+const WATER_KEEP = 0.3; // share of the stones and pebbles kept in standing water
+const BLOB_GRID = 4; // quads per side of a detail blob
 
-const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+/** The material group of a detail kind: tufts, pebbles or loose stones. */
+function detailGroup(kind) {
+  return kind.startsWith('tuft_') ? 'tuft' : kind.startsWith('pebbles_') ? 'pebbles' : 'stone';
+}
+
 const _m = new THREE.Matrix4(), _ray = new THREE.Vector3();
 
 /**
@@ -48,23 +67,33 @@ export function createDetailView(level, quality = {}, opts = {}) {
   const stats = { props: 0, drawn: 0, refills: 0 };
   if (!setting || !opts.models) return { group, update() {}, stats };
 
-  const items = level.props.filter((p) => isDetail(p) && detailKeep(p, setting.density) && opts.models.get(p.kind));
+  const wetKeep = (p) => detailGroup(p.kind) === 'tuft' || waterDepthAt(level, p.x, p.z) <= -0.03
+    || detailKeep({ id: p.id * 7 + 3 }, WATER_KEEP);
+  const items = level.props.filter((p) => isDetail(p) && detailKeep(p, setting.density) && opts.models.get(p.kind) && wetKeep(p));
   stats.props = items.length;
   const index = buildDetailIndex(level, items);
   const shared = lightUniforms(level);
   const lod = [setting.fade * FADE_START, 0, setting.fade];
   const materials = {};
-  const material = (family) => (materials[family] ??= family === 'grass' ? tuftMaterial() : createPropMaterial(shared, family, lod));
+  const fades = { tuft: TUFT_FADE, pebbles: PEBBLE_FADE, stone: STONE_FADE };
+  const fadeOf = (g) => {
+    const end = Math.min(fades[g][1], setting.fade);
+    return [Math.min(fades[g][0], end * 0.5), end];
+  };
+  const material = (kind) => {
+    const g = detailGroup(kind);
+    return (materials[g] ??= groundMaterial(g === 'tuft' ? 'grass' : 'rock', fadeOf(g),
+      g === 'tuft' ? TUFT_FAMILY : STONE_FAMILY, g === 'tuft' ? 1 : STONE_ALBEDO));
+  };
 
-  /** The tufts' material: the ground's light (no wrap, albedo 1, full sky) and an earlier fade. */
-  function tuftMaterial() {
-    const end = Math.min(TUFT_FADE[1], setting.fade);
-    const m = createPropMaterial(shared, 'grass', [Math.min(TUFT_FADE[0], end * 0.5), 0, end]);
+  /** A detail material lit like the ground (family values `fam`, albedo `albedo`) that shrinks away over `fade`. */
+  function groundMaterial(family, fade, fam, albedo) {
+    const m = createPropMaterial(shared, family, [fade[0], 0, fade[1]]);
     const compile = m.onBeforeCompile;
     m.onBeforeCompile = (shader, renderer) => {
       compile(shader, renderer);
-      shader.uniforms.uFamily = { value: new THREE.Vector4(...TUFT_FAMILY) };
-      shader.uniforms.uAlbedo = { value: new THREE.Vector3(1, 1, 1) };
+      shader.uniforms.uFamily = { value: new THREE.Vector4(...fam) };
+      shader.uniforms.uAlbedo = { value: new THREE.Vector3(albedo, albedo, albedo) };
     };
     return m;
   }
@@ -76,7 +105,8 @@ export function createDetailView(level, quality = {}, opts = {}) {
     if (!kinds.has(p.kind)) kinds.set(p.kind, { model: opts.models.get(p.kind), props: [] });
     kinds.get(p.kind).props.push(p);
   }
-  const slot = new Map(); // prop id -> {kind, matrices: Float32Array per part, tint, base, prop}
+  const slot = new Map(); // prop id -> {kind, matrices: Float32Array per part, tint, base, prop, ground}
+  const data = new Map(); // prop id -> instanceData (props_view.js)
   for (const [kind, k] of kinds) {
     k.meshes = k.model.parts.map((part) => {
       const src = part.geometry;
@@ -87,7 +117,8 @@ export function createDetailView(level, quality = {}, opts = {}) {
       geometry.setAttribute('aBase', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2));
       geometry.setAttribute('aProp', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
       geometry.setAttribute('aPartMask', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(PART_MASK_ALL), 1));
-      const mesh = new THREE.InstancedMesh(geometry, material(propFamily(kind)), n);
+      geometry.setAttribute('aGround', new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2));
+      const mesh = new THREE.InstancedMesh(geometry, material(kind), n);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       mesh.name = `detail ${kind}/${part.name}`;
       mesh.count = 0;
@@ -99,13 +130,23 @@ export function createDetailView(level, quality = {}, opts = {}) {
       return { mesh, part };
     });
     for (const p of k.props) {
-      _q.setFromAxisAngle(_y, p.rot);
-      const base = new THREE.Matrix4().compose(_p.set(p.x, p.y, p.z), _q, _s.setScalar(p.scale));
-      const b = bakeAt(level, p.x, p.z);
+      const d = instanceData(level, p, k.model);
+      data.set(p.id, d);
+      const base = propMatrix(p, d.y, new THREE.Matrix4(), d.normal);
       slot.set(p.id, {
         matrices: k.meshes.map(({ part }) => _m.copy(base).multiply(part.matrix).toArray(new Float32Array(16))),
-        tint: p.tint, base: [p.x, p.z], prop: [p.y, b.clear, b.sun, b.sky],
+        tint: p.tint, base: d.base, prop: d.prop, ground: d.ground,
       });
+    }
+  }
+
+  // Soft contact blobs under the pebbles and loose stones (static: one mesh each, all of them,
+  // faded with the same distances as the models).
+  if (opts.terrain) {
+    for (const g of ['pebbles', 'stone']) {
+      const list = items.filter((p) => detailGroup(p.kind) === g);
+      const blobs = createBlobs(level, list, opts.terrain, data, { grid: BLOB_GRID, fade: fadeOf(g) });
+      if (blobs.mesh) { blobs.mesh.name = `detail blobs ${g}`; group.add(blobs.mesh); }
     }
   }
 
@@ -145,6 +186,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
           mesh.instanceColor.array.set(d.tint, i * 3);
           mesh.geometry.getAttribute('aBase').array.set(d.base, i * 2);
           mesh.geometry.getAttribute('aProp').array.set(d.prop, i * 4);
+          mesh.geometry.getAttribute('aGround').array.set(d.ground, i * 2);
         });
       }
     }
@@ -155,6 +197,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
         mesh.instanceColor.needsUpdate = true;
         mesh.geometry.getAttribute('aBase').needsUpdate = true;
         mesh.geometry.getAttribute('aProp').needsUpdate = true;
+        mesh.geometry.getAttribute('aGround').needsUpdate = true;
         mesh.visible = mesh.count > 0;
       }
       drawn += k.meshes[0].mesh.count;
