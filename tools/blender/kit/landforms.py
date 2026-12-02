@@ -2039,8 +2039,8 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     than PLATEAU_SEAL_BANK or PLATEAU_SEAL_CLIFF also get a band of rock above the blocking
     share along their middle.
     `ramps` is a list of ((x0, z0), (x1, z1), width): a ramp from the foot (x0, z0) to the
-    top (x1, z1), `width` metres of tread (at least RAMP_MIN_WIDTH). More points before the
-    width, ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through
+    top (x1, z1), about `width` metres of tread (at least RAMP_MIN_WIDTH; it wanders +-10 %
+    and the ramp meanders slightly between its ends). More points before the width, ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through
     them, for hairpins. The tread rises from the ground at the foot to the top along its
     length (eased over RAMP_EASE of it at both ends), level across, cut into the plateau
     between steep side walls and built up above lower ground on side slopes; it is painted
@@ -2114,6 +2114,15 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     cut_deep = np.zeros(X.shape, dtype=bool)
     for i, (pts, width) in enumerate(parsed):
         line = smooth_line(pts, 1.0)
+        # A slight meander, held still at the foot and the top, so no ramp runs ruler-straight.
+        sd = np.diff(line, axis=0)
+        tang = np.vstack([sd, sd[-1:]])
+        tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
+        tt = np.arange(len(line)) * 1.0
+        wig = (0.1 * width * np.tanh(fbm1(tt, rand.seed(), 24.0) / 0.4)
+               * smoothstep(0.0, 12.0, tt) * smoothstep(0.0, 12.0, tt[-1] - tt))
+        line = line + np.stack([tang[:, 1], -tang[:, 0]], axis=1) * wig[:, None]
+        w_seed = rand.seed()
         seg = np.hypot(*np.diff(line, axis=0).T)
         cum = np.concatenate([[0.0], np.cumsum(seg)])
         L = float(cum[-1])
@@ -2124,10 +2133,10 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
         if g > NAV_MAX_SLOPE:
             raise ValueError(f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f}) is too steep: "
                              f"{g:.2f} > {NAV_MAX_SLOPE}")
-        hw = width / 2.0
-        reach = hw + max(height, 4.0) / RAMP_FILL_TAN + 4.0
+        reach = width / 2.0 + max(height, 4.0) / RAMP_FILL_TAN + 4.0
         RF = _LineField(patch, line, reach, blur=False)
         ok = RF.valid
+        hw = width / 2.0 * (1.0 + 0.1 * np.tanh(fbm1(RF.t, w_seed, 20.0) / 0.4))  # the tread's width wanders
         T = np.interp(RF.t, cum, prof)
         cut = T - patch.h
         side = np.where(cut < 0, 0.8 + np.abs(cut) / RAMP_CUT_TAN, 1.0 + np.abs(cut) / RAMP_FILL_TAN)
@@ -2330,7 +2339,9 @@ def gorge(level, points, depth, width, seed=0):
     cliff pieces (cliff_wall); the ends are rounded, steep heads. Where the floor has reached
     GORGE_FLOOR a stream runs along the bottom (the same channel as stream(), up to 4 m wide):
     give a depth that reaches the water for a wet gorge; above it the bottom is a dry bed of
-    earth and stones. Props already standing in the cut are removed. Returns the landform
+    earth and stones. The stream is what stops a tank crossing; a dry stretch is only sealed
+    by its walls, and walls lower than about PLATEAU_MIN_HEIGHT can be climbed (as a low
+    plateau face). Props already standing in the cut are removed. Returns the landform
     dict with "line" (the centre line), "floor" (its lowest and highest height) and
     "stream" (True when a stream runs in it)."""
     if not depth > 0:
