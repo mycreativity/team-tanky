@@ -1,0 +1,303 @@
+// Screen effects, the `effects` quality layer (on by default; ?q=effects:off draws the scene
+// straight to the canvas as before). A minimal own post pipeline rather than three's
+// EffectComposer: one multisampled render target with a depth texture, two half-resolution
+// passes for the contact shadows and one full-resolution composite to the canvas.
+//
+//   1. scene  -> sceneTarget (full size, colour + depth texture; 4x MSAA like the canvas,
+//              2x from a pixel ratio of 1.5 up, see HIGH_DPR)
+//   2. ao     -> aoTarget (half size): soft contact shadows, a light screen-space ambient
+//              occlusion from the depth alone (normals from neighbouring depths)
+//   3. aoBlur -> aoBlurTarget (half size): depth-aware 4 x 4 blur, removes the 4 x 4 noise
+//   4. composite -> canvas: tilt-shift blur by screen height (and a little by depth), the
+//              contact shadows, the atmospheric veil and the sun glow
+//
+// How much blur, veil and glow each part of the screen gets comes from effects_maps.js
+// (no Three.js, tested), baked into a 64 x 36 texture. The page vignette (L6) stays a CSS
+// overlay on top.
+//
+// Colour: the scene shaders mix the haze in plain sRGB after their colour conversion
+// (stage.js). three.js compiles them for linear output when they draw into a render target,
+// unless the target is flagged isXRRenderTarget; then it uses the target texture's colour
+// space, as for the canvas. So the scene target is flagged, its texture is sRGB, and its
+// storage is plain RGBA8 (internalFormat), so nothing decodes or encodes it again: the
+// target holds exactly the bytes the canvas would have held, and with every effect at zero
+// the composite reproduces the plain path (checked in the Task 15 report).
+
+import * as THREE from 'three';
+import { buildScreenMap, sunScreenDirection } from './effects_maps.js';
+import { SUN_DIR } from './stage.js';
+
+// Contact shadows. Radius in metres around each point; occluders must rise more than
+// AO_BIAS (a cosine, about 17 degrees) above the surface, so open ground and gentle slopes
+// get nothing; AO_STRENGTH is the darkening of a fully enclosed point (props already have
+// contact blobs and a foot band, so this stays light).
+const AO_RADIUS = 1.5;
+const AO_BIAS = 0.3;
+const AO_STRENGTH = 1.0;
+const AO_SAMPLES = 10;
+const AO_MIN_PX = 2; // below this radius in half-size pixels (wide zoom) the shadows fade out
+
+// The scene target is multisampled 4x like the canvas, but only 2x from this pixel ratio
+// up: on a DPR 2 screen a pixel is a quarter of a CSS pixel, so 2x is enough for the edges,
+// and 4x plus resolving the depth texture costs about 0.7 ms more per frame at 3200 x 1800
+// (cost log).
+const HIGH_DPR = 1.5;
+
+// Veil colours, sRGB: milky and light away from the sun, warm towards it (the haze colour
+// of stage.js, a little lighter). Glow: the sun's colour.
+const VEIL_NEUTRAL = '#dfe0d6';
+const VEIL_WARM = '#e8dcc0';
+const GLOW_COLOR = '#ffe0b0';
+
+const srgb = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+};
+
+const VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }`;
+
+// Shared: view-space position from the depth texture.
+const DEPTH_PARS = /* glsl */ `
+  uniform sampler2D tDepth;
+  uniform float uNear, uFar;
+  uniform vec2 uProj; // tan(fov / 2) * aspect, tan(fov / 2)
+  float viewZAt(vec2 uv) {
+    float d = texture2D(tDepth, uv).x;
+    return (uNear * uFar) / ((uFar - uNear) * d - uFar);
+  }
+  vec3 viewPosAt(vec2 uv) {
+    float z = viewZAt(uv);
+    return vec3((uv * 2.0 - 1.0) * uProj * -z, z);
+  }`;
+
+const AO_FRAGMENT = /* glsl */ `
+  ${DEPTH_PARS}
+  uniform vec2 uTexel; // one half-size pixel in uv
+  uniform float uRadius, uPxPerMetre, uBias, uStrength, uMinPx;
+  varying vec2 vUv;
+  void main() {
+    if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0); return; } // sky
+    vec3 p = viewPosAt(vUv);
+    // Normal from the neighbours on the nearer side, so silhouettes do not tilt it.
+    vec3 pr = viewPosAt(vUv + vec2(uTexel.x, 0.0)), pl = viewPosAt(vUv - vec2(uTexel.x, 0.0));
+    vec3 pu = viewPosAt(vUv + vec2(0.0, uTexel.y)), pd = viewPosAt(vUv - vec2(0.0, uTexel.y));
+    vec3 dx = abs(pr.z - p.z) < abs(p.z - pl.z) ? pr - p : p - pl;
+    vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
+    vec3 n = normalize(cross(dx, dy));
+    float rPx = uRadius * uPxPerMetre / -p.z;
+    float fade = smoothstep(uMinPx * 0.5, uMinPx, rPx);
+    if (fade <= 0.0) { gl_FragColor = vec4(1.0); return; }
+    // 4 x 4 interleaved rotation of the sample spiral; the blur pass averages it out.
+    vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+    float rot = (cell.x * 4.0 + mod(cell.y * 3.0 + cell.x, 4.0)) * 0.3927; // 2 pi / 16
+    float occ = 0.0;
+    for (int i = 0; i < ${AO_SAMPLES}; i++) {
+      float t = (float(i) + 0.5) / ${AO_SAMPLES}.0;
+      float a = rot + float(i) * 2.39996; // golden angle
+      vec2 off = vec2(cos(a), sin(a)) * sqrt(t) * rPx * uTexel;
+      vec3 v = viewPosAt(vUv + off) - p;
+      float l = length(v);
+      float rise = dot(v, n) / max(l, 1e-4);
+      occ += max(rise - uBias, 0.0) * (1.0 - smoothstep(uRadius, 2.0 * uRadius, l));
+    }
+    occ /= ${AO_SAMPLES}.0 * (1.0 - uBias);
+    gl_FragColor = vec4(vec3(1.0 - uStrength * fade * occ), 1.0);
+  }`;
+
+const AO_BLUR_FRAGMENT = /* glsl */ `
+  ${DEPTH_PARS}
+  uniform sampler2D tAO;
+  uniform vec2 uTexel;
+  varying vec2 vUv;
+  void main() {
+    float z0 = viewZAt(vUv);
+    float sum = 0.0, wsum = 0.0;
+    for (int j = 0; j < 4; j++) {
+      for (int i = 0; i < 4; i++) {
+        vec2 uv = vUv + (vec2(float(i), float(j)) - 1.5) * uTexel;
+        float w = max(0.0, 1.0 - abs(viewZAt(uv) - z0) / (0.02 * -z0 + 0.2));
+        sum += texture2D(tAO, uv).r * w;
+        wsum += w;
+      }
+    }
+    gl_FragColor = vec4(vec3(wsum > 0.0 ? sum / wsum : 1.0), 1.0);
+  }`;
+
+const COMPOSITE_FRAGMENT = /* glsl */ `
+  ${DEPTH_PARS}
+  uniform sampler2D tColor, tAO, tMap;
+  uniform vec2 uTexel; // one full-size pixel in uv
+  uniform float uSigmaPx; // map R = 1 means this sigma in pixels
+  uniform float uFocus; // camera distance to the focus, metres
+  uniform vec3 uVeilNeutral, uVeilWarm, uGlow;
+  uniform vec4 uMix; // blur, contact shadows, veil, glow (1 = on; for checks)
+  uniform int uShow; // 0 the picture; checks: 1 contact shadows, 2 veil, 3 blur sigma, 4 glow
+  varying vec2 vUv;
+  void main() {
+    vec4 m = texture2D(tMap, vUv);
+    bool sky = texture2D(tDepth, vUv).x >= 1.0;
+    float rel = sky ? 2.0 : -viewZAt(vUv) / uFocus; // about 0.8 at the bottom, 1.4 at the top
+    float sigma = m.r * uSigmaPx * mix(0.85, 1.15, smoothstep(0.8, 1.6, rel)) * uMix.x;
+    vec3 c = texture2D(tColor, vUv).rgb;
+    if (sigma > 0.1) {
+      // Gaussian from a 12-tap golden-angle spiral out to 2.2 sigma, plus the centre.
+      vec3 sum = c;
+      float wsum = 1.0;
+      for (int i = 0; i < 12; i++) {
+        float r = 2.2 * sqrt((float(i) + 0.5) / 12.0);
+        float a = float(i) * 2.39996;
+        float w = exp(-0.5 * r * r);
+        sum += texture2D(tColor, vUv + vec2(cos(a), sin(a)) * r * sigma * uTexel).rgb * w;
+        wsum += w;
+      }
+      c = sum / wsum;
+    }
+    if (!sky) c *= mix(1.0, texture2D(tAO, vUv).r, uMix.y);
+    float veil = m.g * mix(0.6, 1.0, smoothstep(0.8, 1.5, rel)) * uMix.z;
+    c = mix(c, mix(uVeilNeutral, uVeilWarm, m.a), veil);
+    c = 1.0 - (1.0 - c) * (1.0 - uGlow * (m.b * uMix.w));
+    if (uShow == 1) c = vec3(sky ? 1.0 : texture2D(tAO, vUv).r);
+    if (uShow == 2) c = vec3(veil / 0.4);
+    if (uShow == 3) c = vec3(sigma / 3.0);
+    if (uShow == 4) c = vec3(m.b / 0.15);
+    gl_FragColor = vec4(c, 1.0);
+  }`;
+
+/**
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {THREE.Scene} scene
+ * @param {THREE.PerspectiveCamera} camera
+ * @param {object} quality the parsed quality layers (the caller creates the effects only with
+ *   effects:on; nothing else reads them yet)
+ * @param {{focusDistance?: () => number}} [opts] camera distance to the focus, metres (the
+ *   depth terms are relative to it); default: the distance to the point the centre looks at
+ * @returns {{render(): void, resize(w: number, h: number): void, dispose(): void, mix: THREE.Vector4, show(n: number): void}}
+ */
+export function createEffects(renderer, scene, camera, quality, opts = {}) {
+  const size = new THREE.Vector2();
+  renderer.getDrawingBufferSize(size);
+
+  const depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+  const sceneTarget = new THREE.WebGLRenderTarget(size.x, size.y, {
+    samples: renderer.getPixelRatio() >= HIGH_DPR ? 2 : 4, depthTexture, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+  });
+  sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
+  sceneTarget.texture.internalFormat = 'RGBA8';
+  sceneTarget.isXRRenderTarget = true; // see the header: compile the scene as for the canvas
+  const half = () => [Math.max(1, Math.ceil(size.x / 2)), Math.max(1, Math.ceil(size.y / 2))];
+  const aoTarget = new THREE.WebGLRenderTarget(...half(), { depthBuffer: false });
+  const aoBlurTarget = new THREE.WebGLRenderTarget(...half(), { depthBuffer: false });
+
+  const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  let mapSigmaScale = 0;
+  let mapAspect = 0;
+
+  const proj = new THREE.Vector2();
+  const near = { value: 1 }, far = { value: 1000 };
+  const depthUniforms = { tDepth: { value: depthTexture }, uNear: near, uFar: far, uProj: { value: proj } };
+  const halfTexel = new THREE.Vector2();
+  const fullTexel = new THREE.Vector2();
+
+  const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({
+    vertexShader: VERTEX, fragmentShader, uniforms: { ...depthUniforms, ...uniforms }, depthTest: false, depthWrite: false,
+  });
+  const aoMaterial = pass(AO_FRAGMENT, {
+    uTexel: { value: halfTexel }, uRadius: { value: AO_RADIUS }, uPxPerMetre: { value: 1 },
+    uBias: { value: AO_BIAS }, uStrength: { value: AO_STRENGTH }, uMinPx: { value: AO_MIN_PX },
+  });
+  const aoBlurMaterial = pass(AO_BLUR_FRAGMENT, { tAO: { value: aoTarget.texture }, uTexel: { value: halfTexel } });
+  const mix = new THREE.Vector4(1, 1, 1, 1);
+  const compositeMaterial = pass(COMPOSITE_FRAGMENT, {
+    tColor: { value: sceneTarget.texture }, tAO: { value: aoBlurTarget.texture }, tMap: { value: map },
+    uTexel: { value: fullTexel }, uSigmaPx: { value: 0 }, uFocus: { value: 100 },
+    uVeilNeutral: { value: srgb(VEIL_NEUTRAL) }, uVeilWarm: { value: srgb(VEIL_WARM) }, uGlow: { value: srgb(GLOW_COLOR) },
+    uMix: { value: mix }, uShow: { value: 0 },
+  });
+
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), compositeMaterial);
+  quad.frustumCulled = false;
+  const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  renderer.info.autoReset = false; // the debug panel counts the scene and the passes together
+
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
+
+  function rebuildMap() {
+    camera.updateMatrixWorld();
+    right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    const sunDir = sunScreenDirection(SUN_DIR.toArray(), right.toArray(), up.toArray());
+    const m = buildScreenMap(camera.aspect, sunDir);
+    map.image = { data: m.data, width: m.width, height: m.height };
+    map.needsUpdate = true;
+    mapSigmaScale = m.sigmaScale;
+    mapAspect = camera.aspect;
+  }
+
+  /** After the renderer was resized: follows its drawing buffer (CSS size times pixel ratio). */
+  function resize() {
+    renderer.getDrawingBufferSize(size);
+    sceneTarget.setSize(size.x, size.y);
+    const [hw, hh] = half();
+    aoTarget.setSize(hw, hh);
+    aoBlurTarget.setSize(hw, hh);
+    halfTexel.set(1 / hw, 1 / hh);
+    fullTexel.set(1 / size.x, 1 / size.y);
+    compositeMaterial.uniforms.uSigmaPx.value = 0; // set with the map in render()
+  }
+  resize();
+
+  function focusDistance() {
+    if (opts.focusDistance) return opts.focusDistance();
+    fwd.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    return fwd.y < -1e-3 ? camera.position.y / -fwd.y : 100;
+  }
+
+  function drawPass(material, target) {
+    quad.material = material;
+    renderer.setRenderTarget(target);
+    renderer.render(quad, quadCamera);
+  }
+
+  function render() {
+    renderer.info.reset();
+    if (camera.aspect !== mapAspect) rebuildMap();
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    proj.set(tanHalf * camera.aspect, tanHalf);
+    near.value = camera.near;
+    far.value = camera.far;
+    aoMaterial.uniforms.uPxPerMetre.value = (size.y / 2) / (2 * tanHalf);
+    compositeMaterial.uniforms.uSigmaPx.value = mapSigmaScale * size.y;
+    compositeMaterial.uniforms.uFocus.value = focusDistance();
+
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(sceneTarget);
+    renderer.render(scene, camera);
+    drawPass(aoMaterial, aoTarget);
+    drawPass(aoBlurMaterial, aoBlurTarget);
+    drawPass(compositeMaterial, null);
+    renderer.setRenderTarget(previous);
+  }
+
+  function dispose() {
+    for (const t of [sceneTarget, aoTarget, aoBlurTarget]) t.dispose();
+    for (const m of [aoMaterial, aoBlurMaterial, compositeMaterial]) m.dispose();
+    depthTexture.dispose();
+    map.dispose();
+    quad.geometry.dispose();
+    renderer.info.autoReset = true;
+  }
+
+  return {
+    render, resize, dispose,
+    /** Strength of each effect (blur, contact shadows, veil, glow), 1 = as tuned; for checks. */
+    mix,
+    /** Shows one effect's amount in grey instead of the picture (1 contact shadows, 2 veil, 3 blur, 4 glow; 0 the picture). */
+    show(n) { compositeMaterial.uniforms.uShow.value = n | 0; },
+  };
+}
