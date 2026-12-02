@@ -93,6 +93,7 @@ change; levels built before the change keep the old circles in props.json until 
     rock_tor_     4.0 m               yes      granite pile (but see COLLIDERS)
     rock_coast_   3.0 m               yes      coastal rock (but see COLLIDERS)
     cliff_        5.0 m               yes      cliff piece of a steep face (but see COLLIDERS)
+    massif_       8.0 m               yes      one authored rock massif (but see COLLIDERS)
     bush_         0.9 m               no       bush, about 1.8 m across
     boulder_      0.8 m               no       loose boulder, 1 to 2 m
     stone_        0.3 m               no
@@ -169,6 +170,7 @@ PROP_FAMILIES = {
     "rock_tor_": (4.0, True),
     "rock_coast_": (3.0, True),
     "cliff_": (5.0, True),
+    "massif_": (8.0, True),
     "bush_": (0.9, False),
     "boulder_": (0.8, False),
     "stone_": (0.3, False),
@@ -198,6 +200,12 @@ COLLIDERS = {
                     (5.5, -0.5, 3.4), (8.5, -0.5, 3.5), (11.0, 1.0, 3.1)],
     "cliff_big_b": [(-8.5, 0.6, 3.8), (-4.9, -0.2, 3.8), (-2.2, 2.4, 2.0), (-1.4, -0.6, 3.7), (2.3, 1.8, 2.4),
                     (3.8, -1.4, 3.4), (4.6, 0.9, 3.7), (9.1, 1.0, 3.5)],
+    "massif_a": [(-11.6, 5.9, 2.0), (-8.0, 0.1, 4.7), (-3.8, 5.0, 4.5), (-1.2, -1.7, 5.3), (4.9, 5.5, 3.1),
+                 (5.4, -0.4, 4.6), (10.4, 3.8, 4.0), (10.8, -1.2, 2.2)],
+    "massif_b": [(-7.6, 5.2, 4.0), (-7.6, -2.4, 2.9), (-7.4, 1.5, 3.2), (-1.8, -0.7, 4.1), (3.5, 1.7, 2.8),
+                 (3.6, -2.2, 2.7), (3.7, 6.1, 3.6), (8.5, 0.1, 3.6)],
+    "massif_small": [(-3.8, 4.9, 1.6), (-3.7, 2.6, 1.8), (-1.2, -0.3, 4.1), (-0.5, 5.6, 0.8), (3.7, 4.9, 1.6),
+                     (3.8, 1.4, 2.1), (4.0, -1.5, 1.7)],
 }
 
 # fill_detail (see "Detail" in the header).

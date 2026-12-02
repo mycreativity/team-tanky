@@ -79,8 +79,8 @@ const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibil
 // Who casts into the cached shadow map, per `shadows` level.
 const CASTERS = {
   off: [],
-  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_'],
-  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
+  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_'],
+  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
@@ -93,6 +93,7 @@ const BLOBS = [
   ['rock_tor_', { circle: 1.25, strength: 0.5 }],
   ['rock_coast_', { circle: 1.15, strength: 0.45 }],
   ['cliff_', { circle: 1.1, strength: 0.45 }],
+  ['massif_', { circle: 1.1, strength: 0.5 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_FADE_START = 300; // metres from the camera
