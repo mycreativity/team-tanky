@@ -13,6 +13,8 @@
 // Zooming out, the live shadows fade to nothing between 70 % and 100 % of a view radius of
 // 1000 m (shadow_window.js liveShadowFade, uniform uLiveShadowFade), and only then is the map
 // switched off, so they never pop; the baked ground shadows stay at every zoom.
+// The props cast with their far models where the camera is well beyond their near range
+// (props_view.js, props_cull.js casterFar), which keeps a zoomed-out redraw cheap.
 //
 // Haze (target L4) is not three.js Fog. Every material that should fade into the
 // distance calls applyHaze(material): its fragment shader then mixes towards a haze
