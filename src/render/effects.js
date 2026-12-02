@@ -4,7 +4,7 @@
 // passes for the contact shadows and one full-resolution composite to the canvas.
 //
 //   1. scene  -> sceneTarget (full size, colour + depth texture; 4x MSAA like the canvas,
-//              2x from a pixel ratio of 1.5 up, see HIGH_DPR)
+//              2x from a pixel ratio of 1.5 up, none from 2 up, see msaaSamples)
 //   2. ao     -> aoTarget (half size): soft contact shadows, a light screen-space ambient
 //              occlusion from the depth alone (normals from neighbouring depths)
 //   3. aoBlur -> aoBlurTarget (half size): depth-aware 4 x 4 blur, removes the 4 x 4 noise
@@ -22,7 +22,8 @@
 // storage is plain RGBA8 (internalFormat), so nothing decodes or encodes it again: the
 // target holds exactly the bytes the canvas would have held, and with every effect at zero
 // the composite reproduces the plain path pixel for pixel below a pixel ratio of 1.5 (where
-// both use 4x MSAA; checked in the Task 15 report). Above it only the edges differ (2x).
+// both use 4x MSAA; checked in the Task 15 report). Above it only the edges differ (2x, or
+// no MSAA from a pixel ratio of 2).
 
 import * as THREE from 'three';
 import { buildScreenMap, sunScreenDirection } from './effects_maps.js';
@@ -39,11 +40,13 @@ const AO_SAMPLES = 10;
 const SEA_MARGIN = 0.05; // metres above the sea surface (y = 0) below which nothing gets contact shadows
 const AO_MIN_PX = 3; // below this radius in half-size pixels (wide zoom) the shadows fade out
 
-// The scene target is multisampled 4x like the canvas, but only 2x from this pixel ratio
-// up: on a DPR 2 screen a pixel is a quarter of a CSS pixel, so 2x is enough for the edges,
-// and 4x plus resolving the depth texture costs about 0.7 ms more per frame at 3200 x 1800
-// (cost log).
-const HIGH_DPR = 1.5;
+// MSAA of the scene target by pixel ratio: 4x like the canvas at DPR 1, 2x from 1.5, none
+// from 2 (controller ruling after the sea merge: a DPR 2 pixel is a quarter of a CSS pixel
+// and edges stay fine, while MSAA with the depth resolve and the large blended sea cost about
+// 1.9 ms per frame at 3200 x 1800; cost log).
+export function msaaSamples(pixelRatio) {
+  return pixelRatio >= 2 ? 0 : pixelRatio >= 1.5 ? 2 : 4;
+}
 
 // Veil colours, sRGB: milky and light away from the sun, warm towards it (the haze colour
 // of stage.js, a little lighter). Glow: the sun's colour.
@@ -198,7 +201,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
 
   const depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
   const sceneTarget = new THREE.WebGLRenderTarget(size.x, size.y, {
-    samples: renderer.getPixelRatio() >= HIGH_DPR ? 2 : 4, depthTexture, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    samples: msaaSamples(renderer.getPixelRatio()), depthTexture, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
   sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
   sceneTarget.texture.internalFormat = 'RGBA8';
