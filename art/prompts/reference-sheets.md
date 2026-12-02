@@ -96,3 +96,17 @@ Object: a stretch of coast as in the top left of the reference, about 60 metres 
 Grass slopes gently down to a narrow sand beach (#c2a77a), darker and wet at the waterline (#6b5a45); several broken white foam lines run parallel to the shore in the water; deep water is muted blue (#3f6f8f), greener and lighter in the shallows (#5f9a9a), the sandy seabed visible in the first metres; a fine directional wave pattern over the water.
 Show it twice: (1) from the game camera at about 50 degrees from above, (2) a variant where grass and rock reach the water with no beach.
 ```
+
+## 10. Fisherman's hut — `hut_fisher.png` (added 2 December 2026)
+
+```
+Object: an old, weathered, half-broken fisherman's hut standing at the shore of a small bay, in the style of the reference: a small single-room hut of grey-brown planks (#6e6252 to #8a7d68) on low stone footings, a sagging pitched roof of dark weathered boards with a few holes and one corner fallen in, a crooked door hanging open, a small window with a broken shutter, a few loose planks and a coil of rope and an old crate beside it, grass growing against the walls. Period: early-to-mid 20th century, matching the tanks; not medieval, not fantasy, not cartoon.
+Show it four times: (1) from the game camera at about 50 degrees from above, (2) from the front, (3) from the side, (4) straight from above.
+```
+
+## 11. Rock massif — `rock_massif.png` (added 2 December 2026)
+
+```
+Object: a large granite rock massif as on the top left and right of the reference: one big fused mass about 25 metres wide and 12 metres high, rounded and weathered like a granite tor, built from a few huge rounded masses pressed together with deep dark vertical clefts between them and stepped shoulders, a few large boulders fallen at its foot. In the sun the tops are pale warm grey to beige (#a89c86), the sides cool grey (#9a9690), the clefts and shadow sides deep blue-grey (#4c4f5a). Grass only as a thin dark olive skin on flat ledges and the top (#4f5a2c to #66733a), never bright green, never covering whole rocks.
+Show it three times: (1) from the game camera at about 50 degrees from above, (2) from the side, (3) a smaller variant about 12 metres wide.
+```
