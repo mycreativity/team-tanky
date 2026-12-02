@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng } from '../src/world/png.js';
-import { buildLevel, parseLevelJson, propBlocks, sampleHeight } from '../src/world/level.js';
+import { buildLevel, parseLevelJson, propBlocks, propColliders, sampleHeight } from '../src/world/level.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { inflateNode } from './helpers/png_node.js';
@@ -206,6 +206,51 @@ for (const [name, hill, minArea] of [['kit_showcase', SHOWCASE_BANK_HILL, 60], [
     assert.ok(Math.max(...deg) < 66, `nothing near-vertical (${Math.max(...deg).toFixed(1)} degrees)`);
   });
 }
+// Paths follow the terrain like a track (landforms.path grades the tread, at most 16 % along
+// it) and keep their tread clear of props (level.keep_props_off, fill_detail included).
+for (const name of LEVELS) {
+  test(`${name}: no prop stands on a path's tread`, async () => {
+    const { level } = await loadLevelFolder(name);
+    const g = level.ground;
+    const path = (x, z) => {
+      const ix = Math.round((x - level.minX) / g.cell), iz = Math.round((z - level.minZ) / g.cell);
+      return ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz ? 0 : g.data[(iz * g.nx + ix) * 8 + 3];
+    };
+    for (const p of level.props) {
+      for (const c of propColliders(p)) {
+        // The centre and the footprint's edge less half a texel's diagonal (the level script
+        // tests the nodes inside the circle).
+        const r = Math.max(0, c.r - 0.36);
+        for (let a = 0; a < 8; a++) {
+          for (const rr of a === 0 ? [0, r] : [r]) {
+            const w = path(c.x + rr * Math.cos(a * Math.PI / 4), c.z + rr * Math.sin(a * Math.PI / 4));
+            assert.ok(w < 240, `${p.kind} ${p.id} at (${p.x}, ${p.z}) stands on a path (weight ${w})`);
+          }
+        }
+      }
+    }
+  });
+
+  test(`${name}: path treads are graded, never a steep face`, async () => {
+    const { level } = await loadLevelFolder(name);
+    const g = level.ground, slopes = [];
+    for (let iz = 2; iz < g.nz - 2; iz++) {
+      for (let ix = 2; ix < g.nx - 2; ix++) {
+        if (g.data[(iz * g.nx + ix) * 8 + 3] < 240) continue;
+        const x = level.minX + ix * g.cell, z = level.minZ + iz * g.cell;
+        const gx = (sampleHeight(level, x + 1, z) - sampleHeight(level, x - 1, z)) / 2;
+        const gz = (sampleHeight(level, x, z + 1) - sampleHeight(level, x, z - 1)) / 2;
+        slopes.push(Math.hypot(gx, gz));
+      }
+    }
+    assert.ok(slopes.length > 500, `${slopes.length} tread texels`);
+    slopes.sort((a, b) => a - b);
+    const p99 = slopes[Math.floor(slopes.length * 0.99)], max = slopes[slopes.length - 1];
+    assert.ok(p99 <= 0.2, `99 % of the tread at most 20 % steep (${(p99 * 100).toFixed(1)} %)`);
+    assert.ok(max <= 0.3, `no tread texel steeper than 30 % (${(max * 100).toFixed(1)} %)`);
+  });
+}
+
 const SHOWCASE_GROUPS = [{ x: 430, z: 75, radius: 14 }, { x: 540, z: 80, radius: 13 }];
 const SHOWCASE_OUTCROP = { x: 455, z: 192 };
 

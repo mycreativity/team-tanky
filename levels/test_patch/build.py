@@ -118,3 +118,4 @@ def _path_segment(level, ax, az, bx, bz, half, soft):
     t = np.clip((X - ax) * ux + (Z - az) * uz, 0, length)
     d = np.hypot(X - ax - t * ux, Z - az - t * uz)
     level.add_path_direction(ux, uz, 1 - smoothstep(half + soft + 2, half + soft + 4, d))
+    level.keep_props_off(d < half + 0.3 * soft)  # no props on the tread

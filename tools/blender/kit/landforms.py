@@ -50,10 +50,11 @@ hash() or numpy's random generators.
 """
 
 import math
+import os
 
 import numpy as np
 
-from level_lib import HEIGHT_CELL, rotate, smoothstep
+from level_lib import HEIGHT_CELL, prop_family, rotate, smoothstep
 
 TWO_PI = 2.0 * math.pi
 _M64 = (1 << 64) - 1
@@ -82,6 +83,15 @@ TUFTS = ["tuft_a", "tuft_b", "tuft_c"]
 RUBBLE = ["rubble_a", "rubble_b"]
 PEBBLE_PROPS = ["pebbles_a", "pebbles_b"]
 COAST_ROCKS = ["rock_coast_a", "rock_coast_b"]
+
+# Cliff kit pieces (rocks agent, CC0 scans; cliff_wall below places them along steep faces).
+# Assumed until the models exist, and to be matched by them: the face looks along local +z,
+# the origin is the middle of the piece's base at ground level, and the model reaches about
+# 1 m below its origin (the sink is in the model, so props.json keeps y = ground). Sizes at
+# scale 1 in metres: (width along local x, height, depth along local z).
+CLIFF_PIECES = {"cliff_a": (8.0, 6.0, 3.0), "cliff_b": (7.0, 7.0, 3.0), "cliff_c": (9.0, 5.0, 3.5)}
+CLIFF_TOP = "cliff_top_a"
+CLIFF_MODELS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "assets", "models"))
 
 
 # -- randomness -----------------------------------------------------------------
@@ -908,11 +918,82 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
 
 # -- path ------------------------------------------------------------------------------
 
+PATH_GRADE = 0.16  # the steepest a path's graded tread may climb, over PATH_GRADE_RUN metres
+PATH_GRADE_RUN = 4.0
+PATH_SMOOTH = 12.0  # metres: the running mean (three passes) that grades the tread's profile
+PATH_MAX_CUT = 2.2  # metres the tread may be cut into or filled above the ground
+PATH_MAX_SIDE = 0.75  # side slope (tangent) of the ground across the tread it may cut into
+
+
+def _running_mean(a, n):
+    """Mean over n samples centred on each one, the ends held (edge padding)."""
+    if n <= 1:
+        return a.copy()
+    k = n // 2
+    p = np.concatenate([np.full(k, a[0]), a, np.full(k, a[-1])])
+    c = np.concatenate([[0.0], np.cumsum(p)])
+    return (c[2 * k + 1:] - c[:-2 * k - 1]) / (2 * k + 1)
+
+
+def _grade_stretch(cum, h, run):
+    """(worst grade over `run` metres, arc length where that stretch starts)."""
+    t = np.arange(0.0, max(cum[-1] - run, 0.0) + 1e-9, 0.5)
+    g = np.abs(np.interp(t + run, cum, h) - np.interp(t, cum, h)) / run
+    k = int(np.argmax(g))
+    return float(g[k]), float(t[k])
+
+
+def _path_profile(level, line, name):
+    """The graded height along a path's centre line (1 m spacing): the ground smoothed by
+    a running mean, so the tread cuts through bumps and fills dips like a real track.
+    ValueError, naming the stretch, when the route cannot be graded: the profile would
+    climb more than PATH_GRADE, the tread would cut or fill more than PATH_MAX_CUT, or the
+    ground across it is steeper than PATH_MAX_SIDE (a face). Returns (profile, arc length)."""
+    seg = np.hypot(*np.diff(line, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    h = sample_heights(level, line[:, 0], line[:, 1])
+    n = max(1, int(round(PATH_SMOOTH / max(float(np.mean(seg)), 1e-6))))
+    prof = h
+    for _ in range(3):
+        prof = _running_mean(prof, n)
+
+    def at(t):
+        return f"({np.interp(t, cum, line[:, 0]):.1f}, {np.interp(t, cum, line[:, 1]):.1f})"
+
+    g, t0 = _grade_stretch(cum, prof, PATH_GRADE_RUN)
+    if g > PATH_GRADE:
+        raise ValueError(f"{name}: the route climbs {g:.0%} between {at(t0)} and {at(t0 + PATH_GRADE_RUN)}, more "
+                         f"than {PATH_GRADE:.0%}; reroute it (around the slope, switchbacks or a ramp)")
+    cut = np.abs(prof - h)
+    k = int(np.argmax(cut))
+    if cut[k] > PATH_MAX_CUT:
+        raise ValueError(f"{name}: the tread would be cut or filled {cut[k]:.1f} m at {at(cum[k])}, more than "
+                         f"{PATH_MAX_CUT} m (a ridge, a face or a hollow on the route); reroute it")
+    tang = np.gradient(line, axis=0)
+    tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
+    nx_, nz_ = tang[:, 1], -tang[:, 0]
+    side = np.abs(sample_heights(level, line[:, 0] + nx_, line[:, 1] + nz_)
+                  - sample_heights(level, line[:, 0] - nx_, line[:, 1] - nz_)) / 2.0
+    side = _running_mean(side, 3)
+    k = int(np.argmax(side))
+    if side[k] > PATH_MAX_SIDE:
+        raise ValueError(f"{name}: the ground across the route at {at(cum[k])} slopes {side[k]:.2f} (tangent), "
+                         f"steeper than {PATH_MAX_SIDE}: it crosses a face; reroute it")
+    return prof, cum
+
+
 def path(level, points, width=4.0, seed=0):
-    """A worn path along a spline through the points (G3): its width wanders between about
-    0.7 and 1.3 times `width`, its edges are ragged with grass creeping in, a fringe of
-    earth runs along it, and its bed is flattened across and worn about 0.12 m into the
-    ground; its direction goes to the path-direction map. Path-edge decals follow both edges here and there; a few pebbles lie on it."""
+    """A worn path along a spline through the points (G3), following the terrain like a
+    track: its tread is graded along its length (a running mean of the ground, cut into
+    bumps and filled over dips, with soft shoulders back to the ground), so it climbs at
+    most PATH_GRADE; a route that would climb more, cut deeper than PATH_MAX_CUT or cross a
+    face fails the build with the stretch named (reroute it: around, switchbacks, a ramp).
+    Its width wanders between about 0.7 and 1.3 times `width`, its edges are ragged with
+    grass creeping in, a fringe of earth runs along it, and its bed is worn about 0.12 m into
+    the ground; its direction goes to the path-direction map. Path-edge decals follow both
+    edges here and there. No props on its tread (level.keep_props_off): props already there
+    are removed, later ones (fill_detail included) keep off; the export checks its grade
+    again on the final ground."""
     log = _Log(level)
     pts = np.asarray(points, dtype=np.float64)
     rand = Rand(seed, "path", float(pts[0][0]), float(pts[0][1]))
@@ -926,7 +1007,7 @@ def path(level, points, width=4.0, seed=0):
     line = line + np.stack([tang[:, 1], -tang[:, 0]], axis=1) * wiggle[:, None]
 
     half = 0.5 * width
-    reach = half * 1.4 + 4.0
+    reach = half * 1.4 + 9.0  # the shoulders of a deep cut reach several metres out
     patch = _Patch.around_line(level, line, reach)
     F = _LineField(patch, line, reach)
     ok = F.valid
@@ -940,11 +1021,21 @@ def path(level, points, width=4.0, seed=0):
     d = np.where(ok, F.d, 1e9)
     de = d + nE * half * 0.55  # ragged edges
 
-    # Height: flatten across towards the centre line, then wear it in.
-    hc = sample_heights(level, F.qx, F.qz)
-    core = (1.0 - smoothstep(hw * 0.6, hw + 1.6, d)) * ok
-    dh = (hc - patch.h) * 0.6 * core - 0.12 * (1.0 - smoothstep(hw * 0.5, hw + 0.8, d)) * ok
+    # Height: the tread graded to the profile along the line, level across, with shoulders
+    # that widen with the cut or fill (about 1:1.6), then worn in.
+    name = f"path (seed {seed}) from ({pts[0][0]:.0f}, {pts[0][1]:.0f})"
+    prof, cum = _path_profile(level, line, name)
+    target = np.interp(F.t, cum, prof)
+    cut = target - patch.h
+    shoulder = np.clip(1.5 + 1.6 * np.abs(cut), 1.5, 7.0)
+    core = (1.0 - smoothstep(hw * 0.9, hw + shoulder, d)) * ok
+    dh = cut * core - 0.12 * (1.0 - smoothstep(hw * 0.5, hw + 0.8, d)) * ok
     patch.height(np.where(ok, dh, 0.0))
+    g, t0 = _grade_stretch(cum, sample_heights(level, line[:, 0], line[:, 1]), PATH_GRADE_RUN)
+    if g > PATH_GRADE + 0.03:
+        raise ValueError(f"{name}: after grading the tread still climbs {g:.0%} near "
+                         f"({np.interp(t0, cum, line[:, 0]):.1f}, {np.interp(t0, cum, line[:, 1]):.1f}); reroute it")
+    level.add_path_check(line, name)
 
     fringe_out = hw + 1.4 + 0.9 * fbm(patch.X, patch.Z, rand.seed(), 3.0)
     patch.paint("earth", 0.55 * smoothstep(hw - 0.3, hw + 0.3, de) * (1.0 - smoothstep(hw + 0.4, fringe_out, de)) * ok)
@@ -953,6 +1044,11 @@ def path(level, points, width=4.0, seed=0):
     # Which way it runs (path_dir.png), out to a few metres beyond the paint, so the path
     # texture's streaks (ruts) follow the path.
     patch.direction(F.tx, F.tz, (1.0 - smoothstep(hw + 2.0, hw + 4.0, d)) * ok)
+    # No props on the tread as painted (its ragged edges included; the grass beyond keeps
+    # its tufts).
+    tread = np.zeros(level.height.shape, dtype=bool)
+    tread[patch.sl] = ok & (de < hw)
+    level.keep_props_off(tread)
 
     # Edge decals, grass (image top) away from the path.
     t = rand.uniform(3.0, 9.0)
@@ -964,12 +1060,6 @@ def path(level, points, width=4.0, seed=0):
         _decal(level, rand.choice(PATH_EDGES), px + nxl * off, pz + nzl * off, rot_up(nxl, nzl),
                rand.uniform(7.0, 11.0), rand.uniform(1.3, 1.7))
         t += rand.uniform(9.0, 16.0)
-    t = rand.uniform(10.0, 25.0)
-    while t < F.length:
-        px, pz, ux, uz = F.at(t)
-        o = rand.uniform(-0.5, 0.5) * half
-        _place(level, rand.choice(PEBBLE_PROPS), px + uz * o, pz - ux * o, rand.angle(), rand.uniform(0.8, 1.2), None, 0.5)
-        t += rand.uniform(22.0, 40.0)
     return log.result(length=F.length)
 
 
@@ -1165,6 +1255,10 @@ def cliff(level, points, height=8.0, seed=0):
         o = face / 2 + 1.5
         _decal(level, rand.choice(EARTH_EDGES), px + uz * o, pz - ux * o, rot_up(uz, -ux), rand.uniform(7.0, 10.0), 1.5)
         t += rand.uniform(12.0, 18.0)
+    # Real rock masses on the face, once the cliff kit exists (its own random stream).
+    face_mask = np.zeros(level.height.shape, dtype=bool)
+    face_mask[patch.sl] = (ew > 0.3) & (np.abs(s) < face + 4.0)
+    cliff_wall(level, face_mask, seed=seed)
     return log.result(length=L)
 
 
@@ -1298,7 +1392,89 @@ def massif(level, x, z, seed=0):
     a_t = a_r + 3.0 + rand.uniform(-0.3, 0.3)
     rr = edge_along(field, x, z, a_t, 1.0, reach) + 13.0
     trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
+    # Real rock masses on the steep flanks, once the cliff kit exists (its own random stream).
+    flanks = np.zeros(level.height.shape, dtype=bool)
+    flanks[patch.sl] = rho < 1.1
+    cliff_wall(level, flanks, seed=seed)
     return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"])
+
+
+# -- cliff pieces ---------------------------------------------------------------------------
+
+def _kit_kinds(kinds):
+    """The kinds whose model is in assets/models and whose family level_lib knows."""
+    out = []
+    for k in kinds:
+        if not os.path.exists(os.path.join(CLIFF_MODELS, k + ".glb")):
+            continue
+        try:
+            prop_family(k)
+        except ValueError:
+            print(f"cliff_wall: {k}.glb exists but level_lib.PROP_FAMILIES has no family for it; skipped")
+            continue
+        out.append(k)
+    return out
+
+
+def cliff_wall(level, mask, seed=0, min_slope=1.2, spacing=0.7, top=True):
+    """Lines steep faces with cliff kit pieces (CLIFF_PIECES): real 3D rock masses instead
+    of rock texture draped over the slope. `mask` ((nz, nx) bool) limits the faces to one
+    landform; inside it every node steeper than `min_slope` (tangent) is a candidate. Pieces
+    are spaced `spacing` times their width apart (so they overlap), each turned to face
+    down the slope (local +z along the face's horizontal normal) with a little jitter,
+    scaled 0.8 to 1.3, the kind varied; with `top`, a cliff_top_a where the ground behind a
+    piece levels off. Its own random stream (Rand(seed, "cliff_wall")), so the landform
+    that calls it places everything else the same whether the pieces exist or not. Until the
+    models are in assets/models (and their family in level_lib) it places nothing and says
+    so. Returns the landform result dict (props, decals, skipped)."""
+    log = _Log(level)
+    kinds = _kit_kinds(list(CLIFF_PIECES))
+    if not kinds:
+        print("cliff_wall: no cliff kit pieces in assets/models yet (cliff_a/b/c); skipped")
+        return log.result(skipped=True)
+    tops = _kit_kinds([CLIFF_TOP]) if top else []
+    rand = Rand(seed, "cliff_wall")
+    _, _, metres = level.quantized_height()
+    gz, gx = np.gradient(metres, HEIGHT_CELL)
+    slope = np.hypot(gx, gz)
+    cand = np.asarray(mask, dtype=bool) & (slope > min_slope)
+    js, is_ = np.nonzero(cand)
+    if len(js) == 0:
+        return log.result(skipped=False)
+    # A fixed but scattered visiting order (hash of the node), steepest first within ties.
+    order = np.argsort(np.array([_hash_node(int(i), int(j), seed) for j, i in zip(js, is_)]), kind="stable")
+    placed = []  # (x, z, radius)
+    for k in order:
+        j, i = int(js[k]), int(is_[k])
+        x, z = level.min_x + i * HEIGHT_CELL, level.min_z + j * HEIGHT_CELL
+        kind = rand.choice(kinds)
+        sc = rand.uniform(0.8, 1.3)
+        jitter = rand.uniform(-0.25, 0.25)
+        w = CLIFF_PIECES[kind][0] * sc
+        if any((x - px) ** 2 + (z - pz) ** 2 < (spacing * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
+            continue
+        g = math.hypot(gx[j, i], gz[j, i])
+        nx_, nz_ = -gx[j, i] / g, -gz[j, i] / g  # downhill: the way the face looks
+        rot = math.atan2(nx_, nz_) + jitter  # local +z -> (sin rot, cos rot)
+        if level.place(kind, x, z, rot % TWO_PI, sc) is None:
+            continue
+        placed.append((x, z, w))
+        if tops:
+            d = CLIFF_PIECES[kind][2] * sc
+            for step in np.arange(d, d + 8.0, 0.5):
+                tx, tz = x - nx_ * step, z - nz_ * step
+                if not level.inside(tx, tz):
+                    break
+                ti, tj = int(round((tx - level.min_x) / HEIGHT_CELL)), int(round((tz - level.min_z) / HEIGHT_CELL))
+                if slope[tj, ti] < 0.7:
+                    level.place(rand.choice(tops), tx, tz, rot % TWO_PI, sc)
+                    break
+    return log.result(skipped=False)
+
+
+def _hash_node(i, j, seed):
+    """A fixed number per grid node and seed (splitmix64 on Python ints)."""
+    return _mix64((i * 0x9E3779B97F4A7C15 + j * 0xC2B2AE3D27D4EB4F + int(seed) * 0x165667B19E3779F9) & _M64)
 
 
 # -- props in groups -----------------------------------------------------------------------

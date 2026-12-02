@@ -27,7 +27,8 @@ Where things are (x, z; the camera looks north, along -z):
     tors        (222, 122) and (110, 150)
     mud low     (170, 124)
     path        from the bay base past the low's east side and the bank hill's foot to the
-                coast at the top left; a branch east of the low to the massif base
+                coast at the top left; a branch east of the low, round the massif's west foot to
+                the massif base
     bank hill   (204, 101), the bank on its south-east flank, facing the camera and mostly
                 in shade (a dark hollow with grey rock, as on the board)
     bases       bay (98, 214) by the bay (62, 182); massif (262, 292) south of the massif
@@ -70,7 +71,9 @@ BANK_HILL = (204.0, 101.0)
 # a branch leaves it east of the low for the massif base.
 PATH = [BAY_BASE, (125, 195), (168, 174), (186, 152), (190, 132), (184, 113), (168, 100), (148, 96),
         (128, 92), (110, 100)]
-BRANCH = [(190, 134), (208, 139), (236, 141), (252, 170), (240, 205), (232, 250), (250, 280), MASSIF_BASE]
+# The branch goes round the massif's west foot (over it, it ran down the rock face).
+BRANCH = [(190, 134), (208, 139), (228, 148), (236, 166), (224, 190), (212, 218), (213, 252), (226, 280), (246, 291),
+          MASSIF_BASE]
 
 
 def waterline_z(level, x, z0=140.0):

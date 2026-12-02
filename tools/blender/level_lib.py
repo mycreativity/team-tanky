@@ -41,6 +41,12 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
                                               streaks: (nz, nx) arrays of the direction (tx, tz)
                                               and a weight 0..1 (NaN or 0 = no path here); paths
                                               add up. Exported as path_dir.png (see below)
+    level.keep_props_off(mask)                no props on these nodes ((nz, nx) bool): the tread of a
+                                              path. Props already there whose footprint touches the
+                                              mask are removed; place() refuses new ones (returns
+                                              None), fill_detail included
+    level.add_path_check(line, name)          a path's centre line ((N, 2), 1 m spacing), checked
+                                              again on the final height at export (PATH_MAX_GRADE)
     level.place(kind, x, z, rot, scale, tint=None)   a prop; rot in radians about Y. Its y is
                                               the ground under it, sampled again at export from
                                               the exported height grid (bilinear, as
@@ -130,6 +136,8 @@ BAKE_CELL = 0.5
 BAKE_CLEAR_STEP = 0.1
 SHORE_CELL = 1.0
 SHORE_UNIT = 0.5  # metres per unit of shore.png
+PATH_MAX_GRADE = 0.2  # along a path's centre line over PATH_GRADE_RUN metres, on the exported height
+PATH_GRADE_RUN = 4.0
 PATH_DIR_CELL = 1.0  # path_dir.png
 PATH_DIR_BLUR = 1.5  # metres, half-width of each of the two box passes over the direction vectors
 SEA_LEVEL = 0.0  # the water surface; the shore map's waterline is where the ground crosses it
@@ -251,6 +259,9 @@ class Level:
         self.ground[:, :, 0] = 1.0
         self.bake_rgba = None
         self.path_dir = None  # (nz, nx, 3): summed w * cos 2a, w * sin 2a, w (add_path_direction)
+        self.no_props = None  # (nz, nx) bool: nodes props keep off (keep_props_off)
+        self.path_checks = []  # (name, centre line) re-checked at export (add_path_check)
+        self._next_id = 1  # prop ids: ascending, never reused (props can be removed)
         self.props = []
         self.decals = []
         self.bases = []
@@ -398,6 +409,64 @@ class Level:
         step = int(round(PATH_DIR_CELL / HEIGHT_CELL))
         return np.ascontiguousarray(rgba[::step, ::step])
 
+    def keep_props_off(self, mask):
+        """No props on these nodes (an (nz, nx) bool array, e.g. a path's tread): props
+        already placed whose footprint touches them are removed, place() refuses new ones."""
+        mask = np.broadcast_to(np.asarray(mask, dtype=bool), self.height.shape)
+        self.no_props = mask.copy() if self.no_props is None else (self.no_props | mask)
+        self.props = [p for p in self.props if not self.on_no_props(p)]
+
+    def on_no_props(self, p):
+        """True when a prop's footprint (its ground circles) touches a keep_props_off node."""
+        if self.no_props is None:
+            return False
+        c = HEIGHT_CELL
+        for x, z, r in _footprint(p):
+            # The node nearest the centre (a small circle may hold none), then all within r.
+            ic = min(self.nx - 1, max(0, int(round((x - self.min_x) / c))))
+            jc = min(self.nz - 1, max(0, int(round((z - self.min_z) / c))))
+            if self.no_props[jc, ic]:
+                return True
+            i0 = max(0, math.ceil((x - r - self.min_x) / c))
+            i1 = min(self.nx - 1, math.floor((x + r - self.min_x) / c))
+            j0 = max(0, math.ceil((z - r - self.min_z) / c))
+            j1 = min(self.nz - 1, math.floor((z + r - self.min_z) / c))
+            if i0 > i1 or j0 > j1:
+                continue
+            sub = self.no_props[j0:j1 + 1, i0:i1 + 1]
+            if not sub.any():
+                continue
+            xs = self.min_x + np.arange(i0, i1 + 1) * c - x
+            zs = self.min_z + np.arange(j0, j1 + 1) * c - z
+            if np.any(sub & (xs[None, :] ** 2 + zs[:, None] ** 2 <= r * r)):
+                return True
+        return False
+
+    def add_path_check(self, line, name):
+        """Remembers a path's centre line ((N, 2), about 1 m apart) for check_paths."""
+        self.path_checks.append((str(name), np.asarray(line, dtype=np.float64).copy()))
+
+    def check_paths(self, metres):
+        """Every remembered path's grade along its centre line on the final height (landforms
+        after the path, e.g. a rock formation levelling its seat, may change it): ValueError
+        naming the stretch where it exceeds PATH_MAX_GRADE over PATH_GRADE_RUN metres."""
+        for name, line in self.path_checks:
+            h = np.array([self.sample_height(x, z, metres) for x, z in line])
+            seg = np.hypot(*np.diff(line, axis=0).T)
+            cum = np.concatenate([[0.0], np.cumsum(seg)])
+            if cum[-1] < PATH_GRADE_RUN:
+                continue
+            t = np.arange(0.0, cum[-1] - PATH_GRADE_RUN + 1e-9, 0.5)
+            g = np.abs(np.interp(t + PATH_GRADE_RUN, cum, h) - np.interp(t, cum, h)) / PATH_GRADE_RUN
+            k = int(np.argmax(g))
+            if g[k] > PATH_MAX_GRADE:
+                x0, z0 = np.interp(t[k], cum, line[:, 0]), np.interp(t[k], cum, line[:, 1])
+                x1, z1 = (np.interp(t[k] + PATH_GRADE_RUN, cum, line[:, 0]),
+                          np.interp(t[k] + PATH_GRADE_RUN, cum, line[:, 1]))
+                raise ValueError(f"{name}: the finished ground climbs {g[k]:.0%} between ({x0:.1f}, {z0:.1f}) and "
+                                 f"({x1:.1f}, {z1:.1f}), more than {PATH_MAX_GRADE:.0%}; a landform after the "
+                                 f"path changed the ground there, or the route needs rerouting")
+
     def sample_height(self, x, z, grid=None):
         """Ground height at (x, z) exactly as sampleHeight in level.js and as the game draws it:
         each cell split into two triangles along its (i + 1, j)-(i, j + 1) diagonal, linear
@@ -421,7 +490,8 @@ class Level:
     # -- things on the ground ---------------------------------------------
 
     def place(self, kind, x, z, rot=0.0, scale=1.0, tint=None, detail=False):
-        """Places a prop; returns its dict (y is the ground now; export samples it again).
+        """Places a prop; returns its dict (y is the ground now; export samples it again), or
+        None when its footprint touches a keep_props_off node (a path's tread).
         detail=True marks a small rule-filled prop (fill_detail) that the game draws near the
         camera only."""
         radius, blocks = prop_family(kind)
@@ -436,7 +506,7 @@ class Level:
         if colliders:
             radius = max(math.hypot(dx, dz) + r for dx, dz, r in colliders)
         p = {
-            "id": len(self.props) + 1, "kind": kind, "x": float(x), "y": self.sample_height(x, z),
+            "id": self._next_id, "kind": kind, "x": float(x), "y": self.sample_height(x, z),
             "z": float(z), "rot": float(rot), "scale": float(scale), "tint": tint,
             "radius": radius * scale, "blocks": blocks,
         }
@@ -444,6 +514,9 @@ class Level:
             p["colliders"] = [list(c) for c in colliders]
         if detail:
             p["detail"] = True
+        if self.on_no_props(p):
+            return None  # on a path's tread (keep_props_off)
+        self._next_id += 1
         self.props.append(p)
         return p
 
@@ -552,8 +625,9 @@ class Level:
             raise ValueError(f"a level needs exactly two bases (one bay, one massif), not {len(self.bases)}")
         if self.bake_rgba is None:
             raise ValueError("bake() has not run")
-        os.makedirs(folder, exist_ok=True)
         lo, q, metres = self.quantized_height()
+        self.check_paths(metres)
+        os.makedirs(folder, exist_ok=True)
         gb = self.ground_bytes()
         shore = self.shore_bytes(metres)
         snz, snx = shore.shape
@@ -770,6 +844,8 @@ class _DetailFill:
         if not lv.inside(x, z):
             return None
         p = lv.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, detail=detail)
+        if p is None:
+            return None  # on a path's tread
         if keep_out > 0:
             self.spots.add(x, z, keep_out)
         self.added += 1

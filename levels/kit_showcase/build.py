@@ -8,8 +8,8 @@ screenshots (x, z):
                 tree_group tall (430, 75)   tree_group dense (540, 80)   massif (680, 75)
     lee grove   four pines at the massif's west foot (650, 101), in its hill shadow: the sun
                 clears the terrain 4 to 9 m up there, so trunks stand in shade, crowns in sun
-    middle      path from the bay base to the massif base along z ~ 150, a spur over
-                hill_bank (240, 158) -> (130, 68); rock_outcrop inland (455, 192)
+    middle      path from the bay base to the massif base along z ~ 150, a spur round
+                the south and west of hill_bank (240, 158) -> (130, 68); rock_outcrop inland (455, 192)
     coast       bay (70, 218) by the bay base; coast_slope x -40..165; beach x 140..315;
                 coast_slope x 290..575 with a rock_outcrop at the waterline (360, ~236);
                 cliff x 550..705 (9 m); coast_slope x 680..820
@@ -49,7 +49,9 @@ BAY = (70.0, 218.0)
 
 PATH = [BAY_BASE, (120, 158), (175, 150), (235, 160), (300, 148), (375, 156), (450, 146), (520, 156),
         (585, 146), (640, 140), MASSIF_BASE]
-SPUR = [(240, 158), (238, 124), (226, 97), (210, 78), (190, 66), (162, 60), (130, 68)]
+# The spur keeps off hill_bank: round its south and west side (a path never climbs more than
+# landforms.PATH_GRADE; over the hill it failed the build at the bank's scar).
+SPUR = [(240, 158), (222, 140), (198, 128), (172, 124), (150, 112), (138, 92), (130, 68)]
 
 
 def coast_z(x):

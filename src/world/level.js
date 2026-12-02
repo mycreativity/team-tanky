@@ -58,11 +58,11 @@ export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
 export const PATH_DIR_CELL = 1;
 
 /**
- * Prop kinds that are obstacles when props.json leaves `blocks` out: trees and rock
+ * Prop kinds that are obstacles when props.json leaves `blocks` out: trees, cliff pieces and rock
  * formations block; bushes, loose boulders (1 to 2 m), stones, tufts, pebbles and rubble do
  * not. Decided by the kind's prefix.
  */
-const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_'];
+const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_'];
 
 /**
  * The circles a prop covers on the ground, in world metres: [{x, z, r}]. Its colliders turned
