@@ -151,8 +151,10 @@ COAST_ROCK = hexc("#8e8577")
 COAST_WET = hexc("#4d4a44")
 GRASS_SKIN = hexc("#75823c")
 GRASS_SKIN_DARK = hexc("#5a6831")
-TUFT_DRY = hexc("#c2b46a")
-TUFT_GREEN = hexc("#9aa04e")
+# tufts: albedo a little above the painted ground grass's and a little yellower (lit in the game
+# within about +10 % of the grass beside them, measured); the game lights them exactly like the ground beneath them (detail_view.js)
+TUFT_DRY = hexc("#a89e4e")
+TUFT_GREEN = hexc("#9a9a4c")
 PEBBLE = hexc("#5e5650")
 FOAM = hexc("#f2f1ea")
 
@@ -430,11 +432,13 @@ CLUMP_MID = NEEDLE_MID
 CLUMP_DEEP = NEEDLE_DEEP
 
 
-def clump_shader(tint, expo, ao_w, gain=1.0):
+def clump_shader(tint, expo, ao_w, gain=1.0, dark=False):
     """Foliage colour of one clump, direction-free. `expo` (0..1) is the clump's exposure from the
     layout (how far out and how high it sits in the crown envelope), shared by the near and the
     far model, so both carry the same value; ray-cast AO only modulates it (weight `ao_w`).
-    Up-facing faces (the flat tops) are olive, the sides darker, undersides almost black."""
+    Up-facing faces (the flat tops) are olive, the sides darker, undersides almost black. `dark`
+    (dense pines): sides, undersides and the inside of the crown go much darker, towards the
+    board's near-black greens; only the top faces stay olive."""
     lit = mul3(CLUMP_LIT, mul3(tint, gain))
     mid = mul3(CLUMP_MID, mul3(tint, gain))
     deep = mul3(CLUMP_DEEP, tint)
@@ -447,10 +451,10 @@ def clump_shader(tint, expo, ao_w, gain=1.0):
         if up > 0.45:  # top facets
             f = 0.3 + 0.6 * expo * lerp(0.8, 1.0, t)
         elif up > -0.15:  # sides
-            f = 0.16 + 0.32 * expo * t
+            f = (0.05 + 0.2 * expo * t) if dark else (0.16 + 0.32 * expo * t)
         else:  # undersides
-            f = 0.03 + 0.04 * expo
-        f *= lerp(0.3, 1.0, ao ** 1.5)
+            f = 0.0 if dark else 0.03 + 0.04 * expo
+        f *= lerp(0.15, 1.0, ao ** 2.0) if dark else lerp(0.3, 1.0, ao ** 1.5)
         f = clamp01(f)
         if f < 0.45:
             return lerp3(deep, mid, f / 0.45)
@@ -464,7 +468,7 @@ def core_shader(tint):
     mid = mul3(CLUMP_MID, tint)
 
     def sh(c):
-        return lerp3(deep, mid, 0.15 + 0.3 * c.ao)
+        return lerp3(mul3(deep, 0.7), mid, 0.1 * c.ao)
 
     return sh
 
@@ -600,7 +604,7 @@ def tree_parts(kind, far):
             continue
         # the far mesh is sparser, so its ray-cast AO comes out lighter: full AO weight and a
         # slightly lower gain keep its value on the near model's (checked by render)
-        sh = clump_shader(spec["tint"], cl["expo"], 1.0, 0.97 if far else 1.0)
+        sh = clump_shader(spec["tint"], cl["expo"], 1.0, 0.97 if far else 1.0, dark=not tall)
         clump_mesh(upper, cl, cl["part"], i, sh, far)
     if not tall:
         # a cheap dark core inside the clumps, so the crown never shows sky through its middle
@@ -800,7 +804,7 @@ def dense_layout(spec, axis):
     # peaked, so the crown ends in one ragged point (no stack of small discs or knobs)
     place(0.82, aa, 0.4, csize * 0.5, csize * 0.5 * 0.8, 0.4, 1.0, 10)
     place(0.88, aa + 2.4, 0.1, csize * 0.36, csize * 0.36 * 0.95, 0.3, 0.95, 8)
-    clumps[-1]["peak"] = 1.7
+    clumps[-1]["peak"] = 1.12  # a soft, rounded top, not a pointed cap
     target = spec["clumps"]
     for attempt in range(6000):
         if len(clumps) >= target:
@@ -1358,9 +1362,9 @@ def build_pebbles(kind):
 
 TUFTS = {
     # blades, segments per blade, height, colour
-    "tuft_a": dict(seed=9909, blades=6, segs=1, height=0.75, col=TUFT_DRY),
-    "tuft_b": dict(seed=9919, blades=4, segs=2, height=0.55, col=TUFT_GREEN),
-    "tuft_c": dict(seed=9929, blades=6, segs=1, height=0.9, col=lerp3(TUFT_DRY, hexc("#a88f52"), 0.5)),
+    "tuft_a": dict(seed=9909, blades=6, segs=1, height=0.42, col=TUFT_DRY),
+    "tuft_b": dict(seed=9919, blades=4, segs=2, height=0.34, col=TUFT_GREEN),
+    "tuft_c": dict(seed=9929, blades=6, segs=1, height=0.48, col=lerp3(TUFT_DRY, hexc("#a4924e"), 0.5)),
 }
 
 
@@ -1372,20 +1376,21 @@ def build_tuft(kind):
     col = spec["col"]
 
     def sh(c):
-        return mul3(col, lerp(0.62, 1.12, clamp01(c.p.z / spec["height"])))
+        # dark base, tips only a little above the grass (never a bright spike)
+        return mul3(col, lerp(0.84, 1.04, clamp01(c.p.z / spec["height"]) ** 0.8))
 
     a0 = rng.uniform(0, TAU)
     for b in range(nb):
         a = a0 + TAU * b / nb + rng.uniform(-0.4, 0.4)
         d = Vector((math.cos(a), math.sin(a), 0))
         side = Vector((-d.y, d.x, 0))
-        base = d * rng.uniform(0.0, 0.08)
+        base = d * rng.uniform(0.02, 0.1)
         length = spec["height"] * rng.uniform(0.75, 1.0)
-        bend = rng.uniform(0.18, 0.35) * length
-        w = rng.uniform(0.06, 0.09)
+        bend = rng.uniform(0.45, 0.7) * length  # splayed outwards: a soft, low mound, not spikes
+        w = rng.uniform(0.08, 0.12)
 
         def along(t):
-            return base + d * (bend * t * t) + Vector((0, 0, length * (t - 0.12 * t * t)))
+            return base + d * (bend * t * t) + Vector((0, 0, length * (t - 0.3 * t * t)))
 
         # both faces of the blade are real triangles with up-leaning normals, so the tuft lights
         # like the grass around it from either side (no double-sided material needed)
@@ -1487,6 +1492,7 @@ def build_kind(kind, far):
         finalize([out[1][1]], None, 0.01)
     elif fam == "tuft":
         finalize([out[0][1]], 0.0, 0.3)
+        out[0][1].normals = [UP.copy() for _ in out[0][1].normals]  # lit exactly like flat ground
     else:
         finalize([out[0][1]], 0.0, 1.5)
     return [(n, g, Vector((0, 0, 0)), False) for n, g in out]

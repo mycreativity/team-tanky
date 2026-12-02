@@ -10,6 +10,13 @@
 // live sun, baked hill shade, haze. They receive shadows and cast none (their set changes
 // with the camera, the cached shadow map does not).
 //
+// Grass tufts (C2) are lit exactly like the ground beneath them: the models carry straight-up
+// normals and an albedo just above the ground grass's, and their material drops the grass
+// family's wrap, albedo boost and sky dulling (TUFT_FAMILY), so the terrain's own formula
+// remains (sun * N.L * baked sun visibility + cool/warm sky * baked sky visibility). They also
+// shrink away gently between TUFT_FADE metres from the camera, so at the default 130 m view
+// they sink into the painted ground instead of reading as spikes.
+//
 // The `detail` quality layer: high draws every detail prop out to 380 m from the camera, low
 // a fixed half of them out to 240 m, off none.
 
@@ -22,6 +29,8 @@ import {
 const DETAIL = { high: { density: 1, fade: 380 }, low: { density: 0.5, fade: 240 }, off: null };
 const FADE_START = 0.85; // of the fade distance
 const MARGIN = 8; // metres beyond the screen corners
+const TUFT_FADE = [60, 230]; // metres: tufts start shrinking at the first, are gone at the second
+const TUFT_FAMILY = [0, 1, 1, 0]; // wrap, sky saturation, sky gain, grass dulling: the ground's light
 
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 const _m = new THREE.Matrix4(), _ray = new THREE.Vector3();
@@ -45,7 +54,20 @@ export function createDetailView(level, quality = {}, opts = {}) {
   const shared = lightUniforms(level);
   const lod = [setting.fade * FADE_START, 0, setting.fade];
   const materials = {};
-  const material = (family) => (materials[family] ??= createPropMaterial(shared, family, lod));
+  const material = (family) => (materials[family] ??= family === 'grass' ? tuftMaterial() : createPropMaterial(shared, family, lod));
+
+  /** The tufts' material: the ground's light (no wrap, albedo 1, full sky) and an earlier fade. */
+  function tuftMaterial() {
+    const end = Math.min(TUFT_FADE[1], setting.fade);
+    const m = createPropMaterial(shared, 'grass', [Math.min(TUFT_FADE[0], end * 0.5), 0, end]);
+    const compile = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, renderer) => {
+      compile(shader, renderer);
+      shader.uniforms.uFamily = { value: new THREE.Vector4(...TUFT_FAMILY) };
+      shader.uniforms.uAlbedo = { value: new THREE.Vector3(1, 1, 1) };
+    };
+    return m;
+  }
 
   // Per kind: the model's parts, one InstancedMesh each, sized for every prop of the kind;
   // per prop its packed instance data, copied into the meshes when its cell is in view.
