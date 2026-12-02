@@ -6,6 +6,8 @@ screenshots (x, z):
 
     north row   hill (70, 75)        hill_bank (190, 80)      mud_low (310, 80)
                 tree_group tall (430, 75)   tree_group dense (540, 80)   massif (680, 75)
+    lee grove   four pines at the massif's west foot (650, 101), in its hill shadow: the sun
+                clears the terrain 4 to 9 m up there, so trunks stand in shade, crowns in sun
     middle      path from the bay base to the massif base along z ~ 150, a spur over
                 hill_bank (240, 158) -> (130, 68); rock_outcrop inland (455, 192)
     coast       bay (70, 218) by the bay base; coast_slope x -40..165; beach x 140..315;
@@ -39,6 +41,10 @@ TREES_DENSE = (540.0, 80.0)
 MASSIF = (680.0, 75.0)
 OUTCROP = (455.0, 192.0)
 COAST_OUTCROP_X = 360.0
+# Pines in the massif's lee (kind, x, z, scale), placed by hand where the bake's sun-clear
+# height is 4 to 9 m (the Task 8 check: trunk in the hill shadow, crown in the sun).
+LEE_GROVE = [("pine_tall_b", 648.5, 101.0, 0.95), ("pine_dense_a", 652.0, 96.0, 1.0),
+             ("pine_tall_a", 646.5, 107.5, 0.9), ("pine_dense_c", 652.5, 107.0, 0.85)]
 BAY = (70.0, 218.0)
 
 PATH = [BAY_BASE, (120, 158), (175, 150), (235, 160), (300, 148), (375, 156), (450, 146), (520, 156),
@@ -85,6 +91,9 @@ def build(level):
     lf.hill_bank(level, *HILL_BANK, rot=1.05, scale=1.0, seed=32)  # bank faces east-south-east, half to the sun
     lf.mud_low(level, *MUD, rot=0.4, scale=1.0, seed=33)
     lf.massif(level, *MASSIF, seed=36)
+    for i, (kind, x, z, sc) in enumerate(LEE_GROVE):
+        if lf._free(level, x, z, 1.5):
+            level.place(kind, x, z, 0.7 + 1.9 * i, sc, (0.97, 1.0, 0.96))
 
     # Paths before the prop groups, so their pebbles keep clear of trees and rocks.
     lf.path(level, PATH, 4.2, seed=41)

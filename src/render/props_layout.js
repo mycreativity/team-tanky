@@ -1,0 +1,135 @@
+// Layout helpers for the props and detail views: which view draws a prop, its family, the
+// bake under it, the 128 m sectors, the detail cells and the deterministic detail subset.
+// No Three.js here, so Node tests can import it.
+//
+// The light a prop gets from the bake (research section 2): the bake's B channel is the
+// height above the ground at which the sun ray clears the terrain (H, 0.1 m steps). A vertex
+// at height h above the prop's foot sees the sun with
+//   lit = max(smoothstep(H - CLEAR_SOFT, H + CLEAR_SOFT, h), R)
+// R being the bake's sun visibility at the foot. The max keeps the foot as lit as the ground
+// under it: with H = 0 (open sun) the plain smoothstep would give 0.5 at h = 0, and the soft
+// penumbra of R is never darker than the column above it (visibility only grows with height).
+// So a pine at a hill's shadow edge has its trunk in shade and its crown in sun.
+
+export const SECTOR_SIZE = 128; // metres; one InstancedMesh per kind and part per sector
+export const LOD_DISTANCE = 300; // metres from the camera to a prop: near model inside, far model beyond
+export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
+export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
+export const PART_MASK_ALL = 65535; // _part 0..15 all visible
+
+// Kind prefix -> shading family (props_view.js FAMILY): foliage gets a wrapped sun term, rock
+// a plain one, grass tufts their own colour balance.
+const FAMILIES = [
+  ['pine_', 'foliage'], ['bush_', 'foliage'], ['tuft_', 'grass'],
+  ['rock_tor_', 'rock'], ['rock_coast_', 'rock'], ['boulder_', 'rock'], ['rubble_', 'rock'],
+  ['stone_', 'rock'], ['pebbles_', 'rock'],
+];
+// Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
+const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
+
+/** 'foliage', 'grass' or 'rock' for a kit kind; 'rock' for an unknown kind. */
+export function propFamily(kind) {
+  const f = FAMILIES.find(([p]) => kind.startsWith(p));
+  return f ? f[1] : 'rock';
+}
+
+export function hasFarModel(kind) {
+  return !NO_FAR.some((p) => kind.startsWith(p));
+}
+
+/** True when the detail view (near the camera only) draws the prop: fill_detail's tufts, pebbles, stones. */
+export function isDetail(p) {
+  return p.detail === true;
+}
+
+export function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Sun visibility of a point h metres above a prop's foot (see the header). */
+export function propLit(clear, sun, h) {
+  return Math.max(smoothstep(clear - CLEAR_SOFT, clear + CLEAR_SOFT, h), sun);
+}
+
+/**
+ * The bake under (x, z), bilinear: {sun: R 0..1, sky: G 0..1, clear: B in metres}. Outside the
+ * level the nearest edge texel.
+ */
+export function bakeAt(level, x, z) {
+  const b = level.bake;
+  const u = Math.min(b.nx - 1, Math.max(0, (x - level.minX) / b.cell));
+  const v = Math.min(b.nz - 1, Math.max(0, (z - level.minZ) / b.cell));
+  const i = Math.min(b.nx - 2, Math.floor(u)), j = Math.min(b.nz - 2, Math.floor(v));
+  const fu = u - i, fv = v - j;
+  const at = (ii, jj, c) => b.data[(jj * b.nx + ii) * 4 + c];
+  const lerp = (c) => {
+    const top = at(i, j, c) + (at(i + 1, j, c) - at(i, j, c)) * fu;
+    const bot = at(i, j + 1, c) + (at(i + 1, j + 1, c) - at(i, j + 1, c)) * fu;
+    return top + (bot - top) * fv;
+  };
+  return { sun: lerp(0) / 255, sky: lerp(1) / 255, clear: lerp(2) * 0.1 };
+}
+
+/**
+ * Props grouped into SECTOR_SIZE squares over the level, then by kind:
+ * [{key, minX, minZ, maxX, maxZ, kinds: Map(kind -> [prop])}], sectors in row order.
+ */
+export function groupBySector(level, props) {
+  const sectors = new Map();
+  for (const p of props) {
+    const ix = Math.floor((p.x - level.minX) / SECTOR_SIZE), iz = Math.floor((p.z - level.minZ) / SECTOR_SIZE);
+    const key = `${ix},${iz}`;
+    let s = sectors.get(key);
+    if (!s) {
+      const minX = level.minX + ix * SECTOR_SIZE, minZ = level.minZ + iz * SECTOR_SIZE;
+      s = { key, ix, iz, minX, minZ, maxX: minX + SECTOR_SIZE, maxZ: minZ + SECTOR_SIZE, kinds: new Map() };
+      sectors.set(key, s);
+    }
+    if (!s.kinds.has(p.kind)) s.kinds.set(p.kind, []);
+    s.kinds.get(p.kind).push(p);
+  }
+  return [...sectors.values()].sort((a, b) => a.iz - b.iz || a.ix - b.ix);
+}
+
+/**
+ * Detail props in DETAIL_CELL squares: {cell, cols, rows, minX, minZ, cells: Map(index -> [prop])},
+ * index = row * cols + col.
+ */
+export function buildDetailIndex(level, props, cell = DETAIL_CELL) {
+  const cols = Math.max(1, Math.ceil(level.width / cell)), rows = Math.max(1, Math.ceil(level.depth / cell));
+  const cells = new Map();
+  for (const p of props) {
+    const c = Math.min(cols - 1, Math.max(0, Math.floor((p.x - level.minX) / cell)));
+    const r = Math.min(rows - 1, Math.max(0, Math.floor((p.z - level.minZ) / cell)));
+    const k = r * cols + c;
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(p);
+  }
+  return { cell, cols, rows, minX: level.minX, minZ: level.minZ, cells };
+}
+
+/** Indices of the cells of `index` that overlap rect {minX, minZ, maxX, maxZ}, in row order. */
+export function cellsInRect(index, rect) {
+  const c0 = Math.max(0, Math.floor((rect.minX - index.minX) / index.cell));
+  const c1 = Math.min(index.cols - 1, Math.floor((rect.maxX - index.minX) / index.cell));
+  const r0 = Math.max(0, Math.floor((rect.minZ - index.minZ) / index.cell));
+  const r1 = Math.min(index.rows - 1, Math.floor((rect.maxZ - index.minZ) / index.cell));
+  const out = [];
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push(r * index.cols + c);
+  return out;
+}
+
+/** A fixed number in [0, 1) per prop id (the same on every run and machine). */
+export function idHash(id) {
+  let h = typeof id === 'number' ? id >>> 0 : [...String(id)].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0, 7);
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+
+/** True when a detail prop is drawn at `density` (0..1): a fixed subset per id. */
+export function detailKeep(p, density) {
+  return idHash(p.id) < density;
+}

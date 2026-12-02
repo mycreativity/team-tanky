@@ -29,13 +29,15 @@
 // shore.png    nx * nz, R: signed distance to the waterline, 128 = waterline, one unit = 0.5 m,
 //              positive on land. RGB or RGBA; only R is kept.
 // props.json   {"props": [{"id", "kind", "x", "y", "z", "rot", "scale", "tint": [r, g, b],
-//              "radius", "blocks"?, "colliders"?}]}. `blocks` is authoritative when present;
+//              "radius", "blocks"?, "colliders"?, "detail"?}]}. `blocks` is authoritative when present;
 //              without it the kind decides (propBlocks). `radius` bounds the prop's footprint.
 //              `colliders` (optional, 1 to 16 entries) is the footprint of a prop made of
 //              several boulders: [[dx, dz, r], ...] in the prop's own frame, turned by `rot`
 //              and multiplied by `scale` like the model (propColliders gives them in metres
 //              in the world); a blocking prop with colliders blocks those circles instead of
-//              its radius.
+//              its radius. `detail` (optional, true or false) marks the small things the
+//              level script's fill_detail() adds by rule (tufts, pebbles, stones): the game
+//              draws them near the camera only (src/render/detail_view.js).
 // decals.json  {"decals": [{"id", "kind", "x", "z", "rot", "w", "d"}]}.
 // PNG rows run from the top of the image = iz 0 = minZ.
 //
@@ -194,10 +196,12 @@ function readProp(p, i) {
   positive(p.radius, `${where}.radius`);
   vector(p.tint, 3, `${where}.tint`);
   if (p.blocks !== undefined && typeof p.blocks !== 'boolean') invalid(`${where}.blocks must be true or false`);
+  if (p.detail !== undefined && typeof p.detail !== 'boolean') invalid(`${where}.detail must be true or false`);
   const out = {
     id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, rot: p.rot, scale: p.scale, tint: [...p.tint],
     radius: p.radius, blocks: p.blocks ?? propBlocks(p.kind),
   };
+  if (p.detail === true) out.detail = true;
   if (p.colliders !== undefined) {
     if (!Array.isArray(p.colliders) || p.colliders.length < 1 || p.colliders.length > 16) {
       invalid(`${where}.colliders must be a list of 1 to 16 circles`);

@@ -1,0 +1,227 @@
+// Props on the exported levels (Task 8): they stand on the drawn ground, their ids ascend,
+// only trees and rock piles block, and fill_detail() fills the small detail by its rules
+// (C1 to C4). Also the pure helpers of the props and detail views (props_layout.js) and the
+// cached shadow window (shadow_window.js).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildLevel, propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
+import {
+  bakeAt, buildDetailIndex, cellsInRect, detailKeep, groupBySector, hasFarModel, isDetail, propFamily, propLit,
+  SECTOR_SIZE,
+} from '../src/render/props_layout.js';
+import { nextShadowWindow, WINDOW_SCALE } from '../src/render/shadow_window.js';
+import { loadLevelFolder } from './helpers/level_folder.js';
+
+const BLOCKING = ['pine_', 'rock_tor_', 'rock_coast_'];
+const DETAIL_KINDS = ['tuft_', 'pebbles_', 'stone_'];
+const has = (kind, prefixes) => prefixes.some((p) => kind.startsWith(p));
+
+/** Ground weight 0..1 of channel c (GROUND order) at the nearest texel to (x, z). */
+function weight(level, c, x, z) {
+  const g = level.ground;
+  const ix = Math.min(g.nx - 1, Math.max(0, Math.round((x - level.minX) / g.cell)));
+  const iz = Math.min(g.nz - 1, Math.max(0, Math.round((z - level.minZ) / g.cell)));
+  return g.data[(iz * g.nx + ix) * 8 + c] / 255;
+}
+
+test('kit_showcase: every prop stands on the ground within 0.02 m', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  let worst = 0;
+  for (const p of level.props) {
+    const d = Math.abs(p.y - sampleHeight(level, p.x, p.z));
+    worst = Math.max(worst, d);
+    assert.ok(d < 0.02, `prop ${p.id} (${p.kind}) at y ${p.y}, ground ${sampleHeight(level, p.x, p.z)}`);
+  }
+  console.log(`# ${level.props.length} props, worst ${worst.toFixed(4)} m off the ground`);
+});
+
+test('kit_showcase: prop ids are unique and ascending', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const seen = new Set();
+  for (let i = 0; i < level.props.length; i++) {
+    const id = level.props[i].id;
+    assert.ok(!seen.has(id), `id ${id} twice`);
+    seen.add(id);
+    if (i) assert.ok(id > level.props[i - 1].id, `id ${id} after ${level.props[i - 1].id}`);
+  }
+});
+
+test('kit_showcase: only trees and rock piles block', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  for (const p of level.props) {
+    if (p.blocks) assert.ok(has(p.kind, BLOCKING), `prop ${p.id} (${p.kind}) blocks`);
+    else assert.ok(!has(p.kind, BLOCKING), `prop ${p.id} (${p.kind}) does not block`);
+  }
+});
+
+test('kit_showcase: fill_detail adds tufts, pebbles and stones, marked as detail, never blocking', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const detail = level.props.filter(isDetail);
+  for (const p of detail) {
+    assert.ok(has(p.kind, DETAIL_KINDS), `detail prop ${p.id} is a ${p.kind}`);
+    assert.equal(p.blocks, false);
+  }
+  const count = (prefix) => detail.filter((p) => p.kind.startsWith(prefix)).length;
+  for (const prefix of DETAIL_KINDS) assert.ok(count(prefix) >= 100, `${count(prefix)} detail ${prefix}*`);
+  console.log(`# detail: ${count('tuft_')} tufts, ${count('pebbles_')} pebbles, ${count('stone_')} stones; ${level.props.length - detail.length} other props`);
+});
+
+test('kit_showcase: tufts gather at grass and earth edges and along paths (C2)', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const tufts = level.props.filter((p) => isDetail(p) && p.kind.startsWith('tuft_'));
+  const near = (p, test) => {
+    for (let dz = -3; dz <= 3; dz += 0.5) for (let dx = -3; dx <= 3; dx += 0.5) if (test(p.x + dx, p.z + dz)) return true;
+    return false;
+  };
+  const atEdge = tufts.filter((p) => near(p, (x, z) => weight(level, 0, x, z) + weight(level, 1, x, z) > 0.5)
+    && near(p, (x, z) => weight(level, 2, x, z) + weight(level, 3, x, z) > 0.5));
+  assert.ok(atEdge.length >= 0.4 * tufts.length, `${atEdge.length} of ${tufts.length} tufts within 3 m of a grass/earth edge`);
+});
+
+test('kit_showcase: pebbles lie on earth and paths (C3)', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const pebbles = level.props.filter((p) => isDetail(p) && p.kind.startsWith('pebbles_'));
+  const onBare = pebbles.filter((p) => weight(level, 2, p.x, p.z) + weight(level, 3, p.x, p.z) >= 0.3);
+  assert.ok(onBare.length >= 0.8 * pebbles.length, `${onBare.length} of ${pebbles.length} pebbles on earth or path`);
+});
+
+test('kit_showcase: stones lie around every rock pile on land, small bushes near trees (K4, C1)', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const stones = level.props.filter((p) => p.kind.startsWith('stone_'));
+  for (const tor of level.props.filter((p) => p.kind.startsWith('rock_tor_') && p.y > 0.3)) {
+    const circles = propColliders(tor);
+    const around = stones.filter((s) => circles.some((c) => Math.hypot(s.x - c.x, s.z - c.z) < c.r + 10));
+    assert.ok(around.length >= 10, `${around.length} stones around tor ${tor.id}`);
+  }
+  const pines = level.props.filter((p) => p.kind.startsWith('pine_') && p.scale >= 0.7);
+  const bushes = level.props.filter((p) => p.kind.startsWith('bush_'));
+  const withBush = pines.filter((t) => bushes.some((b) => Math.hypot(b.x - t.x, b.z - t.z) < 7));
+  assert.ok(withBush.length >= 0.25 * pines.length, `${withBush.length} of ${pines.length} pines with a bush within 7 m`);
+});
+
+test('kit_showcase: no 20 x 20 m area of open land is empty (C4)', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  // Occupancy on 5 m cells: a prop's centre, or any of its footprint circles.
+  const C = 5, cols = Math.ceil(level.width / C), rows = Math.ceil(level.depth / C);
+  const occ = new Uint8Array(cols * rows);
+  const mark = (x0, z0, x1, z1) => {
+    for (let r = Math.max(0, Math.floor((z0 - level.minZ) / C)); r <= Math.min(rows - 1, Math.floor((z1 - level.minZ) / C)); r++) {
+      for (let c = Math.max(0, Math.floor((x0 - level.minX) / C)); c <= Math.min(cols - 1, Math.floor((x1 - level.minX) / C)); c++) occ[r * cols + c] = 1;
+    }
+  };
+  for (const p of level.props) {
+    mark(p.x, p.z, p.x, p.z);
+    for (const c of propColliders(p)) if (p.colliders) mark(c.x - c.r * 0.7, c.z - c.r * 0.7, c.x + c.r * 0.7, c.z + c.r * 0.7);
+  }
+  const open = (x, z) => {
+    if (sampleHeight(level, x, z) <= 0.45 || weight(level, 7, x, z) > 0.5) return false;
+    const n = sampleNormal(level, x, z);
+    return Math.hypot(n.x, n.z) / n.y < 0.9;
+  };
+  const empty = [];
+  for (let iz = 0; iz + 4 <= rows; iz++) {
+    for (let ix = 0; ix + 4 <= cols; ix++) {
+      let busy = false;
+      for (let r = iz; r < iz + 4 && !busy; r++) for (let c = ix; c < ix + 4; c++) if (occ[r * cols + c]) { busy = true; break; }
+      if (busy) continue;
+      const x0 = level.minX + ix * C, z0 = level.minZ + iz * C;
+      let allOpen = true;
+      for (let dz = 0; dz <= 20 && allOpen; dz += 2.5) for (let dx = 0; dx <= 20; dx += 2.5) if (!open(x0 + dx, z0 + dz)) { allOpen = false; break; }
+      if (allOpen) empty.push(`(${x0}, ${z0})`);
+    }
+  }
+  assert.deepEqual(empty, [], `empty 20 x 20 m areas of open land at ${empty.slice(0, 10).join(' ')}`);
+});
+
+test('a prop marked "detail" must say true or false', async () => {
+  const { meta, files } = await loadLevelFolder('test_patch');
+  const p = files.props.props[0];
+  const read = (extra) => buildLevel(meta, { ...files, props: { props: [{ ...p, ...extra }] } }).props[0];
+  assert.equal(read({ detail: true }).detail, true);
+  assert.equal(read({ detail: false }).detail, undefined);
+  assert.equal(read({}).detail, undefined);
+  assert.throws(() => read({ detail: 'yes' }), /props\[0\]\.detail must be true or false/);
+});
+
+test('propLit: lit at the foot in open sun, shaded trunk and lit crown at a hill shadow edge', () => {
+  assert.equal(propLit(0, 1, 0), 1, 'open sun, foot');
+  assert.equal(propLit(0, 1, 12), 1, 'open sun, crown');
+  // In a hill's shadow the sun clears the terrain 6 m up: the foot is as dark as the ground,
+  // the trunk stays dark to about 5 m, the crown above 7 m is in the sun.
+  assert.equal(propLit(6, 0, 0), 0);
+  assert.equal(propLit(6, 0, 5), 0);
+  assert.ok(propLit(6, 0, 6) > 0.45 && propLit(6, 0, 6) < 0.55);
+  assert.equal(propLit(6, 0, 7), 1);
+  // In the penumbra the foot keeps the ground's soft visibility.
+  assert.equal(propLit(0.3, 0.6, 0), 0.6);
+});
+
+test('bakeAt: bilinear R, G and B (metres) under a point', () => {
+  const data = new Uint8Array(3 * 3 * 4);
+  const set = (i, j, r, g, b) => data.set([r, g, b, 255], (j * 3 + i) * 4);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) set(i, j, 255, 255, 0);
+  set(1, 1, 0, 128, 60);
+  const level = { minX: 10, minZ: 20, bake: { cell: 0.5, nx: 3, nz: 3, data } };
+  assert.deepEqual(bakeAt(level, 10.5, 20.5), { sun: 0, sky: 128 / 255, clear: 6 });
+  const half = bakeAt(level, 10.25, 20.5);
+  assert.ok(Math.abs(half.sun - 0.5) < 1e-9 && Math.abs(half.clear - 3) < 1e-9);
+  assert.deepEqual(bakeAt(level, -100, -100), { sun: 1, sky: 1, clear: 0 }, 'outside: nearest edge texel');
+});
+
+test('groupBySector, buildDetailIndex and cellsInRect split props by place', () => {
+  const level = { minX: -50, minZ: 0, width: 300, depth: 200 };
+  const props = [
+    { id: 1, kind: 'pine_tall_a', x: -40, z: 10 }, { id: 2, kind: 'pine_tall_a', x: 70, z: 10 },
+    { id: 3, kind: 'bush_a', x: 80, z: 130 }, { id: 4, kind: 'pine_tall_a', x: 77.9, z: 127.9 },
+  ];
+  const sectors = groupBySector(level, props);
+  assert.deepEqual(sectors.map((s) => s.key), ['0,0', '1,1']);
+  assert.equal(sectors[0].kinds.get('pine_tall_a').length, 3, 'x 77.9 and z 127.9 is still in the first sector');
+  assert.equal(sectors[1].minX, -50 + SECTOR_SIZE);
+  assert.deepEqual([...sectors[1].kinds.keys()], ['bush_a']);
+  const index = buildDetailIndex(level, props, 32);
+  assert.equal(index.cols, 10);
+  assert.equal(index.cells.get(0)[0].id, 1);
+  const cells = cellsInRect(index, { minX: 60, minZ: 0, maxX: 90, maxZ: 40 });
+  assert.deepEqual(cells, [3, 4, 13, 14]);
+  assert.ok(cells.some((k) => index.cells.get(k)?.some((p) => p.id === 2)));
+});
+
+test('detailKeep keeps a fixed subset of about the asked density', () => {
+  let kept = 0;
+  for (let id = 1; id <= 10000; id++) if (detailKeep({ id }, 0.5)) kept++;
+  assert.ok(kept > 4700 && kept < 5300, `${kept} of 10000 kept`);
+  for (let id = 1; id <= 50; id++) assert.equal(detailKeep({ id }, 0.5), detailKeep({ id }, 0.5));
+  for (let id = 1; id <= 50; id++) if (detailKeep({ id }, 0.3)) assert.ok(detailKeep({ id }, 0.5), 'low is a subset');
+});
+
+test('families and far models of the kit kinds', () => {
+  assert.equal(propFamily('pine_dense_b'), 'foliage');
+  assert.equal(propFamily('bush_c'), 'foliage');
+  assert.equal(propFamily('rock_tor_a'), 'rock');
+  assert.equal(propFamily('stone_a'), 'rock');
+  assert.ok(hasFarModel('pine_tall_a') && hasFarModel('stone_b') && hasFarModel('rock_coast_a'));
+  assert.ok(!hasFarModel('tuft_a') && !hasFarModel('rubble_b') && !hasFarModel('pebbles_a'));
+});
+
+test('nextShadowWindow: redrawn only after a quarter of the window, a 20 % zoom or a change', () => {
+  const w = nextShadowWindow(null, { x: 100, z: 50 }, 100);
+  assert.ok(w.redraw);
+  assert.equal(w.radius, Math.ceil((100 * WINDOW_SCALE) / 16) * 16);
+  const r = w.radius;
+  assert.equal(nextShadowWindow(w, { x: 100 + 0.49 * r, z: 50 }, 100).redraw, false, 'small pan');
+  assert.equal(nextShadowWindow(w, { x: 100, z: 50 }, 119).redraw, false, 'small zoom out');
+  assert.equal(nextShadowWindow(w, { x: 100, z: 50 }, 84).redraw, false, 'small zoom in');
+  const kept = nextShadowWindow(w, { x: 110, z: 50 }, 100, true);
+  assert.ok(kept.redraw && kept.x === 100 && kept.radius === r, 'a change redraws the same window');
+  const moved = nextShadowWindow(w, { x: 100 + 0.51 * r, z: 50 }, 100);
+  assert.ok(moved.redraw && moved.x === 100 + 0.51 * r, 'a quarter of the width: a new window at the focus');
+  assert.ok(nextShadowWindow(w, { x: 100, z: 50 }, 121).redraw, 'zoom out by more than 20 %');
+  assert.ok(nextShadowWindow(w, { x: 100, z: 50 }, 82).redraw, 'zoom in by more than 20 %');
+  // The screen never leaves the window between redraws.
+  for (const [dx, vr] of [[0.5, 1.2], [-0.5, 1.2], [0.5, 1 / 1.2]]) {
+    const n = nextShadowWindow(w, { x: 100 + dx * r, z: 50 }, 100 * vr);
+    if (!n.redraw) assert.ok(Math.abs(dx * r) + 100 * vr <= n.radius + 1e-9);
+  }
+});

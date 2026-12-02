@@ -47,7 +47,7 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
 
 Steps after build (tools/blender/build_level.py runs them in this order):
     level.erode()          Task 14 fills it in; a no-op here
-    level.fill_detail()    Task 8 fills it in; a no-op here
+    level.fill_detail()    the small detail by rule (see "Detail" below)
     level.bake()           bake.png from the terrain alone: sun visibility, sky visibility,
                            sun-clear height (bake_visibility)
     level.export(folder)   writes level.json, height.u16, ground_a.png, ground_b.png,
@@ -77,6 +77,20 @@ tank may brush the rounded flanks. Re-measure when the models change.
     tuft_         0.3 m               no
     pebbles_      0.2 m               no
     rubble_       0.5 m               no
+
+Detail (fill_detail, Task 8): everything recognisable as a shape is placed by the level
+script; inside those shapes this pass adds the small things by fixed rules, in this order:
+    K4  loose stones around every rock pile and boulder on land, densest at the foot;
+    C1  small bushes (scale 0.45 to 0.8) near grown trees and rock piles;
+    C2  grass tufts in small clusters at grass/earth edges and along paths (where grass and
+        bare ground meet), and sparse ones in open grass;
+    C3  pebbles and small dark stones on earth and paths;
+    C4  wherever a 20 x 20 m square of open land (above 0.45 m, not rock, slope below 0.9) is
+        still empty, a cluster of tufts (or pebbles on bare ground) near its middle.
+Tufts, pebbles and stones carry "detail": true in props.json (the game draws them near the
+camera only and they cast no shadow); the bushes are ordinary props. Nothing lands on water,
+on steep rock or inside another prop's footprint. Randomness comes from hashes of the grid
+cell and a salt per rule, so the result is the same on every run.
 
 Determinism: nothing here reads the clock or an unseeded random source; files are written
 with fixed key order, fixed rounding and PNGs without metadata chunks, compressed with zlib
@@ -146,6 +160,20 @@ COLLIDERS = {
     "rock_coast_a": [(-5.1, 3.2, 1.0), (-2.5, -1.1, 1.4), (0.1, -0.1, 2.0), (1.1, 2.0, 1.0), (2.8, -0.9, 1.5)],
     "rock_coast_b": [(-3.2, -2.0, 0.9), (0.0, 0.1, 1.8), (2.3, 1.0, 1.2)],
 }
+
+# fill_detail (see "Detail" in the header).
+DETAIL_SEED = 0x5EED8
+DETAIL_MIN_HEIGHT = 0.45  # metres; below this the ground is water or wet shore
+DETAIL_MAX_SLOPE = 0.9  # tangent; steeper ground gets no tufts or pebbles
+DETAIL_TUFTS = ("tuft_a", "tuft_b", "tuft_c")
+DETAIL_STONES = ("stone_a", "stone_b", "stone_c")
+DETAIL_PEBBLES = ("pebbles_a", "pebbles_b")
+DETAIL_BUSHES = ("bush_a", "bush_b", "bush_c")
+DETAIL_TUFT_SPACING = 2.5  # metres between tuft cluster candidates
+DETAIL_BARE_SPACING = 3.5  # metres between pebble candidates
+DETAIL_EMPTY = 20.0  # C4: no empty square of this size on open land
+DETAIL_EMPTY_CELL = 5.0  # metres; the C4 occupancy grid
+DETAIL_EMPTY_OPEN = 0.6  # a square counts as open land when this share of its nodes is
 
 BASE_KINDS = ("bay", "massif")
 FILES = ("level.json", "height.u16", "ground_a.png", "ground_b.png", "bake.png", "shore.png",
@@ -340,8 +368,10 @@ class Level:
 
     # -- things on the ground ---------------------------------------------
 
-    def place(self, kind, x, z, rot=0.0, scale=1.0, tint=None):
-        """Places a prop; returns its dict (y is the ground now; export samples it again)."""
+    def place(self, kind, x, z, rot=0.0, scale=1.0, tint=None, detail=False):
+        """Places a prop; returns its dict (y is the ground now; export samples it again).
+        detail=True marks a small rule-filled prop (fill_detail) that the game draws near the
+        camera only."""
         radius, blocks = prop_family(kind)
         if not self.inside(x, z):
             raise ValueError(f"prop {kind} at ({x}, {z}) lies outside the level")
@@ -360,6 +390,8 @@ class Level:
         }
         if colliders:
             p["colliders"] = [list(c) for c in colliders]
+        if detail:
+            p["detail"] = True
         self.props.append(p)
         return p
 
@@ -391,8 +423,13 @@ class Level:
     def erode(self):
         """Erosion of the height and ground; Task 14 fills it in. A no-op for now."""
 
-    def fill_detail(self):
-        """Detail props by deterministic rules; Task 8 fills it in. A no-op for now."""
+    def fill_detail(self, seed=DETAIL_SEED):
+        """The small detail by rule (see "Detail" in the module header); returns the number of
+        props it added. Runs after the landforms and before the bake."""
+        fill = _DetailFill(self, seed)
+        fill.run()
+        self.detail_counts = fill.counts
+        return fill.added
 
     def bake(self):
         """The ground visibility bake: bake.png's RGBA from the terrain alone (props are never
@@ -509,6 +546,8 @@ class Level:
             })
             if "colliders" in p:
                 props[-1]["colliders"] = [[_num(v) for v in c] for c in p["colliders"]]
+            if p.get("detail"):
+                props[-1]["detail"] = True
         decals = [{"id": d["id"], "kind": d["kind"], "x": _num(d["x"]), "z": _num(d["z"]),
                    "rot": _num(d["rot"], 5), "w": _num(d["w"]), "d": _num(d["d"])} for d in self.decals]
 
@@ -529,6 +568,325 @@ class Level:
                 f.write(out[name])
             written.append(path)
         return written
+
+
+def _hash01(a, b, salt):
+    """A fixed number in [0, 1) per pair of integer arrays (or ints) and an integer salt:
+    splitmix64-style mixing on uint64, the same on every run and machine."""
+    m = np.uint64(0xFFFFFFFFFFFFFFFF)
+    with np.errstate(over="ignore"):
+        x = np.asarray(a, dtype=np.int64).view(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+        x = x ^ (np.asarray(b, dtype=np.int64).view(np.uint64) * np.uint64(0xC2B2AE3D27D4EB4F))
+        x = x ^ (np.uint64(int(salt) & 0xFFFFFFFFFFFFFFFF) & m)
+        x ^= x >> np.uint64(31)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(29)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(32)
+    return (x >> np.uint64(11)).astype(np.float64) * (1.0 / 9007199254740992.0)
+
+
+def _value_noise(x, z, size, salt):
+    """Smooth value noise in [0, 1) with features of about `size` metres (hashed lattice,
+    smoothstep between the corners), on numpy arrays of coordinates."""
+    u, v = np.asarray(x, dtype=np.float64) / size, np.asarray(z, dtype=np.float64) / size
+    i0, j0 = np.floor(u), np.floor(v)
+    fu, fv = u - i0, v - j0
+    fu, fv = fu * fu * (3 - 2 * fu), fv * fv * (3 - 2 * fv)
+    i0, j0 = i0.astype(np.int64), j0.astype(np.int64)
+    a, b = _hash01(i0, j0, salt), _hash01(i0 + 1, j0, salt)
+    c, d = _hash01(i0, j0 + 1, salt), _hash01(i0 + 1, j0 + 1, salt)
+    return a + (b - a) * fu + (c - a + (a - b - c + d) * fu) * fv
+
+
+def _box_blur(a, r):
+    """Mean over a (2r + 1)-node square (edges repeat); r in nodes."""
+    if r <= 0:
+        return a.copy()
+    p = np.pad(a, r, mode="edge")
+    c = np.cumsum(np.cumsum(p, axis=0), axis=1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    n = 2 * r + 1
+    return (c[n:, n:] - c[:-n, n:] - c[n:, :-n] + c[:-n, :-n]) / (n * n)
+
+
+class _Spots:
+    """Circles on the ground (x, z, r) in a 4 m bucket grid, for "is this spot free?"."""
+
+    CELL = 4.0
+
+    def __init__(self):
+        self.cells = {}
+
+    def add(self, x, z, r):
+        c = self.CELL
+        for j in range(math.floor((z - r) / c), math.floor((z + r) / c) + 1):
+            for i in range(math.floor((x - r) / c), math.floor((x + r) / c) + 1):
+                self.cells.setdefault((i, j), []).append((x, z, r))
+
+    def free(self, x, z, r):
+        c = self.CELL
+        for j in range(math.floor((z - r) / c), math.floor((z + r) / c) + 1):
+            for i in range(math.floor((x - r) / c), math.floor((x + r) / c) + 1):
+                for cx, cz, cr in self.cells.get((i, j), ()):
+                    if (cx - x) ** 2 + (cz - z) ** 2 < (cr + r) ** 2:
+                        return False
+        return True
+
+
+def _footprint(p):
+    """A prop's ground circles [(x, z, r)]: its colliders turned and scaled as level.js does,
+    or one circle of its radius."""
+    if "colliders" not in p:
+        return [(p["x"], p["z"], p["radius"])]
+    c, s, k = math.cos(p["rot"]), math.sin(p["rot"]), p["scale"]
+    return [(p["x"] + k * (c * dx + s * dz), p["z"] + k * (-s * dx + c * dz), k * r) for dx, dz, r in p["colliders"]]
+
+
+class _DetailFill:
+    """One fill_detail pass over a level (see "Detail" in the module header)."""
+
+    def __init__(self, level, seed):
+        self.level = level
+        self.seed = int(seed)
+        _, _, h = level.quantized_height()
+        self.h = h
+        g = np.clip(level.ground, 0.0, None)
+        g = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-12)
+        self.grass = g[..., 0] + g[..., 1]
+        self.bare = g[..., 2] + g[..., 3]
+        self.path = g[..., 3]
+        self.mud = g[..., 4]
+        self.sand = g[..., 5] + g[..., 6]
+        self.rock = g[..., 7]
+        gz, gx = np.gradient(h, HEIGHT_CELL)
+        self.slope = np.hypot(gx, gz)
+        self.open = (h > DETAIL_MIN_HEIGHT) & (self.slope < DETAIL_MAX_SLOPE) & (self.rock < 0.5)
+        # Where grass meets bare ground (earth, path, a little sand), over about 1.5 m.
+        # Where grass meets bare ground (earth, path, a little sand): a steep change of the
+        # bare share over about 2 m, with real grass and real bare ground on either side
+        # (not the gentle patchwork of earth showing through grass).
+        bb = _box_blur(self.bare + 0.5 * self.sand, 4)
+        bz, bx = np.gradient(bb, HEIGHT_CELL)
+        near_bare = _box_blur((self.bare + 0.5 * self.sand > 0.5).astype(np.float64), 6) > 0.02
+        self.edge = smoothstep(0.05, 0.16, np.hypot(bx, bz)) * near_bare
+        self.spots = _Spots()  # footprints that tufts, pebbles and stones keep out of
+        for p in level.props:
+            if p["kind"].startswith(("tuft_", "pebbles_")):
+                continue
+            for cx, cz, cr in _footprint(p):
+                self.spots.add(cx, cz, cr)
+        self.added = 0
+
+    # -- helpers ---------------------------------------------------------------
+
+    def node(self, x, z):
+        lv = self.level
+        i = int(round((x - lv.min_x) / HEIGHT_CELL))
+        j = int(round((z - lv.min_z) / HEIGHT_CELL))
+        return min(max(j, 0), lv.nz - 1), min(max(i, 0), lv.nx - 1)
+
+    def rand(self, salt, *keys):
+        """A fixed stream of numbers in [0, 1) for one placement decision."""
+        k = 0
+        for v in keys:
+            k = (k * 1000003 + int(v)) & 0x7FFFFFFFFFFFFFFF
+        n = [0]
+
+        def nxt():
+            n[0] += 1
+            return float(_hash01(k, n[0], self.seed * 131 + salt))
+        return nxt
+
+    def put(self, kind, x, z, rot, scale, tint, detail, keep_out):
+        lv = self.level
+        if not lv.inside(x, z):
+            return None
+        p = lv.place(kind, x, z, rot % (2.0 * math.pi), scale, tint, detail=detail)
+        if keep_out > 0:
+            self.spots.add(x, z, keep_out)
+        self.added += 1
+        return p
+
+    @staticmethod
+    def tint(r, amount, warm=0.0):
+        b = 1.0 + (r() - 0.5) * 2.0 * amount
+        w = (r() - 0.5) * amount + warm
+        return (round(b * (1 + w), 3), round(b, 3), round(b * (1 - w), 3))
+
+    def candidates(self, spacing, salt):
+        """A jittered grid over the level: arrays x, z and their nearest node (j, i), plus
+        three fixed random arrays per candidate."""
+        lv = self.level
+        nx = int(lv.width // spacing)
+        nz = int(lv.depth // spacing)
+        ci, cj = np.meshgrid(np.arange(nx), np.arange(nz))
+        ux = _hash01(ci, cj, salt * 7 + 1)
+        uz = _hash01(ci, cj, salt * 7 + 2)
+        x = lv.min_x + (ci + 0.15 + 0.7 * ux) * spacing
+        z = lv.min_z + (cj + 0.15 + 0.7 * uz) * spacing
+        i = np.clip(np.round((x - lv.min_x) / HEIGHT_CELL).astype(np.int64), 0, lv.nx - 1)
+        j = np.clip(np.round((z - lv.min_z) / HEIGHT_CELL).astype(np.int64), 0, lv.nz - 1)
+        return x, z, j, i, ci, cj
+
+    # -- rules -----------------------------------------------------------------
+
+    def stones_around_rocks(self):
+        """K4: loose stones around every rock pile and boulder on land, densest at the foot."""
+        piles = [p for p in self.level.props if p["kind"].startswith(("rock_tor_", "rock_coast_", "boulder_"))]
+        for p in piles:
+            circles = _footprint(p)
+            size = sum(r for _, _, r in circles)
+            n = 2 + int(round(1.1 * size)) if not p["kind"].startswith("boulder_") else 2
+            r = self.rand(11, p["id"])
+            placed = 0
+            for _ in range(n * 6):
+                if placed >= n:
+                    break
+                cx, cz, cr = circles[min(len(circles) - 1, int(r() * len(circles)))]
+                a = r() * 2.0 * math.pi
+                d = cr + 0.3 + min(7.0, -2.2 * math.log(max(r(), 1e-9)))  # densest at the foot
+                x, z = cx + d * math.cos(a), cz + d * math.sin(a)
+                j, i = self.node(x, z)
+                sc = (0.55 + 0.75 * r()) * (1.0 - 0.06 * min(d - cr, 6.0))
+                rot, kind, tint = r() * 6.3, DETAIL_STONES[int(r() * 3) % 3], self.tint(r, 0.06)
+                if self.h[j, i] <= DETAIL_MIN_HEIGHT or self.slope[j, i] > 1.3 or self.rock[j, i] > 0.6:
+                    continue
+                if not self.spots.free(x, z, 0.35 * sc):
+                    continue
+                self.put(kind, x, z, rot, sc, tint, True, 0.3 * sc)
+                placed += 1
+
+    def bushes_near_trees_and_rocks(self):
+        """C1: small bushes near grown trees (about one tree in three) and rock piles."""
+        hosts = [p for p in self.level.props
+                 if (p["kind"].startswith("pine_") and p["scale"] >= 0.7) or p["kind"].startswith("rock_tor_")]
+        for p in hosts:
+            r = self.rand(21, p["id"])
+            tor = p["kind"].startswith("rock_tor_")
+            want = (1 + int(r() * 3)) if tor else (1 if r() < 0.4 else 0)
+            circles = _footprint(p) if tor else [(p["x"], p["z"], 0.0)]
+            placed = 0
+            for _ in range(want * 8):
+                if placed >= want:
+                    break
+                cx, cz, cr = circles[min(len(circles) - 1, int(r() * len(circles)))]
+                a = r() * 2.0 * math.pi
+                d = cr + (1.2 + 3.0 * r() if tor else 2.5 + 3.5 * r())
+                x, z = cx + d * math.cos(a), cz + d * math.sin(a)
+                j, i = self.node(x, z)
+                sc = 0.45 + 0.35 * r()
+                rot, kind, tint = r() * 6.3, DETAIL_BUSHES[int(r() * 3) % 3], self.tint(r, 0.06)
+                if not self.open[j, i] or self.path[j, i] > 0.35 or self.mud[j, i] > 0.3:
+                    continue
+                if not self.spots.free(x, z, 0.9 * sc + 0.4):
+                    continue
+                self.put(kind, x, z, rot, sc, tint, False, 0.9 * sc)
+                placed += 1
+
+    def tuft_cluster(self, r, x0, z0, n):
+        """n tufts within about 0.9 m of (x0, z0); returns how many stood."""
+        placed = 0
+        for k in range(n):
+            a = r() * 2.0 * math.pi
+            d = 0.0 if k == 0 else 0.35 + 0.6 * r()
+            x, z = x0 + d * math.cos(a), z0 + d * math.sin(a)
+            j, i = self.node(x, z)
+            sc = 1.3 + 0.9 * r()
+            rot, kind, tint = r() * 6.3, DETAIL_TUFTS[int(r() * 3) % 3], self.tint(r, 0.08, 0.03)
+            if not self.open[j, i] or self.mud[j, i] > 0.35 or self.path[j, i] > 0.5:
+                continue
+            if not self.spots.free(x, z, 0.12):
+                continue
+            self.put(kind, x, z, rot, sc, tint, True, 0.0)
+            placed += 1
+        return placed
+
+    def tufts(self):
+        """C2: tuft clusters at grass/earth edges and along paths, sparse ones in open grass."""
+        x, z, j, i, ci, cj = self.candidates(DETAIL_TUFT_SPACING, 31)
+        # Tufts come and go in patches of about 10 to 25 m, never evenly.
+        patchy = 0.3 + 1.7 * smoothstep(0.25, 0.8, 0.6 * _value_noise(x, z, 23.0, 32) + 0.4 * _value_noise(x, z, 9.0, 35))
+        grass = self.grass[j, i]
+        p = (0.6 * self.edge[j, i] * (grass > 0.25) + 0.012 * (grass > 0.6)) * patchy
+        p = p * self.open[j, i] * (self.mud[j, i] < 0.35) * (self.path[j, i] < 0.5)
+        pick = _hash01(ci, cj, 33) < p
+        for jj, ii in zip(*np.nonzero(pick)):
+            r = self.rand(34, int(ii), int(jj))
+            n = 1 + int(r() * 3.2)
+            self.tuft_cluster(r, float(x[jj, ii]), float(z[jj, ii]), n)
+
+    def pebbles(self):
+        """C3: pebbles and small dark stones on earth and paths."""
+        x, z, j, i, ci, cj = self.candidates(DETAIL_BARE_SPACING, 41)
+        bare = self.bare[j, i]
+        ok = self.open[j, i] & (self.mud[j, i] < 0.3) & (bare > 0.45)
+        u = _hash01(ci, cj, 42)
+        for jj, ii in zip(*np.nonzero(ok & (u < 0.75 * bare))):
+            r = self.rand(43, int(ii), int(jj))
+            px, pz = float(x[jj, ii]), float(z[jj, ii])
+            stone = r() < 0.3
+            sc = (0.35 + 0.3 * r()) if stone else (0.8 + 0.5 * r())
+            kind = DETAIL_STONES[2] if stone else DETAIL_PEBBLES[int(r() * 2) % 2]
+            rot, tint = r() * 6.3, self.tint(r, 0.06)
+            if not self.spots.free(px, pz, 0.25):
+                continue
+            self.put(kind, px, pz, rot, sc, tint, True, 0.2 if stone else 0.0)
+
+    def fill_empty(self):
+        """C4: a cluster of tufts (pebbles on bare ground) in every empty square of open land."""
+        lv = self.level
+        C = DETAIL_EMPTY_CELL
+        cols, rows = int(math.ceil(lv.width / C)), int(math.ceil(lv.depth / C))
+        occ = np.zeros((rows, cols), dtype=bool)
+
+        def mark(x0, z0, x1, z1):
+            c0, c1 = max(0, math.floor((x0 - lv.min_x) / C)), min(cols - 1, math.floor((x1 - lv.min_x) / C))
+            r0, r1 = max(0, math.floor((z0 - lv.min_z) / C)), min(rows - 1, math.floor((z1 - lv.min_z) / C))
+            if c0 <= c1 and r0 <= r1:
+                occ[r0:r1 + 1, c0:c1 + 1] = True
+
+        for p in lv.props:
+            mark(p["x"], p["z"], p["x"], p["z"])
+            if "colliders" in p:
+                for cx, cz, cr in _footprint(p):
+                    mark(cx - 0.7 * cr, cz - 0.7 * cr, cx + 0.7 * cr, cz + 0.7 * cr)
+        # Share of open nodes per cell.
+        per = int(round(C / HEIGHT_CELL))
+        op = np.zeros((rows, cols))
+        for r_ in range(rows):
+            for c_ in range(cols):
+                blk = self.open[r_ * per:(r_ + 1) * per + 1, c_ * per:(c_ + 1) * per + 1]
+                op[r_, c_] = blk.mean() if blk.size else 0.0
+        k = int(round(DETAIL_EMPTY / C))
+        for r_ in range(rows - k + 1):
+            for c_ in range(cols - k + 1):
+                if occ[r_:r_ + k, c_:c_ + k].any() or op[r_:r_ + k, c_:c_ + k].mean() < DETAIL_EMPTY_OPEN:
+                    continue
+                r = self.rand(51, c_, r_)
+                x0, z0 = lv.min_x + (c_ + k / 2) * C, lv.min_z + (r_ + k / 2) * C
+                for _ in range(24):
+                    x, z = x0 + (r() - 0.5) * 2 * C, z0 + (r() - 0.5) * 2 * C
+                    j, i = self.node(x, z)
+                    if not self.open[j, i] or not self.spots.free(x, z, 0.3):
+                        continue
+                    if self.bare[j, i] > 0.5 or self.path[j, i] > 0.5 or self.mud[j, i] > 0.35:
+                        self.put(DETAIL_PEBBLES[int(r() * 2) % 2], x, z, r() * 6.3, 0.8 + 0.5 * r(), self.tint(r, 0.06), True, 0.0)
+                        got = 1
+                    else:
+                        got = self.tuft_cluster(r, x, z, 2 + int(r() * 2))
+                    if got:
+                        mark(x, z, x, z)
+                        break
+
+    def run(self):
+        self.counts = {}
+        for rule in (self.stones_around_rocks, self.bushes_near_trees_and_rocks, self.tufts, self.pebbles,
+                     self.fill_empty):
+            before = self.added
+            rule()
+            self.counts[rule.__name__] = self.added - before
+        return self.added
 
 
 def _json_list(key, items):
