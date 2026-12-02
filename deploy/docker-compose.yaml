@@ -1,0 +1,19 @@
+# Team Tanky on jarvis: ~/docker-containers/team-tanky/docker-compose.yaml
+# Serves the static game (index.html, src/, vendor/, assets/, levels/) from ./site, which
+# tools/deploy.sh fills from a git commit. No data of its own: everything is rebuilt from git.
+# Reached through Traefik at https://team-tanky.home.mycreativity.nl (LAN and VPN only).
+services:
+  team-tanky:
+    # Pinned by digest at deploy time (docker buildx imagetools inspect nginx:1.27-alpine).
+    image: nginx:1.27-alpine
+    container_name: team-tanky
+    restart: unless-stopped
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./config/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
