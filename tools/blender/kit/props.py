@@ -924,9 +924,9 @@ def bush_shader(tint, bright):
         f = c.ao ** 1.3
         if c.crown:
             clo, chi = c.crown
-            f *= lerp(0.55, 1.05, smooth(clo.z, chi.z, c.p.z))  # dark lower half, as on the sheet
+            f *= lerp(0.3, 1.05, smooth(clo.z, chi.z, c.p.z))  # dark lower half, as on the sheet
         if c.fn.z < -0.25:
-            f *= 0.6
+            f *= 0.35  # undersides near black: the bush sits on its own shade
         f = clamp01(f)
         if f < 0.5:
             return lerp3(deep, mid, f / 0.5)
@@ -940,12 +940,16 @@ def build_bush(kind, far):
     rng = random.Random(spec["seed"])
     geo = Geo()
     H, R = spec["height"], spec["radius"]
-    # core: a squashed dome, sunk a little into the ground
+    # core: a dome with a flat, slightly flared foot below ground level (no rounded bottom that
+    # would read as hovering); the game sinks the bush 15-25 % of its height (grounding.js)
     core = []
     crng = random.Random(spec["seed"] + 1)
     for p in fib_sphere(14 if far else 16, crng, 0.2):
         z = p.z * 0.5 + 0.5
-        core.append(Vector((p.x * R * 0.85, p.y * R * 0.8, -0.1 + z * H * (0.92 if far else 0.8))))
+        if p.z < -0.1:
+            core.append(Vector((p.x * R * 0.95, p.y * R * 0.9, -0.15)))
+        else:
+            core.append(Vector((p.x * R * 0.85, p.y * R * 0.8, -0.1 + z * H * (0.92 if far else 0.8))))
     add_hull(geo, core, 1, bush_shader(spec["tint"], 0.95), "crown", 0)
     if far:
         lr = random.Random(spec["seed"] + 2)
@@ -969,8 +973,9 @@ def build_bush(kind, far):
         t2 = nrm.cross(t1)
         pts = []
         for p in fib_sphere(12, rng, 0.35):
-            pts.append(c + t1 * (p.x * lr * rng.uniform(0.85, 1.1)) + t2 * (p.y * lr * rng.uniform(0.85, 1.1))
-                       + nrm * (p.z * lr * 0.5))
+            q = (c + t1 * (p.x * lr * rng.uniform(0.85, 1.1)) + t2 * (p.y * lr * rng.uniform(0.85, 1.1))
+                 + nrm * (p.z * lr * 0.5))
+            pts.append(Vector((q.x, q.y, max(-0.15, q.z))))  # the lowest clumps rest flat on the ground
         add_hull(geo, pts, 2 + i % 13, bush_shader(spec["tint"], rng.uniform(0.92, 1.08)), "crown", i + 1)
     # never above the stated height
     lo, hi = geo.bounds()
