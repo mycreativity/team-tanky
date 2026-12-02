@@ -26,7 +26,7 @@ import { parseQuality, createFpsMeter } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
 
-const DEFAULT_LEVEL = 'test_patch'; // island_01 once it exists (Task 14)
+const DEFAULT_LEVEL = 'island_01';
 const RAY_MAX = 20000; // metres
 
 const params = new URLSearchParams(location.search);
