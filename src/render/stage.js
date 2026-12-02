@@ -47,14 +47,17 @@ export const SEA_COLOR = '#3f6f8f'; // deep water (target S3), used by the place
 
 // Ground light (terrain_view.js, research section 2):
 //   albedo * (sun * max(dot(N, L), 0) * min(bakedSun, liveShadow) + mix(coolShadow, sky, N.y * 0.5 + 0.5) * bakedSky)
-// The colours are sRGB; `sunScale` multiplies the (linear) sun colour. Tuned so open, flat
-// grass in the sun shows about the board's #8a8f45 and grass in a hill's shadow about
-// #3d4a2a (target L2): warm light from the sun term, cool shadow from the sky term.
+// The colours are sRGB; `sunScale` multiplies the (linear) sun colour. Calibrated against
+// matched regions of the board (tools/light_stats.py, tools/crops/light_regions.json; the
+// look-pass report of review (a)): open grass in the sun at about L* 36, grass in a tree's
+// shadow at about L* 16 (the board's lit to shaded ratio of about 4 in luminance, target L2),
+// warm light from the sun term, a dim, cool and only slightly blue shadow from the sky term.
+// (The visual targets' #8a8f45 / #3d4a2a were read by eye and are brighter than the board.)
 export const GROUND_LIGHT = {
   sun: SUN_COLOR,
-  sunScale: 1.92,
-  sky: '#85a9ca',
-  coolShadow: '#55678a',
+  sunScale: 0.74,
+  sky: '#46596a',
+  coolShadow: '#2c354a',
 };
 
 const SHADOW_MAP_SIZE = { low: 2048, high: 4096 }; // per `shadows` quality level

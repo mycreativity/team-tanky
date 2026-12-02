@@ -33,7 +33,7 @@ export const TEXTURE_METRES = { grass: 16, grass_dry: 14, earth: 12, path: 12, m
 export const TEXTURE_CONTRAST = { grass: 0.42, grass_dry: 0.7, earth: 0.8, path: 0.8, mud: 0.65, sand: 0.8, sand_wet: 0.9, rock: 1.0 };
 
 /** Saturation kept per channel (1 = as painted): the board is olive-ochre, not lime (G1). */
-export const TEXTURE_SATURATION = { grass: 0.92, grass_dry: 0.88, earth: 1.0, path: 0.9, mud: 0.5, sand: 0.9, sand_wet: 0.85, rock: 0.9 };
+export const TEXTURE_SATURATION = { grass: 0.82, grass_dry: 0.88, earth: 1.0, path: 0.9, mud: 0.68, sand: 0.9, sand_wet: 0.85, rock: 0.9 };
 
 /** Channels with a `_2` variant, in the order of their layers (8, 9, ...). */
 const VARIANTS = ['grass', 'earth', 'path', 'mud', 'sand', 'sand_wet', 'rock'];

@@ -56,12 +56,15 @@ const FOAM_Y = 0.04; // metres; the foam ring floats just above the sea plane at
 // much of the sky's blue (sat) and light (gain) reaches the shade side. The board's foliage
 // shade is olive-black, not blue-green; its rock shade a dark blue-grey, darker than the
 // ground's sky term gives a pale albedo. `grass` dulls the grass skin on rock tops towards the
-// ground's olive (it read lime in the sun).
+// ground's olive (it read lime in the sun). Recalibrated with the dimmer ground light of the
+// review (a) look pass (tools/light_stats.py): lit crown clumps about L* 27-29 and near-black
+// undersides, lit rock tops about L* 46, rock shade a blue-grey about L* 21, as on the board.
+// The albedo multipliers above 1 make up for the lower sunScale; foliage keeps little sky.
 const FAMILY = {
-  foliage: { wrap: 0.35, albedo: [0.95, 0.86, 0.78], sat: 0.3, gain: 1.0, grass: 0 },
-  rock: { wrap: 0.08, albedo: [0.9, 0.9, 0.9], sat: 0.7, gain: 0.55, grass: 1 },
-  grass: { wrap: 0.5, albedo: [0.9, 1.0, 0.82], sat: 0.5, gain: 1.0, grass: 0 }, // tufts: yellow-green, not orange
-  foam: { wrap: 0.5, albedo: [1, 1, 1], sat: 1, gain: 1.0, grass: 0 },
+  foliage: { wrap: 0.35, albedo: [3.4, 2.58, 3.05], sat: 0.3, gain: 0.32, grass: 0 },
+  rock: { wrap: 0.08, albedo: [1.3, 1.3, 1.3], sat: 1.0, gain: 0.85, grass: 1 },
+  grass: { wrap: 0.5, albedo: [1.55, 1.7, 1.35], sat: 0.5, gain: 0.6, grass: 0 }, // tufts: yellow-green, not orange
+  foam: { wrap: 0.5, albedo: [2.2, 2.2, 2.2], sat: 1, gain: 1.0, grass: 0 },
 };
 const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibility stops mattering
 

@@ -50,9 +50,9 @@ const NORMAL_REACH = 1.0; // metres either side for the normal
 const GROUND_COLORS = {
   grass: '#737338', // board lit grass (G1: #8a8f45 to #9a9548 lit, measured darker and warmer in the crops)
   grass_dry: '#a89a55',
-  earth: '#9a7c4e', // G2 #a98a5c to #8b6d47
+  earth: '#a2845a', // G2 #a98a5c to #8b6d47 (a little lighter under the calibrated light, board L* about 38)
   path: '#b89a6c',
-  mud: '#62564a', // G4 #5a4a3a, a little greyer: wet grey-brown, not chocolate
+  mud: '#857567', // G4 #5a4a3a, a little greyer: wet grey-brown, not chocolate (brighter under the calibrated light, board L* about 33)
   sand: '#c2a77a',
   sand_wet: '#6b5a45',
   rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
@@ -65,7 +65,7 @@ const TAN_40 = Math.tan((40 * Math.PI) / 180);
 // G1: grass between yellow-olive and deeper green around the flat grass colour.
 const GRASS_DRY_TINT = '#9a9548', GRASS_LUSH_TINT = '#727638'; // G1's deeper green #6f7d38, warmed towards the board's olive
 const MOSS_COLOR = '#5f6a35'; // grass in and around mud (G4)
-const WATER_ZENITH = '#8f9aa3', WATER_GRAZING = '#a9b0b0'; // standing water (G4)
+const WATER_ZENITH = '#6a7178', WATER_GRAZING = '#7d8384'; // standing water (G4): the board's #8f9aa3 by eye, measured darker (L* about 45)
 
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
