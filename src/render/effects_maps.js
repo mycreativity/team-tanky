@@ -50,6 +50,24 @@ export const GLOW = {
 
 export const SCREEN_MAP_SIZE = [64, 36];
 
+// The sea surface (water_view.js draws it at y = 0) and the margin above it below which
+// nothing gets contact shadows: under the blended shallows the depth is the seabed's, and a
+// rock standing in the sea must not shade the water around it. (water_view.js still has its
+// own 0; it should import SEA_SURFACE_Y from here when it is next edited.)
+export const SEA_SURFACE_Y = 0;
+export const SEA_SHADE_MARGIN = 0.05; // metres
+
+/**
+ * MSAA samples of the effects path's scene target by pixel ratio: 4x like the canvas at
+ * DPR 1 (so with every effect at zero it matches the plain path pixel for pixel), 2x from
+ * 1.5, none from 2 (controller ruling after the sea merge: a DPR 2 pixel is a quarter of a
+ * CSS pixel and edges stay fine, while MSAA with the depth resolve and the large blended sea
+ * cost about 1.9 ms per frame at 3200 x 1800; cost log).
+ */
+export function msaaSamples(pixelRatio) {
+  return pixelRatio >= 2 ? 0 : pixelRatio >= 1.5 ? 2 : 4;
+}
+
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smoothstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ramp = (a, b, x) => clamp01((x - a) / (b - a));

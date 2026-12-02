@@ -4,7 +4,7 @@
 // passes for the contact shadows and one full-resolution composite to the canvas.
 //
 //   1. scene  -> sceneTarget (full size, colour + depth texture; 4x MSAA like the canvas,
-//              2x from a pixel ratio of 1.5 up, none from 2 up, see msaaSamples)
+//              2x from a pixel ratio of 1.5 up, none from 2 up: effects_maps.js msaaSamples)
 //   2. ao     -> aoTarget (half size): soft contact shadows, a light screen-space ambient
 //              occlusion from the depth alone (normals from neighbouring depths)
 //   3. aoBlur -> aoBlurTarget (half size): depth-aware 4 x 4 blur, removes the 4 x 4 noise
@@ -24,10 +24,18 @@
 // the composite reproduces the plain path pixel for pixel below a pixel ratio of 1.5 (where
 // both use 4x MSAA; checked in the Task 15 report). Above it only the edges differ (2x, or
 // no MSAA from a pixel ratio of 2).
+// This leans on three.js r160 internals (WebGLPrograms and WebGLRenderer pick the output
+// colour space by isXRRenderTarget; WebGLTextures honours texture.internalFormat for render
+// targets). Pinned with the vendored three (README, "Three.js version"): a different
+// REVISION warns at creation, and with ?debug the first frame is checked against the plain
+// path (checkColour), which warns if the effects path's colours drift.
 
 import * as THREE from 'three';
-import { buildScreenMap, sunScreenDirection } from './effects_maps.js';
+import { buildScreenMap, sunScreenDirection, msaaSamples, SEA_SURFACE_Y, SEA_SHADE_MARGIN } from './effects_maps.js';
 import { SUN_DIR } from './stage.js';
+
+const PINNED_REVISION = '160'; // the colour trick above is checked against this three.js
+const CHECK_TOLERANCE = 3; // levels of 255: mean difference of a probe block (MSAA edges average out)
 
 // Contact shadows. Radius in metres around each point; occluders must rise more than
 // AO_BIAS (a cosine, about 17 degrees) above the surface, so open ground and gentle slopes
@@ -37,16 +45,8 @@ const AO_RADIUS = 1.5;
 const AO_BIAS = 0.3;
 const AO_STRENGTH = 1.0;
 const AO_SAMPLES = 10;
-const SEA_MARGIN = 0.05; // metres above the sea surface (y = 0) below which nothing gets contact shadows
 const AO_MIN_PX = 3; // below this radius in half-size pixels (wide zoom) the shadows fade out
 
-// MSAA of the scene target by pixel ratio: 4x like the canvas at DPR 1, 2x from 1.5, none
-// from 2 (controller ruling after the sea merge: a DPR 2 pixel is a quarter of a CSS pixel
-// and edges stay fine, while MSAA with the depth resolve and the large blended sea cost about
-// 1.9 ms per frame at 3200 x 1800; cost log).
-export function msaaSamples(pixelRatio) {
-  return pixelRatio >= 2 ? 0 : pixelRatio >= 1.5 ? 2 : 4;
-}
 
 // Veil colours, sRGB: milky and light away from the sun, warm towards it (the haze colour
 // of stage.js, a little lighter). Glow: the sun's colour.
@@ -73,8 +73,8 @@ const DEPTH_PARS = /* glsl */ `
   uniform vec2 uProj; // tan(fov / 2) * aspect, tan(fov / 2)
   uniform vec2 uDepthSize; // the depth texture's size in pixels
   uniform vec4 uUpView; // world up in view space (xyz) and the camera's world height (w)
-  // Height above the sea surface (y = 0) of a view-space point.
-  float aboveSea(vec3 p) { return uUpView.w + dot(p, uUpView.xyz); }
+  // Height above the sea surface of a view-space point.
+  float aboveSea(vec3 p) { return uUpView.w + dot(p, uUpView.xyz) - ${SEA_SURFACE_Y.toFixed(2)}; }
   float viewZAt(vec2 uv) {
     float d = texture2D(tDepth, uv).x;
     return (uNear * uFar) / ((uFar - uNear) * d - uFar);
@@ -98,7 +98,7 @@ const AO_FRAGMENT = /* glsl */ `
     // Nothing at or below the sea surface gets contact shadows: under the shallow water the
     // depth is the seabed's (the blended water pass writes no depth), and the water must not
     // be darkened by what lies under it or by a rock standing in it.
-    if (aboveSea(p) < ${SEA_MARGIN.toFixed(2)}) { gl_FragColor = vec4(1.0); return; }
+    if (aboveSea(p) < ${SEA_SHADE_MARGIN.toFixed(2)}) { gl_FragColor = vec4(1.0); return; }
     // Normal from the neighbours on the nearer side, so silhouettes do not tilt it.
     vec3 pr = viewPosAt(vUv + vec2(uTexel.x, 0.0)), pl = viewPosAt(vUv - vec2(uTexel.x, 0.0));
     vec3 pu = viewPosAt(vUv + vec2(0.0, uTexel.y)), pd = viewPosAt(vUv - vec2(0.0, uTexel.y));
@@ -173,7 +173,7 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
       }
       c = sum / wsum;
     }
-    float shade = sky || aboveSea(viewPosAt(vUv)) < ${SEA_MARGIN.toFixed(2)} ? 1.0 : texture2D(tAO, vUv).r; // never on the sea
+    float shade = sky || aboveSea(viewPosAt(vUv)) < ${SEA_SHADE_MARGIN.toFixed(2)} ? 1.0 : texture2D(tAO, vUv).r; // never on the sea
     c *= mix(1.0, shade, uMix.y);
     float veil = m.g * mix(0.6, 1.0, smoothstep(0.8, 1.5, rel)) * uMix.z;
     c = mix(c, mix(uVeilNeutral, uVeilWarm, m.a), veil);
@@ -193,9 +193,13 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
  *   effects:on; nothing else reads them yet)
  * @param {{focusDistance?: () => number}} [opts] camera distance to the focus, metres (the
  *   depth terms are relative to it); default: the distance to the point the centre looks at
- * @returns {{render(): void, resize(w: number, h: number): void, dispose(): void, mix: THREE.Vector4, show(n: number): void}}
+ * @returns {{render(): void, resize(w: number, h: number): void, dispose(): void, mix: THREE.Vector4, show(n: number): void,
+ *   checkColour(): {ok: boolean, maxDiff: number}}}
  */
 export function createEffects(renderer, scene, camera, quality, opts = {}) {
+  if (THREE.REVISION !== PINNED_REVISION) {
+    console.warn(`effects: three.js r${THREE.REVISION}, but the render-target colour handling was checked on r${PINNED_REVISION}; run tanky.effects.checkColour() with ?debug`);
+  }
   const size = new THREE.Vector2();
   renderer.getDrawingBufferSize(size);
 
@@ -287,7 +291,55 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     renderer.render(quad, quadCamera);
   }
 
+  let checkPending = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug');
+
   function render() {
+    draw();
+    if (checkPending) {
+      checkPending = false;
+      checkColour();
+    }
+  }
+
+  /**
+   * Guard for the colour trick (header): draws the frame on the plain path and on the effects
+   * path with every effect at zero, compares the means of five 8 x 8 probe blocks and warns
+   * when they differ by more than CHECK_TOLERANCE. Runs once on the first frame with ?debug.
+   * Leaves the effects as they were and the picture drawn with them.
+   * @returns {{ok: boolean, maxDiff: number}}
+   */
+  function checkColour() {
+    const gl = renderer.getContext();
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, n = 8;
+    const spots = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+    const px = new Uint8Array(n * n * 4);
+    const probe = () => spots.map(([u, v]) => {
+      gl.readPixels(Math.floor(u * w) - n / 2, Math.floor(v * h) - n / 2, n, n, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const m = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) for (let c = 0; c < 3; c++) m[c] += px[i + c] / (n * n);
+      return m;
+    });
+    const previousTarget = renderer.getRenderTarget();
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    const plain = probe();
+    const kept = mix.clone(), shown = compositeMaterial.uniforms.uShow.value;
+    mix.set(0, 0, 0, 0);
+    compositeMaterial.uniforms.uShow.value = 0;
+    draw();
+    const viaEffects = probe();
+    mix.copy(kept);
+    compositeMaterial.uniforms.uShow.value = shown;
+    draw();
+    renderer.setRenderTarget(previousTarget);
+    let maxDiff = 0;
+    plain.forEach((m, i) => m.forEach((c, k) => { maxDiff = Math.max(maxDiff, Math.abs(c - viaEffects[i][k])); }));
+    const ok = maxDiff <= CHECK_TOLERANCE;
+    if (!ok) console.warn(`effects: with every effect at zero the effects path differs from the plain path by ${maxDiff.toFixed(1)} levels; the render-target colour handling (effects.js header) no longer holds`);
+    return { ok, maxDiff };
+  }
+
+  function draw() {
     renderer.info.reset();
     if (camera.aspect !== mapAspect) rebuildMap();
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -325,5 +377,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     mix,
     /** Shows one effect's amount in grey instead of the picture (1 contact shadows, 2 veil, 3 blur, 4 glow; 0 the picture). */
     show(n) { compositeMaterial.uniforms.uShow.value = n | 0; },
+    /** The colour guard (runs once by itself with ?debug); returns {ok, maxDiff}. */
+    checkColour,
   };
 }

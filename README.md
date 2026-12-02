@@ -8,6 +8,8 @@ A browser tank game for phones, played on a hand-built island seen from above.
 
 Static files, no build step and no dependencies. Three.js r160 is included in `vendor/`.
 
+**Three.js version.** Keep `vendor/three.module.js` and `vendor/addons/` at r160 unless you re-check the screen effects: `src/render/effects.js` relies on r160 internals to keep the scene's colours exact in its render target (see its header). On another revision it warns in the console, and with `?debug` the first frame is compared with the plain path (`tanky.effects.checkColour()`).
+
 ```bash
 python3 -m http.server 8080 --bind 0.0.0.0
 ```
@@ -30,7 +32,7 @@ Options combine, for example `?level=test_patch&view=overview`.
 
 ### Screen effects (`effects` layer)
 
-`src/render/effects.js` draws the scene into a render target with a depth texture and finishes it in three passes: soft contact shadows (a light screen-space ambient occlusion at half size, only where something rises steeply next to a surface, so open ground stays clean), a depth-aware blur of them, and one composite to the canvas with the tilt-shift blur (by screen height, a little more for far points; the centre band stays sharp), the contact shadows, the veil (a faint warm milky haze, strongest at the top and towards the sun, clear at the bottom) and the sun glow. How much of each a part of the screen gets comes from `src/render/effects_maps.js` (no Three.js, tested), tuned against the board (numbers in the Task 15 report). The corner vignette stays a CSS overlay. Costs are in `docs/cost-log.md`. With `?debug`, `tanky.effects.show(n)` shows one effect's amount in grey (1 contact shadows, 2 veil, 3 blur, 4 glow, 0 the picture) and `tanky.effects.mix.set(blur, shadows, veil, glow)` scales them (1 = as tuned).
+`src/render/effects.js` draws the scene into a render target with a depth texture and finishes it in three passes: soft contact shadows (a light screen-space ambient occlusion at half size, only where something rises steeply next to a surface, so open ground stays clean), a depth-aware blur of them, and one composite to the canvas with the tilt-shift blur (by screen height, a little more for far points; the centre band stays sharp), the contact shadows, the veil (a faint warm milky haze, strongest at the top and towards the sun, clear at the bottom) and the sun glow. How much of each a part of the screen gets comes from `src/render/effects_maps.js` (no Three.js, tested), tuned against the board (numbers in the Task 15 report). The corner vignette stays a CSS overlay. Costs are in `docs/cost-log.md`. With `?debug`, `tanky.effects.show(n)` shows one effect's amount in grey (1 contact shadows, 2 veil, 3 blur, 4 glow, 0 the picture) and `tanky.effects.mix.set(blur, shadows, veil, glow)` scales them (1 = as tuned). The effects path antialiases its render target like the canvas (4x MSAA) at a pixel ratio of 1, with 2x from 1.5 and none from 2 (a pixel is then a quarter of a CSS pixel, and MSAA under the blended sea cost about 2 ms at 3200 x 1800). Nothing at or below the sea surface gets contact shadows (`SEA_SURFACE_Y` + `SEA_SHADE_MARGIN` in `effects_maps.js`), so the water is never darkened by the seabed under it or by a rock standing in it.
 
 ## Build a level
 
