@@ -1406,8 +1406,6 @@ def inspect_glb(path):
 def expected_meshes(name):
     kind = name[:-4] if name.endswith("_far") else name
     fam = family(kind)
-    if fam in rocks.FAMILIES:  # built (and exported) by rocks.py; used here for the group renders
-        return rocks.build_kind(kind, far)
     if fam.startswith("pine"):
         return ["stump", "upper"]
     if fam == "rock_coast":

@@ -201,7 +201,8 @@ test('families and far models of the kit kinds', () => {
   assert.equal(propFamily('bush_c'), 'foliage');
   assert.equal(propFamily('rock_tor_a'), 'rock');
   assert.equal(propFamily('stone_a'), 'rock');
-  assert.ok(hasFarModel('pine_tall_a') && hasFarModel('stone_b') && hasFarModel('rock_coast_a'));
+  assert.equal(propFamily('cliff_corner_a'), 'rock');
+  assert.ok(hasFarModel('pine_tall_a') && hasFarModel('stone_b') && hasFarModel('rock_coast_a') && hasFarModel('cliff_top_a'));
   assert.ok(!hasFarModel('tuft_a') && !hasFarModel('rubble_b') && !hasFarModel('pebbles_a'));
 });
 

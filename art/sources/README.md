@@ -4,7 +4,7 @@ Third-party assets that tools read to build game files. The files themselves are
 `tools/blender/kit/fetch_scans.py` downloads them into `art/sources/polyhaven/` (git-ignored)
 and checks the sha256 of every file against the hash recorded in the script.
 
-## Poly Haven photo scans (rocks)
+## Poly Haven photo scans (rocks and cliff pieces)
 
 All Poly Haven assets are **CC0** (public domain, no attribution required):
 https://polyhaven.com/license. Authors are listed as a courtesy.
@@ -24,6 +24,7 @@ resolution, UVs, materials or textures reach the exported GLBs.
 | Rock 07 | https://polyhaven.com/a/rock_07 | CC0 | Jenelle van Heerden | stone_c, foot stones |
 | Rock Moss Set 01 | https://polyhaven.com/a/rock_moss_set_01 | CC0 | Kless Gyzen | pile and coast boulders, boulder_a |
 | Rock Moss Set 02 | https://polyhaven.com/a/rock_moss_set_02 | CC0 | Kless Gyzen | pile and coast boulders, foot stones |
+| Namaqualand Cliff 01 | https://polyhaven.com/a/namaqualand_cliff_01 | CC0 | Jenelle van Heerden, Rico Cilliers | the wall masses of cliff_a and cliff_c |
 
 Files per asset (exact URLs and hashes in `fetch_scans.py`): the 1k `.gltf`, the mesh `.bin`,
 `*_diff_1k.jpg` (albedo) and, where the asset has one, `*_arm_1k.jpg` (AO in red). Downloaded
