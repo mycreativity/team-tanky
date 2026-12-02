@@ -172,7 +172,7 @@ varying float vLodT;    // 0 before the LOD band, 1 beyond it
 // vertex onto the prop's foot; then the bake's light for this vertex.
 const PROP_VERTEX_MAIN = /* glsl */ `
   {
-    float keep = step(0.5, mod(floor(aPartMask / exp2(_part) + 0.001), 2.0));
+    float keep = float((int(aPartMask + 0.5) >> int(_part + 0.5)) & 1); // bit _part of the mask
     float propDist = distance(vec3(aBase.x, aProp.x, aBase.y), uViewPos);
     vLodT = clamp((propDist - uLod.x) / max(uLod.z, 1e-3), 0.0, 1.0);
     if (uLod.y > 0.5) keep *= step(propDist, uLod.x + uLod.z);
@@ -267,7 +267,7 @@ function createPropDepthMaterial() {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = 'attribute float _part;\nattribute float aPartMask;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n  transformed *= step(0.5, mod(floor(aPartMask / exp2(_part) + 0.001), 2.0));',
+      '#include <begin_vertex>\n  transformed *= float((int(aPartMask + 0.5) >> int(_part + 0.5)) & 1);',
     );
   };
   material.customProgramCacheKey = () => 'kit prop depth';
