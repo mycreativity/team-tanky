@@ -140,6 +140,28 @@ export function createDetailView(level, quality = {}, opts = {}) {
     }
   }
 
+  // Loose stones cast into the sun's cached shadow map (shadows high): one shadow-only copy per
+  // part with every stone instance, drawn with no instances in the main pass (stage.staticCaster
+  // draws all of them in the shadow pass), so the cached map does not depend on the visible cells.
+  if (opts.staticCaster && quality.shadows !== 'off' && quality.shadows !== 'low') {
+    for (const [kind, k] of kinds) {
+      if (detailGroup(kind) !== 'stone') continue;
+      for (const [part, { mesh }] of k.meshes.entries()) {
+        const caster = new THREE.InstancedMesh(mesh.geometry.clone(), mesh.material, k.props.length);
+        k.props.forEach((p, i) => caster.instanceMatrix.array.set(slot.get(p.id).matrices[part], i * 16));
+        caster.name = `detail shadow ${kind}`;
+        caster.count = 0;
+        caster.userData.shadowCount = k.props.length;
+        caster.castShadow = true;
+        caster.receiveShadow = false;
+        caster.frustumCulled = false;
+        caster.matrixAutoUpdate = false;
+        opts.staticCaster(caster);
+        group.add(caster);
+      }
+    }
+  }
+
   // Soft contact blobs under the pebbles and loose stones (static: one mesh each, all of them,
   // faded with the same distances as the models).
   if (opts.terrain) {

@@ -254,13 +254,15 @@ export function createStage(canvas, opts = {}) {
   const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
   sun.castShadow = shadows !== 'off';
   sun.shadow.mapSize.set(mapSize, mapSize);
-  // Review (trees looked as if they floated): with bias -0.0004 (0.15 to 0.25 m in shadow-camera
-  // depth, far = 2 * (r + 150) m) and normalBias 0.06 a lit crescent showed on the ground at
-  // every trunk foot. Measured at a 30 m view on the ridge: a smaller depth bias alone did not
-  // remove it, a normalBias of 0.15 m did, without acne on the slopes; the depth bias now only
-  // covers what the normal offset does not.
-  sun.shadow.bias = -0.00005;
-  sun.shadow.normalBias = 0.15;
+  // No depth bias and a small normal offset. Root causes of the "floating" props (review, measured
+  // at 25-40 m with debug renders): a negative depth bias (-0.0004 was 0.15 to 0.25 m in shadow-
+  // camera depth, far = 2 * (r + 150) m) moves every cast shadow away from its caster, which left
+  // a lit crescent at trunk feet; a large normalBias (0.15 m, tried against that crescent) did the
+  // same for small stones, whose short shadows then started a hand's width from their base (a
+  // light rim). With bias 0 and normalBias 0.03 shadows touch their casters; no acne was seen on
+  // the ground, the tors or the crowns at 25 m, 40 m and 130 m.
+  sun.shadow.bias = 0;
+  sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 1.5; // PCF taps this many texels apart: edges about 0.4 m wide at the default view (L3)
   sun.shadow.autoUpdate = false; // cached: drawn again only when setShadowFocus says so
   scene.add(sun, sun.target);
