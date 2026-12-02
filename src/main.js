@@ -6,7 +6,7 @@
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
-//                           also puts window.tanky = {renderer, scene, camera, level, terrain, render}
+//                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, render}
 //                           for the console
 //   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low
 
@@ -16,6 +16,8 @@ import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
+import { createDecalsView } from './render/decals_view.js';
+import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import { parseQuality, createFpsMeter } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
@@ -37,12 +39,19 @@ main().catch((err) => {
 
 async function main() {
   // The whole level is loaded and checked before anything is drawn: never half a world.
+  // The painted ground and the decal atlas load alongside (textures:high); if they cannot
+  // be loaded the ground falls back to flat colours, with a console note.
+  const painted = quality.textures === 'high';
+  const art = painted ? loadArt() : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
+  const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
   const stage = createStage(canvas, { sun: level.sun });
-  const terrain = createTerrainView(level, stage.renderer, quality);
+  const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
+  const decals = atlas ? createDecalsView(level, atlas, quality, terrain) : null;
+  if (decals) stage.scene.add(decals.group);
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
@@ -95,6 +104,7 @@ async function main() {
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
+    if (decals) decals.rebuildTextures();
     requestRender();
   });
 
@@ -117,8 +127,19 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
-  if (debug) window.tanky = { renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, render: requestRender };
+  if (debug) window.tanky = { renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, render: requestRender };
   requestRender();
+}
+
+/** The painted ground layers and the decal atlas; {ground: null, atlas: null} when they fail to load. */
+async function loadArt() {
+  try {
+    const [ground, atlas] = await Promise.all([loadGroundTextures(), loadDecalAtlas()]);
+    return { ground, atlas };
+  } catch (err) {
+    console.warn(`Painted ground not available, flat colours are used: ${err.message || err}`);
+    return { ground: null, atlas: null };
+  }
 }
 
 /** Average height of the land (above the water), used as the camera's focus plane. */

@@ -21,9 +21,13 @@
 // N from the height texture in the fragment shader, by central differences NORMAL_REACH
 // metres either side (wide enough to hide the 0.01 m steps of height.u16); bakedSun and
 // bakedSky from bake.png; liveShadow from the shadow map (props, later). The terrain does
-// not cast into the shadow map: its own shadows are in the bake. Albedo is a flat colour
-// per ground channel for now (textures come in Task 11). The colours of the light are
-// GROUND_LIGHT in stage.js.
+// not cast into the shadow map: its own shadows are in the bake. The colours of the light
+// are GROUND_LIGHT in stage.js.
+//
+// Albedo: with textures:high the painted ground (ALBEDO_PAINTED below, research section 1);
+// with textures:low a flat colour per channel (GROUND_COLORS), mixed by the paint weights.
+// The painted layers are scaled so each one's mean is its channel's flat colour, so both
+// paths share the light calibration of Task 5.
 //
 // Textures are made from the Level's arrays and remade from them by rebuildTextures(),
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
@@ -32,6 +36,7 @@ import * as THREE from 'three';
 import { applyHaze, GROUND_LIGHT, SEA_COLOR } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
+import { TEXTURE_METRES, TEXTURE_CONTRAST, makeGroundTexture, balance } from './textures.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const NORMAL_REACH = 1.0; // metres either side for the normal
@@ -45,10 +50,15 @@ const GROUND_COLORS = {
   mud: '#5a4a3a',
   sand: '#c2a77a',
   sand_wet: '#6b5a45',
-  rock: '#9a9690',
+  rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
 };
 
 const SEA_SIZE = 40000; // metres; reaches far beyond any view into the haze
+
+const TAN_40 = Math.tan((40 * Math.PI) / 180);
+
+// G1: grass between yellow-olive and deeper green around the flat grass colour.
+const GRASS_DRY_TINT = '#9a9548', GRASS_LUSH_TINT = '#6f7d38';
 
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
@@ -56,17 +66,43 @@ uniform float uHeightOffset;
 uniform vec4 uGrid;      // minX, minZ, cell, lowest height (used outside the level)
 uniform vec2 uGridSize;  // nodes along x and z
 uniform vec3 uPlace;     // world x and z of the grid's (0, 0), spacing of ring 0
+uniform vec2 uRings;     // half-size of ring 0 in quads, number of rings
 varying vec3 vTerrain;
+
+float terrainNode(vec2 node) {
+  if (all(greaterThanEqual(node, vec2(0.0))) && all(lessThanEqual(node, uGridSize - 1.0))) {
+    return texelFetch(uHeight, ivec2(node), 0).r + uHeightOffset;
+  }
+  return uGrid.w;
+}
+float terrainNodeAt(vec2 wxz) { return terrainNode(floor((wxz - uGrid.xy) / uGrid.z + 0.5)); }
+
+// The height the terrain grid draws at any world (x, z), for meshes that must lie exactly
+// on it (decals): the ring that covers the point, its cell, and the triangle of that cell
+// (cells are split along the (1, 0)-(0, 1) diagonal, as buildTerrainGrid does).
+float terrainSurface(vec2 wxz) {
+  vec2 u = (wxz - uPlace.xy) / uPlace.z;
+  float r = max(abs(u.x), abs(u.y)), step = 1.0;
+  for (int l = 1; l < 8; l++) {
+    if (r <= uRings.x * step || float(l) >= uRings.y) break;
+    step *= 2.0;
+  }
+  float s = step * uPlace.z;
+  vec2 c = (wxz - uPlace.xy) / s, c0 = floor(c), f = c - c0;
+  vec2 p = uPlace.xy + c0 * s;
+  float h10 = terrainNodeAt(p + vec2(s, 0.0)), h01 = terrainNodeAt(p + vec2(0.0, s));
+  if (f.x + f.y <= 1.0) {
+    float h00 = terrainNodeAt(p);
+    return h00 + (h10 - h00) * f.x + (h01 - h00) * f.y;
+  }
+  float h11 = terrainNodeAt(p + vec2(s));
+  return h11 + (h01 - h11) * (1.0 - f.x) + (h10 - h11) * (1.0 - f.y);
+}
 `;
 
 const VERTEX_MAIN = /* glsl */ `
   vec2 wxz = uPlace.xy + position.xz * uPlace.z;
-  vec2 node = floor((wxz - uGrid.xy) / uGrid.z + 0.5);
-  float h = uGrid.w;
-  if (all(greaterThanEqual(node, vec2(0.0))) && all(lessThanEqual(node, uGridSize - 1.0))) {
-    h = texelFetch(uHeight, ivec2(node), 0).r + uHeightOffset;
-  }
-  vec3 transformed = vec3(wxz.x, h, wxz.y);
+  vec3 transformed = vec3(wxz.x, terrainNodeAt(wxz), wxz.y);
   vTerrain = transformed;
 `;
 
@@ -75,7 +111,6 @@ uniform sampler2D uHeight, uGroundA, uGroundB, uBake;
 uniform vec4 uGrid;
 uniform vec2 uGridSize;
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
-uniform vec3 uGroundColors[8];
 varying vec3 vTerrain;
 
 vec2 terrainUv(vec2 xz) { return ((xz - uGrid.xy) / uGrid.z + 0.5) / uGridSize; }
@@ -86,16 +121,137 @@ vec3 terrainNormal(vec2 xz) {
   float d = terrainHeight(xz - vec2(0.0, e)), u = terrainHeight(xz + vec2(0.0, e));
   return normalize(vec3(l - r, 2.0 * e, d - u));
 }
+float tHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float tNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), w.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + 1.0), w.x), w.y);
+}
+
 `;
 
-const ALBEDO = /* glsl */ `
+// Painted ground (textures:high, research section 1). Per pixel:
+//  - the eight paint weights, plus slope: moderate slopes turn grass to earth, steep ones to
+//    rock (G5; the look only, navigation reads the paint map);
+//  - the two strongest channels, each less the third strongest so nothing jumps where the
+//    second and third swap;
+//  - each channel's texture: projected along the camera's 40 degree view (u = x,
+//    v = z - tan(40) y), so the camera-facing slopes are not stretched; two fetches at
+//    different offsets blended by a noise in world space (offsets only, no rotation, so the
+//    strokes keep their direction), the blend following the painted height; the `_2`
+//    variant mixed in by a slower noise; each layer scaled to the flat colour of its
+//    channel (the light was calibrated on those);
+//  - the two channels blended by height: w' = max(h + w - max(ha + wa, hb + wb) + d, 0), so
+//    grass grows over earth at its high strokes first and mud fills the low points;
+//  - a macro colour over the island: grass between yellow-olive and deeper green (G1), and
+//    a slight overall brightness change.
+const TEXTURE_PARS = /* glsl */ `
+uniform highp sampler2DArray uLayers;
+uniform float uTexScale[8];
+uniform float uContrast[8];
+uniform float uVariant[8];
+uniform vec3 uBalance[16];
+uniform vec3 uGrassDry, uGrassLush;
+
+vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
+  float idx = k * 8.0, fi = floor(idx), f = fract(idx);
+  vec2 o1 = vec2(tHash(vec2(fi, layer)), tHash(vec2(layer + 0.5, fi)));
+  vec2 o2 = vec2(tHash(vec2(fi + 1.0, layer)), tHash(vec2(layer + 0.5, fi + 1.0)));
+  vec4 a = textureGrad(uLayers, vec3(uv + o1, layer), gx, gy);
+  vec4 b = textureGrad(uLayers, vec3(uv + o2, layer), gx, gy);
+  return mix(a, b, smoothstep(0.25, 0.75, f + (b.a - a.a) * 0.6));
+}
+
+vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
+  float s = uTexScale[i];
+  vec2 uv = pw * s;
+  gx *= s; gy *= s;
+  float fl = float(i);
+  float k = tNoise(wxz / 23.0 + fl * 7.13);
+  float vm = smoothstep(0.4, 0.6, tNoise(wxz / 37.0 + vec2(fl * 13.7, 5.3)));
+  int v = int(uVariant[i] + 0.5);
+  vec4 c = vec4(0.0);
+  if (vm < 0.999) {
+    vec4 m = tileFetch(fl, uv, gx, gy, k);
+    c += (1.0 - vm) * vec4(m.rgb * uBalance[i], m.a);
+  }
+  if (vm > 0.001) {
+    vec4 m = tileFetch(float(v), uv + (v == i ? vec2(0.37, 0.61) : vec2(0.0)), gx, gy, 1.0 - k);
+    c += vm * vec4(m.rgb * uBalance[v], m.a);
+  }
+  // Less of the texture's own contrast where a pixel covers more ground (zoomed out), so the
+  // tiles do not form a fine lattice in the overview.
+  float mpp = max(length(gx), length(gy)) / s; // metres per pixel
+  c.rgb = uGroundColors[i] + (c.rgb - uGroundColors[i]) * uContrast[i] * mix(1.0, 0.45, smoothstep(0.12, 0.45, mpp));
+  if (i == 0) c.rgb *= grassTint;
+  else if (i == 1) c.rgb *= mix(vec3(1.0), grassTint, 0.4);
+  return c;
+}
+`;
+
+const ALBEDO_BEGIN = /* glsl */ `
   vec2 tuv = terrainUv(vTerrain.xz);
+  vec3 terrainN = terrainNormal(vTerrain.xz);
   vec4 ga = texture2D(uGroundA, tuv), gb = texture2D(uGroundB, tuv);
+`;
+
+const FLAT_PARS = /* glsl */ `
+uniform vec3 uGroundColors[8];
+`;
+
+const ALBEDO_FLAT = /* glsl */ `
   vec3 albedo = ga.r * uGroundColors[0] + ga.g * uGroundColors[1] + ga.b * uGroundColors[2] + ga.a * uGroundColors[3]
               + gb.r * uGroundColors[4] + gb.g * uGroundColors[5] + gb.b * uGroundColors[6] + gb.a * uGroundColors[7];
   diffuseColor.rgb = albedo / max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
 `;
 
+const ALBEDO_PAINTED = /* glsl */ `
+  {
+    float w[8] = float[8](ga.r, ga.g, ga.b, ga.a, gb.r, gb.g, gb.b, gb.a);
+    vec2 wxz = vTerrain.xz;
+    float macro = 0.65 * tNoise(wxz / 53.0) + 0.35 * tNoise(wxz / 19.0 + 4.2);
+    // G5: slope (tangent) turns grass to earth, then everything to rock.
+    float slope = length(terrainN.xz) / max(terrainN.y, 1e-3);
+    float grassy = w[0] + w[1];
+    float toEarth = grassy * 0.75 * smoothstep(0.3, 0.75, slope + (tNoise(wxz / 7.0) - 0.5) * 0.3);
+    // G1: in places the grass thins and the earth shows between its strokes (the height
+    // blend puts the earth in the grass's low strokes), in patches of a few to 20 m.
+    float thin = smoothstep(0.54, 0.74, 0.6 * tNoise(wxz / 29.0 + 11.0) + 0.4 * tNoise(wxz / 9.0 + 3.0));
+    toEarth = max(toEarth, grassy * 0.55 * thin);
+    if (grassy > 1e-4) { w[0] -= toEarth * w[0] / grassy; w[1] -= toEarth * w[1] / grassy; }
+    w[2] += toEarth;
+    float toRock = smoothstep(1.3, 2.0, slope + (tNoise(wxz / 6.0 + 2.0) - 0.5) * 0.4);
+    for (int i = 0; i < 8; i++) w[i] *= 1.0 - toRock;
+    w[7] += toRock;
+    // The two strongest channels, less the third.
+    int ia = 0;
+    for (int i = 1; i < 8; i++) if (w[i] > w[ia]) ia = i;
+    int ib = ia == 0 ? 1 : 0;
+    for (int i = 0; i < 8; i++) if (i != ia && w[i] > w[ib]) ib = i;
+    float wc = 0.0;
+    for (int i = 0; i < 8; i++) if (i != ia && i != ib) wc = max(wc, w[i]);
+    float wa = w[ia] - wc, wb = w[ib] - wc, ws = wa + wb;
+    wa = ws > 1e-5 ? wa / ws : 1.0; wb = ws > 1e-5 ? wb / ws : 0.0;
+    // Textures, projected along the view.
+    vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
+    vec2 gx = dFdx(pw), gy = dFdy(pw);
+    vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.35, 0.65, macro));
+    vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
+    vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
+    // Height blend.
+    float ba = ca.a + wa, bb = cb.a + wb, top = max(ba, bb) - 0.12;
+    float fa = max(ba - top, 0.0), fb = wb > 0.0 ? max(bb - top, 0.0) : 0.0;
+    vec3 albedo = (ca.rgb * fa + cb.rgb * fb) / max(fa + fb, 1e-5);
+    albedo *= 0.93 + 0.14 * tNoise(wxz / 41.0 + 9.1);
+    diffuseColor.rgb = albedo;
+  }
+`;
+
+// Lighting (research section 2) from diffuseColor, terrainN and the bake at tuv. Shared with
+// the decals, so they are lit exactly like the ground under them.
 const LIGHT = /* glsl */ `
   float liveShadow = 1.0;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -103,13 +259,22 @@ const LIGHT = /* glsl */ `
     liveShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], terrainShadow.shadowMapSize,
       terrainShadow.shadowBias, terrainShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
   #endif
-  vec3 terrainN = terrainNormal(vTerrain.xz);
   vec4 baked = texture2D(uBake, tuv);
-  vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * min(baked.r, liveShadow);
+  float sunVis = min(baked.r, liveShadow);
+  vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * sunVis;
   vec3 skyTerm = mix(uCoolShadow, uSky, terrainN.y * 0.5 + 0.5) * baked.g;
   reflectedLight.directDiffuse = diffuseColor.rgb * sunTerm;
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
+
+/** GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. */
+export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT };
+
+/** Linear multiplier that turns colour `base` into `hex`. */
+function tintOf(hex, base) {
+  const c = new THREE.Color(hex);
+  return new THREE.Vector3(c.r / base.r, c.g / base.g, c.b / base.b);
+}
 
 /** Highest and lowest height of the level. */
 function heightRange(level) {
@@ -153,10 +318,12 @@ function makeTextures(level, heightOffset) {
  * @param {object} level the Level (src/world/level.js)
  * @param {THREE.WebGLRenderer} renderer
  * @param {{detail?: string}} quality quality layers (quality.js); `detail` sets the grid's size and finest spacing
+ * @param {object|null} ground the painted ground layers (textures.js loadGroundTextures), or
+ *   null for flat colours per channel (textures:low)
  * @returns {{group: THREE.Group, uniforms: object, update(camera, focus?): void,
  *   rebuildTextures(): void, heightRange: {min, max}}}
  */
-export function createTerrainView(level, renderer, quality = {}) {
+export function createTerrainView(level, renderer, quality = {}, ground = null) {
   if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL 2, which the game needs.');
   const range = heightRange(level);
   // Half floats keep about 3 significant digits: store the height around the middle of the
@@ -179,7 +346,26 @@ export function createTerrainView(level, renderer, quality = {}) {
     uSky: { value: new THREE.Color(GROUND_LIGHT.sky) },
     uCoolShadow: { value: new THREE.Color(GROUND_LIGHT.coolShadow) },
     uGroundColors: { value: GROUND.map((name) => new THREE.Color(GROUND_COLORS[name])) },
+    uRings: { value: new THREE.Vector2() },
   };
+  if (ground) {
+    const flat = uniforms.uGroundColors.value;
+    const grass = flat[0];
+    Object.assign(uniforms, {
+      uLayers: { value: makeGroundTexture(ground) },
+      uTexScale: { value: GROUND.map((c) => 1 / TEXTURE_METRES[c]) },
+      uContrast: { value: GROUND.map((c) => TEXTURE_CONTRAST[c]) },
+      uVariant: { value: ground.variant.slice() },
+      // Each layer (variants too) scaled so its mean is its channel's flat colour.
+      uBalance: { value: Array.from({ length: 16 }, (_, layer) => {
+        if (layer >= ground.layers) return new THREE.Vector3(1, 1, 1);
+        const channel = layer < GROUND.length ? layer : ground.variant.indexOf(layer);
+        return balance(ground.means[layer], flat[channel]);
+      }) },
+      uGrassDry: { value: tintOf(GRASS_DRY_TINT, grass) },
+      uGrassLush: { value: tintOf(GRASS_LUSH_TINT, grass) },
+    });
+  }
 
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
@@ -187,17 +373,18 @@ export function createTerrainView(level, renderer, quality = {}) {
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = FRAGMENT_PARS + shader.fragmentShader
-      .replace('#include <color_fragment>', ALBEDO)
+    shader.fragmentShader = FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
+      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT))
       .replace('#include <lights_fragment_begin>', LIGHT)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
-  material.customProgramCacheKey = () => 'terrain grid';
+  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat');
   applyHaze(material);
 
   const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
   const grid = buildTerrainGrid(detail.quads, detail.levels);
+  uniforms.uRings.value.set(detail.quads, detail.levels);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(grid.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(grid.indices, 1));
@@ -247,6 +434,10 @@ export function createTerrainView(level, renderer, quality = {}) {
     for (const [key, name] of [['height', 'uHeight'], ['groundA', 'uGroundA'], ['groundB', 'uGroundB'], ['bake', 'uBake']]) {
       uniforms[name].value.dispose();
       uniforms[name].value = fresh[key];
+    }
+    if (ground) {
+      uniforms.uLayers.value.dispose();
+      uniforms.uLayers.value = makeGroundTexture(ground);
     }
   }
 
