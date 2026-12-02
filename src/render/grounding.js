@@ -16,7 +16,7 @@
 //     bake's sun visibility so a prop in a hill's shadow is not darkened twice.
 
 import { sampleHeight, sampleNormal } from '../world/level.js';
-import { buildWaterField } from './water_field.js';
+import { buildWaterField, DEPTH_UNIT } from './water_field.js';
 import { bakeAt } from './props_layout.js';
 
 // Per kind prefix. sink: metres ([min, max]) or share of the model height (`share`); tilt: how
@@ -52,7 +52,10 @@ export function waterDepthAt(level, x, z) {
   const h = level.height;
   const i = Math.min(h.nx - 1, Math.max(0, Math.round((x - level.minX) / h.cell)));
   const j = Math.min(h.nz - 1, Math.max(0, Math.round((z - level.minZ) / h.cell)));
-  return f.depth[j * h.nx + i];
+  // The encoded depth, as the ground shader reads it: off the mud it is capped well below
+  // zero. (The raw `depth` is only relative to mud nearby and is positive in any dip next to
+  // mud, which flagged dry stones by a tor as wet: darker, sunk deeper.)
+  return (f.data[(j * h.nx + i) * 2] - 128) * DEPTH_UNIT;
 }
 
 function hash01(id, salt) {
