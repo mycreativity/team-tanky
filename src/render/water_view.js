@@ -158,6 +158,8 @@ const SEA_FRAGMENT = /* glsl */ `
   float glint = smoothstep(0.5, 0.75, tw) * smoothstep(0.6, 0.9, w2.a) * envelope;
   float sheen = pow(max(dot(reflect(-V, N), uSeaSun), 0.0), 6.0) * 0.3 * sunward;
   water += uGlint * (glint * 1.6 + sheen * farAmt);
+  // The sea towards the sun pales and warms with distance before the haze takes over (S5, L4).
+  water = mix(water, uGlint * 0.78, sunward * sunward * smoothstep(0.8, 1.7, length(vSeaWorld - cameraPosition) / max(uHazeNear.y, 1.0)) * 0.4);
 
   // Foam bands (S2), from the shore distance, warped so they are not contour lines.
   float pm = length(fwidth(p)); // metres per pixel
