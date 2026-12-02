@@ -36,6 +36,7 @@ const AO_RADIUS = 1.5;
 const AO_BIAS = 0.3;
 const AO_STRENGTH = 1.0;
 const AO_SAMPLES = 10;
+const SEA_MARGIN = 0.05; // metres above the sea surface (y = 0) below which nothing gets contact shadows
 const AO_MIN_PX = 3; // below this radius in half-size pixels (wide zoom) the shadows fade out
 
 // The scene target is multisampled 4x like the canvas, but only 2x from this pixel ratio
@@ -68,6 +69,9 @@ const DEPTH_PARS = /* glsl */ `
   uniform float uNear, uFar;
   uniform vec2 uProj; // tan(fov / 2) * aspect, tan(fov / 2)
   uniform vec2 uDepthSize; // the depth texture's size in pixels
+  uniform vec4 uUpView; // world up in view space (xyz) and the camera's world height (w)
+  // Height above the sea surface (y = 0) of a view-space point.
+  float aboveSea(vec3 p) { return uUpView.w + dot(p, uUpView.xyz); }
   float viewZAt(vec2 uv) {
     float d = texture2D(tDepth, uv).x;
     return (uNear * uFar) / ((uFar - uNear) * d - uFar);
@@ -88,6 +92,10 @@ const AO_FRAGMENT = /* glsl */ `
   void main() {
     if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0); return; } // sky
     vec3 p = viewPosAt(vUv);
+    // Nothing at or below the sea surface gets contact shadows: under the shallow water the
+    // depth is the seabed's (the blended water pass writes no depth), and the water must not
+    // be darkened by what lies under it or by a rock standing in it.
+    if (aboveSea(p) < ${SEA_MARGIN.toFixed(2)}) { gl_FragColor = vec4(1.0); return; }
     // Normal from the neighbours on the nearer side, so silhouettes do not tilt it.
     vec3 pr = viewPosAt(vUv + vec2(uTexel.x, 0.0)), pl = viewPosAt(vUv - vec2(uTexel.x, 0.0));
     vec3 pu = viewPosAt(vUv + vec2(0.0, uTexel.y)), pd = viewPosAt(vUv - vec2(0.0, uTexel.y));
@@ -162,11 +170,12 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
       }
       c = sum / wsum;
     }
-    if (!sky) c *= mix(1.0, texture2D(tAO, vUv).r, uMix.y);
+    float shade = sky || aboveSea(viewPosAt(vUv)) < ${SEA_MARGIN.toFixed(2)} ? 1.0 : texture2D(tAO, vUv).r; // never on the sea
+    c *= mix(1.0, shade, uMix.y);
     float veil = m.g * mix(0.6, 1.0, smoothstep(0.8, 1.5, rel)) * uMix.z;
     c = mix(c, mix(uVeilNeutral, uVeilWarm, m.a), veil);
     c = 1.0 - (1.0 - c) * (1.0 - uGlow * (m.b * uMix.w));
-    if (uShow == 1) c = vec3(sky ? 1.0 : texture2D(tAO, vUv).r);
+    if (uShow == 1) c = vec3(shade);
     if (uShow == 2) c = vec3(veil / 0.4);
     if (uShow == 3) c = vec3(sigma / 3.0);
     if (uShow == 4) c = vec3(m.b / 0.15);
@@ -206,7 +215,11 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
   const proj = new THREE.Vector2();
   const near = { value: 1 }, far = { value: 1000 };
   const depthSize = new THREE.Vector2(1, 1);
-  const depthUniforms = { tDepth: { value: depthTexture }, uNear: near, uFar: far, uProj: { value: proj }, uDepthSize: { value: depthSize } };
+  const upView = new THREE.Vector4();
+  const depthUniforms = {
+    tDepth: { value: depthTexture }, uNear: near, uFar: far, uProj: { value: proj }, uDepthSize: { value: depthSize },
+    uUpView: { value: upView },
+  };
   const halfTexel = new THREE.Vector2();
   const fullTexel = new THREE.Vector2();
 
@@ -278,6 +291,9 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     proj.set(tanHalf * camera.aspect, tanHalf);
     near.value = camera.near;
     far.value = camera.far;
+    camera.updateMatrixWorld();
+    const e = camera.matrixWorld.elements; // columns right, up, back: world up in view space is their y
+    upView.set(e[1], e[5], e[9], e[13]); // w: the camera's world height
     aoMaterial.uniforms.uPxPerMetre.value = (size.y / 2) / (2 * tanHalf);
     compositeMaterial.uniforms.uSigmaPx.value = mapSigmaScale * size.y;
     compositeMaterial.uniforms.uFocus.value = focusDistance();
