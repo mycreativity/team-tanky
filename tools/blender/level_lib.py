@@ -804,7 +804,8 @@ class _DetailFill:
         for p in piles:
             circles = _footprint(p)
             size = sum(r for _, _, r in circles)
-            n = 2 + int(round(1.1 * size)) if not p["kind"].startswith("boulder_") else 2
+            # fewer than before (review: the board shows a few stones set into the ground at a pile's foot)
+            n = 1 + int(round(0.6 * size)) if not p["kind"].startswith("boulder_") else 1
             r = self.rand(11, p["id"])
             placed = 0
             for _ in range(n * 6):
@@ -816,7 +817,7 @@ class _DetailFill:
                 x, z = cx + d * math.cos(a), cz + d * math.sin(a)
                 j, i = self.node(x, z)
                 sc = (0.55 + 0.75 * r()) * (1.0 - 0.06 * min(d - cr, 6.0))
-                rot, kind, tint = r() * 6.3, DETAIL_STONES[int(r() * 3) % 3], self.tint(r, 0.06)
+                rot, kind, tint = r() * 6.3, DETAIL_STONES[int(r() * 3) % 3], self.tint(r, 0.06, 0.03)
                 if self.h[j, i] <= DETAIL_MIN_HEIGHT or self.slope[j, i] > 1.3 or self.rock[j, i] > 0.6:
                     continue
                 if not self.spots.free(x, z, 0.35 * sc):
@@ -892,13 +893,15 @@ class _DetailFill:
         bare = self.bare[j, i]
         ok = self.open[j, i] & (self.mud[j, i] < 0.3) & (bare > 0.45)
         u = _hash01(ci, cj, 42)
-        for jj, ii in zip(*np.nonzero(ok & (u < 0.75 * bare))):
+        # Fewer than before (review: dark dots everywhere when zoomed out), mostly pebbles,
+        # small stones warmed towards the earth they lie on.
+        for jj, ii in zip(*np.nonzero(ok & (u < 0.45 * bare))):
             r = self.rand(43, int(ii), int(jj))
             px, pz = float(x[jj, ii]), float(z[jj, ii])
-            stone = r() < 0.3
-            sc = (0.35 + 0.3 * r()) if stone else (0.8 + 0.5 * r())
+            stone = r() < 0.18
+            sc = (0.3 + 0.2 * r()) if stone else (0.75 + 0.4 * r())
             kind = DETAIL_STONES[2] if stone else DETAIL_PEBBLES[int(r() * 2) % 2]
-            rot, tint = r() * 6.3, self.tint(r, 0.06)
+            rot, tint = r() * 6.3, self.tint(r, 0.06, 0.05 if stone else 0.0)
             if not self.spots.free(px, pz, 0.25):
                 continue
             self.put(kind, px, pz, rot, sc, tint, True, 0.2 if stone else 0.0)

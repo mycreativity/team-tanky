@@ -254,8 +254,13 @@ export function createStage(canvas, opts = {}) {
   const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
   sun.castShadow = shadows !== 'off';
   sun.shadow.mapSize.set(mapSize, mapSize);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  // Review (trees looked as if they floated): with bias -0.0004 (0.15 to 0.25 m in shadow-camera
+  // depth, far = 2 * (r + 150) m) and normalBias 0.06 a lit crescent showed on the ground at
+  // every trunk foot. Measured at a 30 m view on the ridge: a smaller depth bias alone did not
+  // remove it, a normalBias of 0.15 m did, without acne on the slopes; the depth bias now only
+  // covers what the normal offset does not.
+  sun.shadow.bias = -0.00005;
+  sun.shadow.normalBias = 0.15;
   sun.shadow.radius = 1.5; // PCF taps this many texels apart: edges about 0.4 m wide at the default view (L3)
   sun.shadow.autoUpdate = false; // cached: drawn again only when setShadowFocus says so
   scene.add(sun, sun.target);

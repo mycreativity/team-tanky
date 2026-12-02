@@ -31,7 +31,14 @@
 //
 // Contact darkening (L5): a soft dark blob on the ground under every prop (one per collider
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
-// multiplied onto the ground, so it disappears with the prop (setHidden).
+// multiplied onto the ground, so it disappears with the prop (setHidden). Its darkness is
+// scaled by the bake's sun visibility (less in a hill's shadow, which is already dark).
+//
+// Grounding (L5, grounding.js): trees, bushes, boulders, stones and rubble are sunk into the
+// drawn surface (trees by a fixed depth so trunk feet never end above a slope; rocks by a share
+// of their height, tilted to follow the slope), and their models get a darker foot band just
+// above the ground (aGround: band height, darkness), higher and darker in wet mud and
+// standing water, so stones there read as set into the water film.
 //
 // Coast rocks: the `foam` part lies at local y = 0; it is lifted to the water level
 // (FOAM_Y, just above the placeholder sea at y = 0) whatever the rock's own height.
@@ -44,6 +51,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { propColliders } from '../world/level.js';
+import { groundingOf } from './grounding.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
 } from './props_layout.js';
@@ -72,7 +80,7 @@ const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibil
 const CASTERS = {
   off: [],
   low: ['pine_', 'rock_tor_', 'rock_coast_'],
-  high: ['pine_', 'rock_tor_', 'rock_coast_', 'bush_', 'boulder_', 'rubble_'],
+  high: ['pine_', 'rock_tor_', 'rock_coast_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
@@ -81,7 +89,6 @@ const BLOBS = [
   ['pine_dense_', { radius: 2.8, strength: 0.45 }],
   ['pine_tall_', { radius: 2.0, strength: 0.4 }],
   ['bush_', { radius: 1.6, strength: 0.55 }],
-  ['boulder_', { radius: 1.7, strength: 0.5 }],
   ['rubble_', { radius: 1.4, strength: 0.4 }],
   ['rock_tor_', { circle: 1.25, strength: 0.5 }],
   ['rock_coast_', { circle: 1.15, strength: 0.45 }],
@@ -191,12 +198,14 @@ attribute float _part;
 attribute float aPartMask;
 attribute vec2 aBase;   // x, z of the prop's foot
 attribute vec4 aProp;   // ground y, sun-clear height (m), bake sun visibility, bake sky visibility
+attribute vec2 aGround; // darker foot (grounding.js): band height above the ground (m), darkness 0..1
 uniform vec3 uViewPos;
 uniform vec3 uLod;      // distance, side (1 near, -1 far, 0 always), band (near and far) or fade end (always; 0 none)
 varying float vPropLit;
 varying float vPropSky;
 varying vec3 vPropN;
 varying float vLodT;    // 0 before the LOD band, 1 beyond it
+varying float vFootDark;
 `;
 
 // After begin_vertex: hidden parts, the level of detail and the detail fade collapse the
@@ -214,6 +223,7 @@ const PROP_VERTEX_MAIN = /* glsl */ `
     float above = propWorld.y - aProp.x;
     vPropLit = max(smoothstep(aProp.y - ${CLEAR_SOFT.toFixed(2)}, aProp.y + ${CLEAR_SOFT.toFixed(2)}, above), aProp.z);
     vPropSky = mix(aProp.w, 1.0, smoothstep(0.0, ${SKY_FADE_HEIGHT.toFixed(1)}, above));
+    vFootDark = aGround.y * (1.0 - smoothstep(0.0, max(aGround.x, 0.001), above));
   }
 `;
 
@@ -226,6 +236,7 @@ varying float vPropLit;
 varying float vPropSky;
 varying vec3 vPropN;
 varying float vLodT;
+varying float vFootDark;
 `;
 
 // Near and far models only: the dithered cross-fade over the LOD band.
@@ -246,7 +257,7 @@ const PROP_LIGHT = /* glsl */ `
     // Grass skin on rock (green vertex colours): duller and darker, towards the ground's olive.
     float grassy = uFamily.w * smoothstep(0.02, 0.08, c.g - max(c.r, c.b));
     c = mix(c, mix(vec3(dot(c, lw)), c, 0.55) * vec3(1.0, 0.9, 0.7) * 0.8, grassy);
-    diffuseColor.rgb = c * uAlbedo;
+    diffuseColor.rgb = c * uAlbedo * (1.0 - vFootDark);
   }
   float liveShadow = 1.0;
   ${LIVE_SHADOW_GLSL}
@@ -313,15 +324,31 @@ const _y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
 const _box = new THREE.Box3(), _v = new THREE.Vector3();
 
 /** The prop's own matrix (foot, rot about Y, scale); y overrides the foot's height. */
-function propMatrix(p, y = p.y, target = new THREE.Matrix4()) {
+const _q2 = new THREE.Quaternion(), _n = new THREE.Vector3();
+
+/** The prop's place: at height y, turned by rot about Y, its up tilted to `normal` (if any). */
+export function propMatrix(p, y = p.y, target = new THREE.Matrix4(), normal = null) {
   _q.setFromAxisAngle(_y, p.rot);
+  if (normal) _q.premultiply(_q2.setFromUnitVectors(_y, _n.set(normal.x, normal.y, normal.z)));
   return target.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.scale));
 }
 
-/** Per-prop instance data that every part and level of detail shares. */
-function instanceData(level, p) {
+/** A model's height and half-width at scale 1 (all parts, their node transforms included). */
+export function modelSize(model) {
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  for (const part of model?.parts ?? []) {
+    if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+    box.union(b.copy(part.geometry.boundingBox).applyMatrix4(part.matrix));
+  }
+  if (box.isEmpty()) return { height: 1, halfWidth: 0.5 };
+  return { height: Math.max(0.01, box.max.y), halfWidth: Math.max(0.05, (box.max.x - box.min.x + box.max.z - box.min.z) / 4) };
+}
+
+/** Per-prop instance data that every part and level of detail shares (grounding.js decides the place). */
+export function instanceData(level, p, model) {
   const b = bakeAt(level, p.x, p.z);
-  return { base: [p.x, p.z], prop: [p.y, b.clear, b.sun, b.sky] };
+  const g = groundingOf(level, p, modelSize(model));
+  return { base: [p.x, p.z], prop: [g.surface, b.clear, b.sun, b.sky], ground: [g.band, g.dark], y: g.y, normal: g.normal, blob: g.blob };
 }
 
 /**
@@ -336,16 +363,18 @@ export function buildInstances(part, props, data, material, { foam = false } = {
   geometry.boundingSphere = src.boundingSphere;
   const n = props.length;
   const base = new Float32Array(n * 2), prop = new Float32Array(n * 4), mask = new Float32Array(n).fill(PART_MASK_ALL);
+  const ground = new Float32Array(n * 2);
   const mesh = new THREE.InstancedMesh(geometry, material, n);
   _box.makeEmpty();
   const r = src.boundingSphere.radius;
   props.forEach((p, i) => {
-    propMatrix(p, foam ? FOAM_Y : p.y, _m).multiply(part.matrix);
+    const d = data.get(p.id);
+    propMatrix(p, foam ? FOAM_Y : d.y ?? p.y, _m, foam ? null : d.normal).multiply(part.matrix);
     mesh.setMatrixAt(i, _m);
     mesh.setColorAt(i, _c.setRGB(p.tint[0], p.tint[1], p.tint[2]));
-    const d = data.get(p.id);
     base.set(d.base, i * 2);
     prop.set(d.prop, i * 4);
+    if (d.ground && !foam) ground.set(d.ground, i * 2);
     _v.copy(src.boundingSphere.center).applyMatrix4(_m);
     const rr = r * p.scale;
     _box.expandByPoint(_p.copy(_v).addScalar(rr)).expandByPoint(_p.copy(_v).addScalar(-rr));
@@ -353,6 +382,7 @@ export function buildInstances(part, props, data, material, { foam = false } = {
   geometry.setAttribute('aBase', new THREE.InstancedBufferAttribute(base, 2));
   geometry.setAttribute('aProp', new THREE.InstancedBufferAttribute(prop, 4));
   geometry.setAttribute('aPartMask', new THREE.InstancedBufferAttribute(mask, 1));
+  geometry.setAttribute('aGround', new THREE.InstancedBufferAttribute(ground, 2));
   mesh.boundingSphere = _box.getBoundingSphere(new THREE.Sphere());
   mesh.matrixAutoUpdate = false;
   mesh.receiveShadow = true;
@@ -389,26 +419,37 @@ void main() {
 }
 `;
 
-function blobsFor(p) {
+const BLOB_SHADE = 0.45; // share of a blob's darkness kept in full hill shade (bake R = 0)
+
+/** The contact blobs [x, z, radius, darkness] of prop `p` (`d`: its instance data, if any). */
+function blobsFor(level, p, d) {
+  if (d?.blob) return [d.blob];
   const spec = BLOBS.find(([prefix]) => p.kind.startsWith(prefix))?.[1];
   if (!spec) return [];
+  const shade = BLOB_SHADE + (1 - BLOB_SHADE) * bakeAt(level, p.x, p.z).sun;
   if (spec.circle) {
-    return propColliders(p).map((c) => [c.x, c.z, c.r * spec.circle, spec.strength]);
+    return propColliders(p).map((c) => [c.x, c.z, c.r * spec.circle, spec.strength * shade]);
   }
-  return [[p.x, p.z, spec.radius * p.scale, spec.strength]];
+  return [[p.x, p.z, spec.radius * p.scale, spec.strength * shade]];
 }
 
-function createBlobs(level, props, terrain) {
+/**
+ * The soft contact blobs of `props` as one instanced mesh draped on the terrain. `opts.grid`
+ * quads per side (default BLOB_GRID); `opts.fade` [start, end] metres from the camera, or
+ * null for the haze's distance.
+ */
+export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const list = [], owner = [];
   for (const p of props) {
-    for (const b of blobsFor(p)) {
+    for (const b of blobsFor(level, p, propData?.get(p.id))) {
       if (b[3] <= 0) continue;
       list.push(b);
       owner.push(p.id);
     }
   }
   if (!terrain || list.length === 0) return { mesh: null, hide() {} };
-  const plane = new THREE.PlaneGeometry(2, 2, BLOB_GRID, BLOB_GRID);
+  const grid = opts.grid ?? BLOB_GRID;
+  const plane = new THREE.PlaneGeometry(2, 2, grid, grid);
   plane.rotateX(-Math.PI / 2);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', plane.getAttribute('position'));
@@ -443,6 +484,7 @@ function createBlobs(level, props, terrain) {
   mesh.renderOrder = 2; // after the decals
   mesh.matrixAutoUpdate = false;
   mesh.onBeforeRender = () => {
+    if (opts.fade) { material.uniforms.uBlobFade.value.set(opts.fade[0], opts.fade[1]); return; }
     // Out by the time the haze is full (stage.js), not before BLOB_FADE_START.
     const far = Math.max(hazeUniforms.uHazeFar.value, BLOB_FADE_START * 2);
     material.uniforms.uBlobFade.value.set(Math.max(far * 0.5, BLOB_FADE_START), far);
@@ -488,7 +530,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const group = new THREE.Group();
   group.name = 'props';
   const props = level.props.filter((p) => !isDetail(p));
-  const data = new Map(props.map((p) => [p.id, instanceData(level, p)]));
+  const data = new Map(props.map((p) => [p.id, instanceData(level, p, models.get(p.kind))]));
   const where = new Map(); // id -> [{mesh, index}]
   const sectors = [];
   const stats = { meshes: 0, instances: 0, triangles: 0 };
@@ -528,7 +570,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     sectors.push(sector);
   }
 
-  const blobs = createBlobs(level, props, opts.terrain);
+  const blobs = createBlobs(level, props, opts.terrain, data);
   if (blobs.mesh) group.add(blobs.mesh);
 
   let lodDistance = LOD_DISTANCE;

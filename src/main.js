@@ -60,7 +60,7 @@ async function main() {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
   });
   stage.scene.add(props.group);
-  const detail = createDetailView(level, quality, { models: props.models });
+  const detail = createDetailView(level, quality, { models: props.models, terrain });
   stage.scene.add(detail.group);
 
   let size = stage.resize();
