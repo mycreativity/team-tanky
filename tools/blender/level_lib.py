@@ -1031,8 +1031,8 @@ class _DetailFill:
                     if not self.open[j, i] or not self.spots.free(x, z, 0.3):
                         continue
                     if self.bare[j, i] > 0.5 or self.path[j, i] > 0.5 or self.mud[j, i] > 0.35:
-                        self.put(DETAIL_PEBBLES[int(r() * 2) % 2], x, z, r() * 6.3, 0.8 + 0.5 * r(), self.tint(r, 0.06), True, 0.0)
-                        got = 1
+                        got = self.put(DETAIL_PEBBLES[int(r() * 2) % 2], x, z, r() * 6.3, 0.8 + 0.5 * r(),
+                                       self.tint(r, 0.06), True, 0.0) is not None  # None on a path's tread
                     else:
                         got = self.tuft_cluster(r, x, z, 2 + int(r() * 2))
                     if got:

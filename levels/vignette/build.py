@@ -94,6 +94,10 @@ def build(level):
     # Bare earth and dry grass patches (G1, G2) first; the landforms paint over them.
     lf.earth_patches(level, seed=71, cover=0.3, dry=0.18)
 
+    # Bases first: cliff_wall keeps their start areas clear.
+    level.base("bay", *BAY_BASE, 12)
+    level.base("massif", *MASSIF_BASE, 12)
+
     # Coast: grass to the water on the right, a beach from the headland down the west.
     lf.coast_slope(level, COAST[:8], seed=72)
     lf.beach(level, COAST[6:], seed=73)
@@ -105,7 +109,7 @@ def build(level):
     lf.mud_low(level, *MUD, rot=1.45, scale=0.62, seed=77)
     lf.massif(level, *MASSIF, seed=78)
 
-    # Path before the groups, so their pebbles keep clear of trees and rocks.
+    # Paths before the groups: the groups placed after them keep off the treads.
     lf.path(level, PATH, 3.4, seed=79)
     lf.path(level, BRANCH, 3.0, seed=88)
 
@@ -119,5 +123,3 @@ def build(level):
     for i, (kind, dx, dz, sc) in enumerate(RIDGE_PINES):
         level.place(kind, RIDGE[0] + dx, RIDGE[1] + dz, 0.9 + 1.7 * i, sc, lf._tint(lf.Rand(87, i), 0.07))
 
-    level.base("bay", *BAY_BASE, 12)
-    level.base("massif", *MASSIF_BASE, 12)

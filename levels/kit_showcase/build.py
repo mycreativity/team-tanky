@@ -75,6 +75,10 @@ def build(level):
     # Patchwork in the grass (G1, G2): earth and dry grass patches of several sizes.
     lf.earth_patches(level, seed=101)
 
+    # Bases first: cliff_wall keeps their start areas clear.
+    level.base("bay", *BAY_BASE, 12)
+    level.base("massif", *MASSIF_BASE, 12)
+
     # Coast, west to east.
     lf.coast_slope(level, coast(-40, 165), seed=21)
     lf.beach(level, coast(140, 315), seed=22)
@@ -92,7 +96,7 @@ def build(level):
         if lf._free(level, x, z, 1.5):
             level.place(kind, x, z, 0.7 + 1.9 * i, sc, (0.97, 1.0, 0.96))
 
-    # Paths before the prop groups, so their pebbles keep clear of trees and rocks.
+    # Paths before the prop groups: the groups placed after them keep off the treads.
     lf.path(level, PATH, 4.2, seed=41)
     lf.path(level, SPUR, 3.2, seed=42)
 
@@ -102,8 +106,6 @@ def build(level):
     level_z = _waterline_z(level, COAST_OUTCROP_X)
     lf.rock_outcrop(level, COAST_OUTCROP_X, level_z, seed=38)
 
-    level.base("bay", *BAY_BASE, 12)
-    level.base("massif", *MASSIF_BASE, 12)
 
 
 def _waterline_z(level, x):

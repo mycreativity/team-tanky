@@ -1,5 +1,5 @@
 // Props on the exported levels (Task 8): they stand on the drawn ground, their ids ascend,
-// only trees and rock piles block, and fill_detail() fills the small detail by its rules
+// only trees, rock piles and cliff pieces block, and fill_detail() fills the small detail by its rules
 // (C1 to C4). Also the pure helpers of the props and detail views (props_layout.js) and the
 // cached shadow window (shadow_window.js).
 
@@ -13,7 +13,7 @@ import {
 import { nextShadowWindow, WINDOW_SCALE } from '../src/render/shadow_window.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
-const BLOCKING = ['pine_', 'rock_tor_', 'rock_coast_'];
+const BLOCKING = ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_'];
 const DETAIL_KINDS = ['tuft_', 'pebbles_', 'stone_'];
 const has = (kind, prefixes) => prefixes.some((p) => kind.startsWith(p));
 
@@ -47,7 +47,7 @@ test('kit_showcase: prop ids are unique and ascending', async () => {
   }
 });
 
-test('kit_showcase: only trees and rock piles block', async () => {
+test('kit_showcase: only trees, rock piles and cliff pieces block', async () => {
   const { level } = await loadLevelFolder('kit_showcase');
   for (const p of level.props) {
     if (p.blocks) assert.ok(has(p.kind, BLOCKING), `prop ${p.id} (${p.kind}) blocks`);

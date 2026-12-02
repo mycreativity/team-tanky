@@ -20,6 +20,8 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
                                                  waterline it becomes coast rocks and boulders
     swells(level, seed, amplitude)               the gentle rolling ground (R1) over a level
     earth_patches(level, seed, cover, dry)       bare earth and dry grass patches (G1, G2)
+    cliff_wall(level, mask, seed, min_slope)     cliff kit pieces along steep faces (massif() and
+                                                 cliff() call it)
 
 Conventions
 - rot: radians about Y, as level.place (local +x points to world (cos rot, -sin rot)).
@@ -54,7 +56,7 @@ import os
 
 import numpy as np
 
-from level_lib import HEIGHT_CELL, prop_family, rotate, smoothstep
+from level_lib import COLLIDERS, HEIGHT_CELL, prop_family, rotate, smoothstep
 
 TWO_PI = 2.0 * math.pi
 _M64 = (1 << 64) - 1
@@ -84,12 +86,12 @@ RUBBLE = ["rubble_a", "rubble_b"]
 PEBBLE_PROPS = ["pebbles_a", "pebbles_b"]
 COAST_ROCKS = ["rock_coast_a", "rock_coast_b"]
 
-# Cliff kit pieces (rocks agent, CC0 scans; cliff_wall below places them along steep faces).
-# Assumed until the models exist, and to be matched by them: the face looks along local +z,
-# the origin is the middle of the piece's base at ground level, and the model reaches about
-# 1 m below its origin (the sink is in the model, so props.json keeps y = ground). Sizes at
-# scale 1 in metres: (width along local x, height, depth along local z).
-CLIFF_PIECES = {"cliff_a": (8.0, 6.0, 3.0), "cliff_b": (7.0, 7.0, 3.0), "cliff_c": (9.0, 5.0, 3.5)}
+# Cliff kit pieces (tools/blender/kit/rocks.py, from CC0 scans; cliff_wall below places them
+# along steep faces). Their frame: the face looks along local +z, the hill lies behind (-z),
+# the base reaches 1 m below local y = 0 (the sink is in the model, so props.json keeps
+# y = ground). Sizes at scale 1 in metres (width along local x, height), from rocks.py's
+# header, each for faces of a range of heights.
+CLIFF_PIECES = {"cliff_b": (10.0, 6.0), "cliff_a": (12.0, 9.0), "cliff_c": (14.0, 11.0)}
 CLIFF_TOP = "cliff_top_a"
 CLIFF_MODELS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "assets", "models"))
 
@@ -1394,12 +1396,20 @@ def massif(level, x, z, seed=0):
     trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
     # Real rock masses on the steep flanks, once the cliff kit exists (its own random stream).
     flanks = np.zeros(level.height.shape, dtype=bool)
-    flanks[patch.sl] = rho < 1.1
+    flanks[patch.sl] = rho < 1.15
     cliff_wall(level, flanks, seed=seed)
     return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"])
 
 
 # -- cliff pieces ---------------------------------------------------------------------------
+
+def _clear_of_bases(level, kind, x, z, scale):
+    """True when a blocking piece here leaves every base's start area free (level_check's
+    rule: distance at least startRadius + the prop's radius), with 1 m to spare."""
+    cs = COLLIDERS.get(kind)
+    r = (max(math.hypot(dx, dz) + cr for dx, dz, cr in cs) if cs else prop_family(kind)[0]) * scale
+    return all(math.hypot(x - b["x"], z - b["z"]) >= b["startRadius"] + r + 1.0 for b in level.bases)
+
 
 def _kit_kinds(kinds):
     """The kinds whose model is in assets/models and whose family level_lib knows."""
@@ -1416,17 +1426,42 @@ def _kit_kinds(kinds):
     return out
 
 
-def cliff_wall(level, mask, seed=0, min_slope=1.2, spacing=0.7, top=True):
-    """Lines steep faces with cliff kit pieces (CLIFF_PIECES): real 3D rock masses instead
-    of rock texture draped over the slope. `mask` ((nz, nx) bool) limits the faces to one
-    landform; inside it every node steeper than `min_slope` (tangent) is a candidate. Pieces
-    are spaced `spacing` times their width apart (so they overlap), each turned to face
-    down the slope (local +z along the face's horizontal normal) with a little jitter,
-    scaled 0.8 to 1.3, the kind varied; with `top`, a cliff_top_a where the ground behind a
-    piece levels off. Its own random stream (Rand(seed, "cliff_wall")), so the landform
-    that calls it places everything else the same whether the pieces exist or not. Until the
-    models are in assets/models (and their family in level_lib) it places nothing and says
-    so. Returns the landform result dict (props, decals, skipped)."""
+CLIFF_MIN_FACE = 4.0  # metres: lower faces stay terrain (rock paint)
+CLIFF_FOOT_SLOPE = 0.45  # tangent below which a walk down (or up) a face has reached its foot (or crest)
+
+
+def _walk(metres, slope, gx, gz, level, x, z, sign, limit=30.0):
+    """From (x, z) along the slope's fall (sign 1) or rise (sign -1), in 0.5 m steps, until
+    the ground is gentler than CLIFF_FOOT_SLOPE: (x, z, height) there, or None."""
+    for _ in range(int(limit / HEIGHT_CELL)):
+        i = int(round((x - level.min_x) / HEIGHT_CELL))
+        j = int(round((z - level.min_z) / HEIGHT_CELL))
+        if not (0 <= i < level.nx and 0 <= j < level.nz):
+            return None
+        if slope[j, i] < CLIFF_FOOT_SLOPE:
+            return x, z, float(metres[j, i])
+        g = slope[j, i]
+        x -= sign * gx[j, i] / g * HEIGHT_CELL
+        z -= sign * gz[j, i] / g * HEIGHT_CELL
+    return None
+
+
+def cliff_wall(level, mask, seed=0, min_slope=0.9, top=True):
+    """Lines steep faces with cliff kit pieces (CLIFF_PIECES, rocks.py): real 3D rock masses
+    instead of rock texture draped over the slope. `mask` ((nz, nx) bool) limits the faces to
+    one landform; inside it the nodes steeper than `min_slope` (tangent) are the faces.
+    From each face node (in a fixed, hashed order) it walks down to the face's foot and up to
+    its crest; faces lower than CLIFF_MIN_FACE stay terrain. As rocks.py recommends: a piece
+    stands on the foot line, pulled 1 m out, local +z along the face's outward normal with up
+    to 15 degrees of jitter; its kind and scale (0.8 to 1.3) fit the face height (height plus
+    0 to 2 m), never the same kind twice in a row; centres 0.65 to 0.75 of the width apart
+    (neighbours overlap 3 to 4 m, a little more than rocks.py's 0.75 to 0.85, so the curved
+    flanks show no gaps); every other piece stepped 0.5 to 1.5 m in or out; faces taller than
+    a piece get more pieces stacked up the slope; a cliff_top_a 2 to 4 m behind the crest for
+    every third piece (with `top`). Its own random
+    stream (Rand(seed, "cliff_wall")), so the landform that calls it places everything else
+    the same whether the pieces exist or not; without the models it places nothing and says
+    so. Pieces keep clear of the start areas of bases already set (call level.base first). Returns the landform result dict (props, decals, skipped)."""
     log = _Log(level)
     kinds = _kit_kinds(list(CLIFF_PIECES))
     if not kinds:
@@ -1439,37 +1474,79 @@ def cliff_wall(level, mask, seed=0, min_slope=1.2, spacing=0.7, top=True):
     slope = np.hypot(gx, gz)
     cand = np.asarray(mask, dtype=bool) & (slope > min_slope)
     js, is_ = np.nonzero(cand)
-    if len(js) == 0:
-        return log.result(skipped=False)
-    # A fixed but scattered visiting order (hash of the node), steepest first within ties.
-    order = np.argsort(np.array([_hash_node(int(i), int(j), seed) for j, i in zip(js, is_)]), kind="stable")
-    placed = []  # (x, z, radius)
+    order = np.argsort(np.array([_hash_node(int(i), int(j), seed) for j, i in zip(js, is_)], dtype=np.uint64),
+                       kind="stable")
+    by_height = sorted(kinds, key=lambda k: CLIFF_PIECES[k][1])
+    placed = []  # (foot x, foot z, width)
+    last = None
     for k in order:
         j, i = int(js[k]), int(is_[k])
         x, z = level.min_x + i * HEIGHT_CELL, level.min_z + j * HEIGHT_CELL
-        kind = rand.choice(kinds)
-        sc = rand.uniform(0.8, 1.3)
-        jitter = rand.uniform(-0.25, 0.25)
+        foot = _walk(metres, slope, gx, gz, level, x, z, 1)
+        crest = _walk(metres, slope, gx, gz, level, x, z, -1)
+        if foot is None or crest is None:
+            continue
+        face_h = crest[2] - foot[2]
+        if face_h < CLIFF_MIN_FACE:
+            continue
+        # The outward normal: from the crest to the foot, in the ground plane.
+        nx_, nz_ = foot[0] - crest[0], foot[1] - crest[1]
+        nl = math.hypot(nx_, nz_)
+        if nl < 1e-6:
+            continue
+        nx_, nz_ = nx_ / nl, nz_ / nl
+        want = face_h + rand.uniform(0.0, 2.0)
+        fits = [kd for kd in by_height if 0.8 <= want / CLIFF_PIECES[kd][1] <= 1.3] or [
+            min(by_height, key=lambda kd: abs(want / CLIFF_PIECES[kd][1] - 1.0))]
+        choice = [kd for kd in fits if kd != last] or [kd for kd in by_height if kd != last] or fits
+        kind = choice[0] if len(choice) == 1 else choice[int(rand.random() * len(choice)) % len(choice)]
+        sc = min(1.3, max(0.8, want / CLIFF_PIECES[kind][1]))
         w = CLIFF_PIECES[kind][0] * sc
-        if any((x - px) ** 2 + (z - pz) ** 2 < (spacing * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
+        gap = rand.uniform(0.65, 0.75)
+        if any((foot[0] - px) ** 2 + (foot[1] - pz) ** 2 < (gap * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
             continue
-        g = math.hypot(gx[j, i], gz[j, i])
-        nx_, nz_ = -gx[j, i] / g, -gz[j, i] / g  # downhill: the way the face looks
-        rot = math.atan2(nx_, nz_) + jitter  # local +z -> (sin rot, cos rot)
-        if level.place(kind, x, z, rot % TWO_PI, sc) is None:
+        step = (1.0 if len(placed) % 2 else -1.0) * rand.uniform(0.5, 1.5) if len(placed) % 2 else 0.0
+        out = 1.0 + step
+        px, pz = foot[0] + nx_ * out, foot[1] + nz_ * out
+        if not level.inside(px, pz):
             continue
-        placed.append((x, z, w))
-        if tops:
-            d = CLIFF_PIECES[kind][2] * sc
-            for step in np.arange(d, d + 8.0, 0.5):
-                tx, tz = x - nx_ * step, z - nz_ * step
-                if not level.inside(tx, tz):
+        rot = math.atan2(nx_, nz_) + math.radians(rand.uniform(-15.0, 15.0))
+        if not _clear_of_bases(level, kind, px, pz, sc) or level.place(kind, px, pz, rot % TWO_PI, sc) is None:
+            continue
+        placed.append((foot[0], foot[1], w))
+        last = kind
+        # A face taller than the piece gets more pieces stacked up it: each stands where the
+        # ground has risen 70 % of the piece below's height, set into the slope.
+        base_h, top_h, prev = foot[2], foot[2] + CLIFF_PIECES[kind][1] * sc, kind
+        while crest[2] - top_h > 1.5:
+            target = base_h + 0.7 * (top_h - base_h)
+            up = None
+            for d in np.arange(0.5, 30.0, 0.5):
+                qx, qz = foot[0] - nx_ * d, foot[1] - nz_ * d
+                qi, qj = int(round((qx - level.min_x) / HEIGHT_CELL)), int(round((qz - level.min_z) / HEIGHT_CELL))
+                if not (0 <= qi < level.nx and 0 <= qj < level.nz):
                     break
-                ti, tj = int(round((tx - level.min_x) / HEIGHT_CELL)), int(round((tz - level.min_z) / HEIGHT_CELL))
-                if slope[tj, ti] < 0.7:
-                    level.place(rand.choice(tops), tx, tz, rot % TWO_PI, sc)
+                if metres[qj, qi] >= target:
+                    up = (qx, qz, float(metres[qj, qi]))
                     break
-    return log.result(skipped=False)
+            if up is None:
+                break
+            rest = crest[2] - up[2] + rand.uniform(0.0, 2.0)
+            k2 = [kd for kd in by_height if kd != prev] or by_height
+            k2 = min(k2, key=lambda kd: abs(rest / CLIFF_PIECES[kd][1] - 1.0))
+            s2 = min(1.3, max(0.8, rest / CLIFF_PIECES[k2][1]))
+            r2 = math.atan2(nx_, nz_) + math.radians(rand.uniform(-15.0, 15.0))
+            if (not _clear_of_bases(level, k2, up[0] + nx_ * 0.5, up[1] + nz_ * 0.5, s2)
+                    or level.place(k2, up[0] + nx_ * 0.5, up[1] + nz_ * 0.5, r2 % TWO_PI, s2) is None):
+                break
+            base_h, top_h, prev = up[2], up[2] + CLIFF_PIECES[k2][1] * s2, k2
+        if tops and len(placed) % 3 == 0:
+            back = rand.uniform(2.0, 4.0)
+            tx, tz = crest[0] - nx_ * back, crest[1] - nz_ * back
+            tsc = rand.uniform(0.8, 1.2)
+            if level.inside(tx, tz) and _clear_of_bases(level, tops[0], tx, tz, tsc):
+                level.place(tops[0], tx, tz, rot % TWO_PI, tsc)
+    return log.result(skipped=False, pieces=len(placed))
 
 
 def _hash_node(i, j, seed):
