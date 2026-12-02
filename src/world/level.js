@@ -29,8 +29,13 @@
 // shore.png    nx * nz, R: signed distance to the waterline, 128 = waterline, one unit = 0.5 m,
 //              positive on land. RGB or RGBA; only R is kept.
 // props.json   {"props": [{"id", "kind", "x", "y", "z", "rot", "scale", "tint": [r, g, b],
-//              "radius", "blocks"?}]}. `blocks` is authoritative when present; without it the
-//              kind decides (propBlocks).
+//              "radius", "blocks"?, "colliders"?}]}. `blocks` is authoritative when present;
+//              without it the kind decides (propBlocks). `radius` bounds the prop's footprint.
+//              `colliders` (optional, 1 to 16 entries) is the footprint of a prop made of
+//              several boulders: [[dx, dz, r], ...] in the prop's own frame, turned by `rot`
+//              and multiplied by `scale` like the model (propColliders gives them in metres
+//              in the world); a blocking prop with colliders blocks those circles instead of
+//              its radius.
 // decals.json  {"decals": [{"id", "kind", "x", "z", "rot", "w", "d"}]}.
 // PNG rows run from the top of the image = iz 0 = minZ.
 //
@@ -52,6 +57,17 @@ export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
  * not. Decided by the kind's prefix.
  */
 const BLOCKING_PREFIXES = ['pine_', 'rock_tor_', 'rock_coast_'];
+
+/**
+ * The circles a prop covers on the ground, in world metres: [{x, z, r}]. Its colliders turned
+ * by `rot` about Y (local x points to (cos rot, -sin rot), local z to (sin rot, cos rot), as
+ * three.js turns the model) and scaled; a prop without colliders is one circle of `radius`.
+ */
+export function propColliders(p) {
+  if (!p.colliders) return [{ x: p.x, z: p.z, r: p.radius }];
+  const c = Math.cos(p.rot), s = Math.sin(p.rot), k = p.scale;
+  return p.colliders.map(([dx, dz, r]) => ({ x: p.x + k * (c * dx + s * dz), z: p.z + k * (-s * dx + c * dz), r: k * r }));
+}
 
 /** True when a prop of this kind is an obstacle for the tank (see BLOCKING_PREFIXES). */
 export function propBlocks(kind) {
@@ -178,10 +194,21 @@ function readProp(p, i) {
   positive(p.radius, `${where}.radius`);
   vector(p.tint, 3, `${where}.tint`);
   if (p.blocks !== undefined && typeof p.blocks !== 'boolean') invalid(`${where}.blocks must be true or false`);
-  return {
+  const out = {
     id: p.id, kind: p.kind, x: p.x, y: p.y, z: p.z, rot: p.rot, scale: p.scale, tint: [...p.tint],
     radius: p.radius, blocks: p.blocks ?? propBlocks(p.kind),
   };
+  if (p.colliders !== undefined) {
+    if (!Array.isArray(p.colliders) || p.colliders.length < 1 || p.colliders.length > 16) {
+      invalid(`${where}.colliders must be a list of 1 to 16 circles`);
+    }
+    out.colliders = p.colliders.map((c, k) => {
+      vector(c, 3, `${where}.colliders[${k}]`);
+      positive(c[2], `${where}.colliders[${k}] radius`);
+      return [c[0], c[1], c[2]];
+    });
+  }
+  return out;
 }
 
 function readDecal(d, i) {

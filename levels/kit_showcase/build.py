@@ -82,7 +82,7 @@ def build(level):
 
     # North row.
     lf.hill(level, *HILL, rot=0.3, scale=1.0, seed=31)
-    lf.hill_bank(level, *HILL_BANK, rot=0.6, scale=1.0, seed=32)
+    lf.hill_bank(level, *HILL_BANK, rot=1.05, scale=1.0, seed=32)  # bank faces east-south-east, half to the sun
     lf.mud_low(level, *MUD, rot=0.4, scale=1.0, seed=33)
     lf.massif(level, *MASSIF, seed=36)
 

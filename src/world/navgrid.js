@@ -18,15 +18,15 @@
 // fastest ground, so the router's estimate (9 m/s) never overestimates.
 //
 // Props: every prop with `blocks` set (trees and rock formations; see propBlocks in
-// level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it
-// (applyObstacles). Bushes, loose boulders, stones, tufts and rubble do not block.
+// level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it, or for a
+// rock pile with colliders within r + TANK_RADIUS of each collider circle (applyObstacles). Bushes, loose boulders, stones, tufts and rubble do not block.
 //
 // segmentClear checks every cell the segment touches, exactly (a cell touched only at a
 // corner or along an edge counts, up to 1e-6 m). That is a strict superset of sampling
 // every 0.5 m, so it never calls a segment clear that the sampled check would refuse.
 // A tank moving along a clear segment therefore never enters a blocked cell.
 
-import { GROUND, GROUND_SPEED } from './level.js';
+import { GROUND, GROUND_SPEED, propColliders } from './level.js';
 
 export const NAV_CELL = 2; // metres
 export const TANK_RADIUS = 1.9; // metres, the tank as a circle for obstacles
@@ -137,12 +137,16 @@ export function blockCircle(nav, x, z, radius) {
 
 /**
  * Makes props obstacles: blocks every cell within radius + TANK_RADIUS of each prop with
- * `blocks` set (trees and rock formations), then relabels the regions. The tank's centre can
+ * `blocks` set (trees and rock formations), or for a prop with colliders (a rock pile)
+ * within r + TANK_RADIUS of each of its collider circles; then relabels the regions. The tank's centre can
  * then pass between two loose trees whose obstacles do not overlap, and a forest whose
  * obstacles close up cannot be entered.
  */
 export function applyObstacles(nav, props) {
-  for (const p of props) if (p.blocks) blockCircle(nav, p.x, p.z, p.radius + TANK_RADIUS);
+  for (const p of props) {
+    if (!p.blocks) continue;
+    for (const c of propColliders(p)) blockCircle(nav, c.x, c.z, c.r + TANK_RADIUS);
+  }
   relabelRegions(nav);
   return nav;
 }

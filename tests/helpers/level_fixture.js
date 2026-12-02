@@ -36,7 +36,7 @@ const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b
  *   paint: [{ground, x0, z0, x1, z1} | {ground, x, z, r}] rectangles and discs painted with
  *          one ground (weight 255), in order;
  *   props: [{kind, x, z, ...}] the rest of each prop is filled in (y from the ground, radius by
- *          kind, blocks by propBlocks(kind));
+ *          kind, blocks by propBlocks(kind)); colliders are passed through;
  *   bases: replaces the two default bases; startRadius default 12.
  */
 export function fixtureLevel(opts = {}) {
@@ -135,6 +135,7 @@ export function fixtureLevel(opts = {}) {
       rot: p.rot ?? 0, scale: p.scale ?? 1, tint: p.tint ?? [1, 1, 1],
       radius: p.radius ?? PROP_RADIUS[family] ?? 1,
       blocks: p.blocks ?? propBlocks(p.kind),
+      ...(p.colliders ? { colliders: p.colliders } : {}),
     };
   });
   return level;

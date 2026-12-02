@@ -57,10 +57,20 @@ Prop footprints (PROP_FAMILIES): the radius written to props.json is the family'
 scale 1 times the prop's scale; trees and rock formations block the tank (radius +
 TANK_RADIUS), the rest does not (the same rule as propBlocks in level.js).
 
+Multi-boulder kinds (COLLIDERS): a rock pile is far from round (rock_tor_a is about 19 x 11 m),
+so props of these kinds also get "colliders" in props.json: [[dx, dz, r], ...] at scale 1 in
+the prop's own frame (level.js turns them by rot and scales them; navgrid blocks each circle +
+TANK_RADIUS). Their "radius" is then the bounding radius of those circles times scale, not the
+family's. The table was measured from the kit GLBs (assets/models, Task 6): every boulder of a
+pile carries its own _PART number, so per part the x/z bounding circle of its vertices was
+taken (boulders resting on others, lowest vertex above 0, were left out), the closest pairs
+merged into enclosing circles until at most 6 remained, and the radii inset to 0.85 so the
+tank may brush the rounded flanks. Re-measure when the models change.
+
     family        radius at scale 1   blocks   footprint it stands for
     pine_         0.5 m               yes      the trunk (crowns overhang, the tank passes under)
-    rock_tor_     4.0 m               yes      granite pile, about 8 m across
-    rock_coast_   3.0 m               yes      coastal rock, about 6 m across
+    rock_tor_     4.0 m               yes      granite pile (but see COLLIDERS)
+    rock_coast_   3.0 m               yes      coastal rock (but see COLLIDERS)
     bush_         0.9 m               no       bush, about 1.8 m across
     boulder_      0.8 m               no       loose boulder, 1 to 2 m
     stone_        0.3 m               no
@@ -124,6 +134,17 @@ PROP_FAMILIES = {
     "tuft_": (0.3, False),
     "pebbles_": (0.2, False),
     "rubble_": (0.5, False),
+}
+
+# kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
+COLLIDERS = {
+    "rock_tor_a": [(-7.3, 0.5, 2.3), (-3.8, -0.4, 2.6), (-0.6, 0.5, 4.3), (1.3, -3.4, 3.0), (2.3, 2.6, 2.5),
+                   (5.3, -0.4, 3.8)],
+    "rock_tor_b": [(-6.2, 0.7, 2.5), (-3.2, -0.1, 2.4), (-0.9, -2.6, 3.0), (-0.2, 2.4, 2.4), (-0.1, -0.6, 2.8),
+                   (4.0, 0.2, 3.1)],
+    "rock_tor_c": [(-3.4, 0.3, 2.4), (0.0, -0.3, 3.2), (0.7, -2.6, 2.1), (1.2, 2.3, 2.3), (3.4, 0.5, 2.4)],
+    "rock_coast_a": [(-5.1, 3.2, 1.0), (-2.5, -1.1, 1.4), (0.1, -0.1, 2.0), (1.1, 2.0, 1.0), (2.8, -0.9, 1.5)],
+    "rock_coast_b": [(-3.2, -2.0, 0.9), (0.0, 0.1, 1.8), (2.3, 1.0, 1.2)],
 }
 
 BASE_KINDS = ("bay", "massif")
@@ -327,11 +348,16 @@ class Level:
         tint = (1.0, 1.0, 1.0) if tint is None else tuple(float(c) for c in tint)
         if len(tint) != 3:
             raise ValueError("tint must be three numbers")
+        colliders = COLLIDERS.get(kind)
+        if colliders:
+            radius = max(math.hypot(dx, dz) + r for dx, dz, r in colliders)
         p = {
             "id": len(self.props) + 1, "kind": kind, "x": float(x), "y": self.sample_height(x, z),
             "z": float(z), "rot": float(rot), "scale": float(scale), "tint": tint,
             "radius": radius * scale, "blocks": blocks,
         }
+        if colliders:
+            p["colliders"] = [list(c) for c in colliders]
         self.props.append(p)
         return p
 
@@ -479,6 +505,8 @@ class Level:
                 "tint": [_num(c) for c in p["tint"]], "radius": _num(p["radius"]),
                 "blocks": p["blocks"],
             })
+            if "colliders" in p:
+                props[-1]["colliders"] = [[_num(v) for v in c] for c in p["colliders"]]
         decals = [{"id": d["id"], "kind": d["kind"], "x": _num(d["x"]), "z": _num(d["z"]),
                    "rot": _num(d["rot"], 5), "w": _num(d["w"]), "d": _num(d["d"])} for d in self.decals]
 

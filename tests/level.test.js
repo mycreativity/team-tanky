@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { decodePng } from '../src/world/png.js';
 import {
   LEVEL_FORMAT, LEVEL_VERSION, GROUND, GROUND_SPEED, parseLevelJson, buildLevel, propBlocks,
-  sampleHeight, sampleNormal, raycastLevel,
+  propColliders, sampleHeight, sampleNormal, raycastLevel,
 } from '../src/world/level.js';
 import { TANK_RADIUS, buildNavGrid, segmentClear, speedAt, regionAt, mudAt } from '../src/world/navgrid.js';
 import { inflateNode, writePng, splitIdat } from './helpers/png_node.js';
@@ -141,6 +141,23 @@ test('props.json: the blocks field is authoritative, otherwise the kind decides'
   ] };
   const L = buildLevel(parseLevelJson(JSON.stringify(goodMeta)), { ...goodBuffers, props });
   assert.deepEqual(L.props.map((p) => p.blocks), [true, false, false, true]);
+});
+
+test('props.json: colliders are optional, checked, and turn and scale with the prop', () => {
+  const base = { id: 't', kind: 'rock_tor_a', x: 50, y: 1.5, z: 60, rot: 0, scale: 1, tint: [1, 1, 1], radius: 9 };
+  const read = (p) => buildLevel(parseLevelJson(JSON.stringify(goodMeta)), { ...goodBuffers, props: { props: [p] } }).props[0];
+  assert.equal(read(base).colliders, undefined);
+  assert.deepEqual(read({ ...base, colliders: [[1, 2, 3]] }).colliders, [[1, 2, 3]]);
+  for (const colliders of [[], 'x', [[1, 2]], [[1, 2, 0]], [[1, 'a', 2]], Array(17).fill([0, 0, 1])]) {
+    assert.throws(() => read({ ...base, colliders }), /^Error: Invalid level: .*colliders/, JSON.stringify(colliders));
+  }
+  // Local +x points to (cos rot, -sin rot), local +z to (sin rot, cos rot), as three.js turns the model.
+  const q = Math.PI / 2;
+  const [c] = propColliders({ ...base, rot: q, scale: 2, colliders: [[3, 0, 1]] });
+  assert.ok(Math.abs(c.x - 50) < 1e-9 && Math.abs(c.z - 54) < 1e-9 && c.r === 2, JSON.stringify(c));
+  const [d] = propColliders({ ...base, rot: q, scale: 1, colliders: [[0, 3, 1]] });
+  assert.ok(Math.abs(d.x - 53) < 1e-9 && Math.abs(d.z - 60) < 1e-9, JSON.stringify(d));
+  assert.deepEqual(propColliders(base), [{ x: 50, z: 60, r: 9 }]);
 });
 
 test('which prop kinds block', () => {

@@ -469,10 +469,21 @@ class _Log:
         return out
 
 
+def _footprint(p):
+    """A placed prop's ground circles [(x, z, r)]: its colliders in the world (turned and
+    scaled as level.js does), or one circle of its radius."""
+    if "colliders" not in p:
+        return [(p["x"], p["z"], p["radius"])]
+    c, s, k = math.cos(p["rot"]), math.sin(p["rot"]), p["scale"]
+    return [(p["x"] + k * (c * dx + s * dz), p["z"] + k * (-s * dx + c * dz), k * r) for dx, dz, r in p["colliders"]]
+
+
 def _free(level, x, z, r):
-    """True when no prop stands within r (plus that prop's radius) of (x, z)."""
+    """True when no prop's footprint lies within r of (x, z)."""
     for p in level.props:
-        if math.hypot(p["x"] - x, p["z"] - z) < r + p["radius"]:
+        if math.hypot(p["x"] - x, p["z"] - z) >= r + p["radius"]:
+            continue
+        if any(math.hypot(cx - x, cz - z) < r + cr for cx, cz, cr in _footprint(p)):
             return False
     return True
 
@@ -593,9 +604,9 @@ def hill(level, x, z, rot=0.0, scale=1.0, seed=0):
 
 def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     """A hill (as hill()) whose flank on its local +z side breaks open into an eroded earth
-    bank (R3): a ragged grass lip hanging over a steep face of bare earth and grey rock about
-    3 to 4 m high and 20 to 25 m long, curving down the flank at its ends, with a flatter apron of
-    earth and loose stones at its foot."""
+    bank (R3): a ragged grass lip hanging over a nearly vertical face of bare earth and grey
+    rock (about 4 m of drop over 1.4 m) 10 to 20 m long, curving down the flank and tapering
+    at its ends, with a flatter fan of loose earth and stones (16) spreading below it."""
     log = _Log(level)
     rand = Rand(seed, "hill_bank", x, z)
     patch, blob, _ = _hill_core(level, x, z, rot, scale, rand, 10.0, 32.0)
@@ -604,37 +615,46 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     th = np.arctan2(ez, ex)
     r = np.hypot(ex, ez) / (blob.outline(th) / R)  # radial metres, outline taken out
     th_b = math.pi / 2 + rand.uniform(-0.2, 0.2)
-    alpha = rand.uniform(0.85, 1.0)
+    alpha = rand.uniform(0.75, 0.9)
     lip_seed, depth_seed = rand.seed(), rand.seed()
-    face = 1.8 * scale
-    apron = 10.0 * scale
+    face = 1.4 * scale  # horizontal width of the face: about 4 m of drop over it, nearly a cut
+    apron = 13.0 * scale
 
     def bank_terms(th_):
         dth = np.angle(np.exp(1j * (th_ - th_b)))
-        aw = 1.0 - smoothstep(0.45 * alpha, alpha, np.abs(dth))
-        lip = R * (0.4 + 0.16 * (dth / alpha) ** 2) + 0.9 * scale * fbm1(th_ * R / 3.0, lip_seed, 1.0)
-        depth = 2.8 * scale * (0.85 + 0.5 * fbm1(th_ * R / 6.0, depth_seed, 1.0)) * aw ** 0.7
+        aw = 1.0 - smoothstep(0.55 * alpha, alpha, np.abs(dth))
+        lip = R * (0.38 + 0.14 * (dth / alpha) ** 2) + 0.5 * scale * fbm1(th_ * R / 4.0, lip_seed, 1.0) / 0.4
+        depth = 4.0 * scale * (0.9 + 0.25 * np.tanh(fbm1(th_ * R / 8.0, depth_seed, 1.0) / 0.4)) * aw ** 0.5
         return dth, aw, lip, depth
 
     dth, aw, lip, depth = bank_terms(th)
-    cut = depth * smoothstep(lip, lip + face, r) * (1.0 - smoothstep(lip + face + 1.0, lip + face + 1.0 + apron, r))
-    overhang = 0.3 * scale * np.exp(-((r - (lip - 0.7)) / 0.8) ** 2) * aw
+    cut = depth * smoothstep(lip, lip + face, r) * (1.0 - smoothstep(lip + face + 0.5, lip + face + 0.5 + apron, r))
+    overhang = 0.35 * scale * np.exp(-((r - (lip - 0.6)) / 0.7) ** 2) * aw
     patch.height(-cut + overhang)
+    slope = patch.slope()
 
     _hill_paint(level, patch, blob.rho(patch.X, patch.Z), rand)
     nr = fbm(patch.X, patch.Z, rand.seed(), 2.5)
     na = fbm(patch.X, patch.Z, rand.seed(), 4.0)
     on = smoothstep(0.15, 0.5, aw)
     lip_band = smoothstep(lip - 3.0, lip - 1.6, r) * (1.0 - smoothstep(lip - 0.2, lip + 0.3, r)) * aw
-    face_band = smoothstep(lip - 0.1, lip + 0.4, r) * (1.0 - smoothstep(lip + face + 0.2, lip + face + 1.2, r)) * on
-    apron_end = lip + face + 3.5 * scale + 2.0 * na
+    face_band = smoothstep(lip - 0.1, lip + 0.3, r) * (1.0 - smoothstep(lip + face + 0.3, lip + face + 1.3, r)) * on
+    # Everything steep in the bank's reach is bare face too (the face shows in N.L and the bake).
+    near_face = smoothstep(lip - 1.5, lip - 0.5, r) * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r))
+    face_band = np.maximum(face_band, smoothstep(0.8, 1.4, slope) * near_face * smoothstep(0.0, 0.12, aw))
+    apron_end = lip + face + (4.0 + 5.0 * aw) * scale + 2.0 * na  # a fan of loose earth
     apron_band = (smoothstep(lip + face, lip + face + 0.8, r) * (1.0 - smoothstep(apron_end, apron_end + 3.5, r))
                   * smoothstep(0.1, 0.6, aw))
     fringe = (smoothstep(apron_end, apron_end + 2.0, r) * (1.0 - smoothstep(apron_end + 3.0, apron_end + 7.0, r))
               * smoothstep(0.05, 0.5, aw))
     patch.paint("grass", 0.85 * lip_band)  # the overhanging grass stays green
     patch.paint("earth", np.maximum(face_band, 0.85 * apron_band))
-    patch.paint("rock", 0.42 * face_band * smoothstep(-0.05, 0.25, nr))
+    # The cut's side walls at its tapering ends are bare too.
+    walls = smoothstep(0.45, 0.8, slope) * smoothstep(lip - 1.5, lip - 0.5, r) * (1.0 - smoothstep(lip + face + 4.0, lip + face + 8.0, r)) \
+        * (np.abs(dth) < alpha * 1.15)
+    patch.paint("earth", 0.75 * walls)
+    patch.paint("mud", 0.3 * face_band)  # damp, darker brown soil in the cut
+    patch.paint("rock", 0.45 * face_band * smoothstep(-0.1, 0.2, nr))
     patch.paint("mud", 0.22 * apron_band * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r)))
     patch.paint("grass_dry", 0.45 * fringe * smoothstep(-0.1, 0.15, na))
 
@@ -657,7 +677,7 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
         px, pz = at(th_i, float(lip_i) + face * 0.5)
         ux, uz = outward(th_i)
         _decal(level, rand.choice(BANKS), px, pz, rot_up(-ux, -uz), rand.uniform(6.0, 7.5) * scale,
-               max(3.0, face + 1.6) * scale)
+               4.0 * scale)
     for _ in range(2):  # pebbles on the apron
         th_i = th_b + rand.uniform(-0.5, 0.5) * alpha
         _, _, lip_i, _ = bank_terms(np.array(th_i))
@@ -685,7 +705,7 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
 
     scatter(["boulder_b", "boulder_a"], 2, face + 0.8, face + 2.0, 0.6, 0.9, 1.0, spread=0.5)
     scatter(RUBBLE, 1, face + 0.6, face + 1.6, 0.8, 1.0, 1.0, spread=0.4)
-    scatter(STONES, 12, face + 0.4, face + 6.0 * scale, 0.8, 2.0, 0.5, power=1.8)
+    scatter(STONES, 16, face + 0.4, face + 8.0 * scale, 0.8, 2.0, 0.5, power=1.8)
     scatter(TUFTS, 6, -1.2, -0.5, 0.9, 1.4, 0.4, spread=0.85)
     return log.result(top=(x, z, level.sample_height(x, z)), bank=at(th_b, R * 0.42 + face))
 
@@ -693,45 +713,47 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
 # -- muddy low -------------------------------------------------------------------------
 
 def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
-    """A muddy low (R4, G4) about 14 m in radius at scale 1: two to four lobes, its floor
-    0.9 m below the ground around and nearly flat, a short soft edge. Mud with moss islands
-    and puddles (decals in the lowest spots), a wet rim of wet sand and earth, then dry grass
-    and earth patches around it; tufts on the rim, a few stones outside."""
+    """A muddy low (R4, G4) 40 to 70 m across at scale 1 (base radius 24 m, stretched 1.3 to
+    1.7 times along local x): its outline is a domain-warped ellipse (a large warp gives long
+    tongues and bays, a finer one and an edge noise make it ragged), never a union of
+    circles. The floor lies 1.0 m below the ground around and is nearly flat, behind a short
+    soft edge about 3.5 m wide. Mud with moss islands and five to eight puddles of different
+    sizes (decals in slight flat dips), a darker wet rim of wet sand and earth, then dry grass
+    and earth patches around it; stones in the mud and around it, tufts on the rim."""
     log = _Log(level)
     rand = Rand(seed, "mud_low", x, z)
-    R, D = 18.0 * scale, 0.9 * scale
-    blobs = [Blob(rand, x, z, R * 0.8, aspect=rand.uniform(1.2, 1.5), rot=rot, amp=0.2, wobble=0.0)]
-    a0 = rand.angle()
-    for i in range(rand.int(3, 4)):
-        a = a0 + i * TWO_PI / 3.5 + rand.uniform(-0.4, 0.4)
-        dist = rand.uniform(0.5, 0.8) * R
-        blobs.append(Blob(rand, x + dist * math.cos(a), z + dist * math.sin(a), rand.uniform(0.42, 0.62) * R,
-                          aspect=rand.uniform(1.0, 1.6), rot=rand.angle(), amp=0.22, wobble=0.0))
-    edge_seed = rand.seed()
+    R, D = 24.0 * scale, 1.0 * scale
+    sa = math.sqrt(rand.uniform(1.3, 1.7))
+    s1, s2, s3, s4, s5 = (rand.seed() for _ in range(5))
 
     def field(X, Z):
-        rho = softmin([b.rho(X, Z) for b in blobs], 0.1)
-        return rho * (1.0 + 0.14 * fbm(X, Z, edge_seed, 7.0, 4))
+        X = np.asarray(X, dtype=np.float64)
+        Z = np.asarray(Z, dtype=np.float64)
+        wx = 0.5 * R * np.tanh(fbm(X, Z, s1, 0.9 * R, 2) / 0.35) + 0.08 * R * fbm(X, Z, s3, 0.3 * R, 2) / 0.35
+        wz = 0.5 * R * np.tanh(fbm(X, Z, s2, 0.9 * R, 2) / 0.35) + 0.08 * R * fbm(X, Z, s4, 0.3 * R, 2) / 0.35
+        lx, lz = rotate(X + wx - x, Z + wz - z, rot)
+        return np.hypot(lx / sa, lz * sa) / R * (1.0 + 0.05 * fbm(X, Z, s5, 0.2 * R, 3) / 0.35)
 
-    reach = R * 3.0 + 4.0
+    reach = R * 2.6 + 4.0
     patch = _Patch.around(level, x, z, reach)
     rho = field(patch.X, patch.Z)
 
     # Puddles: 3 to 5 in the inner part of the low, apart from each other.
     puddles = []
-    want = rand.int(4, 6)
-    for _ in range(300):
+    want = rand.int(5, 8)
+    for _ in range(600):
         if len(puddles) >= want:
             break
-        px, pz = x + rand.uniform(-1.6, 1.6) * R, z + rand.uniform(-1.6, 1.6) * R
-        w, d = rand.uniform(4.0, 9.0) * scale, rand.uniform(3.0, 6.0) * scale
-        if float(field(np.array(px), np.array(pz))) > 0.55:
+        px, pz = x + rand.uniform(-1.8, 1.8) * R, z + rand.uniform(-1.8, 1.8) * R
+        big = rand.uniform(2.5, 10.0) * scale
+        w, d = big, big * rand.uniform(0.55, 0.85)
+        if float(field(np.array(px), np.array(pz))) > 0.68 - 0.02 * big / scale:
             continue
         if any(math.hypot(px - q[0], pz - q[1]) < (max(w, d) + max(q[3], q[4])) * 0.6 for q in puddles):
             continue
         puddles.append((px, pz, rand.angle(), w, d))
 
-    dh = -D * (1.0 - smoothstep(0.72, 1.0, rho))
+    dh = -D * (1.0 - smoothstep(0.85, 1.0, rho))
     dh += 0.07 * scale * fbm(patch.X, patch.Z, rand.seed(), 5.0) * (1.0 - smoothstep(0.5, 0.8, rho))
     for px, pz, prot, w, d in puddles:  # each puddle sits in a slight, flat dip
         lx, lz = rotate(patch.X - px, patch.Z - pz, prot)
@@ -744,24 +766,24 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
     nR = fbm(patch.X, patch.Z, rand.seed(), 2.5)
     nA = fbm(patch.X, patch.Z, rand.seed(), 6.0)
     nB = fbm(patch.X, patch.Z, rand.seed(), 4.0)
-    patch.paint("mud", 1.0 - smoothstep(0.66, 0.9, rho + 0.05 * nE))
-    moss = smoothstep(0.08, 0.2, nM) * (1.0 - smoothstep(0.5, 0.72, rho))
+    patch.paint("mud", 1.0 - smoothstep(0.84, 0.97, rho + 0.04 * nE))
+    moss = smoothstep(0.08, 0.2, nM) * (1.0 - smoothstep(0.6, 0.8, rho))
     patch.paint("grass", 0.8 * moss)
-    rim = smoothstep(0.74, 0.86, rho) * (1.0 - smoothstep(0.98, 1.12, rho + 0.06 * nR))
+    rim = smoothstep(0.86, 0.94, rho) * (1.0 - smoothstep(1.0, 1.1, rho + 0.04 * nR))
     patch.paint("earth", 0.45 * rim)
     patch.paint("sand_wet", 0.42 * rim)
-    ring = smoothstep(0.95, 1.05, rho) * (1.0 - smoothstep(1.35, 1.75, rho + 0.15 * nA))
+    ring = smoothstep(0.98, 1.06, rho) * (1.0 - smoothstep(1.25, 1.55, rho + 0.12 * nA))
     patch.paint("grass_dry", 0.55 * ring * smoothstep(-0.05, 0.2, nA))
     patch.paint("earth", 0.45 * ring * smoothstep(0.12, 0.32, nB))
 
     for px, pz, prot, w, d in puddles:
         _decal(level, rand.choice(PUDDLES), px, pz, prot, w, d)
     # Moss decals on the moss islands, away from the puddles.
-    mx = patch.X[(moss > 0.6) & (rho < 0.6)]
-    mz = patch.Z[(moss > 0.6) & (rho < 0.6)]
+    mx = patch.X[(moss > 0.6) & (rho < 0.75)]
+    mz = patch.Z[(moss > 0.6) & (rho < 0.75)]
     placed = 0
-    for _ in range(60):
-        if placed >= 3 or len(mx) == 0:
+    for _ in range(100):
+        if placed >= 5 or len(mx) == 0:
             break
         k = rand.int(0, len(mx) - 1)
         px, pz = float(mx[k]), float(mz[k])
@@ -771,14 +793,15 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
         placed += 1
 
     # Around the rim: earth edges (grass side out), tufts, pebbles, stones.
-    angles = sorted(rand.angle() for _ in range(5))
+    angles = sorted(rand.angle() for _ in range(8))
     for a in angles:
         r_edge = edge_along(field, x, z, a, 0.93, reach)
         px, pz = x + r_edge * math.cos(a), z + r_edge * math.sin(a)
         _decal(level, rand.choice(EARTH_EDGES), px, pz, rot_up(math.cos(a), math.sin(a)),
                rand.uniform(4.5, 6.5) * scale, 1.4)
-    for kinds, n, lo, hi, s_lo, s_hi, clear in ((TUFTS, 8, 0.95, 1.18, 0.9, 1.4, 0.5),
-                                                (STONES, 4, 1.02, 1.45, 0.8, 1.5, 0.8)):
+    for kinds, n, lo, hi, s_lo, s_hi, clear in ((TUFTS, 12, 0.95, 1.15, 0.9, 1.4, 0.5),
+                                                (STONES, 7, 0.25, 0.9, 0.7, 1.6, 0.8),
+                                                (STONES, 6, 1.02, 1.4, 0.8, 1.5, 0.8)):
         for _ in range(n * 4):
             if n <= 0:
                 break

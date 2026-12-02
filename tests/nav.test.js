@@ -179,3 +179,32 @@ test('the same level gives exactly the same navigation grid', () => {
   assert.deepEqual(again.region, w.nav.region);
   assert.deepEqual(again.mud, w.nav.mud);
 });
+
+// ---------------------------------------------------------------------------
+// Rock piles block their footprint (colliders), not one circle.
+
+const TOR_A = [[-7.3, 0.5, 2.3], [-3.8, -0.4, 2.6], [-0.6, 0.5, 4.3], [1.3, -3.4, 3], [2.3, 2.6, 2.5], [5.3, -0.4, 3.8]];
+
+test('a tor with colliders blocks along its length and leaves its narrow side open', () => {
+  const c = { x: home.x + 60, z: home.z };
+  const L = fixtureLevel({ props: [{ kind: 'rock_tor_a', ...c, radius: 9.6, colliders: TOR_A }] });
+  const nav = buildNavGrid(L);
+  assert.equal(speedAt(nav, c.x + 10, c.z), 0, '10 m along the long axis is rock');
+  assert.equal(speedAt(nav, c.x - 10.5, c.z), 0, '10.5 m the other way is rock');
+  assert.ok(speedAt(nav, c.x, c.z + 8.5) > 0, '8.5 m across is open');
+  // Turned a quarter: local +x points to -z.
+  const T = fixtureLevel({ props: [{ kind: 'rock_tor_a', ...c, rot: Math.PI / 2, radius: 9.6, colliders: TOR_A }] });
+  const tnav = buildNavGrid(T);
+  assert.equal(speedAt(tnav, c.x, c.z - 10), 0, 'turned: 10 m along -z is rock');
+  assert.ok(speedAt(tnav, c.x + 10, c.z) > 0, 'turned: 10 m along +x is open');
+});
+
+test('the gap between two tors stays open', () => {
+  const a = { x: home.x + 60, z: home.z }, b = { x: home.x + 90, z: home.z };
+  const L = fixtureLevel({ props: [a, b].map((p) => ({ kind: 'rock_tor_a', ...p, radius: 9.6, colliders: TOR_A })) });
+  const nav = buildNavGrid(L);
+  const mid = { x: (a.x + b.x) / 2 + 1, z: a.z };
+  assert.ok(speedAt(nav, mid.x, mid.z) > 0, 'between the tors');
+  assert.equal(regionAt(nav, mid.x, mid.z), regionAt(nav, home.x, home.z), 'the gap joins the open ground');
+  assert.ok(segmentClear(nav, { x: mid.x, z: mid.z - 15 }, { x: mid.x, z: mid.z + 15 }), 'a straight line through the gap');
+});

@@ -177,17 +177,28 @@ const SHOWCASE_OUTCROP = { x: 455, z: 192 };
 
 test('kit_showcase: the mud low lies visibly lower than the grass around it', async () => {
   const { level } = await loadLevelFolder('kit_showcase');
-  let centre = Infinity; // the floor: the lowest point within 12 m of the low's centre
-  for (let dz = -12; dz <= 12; dz += 1) for (let dx = -12; dx <= 12; dx += 1) {
-    if (Math.hypot(dx, dz) <= 12) centre = Math.min(centre, sampleHeight(level, SHOWCASE_MUD.x + dx, SHOWCASE_MUD.z + dz));
-  }
-  const ring = [];
+  const g = level.ground;
+  const mud = (x, z) => {
+    const ix = Math.round((x - level.minX) / g.cell), iz = Math.round((z - level.minZ) / g.cell);
+    return g.data[(iz * g.nx + ix) * 8 + 4];
+  };
+  // Along 24 rays from the centre: the mud's edge (the last texel that is mostly mud), the
+  // floor 6 m inside it and the grass 6 m outside it.
+  let inside = 0, outside = 0, rays = 0;
   for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
-    ring.push(sampleHeight(level, SHOWCASE_MUD.x + 40 * Math.cos(a), SHOWCASE_MUD.z + 40 * Math.sin(a)));
+    const at = (r) => ({ x: SHOWCASE_MUD.x + r * Math.cos(a), z: SHOWCASE_MUD.z + r * Math.sin(a) });
+    let edge = 0;
+    for (let r = 0; r < 70; r += 0.5) if (mud(at(r).x, at(r).z) > 128) edge = r;
+    if (edge < 12) continue;
+    const pi = at(edge - 6), po = at(edge + 6);
+    inside += sampleHeight(level, pi.x, pi.z);
+    outside += sampleHeight(level, po.x, po.z);
+    rays++;
   }
-  const around = ring.reduce((s, v) => s + v, 0) / ring.length;
-  assert.ok(centre < around - 0.5, `mud ${centre.toFixed(2)} m, grass around ${around.toFixed(2)} m`);
-  assert.ok(centre > 0.3, `mud ${centre.toFixed(2)} m stays above the water level for navigation`);
+  assert.ok(rays >= 18, `the mud reaches 12 m from its centre along ${rays} of 24 rays`);
+  const floor = inside / rays, grass = outside / rays;
+  assert.ok(floor < grass - 0.5, `mud ${floor.toFixed(2)} m, grass around ${grass.toFixed(2)} m`);
+  assert.ok(floor > 0.3, `mud ${floor.toFixed(2)} m stays above the water level for navigation`);
 });
 
 test('kit_showcase: tree groups hold 5 to 20 pines, taller in the middle, bushes at the edge', async () => {
