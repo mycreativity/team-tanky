@@ -14,7 +14,7 @@ import { checkLevel } from '../src/world/level_check.js';
 import { inflateNode } from './helpers/png_node.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEVELS = ['test_patch'];
+const LEVELS = ['test_patch', 'kit_showcase'];
 
 /** Reads levels/<name>/ the way the page does: level.json, then the files it names. */
 async function loadLevelFolder(name) {
@@ -168,4 +168,47 @@ test('test_patch: the shore map crosses 128 at the waterline', async () => {
     if (h < -0.6) { sea++; assert.ok(v < 128, `shore at (${ix}, ${iz}) is ${v} in the sea (height ${h})`); }
   }
   assert.ok(land > 0 && sea > 0, 'the patch has land and sea');
+});
+
+// Where kit_showcase's landforms are (levels/kit_showcase/build.py).
+const SHOWCASE_MUD = { x: 310, z: 80 };
+const SHOWCASE_GROUPS = [{ x: 430, z: 75, radius: 14 }, { x: 540, z: 80, radius: 13 }];
+const SHOWCASE_OUTCROP = { x: 455, z: 192 };
+
+test('kit_showcase: the mud low lies visibly lower than the grass around it', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  let centre = Infinity; // the floor: the lowest point within 12 m of the low's centre
+  for (let dz = -12; dz <= 12; dz += 1) for (let dx = -12; dx <= 12; dx += 1) {
+    if (Math.hypot(dx, dz) <= 12) centre = Math.min(centre, sampleHeight(level, SHOWCASE_MUD.x + dx, SHOWCASE_MUD.z + dz));
+  }
+  const ring = [];
+  for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
+    ring.push(sampleHeight(level, SHOWCASE_MUD.x + 40 * Math.cos(a), SHOWCASE_MUD.z + 40 * Math.sin(a)));
+  }
+  const around = ring.reduce((s, v) => s + v, 0) / ring.length;
+  assert.ok(centre < around - 0.5, `mud ${centre.toFixed(2)} m, grass around ${around.toFixed(2)} m`);
+  assert.ok(centre > 0.3, `mud ${centre.toFixed(2)} m stays above the water level for navigation`);
+});
+
+test('kit_showcase: tree groups hold 5 to 20 pines, taller in the middle, bushes at the edge', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  for (const g of SHOWCASE_GROUPS) {
+    const near = level.props.filter((p) => Math.hypot(p.x - g.x, p.z - g.z) < g.radius * 2.2);
+    const pines = near.filter((p) => p.kind.startsWith('pine_') && p.scale > 0.6);
+    assert.ok(pines.length >= 5 && pines.length <= 20, `${pines.length} pines at (${g.x}, ${g.z})`);
+    assert.ok(near.some((p) => p.kind.startsWith('bush_')), `bushes at (${g.x}, ${g.z})`);
+    assert.ok(near.some((p) => p.kind.startsWith('pine_') && p.scale < 0.6), `a young tree at (${g.x}, ${g.z})`);
+    const d = (p) => Math.hypot(p.x - g.x, p.z - g.z);
+    const sorted = [...pines].sort((a, b) => d(a) - d(b));
+    const half = Math.floor(sorted.length / 2);
+    const avg = (list) => list.reduce((s, p) => s + p.scale, 0) / list.length;
+    assert.ok(avg(sorted.slice(0, half)) > avg(sorted.slice(half)), `inner pines not larger at (${g.x}, ${g.z})`);
+  }
+});
+
+test('kit_showcase: stones lie around the rock outcrop', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  const near = level.props.filter((p) => Math.hypot(p.x - SHOWCASE_OUTCROP.x, p.z - SHOWCASE_OUTCROP.z) < 35);
+  assert.ok(near.some((p) => p.kind.startsWith('rock_tor_')), 'a tor');
+  assert.ok(near.filter((p) => p.kind.startsWith('stone_')).length >= 10, 'ten or more stones');
 });

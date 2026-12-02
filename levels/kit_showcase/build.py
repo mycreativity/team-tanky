@@ -1,0 +1,108 @@
+"""kit_showcase: every kit landform and prop group once, with space between, for review.
+
+A 760 x 280 m strip of rolling grass (plain at 1.6 m with R1 swells), the sea along the
+south edge. Each landform fills about one default view (130 m wide). Centres, for
+screenshots (x, z):
+
+    north row   hill (70, 75)        hill_bank (190, 80)      mud_low (310, 80)
+                tree_group tall (430, 75)   tree_group dense (540, 80)   massif (680, 75)
+    middle      path from the bay base to the massif base along z ~ 150, a spur over
+                hill_bank (240, 158) -> (130, 68); rock_outcrop inland (455, 192)
+    coast       bay (70, 218) by the bay base; coast_slope x -40..165; beach x 140..315;
+                coast_slope x 290..575 with a rock_outcrop at the waterline (360, ~236);
+                cliff x 550..705 (9 m); coast_slope x 680..820
+    bases       bay (70, 168), massif (680, 135)
+
+Build: Blender --background --factory-startup --python tools/blender/build_level.py -- kit_showcase
+"""
+
+import math
+
+import numpy as np
+
+from kit import landforms as lf
+from level_lib import smoothstep
+
+SIZE = (760, 280)
+ORIGIN = (0, 0)
+
+PLAIN = 1.6
+SEA = -6.0
+BAY_BASE = (70.0, 168.0)
+MASSIF_BASE = (680.0, 135.0)
+
+HILL = (70.0, 75.0)
+HILL_BANK = (190.0, 80.0)
+MUD = (310.0, 80.0)
+TREES_TALL = (430.0, 75.0)
+TREES_DENSE = (540.0, 80.0)
+MASSIF = (680.0, 75.0)
+OUTCROP = (455.0, 192.0)
+COAST_OUTCROP_X = 360.0
+BAY = (70.0, 218.0)
+
+PATH = [BAY_BASE, (120, 158), (175, 150), (235, 160), (300, 148), (375, 156), (450, 146), (520, 156),
+        (585, 146), (640, 140), MASSIF_BASE]
+SPUR = [(240, 158), (238, 124), (226, 97), (210, 78), (190, 66), (162, 60), (130, 68)]
+
+
+def coast_z(x):
+    """The coastline's z at x: a wandering curve, never straight."""
+    return 226.0 + 10.0 * math.sin(x / 83.0 + 0.6) + 5.0 * math.sin(x / 37.0 + 1.3) + 2.0 * math.sin(x / 13.0 + 0.4)
+
+
+def coast(x0, x1, step=30.0):
+    n = max(2, int(math.ceil((x1 - x0) / step)) + 1)
+    return [(x0 + (x1 - x0) * i / (n - 1), coast_z(x0 + (x1 - x0) * i / (n - 1))) for i in range(n)]
+
+
+def build(level):
+    X, Z = level.grid_xz()
+
+    # Plain with rolling swells (R1), then a rough sea behind the coastline; the coast
+    # landforms below shape the shore itself.
+    level.raise_grid(np.full(X.shape, PLAIN), "set")
+    lf.swells(level, seed=11, amplitude=0.5)
+    s = lf.polyline_distance(level, coast(-60, 820))
+    level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s), "min")
+
+    # Patchwork in the grass (G1), lightly: dry grass and a few earth patches.
+    n1 = lf.fbm(X, Z, 101, 26.0)
+    n2 = lf.fbm(X, Z, 102, 7.0)
+    level.paint_grid("grass_dry", 0.4 * smoothstep(0.0, 0.2, n1))
+    level.paint_grid("earth", 0.35 * smoothstep(0.2, 0.34, n2))
+
+    # Coast, west to east.
+    lf.coast_slope(level, coast(-40, 165), seed=21)
+    lf.beach(level, coast(140, 315), seed=22)
+    lf.coast_slope(level, coast(290, 575), seed=23)
+    lf.cliff(level, coast(550, 705), 9.0, seed=24)
+    lf.coast_slope(level, coast(680, 820), seed=25)
+    lf.bay(level, *BAY, 38.0, seed=26)
+
+    # North row.
+    lf.hill(level, *HILL, rot=0.3, scale=1.0, seed=31)
+    lf.hill_bank(level, *HILL_BANK, rot=0.6, scale=1.0, seed=32)
+    lf.mud_low(level, *MUD, rot=0.4, scale=1.0, seed=33)
+    lf.massif(level, *MASSIF, seed=36)
+
+    # Paths before the prop groups, so their pebbles keep clear of trees and rocks.
+    lf.path(level, PATH, 4.2, seed=41)
+    lf.path(level, SPUR, 3.2, seed=42)
+
+    lf.tree_group(level, *TREES_TALL, 14.0, "tall", seed=34)
+    lf.tree_group(level, *TREES_DENSE, 13.0, "dense", seed=35)
+    lf.rock_outcrop(level, *OUTCROP, seed=37)
+    level_z = _waterline_z(level, COAST_OUTCROP_X)
+    lf.rock_outcrop(level, COAST_OUTCROP_X, level_z, seed=38)
+
+    level.base("bay", *BAY_BASE, 12)
+    level.base("massif", *MASSIF_BASE, 12)
+
+
+def _waterline_z(level, x):
+    """Where the ground first drops below the water going south at x."""
+    z = 180.0
+    while z < level.min_z + level.depth and level.sample_height(x, z) > 0.0:
+        z += 0.25
+    return z

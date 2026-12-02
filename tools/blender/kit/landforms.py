@@ -1,0 +1,1426 @@
+"""Kit landforms: the shapes a level script stamps into the ground, written through the
+level_lib API (tools/blender/level_lib.py). Pure Python with numpy, no bpy, like level_lib.
+
+Every landform shapes the height, paints the ground, and lays the decals and props that
+belong to it. All outlines carry organic noise (angular harmonics with random phases plus a
+fine wobble), every line is a smoothed spline: no straight edge or regular corner anywhere.
+
+    hill(level, x, z, rot, scale, seed)          rounded hill with soft shoulders and swells
+    hill_bank(level, x, z, rot, scale, seed)     a hill whose flank (local +z) breaks open
+                                                 into an eroded earth bank
+    mud_low(level, x, z, rot, scale, seed)       lobed muddy low, puddles, moss, wet rim
+    path(level, points, width, seed)             worn, winding path through the points
+    beach(level, shoreline_points, seed)         sand slope to wet sand at the waterline
+    coast_slope(level, shoreline_points, seed)   grass running down to the water
+    cliff(level, points, height, seed)           a steep rock face, high on the land side
+    massif(level, x, z, seed)                    the mountain faction's rock massif
+    bay(level, x, z, radius, seed)               deep water pocket with a gentle shore
+    tree_group(level, x, z, radius, family, seed)  5 to 20 pines, bushes and a young tree
+    rock_outcrop(level, x, z, seed)              rock pile with stones around; at the
+                                                 waterline it becomes coast rocks and boulders
+    swells(level, seed, amplitude)               the gentle rolling ground (R1) over a level
+
+Conventions
+- rot: radians about Y, as level.place (local +x points to world (cos rot, -sin rot)).
+- scale: multiplies every size of a landform, horizontal and vertical alike.
+- seed: any int; the same seed gives the same landform. Seeds are hashed with the stamp
+  position, so two landforms with the same seed at different places still differ.
+- Lines (path, shore, cliff points) are smoothed with a Catmull-Rom spline through the
+  points. For shorelines and cliffs the land (the high side) lies on the LEFT when walking
+  along the points: a coast running west to east (x growing) has the sea to the south (+z).
+  Their effect fades out over the last 15 m at both ends, so a coast that runs off the map
+  should have points beyond the level edge, and two sections of one coast should overlap by
+  about 15 m.
+- Water: the sea plane and the shore map's waterline are at y = 0 (level_lib.SEA_LEVEL);
+  navigation treats ground below 0.3 m as water. Plains sit at about 1.5 m.
+- Ground paint uses 'add' (lay a channel over the ground with opacity w). Rock above 127 of
+  255 blocks the tank; landforms only paint rock that strong where the ground is too steep
+  to drive anyway, or hidden under a rock formation.
+- Decal kinds are the atlas names (Task 10): puddle_1..6, bare_1..6, bank_1..4, moss_1..4,
+  pebbles_1..6, path_edge_1..2, earth_edge_1..2. Orientation: the image's top edge lies on
+  the decal's local -z side; landforms turn bank, path_edge and earth_edge decals so the
+  top edge (the grass lip in those sheets) points uphill or away from the bare ground.
+- Each landform returns a dict with at least "props" and "decals": the ids it added.
+
+Determinism: all randomness comes from Rand (splitmix64 on Python ints) and from the hashed
+value noise below (fixed 64-bit integer hashing in numpy); nothing reads the clock, Python's
+hash() or numpy's random generators.
+"""
+
+import math
+
+import numpy as np
+
+from level_lib import HEIGHT_CELL, rotate, smoothstep
+
+TWO_PI = 2.0 * math.pi
+_M64 = (1 << 64) - 1
+
+PUDDLES = [f"puddle_{i}" for i in range(1, 7)]
+BARE = [f"bare_{i}" for i in range(1, 7)]
+BANKS = [f"bank_{i}" for i in range(1, 5)]
+MOSS = [f"moss_{i}" for i in range(1, 5)]
+PEBBLES = [f"pebbles_{i}" for i in range(1, 7)]
+PATH_EDGES = ["path_edge_1", "path_edge_2"]
+EARTH_EDGES = ["earth_edge_1", "earth_edge_2"]
+
+# Kit models at scale 1 (measured from assets/models, Task 6).
+PINES = {  # kind -> height in metres
+    "tall": [("pine_tall_a", 15.5), ("pine_tall_b", 16.4), ("pine_tall_c", 13.9)],
+    "dense": [("pine_dense_a", 13.6), ("pine_dense_b", 11.3), ("pine_dense_c", 15.1)],
+}
+TORS = {  # kind -> (half length along local x, half width along local z, height), metres
+    "rock_tor_a": (9.4, 5.5, 8.2),
+    "rock_tor_b": (7.8, 4.6, 6.1),
+    "rock_tor_c": (5.9, 4.3, 6.3),
+}
+BUSHES = ["bush_a", "bush_b", "bush_c"]
+STONES = ["stone_a", "stone_b", "stone_c"]
+BOULDERS = ["boulder_a", "boulder_b"]
+TUFTS = ["tuft_a", "tuft_b", "tuft_c"]
+RUBBLE = ["rubble_a", "rubble_b"]
+PEBBLE_PROPS = ["pebbles_a", "pebbles_b"]
+COAST_ROCKS = ["rock_coast_a", "rock_coast_b"]
+
+
+# -- randomness -----------------------------------------------------------------
+
+def _mix64(z):
+    z &= _M64
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & _M64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & _M64
+    return z ^ (z >> 31)
+
+
+def _salt(text):
+    """A fixed integer for a short ASCII name (no hash(): it changes per process)."""
+    v = 0
+    for ch in text:
+        v = (v * 131 + ord(ch)) & _M64
+    return v
+
+
+class Rand:
+    """splitmix64: a small, fixed random stream for placements."""
+
+    def __init__(self, seed, *salts):
+        s = _mix64(int(seed) * 0x9E3779B97F4A7C15 + 0x632BE59BD9B4E019)
+        for v in salts:
+            v = _salt(v) if isinstance(v, str) else int(round(v * 1000)) if isinstance(v, float) else int(v)
+            s = _mix64(s ^ (v & _M64))
+        self.state = s
+
+    def next64(self):
+        self.state = (self.state + 0x9E3779B97F4A7C15) & _M64
+        return _mix64(self.state)
+
+    def random(self):
+        return (self.next64() >> 11) * (1.0 / 9007199254740992.0)
+
+    def uniform(self, a, b):
+        return a + (b - a) * self.random()
+
+    def int(self, a, b):
+        """Whole number from a to b inclusive."""
+        return min(b, a + int(self.random() * (b - a + 1)))
+
+    def choice(self, seq):
+        return seq[min(len(seq) - 1, int(self.random() * len(seq)))]
+
+    def angle(self):
+        return self.uniform(0.0, TWO_PI)
+
+    def seed(self):
+        """A fresh 63-bit seed for a noise field."""
+        return self.next64() >> 1
+
+
+# -- noise ------------------------------------------------------------------------
+
+_ROT = [(math.cos(a), math.sin(a)) for a in (0.37, 1.51, 2.63, 0.98, 2.07, 2.94)]
+
+
+def _lattice(ix, iz, seed):
+    """Hashed value in [-1, 1) per integer lattice point (int64 arrays)."""
+    with np.errstate(over="ignore"):
+        x = ix.view(np.uint64) * np.uint64(0x9E3779B97F4A7C15)
+        x ^= iz.view(np.uint64) * np.uint64(0xC2B2AE3D27D4EB4F)
+        x ^= np.uint64(seed & _M64)
+        x ^= x >> np.uint64(31)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(29)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(32)
+    return (x >> np.uint64(11)).astype(np.float64) * (2.0 / 9007199254740992.0) - 1.0
+
+
+def noise(x, z, seed):
+    """Smooth value noise, feature size 1, values in about [-1, 1]."""
+    x = np.asarray(x, dtype=np.float64)
+    z = np.asarray(z, dtype=np.float64)
+    fx, fz = np.floor(x), np.floor(z)
+    ix, iz = fx.astype(np.int64), fz.astype(np.int64)
+    tx, tz = x - fx, z - fz
+    ux = tx * tx * tx * (tx * (tx * 6.0 - 15.0) + 10.0)
+    uz = tz * tz * tz * (tz * (tz * 6.0 - 15.0) + 10.0)
+    a = _lattice(ix, iz, seed)
+    b = _lattice(ix + 1, iz, seed)
+    c = _lattice(ix, iz + 1, seed)
+    d = _lattice(ix + 1, iz + 1, seed)
+    return a + (b - a) * ux + (c - a + (a - b - c + d) * ux) * uz
+
+
+def fbm(x, z, seed, size, octaves=4, gain=0.5):
+    """Fractal value noise with features of about `size` metres; every octave is turned by
+    a different angle so no lattice direction shows. Values mostly within -0.6..0.6."""
+    x = np.asarray(x, dtype=np.float64)
+    z = np.asarray(z, dtype=np.float64)
+    total = np.zeros(np.broadcast(x, z).shape)
+    amp, norm, f = 1.0, 0.0, 1.0 / size
+    for o in range(octaves):
+        c, s = _ROT[o % len(_ROT)]
+        xr = (x * c - z * s) * f + 17.31 * (o + 1)
+        zr = (x * s + z * c) * f - 9.17 * (o + 1)
+        total += amp * noise(xr, zr, _mix64(int(seed) + 0x51ED27 * (o + 1)))
+        norm += amp
+        amp *= gain
+        f *= 2.03
+    return total / norm
+
+
+def fbm1(t, seed, size, octaves=1):
+    """One-dimensional noise along a line (t in metres); one octave by default, so a
+    width or height that follows it changes smoothly over `size` metres."""
+    t = np.asarray(t, dtype=np.float64)
+    return fbm(t, np.full(t.shape, 0.5), seed, size, octaves)
+
+
+# -- shapes -------------------------------------------------------------------------
+
+class Blob:
+    """An organic outline around a centre: rho(X, Z) is 0 at the centre and 1 on the
+    outline. The outline radius varies with the angle by harmonics 2..6 with random phases,
+    the shape can be stretched (aspect, long axis along local x of `rot`) and offset, and
+    a fine noise wobbles the edge."""
+
+    def __init__(self, rand, cx, cz, radius, aspect=1.0, rot=0.0, amp=0.15, wobble=0.05,
+                 wobble_size=None):
+        self.cx, self.cz, self.radius = float(cx), float(cz), float(radius)
+        self.sa = math.sqrt(aspect)
+        self.rot = rot
+        self.terms = [(k, amp * rand.uniform(0.45, 1.0) / k ** 1.1, rand.angle()) for k in range(2, 7)]
+        self.wobble = wobble
+        self.wobble_size = wobble_size or max(2.0, radius * 0.3)
+        self.wseed = rand.seed()
+
+    def local(self, X, Z):
+        """(ex, ez): offsets in the blob's frame, aspect taken out (a circle of `radius`)."""
+        lx, lz = rotate(np.asarray(X) - self.cx, np.asarray(Z) - self.cz, self.rot)
+        return lx / self.sa, lz * self.sa
+
+    def world(self, ex, ez):
+        """The inverse of local(): world (x, z) of a point in the blob's frame."""
+        lx, lz = ex * self.sa, ez / self.sa
+        c, s = math.cos(self.rot), math.sin(self.rot)
+        return self.cx + c * lx + s * lz, self.cz - s * lx + c * lz
+
+    def outline(self, th):
+        r = np.ones_like(np.asarray(th, dtype=np.float64))
+        for k, a, ph in self.terms:
+            r = r + a * np.cos(k * th + ph)
+        return self.radius * np.maximum(r, 0.4)
+
+    def rho(self, X, Z):
+        ex, ez = self.local(X, Z)
+        th = np.arctan2(ez, ex)
+        rho = np.hypot(ex, ez) / self.outline(th)
+        if self.wobble:
+            rho = rho * (1.0 + self.wobble * fbm(X, Z, self.wseed, self.wobble_size, 3))
+        return rho
+
+
+def softmin(values, k=0.08):
+    """Smooth minimum of a list of arrays (no crease where two lobes meet)."""
+    m = values[0]
+    for v in values[1:]:
+        m = np.minimum(m, v)
+    acc = np.zeros_like(m)
+    for v in values:
+        acc += np.exp(-(v - m) / k)
+    return m - k * np.log(acc)
+
+
+def edge_along(field, x, z, angle, target=1.0, reach=200.0, step=0.25):
+    """Distance from (x, z) along `angle` to where field(X, Z) first reaches `target`."""
+    r = np.arange(0.0, reach, step)
+    v = field(x + r * math.cos(angle), z + r * math.sin(angle))
+    hit = np.nonzero(v >= target)[0]
+    return float(r[hit[0]]) if len(hit) else reach
+
+
+def smooth_line(points, spacing=1.0):
+    """A Catmull-Rom spline through the points, resampled every `spacing` metres: (N, 2)."""
+    P = np.asarray(points, dtype=np.float64)
+    if P.ndim != 2 or P.shape[1] != 2 or len(P) < 2:
+        raise ValueError("a line needs at least two (x, z) points")
+    ext = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    t = np.linspace(0.0, 1.0, 32, endpoint=False)[:, None]
+    parts = []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        parts.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                            + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
+    parts.append(P[-1][None, :])
+    dense = np.vstack(parts)
+    seg = np.hypot(*np.diff(dense, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    n = max(2, int(math.ceil(cum[-1] / spacing)) + 1)
+    s = np.linspace(0.0, cum[-1], n)
+    return np.stack([np.interp(s, cum, dense[:, 0]), np.interp(s, cum, dense[:, 1])], axis=1)
+
+
+class _Patch:
+    """A rectangular window of the level's grid: node coordinates X, Z and the slices; it
+    writes through level.raise_grid / level.paint_grid (NaN outside the window)."""
+
+    def __init__(self, level, x0, z0, x1, z1):
+        c = HEIGHT_CELL
+        i0 = max(0, math.ceil((x0 - level.min_x) / c - 1e-9))
+        i1 = min(level.nx - 1, math.floor((x1 - level.min_x) / c + 1e-9))
+        j0 = max(0, math.ceil((z0 - level.min_z) / c - 1e-9))
+        j1 = min(level.nz - 1, math.floor((z1 - level.min_z) / c + 1e-9))
+        if i0 > i1 or j0 > j1:
+            raise ValueError(f"landform window ({x0:.1f}, {z0:.1f})..({x1:.1f}, {z1:.1f}) lies outside the level")
+        self.level = level
+        self.sl = (slice(j0, j1 + 1), slice(i0, i1 + 1))
+        xs = level.min_x + np.arange(i0, i1 + 1) * c
+        zs = level.min_z + np.arange(j0, j1 + 1) * c
+        self.X, self.Z = np.meshgrid(xs, zs)
+
+    @classmethod
+    def around(cls, level, x, z, reach):
+        return cls(level, x - reach, z - reach, x + reach, z + reach)
+
+    @classmethod
+    def around_line(cls, level, line, reach):
+        return cls(level, line[:, 0].min() - reach, line[:, 1].min() - reach,
+                   line[:, 0].max() + reach, line[:, 1].max() + reach)
+
+    @property
+    def h(self):
+        return self.level.height[self.sl]
+
+    def height(self, values, mode="add"):
+        full = np.full(self.level.height.shape, np.nan)
+        full[self.sl] = values
+        self.level.raise_grid(full, mode)
+
+    def paint(self, channel, w):
+        w = np.where(np.asarray(w) > 1e-4, w, np.nan)
+        full = np.full(self.level.height.shape, np.nan)
+        full[self.sl] = w
+        self.level.paint_grid(channel, full)
+
+    def slope(self):
+        h = self.h
+        if min(h.shape) < 3:
+            return np.zeros(h.shape)
+        gz, gx = np.gradient(h, HEIGHT_CELL)
+        return np.hypot(gx, gz)
+
+
+class _LineField:
+    """Distances from the nodes of a patch to a dense polyline (nodes beyond `reach` of it
+    keep d = inf): d, signed s (positive on the left of the walking direction), t (arc
+    length of the nearest point), the nearest point (qx, qz) and the tangent there."""
+
+    def __init__(self, patch, line, reach):
+        X, Z = patch.X, patch.Z
+        shape = X.shape
+        self.line = line
+        seg = np.diff(line, axis=0)
+        seglen = np.hypot(seg[:, 0], seg[:, 1])
+        cum = np.concatenate([[0.0], np.cumsum(seglen)])
+        self.length = float(cum[-1])
+        self.cum = cum
+        best = np.full(shape, np.inf)
+        side = np.zeros(shape)
+        t = np.zeros(shape)
+        qx, qz = np.zeros(shape), np.zeros(shape)
+        tx, tz = np.zeros(shape), np.zeros(shape)
+        x00, z00, c = X[0, 0], Z[0, 0], HEIGHT_CELL
+        nz, nx = shape
+        for k in range(len(seg)):
+            L = seglen[k]
+            if L <= 0:
+                continue
+            ax, az = line[k]
+            bx, bz = line[k + 1]
+            ux, uz = (bx - ax) / L, (bz - az) / L
+            i0 = max(0, int(math.floor((min(ax, bx) - reach - x00) / c)))
+            i1 = min(nx, int(math.ceil((max(ax, bx) + reach - x00) / c)) + 1)
+            j0 = max(0, int(math.floor((min(az, bz) - reach - z00) / c)))
+            j1 = min(nz, int(math.ceil((max(az, bz) + reach - z00) / c)) + 1)
+            if i0 >= i1 or j0 >= j1:
+                continue
+            sub = (slice(j0, j1), slice(i0, i1))
+            px, pz = X[sub] - ax, Z[sub] - az
+            tt = np.clip(px * ux + pz * uz, 0.0, L)
+            ex, ez = px - tt * ux, pz - tt * uz
+            d2 = ex * ex + ez * ez
+            m = d2 < best[sub]
+            if not m.any():
+                continue
+            best[sub][m] = d2[m]
+            side[sub][m] = (px * uz - pz * ux)[m]
+            t[sub][m] = (cum[k] + tt)[m]
+            qx[sub][m] = (ax + tt * ux)[m]
+            qz[sub][m] = (az + tt * uz)[m]
+            tx[sub][m] = ux
+            tz[sub][m] = uz
+        d = np.sqrt(best)
+        d[d > reach] = np.inf
+        self.d = d
+        self.valid = np.isfinite(d)
+        self.s = np.where(side >= 0, 1.0, -1.0) * np.where(self.valid, d, 0.0)
+        # Far from a curved line the nearest point jumps (inside a bend); t is only used for
+        # smooth changes along the line, so it is blurred over 6 m to remove those jumps.
+        self.t = _blur_valid(t, self.valid, int(round(6.0 / HEIGHT_CELL)))
+        self.qx, self.qz, self.tx, self.tz = qx, qz, tx, tz
+
+    def end_weight(self, fade=15.0, jitter=0.0):
+        """1 along the line, fading to 0 over `fade` metres at both ends (a number or one per
+        node); `jitter` (metres, per node) shifts the fade so the ends do not stop along a
+        straight line."""
+        t = self.t + jitter
+        return smoothstep(0.0, fade, t) * smoothstep(0.0, fade, self.length - t)
+
+    def at(self, t):
+        """(x, z, tangent x, tangent z) of the line at arc length t."""
+        t = min(max(t, 0.0), self.length)
+        k = int(np.searchsorted(self.cum, t, side="right")) - 1
+        k = min(max(k, 0), len(self.line) - 2)
+        a, b = self.line[k], self.line[k + 1]
+        L = self.cum[k + 1] - self.cum[k]
+        f = (t - self.cum[k]) / L if L > 0 else 0.0
+        ux, uz = (b - a) / L if L > 0 else (1.0, 0.0)
+        return a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, ux, uz
+
+
+def _box_blur(a, r):
+    """Separable box filter, half-width r cells, shrinking at the edges."""
+    for axis in (0, 1):
+        n = a.shape[axis]
+        c = np.concatenate([np.zeros_like(np.take(a, [0], axis=axis)), np.cumsum(a, axis=axis)], axis=axis)
+        idx = np.arange(n)
+        lo, hi = np.clip(idx - r, 0, n), np.clip(idx + r + 1, 0, n)
+        shape = [1, 1]
+        shape[axis] = n
+        a = (np.take(c, hi, axis=axis) - np.take(c, lo, axis=axis)) / (hi - lo).reshape(shape)
+    return a
+
+
+def _blur_valid(a, valid, r):
+    """Two box passes over the valid nodes only (normalised); invalid nodes keep a."""
+    w = valid.astype(np.float64)
+    num = _box_blur(_box_blur(np.where(valid, a, 0.0), r), r)
+    den = _box_blur(_box_blur(w, r), r)
+    return np.where(valid & (den > 1e-9), num / np.maximum(den, 1e-9), a)
+
+
+def sample_heights(level, X, Z):
+    """Bilinear height at many points (as level.sample_height, clamped to the grid)."""
+    X = np.asarray(X, dtype=np.float64)
+    Z = np.asarray(Z, dtype=np.float64)
+    d = level.height
+    nz, nx = d.shape
+    u = np.clip((X - level.min_x) / HEIGHT_CELL, 0, nx - 1)
+    v = np.clip((Z - level.min_z) / HEIGHT_CELL, 0, nz - 1)
+    i = np.minimum(np.floor(u).astype(np.int64), nx - 2)
+    j = np.minimum(np.floor(v).astype(np.int64), nz - 2)
+    fu, fv = u - i, v - j
+    top = d[j, i] + (d[j, i + 1] - d[j, i]) * fu
+    bottom = d[j + 1, i] + (d[j + 1, i + 1] - d[j + 1, i]) * fu
+    return top + (bottom - top) * fv
+
+
+def polyline_distance(level, points):
+    """Signed distance (metres, positive on the left of the walking direction) from every
+    node of the level to the smoothed line through the points: an (nz, nx) array."""
+    line = smooth_line(points, 1.0)
+    patch = _Patch(level, level.min_x, level.min_z, level.min_x + level.width, level.min_z + level.depth)
+    reach = math.hypot(level.width, level.depth)
+    return _LineField(patch, line, reach).s
+
+
+# -- placing ----------------------------------------------------------------------
+
+class _Log:
+    """Remembers which props and decals a landform added."""
+
+    def __init__(self, level):
+        self.level = level
+        self.p0, self.d0 = len(level.props), len(level.decals)
+
+    def result(self, **extra):
+        out = {"props": [p["id"] for p in self.level.props[self.p0:]],
+               "decals": [d["id"] for d in self.level.decals[self.d0:]]}
+        out.update(extra)
+        return out
+
+
+def _free(level, x, z, r):
+    """True when no prop stands within r (plus that prop's radius) of (x, z)."""
+    for p in level.props:
+        if math.hypot(p["x"] - x, p["z"] - z) < r + p["radius"]:
+            return False
+    return True
+
+
+def _tint(rand, amount=0.06):
+    b = rand.uniform(1.0 - amount * 1.4, 1.0 + amount * 0.6)
+    w = rand.uniform(-amount, amount) * 0.6
+    return (round(b * (1 + w), 3), round(b, 3), round(b * (1 - w), 3))
+
+
+def _place(level, kind, x, z, rot, scale, tint=None, clear=0.0):
+    if not level.inside(x, z):
+        return None
+    if clear > 0 and not _free(level, x, z, clear):
+        return None
+    return level.place(kind, x, z, rot % TWO_PI, scale, tint)
+
+
+def _decal(level, kind, x, z, rot, w, d):
+    if not level.inside(x, z):
+        return None
+    return level.decal(kind, x, z, rot % TWO_PI, w, d)
+
+
+def rot_up(ux, uz):
+    """Decal rotation that turns the image's top edge towards the world direction (ux, uz)."""
+    return math.atan2(-ux, -uz)
+
+
+def rot_along(tx, tz):
+    """Rotation that turns local +x along the world direction (tx, tz)."""
+    return math.atan2(-tz, tx)
+
+
+def _seat(level, x, z, rot, a, b):
+    """Levels the ground under a rock formation's footprint (an ellipse with half axes a
+    along local x and b along local z) to the height at its centre, blending back out to
+    1.6 times the footprint, so the model neither floats nor sinks at its ends."""
+    h0 = level.sample_height(x, z)
+    reach = max(a, b) * 1.7 + 1.0
+
+    def fn(dx, dz):
+        lx, lz = rotate(dx, dz, rot)
+        q = np.hypot(lx / a, lz / b)
+        w = 1.0 - smoothstep(0.9, 1.6, q)
+        return np.where(w > 0, w, np.nan)
+
+    patch = _Patch.around(level, x, z, reach)
+    w = fn(patch.X - x, patch.Z - z)
+    w = np.where(np.isfinite(w), w, 0.0)
+    patch.height((h0 - patch.h) * w)
+
+
+# -- R1: rolling ground --------------------------------------------------------------
+
+def swells(level, seed, amplitude=0.5):
+    """Gentle swells 20 to 40 m across, about +-amplitude metres, over the whole level."""
+    X, Z = level.grid_xz()
+    n = fbm(X, Z, Rand(seed, "swells").seed(), 30.0, 3)
+    level.raise_grid(amplitude * 1.6 * np.tanh(n / 0.48))
+
+
+# -- hills ---------------------------------------------------------------------------
+
+def _hill_core(level, x, z, rot, scale, rand, height, radius):
+    """Raises a rounded hill; returns (patch, blob, rho) for the paint and the bank."""
+    R, H = radius * scale, height * scale
+    blob = Blob(rand, x, z, R, aspect=rand.uniform(1.12, 1.38), rot=rot, amp=0.09, wobble=0.04)
+    lobes = [(rand.angle(), rand.uniform(0.42, 0.66), rand.uniform(0.32, 0.46), rand.uniform(0.14, 0.26))
+             for _ in range(rand.int(2, 3))]
+    reach = R * blob.sa * 1.3 + 2.0
+    patch = _Patch.around(level, x, z, reach)
+    rho = blob.rho(patch.X, patch.Z)
+    ex, ez = blob.local(patch.X, patch.Z)
+    dome = H * np.clip(1.0 - rho * rho, 0.0, None) ** 2
+    for a, dist, rad, hh in lobes:  # shoulders: low domes on the flanks
+        q = np.hypot(ex - math.cos(a) * dist * R, ez - math.sin(a) * dist * R) / (rad * R)
+        dome += hh * H * np.clip(1.0 - q * q, 0.0, None) ** 2
+    swell = 0.35 * scale * fbm(patch.X, patch.Z, rand.seed(), 13.0, 3) * np.clip(1.0 - rho * rho, 0.0, None)
+    patch.height(dome + swell)
+    return patch, blob, rho
+
+
+def _hill_paint(level, patch, rho, rand):
+    slope = patch.slope()
+    n1 = fbm(patch.X, patch.Z, rand.seed(), 10.0)
+    n2 = fbm(patch.X, patch.Z, rand.seed(), 6.0)
+    inside = 1.0 - smoothstep(0.85, 1.1, rho)
+    patch.paint("grass_dry", 0.6 * (1.0 - smoothstep(0.15, 0.8, rho)) * smoothstep(-0.2, 0.2, n1))
+    patch.paint("earth", 0.55 * smoothstep(0.2, 0.36, slope) * smoothstep(0.08, 0.28, n2) * inside)
+
+
+def _scatter_on(level, rand, blob, kinds, n, rho_lo, rho_hi, scale_lo, scale_hi, clear, tint=None):
+    for _ in range(n * 4):
+        if n <= 0:
+            break
+        a = rand.angle()
+        rr = rand.uniform(rho_lo, rho_hi)
+        r = blob.outline(np.array(a)) * rr
+        px, pz = blob.world(float(r) * math.cos(a), float(r) * math.sin(a))
+        if _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(scale_lo, scale_hi),
+                  tint, clear):
+            n -= 1
+
+
+def hill(level, x, z, rot=0.0, scale=1.0, seed=0):
+    """A rounded hill, 10 m high and about 36 x 28 m in radius at scale 1 (long axis along
+    local x), with two or three low shoulders on its flanks and a gentle swell over it.
+    Dry grass on the top, bare earth patches on the moderate slopes (G5)."""
+    log = _Log(level)
+    rand = Rand(seed, "hill", x, z)
+    patch, blob, rho = _hill_core(level, x, z, rot, scale, rand, 10.0, 32.0)
+    _hill_paint(level, patch, rho, rand)
+    _scatter_on(level, rand, blob, STONES, 4, 0.35, 0.9, 0.8, 1.6, 0.8)
+    _scatter_on(level, rand, blob, TUFTS, 5, 0.3, 1.0, 0.8, 1.3, 0.5)
+    return log.result(top=(x, z, level.sample_height(x, z)))
+
+
+def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
+    """A hill (as hill()) whose flank on its local +z side breaks open into an eroded earth
+    bank (R3): a ragged grass lip hanging over a steep face of bare earth and grey rock about
+    3 to 4 m high and 20 to 25 m long, curving down the flank at its ends, with a flatter apron of
+    earth and loose stones at its foot."""
+    log = _Log(level)
+    rand = Rand(seed, "hill_bank", x, z)
+    patch, blob, _ = _hill_core(level, x, z, rot, scale, rand, 10.0, 32.0)
+    R = blob.radius
+    ex, ez = blob.local(patch.X, patch.Z)
+    th = np.arctan2(ez, ex)
+    r = np.hypot(ex, ez) / (blob.outline(th) / R)  # radial metres, outline taken out
+    th_b = math.pi / 2 + rand.uniform(-0.2, 0.2)
+    alpha = rand.uniform(0.85, 1.0)
+    lip_seed, depth_seed = rand.seed(), rand.seed()
+    face = 1.8 * scale
+    apron = 10.0 * scale
+
+    def bank_terms(th_):
+        dth = np.angle(np.exp(1j * (th_ - th_b)))
+        aw = 1.0 - smoothstep(0.45 * alpha, alpha, np.abs(dth))
+        lip = R * (0.4 + 0.16 * (dth / alpha) ** 2) + 0.9 * scale * fbm1(th_ * R / 3.0, lip_seed, 1.0)
+        depth = 2.8 * scale * (0.85 + 0.5 * fbm1(th_ * R / 6.0, depth_seed, 1.0)) * aw ** 0.7
+        return dth, aw, lip, depth
+
+    dth, aw, lip, depth = bank_terms(th)
+    cut = depth * smoothstep(lip, lip + face, r) * (1.0 - smoothstep(lip + face + 1.0, lip + face + 1.0 + apron, r))
+    overhang = 0.3 * scale * np.exp(-((r - (lip - 0.7)) / 0.8) ** 2) * aw
+    patch.height(-cut + overhang)
+
+    _hill_paint(level, patch, blob.rho(patch.X, patch.Z), rand)
+    nr = fbm(patch.X, patch.Z, rand.seed(), 2.5)
+    na = fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    on = smoothstep(0.15, 0.5, aw)
+    lip_band = smoothstep(lip - 3.0, lip - 1.6, r) * (1.0 - smoothstep(lip - 0.2, lip + 0.3, r)) * aw
+    face_band = smoothstep(lip - 0.1, lip + 0.4, r) * (1.0 - smoothstep(lip + face + 0.2, lip + face + 1.2, r)) * on
+    apron_end = lip + face + 3.5 * scale + 2.0 * na
+    apron_band = (smoothstep(lip + face, lip + face + 0.8, r) * (1.0 - smoothstep(apron_end, apron_end + 3.5, r))
+                  * smoothstep(0.1, 0.6, aw))
+    fringe = (smoothstep(apron_end, apron_end + 2.0, r) * (1.0 - smoothstep(apron_end + 3.0, apron_end + 7.0, r))
+              * smoothstep(0.05, 0.5, aw))
+    patch.paint("grass", 0.85 * lip_band)  # the overhanging grass stays green
+    patch.paint("earth", np.maximum(face_band, 0.85 * apron_band))
+    patch.paint("rock", 0.42 * face_band * smoothstep(-0.05, 0.25, nr))
+    patch.paint("mud", 0.22 * apron_band * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r)))
+    patch.paint("grass_dry", 0.45 * fringe * smoothstep(-0.1, 0.15, na))
+
+    def at(th_, rr):
+        """World point at angle th_ (blob frame) and radial metres rr."""
+        o = float(blob.outline(np.array(th_)) / R)
+        return blob.world(rr * o * math.cos(th_), rr * o * math.sin(th_))
+
+    def outward(th_):
+        x0, z0 = at(th_, R * 0.4)
+        x1, z1 = at(th_, R * 0.6)
+        l = math.hypot(x1 - x0, z1 - z0)
+        return (x1 - x0) / l, (z1 - z0) / l
+
+    # Bank face decals along the face, the grass lip (image top) uphill.
+    nb = 4
+    for i in range(nb):
+        th_i = th_b + alpha * 0.62 * (2 * i / (nb - 1) - 1) + rand.uniform(-0.05, 0.05)
+        _, _, lip_i, _ = bank_terms(np.array(th_i))
+        px, pz = at(th_i, float(lip_i) + face * 0.5)
+        ux, uz = outward(th_i)
+        _decal(level, rand.choice(BANKS), px, pz, rot_up(-ux, -uz), rand.uniform(6.0, 7.5) * scale,
+               max(3.0, face + 1.6) * scale)
+    for _ in range(2):  # pebbles on the apron
+        th_i = th_b + rand.uniform(-0.5, 0.5) * alpha
+        _, _, lip_i, _ = bank_terms(np.array(th_i))
+        px, pz = at(th_i, float(lip_i) + face + rand.uniform(1.5, 3.5) * scale)
+        _decal(level, rand.choice(PEBBLES), px, pz, rand.angle(), rand.uniform(2.0, 3.2), rand.uniform(1.8, 2.6))
+    for sgn in (-1, 1):  # the apron's outer edge: grass (image top) outwards
+        th_i = th_b + sgn * alpha * rand.uniform(0.15, 0.4)
+        _, _, lip_i, _ = bank_terms(np.array(th_i))
+        px, pz = at(th_i, float(lip_i) + face + 5.0 * scale)
+        ux, uz = outward(th_i)
+        _decal(level, rand.choice(EARTH_EDGES), px, pz, rot_up(ux, uz), rand.uniform(6.0, 8.0), 1.5)
+
+    # Loose stones on the apron, densest at the foot of the face; a boulder and rubble
+    # fallen from it; tufts along the lip.
+    def scatter(kinds, n, d_lo, d_hi, s_lo, s_hi, clear, power=1.0, spread=0.8):
+        for _ in range(n * 5):
+            if n <= 0:
+                break
+            th_i = th_b + rand.uniform(-spread, spread) * alpha
+            _, _, lip_i, _ = bank_terms(np.array(th_i))
+            dd = d_lo + (d_hi - d_lo) * rand.random() ** power
+            px, pz = at(th_i, float(lip_i) + dd)
+            if _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(s_lo, s_hi), None, clear):
+                n -= 1
+
+    scatter(["boulder_b", "boulder_a"], 2, face + 0.8, face + 2.0, 0.6, 0.9, 1.0, spread=0.5)
+    scatter(RUBBLE, 1, face + 0.6, face + 1.6, 0.8, 1.0, 1.0, spread=0.4)
+    scatter(STONES, 12, face + 0.4, face + 6.0 * scale, 0.8, 2.0, 0.5, power=1.8)
+    scatter(TUFTS, 6, -1.2, -0.5, 0.9, 1.4, 0.4, spread=0.85)
+    return log.result(top=(x, z, level.sample_height(x, z)), bank=at(th_b, R * 0.42 + face))
+
+
+# -- muddy low -------------------------------------------------------------------------
+
+def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
+    """A muddy low (R4, G4) about 14 m in radius at scale 1: two to four lobes, its floor
+    0.9 m below the ground around and nearly flat, a short soft edge. Mud with moss islands
+    and puddles (decals in the lowest spots), a wet rim of wet sand and earth, then dry grass
+    and earth patches around it; tufts on the rim, a few stones outside."""
+    log = _Log(level)
+    rand = Rand(seed, "mud_low", x, z)
+    R, D = 18.0 * scale, 0.9 * scale
+    blobs = [Blob(rand, x, z, R * 0.8, aspect=rand.uniform(1.2, 1.5), rot=rot, amp=0.2, wobble=0.0)]
+    a0 = rand.angle()
+    for i in range(rand.int(3, 4)):
+        a = a0 + i * TWO_PI / 3.5 + rand.uniform(-0.4, 0.4)
+        dist = rand.uniform(0.5, 0.8) * R
+        blobs.append(Blob(rand, x + dist * math.cos(a), z + dist * math.sin(a), rand.uniform(0.42, 0.62) * R,
+                          aspect=rand.uniform(1.0, 1.6), rot=rand.angle(), amp=0.22, wobble=0.0))
+    edge_seed = rand.seed()
+
+    def field(X, Z):
+        rho = softmin([b.rho(X, Z) for b in blobs], 0.1)
+        return rho * (1.0 + 0.14 * fbm(X, Z, edge_seed, 7.0, 4))
+
+    reach = R * 3.0 + 4.0
+    patch = _Patch.around(level, x, z, reach)
+    rho = field(patch.X, patch.Z)
+
+    # Puddles: 3 to 5 in the inner part of the low, apart from each other.
+    puddles = []
+    want = rand.int(4, 6)
+    for _ in range(300):
+        if len(puddles) >= want:
+            break
+        px, pz = x + rand.uniform(-1.6, 1.6) * R, z + rand.uniform(-1.6, 1.6) * R
+        w, d = rand.uniform(4.0, 9.0) * scale, rand.uniform(3.0, 6.0) * scale
+        if float(field(np.array(px), np.array(pz))) > 0.55:
+            continue
+        if any(math.hypot(px - q[0], pz - q[1]) < (max(w, d) + max(q[3], q[4])) * 0.6 for q in puddles):
+            continue
+        puddles.append((px, pz, rand.angle(), w, d))
+
+    dh = -D * (1.0 - smoothstep(0.72, 1.0, rho))
+    dh += 0.07 * scale * fbm(patch.X, patch.Z, rand.seed(), 5.0) * (1.0 - smoothstep(0.5, 0.8, rho))
+    for px, pz, prot, w, d in puddles:  # each puddle sits in a slight, flat dip
+        lx, lz = rotate(patch.X - px, patch.Z - pz, prot)
+        q = np.hypot(lx / (w * 0.5), lz / (d * 0.5))
+        dh -= 0.06 * scale * (1.0 - smoothstep(0.6, 1.1, q))
+    patch.height(dh)
+
+    nE = fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    nM = fbm(patch.X, patch.Z, rand.seed(), 7.0)
+    nR = fbm(patch.X, patch.Z, rand.seed(), 2.5)
+    nA = fbm(patch.X, patch.Z, rand.seed(), 6.0)
+    nB = fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    patch.paint("mud", 1.0 - smoothstep(0.66, 0.9, rho + 0.05 * nE))
+    moss = smoothstep(0.08, 0.2, nM) * (1.0 - smoothstep(0.5, 0.72, rho))
+    patch.paint("grass", 0.8 * moss)
+    rim = smoothstep(0.74, 0.86, rho) * (1.0 - smoothstep(0.98, 1.12, rho + 0.06 * nR))
+    patch.paint("earth", 0.45 * rim)
+    patch.paint("sand_wet", 0.42 * rim)
+    ring = smoothstep(0.95, 1.05, rho) * (1.0 - smoothstep(1.35, 1.75, rho + 0.15 * nA))
+    patch.paint("grass_dry", 0.55 * ring * smoothstep(-0.05, 0.2, nA))
+    patch.paint("earth", 0.45 * ring * smoothstep(0.12, 0.32, nB))
+
+    for px, pz, prot, w, d in puddles:
+        _decal(level, rand.choice(PUDDLES), px, pz, prot, w, d)
+    # Moss decals on the moss islands, away from the puddles.
+    mx = patch.X[(moss > 0.6) & (rho < 0.6)]
+    mz = patch.Z[(moss > 0.6) & (rho < 0.6)]
+    placed = 0
+    for _ in range(60):
+        if placed >= 3 or len(mx) == 0:
+            break
+        k = rand.int(0, len(mx) - 1)
+        px, pz = float(mx[k]), float(mz[k])
+        if any(math.hypot(px - q[0], pz - q[1]) < max(q[3], q[4]) * 0.6 + 1.5 for q in puddles):
+            continue
+        _decal(level, rand.choice(MOSS), px, pz, rand.angle(), rand.uniform(2.5, 4.0), rand.uniform(2.0, 3.5))
+        placed += 1
+
+    # Around the rim: earth edges (grass side out), tufts, pebbles, stones.
+    angles = sorted(rand.angle() for _ in range(5))
+    for a in angles:
+        r_edge = edge_along(field, x, z, a, 0.93, reach)
+        px, pz = x + r_edge * math.cos(a), z + r_edge * math.sin(a)
+        _decal(level, rand.choice(EARTH_EDGES), px, pz, rot_up(math.cos(a), math.sin(a)),
+               rand.uniform(4.5, 6.5) * scale, 1.4)
+    for kinds, n, lo, hi, s_lo, s_hi, clear in ((TUFTS, 8, 0.95, 1.18, 0.9, 1.4, 0.5),
+                                                (STONES, 4, 1.02, 1.45, 0.8, 1.5, 0.8)):
+        for _ in range(n * 4):
+            if n <= 0:
+                break
+            a = rand.angle()
+            r_edge = edge_along(field, x, z, a, 1.0, reach)
+            rr = r_edge * rand.uniform(lo, hi)
+            if _place(level, rand.choice(kinds), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+                      rand.uniform(s_lo, s_hi), None, clear):
+                n -= 1
+    for _ in range(2):
+        a = rand.angle()
+        rr = edge_along(field, x, z, a, 0.85, reach)
+        _decal(level, rand.choice(PEBBLES), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+               rand.uniform(1.8, 2.8), rand.uniform(1.6, 2.4))
+    return log.result(lowest=(x, z), puddles=[(p[0], p[1]) for p in puddles])
+
+
+# -- path ------------------------------------------------------------------------------
+
+def path(level, points, width=4.0, seed=0):
+    """A worn path along a spline through the points (G3): its width wanders between about
+    0.7 and 1.3 times `width`, its edges are ragged with grass creeping in, a fringe of
+    earth runs along it, and its bed is flattened across and worn about 0.12 m into the
+    ground. Path-edge decals follow both edges here and there; a few pebbles lie on it."""
+    log = _Log(level)
+    pts = np.asarray(points, dtype=np.float64)
+    rand = Rand(seed, "path", float(pts[0][0]), float(pts[0][1]))
+    line = smooth_line(pts, 1.0)
+    # A small meander on top of the spline, so no stretch is a perfect arc.
+    seg = np.diff(line, axis=0)
+    tang = np.vstack([seg, seg[-1:]])
+    tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
+    tt = np.arange(len(line)) * 1.0
+    wiggle = 0.12 * width * fbm1(tt, rand.seed(), 14.0) * smoothstep(0, 8, tt) * smoothstep(0, 8, tt[-1] - tt)
+    line = line + np.stack([tang[:, 1], -tang[:, 0]], axis=1) * wiggle[:, None]
+
+    half = 0.5 * width
+    reach = half * 1.4 + 4.0
+    patch = _Patch.around_line(level, line, reach)
+    F = _LineField(patch, line, reach)
+    ok = F.valid
+    w_seed = rand.seed()
+
+    def half_width(t):
+        return half * (1.0 + 0.3 * np.tanh(fbm1(t, w_seed, 18.0) / 0.4))
+
+    hw = half_width(F.t)
+    nE = fbm(patch.X, patch.Z, rand.seed(), 2.2) + 0.5 * fbm(patch.X, patch.Z, rand.seed(), 0.8)
+    d = np.where(ok, F.d, 1e9)
+    de = d + nE * half * 0.55  # ragged edges
+
+    # Height: flatten across towards the centre line, then wear it in.
+    hc = sample_heights(level, F.qx, F.qz)
+    core = (1.0 - smoothstep(hw * 0.6, hw + 1.6, d)) * ok
+    dh = (hc - patch.h) * 0.6 * core - 0.12 * (1.0 - smoothstep(hw * 0.5, hw + 0.8, d)) * ok
+    patch.height(np.where(ok, dh, 0.0))
+
+    fringe_out = hw + 1.4 + 0.9 * fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    patch.paint("earth", 0.55 * smoothstep(hw - 0.3, hw + 0.3, de) * (1.0 - smoothstep(hw + 0.4, fringe_out, de)) * ok)
+    creep = smoothstep(0.22, 0.45, fbm(patch.X, patch.Z, rand.seed(), 1.6)) * smoothstep(0.45, 0.95, d / hw)
+    patch.paint("path", (1.0 - smoothstep(hw - 0.4, hw + 0.6, de)) * (1.0 - 0.7 * creep) * ok)
+
+    # Edge decals, grass (image top) away from the path.
+    t = rand.uniform(3.0, 9.0)
+    while t < F.length - 3.0:
+        px, pz, ux, uz = F.at(t)
+        sgn = 1 if rand.random() < 0.5 else -1
+        nxl, nzl = uz * sgn, -ux * sgn  # left (sgn 1) or right normal
+        off = float(half_width(np.array([t]))[0]) + 0.2
+        _decal(level, rand.choice(PATH_EDGES), px + nxl * off, pz + nzl * off, rot_up(nxl, nzl),
+               rand.uniform(7.0, 11.0), rand.uniform(1.3, 1.7))
+        t += rand.uniform(9.0, 16.0)
+    t = rand.uniform(10.0, 25.0)
+    while t < F.length:
+        px, pz, ux, uz = F.at(t)
+        o = rand.uniform(-0.5, 0.5) * half
+        _place(level, rand.choice(PEBBLE_PROPS), px + uz * o, pz - ux * o, rand.angle(), rand.uniform(0.8, 1.2), None, 0.5)
+        t += rand.uniform(22.0, 40.0)
+    return log.result(length=F.length)
+
+
+# -- coast -----------------------------------------------------------------------------
+
+class _Shore:
+    """The shared part of beach, coast_slope and cliff: a line field over a patch, the
+    end fade, a wobbled signed distance and points at (t, s)."""
+
+    def __init__(self, level, points, reach, rand, wobble):
+        self.level = level
+        self.line = smooth_line(points, 1.0)
+        self.patch = _Patch.around_line(level, self.line, reach)
+        self.F = _LineField(self.patch, self.line, reach)
+        self.jitter = 6.0 * 1.5 * np.tanh(fbm(self.patch.X, self.patch.Z, rand.seed(), 30.0, 2) / 0.6)
+        # Out at sea the ends fade over a longer stretch, so a shelf does not end in a wall.
+        fade = 15.0 + 1.2 * np.clip(-self.F.s, 0.0, None)
+        self.ew = self.F.end_weight(fade, self.jitter) * self.F.valid
+        self.s = self.F.s + wobble * fbm(self.patch.X, self.patch.Z, rand.seed(), 28.0, 3)
+
+    def point(self, t, s):
+        x, z, ux, uz = self.F.at(t)
+        return x + uz * s, z - ux * s
+
+    def height_at(self, t, s):
+        x, z = self.point(t, s)
+        return self.level.sample_height(x, z) if self.level.inside(x, z) else None
+
+
+def _shore_profile(shore, land_w, sea_w, depth, land_shape, sea_shape):
+    """Blends the height across the shore towards a profile: on land from 0 at the waterline
+    up to the ground behind (at least 1 m) over land_w metres, at sea down to -depth over
+    sea_w metres."""
+    patch, s, F = shore.patch, shore.s, shore.F
+    h = patch.h.copy()
+    # The ground the slope climbs to: sampled on the land side, past the end of the blend,
+    # along the normal through each node (so the slope meets that ground without a step).
+    reach = np.clip(land_w + 12.0 - F.s, 0.0, None)
+    behind = sample_heights(shore.level, patch.X + F.tz * reach, patch.Z - F.tx * reach)
+    H = np.maximum(np.where(F.s < land_w + 12.0, behind, h), 1.0)
+    u = np.clip(s / land_w, 0.0, 1.0)
+    v = np.clip(-s / sea_w, 0.0, 1.0)
+    T = np.where(s >= 0, H * land_shape(u), -depth * sea_shape(v))
+    w = smoothstep(-sea_w * 1.35, -sea_w, s) * (1.0 - smoothstep(land_w, land_w + 10.0, s)) * shore.ew
+    patch.height((T - h) * w)
+    return w
+
+
+def beach(level, shoreline_points, seed=0):
+    """A sand beach (S1) along the shoreline: a gentle sand slope 11 to 21 m wide rising
+    from the waterline to a low grass bank behind it, sand_wet at the waterline and on the
+    shallow seabed, a shelf down to -3.5 m about 30 m out. Dry grass patches where sand
+    meets grass; a few stones and pebbles on the sand, tufts at its inland edge."""
+    log = _Log(level)
+    pts = np.asarray(shoreline_points, dtype=np.float64)
+    rand = Rand(seed, "beach", float(pts[0][0]), float(pts[0][1]))
+    sea_w = 30.0
+    shore = _Shore(level, pts, 46.0, rand, 2.0)
+    patch, s, F = shore.patch, shore.s, shore.F
+    lw_seed = rand.seed()
+
+    def land_width(t):
+        return 16.0 * (1.0 + 0.32 * np.tanh(fbm1(t, lw_seed, 40.0) / 0.4))
+
+    land_w = land_width(F.t)
+    _shore_profile(shore, land_w, sea_w, 3.5,
+                   lambda u: 0.55 * u + 0.45 * smoothstep(0.55, 1.0, u),
+                   lambda v: v ** 1.15)
+    band = smoothstep(0.15 * land_w, 0.3 * land_w, s) * (1.0 - smoothstep(0.7 * land_w, 0.9 * land_w, s))
+    patch.height(0.14 * fbm(patch.X, patch.Z, rand.seed(), 6.0) * band * shore.ew)
+
+    h = patch.h
+    nS = fbm(patch.X, patch.Z, rand.seed(), 5.0)
+    nW = fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    nG = fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    seaward = smoothstep(-sea_w * 1.3, -sea_w, s)
+    patch.paint("sand", (1.0 - smoothstep(land_w * 0.8, land_w * 1.06, s + 2.5 * nS / 0.4)) * seaward * shore.ew)
+    patch.paint("sand_wet", (1.0 - smoothstep(0.12, 0.42 + 0.1 * nW, h)) * smoothstep(-2.6, -1.2, h) * shore.ew)
+    edge = smoothstep(land_w * 0.8, land_w * 0.95, s) * (1.0 - smoothstep(land_w * 1.15, land_w * 1.45, s))
+    patch.paint("grass_dry", 0.5 * edge * smoothstep(-0.1, 0.15, nG) * shore.ew)
+
+    L = F.length
+    for kinds, per100, s_lo, s_hi, sc_lo, sc_hi, clear in ((STONES, 5, 0.25, 0.85, 0.8, 1.6, 0.8),
+                                                         (TUFTS, 9, 0.85, 1.2, 0.9, 1.4, 0.5)):
+        for _ in range(int(per100 * L / 100.0)):
+            t = rand.uniform(15.0, L - 15.0)
+            px, pz = shore.point(t, rand.uniform(s_lo, s_hi) * float(land_width(np.array([t]))[0]))
+            _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(sc_lo, sc_hi), None, clear)
+    for _ in range(max(1, int(1.5 * L / 100.0))):
+        px, pz = shore.point(rand.uniform(15.0, L - 15.0), rand.uniform(4.0, 10.0))
+        _decal(level, rand.choice(PEBBLES), px, pz, rand.angle(), rand.uniform(1.8, 2.8), rand.uniform(1.6, 2.4))
+    return log.result(length=L)
+
+
+def coast_slope(level, shoreline_points, seed=0):
+    """Grass running down to the water without a beach (S1, 'in places the grass reaches
+    the water'): a convex slope 6 to 11 m wide from the waterline up to the ground behind,
+    patches of earth and grey rock at the waterline, only here and there a thin wet rim, a
+    steeper fall to -4 m about 14 m out over an earth and rock seabed. Single boulders lie
+    in the shallow water."""
+    log = _Log(level)
+    pts = np.asarray(shoreline_points, dtype=np.float64)
+    rand = Rand(seed, "coast_slope", float(pts[0][0]), float(pts[0][1]))
+    sea_w = 14.0
+    shore = _Shore(level, pts, 26.0, rand, 1.5)
+    patch, s, F = shore.patch, shore.s, shore.F
+    land_w = 8.0 * (1.0 + 0.35 * np.tanh(fbm1(F.t, rand.seed(), 35.0) / 0.4))
+    _shore_profile(shore, land_w, sea_w, 4.0, lambda u: 1.0 - (1.0 - u) ** 2, lambda v: 1.0 - (1.0 - v) ** 2)
+
+    h = patch.h
+    ew = shore.ew
+    nE = fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    nR = fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    nW = fbm(patch.X, patch.Z, rand.seed(), 6.0)
+    patch.paint("grass", 0.6 * smoothstep(0.0, 1.0, s) * (1.0 - smoothstep(land_w, land_w + 4.0, s)) * ew)
+    patch.paint("earth", 0.55 * smoothstep(0.05, 0.25, nE) * (1.0 - smoothstep(1.5, 3.5, s)) * ew)
+    patch.paint("earth", 0.6 * (1.0 - smoothstep(-2.0, -0.5, s)) * ew)  # seabed
+    patch.paint("rock", 0.45 * smoothstep(0.15, 0.3, nR) * smoothstep(-4.0, -2.0, s) * (1.0 - smoothstep(0.8, 2.0, s)) * ew)
+    patch.paint("rock", 0.35 * (1.0 - smoothstep(-4.0, -2.5, s)) * smoothstep(-0.1, 0.2, nR) * ew)
+    patch.paint("sand_wet", 0.55 * (1.0 - smoothstep(0.15, 0.3, h)) * smoothstep(-0.5, -0.2, h)
+                * (1.0 - smoothstep(-0.15, 0.05, nW)) * ew)
+
+    L = F.length
+    t = rand.uniform(10.0, 30.0)
+    while t < L - 15.0:
+        if t > 15.0:
+            px, pz = shore.point(t, rand.uniform(-4.0, -0.8))
+            _place(level, rand.choice(BOULDERS), px, pz, rand.angle(), rand.uniform(0.9, 1.5), None, 1.5)
+        t += rand.uniform(22.0, 40.0)
+    for _ in range(int(4 * L / 100.0)):
+        px, pz = shore.point(rand.uniform(15.0, L - 15.0), rand.uniform(1.0, 7.0))
+        _place(level, rand.choice(STONES), px, pz, rand.angle(), rand.uniform(0.8, 1.6), None, 0.8)
+    return log.result(length=L)
+
+
+def cliff(level, points, height=8.0, seed=0):
+    """A cliff along the line, the land on its left raised by `height` metres behind a steep
+    face of grey rock with buttresses, falling back to the ground 25 to 60 m behind its edge
+    and tapering out at both ends. An earth lip and green grass at the top edge, rubble,
+    boulders and stones at its foot (in the water when the foot is at sea)."""
+    log = _Log(level)
+    pts = np.asarray(points, dtype=np.float64)
+    rand = Rand(seed, "cliff", float(pts[0][0]), float(pts[0][1]))
+    face = 0.3 * height + 1.0
+    back = 24.0
+    reach = back * 1.3 + 30.0 + 22.0
+    shore = _Shore(level, pts, reach, rand, 0.0)
+    patch, F = shore.patch, shore.F
+    s = shore.s + 3.5 * fbm(patch.X, patch.Z, rand.seed(), 12.0) + 1.2 * fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    L = F.length
+    # The plateau behind the edge is deepest in the middle and shallow towards the ends, its
+    # back wanders, and the ends taper along a ragged line: an organic headland.
+    env = 0.5 + 0.5 * smoothstep(0.0, 0.4 * L, F.t) * smoothstep(0.0, 0.4 * L, L - F.t)
+    plateau = back * env * (1.0 + 0.3 * np.tanh(fbm1(F.t, rand.seed(), 45.0) / 0.4))
+    s_back = s + 3.0 * 1.5 * np.tanh(fbm(patch.X, patch.Z, rand.seed(), 22.0, 3) / 0.6)
+    # Two steps: the main face, and in places a ledge partway up.
+    ledge = 0.3 * smoothstep(0.0, 0.25, fbm(patch.X, patch.Z, rand.seed(), 20.0))
+    step = (1.0 - ledge) * smoothstep(-face / 2, face / 2, s) + ledge * smoothstep(face / 2 + 1.5, face * 1.5 + 2.5, s)
+    ew = F.end_weight(30.0, shore.jitter) * F.valid
+    hgt = height * (1.0 + 0.22 * np.tanh(fbm1(F.t, rand.seed(), 60.0) / 0.4))
+    raised = step * (1.0 - smoothstep(plateau, plateau + 36.0, s_back))
+    top = 0.6 * fbm(patch.X, patch.Z, rand.seed(), 12.0) * raised
+    # The top is level with the ground further inland (a shore slope under it is filled).
+    h = patch.h
+    inland = sample_heights(level, patch.X + F.tz * 14.0, patch.Z - F.tx * 14.0)
+    fill = np.clip(inland - h, 0.0, None) * smoothstep(-face / 2, face / 2, shore.s) * (1.0 - smoothstep(18.0, 30.0, shore.s))
+    patch.height((hgt * raised + top + fill * raised) * ew)
+
+    slope = patch.slope()
+    nR = fbm(patch.X, patch.Z, rand.seed(), 3.0)
+    nE = fbm(patch.X, patch.Z, rand.seed(), 4.0)
+    on = smoothstep(0.1, 0.4, ew)
+    lip = smoothstep(face / 2 - 0.3, face / 2 + 0.3, s) * (1.0 - smoothstep(face / 2 + 1.5, face / 2 + 3.5 + 2 * nE, s))
+    foot = smoothstep(-face / 2 - 8.0, -face / 2 - 5.0, s) * (1.0 - smoothstep(-face / 2 - 0.5, -face / 2 + 0.5, s))
+    patch.paint("earth", 0.6 * smoothstep(0.45, 0.8, slope) * on)
+    patch.paint("rock", smoothstep(0.85, 1.4, slope) * (0.75 + 0.25 * smoothstep(-0.1, 0.2, nR)) * on)
+    patch.paint("earth", 0.5 * lip * smoothstep(-0.15, 0.1, nE) * on)
+    patch.paint("grass", 0.6 * smoothstep(face / 2 + 2.0, face / 2 + 4.0, s) * (1.0 - smoothstep(face / 2 + 5, face / 2 + 9, s)) * on)
+    patch.paint("earth", 0.5 * foot * on)
+    patch.paint("rock", 0.4 * foot * smoothstep(0.0, 0.2, nR) * on)
+
+    for kinds, per100, s_lo, s_hi, sc_lo, sc_hi, clear in ((BOULDERS, 9, -face / 2 - 6.0, -face / 2 - 1.0, 0.9, 1.6, 1.4),
+                                                         (RUBBLE, 4, -face / 2 - 3.0, -face / 2 - 0.5, 0.8, 1.2, 1.0),
+                                                         (STONES, 16, -face / 2 - 8.0, -face / 2 - 0.8, 0.8, 1.8, 0.6),
+                                                         (TUFTS, 12, face / 2 + 0.4, face / 2 + 1.5, 0.9, 1.4, 0.4)):
+        for _ in range(int(per100 * L / 100.0)):
+            t = rand.uniform(20.0, L - 20.0)
+            px, pz = shore.point(t, rand.uniform(s_lo, s_hi))
+            _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(sc_lo, sc_hi), None, clear)
+    t = rand.uniform(20.0, 30.0)
+    while t < L - 20.0:
+        px, pz, ux, uz = F.at(t)
+        o = face / 2 + 1.5
+        _decal(level, rand.choice(EARTH_EDGES), px + uz * o, pz - ux * o, rot_up(uz, -ux), rand.uniform(7.0, 10.0), 1.5)
+        t += rand.uniform(12.0, 18.0)
+    return log.result(length=L)
+
+
+def bay(level, x, z, radius=38.0, seed=0):
+    """A deep water pocket for the fleet's harbour: -6 m in its middle, -3 m at about 0.55
+    of the radius, a gentle sandy shore rising from the waterline (about 0.77 of the radius)
+    to the ground (about 0.93), with an organic outline. Placed at a coast it becomes a broad
+    cove: stretched along the coast (1.4 to 1.7 times), widening into the sea, its carve
+    softened over a few metres so it meets the coast in rounded headlands. Carves only."""
+    log = _Log(level)
+    rand = Rand(seed, "bay", x, z)
+    # Towards the open sea (the mean direction of the water 1.6 radii out) it opens up.
+    sx = sz = 0.0
+    for a in np.linspace(0, TWO_PI, 32, endpoint=False):
+        px, pz = x + 1.6 * radius * math.cos(a), z + 1.6 * radius * math.sin(a)
+        if level.inside(px, pz) and level.sample_height(px, pz) < 0:
+            sx, sz = sx + math.cos(a), sz + math.sin(a)
+    sea_a = math.atan2(sz, sx) if math.hypot(sx, sz) > 1e-6 else None  # the mean direction of the water
+    # A broad cove: wider along the coast than it reaches inland.
+    brot = rand.angle() if sea_a is None else rot_along(-math.sin(sea_a), math.cos(sea_a)) + rand.uniform(-0.3, 0.3)
+    blob = Blob(rand, x, z, radius, aspect=rand.uniform(1.4, 1.7), rot=brot, amp=0.28, wobble=0.09)
+    reach = radius * 2.2
+    patch = _Patch.around(level, x, z, reach)
+
+    def field(X, Z):
+        rho = blob.rho(X, Z)
+        if sea_a is None:
+            return rho
+        # The outline widens towards the sea: a funnel that opens into the coast.
+        a = (np.asarray(X) - x) * math.cos(sea_a) + (np.asarray(Z) - z) * math.sin(sea_a)
+        return rho / (1.0 + 1.5 * smoothstep(-0.1 * radius, 1.2 * radius, a))
+
+    rho = field(patch.X, patch.Z)
+    prof = -6.0 + 6.0 * smoothstep(0.25, 0.82, rho) + 2.8 * smoothstep(0.7, 1.08, rho)
+    # Carve, then soften the carve over about 4 m, so where the pocket meets the coast the
+    # shore turns in a rounded headland instead of a corner.
+    dh = np.minimum(patch.h, prof) - patch.h
+    patch.height(np.minimum(_box_blur(_box_blur(dh, 8), 8), 0.0))
+    h = patch.h
+    near = 1.0 - smoothstep(1.0, 1.2, rho)
+    n = fbm(patch.X, patch.Z, rand.seed(), 5.0)
+    patch.paint("sand", (1.0 - smoothstep(0.8, 1.3, h + 0.4 * n)) * near)
+    patch.paint("sand_wet", (1.0 - smoothstep(0.1, 0.4, h)) * smoothstep(-2.6, -1.0, h) * near)
+    for _ in range(12):
+        a = rand.angle()
+        rr = edge_along(field, x, z, a, 0.9, reach)
+        px, pz = x + rr * math.cos(a), z + rr * math.sin(a)
+        if level.inside(px, pz) and level.sample_height(px, pz) > 0.4:
+            _place(level, rand.choice(STONES), px, pz, rand.angle(), rand.uniform(0.8, 1.5), None, 0.8)
+    return log.result(deep=(x, z))
+
+
+# -- the massif ------------------------------------------------------------------------
+
+def massif(level, x, z, seed=0):
+    """The mountain faction's rock massif: a lobed mass about 36 m in radius rising 16 m,
+    with steep, gullied rock flanks, a rounded grassy top and a lower grassy spur (about
+    9 m) on its south side, the side a base would face. The top itself is not reachable by
+    driving (the flanks are rock); the fort that comes later decides its own access. Rock
+    tors on the top and at the foot, boulders, rubble and stones around the foot, a group of
+    tall pines on the far side."""
+    log = _Log(level)
+    rand = Rand(seed, "massif", x, z)
+    R, H = 36.0, 16.0
+    blobs = [Blob(rand, x, z, R, aspect=rand.uniform(1.15, 1.35), rot=rand.angle(), amp=0.14, wobble=0.0)]
+    for _ in range(2):
+        a = rand.angle()
+        dist = rand.uniform(0.4, 0.55) * R
+        blobs.append(Blob(rand, x + dist * math.cos(a), z + dist * math.sin(a), rand.uniform(0.5, 0.65) * R,
+                          aspect=rand.uniform(1.0, 1.4), rot=rand.angle(), amp=0.16, wobble=0.0))
+    gully = rand.seed()
+
+    def field(X, Z):
+        return softmin([b.rho(X, Z) for b in blobs], 0.08) * (1.0 + 0.07 * fbm(X, Z, gully, 7.0))
+
+    reach = R * 1.9 + 60.0
+    patch = _Patch.around(level, x, z, reach)
+    rho = field(patch.X, patch.Z)
+    body = H * (1.0 - smoothstep(0.5, 1.0, rho))
+    top = (0.12 * H * (1.0 - smoothstep(0.0, 0.55, rho)) + 1.4 * fbm(patch.X, patch.Z, rand.seed(), 11.0)) \
+        * (1.0 - smoothstep(0.45, 0.75, rho))
+    a_r = math.pi / 2 + rand.uniform(-0.5, 0.5)  # the spur's side (south-ish)
+    spur_blob = Blob(rand, x + 0.8 * R * math.cos(a_r), z + 0.8 * R * math.sin(a_r), 0.62 * R,
+                     aspect=rand.uniform(1.2, 1.5), rot=-a_r + rand.uniform(-0.3, 0.3), amp=0.15, wobble=0.05)
+    sq = spur_blob.rho(patch.X, patch.Z)
+    spur = 0.56 * H * np.clip(1.0 - sq * sq, 0.0, None) ** 1.6
+    base = patch.h.copy()
+    patch.height(np.maximum(body + top, spur))
+
+    slope = patch.slope()
+    nT = fbm(patch.X, patch.Z, rand.seed(), 8.0)
+    nE = fbm(patch.X, patch.Z, rand.seed(), 5.0)
+    foot = smoothstep(0.85, 0.98, rho) * (1.0 - smoothstep(1.1, 1.3, rho + 0.1 * nE))
+    up = patch.h - base
+    patch.paint("grass_dry", 0.55 * smoothstep(4.0, 8.0, up) * smoothstep(-0.1, 0.2, nT))
+    patch.paint("earth", 0.5 * smoothstep(0.3, 0.6, slope) * smoothstep(0.5, 2.0, up))
+    patch.paint("earth", 0.5 * foot * smoothstep(0.0, 0.25, nE))
+    patch.paint("rock", smoothstep(0.62, 1.05, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE)))
+
+    # Tors: two on the top, inside its edge, and two at the foot, away from the spur.
+    tors = []
+    for i, (da, where) in enumerate(((2.4, "top"), (4.0, "top"), (1.9, "foot"), (4.5, "foot"))):
+        a = a_r + da + rand.uniform(-0.25, 0.25)
+        kind = ("rock_tor_b", "rock_tor_c", "rock_tor_a", "rock_tor_b")[i]
+        sc = rand.uniform(1.0, 1.3) if where == "top" else rand.uniform(0.85, 1.1)
+        hl, hw_, _ = TORS[kind]
+        if where == "top":
+            rr = edge_along(field, x, z, a, 0.5, reach) - hw_ * sc - 3.0
+        else:
+            rr = edge_along(field, x, z, a, 1.02, reach) + hw_ * sc * 0.6
+        px, pz = x + rr * math.cos(a), z + rr * math.sin(a)
+        trot = rot_along(-math.sin(a), math.cos(a)) + rand.uniform(-0.3, 0.3)
+        _seat(level, px, pz, trot, hl * sc, hw_ * sc)
+        tors.append(_place(level, kind, px, pz, trot, sc))
+
+    for kinds, n, lo, hi, s_lo, s_hi, clear in ((BOULDERS, 9, 0.98, 1.2, 1.0, 1.6, 1.6),
+                                                (RUBBLE, 4, 0.95, 1.1, 0.9, 1.3, 1.0),
+                                                (STONES, 20, 1.0, 1.5, 0.8, 1.8, 0.7)):
+        for _ in range(n * 5):
+            if n <= 0:
+                break
+            a = rand.angle()
+            if abs(np.angle(np.exp(1j * (a - a_r)))) < 0.35:
+                continue  # keep the spur clear
+            rr = edge_along(field, x, z, a, 1.0, reach) * rand.uniform(lo, hi)
+            if _place(level, rand.choice(kinds), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+                      rand.uniform(s_lo, s_hi), None, clear):
+                n -= 1
+    a_t = a_r + 3.0 + rand.uniform(-0.3, 0.3)
+    rr = edge_along(field, x, z, a_t, 1.0, reach) + 13.0
+    trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
+    return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"])
+
+
+# -- props in groups -----------------------------------------------------------------------
+
+def tree_group(level, x, z, radius=13.0, family="dense", seed=0):
+    """A group of pines (T5): 5 to 20 trees (more for a larger radius) inside an irregular
+    outline, gathered around two or three sub-centres, at least 3 to 4 m apart, taller in the middle (17 m) than at the edge
+    (13 m); bushes in one or two clusters at the edge and a single young tree (5.5 to 7.5 m)
+    just outside it. family: 'tall', 'dense' or 'mixed'. Each tree has its own tint.
+    The ground under the group gets earth patches (needle litter), dry grass around it."""
+    log = _Log(level)
+    fam = str(family).replace("pine_", "")
+    if fam not in ("tall", "dense", "mixed"):
+        raise ValueError(f"tree family must be 'tall', 'dense' or 'mixed', not {family!r}")
+    kinds = PINES["tall"] + PINES["dense"] if fam == "mixed" else PINES[fam]
+    rand = Rand(seed, "tree_group", x, z)
+    blob = Blob(rand, x, z, radius, aspect=rand.uniform(1.1, 1.5), rot=rand.angle(), amp=0.22, wobble=0.05)
+    n_target = int(min(20, max(5, round(radius * radius / 14.0))))
+    spacing = {"tall": 3.0, "dense": 4.0, "mixed": 3.5}[fam]
+
+    # Trees gather around two or three sub-centres inside the outline, so the group is
+    # denser in places and opens up in others (not an even plantation).
+    centres = []
+    for _ in range(200):
+        if len(centres) >= rand.int(2, 3):
+            break
+        cx, cz = x + rand.uniform(-1, 1) * radius, z + rand.uniform(-1, 1) * radius
+        if float(blob.rho(np.array(cx), np.array(cz))) < 0.6:
+            centres.append((cx, cz))
+    centres = centres or [(x, z)]
+    pts = []
+    for attempt in range(4000):
+        if len(pts) >= n_target:
+            break
+        if attempt and attempt % 1000 == 0:
+            spacing *= 0.88  # crowded outline: allow a little closer
+        cx, cz = rand.choice(centres)
+        # A Gaussian offset (Box-Muller) around the sub-centre.
+        g = math.sqrt(-2.0 * math.log(max(rand.random(), 1e-12)))
+        ga = rand.angle()
+        px, pz = cx + 0.5 * radius * g * math.cos(ga), cz + 0.5 * radius * g * math.sin(ga)
+        rr = float(blob.rho(np.array(px), np.array(pz)))
+        if rr > 0.92 or not level.inside(px, pz):
+            continue
+        if any(math.hypot(px - q[0], pz - q[1]) < spacing * rand.uniform(0.9, 1.15) for q in pts):
+            continue
+        pts.append((px, pz, rr))
+
+    tall_mid, tall_edge = (17.0, 13.0) if fam != "dense" else (16.0, 12.5)
+    for px, pz, rr in pts:
+        target = tall_mid - (tall_mid - tall_edge) * rr * rr + rand.uniform(-0.8, 0.8)
+        kind, mh = rand.choice(kinds)
+        sc = min(1.12, max(0.72, min(target, 18.0) / mh))
+        _place(level, kind, px, pz, rand.angle(), sc, _tint(rand, 0.07))
+
+    a1 = rand.angle()
+    clusters = [a1] if rand.random() < 0.4 else [a1, a1 + rand.uniform(1.4, 2.6)]
+    nb = rand.int(3, 6)
+    placed = 0
+    for attempt in range(nb * 8):
+        if placed >= nb:
+            break
+        a = rand.choice(clusters) + rand.uniform(-0.4, 0.4)
+        r_edge = edge_along(blob.rho, x, z, a, 1.0, radius * 3)
+        rr = r_edge * rand.uniform(0.95, 1.25)
+        if _place(level, rand.choice(BUSHES), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+                  rand.uniform(0.8, 1.3), _tint(rand, 0.06), 1.0):
+            placed += 1
+    young = None
+    for attempt in range(12):
+        a = a1 + math.pi + rand.uniform(-0.7, 0.7)
+        rr = edge_along(blob.rho, x, z, a, 1.0, radius * 3) * rand.uniform(1.25, 1.5) + 1.5
+        kind, mh = rand.choice(kinds)
+        young = _place(level, kind, x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
+                       rand.uniform(5.5, 7.5) / mh, _tint(rand, 0.07), 2.0)
+        if young:
+            break
+
+    patch = _Patch.around(level, x, z, radius * 2.2 + 4.0)
+    rho = blob.rho(patch.X, patch.Z)
+    n1 = fbm(patch.X, patch.Z, rand.seed(), 3.5)
+    n2 = fbm(patch.X, patch.Z, rand.seed(), 6.0)
+    patch.paint("grass", 0.35 * (1.0 - smoothstep(0.8, 1.2, rho)))
+    patch.paint("earth", 0.45 * smoothstep(0.02, 0.22, n1) * (1.0 - smoothstep(0.6, 1.0, rho)))
+    patch.paint("grass_dry", 0.35 * smoothstep(0.95, 1.1, rho) * (1.0 - smoothstep(1.3, 1.7, rho))
+                * smoothstep(-0.05, 0.2, n2))
+    return log.result(trees=len(pts), young=young["id"] if young else None)
+
+
+def rock_outcrop(level, x, z, seed=0):
+    """A rock formation with stones around it (K1, K3, K4). Inland: a granite tor 8.4 to
+    9.7 m high (rock_tor_a) on a low grassy rise that runs up to its foot, often a smaller
+    tor beside it, boulders and rubble at its foot, 12 to 18 stones around it (densest near
+    the foot, a few further out), tufts and pebbles; earth shows in a ragged ring at the
+    foot. At the waterline (ground below 0.9 m, or water within 12 m) it becomes a coast
+    formation (K5): a smaller tor on the land at the water's edge, two or three large coast
+    rocks standing in the water at the waterline, single boulders in the shallows and stones
+    on the land behind."""
+    log = _Log(level)
+    rand = Rand(seed, "rock_outcrop", x, z)
+    h0 = level.sample_height(x, z)
+    ring = [(a, level.sample_height(x + 12 * math.cos(a), z + 12 * math.sin(a))) for a in np.linspace(0, TWO_PI, 24, endpoint=False)
+            if level.inside(x + 12 * math.cos(a), z + 12 * math.sin(a))]
+    if h0 < 0.9 or any(hh < 0.0 for _, hh in ring):
+        return _coast_outcrop(level, x, z, rand, log)
+
+    theta = rand.angle()
+    s_main = rand.uniform(1.02, 1.18)
+    tors = [("rock_tor_a", x, z, theta, s_main)]
+    if rand.random() < 0.8:
+        hl = TORS["rock_tor_a"][0] * s_main
+        s2 = rand.uniform(0.55, 0.72)
+        side = 1 if rand.random() < 0.5 else -1
+        off = side * (hl + TORS["rock_tor_c"][0] * s2 * 0.5)
+        lat = rand.uniform(-2.5, 2.5)
+        c, s = math.cos(theta), math.sin(theta)
+        tors.append(("rock_tor_c", x + c * off + s * lat, z - s * off + c * lat, theta + rand.uniform(-0.6, 0.6), s2))
+
+    def q_of(X, Z):
+        q = None
+        for kind, tx, tz, trot, sc in tors:
+            hl, hw_, _ = TORS[kind]
+            lx, lz = rotate(np.asarray(X) - tx, np.asarray(Z) - tz, trot)
+            qi = np.hypot(lx / (hl * sc), lz / (hw_ * sc))
+            q = qi if q is None else np.minimum(q, qi)
+        return q
+
+    reach = TORS["rock_tor_a"][0] * s_main * 3.2 + 8.0
+    patch = _Patch.around(level, x, z, reach)
+    wob = rand.seed()
+    q = q_of(patch.X, patch.Z) * (1.0 + 0.08 * fbm(patch.X, patch.Z, wob, 4.0))
+    patch.height(1.4 * (1.0 - smoothstep(0.9, 2.3, q)))  # flat under the rock, grass runs up to it
+    for kind, tx, tz, trot, sc in tors:
+        hl, hw_, _ = TORS[kind]
+        _seat(level, tx, tz, trot, hl * sc, hw_ * sc)
+        _place(level, kind, tx, tz, trot, sc)
+
+    nE = fbm(patch.X, patch.Z, rand.seed(), 2.5)
+    patch.paint("grass", 0.6 * (1.0 - smoothstep(1.6, 2.4, q)))
+    patch.paint("earth", 0.6 * smoothstep(0.75, 0.9, q) * (1.0 - smoothstep(1.15, 1.45, q + 0.25 * nE / 0.4))
+                * smoothstep(-0.2, 0.1, nE))
+    patch.paint("rock", 0.62 * (1.0 - smoothstep(0.55, 0.72, q)))  # under the rock: blocks the tank there
+
+    main = tors[0]
+    hl, hw_, _ = TORS[main[0]]
+    a_ax, b_ax = hl * main[4], hw_ * main[4]
+    c, s = math.cos(theta), math.sin(theta)
+
+    def around(qq, phi):
+        lx, lz = a_ax * qq * math.cos(phi), b_ax * qq * math.sin(phi)
+        return x + c * lx + s * lz, z - s * lx + c * lz
+
+    def scatter(kinds, n, q_lo, q_hi, s_lo, s_hi, clear, power=1.0):
+        for _ in range(n * 6):
+            if n <= 0:
+                break
+            qq = q_lo + (q_hi - q_lo) * rand.random() ** power
+            px, pz = around(qq, rand.angle())
+            if float(q_of(np.array(px), np.array(pz))) < 0.95:
+                continue
+            if _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(s_lo, s_hi), None, clear):
+                n -= 1
+
+    scatter(BOULDERS, rand.int(3, 5), 0.98, 1.25, 0.8, 1.3, 1.4)
+    scatter(RUBBLE, 2, 0.98, 1.15, 0.8, 1.1, 1.0)
+    scatter(STONES, rand.int(12, 18), 1.02, 1.8, 0.7, 1.8, 0.7, power=1.8)
+    scatter(STONES, 3, 1.9, 2.8, 0.8, 1.5, 1.0)
+    scatter(TUFTS, 6, 1.0, 1.7, 0.9, 1.4, 0.5)
+    for _ in range(2):
+        px, pz = around(rand.uniform(1.05, 1.35), rand.angle())
+        _decal(level, rand.choice(PEBBLES), px, pz, rand.angle(), rand.uniform(2.0, 3.0), rand.uniform(1.8, 2.6))
+    return log.result(coast=False, tors=len(tors))
+
+
+def _coast_outcrop(level, x, z, rand, log):
+    # Which way the sea lies: the direction of the lowest ground 10 to 18 m out.
+    best, sea_a = None, 0.0
+    for a in np.linspace(0, TWO_PI, 32, endpoint=False):
+        hh = []
+        for r in (10.0, 14.0, 18.0):
+            px, pz = x + r * math.cos(a), z + r * math.sin(a)
+            hh.append(level.sample_height(px, pz) if level.inside(px, pz) else 10.0)
+        m = sum(hh) / len(hh)
+        if best is None or m < best:
+            best, sea_a = m, float(a)
+    sx, sz = math.cos(sea_a), math.sin(sea_a)
+    tx, tz = -sz, sx
+
+    def find(ox, oz, lo, hi, d0=-14.0, d1=24.0):
+        """First point from (ox, oz) along the sea direction whose height lies in lo..hi."""
+        for d in np.arange(d0, d1, 0.5):
+            px, pz = ox + sx * d, oz + sz * d
+            if level.inside(px, pz) and lo <= level.sample_height(px, pz) <= hi:
+                return px, pz
+        return None
+
+    # A tor on the land right behind the waterline, so the group reads as one formation.
+    at = find(x, z, 0.5, 1.2, -24.0, 6.0)
+    if at is not None:
+        kind = rand.choice(["rock_tor_b", "rock_tor_c"])
+        hl, hw_, _ = TORS[kind]
+        sc = rand.uniform(0.85, 1.05)
+        trot = rot_along(tx, tz) + rand.uniform(-0.4, 0.4)
+        bx, bz = at[0] - sx * hw_ * sc * 0.5, at[1] - sz * hw_ * sc * 0.5
+        _seat(level, bx, bz, trot, hl * sc, hw_ * sc)
+        _place(level, kind, bx, bz, trot, sc)
+    rocks = []
+    n = rand.int(2, 3)
+    for i in range(n):
+        o = (i - (n - 1) / 2) * rand.uniform(9.0, 12.0) + rand.uniform(-1.5, 1.5)
+        at = find(x + tx * o, z + tz * o, -1.3, -0.5)
+        if at is None:
+            continue
+        sc = rand.uniform(1.2, 1.7)
+        p = _place(level, rand.choice(COAST_ROCKS), at[0], at[1], rand.angle(), sc, None, 1.0)
+        if p:
+            rocks.append(p)
+    want = rand.int(3, 5)
+    for i in range(want * 6):
+        if want <= 0:
+            break
+        o = rand.uniform(-18.0, 18.0)
+        at = find(x + tx * o, z + tz * o, -2.4, -0.6, rand.uniform(1.0, 4.0), 30.0)
+        if at and _place(level, rand.choice(BOULDERS), at[0], at[1], rand.angle(), rand.uniform(0.8, 1.4), None, 1.2):
+            want -= 1
+    for i in range(rand.int(7, 10)):
+        o = rand.uniform(-15.0, 15.0)
+        at = find(x + tx * o, z + tz * o, 0.45, 1.6, -18.0, 4.0)
+        if at:
+            j = rand.uniform(-3.0, 0.0)
+            _place(level, rand.choice(STONES), at[0] + sx * j, at[1] + sz * j, rand.angle(), rand.uniform(0.8, 1.8), None, 0.7)
+
+    patch = _Patch.around(level, x, z, 26.0)
+    w = np.zeros(patch.X.shape)
+    for p in rocks:
+        w = np.maximum(w, 1.0 - smoothstep(3.0 * p["scale"], 7.0 * p["scale"], np.hypot(patch.X - p["x"], patch.Z - p["z"])))
+    n1 = fbm(patch.X, patch.Z, rand.seed(), 2.5)
+    patch.paint("rock", 0.5 * w * smoothstep(-0.2, 0.1, n1))
+    patch.paint("earth", 0.4 * w * (1.0 - smoothstep(-0.2, 0.1, n1)))
+    return log.result(coast=True, rocks=len(rocks))
