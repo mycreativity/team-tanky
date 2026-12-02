@@ -213,6 +213,9 @@ COLLIDERS = {
     # The fisherman's hut (props.py): two circles over its 6 x 4.4 m walls, by hand (the loose
     # planks, the crate and the rope do not block).
     "hut_fisher": [(-1.5, 0.0, 2.0), (1.5, 0.0, 2.0)],
+    # The woodcutter's hut (props.py): the log cabin (4.6 x 3.8 m, logs past the corners) and
+    # the lean-to with the woodpile on its east end; the yard clutter does not block.
+    "hut_woodcutter": [(-1.3, 0.0, 2.0), (1.0, 0.0, 2.0), (3.3, 0.0, 1.6)],
 }
 
 # fill_detail (see "Detail" in the header).
@@ -402,7 +405,12 @@ class Level:
     def _count_stamp(self, sl, before, after):
         """Remembers which nodes a local height stamp changed (more than 2 cm). Calls with
         the same window count as one stamp (a landform raises, cuts and fills its own patch
-        in several calls); a node changed by two different windows lies where stamps overlap."""
+        in several calls); a node changed by two different windows lies where stamps overlap.
+        Limit of this heuristic: a landform that uses several windows of its own (rock_outcrop's
+        rise and its _seat, hill_bank's patch and a later _seat) counts as overlapping itself
+        where those windows meet, and two landforms that happen to use exactly the same window
+        count as one. Both only change how much erode() softens there (ERODE_SOFTEN, faces and
+        protected ground excluded), never the shapes a placement relies on."""
         key = (sl[0].start, sl[0].stop, sl[1].start, sl[1].stop)
         sid = self._stamp_ids.setdefault(key, len(self._stamp_ids))
         changed = np.abs(after - before) > 0.02
@@ -858,9 +866,10 @@ class _Erosion:
         self.h = level.height
         g = np.clip(level.ground, 0.0, None)
         self.g = g / np.maximum(g.sum(axis=2, keepdims=True), 1e-12)
+        # The slope before softening: soften() keeps faces steeper than ERODE_FACE as they are;
+        # run() measures the slope again afterwards for the rills and the paint.
         gz, gx = np.gradient(self.h, HEIGHT_CELL)
-        self.gx, self.gz = gx, gz
-        self.slope = np.hypot(gx, gz)
+        self.slope_before = np.hypot(gx, gz)
         X, Z = level.grid_xz()
         self.X, self.Z = X, Z
 
@@ -890,7 +899,7 @@ class _Erosion:
         lv = self.level
         mean = _box_blur(_box_blur(self.h, 2), 1)
         overlap = _box_blur((lv.stamp_hits >= 2).astype(np.float64), 4)
-        face = smoothstep(ERODE_FACE - 0.2, ERODE_FACE + 0.1, self.slope)
+        face = smoothstep(ERODE_FACE - 0.2, ERODE_FACE + 0.1, self.slope_before)
         w = ERODE_SOFTEN * np.clip(overlap * 1.5, 0.0, 1.0) * (1.0 - keep) * (1.0 - face)
         self.h += (mean - self.h) * w
         return float(w.max(initial=0.0))
@@ -944,23 +953,23 @@ class _Erosion:
         convex = smoothstep(0.0, 0.25, -lap)
         # G5: earth on moderate slopes, more on convex flanks; rock on faces nobody drives.
         patchy = smoothstep(0.4, 0.62, 0.7 * n1 + 0.3 * n2)
-        lv.paint_grid("earth", 0.5 * smoothstep(0.2, 0.6, slope) * patchy * (0.6 + 0.4 * convex) * dry_land)
+        lv.paint_grid("earth", 0.3 * smoothstep(0.2, 0.6, slope) * patchy * (0.6 + 0.4 * convex) * dry_land)
         # Rock never pushed past ERODE_ROCK_MAX of the ground (the blocking share is 0.5); rock
         # already there from a landform is left as it is.
         r0 = np.clip(lv.ground[..., 7], 0.0, None) / np.maximum(np.clip(lv.ground, 0.0, None).sum(axis=2), 1e-12)
         room = np.clip((ERODE_ROCK_MAX - r0) / np.maximum(1.0 - r0, 1e-6), 0.0, 1.0)
         lv.paint_grid("rock", np.minimum(0.42 * smoothstep(1.15, 1.6, slope) * smoothstep(0.3, 0.5, n2) * dry_land, room))
         # Run-off: earth along the rills, damp soil on faces, loose earth where it collects.
-        lv.paint_grid("earth", 0.55 * rill * (1.0 - face) * dry_land)
-        lv.paint_grid("mud", 0.4 * rill * face * dry_land)
+        lv.paint_grid("earth", 0.4 * rill * (1.0 - face) * dry_land)
+        lv.paint_grid("mud", 0.25 * rill * face * dry_land)  # below the water field's 0.45: damp, never standing water
         collect = smoothstep(4.0 * ERODE_RILL_CELLS, 12.0 * ERODE_RILL_CELLS, acc) * (1.0 - smoothstep(0.05, 0.12, slope))
         lv.paint_grid("earth", 0.3 * collect * smoothstep(0.02, 0.1, lap) * smoothstep(0.35, 0.6, n3) * dry_land)
         # Wear beside paths: worn earth and dry grass in patches along the verges.
         if lv.path_dir is not None and lv.no_props is not None:
             near = np.clip(_box_blur(_box_blur(lv.path_dir[..., 2], 4), 4) * 1.6, 0.0, 1.0)
             verge = near * (1.0 - lv.no_props)
-            lv.paint_grid("grass_dry", 0.4 * verge * smoothstep(0.35, 0.65, n3) * dry_land)
-            lv.paint_grid("earth", 0.3 * verge * smoothstep(0.55, 0.8, n2) * dry_land)
+            lv.paint_grid("grass_dry", 0.3 * verge * smoothstep(0.35, 0.65, n3) * dry_land)
+            lv.paint_grid("earth", 0.15 * verge * smoothstep(0.55, 0.8, n2) * dry_land)
         # Dry grass on convex tops that face the sun.
         sun = lv.sun
         facing = smoothstep(0.02, 0.15, -(gx * sun[0] + gz * sun[2]) / math.hypot(sun[0], sun[2]))
@@ -1261,6 +1270,10 @@ class _DetailFill:
                         left += 1
             if not left:
                 break
+        if left:
+            print(f"fill_detail: warning: {left} open {k * C:.1f} m windows of {lv.name} are still empty after "
+                  f"{DETAIL_EMPTY_PASSES} passes (C4); every candidate spot was refused there")
+        self.empty_windows = left
 
     def run(self):
         self.counts = {}

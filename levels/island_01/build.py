@@ -99,9 +99,10 @@ SPURS = [
     [(560, 214), (600, 186), (628, 158), (636, 132)],
 ]
 
-# Shapes, every one by hand (centre, rot, scale, seed). Banks face the camera's side
-# (local +z towards south-east to south-west), each at its own size and turn, so no two
-# hills read as the same stamp; two or three overlapping hills make a ridge.
+# Shapes, every one by hand (centre, rot, scale, seed). Banks face the camera's side and
+# the south-east (local +z), so the low sun grazes them: a shaded hollow, not a black disc
+# (a bank turned fully away from the sun lost both the sun and most of the sky). Each at its
+# own size and turn, so no two hills read as the same stamp; two or three overlapping hills make a ridge.
 HILLS = [
     ((222.0, 266.0), 1.0, 0.5, 1506),  # west ridge, with the bank hill
     ((424.0, 290.0), 0.4, 0.75, 1501),  # middle ridge, tall pines on its crest
@@ -119,10 +120,10 @@ HILLS = [
 ]
 BANKS = [
     ((252.0, 298.0), 0.75, 0.72, 1511),  # bank to the south-east, in the hill's shade
-    ((636.0, 300.0), -0.3, 0.8, 1512),  # bank to the south
+    ((636.0, 300.0), 0.6, 0.72, 1512),  # bank to the south-east, the sun grazing it
     ((686.0, 162.0), 0.5, 0.48, 1513),
-    ((784.0, 428.0), 0.25, 0.45, 1514),
-    ((900.0, 400.0), -0.7, 0.42, 1515),
+    ((784.0, 428.0), 0.8, 0.45, 1514),
+    ((900.0, 400.0), 0.5, 0.42, 1515),
 ]
 MUDS = [
     ((334.0, 318.0), 1.25, 0.72, 1521),
@@ -247,6 +248,11 @@ OPENING = {
     "path": [(436, 232), (430, 206), (424, 180), (414, 160), (404, 146)],
 }
 HUT_DIR = (-0.55, -0.83)  # from the bay base towards the hut's stretch of shore
+# Two woodcutter's huts in clearings of two woods, door towards the open side (local +z);
+# pines within WOODCUTTER_CLEARING metres are taken out.
+WOODCUTTER_HUTS = [((796.0, 172.0), 0.0), ((648.0, 408.0), math.pi)]
+WOODCUTTER_SCALE = 1.4
+WOODCUTTER_CLEARING = 11.0
 HUT_SCALE = 1.5  # the model is 6 x 4.4 m; on the owner's sheet the hut is about twice a tank long
 
 
@@ -355,13 +361,13 @@ def build(level):
     rise = 3.2 * np.tanh(lf.fbm(X, Z, lf.Rand(1401, "rises").seed(), 130.0, 3) / 0.45) + 1.4
     bay_d = np.hypot(X - BAY[0], Z - BAY[1])
     low = smoothstep(180.0, 240.0, bay_d)
-    level.raise_grid(np.full(level.height.shape, PLAIN) + np.clip(rise, -0.6, None) * smoothstep(5.0, 60.0, s) * low)
+    level.raise_grid(np.full(level.height.shape, PLAIN) + np.clip(rise, -0.6, None) * smoothstep(25.0, 90.0, s) * low)
     lf.swells(level, seed=1402, amplitude=0.7)
     level.raise_grid(2.7 + 60.0 * smoothstep(175.0, 215.0, bay_d), "min")  # no swell above the bay's carve
     level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s) + 60.0 * smoothstep(14, 40, s), "min")
 
     # Bare earth and dry grass patches (G1, G2) first; the landforms paint over them.
-    lf.earth_patches(level, seed=1403, cover=0.28, dry=0.2)
+    lf.earth_patches(level, seed=1403, cover=0.17, dry=0.14)  # olive grass first, ochre patches in it (the board)
 
     # Bases first: cliff_wall keeps their start areas clear.
     level.base("bay", *BAY_BASE, 12)
@@ -402,8 +408,11 @@ def build(level):
     for i, spur in enumerate(SPURS):
         lf.path(level, spur, 2.6, seed=1443 + i)
 
-    # The fisherman's hut on the bay's shore.
+    # The fisherman's hut on the bay's shore, the woodcutters' huts in the woods.
     place_hut(level)
+    for (x, z), rot in WOODCUTTER_HUTS:
+        lf._seat(level, x, z, rot, 4.0 * WOODCUTTER_SCALE, 3.0 * WOODCUTTER_SCALE)
+        assert level.place("hut_woodcutter", x, z, rot, WOODCUTTER_SCALE) is not None, f"woodcutter's hut at ({x}, {z}) on a path"
 
     # Rocks: tors, the lone massifs, coast rocks at the waterline.
     for (x, z), seed in TORS:
@@ -426,6 +435,10 @@ def build(level):
         lf._place(level, kind, x, z, 0.7 + 2.3 * i, sc, lf._tint(lf.Rand(1650, i), 0.07), 2.5)
     clear_routes(level, ROUTE_CLEAR)
     thin_trunks(level, TRUNK_GAP)
+    # The clearing reaches further to the south, so the camera (looking north) sees the hut.
+    level.props = [p for p in level.props if not (p["kind"].startswith(("pine_", "bush_")) and any(
+        math.hypot(p["x"] - x, p["z"] - z) < (WOODCUTTER_CLEARING * 1.8 if p["z"] > z else WOODCUTTER_CLEARING)
+        for (x, z), _ in WOODCUTTER_HUTS))]
     drop_misplaced_pines(level)
 
 

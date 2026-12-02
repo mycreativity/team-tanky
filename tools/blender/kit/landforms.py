@@ -18,7 +18,8 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     massif_outcrop(level, x, z, kind, rot, scale, seed)  a lone massif model (massif_b,
                                                  massif_small) on a low grassy rise
     bay(level, x, z, radius, seed)               deep water pocket with a gentle shore
-    tree_group(level, x, z, radius, family, seed)  5 to 20 pines, bushes and a young tree
+    tree_group(level, x, z, radius, family, seed, count)  5 to 20 pines by radius (or count,
+                                                 5 to 30), bushes and a young tree
     rock_outcrop(level, x, z, seed)              rock pile with stones around; at the
                                                  waterline it becomes coast rocks and boulders
     swells(level, seed, amplitude)               the gentle rolling ground (R1) over a level
@@ -739,7 +740,7 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     # Grey rock breaks out under the lip, damp darker soil lower down the face (as on the
     # board); rock stays below 128 of 255, so only the slope decides whether a tank passes.
     upper = 1.0 - smoothstep(lip + 0.3 * face, lip + 0.55 * face, r)
-    patch.paint("mud", 0.5 * face_band * (0.6 + 0.4 * (1.0 - upper)))
+    patch.paint("mud", 0.35 * face_band * (0.6 + 0.4 * (1.0 - upper)))  # damp soil, below the water field's 0.45
     patch.paint("rock", 0.48 * face_band * smoothstep(-0.25, 0.1, nr) * (0.75 + 0.25 * upper))
     patch.paint("mud", 0.22 * apron_band * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r)))
     patch.paint("grass_dry", 0.45 * fringe * smoothstep(-0.1, 0.15, na))
@@ -1152,7 +1153,8 @@ def beach(level, shoreline_points, seed=0):
     nG = fbm(patch.X, patch.Z, rand.seed(), 4.0)
     seaward = smoothstep(-sea_w * 1.3, -sea_w, s)
     patch.paint("sand", (1.0 - smoothstep(land_w * 0.8, land_w * 1.06, s + 2.5 * nS / 0.4)) * seaward * shore.ew)
-    patch.paint("sand_wet", (1.0 - smoothstep(0.04, 0.14 + 0.04 * nW, h)) * smoothstep(-0.16, -0.03, h) * shore.ew)
+    patch.paint("sand_wet", 0.75 * (0.35 + 0.65 * smoothstep(-0.2, 0.15, nW)) * (1.0 - smoothstep(0.04, 0.14 + 0.04 * nW, h))
+                * smoothstep(-0.16, -0.03, h) * shore.ew)  # broken up along the shore
     edge = smoothstep(land_w * 0.8, land_w * 0.95, s) * (1.0 - smoothstep(land_w * 1.15, land_w * 1.45, s))
     patch.paint("grass_dry", 0.5 * edge * smoothstep(-0.1, 0.15, nG) * shore.ew)
 
@@ -1190,12 +1192,13 @@ def coast_slope(level, shoreline_points, seed=0):
     nR = fbm(patch.X, patch.Z, rand.seed(), 3.0)
     nW = fbm(patch.X, patch.Z, rand.seed(), 6.0)
     patch.paint("grass", 0.6 * smoothstep(0.0, 1.0, s) * (1.0 - smoothstep(land_w, land_w + 4.0, s)) * ew)
-    patch.paint("earth", 0.55 * smoothstep(0.05, 0.25, nE) * (1.0 - smoothstep(1.5, 3.5, s)) * ew)
+    patch.paint("earth", 0.3 * smoothstep(0.05, 0.25, nE) * (1.0 - smoothstep(1.5, 3.5, s)) * ew)  # mostly grass to the water
     patch.paint("earth", 0.6 * (1.0 - smoothstep(-2.0, -0.5, s)) * ew)  # seabed
     patch.paint("rock", 0.45 * smoothstep(0.15, 0.3, nR) * smoothstep(-4.0, -2.0, s) * (1.0 - smoothstep(0.8, 2.0, s)) * ew)
     patch.paint("rock", 0.35 * (1.0 - smoothstep(-4.0, -2.5, s)) * smoothstep(-0.1, 0.2, nR) * ew)
-    patch.paint("sand_wet", 0.55 * (1.0 - smoothstep(0.15, 0.3, h)) * smoothstep(-0.5, -0.2, h)
-                * (1.0 - smoothstep(-0.15, 0.05, nW)) * ew)
+    # Only here and there, and only right at the waterline (no dark outline round the coast).
+    patch.paint("sand_wet", 0.45 * (1.0 - smoothstep(0.06, 0.14, h)) * smoothstep(-0.14, -0.03, h)
+                * (1.0 - smoothstep(-0.25, -0.05, nW)) * ew)
 
     L = F.length
     t = rand.uniform(10.0, 30.0)
@@ -1612,7 +1615,8 @@ def _hash_node(i, j, seed):
 # -- props in groups -----------------------------------------------------------------------
 
 def tree_group(level, x, z, radius=13.0, family="dense", seed=0, count=None):
-    """A group of pines (T5): 5 to 20 trees (more for a larger radius) inside an irregular
+    """A group of pines (T5): 5 to 20 trees by the radius rule (more for a larger radius), or
+    `count` (5 to 30), inside an irregular
     outline, gathered around two or three sub-centres, at least 3 to 4 m apart, taller in the middle (17 m) than at the edge
     (13 m); bushes in one or two clusters at the edge and a single young tree (5.5 to 7.5 m)
     just outside it. family: 'tall', 'dense' or 'mixed'. Each tree has its own tint.

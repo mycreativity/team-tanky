@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
+import { buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createGame, orderMove, stepGame } from '../src/sim/game.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
@@ -43,6 +43,32 @@ test('island_01: the level folder loads and names two bases, a bay and a massif'
 test('island_01: passes the level check', async () => {
   const { level, nav } = await island();
   assert.deepEqual(checkLevel(level, nav), []);
+});
+
+test('island_01: two separate routes join the bases (north and south), each enough on its own', async () => {
+  const { level, nav } = await island();
+  const [a, b] = level.bases;
+  // Three cross-sections of the island; at each, the north route and the south route cross it
+  // at about these z (levels/island_01/build.py ROUTE_N, ROUTE_S). Close the whole section
+  // except a 24 m gap round one route: the bases must still be joined, through that gap only.
+  const sections = [{ x: 300, n: 206, s: 390 }, { x: 450, n: 235, s: 370 }, { x: 800, n: 213, s: 390 }];
+  for (const { x, n, s } of sections) {
+    for (const [route, gap] of [['north', n], ['south', s]]) {
+      const copy = { ...nav, speed: nav.speed.slice(), region: nav.region.slice() };
+      for (let iz = 0; iz < copy.nz; iz++) {
+        for (let ix = 0; ix < copy.nx; ix++) {
+          const cx = copy.minX + ix * copy.cell, cz = copy.minZ + iz * copy.cell;
+          if (Math.abs(cx - x) < 3 && Math.abs(cz - gap) > 12) copy.speed[iz * copy.nx + ix] = 0;
+        }
+      }
+      let onPath = false;
+      for (let dz = -12; dz <= 12 && !onPath; dz += 0.5) onPath = weight(level, 3, x, gap + dz) > 0.5;
+      assert.ok(onPath, `the ${route} route crosses x ${x} within 12 m of z ${gap}`);
+      relabelRegions(copy);
+      const ra = regionAt(copy, a.x, a.z), rb = regionAt(copy, b.x, b.z);
+      assert.ok(ra > 0 && ra === rb, `with only the ${route} route open at x ${x}, the bases are cut off`);
+    }
+  }
 });
 
 test('island_01: about a kilometre of land, the bay base at one end and the massif base at the other', async () => {
@@ -99,6 +125,21 @@ test('island_01: no pine stands at the waterline, in mud, on a face or inside a 
     if (why) bad.push(`${p.id} (${p.x}, ${p.z}) ${why}`);
   }
   assert.deepEqual(bad.slice(0, 10), [], `${bad.length} misplaced pines`);
+});
+
+test('island_01: two woodcutter\'s huts stand in clearings, on the ground, away from the bases', async () => {
+  const { level } = await island();
+  const huts = level.props.filter((p) => p.kind === 'hut_woodcutter');
+  assert.equal(huts.length, 2);
+  for (const h of huts) {
+    assert.equal(h.blocks, true);
+    assert.ok(Math.abs(h.y - sampleHeight(level, h.x, h.z)) < 0.02, 'on the ground');
+    assert.ok(level.bases.every((b) => Math.hypot(h.x - b.x, h.z - b.z) > 80), 'away from the bases');
+    const near = level.props.filter((p) => p.kind.startsWith('pine_') && Math.hypot(p.x - h.x, p.z - h.z) < 10);
+    assert.equal(near.length, 0, 'a clearing round the hut');
+    const wood = level.props.filter((p) => p.kind.startsWith('pine_') && Math.hypot(p.x - h.x, p.z - h.z) < 35);
+    assert.ok(wood.length >= 10, `${wood.length} pines round the hut: it stands in or at a wood`);
+  }
 });
 
 test('island_01: the fisherman\'s hut stands on the bay\'s shore, clear of the start area', async () => {
