@@ -346,7 +346,7 @@ test('the level check sees each broken rule', () => { /* a blocking prop in a st
 - Modify: `src/main.js`, `src/render/stage.js`
 
 **Interfaces:**
-- Produces `createEffects(renderer, scene, camera, quality) -> {render(), resize(w, h)}` behind the `effects` layer: tilt-shift blur at the top and bottom of the screen (strength by screen y, centre band sharp), soft contact shadows (a light screen-space ambient occlusion), a gentle warm glow towards the sun corner. The vignette stays a page overlay. With `effects:off` the plain renderer path is used.
+- Produces `createEffects(renderer, scene, camera, quality) -> {render(), resize(w, h)}` behind the `effects` layer: tilt-shift blur at the top and bottom of the screen (strength by screen y, centre band sharp), soft contact shadows (a light screen-space ambient occlusion), a gentle warm glow towards the sun corner. Also a light atmospheric veil (owner, 2 December 2026): the board has a faint milky haze over the whole island that grows towards the edges of the view, strongest at the top and towards the sun (aerial perspective, L4) — light and warm, never fog ("donker of nevelig" is a rejected direction); tuned against the board's edge and corner values. The vignette stays a page overlay. With `effects:off` the plain renderer path is used.
 - [ ] **Step 1: Implement;** visual check on `island_01` against the full board: the top and bottom blur match the board's, contact shadows ground props without dirtying open ground, the glow does not wash out the scene. Log `effects` cost.
 - [ ] **Step 2: Commit** `feat: tilt-shift, contact shadows and sun glow as a quality layer`.
 
