@@ -66,7 +66,12 @@ const TAN_40 = Math.tan((40 * Math.PI) / 180);
 // G1: grass between yellow-olive and deeper green around the flat grass colour.
 const GRASS_DRY_TINT = '#9a9548', GRASS_LUSH_TINT = '#727638'; // G1's deeper green #6f7d38, warmed towards the board's olive
 const MOSS_COLOR = '#5f6a35'; // grass in and around mud (G4)
-const WATER_ZENITH = '#6a7178', WATER_GRAZING = '#7d8384'; // standing water (G4): the board's #8f9aa3 by eye, measured darker (L* about 45)
+// Standing water (G4): a muted sky reflection over the mud. Review (a): the water read too
+// light and blue-white; on the board it is a grey-brown film (lit L* 35 to 40, a little warm),
+// darker and bluish in shadow, #8f9aa3 only its brightest glancing part.
+const WATER_ZENITH = '#716b65', WATER_GRAZING = '#7d8186';
+const WATER_UNDER = 0.75; // the mud under the film, lit, times this
+const WATER_FRESNEL = [0.5, 0.75]; // share of the reflection looking down and at grazing angles
 
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
@@ -353,18 +358,23 @@ const LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
-// Standing water (G4), after the light: a flat sky reflection, #8f9aa3 looking down and
-// paler towards grazing angles, darker in shadow (painterly, as on the board), with sparse
-// sun glints from a rippled normal where the sun reaches.
+// Standing water (G4), after the light: a thin film over the mud, so the lit mud shows
+// through (darker, wet) under a muted grey sky reflection that grows towards grazing angles,
+// darker in shadow (painterly, as on the board); a faint sheen and sparse sun glints from a
+// gently rippled normal, which only line up with the sun in the part of the water looking
+// towards it.
 const WATER = /* glsl */ `
   if (waterMask > 0.0) {
     vec3 V = normalize(cameraPosition - vTerrain);
-    vec3 water = mix(uSkyZenith, uSkyGrazing, smoothstep(0.2, 0.7, 1.0 - V.y));
-    water *= (0.93 + 0.14 * tNoise(vTerrain.xz * vec2(0.35, 1.4))) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g);
+    float grazing = smoothstep(0.2, 0.7, 1.0 - V.y);
+    vec3 under = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * ${WATER_UNDER.toFixed(2)};
+    vec3 sky = mix(uSkyZenith, uSkyGrazing, grazing) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g);
+    vec3 water = mix(under, sky, mix(${WATER_FRESNEL[0].toFixed(2)}, ${WATER_FRESNEL[1].toFixed(2)}, grazing));
+    water *= 0.94 + 0.12 * tNoise(vTerrain.xz * vec2(0.35, 1.4));
     vec2 rp = vTerrain.xz * 7.0;
-    vec3 rn = normalize(vec3((tNoise(rp) - 0.5) * 0.9, 1.0, (tNoise(rp + 7.3) - 0.5) * 0.9));
-    float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), 120.0) * 2.5 * smoothstep(0.66, 0.86, tNoise(rp * 0.37 + 3.1))
-                + pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 6.0) * 0.12;
+    vec3 rn = normalize(vec3((tNoise(rp) - 0.5) * 0.35, 1.0, (tNoise(rp + 7.3) - 0.5) * 0.35));
+    float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), 160.0) * 1.2 * smoothstep(0.7, 0.9, tNoise(rp * 0.37 + 3.1))
+                + pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 12.0) * 0.06;
     water += uSunColor * glint * sunVis;
     reflectedLight.directDiffuse *= 1.0 - waterMask;
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, water, waterMask);
