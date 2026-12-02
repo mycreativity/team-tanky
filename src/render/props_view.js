@@ -118,7 +118,7 @@ const modelCache = new Map(); // name -> Promise<model|null>
 // error (not an HTTP error) is tried again a little later each time.
 const IN_FLIGHT = 6;
 const FETCH_ATTEMPTS = 4;
-const FETCH_TIMEOUT_MS = 15000;
+const FETCH_TIMEOUT_MS = 120000; // generous: jarvis serves over WiFi at a few hundred KB/s
 let active = 0;
 const waiting = [];
 

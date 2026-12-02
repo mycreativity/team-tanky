@@ -6,9 +6,13 @@
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
-//   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
+//   ?debug                  open the debug panel at load (fps, draw calls, triangles, quality layers;
+//                           the gear button at the top left opens and closes it at any time);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render} for the console
+//   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
+//                           and a red tint on everything a tank cannot enter (water, steep slopes,
+//                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off
 
 import { loadLevel } from './level/load_level.js';
@@ -80,7 +84,11 @@ async function main() {
     ? createEffects(stage.renderer, stage.scene, rig.camera, quality, { focusDistance: () => rig.distance() }) : null;
 
   const debug = params.has('debug');
-  const panel = debug ? createDebugPanel({ quality }) : null;
+  let grid = params.has('grid');
+  terrain.setGrid(grid);
+  let panel = null; // built on first open (the debug button, or ?debug)
+  let panelOpen = false;
+  const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
   let lastFrame = 0;
 
@@ -104,7 +112,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
-    if (panel) {
+    if (panelOpen) {
       const now = performance.now();
       if (lastFrame) meter.frame(now - lastFrame);
       lastFrame = now;
@@ -157,13 +165,41 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
+  // The debug button (top left) opens and closes the panel; ?debug opens it at load.
+  // While the panel is open every frame is drawn, so its frame rate is real; closed, the
+  // game draws only when something asks for a frame again.
+  const setPanel = (on) => {
+    if (on && !panel) panel = createDebugPanel({ quality, grid, onGrid: setGrid });
+    panelOpen = on;
+    if (panel) panel.element.hidden = !on;
+    lastFrame = 0;
+    debugButton.setAttribute('aria-pressed', String(on));
+    requestRender();
+  };
+  const debugButton = addDebugButton(() => setPanel(!panelOpen));
+  if (debug) setPanel(true);
+
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      effects, render: requestRender,
+      effects, render: requestRender, setGrid, setPanel,
     };
   }
   requestRender();
+}
+
+/** The round button at the top left that opens and closes the debug panel. */
+function addDebugButton(onClick) {
+  const button = document.createElement('button');
+  button.id = 'debug-button';
+  button.type = 'button';
+  button.title = 'Debug panel';
+  button.setAttribute('aria-label', 'Debug panel');
+  button.setAttribute('aria-pressed', 'false');
+  button.textContent = '\u2699'; // gear
+  button.addEventListener('click', onClick);
+  document.body.appendChild(button);
+  return button;
 }
 
 /** The painted ground layers and the decal atlas; {ground: null, atlas: null} when they fail to load. */

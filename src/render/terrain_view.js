@@ -42,20 +42,23 @@ import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } fro
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
+import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
+const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
+const SKY_FLOOR = 0.45; // sky light kept at the bake's sky visibility 0
 const NORMAL_REACH = 1.0; // metres either side for the normal
 
 // Flat albedo per ground channel (sRGB), from the visual targets; GROUND order.
 const GROUND_COLORS = {
   grass: '#737338', // board lit grass (G1: #8a8f45 to #9a9548 lit, measured darker and warmer in the crops)
   grass_dry: '#a89a55',
-  earth: '#a2845a', // G2 #a98a5c to #8b6d47 (a little lighter under the calibrated light, board L* about 38)
+  earth: '#98794f', // G2 #a98a5c to #8b6d47 (a little lighter under the calibrated light, board L* about 38)
   path: '#b89a6c',
-  mud: '#857567', // G4 #5a4a3a, a little greyer: wet grey-brown, not chocolate (brighter under the calibrated light, board L* about 33)
+  mud: '#7a6550', // G4 #5a4a3a: dark wet brown (Task 14 fix 2: the greyer #857567 read as a grey-blue slab with the water)
   sand: '#c2a77a',
-  sand_wet: '#6b5a45',
+  sand_wet: '#7a6750', // S1's wet edge #6b5a45, a little lighter: a thin damp line, not a dark outline
   rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
 };
 
@@ -315,7 +318,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     vec2 bw = wxz + 12.0 * vec2(tNoise(wxz / 31.0 + 40.0) - 0.5, tNoise(wxz / 31.0 + 71.0) - 0.5);
     float bare = 0.5 * tNoise(bw / 21.0 + 11.0) + 0.32 * tNoise(bw / 9.0 + 3.0) + 0.18 * tNoise(wxz / 4.0 + 8.0);
     float bareSoft = mix(0.03, 0.16, tNoise(wxz / 43.0 + 2.7));
-    toEarth = max(toEarth, grassy * 0.42 * smoothstep(0.58 - bareSoft, 0.58 + bareSoft, bare));
+    toEarth = max(toEarth, grassy * 0.3 * smoothstep(0.58 - bareSoft, 0.58 + bareSoft, bare));
     if (grassy > 1e-4) { w[0] -= toEarth * w[0] / grassy; w[1] -= toEarth * w[1] / grassy; }
     w[2] += toEarth;
     // Standing water and wetness (water_field.js): depth below the muddy ground around,
@@ -323,7 +326,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     vec2 wf = texture2D(uWater, tuv).rg;
     gWet = wf.g;
     float sheet = 0.6 * tNoise(wxz / 11.0 + 21.0) + 0.4 * tNoise(wxz / 4.5 + 5.0);
-    float waterLevel = (wf.r * 255.0 - 128.0) * 0.001 + (sheet - 0.5) * 0.09 - 0.006;
+    float waterLevel = (wf.r * 255.0 - 128.0) * 0.001 + (sheet - 0.5) * 0.09 - 0.02; // puddles, not a sheet over the whole low
     waterMask = smoothstep(0.0, 0.004, waterLevel) * (1.0 - smoothstep(0.1, 0.22, slope));
     // Mossy grass islands in a muddy low are smaller: wet ground gives grass to the mud.
     float grassLeft = w[0] + w[1];
@@ -387,7 +390,10 @@ const LIGHT = /* glsl */ `
   vec4 baked = texture2D(uBake, tuv);
   float sunVis = min(baked.r, liveShadow);
   vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * sunVis;
-  vec3 skyTerm = mix(uCoolShadow, uSky, terrainN.y * 0.5 + 0.5) * baked.g;
+  // The sky term: SKY_SHADE of the sky light (Task 14 fix 2: shadows on the ground read
+  // close to the board's, not washed out), occluded by the bake's sky visibility from
+  // SKY_FLOOR up (deep hollows and bank faces stay readable, not black discs).
+  vec3 skyTerm = mix(uCoolShadow, uSky, terrainN.y * 0.5 + 0.5) * ${SKY_SHADE.toFixed(2)} * mix(${SKY_FLOOR.toFixed(2)}, 1.0, baked.g);
   reflectedLight.directDiffuse = diffuseColor.rgb * sunTerm;
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
@@ -510,6 +516,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     uGroundColors: { value: GROUND.map((name) => new THREE.Color(GROUND_COLORS[name])) },
     uRings: { value: new THREE.Vector2() },
   };
+  const gridOverlay = createGridOverlay(level); // the debug grid (?grid), built when first switched on
+  Object.assign(uniforms, gridOverlay.uniforms);
   const water = ground ? buildWaterField(level) : null;
   if (ground) {
     const flat = uniforms.uGroundColors.value;
@@ -544,11 +552,12 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
+    shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
       .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT))
       .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : ''))
       .replace('#include <lights_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '');
+      .replace('#include <lights_fragment_end>', '')
+      .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat');
   applyHaze(material);
@@ -599,6 +608,17 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
   }
 
+  /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
+  function setGrid(on) {
+    on = !!on;
+    if (on) gridOverlay.prepare();
+    // The define's value is '' (falsy), so test for the key, not the value: reading the value
+    // made a grid that was on look off, and switching it off then did nothing.
+    if (on === ('TERRAIN_GRID' in (material.defines ?? {}))) return;
+    material.defines = on ? { TERRAIN_GRID: '' } : {};
+    material.needsUpdate = true;
+  }
+
   /** Remakes every texture from the Level arrays (after a lost WebGL context). */
   function rebuildTextures() {
     const fresh = makeTextures(level, heightOffset);
@@ -614,7 +634,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       uniforms.uPathDir.value.dispose();
       uniforms.uPathDir.value = pathDirTexture(level);
     }
+    gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, heightRange: range };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, heightRange: range };
 }

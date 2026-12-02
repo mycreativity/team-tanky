@@ -52,8 +52,8 @@ export const SCREEN_MAP_SIZE = [64, 36];
 
 // The sea surface (water_view.js draws it at y = 0) and the margin above it below which
 // nothing gets contact shadows: under the blended shallows the depth is the seabed's, and a
-// rock standing in the sea must not shade the water around it. (water_view.js still has its
-// own 0; it should import SEA_SURFACE_Y from here when it is next edited.)
+// rock standing in the sea must not shade the water around it. water_view.js draws the sea
+// at this height.
 export const SEA_SURFACE_Y = 0;
 export const SEA_SHADE_MARGIN = 0.05; // metres
 

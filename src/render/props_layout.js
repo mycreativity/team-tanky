@@ -23,6 +23,8 @@ const FAMILIES = [
   ['pine_', 'foliage'], ['bush_', 'foliage'], ['tuft_', 'grass'],
   ['rock_tor_', 'rock'], ['rock_coast_', 'rock'], ['boulder_', 'rock'], ['rubble_', 'rock'],
   ['stone_', 'rock'], ['pebbles_', 'rock'], ['cliff_', 'rock'], ['massif_', 'rock'], ['hut_', 'wood'],
+  // the signal tower ruin and the old bridge: granite (their few timbers take the rock light too)
+  ['ruin_', 'rock'], ['bridge_', 'rock'],
 ];
 // Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
 const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];

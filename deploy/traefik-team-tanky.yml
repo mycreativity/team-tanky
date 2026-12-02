@@ -1,0 +1,15 @@
+# Traefik file-provider router for Team Tanky: ~/docker-containers/traefik/config/dynamic/team-tanky.yml
+# The wildcard certificate for *.home.mycreativity.nl covers this host; no new ACME request.
+http:
+  routers:
+    team-tanky:
+      rule: "Host(`team-tanky.home.mycreativity.nl`)"
+      entryPoints:
+        - websecure
+      service: team-tanky
+      tls: {}
+  services:
+    team-tanky:
+      loadBalancer:
+        servers:
+          - url: "http://team-tanky:80"

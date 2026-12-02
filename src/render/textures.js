@@ -45,7 +45,7 @@ for (let i = 0; i < 256; i++) {
 }
 
 const FETCH_ATTEMPTS = 4;
-const FETCH_TIMEOUT_MS = 20000;
+const FETCH_TIMEOUT_MS = 120000; // generous: jarvis serves over WiFi at a few hundred KB/s
 const FETCH_PARALLEL = 4; // at most this many art files in flight: a simple dev server drops connections beyond that
 
 let inFlight = 0;

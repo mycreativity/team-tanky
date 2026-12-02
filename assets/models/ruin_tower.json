@@ -1,0 +1,35 @@
+{
+  "blocks": true,
+  "colliders": [
+    [
+      0,
+      0,
+      3.2
+    ]
+  ],
+  "footprint": [
+    5,
+    5
+  ],
+  "frame": "glTF local frame, metres, Y up: base at y = 0, the plinth 0.3 m below; the doorway faces local +z; collider circles [dx, dz, r] at scale 1.",
+  "height": 10.582,
+  "kind": "ruin_tower",
+  "parts": {
+    "beams": 10,
+    "door": 9,
+    "fallen_beams": 14,
+    "fallen_stones": 13,
+    "floorboards": 11,
+    "loose_top": 15,
+    "plinth": 0,
+    "stair": 12,
+    "wall_back_high": 4,
+    "wall_back_low": 3,
+    "wall_east_high": 8,
+    "wall_east_low": 7,
+    "wall_front_e": 2,
+    "wall_front_w": 1,
+    "wall_west_high": 6,
+    "wall_west_low": 5
+  }
+}

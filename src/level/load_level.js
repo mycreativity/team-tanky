@@ -14,7 +14,7 @@ import { parseLevelJson, buildLevel } from '../world/level.js';
 import { decodePng } from '../world/png.js';
 
 const FETCH_ATTEMPTS = 4;
-const FETCH_TIMEOUT_MS = 15000;
+const FETCH_TIMEOUT_MS = 120000; // generous: jarvis serves over WiFi at a few hundred KB/s
 const RETRY_DELAY_MS = 250; // times the attempt number: a busy dev server drops connections
 
 /** zlib data in, raw bytes out: what decodePng needs, from the browser's DecompressionStream. */

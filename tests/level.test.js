@@ -231,6 +231,49 @@ test('broken level files give a clear error', () => {
   assert.doesNotThrow(() => buildLevel(meta, g));
 });
 
+// level.json "sites": the marked places for gameplay still being designed (build pads, the
+// capture point, resource sites), optional, each {kind, x, z, r}.
+
+/** goodMeta with `sites` set (or removed when undefined), as level.json text. */
+function withSites(sites) {
+  const m = structuredClone(goodMeta);
+  if (sites === undefined) delete m.sites; else m.sites = sites;
+  return JSON.stringify(m);
+}
+
+test('sites: absent field gives an empty list', () => {
+  const level = buildLevel(parseLevelJson(withSites(undefined)), goodBuffers);
+  assert.deepEqual(level.sites, []);
+});
+
+test('sites: a valid list loads as given', () => {
+  const [a, b] = goodMeta.bases;
+  const sites = [
+    { kind: 'build_pad', x: a.x + 10, z: a.z, r: 8 },
+    { kind: 'capture', x: (a.x + b.x) / 2, z: a.z, r: 12.5 },
+    { kind: 'resource', x: b.x - 10, z: b.z + 5, r: 6 },
+  ];
+  const level = buildLevel(parseLevelJson(withSites(sites)), goodBuffers);
+  assert.deepEqual(level.sites, sites);
+});
+
+test('sites: rejects kind "tower"', () => {
+  const s = { kind: 'tower', x: goodMeta.bases[0].x, z: goodMeta.bases[0].z, r: 8 };
+  assert.throws(() => parseLevelJson(withSites([s])), /^Error: Invalid level: sites\[0\]\.kind/);
+});
+
+test('sites: rejects r of 0', () => {
+  const s = { kind: 'capture', x: goodMeta.bases[0].x, z: goodMeta.bases[0].z, r: 0 };
+  assert.throws(() => parseLevelJson(withSites([s])), /^Error: Invalid level: sites\[0\]\.r/);
+});
+
+test('sites: rejects a site outside the level', () => {
+  const s = { kind: 'resource', x: goodMeta.origin[0] + goodMeta.size[0] + 50, z: goodMeta.bases[0].z, r: 6 };
+  assert.throws(() => parseLevelJson(withSites([s])), /^Error: Invalid level: sites\[0\]\.x/);
+  const t = { kind: 'resource', x: goodMeta.bases[0].x, z: Number.NaN, r: 6 };
+  assert.throws(() => parseLevelJson(withSites([t])), /^Error: Invalid level: sites\[0\]\.z/);
+});
+
 // ---------------------------------------------------------------------------
 // Height, picking and navigation
 
