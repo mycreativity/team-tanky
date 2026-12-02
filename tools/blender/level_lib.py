@@ -68,15 +68,17 @@ Prop footprints (PROP_FAMILIES): the radius written to props.json is the family'
 scale 1 times the prop's scale; trees and rock formations block the tank (radius +
 TANK_RADIUS), the rest does not (the same rule as propBlocks in level.js).
 
-Multi-boulder kinds (COLLIDERS): a rock pile is far from round (rock_tor_a is about 19 x 11 m),
+Multi-boulder kinds (COLLIDERS): a rock pile is far from round (rock_tor_a is about 21 x 12 m),
 so props of these kinds also get "colliders" in props.json: [[dx, dz, r], ...] at scale 1 in
 the prop's own frame (level.js turns them by rot and scales them; navgrid blocks each circle +
 TANK_RADIUS). Their "radius" is then the bounding radius of those circles times scale, not the
-family's. The table was measured from the kit GLBs (assets/models, Task 6): every boulder of a
-pile carries its own _PART number, so per part the x/z bounding circle of its vertices was
-taken (boulders resting on others, lowest vertex above 0, were left out), the closest pairs
-merged into enclosing circles until at most 6 remained, and the radii inset to 0.85 so the
-tank may brush the rounded flanks. Re-measure when the models change.
+family's. The table is printed by `tools/blender/kit/rocks.py -- --colliders` (the rocks rebuilt
+from CC0 scans, December 2026), from the same geometry it exports: every boulder of a pile
+carries its own _PART number, so per part the x/z bounding circle of its vertices is taken
+(the foot stones, which do not block, and boulders resting on others, lowest vertex above 0,
+are left out), the closest pairs merged into enclosing circles until at most 6 remain, and the
+radii inset to 0.85 so the tank may brush the rounded flanks. Re-measure when the models
+change; levels built before the change keep the old circles in props.json until rebuilt.
 
     family        radius at scale 1   blocks   footprint it stands for
     pine_         0.5 m               yes      the trunk (crowns overhang, the tank passes under)
@@ -165,13 +167,14 @@ PROP_FAMILIES = {
 
 # kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
 COLLIDERS = {
-    "rock_tor_a": [(-7.3, 0.5, 2.3), (-3.8, -0.4, 2.6), (-0.6, 0.5, 4.3), (1.3, -3.4, 3.0), (2.3, 2.6, 2.5),
-                   (5.3, -0.4, 3.8)],
-    "rock_tor_b": [(-6.2, 0.7, 2.5), (-3.2, -0.1, 2.4), (-0.9, -2.6, 3.0), (-0.2, 2.4, 2.4), (-0.1, -0.6, 2.8),
-                   (4.0, 0.2, 3.1)],
-    "rock_tor_c": [(-3.4, 0.3, 2.4), (0.0, -0.3, 3.2), (0.7, -2.6, 2.1), (1.2, 2.3, 2.3), (3.4, 0.5, 2.4)],
-    "rock_coast_a": [(-5.1, 3.2, 1.0), (-2.5, -1.1, 1.4), (0.1, -0.1, 2.0), (1.1, 2.0, 1.0), (2.8, -0.9, 1.5)],
-    "rock_coast_b": [(-3.2, -2.0, 0.9), (0.0, 0.1, 1.8), (2.3, 1.0, 1.2)],
+    "rock_tor_a": [(-7.3, -0.4, 3.3), (-2.9, 1.5, 3.7), (0.3, -3.3, 3.3), (0.7, 1.2, 4.1), (3.5, -0.2, 2.9),
+                   (6.9, 0.8, 3.2)],
+    "rock_tor_b": [(-4.4, -0.2, 3.4), (-0.7, -1.6, 3.2), (-0.6, 2.5, 1.9), (2.4, -2.8, 2.0), (3.3, 0.8, 3.0),
+                   (6.1, 0.3, 1.6)],
+    "rock_tor_c": [(-6.4, -0.6, 1.4), (-3.7, 0.3, 3.1), (0.2, 2.8, 3.1), (0.4, -0.7, 3.6), (0.9, -3.4, 2.2),
+                   (3.5, -0.2, 3.1)],
+    "rock_coast_a": [(-5.0, 3.2, 1.2), (-2.5, -1.2, 1.7), (-0.0, -0.1, 2.3), (1.2, 2.1, 1.3), (3.5, -0.9, 1.8)],
+    "rock_coast_b": [(-3.1, -2.1, 1.1), (-0.0, 0.5, 1.9), (2.6, 1.1, 1.5)],
 }
 
 # fill_detail (see "Detail" in the header).
