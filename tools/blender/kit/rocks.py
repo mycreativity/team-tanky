@@ -448,6 +448,7 @@ def stylise(key, tris, planar_deg=12.0, smooth_iters=2, hull_mix=0.12):
     if loose:
         bmesh.ops.delete(bm, geom=loose, context="VERTS")
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])  # the caps and the scan wound outwards
     me = bpy.data.meshes.new("scan_tmp")
     bm.to_mesh(me)
     bm.free()
@@ -496,6 +497,7 @@ def stylise(key, tris, planar_deg=12.0, smooth_iters=2, hull_mix=0.12):
         loose = [v for v in bm.verts if not v.link_faces]
         if loose:
             bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         if len(bm.faces) <= tris or attempt == 11:
             break
         goal *= 0.85 * tris / len(bm.faces) + 0.15
@@ -594,7 +596,7 @@ def orient_points(pts, up):
     if up == "y":
         return [Vector((p.x, -p.z, p.y)) for p in pts]
     if up == "x":
-        return [Vector((p.z, p.y, p.x)) for p in pts]
+        return [Vector((-p.z, p.y, p.x)) for p in pts]
     return [p.copy() for p in pts]
 
 
@@ -791,7 +793,7 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
             normals.append(n)
             up = fn.z * 0.7 + vn[k].z * 0.3
             col = lerp3(SIDE_COOL, TOP_WARM, smooth(0.25, 0.85, up))
-            col = lerp3(col, SIDE_BLUE, 0.45 * (1.0 - smooth(-0.3, 0.45, up)))
+            col = lerp3(col, SIDE_BLUE, 0.3 * (1.0 - smooth(-0.3, 0.45, up)))
             if up < -0.1:
                 col = lerp3(col, SHADE, 0.25 + 0.35 * smooth(-0.1, -0.7, up))
             # the scan's own light and dark, low-passed, as a gentle modulation
@@ -944,15 +946,16 @@ TORS = {
         (M2[1], (2.6, 2.2, 1.7), (3.6, -3.0), 300, 10, "g", "z"),
         (M2[4], (3.8, 3.2, 3.2), (2.4, 3.0), 240, 8, "g", "z"),
     ]),
-    # the overgrown outcrop (rock_formation_overgrown): one big dome with shoulders, more grass
-    "rock_tor_c": dict(seed=8333, grass=1.6, stones=9, tris=200, far_tris=70, pack=0.92, boulders=[
-        (N4, (9.0, 7.0, 6.4), (0.0, 0.5), 80, 3, "g", "z"),
-        (N3, (5.4, 4.4, 4.2), (-4.2, -0.5), 290, 8, "g", "z"),
-        (M1[3], (5.0, 4.2, 4.6), (4.0, -0.3), 20, 8, "g", "z"),
-        (M1[0], (4.7, 3.9, 4.5), (0.8, 3.3), 170, 6, "g", "z"),
-        (M2[2], (3.3, 2.8, 2.3), (1.9, -3.0), 100, 10, "g", "z"),
-        (M2[5], (3.0, 2.5, 2.3), (-2.0, -3.0), 330, 10, "g", "z"),
-        (M2[3], (2.7, 2.3, 2.3), (-6.6, 1.1), 40, 12, "g", "z"),
+    # the overgrown outcrop (rock_formation_overgrown): three large rounded masses leaning
+    # together into one wide hump, grass in the saddles between them and over their shoulders
+    "rock_tor_c": dict(seed=8333, grass=1.4, stones=9, tris=260, far_tris=60, pack=0.92, boulders=[
+        (N4, (7.6, 6.4, 6.4), (0.4, 0.6), 80, 5, "g", "z"),
+        (N3, (7.0, 5.6, 5.4), (-3.9, -0.2), 290, 9, "g", "z"),
+        (M1[0], (6.4, 5.2, 5.2), (4.0, 0.4), 200, 9, "g", "z"),
+        (M1[3], (4.4, 3.8, 3.6), (1.2, 3.6), 20, 8, "g", "z"),
+        (M2[2], (3.3, 2.8, 2.3), (2.0, -3.1), 100, 10, "g", "z"),
+        (M2[5], (3.0, 2.5, 2.3), (-2.0, -3.1), 330, 10, "g", "z"),
+        (M2[3], (2.7, 2.3, 2.3), (-7.2, 1.0), 40, 12, "g", "z"),
     ]),
 }
 
