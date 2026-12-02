@@ -767,7 +767,9 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
             if _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(s_lo, s_hi), None, clear):
                 n -= 1
 
-    scatter(["boulder_b", "boulder_a"], 2, face + 0.8, face + 2.0, 0.6, 0.9, 1.0, spread=0.5)
+    # Small and near the middle of the foot: on the slope falling away from the sun a big
+    # boulder's live shadow stretches into a long streak.
+    scatter(["boulder_b", "boulder_a"], 2, face + 0.8, face + 2.0, 0.4, 0.6, 1.0, spread=0.3)
     scatter(RUBBLE, 1, face + 0.6, face + 1.6, 0.8, 1.0, 1.0, spread=0.4)
     scatter(STONES, 16, face + 0.4, face + 8.0 * scale, 0.8, 2.0, 0.5, power=1.8)
     scatter(TUFTS, 6, -1.2, -0.5, 0.9, 1.4, 0.4, spread=0.85)
