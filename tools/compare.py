@@ -2,7 +2,8 @@
 """Board crops and side-by-side comparison (developer tool; needs Pillow).
 
   tools/compare.py --make-crops
-      Cut every entry of tools/crops/crops.json out of the reference board into art/crops/<name>.png.
+      Cut every entry of tools/crops/crops.json out of the reference board (or out of the image
+      its optional "source" names, e.g. an owner's sheet) into art/crops/<name>.png.
   tools/compare.py <screenshot.png> <crop-name> <out.png> [x y w h]
       Place the region of the screenshot (default: whole image) left of the named board crop,
       both scaled to the same height, with a thin gap.
@@ -22,13 +23,17 @@ HEIGHT = 600
 
 
 def make_crops():
-    board = Image.open(BOARD).convert("RGB")
+    images = {}
     CROPS_DIR.mkdir(parents=True, exist_ok=True)
     entries = json.loads(CROPS_JSON.read_text())
     for e in entries:
+        src = ROOT / e["source"] if "source" in e else BOARD
+        if src not in images:
+            images[src] = Image.open(src).convert("RGB")
+        board = images[src]
         x, y, w, h = e["box"]
         if x < 0 or y < 0 or x + w > board.width or y + h > board.height:
-            sys.exit(f"crop {e['name']}: box {e['box']} outside the board {board.size}")
+            sys.exit(f"crop {e['name']}: box {e['box']} outside {src.name} {board.size}")
         board.crop((x, y, x + w, y + h)).save(CROPS_DIR / f"{e['name']}.png", optimize=True)
     print(f"wrote {len(entries)} crops to {CROPS_DIR}")
 

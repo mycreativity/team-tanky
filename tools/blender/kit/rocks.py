@@ -7,22 +7,26 @@ Run headless from the repository root (after `python3 -I tools/blender/kit/fetch
         --python tools/blender/kit/rocks.py
 
 Options after `--`: `--no-render` skips the check images, `--colliders` prints the COLLIDERS
-table for tools/blender/level_lib.py measured from the exported GLBs.
+table for tools/blender/level_lib.py measured from the exported GLBs, `--only=<prefix>` builds,
+checks and renders only the kinds whose name starts with it (e.g. `--only=massif`, for iteration;
+the other GLBs are left as they are).
 
 Output (assets/models/, only these files are written; props.py leaves them alone):
     near + _far: rock_tor_a..c, rock_coast_a/b, boulder_a/b, stone_a..c,
                  cliff_a, cliff_b, cliff_c, cliff_corner_a, cliff_top_a, cliff_big_a, cliff_big_b,
                  massif_a, massif_b, massif_small
 Check images go to shots/rocks/ (the cliff wall to shots/rocks/cliffs/, the massifs with a 7 m
-tank for scale to shots/rocks/massifs/).
+tank for scale to shots/rocks/massifs/: per massif the game camera at the sheet's side and at the
+levels' yaw, a low front view, a side view and the sheet's three-quarter view).
 
 Massifs (the owner's sheets art/reference-sheets/rock_massif*.jpeg): one authored kit model per
-massif, not assembled in the level. Tall flat-topped granite slabs (procedural, see MASSIFS)
-pressed together, narrow dark vertical clefts, vertical fluting, flat grassy tops, lower
-shoulders in front, large boulders (scans) fallen at the foot.
-    massif_a      about 26 x 12 m (width x depth), 11.6 m high   the sheet's middle one
-    massif_b      about 20 x 10 m, 10.2 m high, four clear vertical slabs   the left one
-    massif_small  about 13 x 10 m, 8 m high, one broad slab with a rounded top   the right one
+massif, not assembled in the level. Tall rounded granite masses of very different heights and
+widths (procedural, see MASSIFS) pressed together, some leaning, deep dark vertical clefts where
+they meet, domed tops with stepped shoulders, thin dark olive moss only on up-facing ledges and
+hollows, a skirt of large boulders (scans) piled at the foot.
+    massif_a      about 26 x 12 m (width x depth), 11.7 m high   the sheet's middle one
+    massif_b      about 22 x 11 m, 10.2 m high, a broad mass between leaning slabs   the left one
+    massif_small  about 13 x 10 m, 7.8 m high, one broad rounded mass with shoulders   the right one
   Local frame as for the cliffs: the front (shoulders and fallen boulders) looks along local +Z,
   base 1.5 m below local y = 0. Placement: on a grassy mound or plain ground, front towards the
   open side (rot = atan2(nx, nz) of the outward direction), y = the ground height at the origin
@@ -116,6 +120,8 @@ SHOT_DIR = os.path.join(ROOT, "shots", "rocks")
 CACHE = os.path.join(ROOT, "art", "sources", "polyhaven")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 RENDER = "--no-render" not in ARGS
+# --only=<prefix>: build, check and render only the kinds starting with it (for iteration)
+ONLY = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--only=")), "")
 
 sys.path.insert(0, HERE)
 import fetch_scans  # noqa: E402  (manifest only: local file names and hashes)
@@ -892,9 +898,10 @@ def _ao_dirs(n=32):
 
 
 def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, tone=0.06, ledge=False, crev_w=0.9,
-          tops=False, pal=None):
+          pal=None, moss=False, crev_reach=1.0, streaks=0.0):
     """Per-corner normals and colours. `grass` 0..1.5 sets how much of the top carries the thin
-    olive skin; `wet` is the water line height (coast rocks)."""
+    olive skin; `wet` is the water line height (coast rocks); `moss` uses moss_weight (up-facing
+    AND concave or tucked under a neighbour) instead of grass_weight."""
     occ_v, occ_f = list(geo.v), list(geo.f)
     if ground_z is not None:
         gv, gf = _ground_quad(ground_z)
@@ -935,12 +942,15 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
         t = others.get(geo.bi[k])
         c = 0.0
         if t is not None:
-            hit = t.find_nearest(geo.v[k], 1.0)
+            hit = t.find_nearest(geo.v[k], crev_reach)
             if hit[0] is not None:
-                c = 1.0 - smooth(0.05, 1.0, hit[3])
+                c = 1.0 - smooth(0.05, crev_reach, hit[3])
         crev.append(c)
+    curv = _concavity(geo, vn) if moss else None
     lo, hi = geo.bounds(geo.f[:geo.core] if geo.core else None)
     top_z = hi.z
+    mw = [moss_weight(geo.v[k], vn[k], ao[k], curv[k], top_z, ground_z or 0.0, grass, seed)
+          for k in range(nv)] if moss else None
     bz = {}
     for p, b in zip(geo.v, geo.bi):
         z0, z1 = bz.get(b, (1e9, -1e9))
@@ -949,6 +959,10 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
     normals, colours = [], []
     for fi, (f, fn) in enumerate(zip(geo.f, fns)):
         bt = 1.0 + tone * (hash01(geo.bi[f[0]], seed, 5) * 2.0 - 1.0)  # each boulder a little different
+        if streaks:  # painted granite: each facet a little lighter or darker
+            bt *= 1.0 + streaks * (hash01(fi, seed, 7) * 2.0 - 1.0)
+        if moss:  # moss per facet, so the patches have crisp edges instead of smears across facets
+            gface = 0.85 * smooth(0.2, 0.36, sum(mw[k] for k in f) / 3.0) * smooth(0.55, 0.8, fn.z)
         for k in f:
             p = geo.v[k]
             n = (fn * normal_face + vn[k] * (1.0 - normal_face)).normalized()
@@ -962,6 +976,8 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
             # the scan's own light and dark, low-passed, as a gentle modulation
             m = geo.lum[k] * (0.55 + 0.45 * geo.sao[k])
             col = mul3(col, bt * max(0.82, min(1.12, 0.62 + 0.4 * m)))
+            if streaks and geo.bi[k] < 100:  # and vertical streaks down the faces
+                col = mul3(col, 1.0 + 1.5 * streaks * (vnoise(Vector((p.x, p.y, p.z * 0.15)), 0.9, seed + 9) * 2.0 - 1.0))
             dark = clamp01((1.0 - ao[k]) * 1.35 + crev[k] * (crev_w if geo.bi[k] < 100 else 0.3))
             col = lerp3(col, SHADE, smooth(0.08, 0.55, dark) * 0.85)
             col = lerp3(col, CRACK, smooth(0.55, 0.95, dark) * 0.85)
@@ -972,15 +988,13 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
                 w = 1.0 - smooth(wet - 0.1, wet + 0.8, p.z)
                 col = lerp3(col, WET, 0.7 * w)
             if grass > 0.0 and geo.bi[k] < 100:
-                g = (tops_grass(p, vn[k], ao[k], top_z, ground_z or 0.0, grass, seed) if tops else
-                     grass_weight(p, n, vn[k], ao[k], top_z, ground_z or 0.0, grass, seed, ledge))
+                if moss:  # the facet's moss, feathered a little into its neighbours at the corners
+                    g = max(gface, 0.5 * smooth(0.25, 0.5, mw[k]) * smooth(0.55, 0.8, fn.z))
+                else:
+                    g = grass_weight(p, n, vn[k], ao[k], top_z, ground_z or 0.0, grass, seed, ledge)
                 if g > 0.0:
-                    if tops:  # the flat block tops: a lit grass mat, little darkened (not a dark dish)
-                        gc = lerp3(GRASS_DARK, GRASS_LIGHT, 0.45 + 0.55 * vnoise(p, 0.8, seed + 5))
-                        gc = mul3(gc, lerp(0.85, 1.0, ao[k]))
-                    else:
-                        gc = lerp3(GRASS_DARK, GRASS_LIGHT, vnoise(p, 0.8, seed + 5))
-                        gc = mul3(gc, lerp(0.6, 1.0, ao[k]))
+                    gc = lerp3(GRASS_DARK, GRASS_LIGHT, vnoise(p, 0.8, seed + 5))
+                    gc = mul3(gc, lerp(0.6, 1.0, ao[k]))
                     col = lerp3(col, gc, g)
             colours.append(col)
     geo.normals, geo.colours = normals, colours
@@ -1000,15 +1014,40 @@ def grass_weight(p, n, vn, ao, top_z, ground_z, amount, seed, ledge=False):
     return 0.6 * smooth(0.3, 0.75, v)
 
 
-def tops_grass(p, vn, ao, top_z, ground_z, amount, seed):
-    """The massifs' flat block tops (the owner's sheet): a dark-olive skin over most of each flat
-    top, thinning out towards the rounded rim (the rim shows rock), with a noisy, partly mixed
-    edge and bare patches; ledges and shoulders lower down carry a little too."""
-    flat = smooth(0.8, 0.93, vn.z)
+def _concavity(geo, vn, passes=2):
+    """Per vertex how cupped the surface is around it: the offset of the neighbours' mean along
+    the normal, over the mean edge length (> 0 concave, < 0 convex), averaged over the
+    neighbours `passes` times so it describes hollows, not single facets."""
+    nb = [set() for _ in geo.v]
+    for a, b, c in geo.f:
+        nb[a].update((b, c))
+        nb[b].update((a, c))
+        nb[c].update((a, b))
+    cv = []
+    for k, ns in enumerate(nb):
+        if not ns:
+            cv.append(0.0)
+            continue
+        p = geo.v[k]
+        m = sum((geo.v[j] for j in ns), Vector((0, 0, 0))) / len(ns)
+        el = sum((geo.v[j] - p).length for j in ns) / len(ns)
+        cv.append((m - p).dot(vn[k]) / max(1e-6, el))
+    for _ in range(passes):
+        cv = [(cv[k] + sum(cv[j] for j in ns)) / (1 + len(ns)) for k, ns in enumerate(nb)]
+    return cv
+
+
+def moss_weight(p, vn, ao, cv, top_z, ground_z, amount, seed):
+    """The massifs' moss (the owner's sheet): thin dark olive only where the surface faces up AND
+    is cupped (a hollow in a top or a ledge, flatter than the convex shell round it, or a shoulder
+    tucked under a taller neighbour: moderate AO), broken into patches by two noises; grade()
+    applies it per facet (at most 85 %), so most of each top stays rock."""
+    flat = smooth(0.7, 0.92, vn.z)
     h = clamp01((p.z - ground_z) / max(0.1, top_z - ground_z))
-    noise = vnoise(p, 0.5, seed) * 0.55 + vnoise(p, 1.9, seed + 1) * 0.45
-    v = flat * (0.55 + 0.6 * smooth(0.3, 0.7, h)) * amount + (noise - 0.5) * 1.4
-    return 0.65 * smooth(0.35, 0.8, v)
+    cupped = max(smooth(-0.12, -0.02, cv), smooth(0.95, 0.8, ao))
+    noise = vnoise(p, 0.6, seed) * 0.6 + vnoise(p, 2.1, seed + 1) * 0.4
+    v = flat * cupped * smooth(0.25, 0.45, h) * amount + (noise - 0.5) * 1.6
+    return 0.75 * smooth(0.35, 0.75, v)
 
 
 # ---------------------------------------------------------------------------
@@ -1242,210 +1281,268 @@ CLIFFS = {
 }
 
 
-# Massifs (the owner's sheets rock_massif.jpeg / rock_massif_2.jpeg): three to six TALL,
-# FLAT-TOPPED granite slabs pressed together, about twice as wide as high, narrow dark vertical
-# clefts between them, flat grassy tops, lower shoulders in front, a few large rounded boulders
-# (scans) fallen at the foot. One kit model per massif. The slabs are procedural (scans and the
-# voxel union only give rounded blobs): an irregular convex footprint polygon with chamfered
-# corners, extruded to its height with a slight taper and lean, the sides displaced by a noise
-# that varies only along the perimeter (vertical fluting), a bevelled top rim and a flat top
-# with a slight convex crown; a planar dissolve then merges each flute strip into one tall flat
-# facet. Blocks stay separate closed shells (pressed tight or 1 to 2 m apart: the clefts).
-# blocks: (w, d, h, (x, y), yaw deg, lean deg, taper, corners, flute amplitude m, bevel m)
-# loose (fallen boulders, scans): (piece, (w, d, h), (x, y), yaw, tilt)
+# Massifs (the owner's sheet art/reference-sheets/rock_massif_2.jpeg, rock_massif.jpeg as a
+# second opinion): tall granite masses of very different heights and widths pressed together,
+# some leaning, deep dark vertical clefts where they meet, every edge strongly rounded, domed
+# tops with stepped shoulders, a skirt of big rounded scan boulders piled at the foot. One kit
+# model per massif. Each mass is its own closed shell (a voxel union would fill the clefts): a
+# superellipsoid (a squarish rounded footprint, near-vertical sides, a domed top), displaced by
+# low-frequency noise stretched vertically (tall planar facets) and a few vertical grooves,
+# tapered and leaned, then collapsed and planar-dissolved into large irregular facets like the
+# board's stylised rocks. The masses interpenetrate; where they meet the crease is a cleft,
+# darkened by the crevice and AO terms of grade().
+# masses: (w, d, h, (x, y), yaw deg, lean x deg, lean y deg, taper, side exponent, top exponent)
+#   side exponent: the footprint's squareness (0.5 squarish .. 1.0 elliptic)
+#   top exponent: the dome (0.3 a broad shoulder with a rounded rim .. 0.8 a high round dome)
+#   a mass's triangles follow its surface area (mass_tris / far_mass_tris in all)
+# loose (foot boulders, scans of the rock piles and coast rocks): (piece, (w, d, h), (x, y),
+#   yaw deg, tilt deg, sink as a fraction of h)
 MASSIF_SINK = 1.5
-MASSIF_PALETTE = (hexc("#a59d90"), hexc("#948f88"), hexc("#686c77"))  # lit tops, sides, steep shade
+MASSIF_PALETTE = (hexc("#c4b59c"), hexc("#a5a29c"), hexc("#73767f"))  # lit tops, sides, steep shade
 MASSIFS = {
-    # the sheet's middle massif: about 26 m wide, 12 m high: a tall central slab set back, slabs
-    # stepping down to the right (a narrow cleft left and right of the centre), two lower
-    # shoulders in front
-    "massif_a": dict(seed=6101, grass=0.6, pack=0.9, blocks=[
-        (9.6, 9.4, 9.0, (-8.6, 0.0), 8, 2.0, 0.88, 6, 0.45, 0.9),
-        (10.6, 10.4, 11.6, (-0.4, 1.8), -4, 1.5, 0.88, 7, 0.5, 1.0),
-        (7.8, 9.0, 9.6, (7.8, 0.6), 12, 2.5, 0.87, 6, 0.42, 0.9),
-        (6.2, 7.0, 6.8, (12.6, -0.4), -10, 3.0, 0.85, 5, 0.38, 0.8),
-        (7.0, 5.0, 4.8, (-3.6, -4.4), 6, 3.0, 0.86, 5, 0.32, 0.8),
-        (5.4, 4.6, 3.8, (7.4, -4.2), -14, 3.0, 0.86, 5, 0.3, 0.7),
+    # the sheet's middle massif: about 26 x 13 m, 11.6 m high: the tallest broad mass set back
+    # in the middle, a tall slab leaning out on the left, a broad lower mass in front of it, a
+    # deep cleft right of the centre, two masses stepping down to the right, low shoulders at
+    # both ends, a boulder pile at the left foot
+    "massif_a": dict(seed=6101, grass=1.8, mass_tris=1120, far_mass_tris=340, boulder_tris=80, masses=[
+        (11.0, 7.4, 11.4, (2.0, 1.2), 4, 0.0, 1.5, 0.82, 0.35, 0.32),
+        (7.4, 6.0, 8.2, (-3.6, -1.4), 8, -1.0, -0.5, 0.84, 0.35, 0.26),
+        (4.8, 6.0, 9.2, (-9.0, 0.6), -10, -6.0, 0.0, 0.76, 0.4, 0.42),
+        (4.6, 5.4, 7.0, (3.4, -2.0), -6, 1.0, -1.0, 0.84, 0.35, 0.28),
+        (4.0, 5.4, 8.0, (8.6, -0.4), 10, 3.0, 0.0, 0.80, 0.4, 0.34),
+        (4.4, 4.4, 3.8, (8.2, -4.4), -20, 2.0, -3.0, 0.82, 0.5, 0.34),
+        (4.0, 5.0, 5.4, (12.0, 0.6), 20, 6.0, 0.0, 0.80, 0.45, 0.38),
+        (5.0, 5.0, 8.6, (-3.4, 2.4), -6, -2.0, 1.5, 0.82, 0.4, 0.34),
     ], loose=[
-        (N3, (4.2, 3.6, 3.0), (-11.8, -5.8), 30, 8),
-        (M2[2], (3.8, 3.2, 2.6), (0.8, -6.8), 120, 6),
-        (M1[3], (3.4, 3.0, 2.6), (12.4, -5.4), 250, 8),
-        (S2, (1.8, 1.4, 1.2), (3.8, -7.4), 20, 6),
+        (N4, (4.4, 3.8, 3.4), (-9.6, -4.6), 30, 8, 0.25),
+        (M1[3], (3.0, 2.6, 2.4), (-6.0, -5.0), 120, 10, 0.3),
+        (M2[5], (2.4, 2.1, 1.8), (-11.6, -4.2), 250, 10, 0.35),
+        (M2[2], (2.4, 2.0, 1.7), (1.0, -5.4), 200, 8, 0.45),
+        (N3, (3.0, 2.6, 2.2), (11.6, -3.6), 80, 8, 0.3),
+        (N6, (3.0, 2.6, 2.4), (-9.4, 3.6), 300, 8, 0.35),
     ]),
-    # the sheet's left massif: about 22 m wide, 10 m high, four clear vertical slabs
-    "massif_b": dict(seed=6202, grass=0.6, pack=0.82, blocks=[
-        (6.8, 8.4, 9.2, (-7.6, 0.2), 6, 2.0, 0.88, 6, 0.45, 0.8),
-        (7.2, 9.2, 10.2, (-1.6, 0.8), -6, 1.5, 0.88, 6, 0.45, 0.9),
-        (6.2, 8.4, 8.4, (5.0, 0.4), 10, 2.5, 0.87, 5, 0.42, 0.8),
-        (5.8, 7.2, 6.4, (9.8, -0.2), -8, 3.0, 0.85, 6, 0.38, 0.8),
-        (5.8, 4.0, 3.8, (-9.2, -4.4), 12, 3.0, 0.86, 5, 0.3, 0.7),
+    # the sheet's left massif: about 22 x 11 m, 10.2 m high: a narrow slab leaning out on the
+    # left, a broad mass in the middle, a deep cleft, a tall slab at the back right with a
+    # narrower one in front of it, low rounded ends, one big boulder at the front
+    "massif_b": dict(seed=6202, grass=1.8, mass_tris=760, far_mass_tris=300, boulder_tris=80, masses=[
+        (6.4, 6.6, 9.2, (-5.8, 0.4), -8, -4.0, 0.0, 0.78, 0.4, 0.4),
+        (9.4, 7.4, 8.4, (0.6, -0.6), 6, 0.0, -0.5, 0.82, 0.35, 0.26),
+        (6.4, 7.0, 10.0, (6.8, 1.8), -10, 1.5, 1.5, 0.80, 0.4, 0.34),
+        (4.6, 5.0, 7.0, (8.0, -2.0), 14, 2.5, -1.5, 0.82, 0.45, 0.3),
+        (4.6, 5.0, 4.6, (11.0, -0.2), -24, 4.0, 0.0, 0.82, 0.5, 0.36),
+        (7.0, 5.0, 8.2, (-1.0, 3.2), 4, 0.0, 1.5, 0.82, 0.4, 0.32),
+        (4.0, 4.6, 5.0, (-8.6, -1.2), -20, -4.0, 0.0, 0.82, 0.5, 0.38),
     ], loose=[
-        (M2[5], (3.8, 3.2, 2.8), (-5.2, -6.2), 300, 8),
-        (N3, (3.6, 3.0, 2.6), (6.6, -5.8), 100, 8),
-        (S1, (1.8, 1.5, 1.2), (1.0, -6.8), 0, 6),
+        (N4, (5.0, 4.2, 3.4), (-5.8, -5.2), 40, 6, 0.25),
+        (M2[3], (1.8, 1.6, 1.4), (3.0, -5.6), 0, 10, 0.3),
+        (M2[5], (3.0, 2.6, 2.2), (-1.4, -4.8), 300, 10, 0.3),
+        (N6, (2.8, 2.4, 2.2), (6.8, -4.6), 100, 8, 0.35),
     ]),
-    # the sheet's right massif: about 12 m wide, 8 m high, one broad mass with a heavily rounded
-    # top and a shoulder
-    "massif_small": dict(seed=6303, grass=0.6, pack=0.85, blocks=[
-        (9.4, 9.0, 7.8, (-1.0, 0.4), 20, 2.0, 0.8, 8, 0.45, 1.5),
-        (5.8, 6.4, 5.4, (4.0, -0.6), -12, 3.0, 0.82, 6, 0.38, 1.0),
-        (4.8, 3.8, 3.2, (-3.8, -4.0), 8, 3.0, 0.86, 5, 0.3, 0.7),
+    # the sheet's right massif: about 13 x 11 m, 8 m high: one broad rounded mass with a hump
+    # behind it and a shoulder on the right, a low mass at the left front, boulders at the foot
+    "massif_small": dict(seed=6303, grass=1.8, mass_tris=400, far_mass_tris=200, boulder_tris=80, masses=[
+        (9.6, 7.2, 7.9, (-0.6, -0.6), 14, 0.0, 0.0, 0.80, 0.5, 0.4),
+        (7.0, 4.4, 6.2, (-0.2, 2.6), -10, 0.0, 2.0, 0.84, 0.5, 0.34),
+        (4.4, 5.0, 6.2, (4.0, 0.2), -16, 3.0, 0.0, 0.80, 0.45, 0.36),
+        (4.4, 4.0, 3.6, (-4.2, -3.2), 30, -2.0, -2.0, 0.80, 0.5, 0.36),
     ], loose=[
-        (M2[5], (3.4, 3.0, 2.6), (4.2, -4.8), 200, 8),
-        (S2, (1.8, 1.5, 1.2), (-0.4, -5.8), 30, 6),
+        (N3, (3.2, 2.8, 2.4), (-1.0, -5.0), 60, 8, 0.25),
+        (M2[5], (2.2, 2.0, 1.6), (-3.8, -5.4), 200, 10, 0.35),
+        (M1[3], (2.6, 2.2, 2.0), (4.6, -3.8), 250, 8, 0.3),
+        (N6, (2.4, 2.0, 1.8), (-4.4, 3.0), 120, 8, 0.35),
     ]),
 }
 
 
-def _footprint(w, d, corners, rng):
-    """An irregular convex polygon (counter-clockwise) inside a w x d ellipse-ish box, its
-    corners chamfered so the vertical edges are only lightly rounded."""
-    pts = []
-    for i in range(corners):
-        a = TAU * i / corners + rng.uniform(-0.28, 0.28) * TAU / corners
-        r = rng.uniform(0.92, 1.08)
-        # a squarish superellipse so the long faces stay long and flat
-        c, s_ = math.cos(a), math.sin(a)
-        k = (abs(c) ** 3 + abs(s_) ** 3) ** (-1.0 / 3.0)
-        pts.append(Vector((c * k * r * w / 2, s_ * k * r * d / 2, 0.0)))
-    hv, _ = _hull2d(pts)
-    out = []
-    n = len(hv)
-    for i in range(n):
-        p0, p1, p2 = hv[i - 1], hv[i], hv[(i + 1) % n]
-        e0, e1 = (p0 - p1), (p2 - p1)
-        c0 = min(0.35, 0.22 * e0.length)
-        c1 = min(0.35, 0.22 * e1.length)
-        out.append(p1 + e0.normalized() * c0)
-        out.append(p1 + e1.normalized() * c1)
-    return out
+def _spow(x, e):
+    return math.copysign(abs(x) ** e, x)
 
 
-def _hull2d(pts):
-    """Convex hull (counter-clockwise) of points in the xy plane."""
-    ps = sorted(set((round(p.x, 6), round(p.y, 6)) for p in pts))
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    lower, upper = [], []
-    for p in ps:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
-            lower.pop()
-        lower.append(p)
-    for p in reversed(ps):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
-            upper.pop()
-        upper.append(p)
-    hull = lower[:-1] + upper[:-1]
-    return [Vector((x, y, 0.0)) for x, y in hull], None
-
-
-def _resample(poly, step):
-    """Points every ~`step` metres along a closed polygon, keeping its corners; per point the
-    arc length and the outward normal (corners: the mean of the two edges)."""
-    out = []
-    n = len(poly)
-    s = 0.0
-    for i in range(n):
-        a, b = poly[i], poly[(i + 1) % n]
-        e = b - a
-        L = e.length
-        nrm = Vector((e.y, -e.x, 0.0)).normalized()  # outward for a counter-clockwise polygon
-        k = max(1, int(round(L / step)))
-        for j in range(k):
-            t = j / k
-            out.append([a + e * t, s + L * t, nrm.copy(), j == 0])
-        s += L
-    for i, q in enumerate(out):
-        if q[3]:
-            prev = out[i - 1][2]
-            q[2] = (q[2] + prev).normalized()
-    return out, s
-
-
-def slab(spec_block, seed, far):
-    """One procedural granite slab: (verts, faces) with z from -MASSIF_SINK to its top."""
-    w, d, h, (x, y), yaw, lean, taper, corners, flute, bevel = spec_block
-    rng = random.Random(seed)
-    poly = _footprint(w, d, corners, rng)
-    ring, perim = _resample(poly, 2.4 if far else 1.3)
-    fl = 0.0 if far else flute * 1.5
-    nseed = rng.randrange(1 << 20)
-    disp = []
-    for p, sarc, nrm, _ in ring:
-        q = Vector((sarc, 0.0, 0.0))
-        f = (vnoise(q, 1.0 / 1.6, nseed) - 0.5) * 2.0 * fl  # vertical flutes
-        f += (vnoise(q, 1.0 / 4.5, nseed + 1) - 0.5) * 2.0 * fl * 0.9  # broader undulation: big facets
-        disp.append(p + nrm * f)
-    m = Matrix.Rotation(math.radians(yaw), 3, "Z")
-    lean_v = Vector((0.0, math.tan(math.radians(lean)), 0.0))  # lean back into the hill (+Y)
-    bevel = min(bevel, 0.3 * min(w, d))
-    base_z, wall_z = -MASSIF_SINK, h - bevel
-    levels = [(base_z, 0.0, 1.0), (wall_z, 0.0, 1.0)]
-    if not far:
-        levels += [(h - bevel * 0.3, bevel * 0.7, 0.4)]
-    levels += [(h, bevel, 0.0)]
-    verts, faces, rings = [], [], []
-    for z, inset, fk in levels:
-        t = lerp(1.0, taper, clamp01(z / h))
-        idx = []
-        for (p, sarc, nrm, _), pd in zip(ring, disp):
-            q = p.lerp(pd, fk) - nrm * inset
-            q = Vector((q.x * t, q.y * t, 0.0)) + lean_v * max(0.0, z)
-            idx.append(len(verts))
-            verts.append(m @ Vector((q.x, q.y, z)) + Vector((x, y, 0.0)))
-        rings.append(idx)
-    n = len(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            faces.append((r0[i], r0[j], r1[j]))
-            faces.append((r0[i], r1[j], r1[i]))
-    # flat top with a slight convex crown (never a dish), and a closed bottom
-    top_c = sum((verts[k] for k in rings[-1]), Vector((0, 0, 0))) / n
-    ct = len(verts)
-    verts.append(top_c + Vector((0, 0, min(0.18, 0.02 * w))))
-    for i in range(n):
-        faces.append((rings[-1][i], rings[-1][(i + 1) % n], ct))
-    bc = sum((verts[k] for k in rings[0]), Vector((0, 0, 0))) / n
-    cb = len(verts)
-    verts.append(bc)
-    for i in range(n):
-        faces.append((rings[0][(i + 1) % n], rings[0][i], cb))
-    # merge coplanar pieces into big flat facets (each flute strip becomes one tall facet)
-    bm = bmesh.new()
-    vs = [bm.verts.new(v) for v in verts]
-    for f in faces:
-        try:
-            bm.faces.new((vs[f[0]], vs[f[1]], vs[f[2]]))
-        except ValueError:
-            pass
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(7.0 if not far else 10.0), verts=bm.verts[:],
-                             edges=bm.edges[:])
-    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
-    bm.verts.index_update()
-    v = [q.co.copy() for q in bm.verts]
-    f = [tuple(q.index for q in face.verts) for face in bm.faces]
+def _faceted(bm, tris, planar_deg, voxel):
+    """Voxel-remesh a closed mesh (an even triangulation, so no fan from the shell's poles
+    survives), collapse it to about `tris` triangles, then merge near-coplanar triangles into
+    larger facets; repeat with a smaller goal until it fits (collapse ratios are not exact)."""
+    me = bpy.data.meshes.new("mass_tmp")
+    bm.to_mesh(me)
     bm.free()
+    obj = bpy.data.objects.new("mass_tmp", me)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new("remesh", "REMESH")
+    mod.mode = "VOXEL"
+    mod.voxel_size = voxel
+    mod.adaptivity = 0.0
+    dg = bpy.context.evaluated_depsgraph_get()
+    rem = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
+    obj.modifiers.clear()
+    obj.data = rem
+    bpy.data.meshes.remove(me)
+    bm = bmesh.new()
+    bm.from_mesh(rem)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(rem)
+    bm.free()
+    mid = rem.copy()
+    goal = tris * 1.15 if planar_deg else tris
+    for attempt in range(12):
+        old = obj.data
+        obj.data = mid.copy()
+        bpy.data.meshes.remove(old)
+        _apply_decimate(obj, decimate_type="COLLAPSE", ratio=min(1.0, goal / len(obj.data.polygons)),
+                        use_collapse_triangulate=True)
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.dissolve_degenerate(bm, dist=1e-3, edges=bm.edges[:])
+        if planar_deg:
+            bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(planar_deg), verts=bm.verts[:], edges=bm.edges[:])
+        bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        if len(bm.faces) <= tris or attempt == 11:
+            break
+        goal *= 0.85 * tris / len(bm.faces) + 0.15
+        bm.free()
+    bpy.data.meshes.remove(mid)
+    bm.verts.index_update()
+    v = [x.co.copy() for x in bm.verts]
+    f = [tuple(x.index for x in face.verts) for face in bm.faces]
+    bm.free()
+    data = obj.data
+    bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.meshes.remove(data)
     return v, f
 
 
+def mass_shell(m, seed, tris, far):
+    """One granite mass: (verts, faces), z from -MASSIF_SINK to its domed top."""
+    w, d, h, (x0, y0), yaw, lean_x, lean_y, taper, e_side, e_top = m
+    rng = random.Random(seed)
+    sn = rng.randrange(1 << 20)
+    a, b, c = w / 2.0, d / 2.0, h + MASSIF_SINK
+    size = min(w, d)
+    J, K = 56, 26
+    bm = bmesh.new()
+    rings = []
+    for k in range(K):
+        phi = 0.5 * math.pi * k / K
+        rh, z = _spow(math.cos(phi), e_top), c * _spow(math.sin(phi), e_top)
+        rings.append([bm.verts.new((a * rh * _spow(math.cos(TAU * j / J), e_side),
+                                    b * rh * _spow(math.sin(TAU * j / J), e_side), z)) for j in range(J)])
+    pole = bm.verts.new((0.0, 0.0, c))
+    bottom = bm.verts.new((0.0, 0.0, 0.0))
+    for r0, r1 in zip(rings, rings[1:]):
+        for j in range(J):
+            bm.faces.new((r0[j], r0[(j + 1) % J], r1[(j + 1) % J], r1[j]))
+    for j in range(J):
+        bm.faces.new((rings[-1][j], rings[-1][(j + 1) % J], pole))
+        bm.faces.new((rings[0][(j + 1) % J], rings[0][j], bottom))
+    # a stepped shoulder: one side of the top lowered into a ledge below the crown
+    if h > 5.0 and rng.random() < 0.75:
+        sa = rng.uniform(0.0, TAU)
+        sd = Vector((math.cos(sa) * a, math.sin(sa) * b, 0.0))
+        reach = sd.length
+        sd.normalize()
+        t0 = rng.uniform(0.05, 0.35) * reach
+        drop = rng.uniform(0.08, 0.14) * c
+        for v in bm.verts:
+            k = smooth(t0 - 0.2 * size, t0 + 0.2 * size, v.co.dot(sd)) * smooth(0.5, 0.75, v.co.z / c)
+            v.co.z -= drop * k
+    bm.normal_update()
+    # 1. low-frequency noise along the normal, stretched vertically (tall bulges and hollows)
+    disp = []
+    for v in bm.verts:
+        p = v.co
+        if v is bottom:
+            disp.append(Vector((0, 0, 0)))
+            continue
+        n = v.normal.copy()
+        if p.z < 1e-6:
+            n.z = 0.0
+        n = n.normalized() if n.length > 1e-9 else Vector((p.x, p.y, 0.0)).normalized()
+        q = Vector((p.x, p.y, p.z * 0.4))
+        dd = 0.09 * size * (vnoise(q, 1.0 / (0.6 * size), sn) * 2.0 - 1.0)
+        dd += 0.012 * size * (vnoise(q, 1.0 / (0.25 * size), sn + 1) * 2.0 - 1.0)
+        disp.append(n * dd)
+    for v, dv in zip(bm.verts, disp):
+        v.co += dv
+    # 2. planar cuts (the board's chiselled granite): the shell is pressed flat against a set
+    #    of random planes, steep ones round the sides, tilted ones over the shoulders, a few
+    #    near-level ones on the top; each shaves a few per cent off, so large planar facets meet
+    #    in soft edges where the round shell shows between them
+    planes = []
+    ns = 8 + rng.randrange(3)
+    a0 = rng.uniform(0.0, TAU)
+    for i in range(ns):
+        planes.append((a0 + TAU * (i + rng.uniform(-0.3, 0.3)) / ns, rng.uniform(-6.0, 12.0), rng.uniform(0.04, 0.12)))
+    nsh = 4 + rng.randrange(3)
+    for i in range(nsh):
+        planes.append((a0 + TAU * (i + 0.5 + rng.uniform(-0.3, 0.3)) / nsh, rng.uniform(32.0, 58.0), rng.uniform(0.05, 0.12)))
+    for i in range(2):
+        planes.append((rng.uniform(0.0, TAU), rng.uniform(68.0, 84.0), rng.uniform(0.02, 0.05)))
+    pts = [v.co for v in bm.verts if v is not bottom]
+    for az, el, shave in planes:
+        ce, se = math.cos(math.radians(el)), math.sin(math.radians(el))
+        n = Vector((math.cos(az) * ce, math.sin(az) * ce, se))
+        hmax = max(q.dot(n) for q in pts)
+        dpl = hmax - shave * size
+        for v in bm.verts:
+            e = v.co.dot(n) - dpl
+            if e > 0.0 and v is not bottom and v.co.z > 1e-6:
+                v.co -= n * e
+    bm.normal_update()
+    # 3. vertical grooves cut into the sides below the dome
+    disp = []
+    for v in bm.verts:
+        p = v.co
+        n = v.normal
+        side = (1.0 - abs(n.z)) * (1.0 - smooth(0.7, 0.92, p.z / c)) if v is not bottom and p.z > 1e-6 else 0.0
+        if side > 0.0:
+            arc = math.atan2(p.y / b, p.x / a) * 0.5 * (a + b)
+            g = vnoise(Vector((arc, 0.0, p.z * 0.04)), 1.0 / 3.2, sn + 2)
+            hn = Vector((n.x, n.y, 0.0)).normalized()
+            disp.append(-hn * 0.1 * size * smooth(0.6, 0.78, g) * side)
+        else:
+            disp.append(Vector((0, 0, 0)))
+    for v, dv in zip(bm.verts, disp):
+        v.co += dv
+    # taper and lean (world directions), turn and place; z = 0 is the ground
+    rot = Matrix.Rotation(math.radians(yaw), 3, "Z")
+    tl = Vector((math.tan(math.radians(lean_x)), math.tan(math.radians(lean_y)), 0.0))
+    for v in bm.verts:
+        z = v.co.z - MASSIF_SINK
+        t = lerp(1.0, taper, clamp01(z / h))
+        p = rot @ Vector((v.co.x * t, v.co.y * t, 0.0)) + tl * max(0.0, z)
+        v.co = Vector((p.x + x0, p.y + y0, z))
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    return _faceted(bm, tris, 0.0 if far else 15.0, size / 30.0)
+
+
+def _mass_area(m):
+    w, d, h = m[0], m[1], m[2]
+    return math.pi * w * d / 4.0 + math.pi * (w + d) / 2.0 * h
+
+
 def build_massif(spec, far):
-    """The slabs (one _PART each) and the fallen boulders (scans, their own parts)."""
+    """The masses (one _PART each) and the foot boulders (scans, their own parts)."""
     geo = Geo()
-    pack = spec.get("pack", 1.0)
-    for i, blk in enumerate(spec["blocks"]):
-        blk = blk[:3] + ((blk[3][0] * pack, blk[3][1]),) + blk[4:]
-        v, f = slab(blk, spec["seed"] * 31 + i, far)
+    masses = spec["masses"]
+    total = sum(_mass_area(m) for m in masses)
+    budget = spec["far_mass_tris"] if far else spec["mass_tris"]
+    for i, m in enumerate(masses):
+        tris = max(16 if far else 40, int(budget * _mass_area(m) / total))
+        v, f = mass_shell(m, spec["seed"] * 31 + i, tris, far)
         geo.add(v, f, i + 1, i, [1.0] * len(v), [1.0] * len(v))
     geo.core = len(geo.f)
-    nb = len(spec["blocks"])
-    for j, (piece, dims, (x, y), yaw, tilt) in enumerate(spec["loose"]):
-        low = stylise(piece, 12 if far else 120, 0.0 if far else 12.0, 4, 0.25)
+    nb = len(masses)
+    big = max(max(lo[1]) for lo in spec["loose"])
+    for j, (piece, dims, (x, y), yaw, tilt, sink) in enumerate(spec["loose"]):
+        rel = max(dims) / big
+        tris = 12 if far else max(40, int(round(spec["boulder_tris"] * rel)))
+        low = stylise(piece, tris, 0.0 if far else 12.0, 4, 0.25)
         pts = boulder_points(low, dims, "z", yaw, tilt, math.atan2(-y, -x))
         zmin = min(q.z for q in pts)
-        pts = [q + Vector((x, y, -0.4 - zmin)) for q in pts]
+        pts = [q + Vector((x, y, -sink * dims[2] - zmin)) for q in pts]
         geo.add(pts, low.f, nb + j + 1, 200 + j, low.lum, low.ao)
     return geo
 
@@ -1538,7 +1635,8 @@ def build_kind(kind, far=False):
     elif fam in CLIFF_FAMILIES:
         grade(geo, 0.0, 3.0, grass=spec["grass"], seed=seed, normal_face=nf, ledge=True, crev_w=spec["crev"])
     elif fam == "massif":
-        grade(geo, 0.0, 3.5, grass=spec["grass"], seed=seed, normal_face=nf, crev_w=1.0, tops=True, pal=MASSIF_PALETTE)
+        grade(geo, 0.0, 3.5, grass=spec["grass"], seed=seed, normal_face=0.75 * nf, crev_w=1.0, pal=MASSIF_PALETTE,
+              moss=True, crev_reach=1.8, streaks=0.05)
     else:
         grade(geo, 0.0, 0.6, seed=seed, normal_face=nf)
     if fam in ("boulder", "stone"):
@@ -1954,6 +2052,23 @@ def game_camera(cam, target, width=130.0, res=(1600, 900)):
     cam.data.clip_end = 2000.0
 
 
+def orbit_camera(cam, target, width, elevation, azimuth, res=(1600, 1000)):
+    """Perspective camera with the game's 30 degree vertical field of view, `elevation` degrees
+    down, turned `azimuth` degrees from the front (0: looking north, +Y, at the model's front),
+    far enough that the view is `width` metres wide at the target."""
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = res
+    cam.data.type = "PERSP"
+    cam.data.sensor_fit = "VERTICAL"
+    cam.data.angle_y = math.radians(30.0)
+    dist = width / 2 / (math.tan(math.radians(15.0)) * res[0] / res[1])
+    el, az = math.radians(elevation), math.radians(azimuth)
+    cam.location = Vector(target) + Vector((math.sin(az) * math.cos(el) * dist, -math.cos(az) * math.cos(el) * dist,
+                                            math.sin(el) * dist))
+    cam.rotation_euler = (Vector(target) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.clip_end = 2000.0
+
+
 def render(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.context.scene.render.filepath = path
@@ -2085,14 +2200,31 @@ def _tank(loc, yaw=0.3):
     return objs
 
 
-MASSIF_SHOTS = [("massif_a", 36.0, (-9.0, -10.5)), ("massif_b", 32.0, (9.0, -9.5)), ("massif_small", 22.0, (5.5, -8.0))]
+MASSIF_SHOTS = [("massif_a", 36.0, (-9.0, -10.5)), ("massif_b", 32.0, (9.0, -9.5)), ("massif_small", 26.0, (7.0, -8.0))]
+# The levels turn a massif's front (local +Z, Blender -Y) towards the sun (landforms.massif:
+# rot = atan2(sun.x, sun.z)); in Blender that is this yaw, and the game camera (looking north)
+# then sees its back three-quarter.
+LEVEL_YAW = math.atan2(SUN_DIR.x, -SUN_DIR.y)
 
 
 def render_massifs(cam, out_dir):
+    """Per massif: the game camera at the sheet's side (front to the camera) with a 7 m tank,
+    a low front view and a side view of the silhouette, the sheet's three-quarter view and the
+    game camera at the levels' yaw; then near/far and four yaws."""
     for kind, width, tank_at in MASSIF_SHOTS:
         objs = place_kind(kind, (0, 0, 0), 0.0, prefix="m_") + _tank((tank_at[0], tank_at[1], 0.0))
         game_camera(cam, (0.0, -1.0, 4.0), width, res=(1600, 1000))
         render(os.path.join(out_dir, kind + "_game.png"))
+        orbit_camera(cam, (0.0, 0.0, 4.5), width * 0.95, 8.0, 0.0, res=(1600, 800))
+        render(os.path.join(out_dir, kind + "_front_low.png"))
+        orbit_camera(cam, (0.0, 0.0, 4.5), width * 0.95, 8.0, 90.0, res=(1600, 800))
+        render(os.path.join(out_dir, kind + "_side.png"))
+        orbit_camera(cam, (0.0, -1.0, 3.5), width * 1.1, 38.0, -32.0, res=(1600, 1000))
+        render(os.path.join(out_dir, kind + "_34.png"))
+        remove_objects(objs)
+        objs = place_kind(kind, (0, 0, 0), LEVEL_YAW, prefix="m_") + _tank((tank_at[0], tank_at[1] - 3.0, 0.0))
+        game_camera(cam, (0.0, -1.0, 4.0), width, res=(1600, 1000))
+        render(os.path.join(out_dir, kind + "_game_level.png"))
         remove_objects(objs)
     objs = []
     for j, (kind, _, _) in enumerate(MASSIF_SHOTS):
@@ -2186,7 +2318,8 @@ def main():
         raise SystemExit(1)
     os.makedirs(OUT_DIR, exist_ok=True)
     cam = setup_scene()
-    jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS]
+    kinds = [k for k in KINDS if k.startswith(ONLY)]
+    jobs = [(k, False) for k in kinds] + [(k, True) for k in kinds]
     for kind, far in jobs:
         name = kind + ("_far" if far else "")
         objs = [make_object(nm, geo, origin, ds) for (nm, geo, origin, ds) in build_kind(kind, far)]
@@ -2195,14 +2328,16 @@ def main():
             frame_camera(cam, objs)
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
-    ok = verify_all(NAMES)
+    ok = verify_all([n for n in NAMES if n.startswith(ONLY)])
     if "--colliders" in ARGS:
         print("\nCOLLIDERS = {")
-        for kind in KINDS:
+        for kind in kinds:
             if family(kind) in ("rock_tor", "rock_coast", "massif") + CLIFF_FAMILIES:
                 print('    "%s": %s,' % (kind, colliders(kind)))
         print("}")
-    if RENDER:
+    if RENDER and ONLY.startswith("massif"):
+        render_massifs(cam, os.path.join(SHOT_DIR, "massifs"))
+    elif RENDER and not ONLY:
         render_checks(cam)
     if not ok:
         raise SystemExit(1)
