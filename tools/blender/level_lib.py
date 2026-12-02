@@ -859,8 +859,8 @@ class _DetailFill:
             d = 0.0 if k == 0 else 0.35 + 0.6 * r()
             x, z = x0 + d * math.cos(a), z0 + d * math.sin(a)
             j, i = self.node(x, z)
-            sc = 1.3 + 0.9 * r()
-            rot, kind, tint = r() * 6.3, DETAIL_TUFTS[int(r() * 3) % 3], self.tint(r, 0.08, 0.03)
+            sc = 1.0 + 0.6 * r()  # low, soft tufts (C2 review: tall spikes stood out)
+            rot, kind, tint = r() * 6.3, DETAIL_TUFTS[int(r() * 3) % 3], self.tint(r, 0.05, 0.02)
             if not self.open[j, i] or self.mud[j, i] > 0.35 or self.path[j, i] > 0.5:
                 continue
             if not self.spots.free(x, z, 0.12):
@@ -875,7 +875,10 @@ class _DetailFill:
         # Tufts come and go in patches of about 10 to 25 m, never evenly.
         patchy = 0.3 + 1.7 * smoothstep(0.25, 0.8, 0.6 * _value_noise(x, z, 23.0, 32) + 0.4 * _value_noise(x, z, 9.0, 35))
         grass = self.grass[j, i]
-        p = (0.6 * self.edge[j, i] * (grass > 0.25) + 0.012 * (grass > 0.6)) * patchy
+        # Mostly on the sharp grass/earth and path edges (edge squared keeps only the steep part
+        # of the change); open grass gets only a rare cluster, so they never read as an even sprinkle.
+        e = self.edge[j, i]
+        p = (0.45 * e * e * (grass > 0.3) + 0.003 * (grass > 0.6)) * patchy
         p = p * self.open[j, i] * (self.mud[j, i] < 0.35) * (self.path[j, i] < 0.5)
         pick = _hash01(ci, cj, 33) < p
         for jj, ii in zip(*np.nonzero(pick)):
