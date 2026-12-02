@@ -11,7 +11,7 @@ Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.
 `--only hut_fisher`: nothing else is written or removed, and only the hut's check images render.
 
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
-    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher
+    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
 Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
 the group renders here place them through rocks.build_kind.
@@ -33,6 +33,9 @@ as `_part`).
                 front wall left and right of the door, 3/4 the back wall halves, 5/6 the gable
                 ends, 7 the door, 8 the window and its shutter, 9..12 the roof quarters, 13 the
                 ridge beam and purlins, 14 the loose planks, 15 the crate and the rope coil
+    hut_woodcutter: _PART per piece (WOODCUTTER_PARTS): 0 footing and floor, 1..4 the log walls,
+                5 the door, 6 the window, 7/8 the roof sides, 9 the ridge, 10 the lean-to, 11 the
+                woodpile, 12 the chopping block and axe, 13 cut logs, 14 stumps, 15 the gables
 
 Shading rules: opaque geometry only; vertex colours carry only direction-free shading (ambient
 occlusion from ray casts against the model and the ground, darker undersides, feet and cracks,
@@ -63,6 +66,8 @@ OUT_DIR = os.path.join(ROOT, "assets", "models")
 SHOT_DIR = os.path.join(ROOT, "shots", "props")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 RENDER = "--no-render" not in ARGS
+if "--only" in ARGS and (ARGS.index("--only") + 1 >= len(ARGS) or ARGS[ARGS.index("--only") + 1].startswith("--")):
+    raise SystemExit("props.py: --only needs a kind list, e.g. --only hut_fisher or --only hut_fisher,hut_woodcutter")
 ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None  # e.g. --only hut_fisher
 
 TAU = math.tau
@@ -1565,11 +1570,240 @@ def build_hut(kind, far):
 
 
 # ---------------------------------------------------------------------------
+# The woodcutter's hut (owner's request, 2 December 2026; no reference sheet yet)
+# ---------------------------------------------------------------------------
+#
+# A small, plain log cabin of the early to mid 20th century for a clearing in the woods,
+# in the same weathered wood as the fisherman's hut but unmistakably different: walls of
+# round logs laid horizontally, crossing and sticking out at the corners; a low plank roof;
+# a plank door and one small window; a lean-to on the east end over a stacked woodpile with
+# the cut ends facing out; a chopping block with an axe in it, a few cut logs and two stumps
+# in front. Front (door) along Blender -Y, glTF +Z, like hut_fisher; base at the origin.
+# Built for breaking: every wall, the door, the window, each roof side, the gables, the
+# lean-to, the woodpile and the yard clutter have their own _PART (WOODCUTTER_PARTS).
+
+WC_W, WC_D = 4.6, 3.8  # wall length along x and y, at the log centre lines
+WC_LOG = 0.26  # log diameter
+WC_FLOOR = 0.22  # top of the footing
+WC_EAVE = 2.3
+WC_RIDGE = 3.55
+WC_OVER = 0.4
+CUT_END = hexc("#a68f6c")  # aged cut ends of the wall logs
+FRESH_END = hexc("#b9a079")  # the woodpile's newer cut ends
+BARK = hexc("#5c4d3d")
+AXE_HEAD = hexc("#4a4946")
+AXE_HAFT = hexc("#8a7458")
+WOODCUTTER_PARTS = {"footing": 0, "front": 1, "back": 2, "west": 3, "east": 4, "door": 5, "window": 6,
+                    "roof_f": 7, "roof_b": 8, "frame": 9, "lean_to": 10, "woodpile": 11, "block": 12, "logs": 13,
+                    "stumps": 14, "gables": 15}
+
+
+def log_prism(geo, a, b, r, part, side, cap, sides=6, phase=0.0):
+    """A round log from a to b as a prism of `sides` faces, both ends capped."""
+    a, b = Vector(a), Vector(b)
+    t = (b - a).normalized()
+    u = t.cross(UP) if abs(t.z) < 0.9 else t.cross(Vector((1, 0, 0)))
+    u.normalize()
+    v = t.cross(u)
+    ring_a, ring_b = [], []
+    for k in range(sides):
+        ang = phase + TAU * k / sides
+        off = (u * math.cos(ang) + v * math.sin(ang)) * r
+        ring_a.append(a + off)
+        ring_b.append(b + off)
+    ctr = (a + b) / 2
+    for k in range(sides):
+        k2 = (k + 1) % sides
+        q = [ring_a[k], ring_a[k2], ring_b[k2], ring_b[k]]
+        ids = [geo.vert(p, part) for p in q]
+        out = sum(q, Vector((0, 0, 0))) / 4 - ctr
+        geo.tri(ids[0], ids[1], ids[2], side, "soft", outward=out)
+        geo.tri(ids[0], ids[2], ids[3], side, "soft", outward=out)
+    for ring, end, sgn in ((ring_a, a, -1.0), (ring_b, b, 1.0)):
+        ids = [geo.vert(p, part) for p in ring]
+        for k in range(1, sides - 1):
+            geo.tri(ids[0], ids[k], ids[k + 1], cap, "flat", outward=t * sgn)
+
+
+def build_woodcutter(kind, far):
+    rng = random.Random(5813)
+    geo = Geo()
+    P = WOODCUTTER_PARTS
+    door = (-0.55, 0.35)
+    win = (-0.45, 0.45, 1.05, 1.6)  # on the west end wall: y range, z range
+    lean_x = WC_W / 2 + 1.7
+    wood = lambda t=None: wood_shader(t if t is not None else plank_tone(rng))  # noqa: E731
+    if far:
+        dark = wood_shader(mul3(WOOD_DARK, 0.45))
+        roof = wood_shader(lerp3(ROOF_DARK, ROOF_MID, 0.5), True)
+        mid = lerp3(WOOD_DARK, WOOD_LIGHT, 0.45)
+        zc, zh = (WC_FLOOR + WC_EAVE) / 2, WC_EAVE - WC_FLOOR
+        for name, c, s in (("front", (0, -WC_D / 2, zc), (WC_W + 0.5, WC_LOG, zh)),
+                           ("back", (0, WC_D / 2, zc), (WC_W + 0.5, WC_LOG, zh)),
+                           ("west", (-WC_W / 2, 0, zc), (WC_LOG, WC_D + 0.5, zh)),
+                           ("east", (WC_W / 2, 0, zc), (WC_LOG, WC_D + 0.5, zh))):
+            box_at(geo, c, s, P[name], wood_shader(mid))
+        box_at(geo, ((door[0] + door[1]) / 2, -WC_D / 2 - 0.14, WC_FLOOR + 0.92), (door[1] - door[0], 0.04, 1.84), P["door"], dark)
+        for sy in (-1, 1):
+            pts = [Vector((-WC_W / 2 - WC_OVER, sy * 0.04, WC_RIDGE)), Vector((WC_W / 2 + WC_OVER, sy * 0.04, WC_RIDGE)),
+                   Vector((WC_W / 2 + WC_OVER, sy * (WC_D / 2 + WC_OVER), WC_EAVE - 0.15)),
+                   Vector((-WC_W / 2 - WC_OVER, sy * (WC_D / 2 + WC_OVER), WC_EAVE - 0.15))]
+            add_box(geo, pts + [p + Vector((0, 0, 0.08)) for p in pts], P["roof_f" if sy < 0 else "roof_b"], roof)
+        for xs in (-1, 1):
+            tri = [Vector((xs * WC_W / 2, -WC_D / 2, WC_EAVE)), Vector((xs * WC_W / 2, WC_D / 2, WC_EAVE)),
+                   Vector((xs * WC_W / 2, 0, WC_RIDGE))]
+            ids = [geo.vert(p, P["gables"]) for p in tri]
+            geo.tri(ids[0], ids[1], ids[2], wood_shader(mid), "flat", outward=(xs, 0, 0))
+        pts = [Vector((WC_W / 2 + 0.1, -1.7, 2.2)), Vector((lean_x + 0.2, -1.7, 1.75)), Vector((lean_x + 0.2, 1.7, 1.75)),
+               Vector((WC_W / 2 + 0.1, 1.7, 2.2))]
+        add_box(geo, pts + [p + Vector((0, 0, 0.07)) for p in pts], P["lean_to"], roof)
+        box_at(geo, (WC_W / 2 + 0.85, 0, 0.7), (1.3, 2.6, 1.4), P["woodpile"], wood_shader(lerp3(BARK, FRESH_END, 0.5)))
+        box_at(geo, (-1.6, -WC_D / 2 - 1.7, 0.25), (0.6, 0.6, 0.5), P["block"], wood_shader(mid))
+        box_at(geo, (-0.9, -WC_D / 2 - 2.6, 0.12), (2.0, 0.6, 0.25), P["logs"], wood_shader(BARK))
+        box_at(geo, (0, 0, 0.0), (WC_W + 0.3, WC_D + 0.3, 0.44), P["footing"], stone_shader(HUT_STONE))
+        return [(kind, geo)]
+
+    # Footing: a low course of stones under the bottom logs.
+    for wall in range(4):
+        horiz = wall < 2
+        length = WC_W if horiz else WC_D
+        n = 6 if horiz else 5
+        for i in range(n):
+            t = -length / 2 + (i + rng.uniform(0.3, 0.7)) * length / n
+            c = Vector((t, (-1 if wall == 0 else 1) * WC_D / 2, 0.0)) if horiz else Vector(((-1 if wall == 2 else 1) * WC_W / 2, t, 0.0))
+            ax = (length / n * 0.6, 0.24, 0.3) if horiz else (0.24, length / n * 0.6, 0.3)
+            pts = [Vector((c.x + p.x * ax[0], c.y + p.y * ax[1], -0.25 + (p.z * 0.5 + 0.5) * (ax[2] + 0.2)))
+                   for p in fib_sphere(8, rng, 0.35)]
+            add_hull(geo, pts, P["footing"], stone_shader(mul3(HUT_STONE, rng.uniform(0.85, 1.1))), "soft")
+    box_at(geo, (0, 0, WC_FLOOR - 0.04), (WC_W - 0.2, WC_D - 0.2, 0.08), P["footing"], wood_shader(mul3(WOOD_DARK, 0.8)))
+    # Log walls: front and back logs on the even courses, end walls on the odd ones, so they
+    # cross at the corners and stick out past them.
+    cut = wood_shader(CUT_END, True)
+    z = WC_FLOOR + WC_LOG / 2
+    course = 0
+    while z < WC_EAVE:
+        for name, y in (("front", -WC_D / 2), ("back", WC_D / 2)) if course % 2 == 0 else ():
+            zz = z + rng.uniform(-0.015, 0.015)
+            x0, x1 = -WC_W / 2 - 0.28 - rng.uniform(0, 0.1), WC_W / 2 + 0.28 + rng.uniform(0, 0.1)
+            spans = [(x0, x1)]
+            if name == "front" and zz < WC_FLOOR + 1.9:
+                spans = [(x0, door[0] - 0.06), (door[1] + 0.06, x1)]
+            for a, b in spans:
+                log_prism(geo, (a, y, zz), (b, y, zz), WC_LOG / 2, P[name], wood(), cut, phase=rng.uniform(0, 1))
+        if course % 2 == 1:
+            for name, x in (("west", -WC_W / 2), ("east", WC_W / 2)):
+                zz = z + rng.uniform(-0.015, 0.015)
+                y0, y1 = -WC_D / 2 - 0.28 - rng.uniform(0, 0.1), WC_D / 2 + 0.28 + rng.uniform(0, 0.1)
+                spans = [(y0, y1)]
+                if name == "west" and win[2] - 0.1 < zz < win[3] + 0.1:
+                    spans = [(y0, win[0] - 0.04), (win[1] + 0.04, y1)]
+                for a, b in spans:
+                    log_prism(geo, (x, a, zz), (x, b, zz), WC_LOG / 2, P[name], wood(), cut, phase=rng.uniform(0, 1))
+        z += WC_LOG * 0.5  # courses alternate, each wall a log every other course
+        course += 1
+    # Gables: vertical boards above the end walls, up to the roof.
+    for xs in (-1, 1):
+        y = -WC_D / 2 + 0.05
+        while y < WC_D / 2 - 0.1:
+            w = rng.uniform(0.22, 0.3)
+            yc = y + w / 2
+            y += w + 0.01
+            top = WC_EAVE + (WC_RIDGE - WC_EAVE - 0.08) * (1.0 - abs(yc) / (WC_D / 2 + WC_OVER)) - 0.05
+            if top <= WC_EAVE + 0.05:
+                continue
+            board(geo, (xs * (WC_W / 2 + 0.02), yc, WC_EAVE - 0.05), (xs * (WC_W / 2 + 0.02), yc, top), w - 0.02, 0.05,
+                  (xs, 0, 0), P["gables"], wood())
+    # Roof frame and boards (tidy: an old roof, still whole; one patched board).
+    fr = wood_shader(mul3(WOOD_DARK, 0.75))
+    board(geo, (-WC_W / 2 - WC_OVER, 0, WC_RIDGE - 0.05), (WC_W / 2 + WC_OVER, 0, WC_RIDGE - 0.05), 0.14, 0.14,
+          (0, 0, 1), P["frame"], fr)
+    for sy in (-1, 1):
+        x = -WC_W / 2 - WC_OVER
+        while x < WC_W / 2 + WC_OVER - 0.1:
+            w = rng.uniform(0.26, 0.32)
+            cx = x + w / 2
+            x += w + 0.01
+            top = Vector((cx, sy * 0.04, WC_RIDGE + 0.04))
+            bot = Vector((cx, sy * (WC_D / 2 + WC_OVER), WC_EAVE - 0.16))
+            tone = plank_tone(rng, True)
+            if rng.random() < 0.06:
+                tone = mul3(lerp3(WOOD_DARK, WOOD_LIGHT, 0.7), 1.05)  # a newer board in the old roof
+            board(geo, top, bot + Vector((0, 0, rng.uniform(-0.02, 0.02))), w - 0.012, 0.05,
+                  (0, sy * (WC_EAVE - WC_RIDGE), WC_D / 2), P["roof_f" if sy < 0 else "roof_b"], wood_shader(tone, True))
+    # Door (closed, slightly ajar) and window with a frame and two small panes (dark).
+    dsh = wood_shader(mul3(WOOD_DARK, 0.85))
+    dw = door[1] - door[0]
+    hinge = Vector((door[0], -WC_D / 2 - 0.12, WC_FLOOR + 0.02))
+    swing = Matrix.Rotation(math.radians(-18.0), 3, "Z")
+    door_geo = Geo()
+    for i in range(3):
+        board(door_geo, (i * dw / 3 + dw / 6, 0, 0), (i * dw / 3 + dw / 6, 0, 1.86), dw / 3 - 0.012, 0.05, (0, -1, 0), P["door"],
+              wood())
+    for zb in (0.3, 1.5):
+        board(door_geo, (0.05, -0.045, zb), (dw - 0.05, -0.045, zb), 0.12, 0.04, (0, -1, 0), P["door"], dsh)
+    door_geo.transform(lambda p: hinge + swing @ p)
+    merge(geo, door_geo)
+    box_at(geo, ((door[0] + door[1]) / 2, -WC_D / 2 + 0.02, WC_FLOOR + 0.93), (dw, 0.05, 1.86), P["door"],
+           wood_shader(mul3(WOOD_DARK, 0.25)))  # the dark gap behind the ajar door
+    wx = -WC_W / 2 - 0.16
+    for a, b in (((wx, win[0] - 0.06, win[2]), (wx, win[1] + 0.06, win[2])), ((wx, win[0] - 0.06, win[3]), (wx, win[1] + 0.06, win[3])),
+                 ((wx, win[0], win[2]), (wx, win[0], win[3])), ((wx, win[1], win[2]), (wx, win[1], win[3])),
+                 ((wx, 0.0, win[2]), (wx, 0.0, win[3]))):
+        board(geo, a, b, 0.08, 0.06, (-1, 0, 0), P["window"], dsh)
+    box_at(geo, (wx + 0.08, 0, (win[2] + win[3]) / 2), (0.03, win[1] - win[0], win[3] - win[2]), P["window"],
+           wood_shader(hexc("#2a2d30"), True))
+    # Lean-to on the east end: two posts, two rafters and a sloping plank roof over the woodpile.
+    for y in (-1.6, 1.6):
+        box_at(geo, (lean_x, y, 0.9), (0.14, 0.14, 1.8), P["lean_to"], fr)
+        board(geo, (WC_W / 2 + 0.15, y, 2.2), (lean_x + 0.25, y, 1.76), 0.12, 0.12, (0, 0, 1), P["lean_to"], fr)
+    y = -1.75
+    while y < 1.75:
+        w = rng.uniform(0.26, 0.32)
+        board(geo, (WC_W / 2 + 0.1, y + w / 2, 2.3), (lean_x + 0.3, y + w / 2, 1.84 + rng.uniform(-0.02, 0.02)), w - 0.012, 0.05,
+              (0.44, 0, 1.6), P["lean_to"], wood_shader(plank_tone(rng, True), True))
+        y += w + 0.01
+    # The woodpile: split logs stacked with their cut ends facing the front, a dark mass behind.
+    bark = wood_shader(BARK)
+    box_at(geo, (WC_W / 2 + 0.9, 0.2, 0.68), (1.3, 2.6, 1.36), P["woodpile"], wood_shader(mul3(BARK, 0.7)))
+    for row in range(5):
+        for col in range(5):
+            if row == 4 and col in (0, 4):
+                continue
+            cx = WC_W / 2 + 0.35 + col * 0.27 + (0.13 if row % 2 else 0.0) + rng.uniform(-0.02, 0.02)
+            if cx > lean_x - 0.1:
+                continue
+            cz = 0.13 + row * 0.25
+            end = wood_shader(mul3(FRESH_END, rng.uniform(0.88, 1.06)), True)
+            log_prism(geo, (cx, -1.12, cz), (cx, -0.75, cz), 0.125, P["woodpile"], bark, end, sides=5, phase=rng.uniform(0, 1))
+    # The yard: a chopping block with an axe in it, cut logs, two stumps, a few split pieces.
+    bx, by = -1.7, -WC_D / 2 - 1.7
+    blk_end = wood_shader(mul3(CUT_END, 0.95), True)
+    log_prism(geo, (bx, by, 0.0), (bx, by, 0.5), 0.3, P["block"], bark, blk_end, sides=8)
+    haft = wood_shader(AXE_HAFT)
+    tilt = Matrix.Rotation(math.radians(35.0), 3, "Y") @ Matrix.Rotation(0.6, 3, "Z")
+    box_at(geo, Vector((bx, by, 0.5)) + tilt @ Vector((0, 0, 0.36)), (0.05, 0.035, 0.75), P["block"], haft, tilt)
+    box_at(geo, Vector((bx, by, 0.52)) + tilt @ Vector((0.06, 0, 0.02)), (0.2, 0.025, 0.14), P["block"], wood_shader(AXE_HEAD), tilt)
+    for i, (x0, y0, length, ang) in enumerate(((-0.6, -WC_D / 2 - 2.5, 1.9, 0.15), (-0.4, -WC_D / 2 - 2.2, 1.5, -0.1),
+                                               (-0.55, -WC_D / 2 - 2.35, 1.6, 0.05))):
+        d = Vector((math.cos(ang), math.sin(ang), 0)) * (length / 2)
+        zc = 0.15 if i < 2 else 0.42
+        c = Vector((x0 + (0.3 if i == 2 else 0.0), y0, zc))
+        log_prism(geo, c - d, c + d, 0.15, P["logs"], bark, wood_shader(CUT_END, True), sides=6, phase=rng.uniform(0, 1))
+    for sx, sy, r, h in ((1.4, -WC_D / 2 - 2.6, 0.32, 0.38), (-2.9, -WC_D / 2 - 0.9, 0.26, 0.3)):
+        log_prism(geo, (sx, sy, -0.1), (sx, sy, h), r, P["stumps"], bark, wood_shader(mul3(CUT_END, 0.85), True), sides=7)
+    for i in range(4):
+        a = rng.uniform(0, TAU)
+        c = Vector((bx + math.cos(a) * rng.uniform(0.6, 1.1), by + math.sin(a) * rng.uniform(0.6, 1.1), 0.06))
+        box_at(geo, c, (0.35, 0.12, 0.1), P["logs"], wood_shader(mul3(FRESH_END, 0.9)), Matrix.Rotation(rng.uniform(0, TAU), 3, "Z"))
+    return [(kind, geo)]
+
+
+# ---------------------------------------------------------------------------
 # Kinds
 # ---------------------------------------------------------------------------
 
 KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c",
-         "bush_a", "bush_b", "bush_c", "hut_fisher"]  # rock kinds: rocks.KINDS
+         "bush_a", "bush_b", "bush_c", "hut_fisher", "hut_woodcutter"]  # rock kinds: rocks.KINDS
 SINGLE = ["tuft_a", "tuft_b", "tuft_c", "pebbles_a", "pebbles_b", "rubble_a", "rubble_b"]
 
 
@@ -1624,7 +1858,7 @@ def build_kind(kind, far):
     elif fam == "tuft":
         out = build_tuft(kind)
     elif fam == "hut":
-        out = build_hut(kind, far)
+        out = build_woodcutter(kind, far) if kind == "hut_woodcutter" else build_hut(kind, far)
     else:
         raise ValueError(kind)
     if far:
@@ -1900,8 +2134,9 @@ def verify_all(names, full=True):
                 problems.append("_PART values %s (the part mask holds 0..15)" % parts)
             if not far and len(parts) < 14:
                 problems.append("the hut needs a part per wall half, roof quarter, door, window and heap")
-            if not (4.2 <= info["ymax"] <= 5.0):
-                problems.append("height %.2f outside 4.2..5 m" % info["ymax"])
+            lo, hi = (3.2, 4.2) if kind == "hut_woodcutter" else (4.2, 5.0)
+            if not (lo <= info["ymax"] <= hi):
+                problems.append("height %.2f outside %.1f..%.1f m" % (info["ymax"], lo, hi))
         if far:
             problems += near_far_problems(name, info)
         desc = "; ".join("%s(%d tris, _PART %s)" % (k, m["tris"], [int(p) if p == int(p) else p for p in sorted(m["parts"])])
@@ -2232,6 +2467,20 @@ def render_hut(cam):
                                                                                prefix="h3_")
     frame_camera(cam, objs, res=(1600, 800), margin=1.08)
     render(os.path.join(SHOT_DIR, "hut_fisher_near_far.png"))
+    remove_objects(objs)
+    # The woodcutter's hut: close, near and far, and beside the fisherman's hut.
+    objs = place_kind("hut_woodcutter", (0, 0, 0), 0.0, prefix="w0_")
+    frame_camera(cam, objs + [tank], res=(1400, 1000), margin=1.15)
+    render(os.path.join(SHOT_DIR, "hut_woodcutter_close.png"))
+    remove_objects(objs)
+    objs = place_kind("hut_woodcutter", (-5, 0, 0), 0.0, prefix="w1_") + place_kind("hut_woodcutter", (6, 0, 0), 0.0, far=True,
+                                                                                   prefix="w2_")
+    frame_camera(cam, objs, res=(1600, 800), margin=1.08)
+    render(os.path.join(SHOT_DIR, "hut_woodcutter_near_far.png"))
+    remove_objects(objs)
+    objs = place_kind("hut_fisher", (-7, 0, 0), 0.0, prefix="w3_") + place_kind("hut_woodcutter", (6, 0, 0), 0.0, prefix="w4_")
+    frame_camera(cam, objs, res=(1600, 800), margin=1.08)
+    render(os.path.join(SHOT_DIR, "huts_side_by_side.png"))
     remove_objects(objs + [tank])
 
 
@@ -2258,7 +2507,7 @@ def main():
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
     ok = verify_all(names, full=not ONLY)
-    if RENDER and (not ONLY or "hut_fisher" in ONLY):
+    if RENDER and (not ONLY or "hut_fisher" in ONLY or "hut_woodcutter" in ONLY):
         render_hut(cam)
     if RENDER and not ONLY:
         render_groups(cam)
