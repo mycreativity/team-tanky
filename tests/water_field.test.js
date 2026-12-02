@@ -23,7 +23,7 @@ test('the dip in the mud lies below the muddy ground around it; dry ground is ne
   const f = buildWaterField(level());
   assert.ok(depth(f, 20, 20) > 0.04, `centre ${depth(f, 20, 20)}`);
   assert.ok(depth(f, 27, 20) < 0.01, `flat mud ${depth(f, 27, 20)}`);
-  assert.equal(at(f, 35, 35), 0); // grass: R = 0
+  assert.ok(depth(f, 35, 35) <= -0.02); // grass: never water
   assert.ok(f.data[(40 * f.nx + 40) * 2 + 1] > 200); // wet in the middle of the mud
   assert.ok(f.data[(2 * f.nx + 2) * 2 + 1] < 10); // dry far away
 });

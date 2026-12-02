@@ -12,7 +12,7 @@
 //
 // The field has one texel per height node (0.5 m), two bytes:
 //   R: depth below the muddy ground around, 128 + depth / DEPTH_UNIT (1 mm per step, about
-//      -127 to +127 mm); 0 where the ground is not muddy (never water)
+//      -127 to +127 mm); off the mud at most 128 - DRY_STEPS (never water)
 //   G: wetness, the mud weight blurred over a few metres (0..255): darker, glossier ground
 //      around mud, and moss instead of bright grass inside a muddy low.
 
@@ -20,6 +20,7 @@ export const DEPTH_UNIT = 0.001; // metres per step of R
 const BLUR_CELLS = 6; // box radius in height cells; applied twice
 const MUD_CHANNEL = 4; // GROUND order: grass, grass_dry, earth, path, mud, ...
 const MUD_MIN = 0.45; // mud weight below which no water stands
+const DRY_STEPS = 20; // off the mud the field says at least 20 mm dry
 const PUDDLE_DEPTH = 0.035; // metres added at a puddle decal's centre
 
 /** Box blur of a nx x nz grid (Float32Array) with radius r, in place over x then z, edges clamped. */
@@ -87,7 +88,10 @@ export function buildWaterField(level) {
 
   const data = new Uint8Array(n * 2);
   for (let i = 0; i < n; i++) {
-    data[i * 2] = mud[i] < MUD_MIN ? 0 : Math.max(1, Math.min(255, Math.round(128 + depth[i] / DEPTH_UNIT)));
+    // Off the mud the depth is capped at -DRY (never water) instead of a far-off marker, so
+    // the filtered field crosses zero smoothly at the mud's edge (no 0.5 m stair-steps).
+    const r = Math.max(0, Math.min(255, Math.round(128 + depth[i] / DEPTH_UNIT)));
+    data[i * 2] = mud[i] < MUD_MIN ? Math.min(r, 128 - DRY_STEPS) : r;
     data[i * 2 + 1] = Math.round(Math.min(1, wet[i]) * 255);
   }
   return { nx, nz, data, depth };

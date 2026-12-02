@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDecalGrid, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PUDDLE, DECAL_PATH_EDGE } from '../src/render/decal_grid.js';
+import { buildDecalGrid, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PATH_EDGE } from '../src/render/decal_grid.js';
 
 const KINDS = {
   puddle_1: { x: 0.1, y: 0.2, w: 0.1, h: 0.1, strip: false, aspect: 1.05 },
@@ -66,7 +66,7 @@ test('decals are ordered by family, unknown kinds are counted and skipped', () =
   const first = grid.indices[0], last = grid.indices[grid.indices.length - 1];
   assert.equal(grid.frame[first * 4], 20);
   assert.equal(grid.frame[last * 4], 5);
-  assert.equal(grid.size[last * 4 + 3], DECAL_PUDDLE);
+  assert.equal(grid.size[last * 4 + 3], 0); // a puddle: no flags
   assert.ok(DECAL_ORDER.indexOf('bare') < DECAL_ORDER.indexOf('puddle'));
   assert.equal(decalFamily('path_edge_2'), 'path_edge');
 });

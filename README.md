@@ -2,7 +2,7 @@
 
 A browser tank game for phones, played on a hand-built island seen from above.
 
-**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, painted with the owner's ground textures and decals (puddles, bare patches, path and earth edges, moss, pebbles, eroded banks), with the light and shadow of the hills baked in Blender. You can pan and zoom over it. Props, water, the tank and its tracks follow in the next tasks.
+**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, painted with the owner's ground textures and decals (bare patches, path and earth edges, moss, pebbles, eroded banks) and standing water in the muddy lows, with the light and shadow of the hills baked in Blender. You can pan and zoom over it. Props, water, the tank and its tracks follow in the next tasks.
 
 ## Run it
 

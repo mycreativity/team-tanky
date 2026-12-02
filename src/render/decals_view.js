@@ -22,9 +22,9 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
-import { buildDecalGrid, decalFamily, DECAL_STRIP, DECAL_MOSS } from './decal_grid.js';
+import { buildDecalGrid, decalFamily } from './decal_grid.js';
 
-const MAX_LOD = 4; // atlas mip level at most: the gutters between cells are 16 px at 4096 (8 at ATLAS_SIZE)
+const MAX_LOD = 3; // atlas mip level at most: the gutters between cells are 8 px at ATLAS_SIZE (2048)
 const STRIP_FADE = 1.0; // metres at both ends of a strip
 const MOSS_COLOR = '#5f6a35'; // G4: moss is dull olive
 

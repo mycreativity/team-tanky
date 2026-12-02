@@ -173,7 +173,9 @@ vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
   vec2 o2 = vec2(tHash(vec2(fi + 1.0, layer)), tHash(vec2(layer + 0.5, fi + 1.0)));
   vec4 a = textureGrad(uLayers, vec3(uv + o1, layer), gx, gy);
   vec4 b = textureGrad(uLayers, vec3(uv + o2, layer), gx, gy);
-  return mix(a, b, smoothstep(0.25, 0.75, f + (b.a - a.a) * 0.6));
+  // The height bias is clamped to the smoothstep's margin, so at f = 0 and f = 1 (where the
+  // offset pair changes) the blend is exactly 0 or 1: no line along the noise contours.
+  return mix(a, b, smoothstep(0.25, 0.75, f + clamp((b.a - a.a) * 0.6, -0.25, 0.25)));
 }
 
 vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
@@ -272,7 +274,10 @@ const ALBEDO_PAINTED = /* glsl */ `
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
     vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
     // Height blend.
-    float ba = ca.a + wa, bb = cb.a + wb, top = max(ba, bb) - 0.28;
+    // The height term fades in with the weight, so a channel that is just entering the top
+    // two (or swapping with the third) starts from nothing instead of popping in.
+    float ba = ca.a * smoothstep(0.0, 0.15, wa) + wa, bb = cb.a * smoothstep(0.0, 0.15, wb) + wb;
+    float top = max(ba, bb) - 0.28;
     float fa = max(ba - top, 0.0), fb = wb > 0.0 ? max(bb - top, 0.0) : 0.0;
     vec3 albedo = (ca.rgb * fa + cb.rgb * fb) / max(fa + fb, 1e-5);
     albedo *= 0.93 + 0.14 * tNoise(wxz / 41.0 + 9.1);

@@ -35,7 +35,7 @@ test('a level that does not exist: "Could not load level <name>: ..."', async ()
 
 test('a network failure: "Could not load level <name>: ..."', async () => {
   const fetch = async () => { throw new TypeError('Failed to fetch'); };
-  await assert.rejects(loadLevel('test_patch', { fetch }), /^Error: Could not load level test_patch: level\.json: Failed to fetch/);
+  await assert.rejects(loadLevel('test_patch', { fetch, retryDelay: 0 }), /^Error: Could not load level test_patch: level\.json: Failed to fetch/);
 });
 
 test('one dropped connection is tried again', async () => {
@@ -87,10 +87,10 @@ test('a download that breaks off after the headers: "Could not load level <name>
   await assert.rejects(loadLevel('test_patch', { fetch }), /^Error: Could not load level test_patch: ground_b\.png: network error/);
 });
 
-test('level names with "/", "\\" or ".." are refused before anything is fetched', async () => {
+test('level names other than letters, digits, "_" and "-" are refused before anything is fetched', async () => {
   let fetched = 0;
   const fetch = async () => { fetched++; return new Response('', { status: 404 }); };
-  for (const name of ['../shots/x', 'a/b', '..', 'a\\b', 'x..y']) {
+  for (const name of ['../shots/x', 'a/b', '..', 'a\\b', 'x..y', 'a b', 'x.json', '%2e%2e']) {
     await assert.rejects(loadLevel(name, { fetch }), (err) => err.message === `Could not load level ${name}: not a level name`);
   }
   assert.equal(fetched, 0);

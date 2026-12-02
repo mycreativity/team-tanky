@@ -44,17 +44,44 @@ for (let i = 0; i < 256; i++) {
   SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-/** A file as a Blob; a network error (not an HTTP error) is tried twice more, as the level's files. */
+const FETCH_ATTEMPTS = 4;
+const FETCH_TIMEOUT_MS = 20000;
+const FETCH_PARALLEL = 4; // at most this many art files in flight: a simple dev server drops connections beyond that
+
+let inFlight = 0;
+const waiting = [];
+async function slot() {
+  if (inFlight >= FETCH_PARALLEL) await new Promise((r) => waiting.push(r));
+  inFlight++;
+}
+function release() {
+  inFlight--;
+  const next = waiting.shift();
+  if (next) next();
+}
+
+/**
+ * A file as a Blob. A network error or a stalled request (FETCH_TIMEOUT_MS) is tried again
+ * (FETCH_ATTEMPTS in all, waiting a little longer each time); an HTTP error is final.
+ */
 async function fetchBlob(url) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
-      return await response.blob();
-    } catch (err) {
-      if (!err.final && attempt < 3) continue;
-      throw new Error(`Could not load ${url}: ${err && err.message ? err.message : err}`);
+  await slot();
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
+        return await response.blob();
+      } catch (err) {
+        if (!err.final && attempt < FETCH_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, 250 * attempt));
+          continue;
+        }
+        throw new Error(`Could not load ${url}: ${err && err.message ? err.message : err}`);
+      }
     }
+  } finally {
+    release();
   }
 }
 
@@ -72,6 +99,19 @@ function pixels(bitmap) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bitmap, 0, 0);
   return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+}
+
+/** The 2 % and 98 % points of a list of bytes. */
+export function percentiles(values) {
+  const hist = new Uint32Array(256);
+  for (const v of values) hist[v]++;
+  let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc < values.length * 0.02) lo = v + 1;
+    if (acc <= values.length * 0.98) hi = v + 1;
+  }
+  return [Math.min(lo, 255), Math.min(hi, 255)];
 }
 
 /** Mean colour of RGBA sRGB bytes, in linear light (every 7th pixel). */
@@ -101,22 +141,26 @@ export async function loadGroundTextures(base = 'assets/textures/') {
   const layers = files.length, texels = size * size;
   const data = new Uint8Array(layers * texels * 4);
   const means = [];
+  const ranges = []; // 2..98 % range of each main layer's painted height
   decoded.forEach(([rgba, height], layer) => {
     const out = data.subarray(layer * texels * 4, (layer + 1) * texels * 4);
     out.set(rgba);
     if (height) {
-      for (let i = 0; i < texels; i++) out[i * 4 + 3] = height[i * 4];
+      const values = new Uint8Array(texels);
+      for (let i = 0; i < texels; i++) values[i] = out[i * 4 + 3] = height[i * 4];
+      ranges.push(percentiles(values));
     } else {
-      // No painted height: brightness, stretched over 2..98 % of its range.
-      const lum = new Uint8Array(texels), hist = new Uint32Array(256);
-      for (let i = 0; i < texels; i++) {
-        const l = (rgba[i * 4] * 54 + rgba[i * 4 + 1] * 183 + rgba[i * 4 + 2] * 19) >> 8;
-        lum[i] = l; hist[l]++;
-      }
-      let lo = 0, hi = 255, acc = 0;
-      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc < texels * 0.02) lo = v; if (acc <= texels * 0.98) hi = v; }
+      // No painted height: brightness, mapped onto the 2..98 % range of the channel's own
+      // painted height, so the height blend treats the variant like its main layer.
+      const lum = new Uint8Array(texels);
+      for (let i = 0; i < texels; i++) lum[i] = (rgba[i * 4] * 54 + rgba[i * 4 + 1] * 183 + rgba[i * 4 + 2] * 19) >> 8;
+      const [lo, hi] = percentiles(lum);
+      const [tlo, thi] = ranges[GROUND.indexOf(VARIANTS[layer - GROUND.length])];
       const span = Math.max(1, hi - lo);
-      for (let i = 0; i < texels; i++) out[i * 4 + 3] = Math.max(0, Math.min(255, Math.round(((lum[i] - lo) / span) * 255)));
+      for (let i = 0; i < texels; i++) {
+        const t = Math.max(0, Math.min(1, (lum[i] - lo) / span));
+        out[i * 4 + 3] = Math.round(tlo + t * (thi - tlo));
+      }
     }
     means.push(linearMean(rgba));
   });
