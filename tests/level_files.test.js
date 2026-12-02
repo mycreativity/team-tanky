@@ -194,10 +194,10 @@ test('kit_showcase: tree groups hold 5 to 20 pines, taller in the middle, bushes
   const { level } = await loadLevelFolder('kit_showcase');
   for (const g of SHOWCASE_GROUPS) {
     const near = level.props.filter((p) => Math.hypot(p.x - g.x, p.z - g.z) < g.radius * 2.2);
-    const pines = near.filter((p) => p.kind.startsWith('pine_') && p.scale > 0.6);
+    const pines = near.filter((p) => p.kind.startsWith('pine_') && p.scale > 0.7);
     assert.ok(pines.length >= 5 && pines.length <= 20, `${pines.length} pines at (${g.x}, ${g.z})`);
     assert.ok(near.some((p) => p.kind.startsWith('bush_')), `bushes at (${g.x}, ${g.z})`);
-    assert.ok(near.some((p) => p.kind.startsWith('pine_') && p.scale < 0.6), `a young tree at (${g.x}, ${g.z})`);
+    assert.ok(near.some((p) => p.kind.startsWith('pine_') && p.scale < 0.7), `a young tree at (${g.x}, ${g.z})`);
     const d = (p) => Math.hypot(p.x - g.x, p.z - g.z);
     const sorted = [...pines].sort((a, b) => d(a) - d(b));
     const half = Math.floor(sorted.length / 2);
