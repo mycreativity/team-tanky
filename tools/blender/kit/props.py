@@ -9,9 +9,12 @@ Pass `-- --no-render` after the script path to skip the check images.
 
 Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.g.
 `--only hut_fisher`: nothing else is written or removed, and only the hut's check images render.
+The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/structures.py (with
+their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
-    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter
+    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
+                 ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
 Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
 the group renders here place them through rocks.build_kind.
@@ -2075,7 +2078,8 @@ def near_far_problems(name, far_info):
 def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES)
+    import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2489,7 +2493,9 @@ def main():
     cam = setup_scene()
     names = []
     jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
-    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES])
+    import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
+    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES + structures.NAMES])
+    built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [(k, far) for k, far in jobs if k in ONLY]
         keep = None
@@ -2506,7 +2512,9 @@ def main():
             frame_camera(cam, objs)
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
-    ok = verify_all(names, full=not ONLY)
+    # the structures first, so the full check below sees every file of the kit
+    ok = structures.run(built_here, cam) if built_here else True
+    ok = verify_all(names, full=not ONLY) and ok
     if RENDER and (not ONLY or "hut_fisher" in ONLY or "hut_woodcutter" in ONLY):
         render_hut(cam)
     if RENDER and not ONLY:
@@ -2518,4 +2526,5 @@ def main():
         raise SystemExit(1)
 
 
-main()
+if __name__ == "__main__":  # structures.py imports this file for its helpers
+    main()
