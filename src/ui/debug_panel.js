@@ -1,4 +1,4 @@
-// Debug panel, only built with ?debug: frame rate, draw calls, triangles, the active quality layers
+// Debug panel, built when first opened (the gear button at the top left, or ?debug): frame rate, draw calls, triangles, the active quality layers
 // and a switch for the grid overlay (honeycomb and no-go areas, render/grid_overlay.js).
 
 import { QUALITY_LAYERS } from '../render/quality.js';

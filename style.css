@@ -83,10 +83,28 @@ body {
   }
 }
 
+#debug-button {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 21;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(40, 32, 24, 0.45);
+  color: #f4efe2;
+  font-size: 22px;
+  line-height: 44px;
+  cursor: pointer;
+}
+#debug-button[aria-pressed="true"] { background: rgba(40, 32, 24, 0.75); }
+
+/* Below the debug button. */
 #debug-panel {
   position: fixed;
-  top: 8px;
-  left: 8px;
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+  left: max(12px, env(safe-area-inset-left));
   z-index: 20;
   padding: 6px 10px;
   background: rgba(0, 0, 0, 0.65);
@@ -95,6 +113,7 @@ body {
   pointer-events: none;
   border-radius: 4px;
 }
+#debug-panel[hidden] { display: none; }
 #debug-panel pre { margin: 0 0 6px; }
 #debug-panel pre:nth-child(2) { margin: 0 0 6px; opacity: 0.75; }
 #debug-panel .debug-toggle { display: block; pointer-events: auto; cursor: pointer; }
