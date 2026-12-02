@@ -9,3 +9,6 @@ art/boards/*_verkeerd-licht*
 shots/
 art/**/unused/
 __pycache__/
+
+# CC0 photo scans downloaded by tools/blender/kit/fetch_scans.py (not committed)
+art/sources/polyhaven/

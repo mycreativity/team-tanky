@@ -7,10 +7,11 @@ Run headless from the repository root:
 
 Pass `-- --no-render` after the script path to skip the check images.
 
-Output (assets/models/, every other .glb there is removed):
-    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, rock_tor_a..c, rock_coast_a/b,
-                 boulder_a/b, stone_a..c
+Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
+    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
+Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
+the group renders here place them through rocks.build_kind.
 Check images go to shots/props/ (one per kind plus group renders per family).
 
 Every model: Blender Z-up exported as glTF Y-up, base at the origin, metres, one material, no
@@ -46,6 +47,9 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rocks  # noqa: E402  (rock kinds: built and exported by rocks.py)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 OUT_DIR = os.path.join(ROOT, "assets", "models")
@@ -1004,253 +1008,8 @@ def rock_shader(base, warm, others, foot_z, grass, seed, wet=None):
     return sh
 
 
-def grass_rule(top_z, lo_z, seed, amount=1.0):
-    """Grass skin weight per corner (0..1): on the upper, up-facing surface of the pile, fading out
-    into the grey over the softened normal, the height and a noise, so the grass reads as a thin
-    skin that follows the rock and thins out down its shoulders (K3)."""
-
-    def g(c):
-        n = (c.fn * 0.4 + c.vn * 0.6).normalized()
-        h = smooth(lo_z, top_z, c.p.z)
-        noise = vnoise(c.p, 0.5, seed)
-        up = smooth(0.4, 0.85, n.z)
-        v = up * smooth(0.25, 0.75, h * amount + (noise - 0.5) * 0.8)
-        return smooth(0.2, 0.75, v)
-
-    return g
-
-
-TORS = {
-    # boulders: (x, y, z_bottom, width, depth, height, tilt_deg, points); a z_bottom <= 0 sits on
-    # the ground (and reaches into it), > 0 rests on the others. Low, wide, rounded granite masses
-    # with soft facets and flattish tops, overlapping and leaning in, highest in the middle and
-    # stepping down to the sides; the pile is about 2.5 times as wide as high (K1, board crops).
-    "rock_tor_a": dict(seed=8111, grass=0.8, pack=0.8, top_cut=0.55, box=0.8, facets=0.55, boulders=[
-        (0.0, 1.0, -0.3, 7.2, 5.8, 5.4, 6, 64),
-        (0.4, 0.5, 3.8, 5.4, 4.4, 4.9, 8, 56),
-        (-4.7, 0.4, -0.3, 6.0, 5.0, 4.4, 10, 60),
-        (4.9, 0.2, -0.3, 6.4, 5.2, 4.8, 10, 60),
-        (-2.8, 1.8, 2.6, 4.4, 3.8, 3.2, 10, 48),
-        (-8.4, -0.4, -0.3, 4.4, 3.8, 2.6, 12, 48),
-        (8.6, 0.6, -0.3, 4.2, 3.6, 2.5, 12, 48),
-        (-1.8, -2.5, -0.3, 4.8, 3.8, 2.7, 12, 50),
-        (2.6, -2.7, -0.3, 4.2, 3.4, 2.3, 12, 48),
-        (2.2, 3.7, -0.3, 4.8, 4.0, 3.6, 8, 50),
-    ], stones=11),
-    "rock_tor_b": dict(seed=8222, grass=0.75, pack=0.8, top_cut=0.55, box=0.8, facets=0.55, boulders=[
-        (0.0, 0.6, -0.3, 6.4, 5.2, 4.8, 6, 62),
-        (3.7, 0.0, -0.3, 5.2, 4.4, 4.0, 10, 56),
-        (-3.9, 0.2, -0.3, 5.4, 4.6, 4.2, 10, 56),
-        (1.0, 1.2, 3.0, 4.6, 3.8, 3.6, 8, 50),
-        (-6.8, -0.4, -0.3, 3.6, 3.2, 2.3, 12, 44),
-        (6.6, -0.6, -0.3, 3.4, 3.0, 2.1, 12, 44),
-        (-0.8, -2.4, -0.3, 4.0, 3.2, 2.1, 12, 46),
-        (-1.8, 2.9, -0.3, 4.2, 3.6, 3.1, 8, 46),
-    ], stones=9),
-    "rock_tor_c": dict(seed=8333, grass=1.4, pack=0.82, top_cut=0.58, box=0.82, facets=0.6, boulders=[
-        (0.0, 0.3, -0.3, 7.4, 6.4, 5.4, 6, 66),
-        (3.9, -0.6, -0.3, 5.0, 4.4, 3.8, 10, 54),
-        (-3.8, -0.4, -0.3, 4.8, 4.4, 3.6, 10, 54),
-        (0.8, 3.1, -0.3, 4.8, 4.2, 4.0, 8, 50),
-        (-0.4, 0.8, 3.6, 4.4, 3.8, 3.1, 8, 48),
-        (1.5, -2.9, -0.3, 3.2, 2.8, 1.9, 12, 40),
-    ], stones=7),
-}
-
-
-def build_pile(spec, far, sink, palette, wet=None, grass_amount=None, foot_stones=0):
-    """A pile of boulders. Returns (geo, centres, top_z)."""
-    prng = random.Random(spec["seed"] * 10 + 5)
-    items = spec["boulders"]
-    cen = Vector((sum(b[0] for b in items) / len(items), sum(b[1] for b in items) / len(items), 0)) * spec.get("pack", 1.0)
-    box = spec.get("box", 0.88)
-    pack = spec.get("pack", 1.0)
-    hulls, centres = [], []
-    for i, b in enumerate(items):
-        x, y, zb, w, d, h, tilt, n = b
-        x, y = x * pack, y * pack  # pack the masses into each other (overlap, deep crevices)
-        brng = random.Random(spec["seed"] * 100 + i)  # same draw order near and far
-        towards = cen - Vector((x, y, 0))
-        tdir = math.atan2(towards.y, towards.x) if towards.length > 0.3 else brng.uniform(0, TAU)
-        yaw = brng.uniform(0, TAU)
-        nn = max(10, n // 5) if far else max(10, int(round(n * spec.get("facets", 1.0))))
-        c0 = Vector((x, y, zb + h / 2))
-        pts, m = boulder_points(brng, c0, (w / 2, d / 2, h / 2), nn, yaw, tilt, tdir, egg=0.04, flats=3, box=box,
-                                top_cut=brng.uniform(spec.get("top_cut", 0.72), spec.get("top_cut", 0.72) + 0.1), jitter=0.09,
-                                flat_off=(0.86, 0.94))
-        if far:
-            pts = [c0 + (p - c0) * 1.05 for p in pts]  # the coarse hull lies inside; keep the outline
-        low = min(p.z for p in pts)
-        if zb <= 0.0:
-            pts = [p + Vector((0, 0, zb - low)) for p in pts]  # stands on (and in) the ground
-            c0 = c0 + Vector((0, 0, zb - low))
-        pts = [Vector((p.x, p.y, max(-sink, p.z))) for p in pts]
-        hv, ht = hull(pts)
-        hulls.append((hv, ht))
-        centres.append(c0)
-    trees = [BVHTree.FromPolygons(hv, ht, all_triangles=True) for hv, ht in hulls]
-    top_z = max(p.z for hv, _ in hulls for p in hv)
-    geo = Geo()
-    gr = grass_rule(top_z, top_z * 0.12, spec["seed"], grass_amount) if grass_amount else None
-    for i, (hv, ht) in enumerate(hulls):
-        tone = prng.uniform(0.94, 1.05)
-        others = [t for j, t in enumerate(trees) if j != i]
-        sh = rock_shader(mul3(palette[0], tone), mul3(palette[1], tone), others, 0.0, gr, spec["seed"], wet)
-        ids = [geo.vert(p, i + 1) for p in hv]
-        ctr = sum(hv, Vector((0, 0, 0))) / len(hv)
-        for t in ht:
-            geo.tri(ids[t[0]], ids[t[1]], ids[t[2]], sh, "round", centre=ctr)
-    geo.core = len(geo.f)  # the boulders; foot stones and grass follow
-    # small stones around the foot (K4)
-    if foot_stones and not far:
-        srng = random.Random(spec["seed"] * 10 + 9)
-        lo, hi = geo.bounds()
-        bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
-        mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0.25))
-        placed, tries = 0, 0
-        a0 = srng.uniform(0, TAU)
-        while placed < foot_stones and tries < 400:
-            tries += 1
-            # spread round the pile, more of them at the front and the sides
-            a = a0 + TAU * (placed + srng.uniform(-0.3, 0.3)) / foot_stones
-            d = Vector((math.cos(a), math.sin(a), 0.0))
-            hit = bvh.ray_cast(mid + d * 30.0, -d, 60.0)
-            if hit[0] is None:
-                continue
-            r = srng.uniform(0.2, 0.45) if placed % 3 else srng.uniform(0.5, 0.8)
-            c = hit[0] + d * (r * 0.5 + srng.uniform(0.0, 1.8))
-            sp, _ = boulder_points(srng, Vector((c.x, c.y, r * 0.3)), (r, r * 0.85, r * 0.65), 10, srng.uniform(0, TAU),
-                                   10, srng.uniform(0, TAU), egg=0.05, flats=2, box=0.85)
-            sp = [Vector((p.x, p.y, max(-0.1, p.z))) for p in sp]
-            best = min(range(len(centres)), key=lambda j: (centres[j] - c).length)
-            sh = rock_shader(mul3(palette[0], 0.96), mul3(palette[1], 0.96), [], 0.0, None, spec["seed"], wet)
-            add_hull(geo, sp, best + 1, sh, "soft")
-            placed += 1
-    return geo, centres, top_z
-
-
-def build_tor(kind, far):
-    spec = TORS[kind]
-    geo, centres, top_z = build_pile(spec, far, 0.6, (ROCK_LIGHT, ROCK_WARM), grass_amount=spec["grass"],
-                                     foot_stones=spec["stones"])
-    return [(kind, geo)]
-
-
-COAST_SINK = 2.0
-COASTS = {
-    # same boulder format; bottoms reach COAST_SINK below the water line (local 0)
-    "rock_coast_a": dict(seed=8444, box=0.8, groups=[[0, 1, 2, 3], [4]], boulders=[
-        (0.0, 0.0, -2.0, 4.6, 3.9, 6.6, 8, 46),
-        (2.8, 0.9, -2.0, 3.3, 2.9, 5.2, 14, 38),
-        (-2.4, 1.1, -2.0, 3.1, 2.8, 4.8, 14, 36),
-        (1.1, -2.0, -2.0, 2.3, 2.1, 3.5, 10, 30),
-        (-5.0, -3.2, -2.0, 2.3, 2.0, 3.6, 10, 30),
-    ]),
-    "rock_coast_b": dict(seed=8555, box=0.82, groups=[[0, 1], [2]], boulders=[
-        (0.0, 0.0, -2.0, 3.9, 3.5, 5.8, 10, 44),
-        (2.3, -1.0, -2.0, 2.6, 2.4, 4.2, 14, 34),
-        (-3.2, 2.0, -2.0, 2.0, 1.8, 3.3, 8, 28),
-    ]),
-}
-
-
-def foam_ring(geo, bvh, centre, rng, part, n=24, far=False):
-    """A flat foam ring at local height 0 hugging the rock outline there, with broken arcs
-    further out (K5, S2)."""
-    o0 = Vector((centre.x, centre.y, 0.0))
-    rad = []
-    for k in range(n):
-        a = TAU * k / n
-        d = Vector((math.cos(a), math.sin(a), 0.0))
-        hit = bvh.ray_cast(o0 + d * 25.0, -d, 50.0)
-        rad.append((hit[0] - o0).length if hit[0] is not None else 1.0)
-
-    def fsh(c):
-        return FOAM
-
-    inner, outer = [], []
-    for k in range(n):
-        a = TAU * k / n
-        d = Vector((math.cos(a), math.sin(a), 0.0))
-        w = rng.uniform(0.25, 0.7) if not far else 0.55
-        inner.append(geo.vert(o0 + d * max(0.1, rad[k] - 0.15), part))
-        outer.append(geo.vert(o0 + d * (rad[k] + w), part))
-    for k in range(n):
-        k2 = (k + 1) % n
-        geo.tri(inner[k], outer[k], outer[k2], fsh, "up", outward=UP)
-        geo.tri(inner[k], outer[k2], inner[k2], fsh, "up", outward=UP)
-    if far:
-        return
-    k = rng.randrange(n)
-    for _ in range(3):
-        span = rng.randint(3, 5)
-        gap = rng.uniform(0.35, 0.6)
-        wid = rng.uniform(0.2, 0.35)
-        prev = None
-        for j in range(span + 1):
-            kk = (k + j) % n
-            a = TAU * kk / n
-            d = Vector((math.cos(a), math.sin(a), 0.0))
-            r0 = (geo.v[outer[kk]] - o0).length + gap
-            t = 1.0 - abs(2.0 * j / span - 1.0)
-            ww = wid * (0.3 + 0.7 * t)
-            pi = geo.vert(o0 + d * r0, part)
-            po = geo.vert(o0 + d * (r0 + ww), part)
-            if prev:
-                geo.tri(prev[0], prev[1], po, fsh, "up", outward=UP)
-                geo.tri(prev[0], po, pi, fsh, "up", outward=UP)
-            prev = (pi, po)
-        k = (k + span + rng.randint(3, 6)) % n
-
-
-def build_coast(kind, far):
-    spec = COASTS[kind]
-    geo, centres, top_z = build_pile(spec, far, COAST_SINK, (COAST_ROCK, hexc("#a69b88")), wet=0.15)
-    foam = Geo()
-    frng = random.Random(spec["seed"] * 10 + 13)
-    for gi, group in enumerate(spec["groups"]):
-        faces = [f for f in geo.f if int(geo.part[f[0]]) - 1 in group]
-        bvh = BVHTree.FromPolygons(geo.v, faces, all_triangles=True)
-        cs = [centres[i] for i in group]
-        centre = sum(cs, Vector((0, 0, 0))) / len(cs)
-        foam_ring(foam, bvh, centre, frng, 1 + gi, n=10 if far else 28, far=far)
-    return [(kind, geo), ("foam", foam)]
-
-
-BOULDERS = {
-    "boulder_a": dict(seed=9001, grass=1.1, box=0.85, boulders=[(0.0, 0.0, -0.3, 3.3, 2.8, 2.5, 6, 110),
-                                                                (1.7, -0.9, -0.15, 0.9, 0.8, 0.7, 10, 24)]),
-    "boulder_b": dict(seed=9002, grass=None, box=0.88, boulders=[(0.0, 0.0, -0.3, 3.1, 2.2, 2.0, 6, 112),
-                                                                (-1.7, 0.8, -0.1, 0.8, 0.7, 0.6, 10, 22)]),
-}
-
-
-def build_boulder(kind, far):
-    spec = BOULDERS[kind]
-    if far:
-        spec = dict(spec, boulders=[b[:7] + ((14 if i == 0 else 8),) for i, b in enumerate(spec["boulders"])])
-    geo, _, _ = build_pile(spec, False, 0.3, (ROCK_LIGHT, ROCK_WARM), grass_amount=None if far else spec["grass"])
-    return [(kind, geo)]
-
-
-STONES = {
-    "stone_a": dict(seed=9101, axes=(0.5, 0.42, 0.42), sink=0.12, n=40),
-    "stone_b": dict(seed=9202, axes=(0.62, 0.38, 0.3), sink=0.08, n=40),
-    "stone_c": dict(seed=9303, axes=(0.32, 0.28, 0.26), sink=0.06, n=36),
-}
-
-
-def build_stone(kind, far):
-    spec = STONES[kind]
-    rng = random.Random(spec["seed"])
-    a = spec["axes"]
-    pts, m = boulder_points(rng, (0.0, 0.0, a[2] * 0.75 - spec["sink"]), a, 10 if far else spec["n"],
-                            rng.uniform(0, TAU), 8, rng.uniform(0, TAU), egg=0.05, flats=3, box=0.85)
-    pts = [Vector((p.x, p.y, max(-spec["sink"], p.z))) for p in pts]
-    geo = Geo()
-    sh = rock_shader(mul3(ROCK_LIGHT, 0.95), mul3(ROCK_WARM, 0.95), [], 0.0, None, spec["seed"])
-    add_hull(geo, pts, 1, sh, "soft")
-    return [(kind, geo)]
+# Rock piles, coast rocks, boulders and stones are built by rocks.py (CC0 scans, stylised);
+# boulder_points and rock_shader above stay for the rubble.
 
 
 RUBBLE = {
@@ -1368,8 +1127,7 @@ def build_tuft(kind):
 # ---------------------------------------------------------------------------
 
 KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c",
-         "bush_a", "bush_b", "bush_c", "rock_tor_a", "rock_tor_b", "rock_tor_c", "rock_coast_a", "rock_coast_b",
-         "boulder_a", "boulder_b", "stone_a", "stone_b", "stone_c"]
+         "bush_a", "bush_b", "bush_c"]  # rock kinds: rocks.KINDS
 SINGLE = ["tuft_a", "tuft_b", "tuft_c", "pebbles_a", "pebbles_b", "rubble_a", "rubble_b"]
 
 
@@ -1407,6 +1165,8 @@ def fit_far(far_geo, near_geo, extras=()):
 def build_kind(kind, far):
     """Return a list of (mesh name, geo, origin, double_sided), shading finalized."""
     fam = family(kind)
+    if fam in rocks.FAMILIES:  # built (and exported) by rocks.py; used here for the group renders
+        return rocks.build_kind(kind, far)
     if fam.startswith("pine"):
         # near and far share trunk, break point and scale; the far crown is stretched to the height
         stump, upper, bp, _ = tree_parts(kind, far)
@@ -1415,14 +1175,6 @@ def build_kind(kind, far):
         return [("stump", stump, Vector((0, 0, 0)), False), ("upper", upper, bp, False)]
     if fam == "bush":
         out = build_bush(kind, far)
-    elif fam == "rock_tor":
-        out = build_tor(kind, far)
-    elif fam == "rock_coast":
-        out = build_coast(kind, far)
-    elif fam == "boulder":
-        out = build_boulder(kind, far)
-    elif fam == "stone":
-        out = build_stone(kind, far)
     elif fam == "rubble":
         out = build_rubble(kind)
     elif fam == "pebbles":
@@ -1436,11 +1188,6 @@ def build_kind(kind, far):
         fit_far(out[0][1], near[0][1], [g for _, g in out[1:]])
     if fam == "bush":
         finalize([out[0][1]], 0.0, 1.2, crown_w=(0.65, 0.25, 0.1))
-    elif fam == "rock_tor":
-        finalize([out[0][1]], 0.0, 2.5)
-    elif fam == "rock_coast":
-        finalize([out[0][1]], None, 2.0)
-        finalize([out[1][1]], None, 0.01)
     elif fam == "tuft":
         finalize([out[0][1]], 0.0, 0.3)
     else:
@@ -1609,6 +1356,8 @@ def inspect_glb(path):
 def expected_meshes(name):
     kind = name[:-4] if name.endswith("_far") else name
     fam = family(kind)
+    if fam in rocks.FAMILIES:  # built (and exported) by rocks.py; used here for the group renders
+        return rocks.build_kind(kind, far)
     if fam.startswith("pine"):
         return ["stump", "upper"]
     if fam == "rock_coast":
@@ -1647,7 +1396,7 @@ def near_far_problems(name, far_info):
 def verify_all(names):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
-    expected_files = sorted(n + ".glb" for n in names)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -1959,7 +1708,7 @@ def main():
     cam = setup_scene()
     names = []
     jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
-    keep = sorted(k + ("_far" if far else "") + ".glb" for k, far in jobs)
+    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES])
     for f in sorted(os.listdir(OUT_DIR)):
         if f.endswith(".glb") and f not in keep:
             os.remove(os.path.join(OUT_DIR, f))
