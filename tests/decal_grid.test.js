@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDecalGrid, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PUDDLE } from '../src/render/decal_grid.js';
+import { buildDecalGrid, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PUDDLE, DECAL_PATH_EDGE } from '../src/render/decal_grid.js';
 
 const KINDS = {
   puddle_1: { x: 0.1, y: 0.2, w: 0.1, h: 0.1, strip: false, aspect: 1.05 },
@@ -76,5 +76,5 @@ test('strips repeat their cell a whole number of times along their length', () =
   assert.equal(stripRepeats(2, 1.5, 3.0), 1);
   const grid = buildDecalGrid([{ kind: 'path_edge_1', x: 5, z: 5, rot: 0.3, w: 9, d: 1.5 }], KINDS, LATTICE);
   assert.equal(grid.size[2], 2);
-  assert.equal(grid.size[3], DECAL_STRIP);
+  assert.equal(grid.size[3], DECAL_STRIP | DECAL_PATH_EDGE);
 });

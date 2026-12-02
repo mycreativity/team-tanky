@@ -19,7 +19,7 @@
 /** Draw order by kind family (the kind without its _n suffix). */
 export const DECAL_ORDER = ['bare', 'bank', 'earth_edge', 'path_edge', 'moss', 'tread_dry', 'tread_wet', 'pebbles', 'puddle', 'foam'];
 
-export const DECAL_STRIP = 1, DECAL_PUDDLE = 2;
+export const DECAL_STRIP = 1, DECAL_PUDDLE = 2, DECAL_MOSS = 4, DECAL_PATH_EDGE = 8;
 
 /** Family of a kind: 'puddle_3' -> 'puddle'. */
 export function decalFamily(kind) {
@@ -69,7 +69,9 @@ export function buildDecalGrid(decals, kinds, lattice) {
     const nx = i1 - i0 + 1;
     const vertex = new Map(); // node index in this box -> vertex index
     const repeats = k.strip ? stripRepeats(d.w, d.d, k.aspect) : 1;
-    const flags = (k.strip ? DECAL_STRIP : 0) | (decalFamily(d.kind) === 'puddle' ? DECAL_PUDDLE : 0);
+    const family = decalFamily(d.kind);
+    const flags = (k.strip ? DECAL_STRIP : 0) | (family === 'puddle' ? DECAL_PUDDLE : 0) | (family === 'moss' ? DECAL_MOSS : 0)
+      | (family === 'path_edge' ? DECAL_PATH_EDGE : 0);
     const node = (i, j) => {
       const key = (j - j0) * nx + (i - i0);
       let v = vertex.get(key);

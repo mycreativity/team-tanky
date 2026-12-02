@@ -28,6 +28,10 @@
 // with textures:low a flat colour per channel (GROUND_COLORS), mixed by the paint weights.
 // The painted layers are scaled so each one's mean is its channel's flat colour, so both
 // paths share the light calibration of Task 5.
+// Standing water in mud (textures:high, G4): water_field.js marks the low spots of muddy
+// ground (and the level's puddle decals); the shader adds a large-scale noise and draws flat
+// sky-reflecting water there (WATER), a darker wet rim around it, and dull moss for grass in
+// and around the mud.
 //
 // Textures are made from the Level's arrays and remade from them by rebuildTextures(),
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
@@ -36,18 +40,19 @@ import * as THREE from 'three';
 import { applyHaze, GROUND_LIGHT, SEA_COLOR } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
-import { TEXTURE_METRES, TEXTURE_CONTRAST, makeGroundTexture, balance } from './textures.js';
+import { buildWaterField } from './water_field.js';
+import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const NORMAL_REACH = 1.0; // metres either side for the normal
 
 // Flat albedo per ground channel (sRGB), from the visual targets; GROUND order.
 const GROUND_COLORS = {
-  grass: '#8a8f45',
+  grass: '#737338', // board lit grass (G1: #8a8f45 to #9a9548 lit, measured darker and warmer in the crops)
   grass_dry: '#a89a55',
-  earth: '#a98a5c',
+  earth: '#9a7c4e', // G2 #a98a5c to #8b6d47
   path: '#b89a6c',
-  mud: '#5a4a3a',
+  mud: '#62564a', // G4 #5a4a3a, a little greyer: wet grey-brown, not chocolate
   sand: '#c2a77a',
   sand_wet: '#6b5a45',
   rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
@@ -58,7 +63,9 @@ const SEA_SIZE = 40000; // metres; reaches far beyond any view into the haze
 const TAN_40 = Math.tan((40 * Math.PI) / 180);
 
 // G1: grass between yellow-olive and deeper green around the flat grass colour.
-const GRASS_DRY_TINT = '#9a9548', GRASS_LUSH_TINT = '#6f7d38';
+const GRASS_DRY_TINT = '#9a9548', GRASS_LUSH_TINT = '#727638'; // G1's deeper green #6f7d38, warmed towards the board's olive
+const MOSS_COLOR = '#5f6a35'; // grass in and around mud (G4)
+const WATER_ZENITH = '#8f9aa3', WATER_GRAZING = '#a9b0b0'; // standing water (G4)
 
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
@@ -152,9 +159,13 @@ const TEXTURE_PARS = /* glsl */ `
 uniform highp sampler2DArray uLayers;
 uniform float uTexScale[8];
 uniform float uContrast[8];
+uniform float uSaturation[8];
 uniform float uVariant[8];
 uniform vec3 uBalance[16];
-uniform vec3 uGrassDry, uGrassLush;
+uniform vec3 uGrassDry, uGrassLush, uMoss;
+uniform sampler2D uWater;
+uniform vec3 uSkyZenith, uSkyGrazing;
+float gWet; // wetness of this pixel (water_field.js), read by layerColour
 
 vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
   float idx = k * 8.0, fi = floor(idx), f = fract(idx);
@@ -186,8 +197,12 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
   // tiles do not form a fine lattice in the overview.
   float mpp = max(length(gx), length(gy)) / s; // metres per pixel
   c.rgb = uGroundColors[i] + (c.rgb - uGroundColors[i]) * uContrast[i] * mix(1.0, 0.45, smoothstep(0.12, 0.45, mpp));
+  // The board's palette is less saturated than the painted textures (G1: olive-ochre).
+  c.rgb = mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, uSaturation[i]);
   if (i == 0) c.rgb *= grassTint;
   else if (i == 1) c.rgb *= mix(vec3(1.0), grassTint, 0.4);
+  // Grass in and around mud is dull moss (G4), keeping the strokes' light and dark.
+  if (i <= 1) c.rgb = mix(c.rgb, uMoss * (c.rgb / max(uGroundColors[0], vec3(1e-3))) * 0.6 + uMoss * 0.4, smoothstep(0.15, 0.6, gWet));
   return c;
 }
 `;
@@ -196,6 +211,7 @@ const ALBEDO_BEGIN = /* glsl */ `
   vec2 tuv = terrainUv(vTerrain.xz);
   vec3 terrainN = terrainNormal(vTerrain.xz);
   vec4 ga = texture2D(uGroundA, tuv), gb = texture2D(uGroundB, tuv);
+  float waterMask = 0.0;
 `;
 
 const FLAT_PARS = /* glsl */ `
@@ -219,10 +235,24 @@ const ALBEDO_PAINTED = /* glsl */ `
     float toEarth = grassy * 0.75 * smoothstep(0.3, 0.75, slope + (tNoise(wxz / 7.0) - 0.5) * 0.3);
     // G1: in places the grass thins and the earth shows between its strokes (the height
     // blend puts the earth in the grass's low strokes), in patches of a few to 20 m.
-    float thin = smoothstep(0.54, 0.74, 0.6 * tNoise(wxz / 29.0 + 11.0) + 0.4 * tNoise(wxz / 9.0 + 3.0));
-    toEarth = max(toEarth, grassy * 0.55 * thin);
+    // A soft macro mask (about 21 m, 9 m and 4 m noise) for the bare patches of 3 to 20 m,
+    // about a third of open land; inside it the earth weight rises gradually.
+    float bare = 0.5 * tNoise(wxz / 21.0 + 11.0) + 0.32 * tNoise(wxz / 9.0 + 3.0) + 0.18 * tNoise(wxz / 4.0 + 8.0);
+    toEarth = max(toEarth, grassy * 0.85 * smoothstep(0.5, 0.68, bare));
     if (grassy > 1e-4) { w[0] -= toEarth * w[0] / grassy; w[1] -= toEarth * w[1] / grassy; }
     w[2] += toEarth;
+    // Standing water and wetness (water_field.js): depth below the muddy ground around,
+    // plus a large-scale noise, so the water forms irregular sheets in the low spots.
+    vec2 wf = texture2D(uWater, tuv).rg;
+    gWet = wf.g;
+    float sheet = 0.6 * tNoise(wxz / 11.0 + 21.0) + 0.4 * tNoise(wxz / 4.5 + 5.0);
+    float waterLevel = (wf.r * 255.0 - 128.0) * 0.001 + (sheet - 0.5) * 0.09 - 0.006;
+    waterMask = smoothstep(0.0, 0.004, waterLevel) * (1.0 - smoothstep(0.1, 0.22, slope));
+    // Mossy grass islands in a muddy low are smaller: wet ground gives grass to the mud.
+    float grassLeft = w[0] + w[1];
+    float toMud = 0.5 * smoothstep(0.3, 0.8, gWet) * grassLeft;
+    if (grassLeft > 1e-4) { w[0] -= toMud * w[0] / grassLeft; w[1] -= toMud * w[1] / grassLeft; }
+    w[4] += toMud;
     float toRock = smoothstep(1.3, 2.0, slope + (tNoise(wxz / 6.0 + 2.0) - 0.5) * 0.4);
     for (int i = 0; i < 8; i++) w[i] *= 1.0 - toRock;
     w[7] += toRock;
@@ -238,14 +268,15 @@ const ALBEDO_PAINTED = /* glsl */ `
     // Textures, projected along the view.
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
     vec2 gx = dFdx(pw), gy = dFdy(pw);
-    vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.3, 0.6, macro));
+    vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.25, 0.55, macro));
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
     vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
     // Height blend.
-    float ba = ca.a + wa, bb = cb.a + wb, top = max(ba, bb) - 0.12;
+    float ba = ca.a + wa, bb = cb.a + wb, top = max(ba, bb) - 0.28;
     float fa = max(ba - top, 0.0), fb = wb > 0.0 ? max(bb - top, 0.0) : 0.0;
     vec3 albedo = (ca.rgb * fa + cb.rgb * fb) / max(fa + fb, 1e-5);
     albedo *= 0.93 + 0.14 * tNoise(wxz / 41.0 + 9.1);
+    albedo *= mix(1.0, 0.72, smoothstep(-0.03, 0.0, waterLevel) * step(0.002, wf.r)); // wet, dark rim
     diffuseColor.rgb = albedo;
   }
 `;
@@ -267,8 +298,31 @@ const LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
+// Standing water (G4), after the light: a flat sky reflection, #8f9aa3 looking down and
+// paler towards grazing angles, darker in shadow (painterly, as on the board), with sparse
+// sun glints from a rippled normal where the sun reaches.
+const WATER = /* glsl */ `
+  if (waterMask > 0.0) {
+    vec3 V = normalize(cameraPosition - vTerrain);
+    vec3 water = mix(uSkyZenith, uSkyGrazing, smoothstep(0.2, 0.7, 1.0 - V.y));
+    water *= (0.93 + 0.14 * tNoise(vTerrain.xz * vec2(0.35, 1.4))) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g);
+    vec2 rp = vTerrain.xz * 7.0;
+    vec3 rn = normalize(vec3((tNoise(rp) - 0.5) * 0.9, 1.0, (tNoise(rp + 7.3) - 0.5) * 0.9));
+    float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), 120.0) * 2.5 * smoothstep(0.66, 0.86, tNoise(rp * 0.37 + 3.1))
+                + pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 6.0) * 0.12;
+    water += uSunColor * glint * sunVis;
+    reflectedLight.directDiffuse *= 1.0 - waterMask;
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, water, waterMask);
+  }
+`;
+
 /** GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. */
 export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT };
+
+/** The standing-water field (water_field.js) as an RG texture over the height grid. */
+function waterTexture(field) {
+  return dataTexture(field.data, field.nx, field.nz, THREE.RGFormat, THREE.UnsignedByteType);
+}
 
 /** Linear multiplier that turns colour `base` into `hex`. */
 function tintOf(hex, base) {
@@ -348,6 +402,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     uGroundColors: { value: GROUND.map((name) => new THREE.Color(GROUND_COLORS[name])) },
     uRings: { value: new THREE.Vector2() },
   };
+  const water = ground ? buildWaterField(level) : null;
   if (ground) {
     const flat = uniforms.uGroundColors.value;
     const grass = flat[0];
@@ -355,6 +410,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       uLayers: { value: makeGroundTexture(ground) },
       uTexScale: { value: GROUND.map((c) => 1 / TEXTURE_METRES[c]) },
       uContrast: { value: GROUND.map((c) => TEXTURE_CONTRAST[c]) },
+      uSaturation: { value: GROUND.map((c) => TEXTURE_SATURATION[c]) },
       uVariant: { value: ground.variant.slice() },
       // Each layer (variants too) scaled so its mean is its channel's flat colour.
       uBalance: { value: Array.from({ length: 16 }, (_, layer) => {
@@ -364,6 +420,10 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       }) },
       uGrassDry: { value: tintOf(GRASS_DRY_TINT, grass) },
       uGrassLush: { value: tintOf(GRASS_LUSH_TINT, grass) },
+      uMoss: { value: new THREE.Color(MOSS_COLOR) },
+      uWater: { value: waterTexture(water) },
+      uSkyZenith: { value: new THREE.Color(WATER_ZENITH) },
+      uSkyGrazing: { value: new THREE.Color(WATER_GRAZING) },
     });
   }
 
@@ -375,7 +435,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       .replace('#include <begin_vertex>', VERTEX_MAIN);
     shader.fragmentShader = FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
       .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT))
-      .replace('#include <lights_fragment_begin>', LIGHT)
+      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : ''))
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
@@ -438,6 +498,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     if (ground) {
       uniforms.uLayers.value.dispose();
       uniforms.uLayers.value = makeGroundTexture(ground);
+      uniforms.uWater.value.dispose();
+      uniforms.uWater.value = waterTexture(water);
     }
   }
 

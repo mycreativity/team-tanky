@@ -13,21 +13,20 @@
 // haze). Strips repeat their cell along their length with derivatives of the unwrapped
 // coordinate (no mip seam where the cell wraps) and fade out over their last metre.
 //
-// Puddles (G4): the water inside the painted rim (the light blue-grey pixels: blue above
-// red) is replaced by a flat sky reflection: #8f9aa3 looking down from the zenith, paler
-// towards grazing angles, keeping the painted strokes as small brightness changes; it is
-// darkened in shadow (painterly, as on the board) and carries sun glints from a rippled
-// normal, only where the sun reaches. The rim keeps its sharp painted outline.
+// Puddles (G4) are standing water in the ground shader (water_field.js marks the puddle
+// decals' ellipses as water), so puddle decals themselves are not drawn: their painted rims
+// read as stickers. Moss decals are dulled towards #5f6a35. Path edge strips fade where the
+// ground under them is path, so their grass never lies on the path itself.
 
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
-import { buildDecalGrid, DECAL_PUDDLE, DECAL_STRIP } from './decal_grid.js';
+import { buildDecalGrid, decalFamily, DECAL_STRIP, DECAL_MOSS } from './decal_grid.js';
 
 const MAX_LOD = 4; // atlas mip level at most: the gutters between cells are 16 px at 4096 (8 at ATLAS_SIZE)
 const STRIP_FADE = 1.0; // metres at both ends of a strip
-const SKY_ZENITH = '#8f9aa3', SKY_GRAZING = '#a9b0b0';
+const MOSS_COLOR = '#5f6a35'; // G4: moss is dull olive
 
 const VERTEX = /* glsl */ `
 attribute vec4 aFrame;  // centre x, z, cos(rot), sin(rot)
@@ -50,7 +49,7 @@ const VERTEX_MAIN = /* glsl */ `
 const FRAGMENT_PARS = /* glsl */ `
 uniform sampler2D uAtlas;
 uniform float uAtlasSize;
-uniform vec3 uSkyZenith, uSkyGrazing;
+uniform vec3 uMoss;
 varying vec2 vLocal;
 varying vec4 vSize, vRect;
 `;
@@ -59,7 +58,7 @@ const ALBEDO = /* glsl */ `
   vec2 tuv = terrainUv(vTerrain.xz);
   vec3 terrainN = terrainNormal(vTerrain.xz);
   float flags = vSize.w;
-  bool isStrip = mod(flags, 2.0) > 0.5, isPuddle = flags > 1.5;
+  bool isStrip = mod(flags, 2.0) > 0.5, isMoss = mod(flags, 8.0) > 3.5, isPathEdge = flags > 7.5;
   vec2 q = vec2(vLocal.x / vSize.x, vLocal.y / vSize.y) + 0.5;
   float along = q.x * vSize.z;
   // Derivatives before anything is discarded, of the unwrapped coordinate.
@@ -80,28 +79,14 @@ const ALBEDO = /* glsl */ `
     decal.a *= 1.0 - smoothstep(cut, cut + 0.12, q.y);
   }
   if (decal.a < 0.004) discard;
-  float waterMask = isPuddle ? smoothstep(0.03, 0.07, decal.b - decal.r) : 0.0;
+  if (isPathEdge) decal.a *= 1.0 - smoothstep(0.35, 0.75, texture2D(uGroundA, tuv).a); // not on the path
+  if (isMoss) {
+    const vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+    decal.rgb = mix(decal.rgb, uMoss * dot(decal.rgb, lw) / dot(uMoss, lw), 0.65);
+  }
   diffuseColor = vec4(decal.rgb, decal.a);
 `;
 
-const WATER = /* glsl */ `
-  if (waterMask > 0.0) {
-    vec3 V = normalize(cameraPosition - vTerrain);
-    float grazing = 1.0 - V.y;
-    vec3 sky = mix(uSkyZenith, uSkyGrazing, smoothstep(0.2, 0.7, grazing));
-    float lum = dot(decal.rgb, vec3(0.2126, 0.7152, 0.0722));
-    vec3 water = sky * clamp(lum / 0.45, 0.85, 1.15) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g);
-    // Glints: small ripples (a noise normal) that reflect the sun, sparse and sharp, plus a
-    // faint sheen towards it; only where the sun reaches.
-    vec2 rp = vTerrain.xz * 7.0;
-    vec3 rn = normalize(vec3((tNoise(rp) - 0.5) * 0.9, 1.0, (tNoise(rp + 7.3) - 0.5) * 0.9));
-    float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), 120.0) * 2.5 * smoothstep(0.55, 0.8, tNoise(rp * 0.37 + 3.1))
-                + pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 6.0) * 0.12;
-    water += uSunColor * glint * sunVis;
-    reflectedLight.directDiffuse *= 1.0 - waterMask;
-    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, water, waterMask);
-  }
-`;
 
 /**
  * @param {object} level the Level (level.decals)
@@ -114,7 +99,8 @@ export function createDecalsView(level, atlas, quality, terrain) {
   const group = new THREE.Group();
   group.name = 'decals';
   const h = level.height;
-  const grid = buildDecalGrid(level.decals, atlas.kinds, { minX: level.minX, minZ: level.minZ, cell: h.cell });
+  const drawn = level.decals.filter((d) => decalFamily(d.kind) !== 'puddle'); // puddles are ground water
+  const grid = buildDecalGrid(drawn, atlas.kinds, { minX: level.minX, minZ: level.minZ, cell: h.cell });
   for (const [kind, n] of grid.unknown) console.warn(`decals: kind "${kind}" is not in the atlas; ${n} decal(s) skipped`);
   if (grid.indices.length === 0) return { group, mesh: null, rebuildTextures() {} };
 
@@ -128,8 +114,7 @@ export function createDecalsView(level, atlas, quality, terrain) {
   const uniforms = {
     uAtlas: { value: makeAtlasTexture(atlas) },
     uAtlasSize: { value: atlas.size },
-    uSkyZenith: { value: new THREE.Color(SKY_ZENITH) },
-    uSkyGrazing: { value: new THREE.Color(SKY_GRAZING) },
+    uMoss: { value: new THREE.Color(MOSS_COLOR) },
   };
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });
   material.polygonOffset = true;
@@ -143,7 +128,7 @@ export function createDecalsView(level, atlas, quality, terrain) {
       .replace('#include <begin_vertex>', VERTEX_MAIN);
     shader.fragmentShader = TERRAIN_GLSL.fragmentPars + FRAGMENT_PARS + shader.fragmentShader
       .replace('#include <color_fragment>', ALBEDO)
-      .replace('#include <lights_fragment_begin>', TERRAIN_GLSL.light + WATER)
+      .replace('#include <lights_fragment_begin>', TERRAIN_GLSL.light)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
@@ -166,4 +151,3 @@ export function createDecalsView(level, atlas, quality, terrain) {
   return { group, mesh, rebuildTextures, count: grid.drawn };
 }
 
-export { DECAL_PUDDLE, DECAL_STRIP };
