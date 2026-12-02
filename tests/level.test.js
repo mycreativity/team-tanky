@@ -161,7 +161,7 @@ test('props.json: colliders are optional, checked, and turn and scale with the p
 });
 
 test('which prop kinds block', () => {
-  for (const k of ['pine_tall_a', 'pine_dense_b', 'rock_tor_a', 'rock_coast_c', 'cliff_a', 'cliff_corner_a']) assert.equal(propBlocks(k), true, k);
+  for (const k of ['pine_tall_a', 'pine_dense_b', 'rock_tor_a', 'rock_coast_c', 'cliff_a', 'cliff_corner_a', 'massif_a']) assert.equal(propBlocks(k), true, k);
   for (const k of ['bush_round_a', 'boulder_a', 'stone_b', 'tuft_a', 'pebbles_a', 'rubble_a', 'unknown_thing']) assert.equal(propBlocks(k), false, k);
 });
 
