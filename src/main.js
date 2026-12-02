@@ -7,8 +7,8 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
-//                           detail, stage, rig, render} for the console
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low
+//                           detail, stage, rig, water, render} for the console
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -19,6 +19,7 @@ import { createTerrainView } from './render/terrain_view.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { createDetailView } from './render/detail_view.js';
+import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import { parseQuality, createFpsMeter } from './render/quality.js';
@@ -53,6 +54,8 @@ async function main() {
   const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows });
   const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
+  const water = createWaterView(level, quality);
+  stage.scene.add(water.group);
   const decals = atlas ? createDecalsView(level, atlas, quality, terrain) : null;
   if (decals) stage.scene.add(decals.group);
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
@@ -76,6 +79,7 @@ async function main() {
   let lastFrame = 0;
 
   let pending = false;
+  let seaTimer = 0;
   function requestRender() {
     if (pending) return;
     pending = true;
@@ -91,6 +95,7 @@ async function main() {
     stage.setHazeDistance(rig.distance());
     stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
     stage.updateMovers();
+    water.update(performance.now() / 1000);
     stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
     if (panel) {
@@ -100,6 +105,9 @@ async function main() {
       const info = stage.renderer.info.render;
       panel.setStats({ fps: meter.fps, ms: meter.ms, drawCalls: info.calls, triangles: info.triangles });
       requestRender(); // keep rendering every frame while the panel is open
+    } else if (!seaTimer && water.wantsFrames(rig.camera)) {
+      // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
+      seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
   }
 
@@ -118,6 +126,7 @@ async function main() {
   canvas.addEventListener('webglcontextrestored', () => {
     terrain.rebuildTextures();
     if (decals) decals.rebuildTextures();
+    water.rebuildTextures();
     stage.invalidateShadow(); // the cached shadow map is gone with the context
     requestRender();
   });
@@ -143,7 +152,7 @@ async function main() {
 
   if (debug) {
     window.tanky = {
-      renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig,
+      renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
       render: requestRender,
     };
   }

@@ -40,8 +40,10 @@
 // above the ground (aGround: band height, darkness), higher and darker in wet mud and
 // standing water, so stones there read as set into the water film.
 //
-// Coast rocks: the `foam` part lies at local y = 0; it is lifted to the water level
-// (FOAM_Y, just above the placeholder sea at y = 0) whatever the rock's own height.
+// Coast rocks: with water:high their foam is a soft, broken, moving ring at the water surface
+// around the rock's collider circles (water_view.js createRockFoam), hidden with the rock, and
+// the model's `foam` part is not drawn. With water:low the `foam` part (local y = 0) is lifted
+// to the water level (FOAM_Y, just above the flat sea at y = 0) whatever the rock's own height.
 //
 // A model that cannot be loaded logs one console.warn; its props are not drawn, the rest of
 // the world is.
@@ -50,6 +52,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
+import { createRockFoam } from './water_view.js';
 import { propColliders } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import {
@@ -509,7 +512,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
 
 /**
  * @param {object} level the Level (level.props; detail props are left to detail_view.js)
- * @param {{shadows?: string}} quality quality layers (quality.js)
+ * @param {{shadows?: string, water?: string}} quality quality layers (quality.js)
  * @param {{terrain?: object, models?: Map, onChange?: () => void, staticCaster?: (mesh) => void}} [opts]
  *   terrain: the terrain view (its grid uniforms, for the contact blobs); models: from
  *   loadKitModels (loaded here when left out); onChange: called when a prop's look changed
@@ -521,6 +524,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const models = opts.models ?? await loadKitModels(level);
   const shared = lightUniforms(level);
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
+  const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
   const depthMaterial = createPropDepthMaterial();
   const materials = {};
   const material = (family, side) => {
@@ -550,6 +554,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       for (const [model, side] of lods) {
         for (const part of model.parts) {
           const foam = part.name === 'foam';
+          if (foam && !modelFoam) continue;
           const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, side), { foam });
           mesh.name = `${kind}${side < 0 ? '_far' : ''}/${part.name} ${s.key}`;
           mesh.castShadow = casts && side >= 0 && !foam;
@@ -574,6 +579,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
 
   const blobs = createBlobs(level, props, opts.terrain, data);
   if (blobs.mesh) group.add(blobs.mesh);
+  const rockFoam = modelFoam ? { mesh: null, hide() {} } : createRockFoam(props);
+  if (rockFoam.mesh) group.add(rockFoam.mesh);
 
   let lodDistance = LOD_DISTANCE;
   const setLod = (d) => {
@@ -581,7 +588,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     for (const m of Object.values(materials)) m.userData.lod.x = d;
   };
 
-  /** Hides (or shows again) every part of prop `id`, its shadow and its contact blob. */
+  /** Hides (or shows again) every part of prop `id`, its shadow, its contact blob and its foam. */
   function setHidden(id, hidden) {
     const at = where.get(id);
     if (!at) return;
@@ -591,6 +598,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       a.needsUpdate = true;
     }
     blobs.hide(id, hidden);
+    rockFoam.hide(id, hidden);
     opts.onChange?.();
   }
 

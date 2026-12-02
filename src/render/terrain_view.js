@@ -37,7 +37,7 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT, SEA_COLOR } from './stage.js';
+import { applyHaze, GROUND_LIGHT } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
@@ -58,8 +58,6 @@ const GROUND_COLORS = {
   sand_wet: '#6b5a45',
   rock: '#85827c', // K2's lit #9a9690 is reached on sun-facing faces; flat it was near white there
 };
-
-const SEA_SIZE = 40000; // metres; reaches far beyond any view into the haze
 
 const TAN_40 = Math.tan((40 * Math.PI) / 180);
 
@@ -569,7 +567,7 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
 
   const group = new THREE.Group();
   group.name = 'terrain';
-  group.add(mesh, createSea());
+  group.add(mesh); // the sea is water_view.js
 
   const minSpacing = h.cell * detail.cells;
   const ray = new THREE.Vector3();
@@ -618,23 +616,4 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
   }
 
   return { group, mesh, material, uniforms, update, rebuildTextures, heightRange: range };
-}
-
-/**
- * Placeholder sea until Task 13: a flat plane at y = 0 in SEA_COLOR, with haze, reaching far
- * beyond the level. Opaque, so it hides the ground below the waterline.
- */
-function createSea() {
-  const geometry = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE);
-  geometry.rotateX(-Math.PI / 2);
-  const material = applyHaze(new THREE.MeshBasicMaterial({ color: SEA_COLOR }));
-  const sea = new THREE.Mesh(geometry, material);
-  sea.name = 'placeholder sea';
-  sea.frustumCulled = false;
-  // Centred on the camera's x and z each frame, so it never ends in view.
-  sea.onBeforeRender = (renderer, scene, camera) => {
-    sea.position.set(camera.position.x, 0, camera.position.z);
-    sea.updateMatrixWorld();
-  };
-  return sea;
 }
