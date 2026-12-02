@@ -86,6 +86,19 @@ test('island_01: a tank drives from the bay base to the massif base and back on 
   }
 });
 
+test('island_01: no pine stands at the waterline, in mud, on a face or inside a rock or the hut', async () => {
+  const { level } = await island();
+  const solid = level.props.filter((p) => p.blocks && !p.kind.startsWith('pine_')).flatMap((p) => propColliders(p));
+  const bad = [];
+  for (const p of level.props.filter((q) => q.kind.startsWith('pine_'))) {
+    const n = sampleNormal(level, p.x, p.z);
+    const why = sampleHeight(level, p.x, p.z) < 0.6 ? 'waterline' : weight(level, 4, p.x, p.z) > 0.35 ? 'mud'
+      : Math.hypot(n.x, n.z) / n.y > 1.0 ? 'face' : solid.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < c.r) ? 'inside a rock' : null;
+    if (why) bad.push(`${p.id} (${p.x}, ${p.z}) ${why}`);
+  }
+  assert.deepEqual(bad.slice(0, 10), [], `${bad.length} misplaced pines`);
+});
+
 test('island_01: the fisherman\'s hut stands on the bay\'s shore, clear of the start area', async () => {
   const { level } = await island();
   const huts = level.props.filter((p) => p.kind === 'hut_fisher');

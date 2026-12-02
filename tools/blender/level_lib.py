@@ -236,6 +236,7 @@ ERODE_FACE = 0.95  # tangent; steeper faces are not softened
 ERODE_FLOW_PASSES = 48  # metres of flow path the catchment follows
 ERODE_RILL_CELLS = 8.0  # catchment (1 m cells) where a rill starts
 ERODE_RILL_CUT = 0.06  # metres a rill cuts into a slope (twice on a face)
+ERODE_ROCK_MAX = 0.45  # the largest rock share erode's paint leads to (rock blocks above 0.5)
 
 BASE_KINDS = ("bay", "massif")
 FILES = ("level.json", "height.u16", "ground_a.png", "ground_b.png", "bake.png", "shore.png",
@@ -838,7 +839,8 @@ class _Erosion:
                faces: the run-off lines of an eroded bank).
     Paint:
       earth on slopes between tangent 0.2 and 0.6 in noisy patches, more on convex flanks
-      (G5); grey rock (below the blocking share) on faces steeper than tangent 1.15; earth
+      (G5); grey rock on faces steeper than tangent 1.15 (never past ERODE_ROCK_MAX of the
+      ground, below the blocking share); earth
       along the rills on slopes, damp dark soil (mud) along them on faces too steep to drive;
       worn earth and dry grass along paths, beside the tread; dry grass on convex tops facing
       the sun; loose earth where run-off collects on flat ground.
@@ -936,7 +938,11 @@ class _Erosion:
         # G5: earth on moderate slopes, more on convex flanks; rock on faces nobody drives.
         patchy = smoothstep(0.4, 0.62, 0.7 * n1 + 0.3 * n2)
         lv.paint_grid("earth", 0.5 * smoothstep(0.2, 0.6, slope) * patchy * (0.6 + 0.4 * convex) * dry_land)
-        lv.paint_grid("rock", 0.42 * smoothstep(1.15, 1.6, slope) * smoothstep(0.3, 0.5, n2) * dry_land)
+        # Rock never pushed past ERODE_ROCK_MAX of the ground (the blocking share is 0.5); rock
+        # already there from a landform is left as it is.
+        r0 = np.clip(lv.ground[..., 7], 0.0, None) / np.maximum(np.clip(lv.ground, 0.0, None).sum(axis=2), 1e-12)
+        room = np.clip((ERODE_ROCK_MAX - r0) / np.maximum(1.0 - r0, 1e-6), 0.0, 1.0)
+        lv.paint_grid("rock", np.minimum(0.42 * smoothstep(1.15, 1.6, slope) * smoothstep(0.3, 0.5, n2) * dry_land, room))
         # Run-off: earth along the rills, damp soil on faces, loose earth where it collects.
         lv.paint_grid("earth", 0.55 * rill * (1.0 - face) * dry_land)
         lv.paint_grid("mud", 0.4 * rill * face * dry_land)

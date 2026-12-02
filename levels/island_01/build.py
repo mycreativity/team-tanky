@@ -82,25 +82,31 @@ COAST = [
     ("beach", (175, 135), (40, 300)),
 ]
 
-# Routes (paths, graded by lf.path; every point by hand).
-ROUTE_N = [BAY_BASE, (168, 266), (214, 236), (272, 214), (336, 214), (398, 226), (462, 214), (528, 206),
-           (596, 199), (664, 210), (734, 201), (800, 212), (858, 232), (902, 262), (938, 290), MASSIF_BASE]
-ROUTE_S = [BAY_BASE, (178, 332), (232, 366), (296, 386), (366, 381), (436, 397), (508, 392), (576, 398),
-           (648, 392), (718, 386), (790, 376), (852, 358), (906, 336), (945, 316), MASSIF_BASE]
-CROSS = [(530, 207), (541, 252), (556, 300), (566, 348), (574, 397)]
-# Spurs from the routes to the coast (a beach, a viewpoint by the north cliff).
+# Routes (paths, graded by lf.path; every point by hand). They weave round the ridges, the
+# muddy lows and the woods (30 to 50 m to either side), so the middle never splits into
+# straight bands; the cross path doglegs over the middle ridge's saddle.
+ROUTE_N = [BAY_BASE, (172, 262), (208, 222), (262, 196), (326, 214), (378, 246), (436, 232), (496, 200),
+           (560, 214), (618, 246), (680, 232), (740, 204), (806, 214), (856, 244), (904, 268), (942, 292), MASSIF_BASE]
+ROUTE_S = [BAY_BASE, (176, 334), (222, 376), (284, 396), (346, 372), (404, 352), (466, 376), (528, 404),
+           (590, 384), (652, 358), (712, 376), (774, 398), (836, 378), (888, 348), (938, 322), MASSIF_BASE]
+CROSS = [(560, 214), (580, 258), (552, 302), (572, 346), (590, 384)]
+# Spurs from the routes to the coast (a beach, a viewpoint by the north beach).
 SPURS = [
-    [(296, 386), (318, 414), (352, 432)],
-    [(664, 210), (652, 186), (640, 160), (636, 132)],
+    [(284, 396), (318, 420), (352, 436)],
+    [(560, 214), (600, 186), (628, 158), (636, 132)],
 ]
 
 # Shapes, every one by hand (centre, rot, scale, seed). Banks face the camera's side
 # (local +z towards south-east to south-west), each at its own size and turn, so no two
-# hills read as the same stamp.
+# hills read as the same stamp; two or three overlapping hills make a ridge.
 HILLS = [
-    ((424.0, 286.0), 0.4, 0.75, 1501),  # mid-island ridge, tall pines on its crest
+    ((222.0, 266.0), 1.0, 0.5, 1506),  # west ridge, with the bank hill
+    ((424.0, 290.0), 0.4, 0.75, 1501),  # middle ridge, tall pines on its crest
+    ((462.0, 316.0), 2.1, 0.55, 1507),
+    ((668.0, 276.0), 0.6, 0.5, 1508),  # east ridge, with the second bank
     ((300.0, 166.0), 2.8, 0.5, 1502),  # by the north coast
-    ((812.0, 300.0), 1.9, 0.75, 1503),
+    ((812.0, 300.0), 1.9, 0.75, 1503),  # east hills
+    ((786.0, 328.0), 2.6, 0.45, 1509),
     ((382.0, 430.0), 1.0, 0.45, 1504),  # by the south coast
     ((214.0, 430.0), 2.3, 0.4, 1505),
 ]
@@ -116,55 +122,27 @@ MUDS = [
     ((724.0, 292.0), 0.3, 0.85, 1522),  # the big muddy low east of the middle
     ((548.0, 432.0), 2.2, 0.46, 1523),
     ((476.0, 168.0), 0.9, 0.4, 1524),
-    ((214.0, 360.0), 1.7, 0.36, 1525),
 ]
-# Pine woods (name, [(x, z, radius, family)]): each group by hand, two or three groups
-# side by side make one irregular mass; clearings, muddy lows and hills lie between them.
-# Dense pines in the open, tall pines at the coast and on crests, mixed where they meet.
+# Pine woods (name, [(x, z, radius, family)]): a few large masses of three to five groups
+# side by side, each group by hand; clearings with the muddy lows, the banks and the tors lie
+# between them, and the east stretch between the massif base and the east hills is open with
+# tors. Dense pines in the open, tall pines at the coast and on crests, mixed where they meet.
 WOODS = [
-    ("west of the bank hill", [(196.0, 256.0, 15.5, "dense"), (184.0, 284.0, 11.5, "dense")]),
-    ("along the south route", [(214.0, 340.0, 17.0, "dense"), (248.0, 352.0, 14.5, "dense"), (284.0, 358.0, 13.0, "mixed")]),
-    ("behind the bank hill", [(282.0, 264.0, 14.5, "dense")]),
-    ("east of the west massif", [(372.0, 266.0, 17.0, "dense"), (394.0, 242.0, 11.5, "dense")]),
-    ("south of the first muddy low", [(330.0, 362.0, 11.5, "dense"), (372.0, 332.0, 10.5, "mixed")]),
-    ("the ridge's crest", [(424.0, 286.0, 11.5, "tall")]),
-    ("north of the middle massif", [(458.0, 246.0, 17.0, "dense"), (492.0, 256.0, 13.0, "dense")]),
-    ("south of the middle massif", [(452.0, 342.0, 17.0, "dense"), (484.0, 354.0, 15.5, "dense"), (514.0, 342.0, 11.5, "dense")]),
-    ("east of the cross path", [(598.0, 250.0, 17.0, "dense"), (626.0, 238.0, 11.5, "dense")]),
-    ("on the bank hill's back", [(662.0, 262.0, 11.5, "dense")]),
-    ("south of the second bank", [(598.0, 354.0, 14.5, "mixed"), (638.0, 358.0, 17.0, "dense"), (676.0, 352.0, 15.5, "dense"), (708.0, 358.0, 11.5, "dense")]),
-    ("north of the big muddy low", [(752.0, 246.0, 17.0, "dense"), (784.0, 258.0, 13.0, "dense")]),
-    ("between the bank and the big muddy low", [(684.0, 334.0, 7.0, "dense")]),
-    ("east hill's crest", [(812.0, 300.0, 10.5, "tall")]),
-    ("round the east hill", [(852.0, 282.0, 15.5, "dense"), (860.0, 336.0, 15.5, "dense")]),
-    ("bay headland, north", [(176.0, 196.0, 13.0, "tall"), (204.0, 178.0, 11.5, "tall"), (138.0, 194.0, 9.0, "dense")]),
-    ("north coast west", [(238.0, 168.0, 17.0, "tall"), (268.0, 188.0, 11.5, "dense")]),
-    ("north hill's crest", [(300.0, 166.0, 10.5, "tall")]),
-    ("behind the north cliff", [(346.0, 182.0, 14.5, "dense"), (378.0, 170.0, 15.5, "dense"), (420.0, 182.0, 11.5, "mixed")]),
-    ("east of the cliff", [(512.0, 182.0, 13.0, "dense")]),
-    ("north beach wood", [(584.0, 160.0, 17.0, "dense"), (612.0, 182.0, 10.5, "dense")]),
-    ("by the small bank", [(716.0, 188.0, 11.5, "dense")]),
-    ("north coast east", [(760.0, 160.0, 17.0, "dense"), (794.0, 180.0, 11.5, "dense")]),
-    ("north-east coast", [(842.0, 166.0, 15.5, "tall"), (876.0, 190.0, 13.0, "dense"), (916.0, 198.0, 13.0, "dense")]),
-    ("bay headland, south", [(112.0, 372.0, 13.0, "tall"), (80.0, 362.0, 10.5, "tall"), (188.0, 412.0, 14.5, "dense")]),
-    ("south hill", [(214.0, 430.0, 8.0, "tall"), (248.0, 420.0, 14.5, "dense"), (272.0, 438.0, 11.5, "dense")]),
-    ("south coast, middle west", [(382.0, 430.0, 9.0, "tall"), (418.0, 422.0, 13.0, "dense"), (452.0, 440.0, 15.5, "tall")]),
-    ("by the small muddy low", [(500.0, 428.0, 13.0, "dense")]),
-    ("south coast, middle east", [(598.0, 426.0, 15.5, "dense"), (632.0, 430.0, 11.5, "mixed")]),
-    ("south coast east", [(690.0, 420.0, 15.5, "dense"), (724.0, 432.0, 10.5, "tall")]),
-    ("by the south banks", [(822.0, 418.0, 13.0, "dense"), (858.0, 410.0, 13.0, "tall")]),
-    ("more north", [(650.0, 140.0, 10.0, "tall"), (736.0, 150.0, 9.0, "dense"), (880.0, 248.0, 9.0, "dense")]),
-    ("east cliff top", [(1030.0, 250.0, 10.0, "tall"), (1000.0, 182.0, 10.0, "tall")]),
-    ("between the middle woods", [(432.0, 330.0, 10.0, "dense")]),
-    ("south of the bay", [(160.0, 432.0, 10.0, "dense")]),
-    ("along the north shore", [(196.0, 134.0, 9.0, "tall"), (276.0, 136.0, 8.0, "dense"), (386.0, 130.0, 8.0, "tall"),
-                               (552.0, 132.0, 8.0, "tall"), (610.0, 128.0, 7.0, "tall"), (680.0, 128.0, 8.0, "tall"),
-                               (810.0, 130.0, 8.0, "tall"), (880.0, 146.0, 9.0, "dense")]),
-    ("along the south shore", [(500.0, 460.0, 8.0, "tall"), (595.0, 458.0, 7.0, "tall"), (690.0, 455.0, 7.0, "tall"),
-                               (760.0, 452.0, 8.0, "tall")]),
-    ("round the bases", [(152.0, 244.0, 8.0, "dense"), (124.0, 345.0, 8.0, "tall"), (930.0, 236.0, 9.0, "dense"),
-                         (1025.0, 290.0, 9.0, "dense"), (970.0, 410.0, 8.0, "dense")]),
-    ("the massif's south", [(934.0, 382.0, 15.5, "dense"), (962.0, 358.0, 11.5, "dense"), (1016.0, 330.0, 11.5, "mixed")]),
+    ("north-west wood, along the coast", [(195.0, 185.0, 13.0, "tall"), (216.0, 169.0, 12.0, "tall"), (238.0, 164.0, 17.0, "dense"), (260.0, 178.0, 14.5, "dense"), (281.0, 168.0, 9.0, "tall"), (228.0, 190.0, 13.0, "dense")]),
+    ("wood behind the north cliff", [(360.0, 182.0, 16.5, "dense"), (383.0, 175.0, 17.0, "dense"), (405.0, 189.0, 14.5, "dense"), (426.0, 177.0, 12.0, "mixed"), (392.0, 198.0, 12.0, "dense"), (446.0, 190.0, 11.0, "dense")]),
+    ("north beach wood", [(593.0, 161.0, 17.0, "dense"), (614.0, 174.0, 13.5, "dense"), (632.0, 155.0, 10.0, "tall")]),
+    ("north-east wood", [(763.0, 161.0, 15.5, "dense"), (784.0, 169.0, 17.0, "dense"), (807.0, 179.0, 14.5, "dense"), (832.0, 168.0, 13.0, "tall"), (856.0, 183.0, 14.5, "dense"), (796.0, 192.0, 12.0, "dense"), (744.0, 176.0, 11.0, "dense")]),
+    ("south-west wood, under the west ridge", [(218.0, 340.0, 14.5, "dense"), (239.0, 346.0, 16.5, "dense"), (261.0, 350.0, 15.5, "dense"), (282.0, 346.0, 11.0, "mixed"), (250.0, 364.0, 11.0, "dense")]),
+    ("central wood, north of the middle ridge", [(457.0, 265.0, 17.0, "dense"), (481.0, 265.0, 15.5, "dense"), (504.0, 270.0, 13.5, "dense"), (424.0, 290.0, 10.0, "tall"), (470.0, 248.0, 12.0, "dense")]),
+    ("wood north of the big muddy low", [(761.0, 247.0, 16.5, "dense"), (784.0, 254.0, 14.5, "dense"), (812.0, 300.0, 10.0, "tall")]),
+    ("south-west coast wood", [(200.0, 416.0, 15.5, "dense"), (222.0, 429.0, 9.0, "tall"), (243.0, 423.0, 16.5, "dense"), (264.0, 434.0, 13.5, "dense"), (232.0, 446.0, 10.0, "dense")]),
+    ("south coast wood, middle", [(397.0, 430.0, 8.0, "tall"), (422.0, 426.0, 15.5, "dense"), (445.0, 437.0, 13.0, "tall"), (466.0, 430.0, 13.5, "dense"), (434.0, 450.0, 10.0, "dense")]),
+    ("south-east coast wood", [(622.0, 429.0, 16.5, "dense"), (645.0, 433.0, 12.0, "mixed"), (671.0, 426.0, 16.5, "dense"), (694.0, 433.0, 13.5, "dense"), (658.0, 446.0, 11.0, "dense"), (604.0, 444.0, 10.0, "dense")]),
+    ("between the south banks", [(836.0, 416.0, 10.0, "tall")]),
+    ("wood north of the first muddy low", [(350.0, 270.0, 14.5, "dense"), (380.0, 262.0, 12.5, "dense")]),
+    ("wood by the cross path's dogleg", [(522.0, 336.0, 14.5, "dense"), (596.0, 326.0, 10.0, "mixed")]),
+    ("round the massif base", [(930.0, 234.0, 12.5, "dense"), (1022.0, 300.0, 12.5, "dense"), (952.0, 382.0, 15.5, "dense"), (982.0, 406.0, 12.5, "dense")]),
+    ("the bay's headlands", [(112.0, 214.0, 12.0, "tall"), (100.0, 368.0, 12.0, "tall"), (132.0, 354.0, 11.5, "dense")]),
 ]
 # Tall pines one by one along crests and at the coast (kind, x, z, scale).
 TALL_LINES = [
@@ -175,20 +153,21 @@ TALL_LINES = [
 ]
 # Granite tors inland (rock_outcrop), the lone massifs (massif_outcrop) and coast rocks:
 # outcrops at the waterline, found from an inland point towards the sea.
-TORS = [((404.0, 346.0), 1701), ((544.0, 172.0), 1702), ((770.0, 342.0), 1703), ((150.0, 388.0), 1704),
-        ((236.0, 282.0), 1705), ((835.0, 255.0), 1706), ((608.0, 292.0), 1707), ((892.0, 300.0), 1708),
-        ((380.0, 300.0), 1709)]
-MASSIF_ROCKS = [("massif_b", (498.0, 300.0), 0.95, 1711), ("massif_small", (690.0, 240.0), 1.0, 1712),
-                ("massif_small", (1010.0, 380.0), 0.9, 1713), ("massif_b", (330.0, 250.0), 0.85, 1714)]
+TORS = [((380.0, 300.0), 1709), ((544.0, 172.0), 1702), ((770.0, 342.0), 1703), ((150.0, 388.0), 1704),
+        ((236.0, 282.0), 1705), ((850.0, 302.0), 1706), ((608.0, 292.0), 1707), ((892.0, 300.0), 1708)]
+MASSIF_ROCKS = [("massif_b", (500.0, 300.0), 0.95, 1711), ("massif_small", (1010.0, 380.0), 0.9, 1713),
+                ("massif_b", (300.0, 250.0), 0.85, 1714)]
 COAST_ROCKS = [((300.0, 440.0), (0.0, 1.0), 1721), ((650.0, 450.0), (0.0, 1.0), 1722),
                ((790.0, 150.0), (0.0, -1.0), 1723), ((330.0, 150.0), (0.0, -1.0), 1724),
                ((990.0, 375.0), (0.6, 0.8), 1725), ((90.0, 400.0), (-0.6, 0.8), 1726),
                ((430.0, 450.0), (0.0, 1.0), 1727), ((880.0, 430.0), (0.2, 1.0), 1728),
                ((250.0, 140.0), (0.0, -1.0), 1729), ((560.0, 128.0), (0.0, -1.0), 1730),
-               ((700.0, 440.0), (0.0, 1.0), 1731), ((1030.0, 300.0), (1.0, 0.0), 1732)]
+               ((700.0, 440.0), (0.0, 1.0), 1731), ((1030.0, 300.0), (1.0, 0.0), 1732),
+               ((132.0, 334.0), (-1.0, 0.1), 1733)]  # the last breaks up the bay's east shore
 TRUNK_GAP = 2.8  # metres between pine trunks where two groups of a wood meet
 ROUTE_CLEAR = 3.6  # metres from a path's centre line that blocking trees keep clear, so a tank passes
 HUT_DIR = (-0.55, -0.83)  # from the bay base towards the hut's stretch of shore
+HUT_SCALE = 1.5  # the model is 6 x 4.4 m; on the owner's sheet the hut is about twice a tank long
 
 
 # -- outline helpers -------------------------------------------------------------------
@@ -361,6 +340,28 @@ def build(level):
         lf._place(level, kind, x, z, 0.7 + 2.3 * i, sc, lf._tint(lf.Rand(1650, i), 0.07), 2.5)
     clear_routes(level, ROUTE_CLEAR)
     thin_trunks(level, TRUNK_GAP)
+    drop_misplaced_pines(level)
+
+
+def drop_misplaced_pines(level):
+    """tree_group does not look at the ground: pines that ended up at the waterline (below
+    0.6 m), in mud, on slopes steeper than tangent 0.9 or inside a rock, massif, cliff piece or
+    the hut are taken out."""
+    g = np.clip(level.ground, 0.0, None)
+    mud = g[..., 4] / np.maximum(g.sum(axis=2), 1e-12)
+    gz, gx = np.gradient(level.height, HEIGHT_CELL)
+    slope = np.hypot(gx, gz)
+    solid = [c for p in level.props if p["blocks"] and not p["kind"].startswith("pine_") for c in lf._footprint(p)]
+    keep = []
+    for p in level.props:
+        if p["kind"].startswith("pine_"):
+            j = min(level.nz - 1, max(0, int(round((p["z"] - level.min_z) / HEIGHT_CELL))))
+            i = min(level.nx - 1, max(0, int(round((p["x"] - level.min_x) / HEIGHT_CELL))))
+            if (level.sample_height(p["x"], p["z"]) < 0.6 or mud[j, i] > 0.3 or slope[j, i] > 0.9
+                    or any((p["x"] - cx) ** 2 + (p["z"] - cz) ** 2 < (cr + 0.5) ** 2 for cx, cz, cr in solid)):
+                continue
+        keep.append(p)
+    level.props = keep
 
 
 def thin_trunks(level, gap):
@@ -410,17 +411,17 @@ def place_hut(level):
     x, z = wx, wz
     while level.sample_height(x, z) < 1.2:
         x, z = x - sx * 0.5, z - sz * 0.5
-    x, z = x - sx * 4.5, z - sz * 4.5
+    x, z = x - sx * 3.0 * HUT_SCALE, z - sz * 3.0 * HUT_SCALE
     d = math.hypot(x - bx, z - bz)
-    assert d > 12.0 + 3.5 + 2.0, f"the hut at ({x:.1f}, {z:.1f}) is {d:.1f} m from the bay base"
+    assert d > 12.0 + 3.5 * HUT_SCALE + 2.0, f"the hut at ({x:.1f}, {z:.1f}) is {d:.1f} m from the bay base"
     rot = math.atan2(sx, sz)  # local +z (the door) towards the water
-    lf._seat(level, x, z, rot, 4.2, 3.2)
-    hut = level.place("hut_fisher", x, z, rot, 1.0)
+    lf._seat(level, x, z, rot, 4.2 * HUT_SCALE, 3.2 * HUT_SCALE)
+    hut = level.place("hut_fisher", x, z, rot, HUT_SCALE)
     assert hut is not None, "the hut stands on a path's tread"
     r = lf.Rand(1460, "hut")
     for k in range(6):
-        a, rr = r.angle(), r.uniform(5.0, 8.0)
+        a, rr = r.angle(), r.uniform(5.0, 8.0) * HUT_SCALE
         lf._place(level, r.choice(lf.STONES), x + rr * math.cos(a), z + rr * math.sin(a), r.angle(), r.uniform(0.8, 1.5),
                   None, 0.8)
-    lf._place(level, "boulder_b", x + 5.5 * uz, z - 5.5 * ux, r.angle(), 0.8, None, 1.5)
+    lf._place(level, "boulder_b", x + 5.5 * HUT_SCALE * uz, z - 5.5 * HUT_SCALE * ux, r.angle(), 0.8, None, 1.5)
     return hut
