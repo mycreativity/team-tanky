@@ -22,12 +22,12 @@ export const PART_MASK_ALL = 65535; // _part 0..15 all visible
 const FAMILIES = [
   ['pine_', 'foliage'], ['bush_', 'foliage'], ['tuft_', 'grass'],
   ['rock_tor_', 'rock'], ['rock_coast_', 'rock'], ['boulder_', 'rock'], ['rubble_', 'rock'],
-  ['stone_', 'rock'], ['pebbles_', 'rock'], ['cliff_', 'rock'], ['massif_', 'rock'],
+  ['stone_', 'rock'], ['pebbles_', 'rock'], ['cliff_', 'rock'], ['massif_', 'rock'], ['hut_', 'wood'],
 ];
 // Kinds with a `<kind>_far.glb` (Task 6): everything except tufts, pebbles and rubble.
 const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
 
-/** 'foliage', 'grass' or 'rock' for a kit kind; 'rock' for an unknown kind. */
+/** 'foliage', 'grass', 'rock' or 'wood' for a kit kind; 'rock' for an unknown kind. */
 export function propFamily(kind) {
   const f = FAMILIES.find(([p]) => kind.startsWith(p));
   return f ? f[1] : 'rock';

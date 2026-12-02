@@ -7,8 +7,11 @@ Run headless from the repository root:
 
 Pass `-- --no-render` after the script path to skip the check images.
 
+Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.g.
+`--only hut_fisher`: nothing else is written or removed, and only the hut's check images render.
+
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
-    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c
+    near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
 Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
 the group renders here place them through rocks.build_kind.
@@ -26,6 +29,10 @@ as `_part`).
                 local height 0 in its own node; the renderer (Task 8) lifts the `foam` node to
                 world y = 0 (controller ruling), whatever the rock's own height
     bushes:     _PART per lump; everything else: _PART 1 (rubble 1..9)
+    hut_fisher: _PART per piece that breaks on its own (HUT_PARTS): 0 footing and floor, 1/2 the
+                front wall left and right of the door, 3/4 the back wall halves, 5/6 the gable
+                ends, 7 the door, 8 the window and its shutter, 9..12 the roof quarters, 13 the
+                ridge beam and purlins, 14 the loose planks, 15 the crate and the rope coil
 
 Shading rules: opaque geometry only; vertex colours carry only direction-free shading (ambient
 occlusion from ray casts against the model and the ground, darker undersides, feet and cracks,
@@ -56,6 +63,7 @@ OUT_DIR = os.path.join(ROOT, "assets", "models")
 SHOT_DIR = os.path.join(ROOT, "shots", "props")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 RENDER = "--no-render" not in ARGS
+ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None  # e.g. --only hut_fisher
 
 TAU = math.tau
 UP = Vector((0.0, 0.0, 1.0))
@@ -72,6 +80,7 @@ LIMITS = {
     "tuft": (40, None),
     "pebbles": (120, None),
     "rubble": (400, None),
+    "hut": (3000, 350),
 }
 
 # ---------------------------------------------------------------------------
@@ -1172,11 +1181,390 @@ def build_tuft(kind):
 
 
 # ---------------------------------------------------------------------------
+# The fisherman's hut (the owner's sheet art/reference-sheets/hut_fisher.jpeg)
+# ---------------------------------------------------------------------------
+#
+# An old, weathered, half-broken plank hut for the bay's shore: 6 x 4.4 m on a low footing
+# of rough stones, vertical planks on the long walls, horizontal planks on the gable ends, a
+# sagging roof of dark boards with holes, a crooked door hanging open, a window with one
+# broken shutter, loose planks leaning on the wall and lying in a heap, a rope coil and a
+# crate. Front (door) along Blender -Y, glTF +Z (local +z, as the cliff and massif kinds);
+# base at the origin, the footing reaches 0.3 m below it (sunk into uneven ground).
+# Built for breaking: every wall half, roof quarter, the door, the window, the frame, the
+# loose planks and the clutter carry their own _PART (see HUT_PARTS).
+
+HUT_W, HUT_D = 6.0, 4.4  # outer wall size along x and y
+HUT_FLOOR = 0.3  # top of the footing, where the planks start
+HUT_EAVE = 2.75  # wall top
+HUT_RIDGE = 4.3  # ridge at the gables; it sags HUT_SAG in the middle
+HUT_SAG = 0.28
+HUT_OVER = 0.35  # roof overhang at the eaves and gables
+WOOD_LIGHT = hexc("#8a7d68")
+WOOD_DARK = hexc("#6e6252")
+WOOD_GREY = hexc("#878278")
+ROOF_DARK = hexc("#4a4239")
+ROOF_MID = hexc("#5e5447")
+HUT_STONE = hexc("#8e8a80")
+ROPE = hexc("#9c8862")
+HUT_PARTS = {"footing": 0, "front_l": 1, "front_r": 2, "back_l": 3, "back_r": 4, "gable_w": 5, "gable_e": 6,
+             "door": 7, "window": 8, "roof_fl": 9, "roof_fr": 10, "roof_bl": 11, "roof_br": 12, "frame": 13,
+             "planks": 14, "clutter": 15}
+
+
+def hut_ridge_z(x):
+    """Ridge height at x: it sags towards the middle (rotten purlins)."""
+    u = clamp01(abs(x) / (HUT_W / 2 + HUT_OVER))
+    return HUT_RIDGE - HUT_SAG * (1.0 - u * u)
+
+
+def hut_eave_z(x):
+    u = clamp01(abs(x) / (HUT_W / 2 + HUT_OVER))
+    return HUT_EAVE - 0.1 * (1.0 - u * u)
+
+
+def wood_shader(tone, roof=False):
+    """Weathered wood, direction-free: darker low down (damp), in occlusion and inside."""
+
+    def sh(c):
+        # Open faces (a wall sees about half the sky, the ground takes the rest) stay near
+        # their tone; inside the hut, under the eaves and between planks it goes dark.
+        f = lerp(0.3, 1.05, smooth(0.06, 0.5, c.ao))
+        if not roof:
+            f *= lerp(0.78, 1.0, smooth(HUT_FLOOR, HUT_FLOOR + 0.9, c.p.z))
+        if c.fn.z < -0.5:
+            f *= 0.75  # undersides
+        return mul3(tone, f)
+
+    return sh
+
+
+def stone_shader(tone):
+    def sh(c):
+        return mul3(tone, lerp(0.45, 1.0, c.ao) * lerp(0.85, 1.05, smooth(-0.6, 0.6, c.fn.z)))
+
+    return sh
+
+
+def plank_tone(rng, roof=False):
+    if roof:
+        t = lerp3(ROOF_DARK, ROOF_MID, rng.random())
+        return mul3(t, rng.uniform(0.92, 1.12) if rng.random() < 0.85 else rng.uniform(1.15, 1.3))
+    t = lerp3(WOOD_DARK, WOOD_LIGHT, rng.random())
+    if rng.random() < 0.3:
+        t = lerp3(t, WOOD_GREY, rng.uniform(0.3, 0.7))  # silvered by the weather
+    return mul3(t, rng.uniform(0.94, 1.06))
+
+
+def add_box(geo, corners, part, shader, nmode="flat"):
+    """A hexahedron from 8 corners (bottom 4 then top 4, each counter-clockwise): 12 tris."""
+    ctr = sum(corners, Vector((0, 0, 0))) / 8.0
+    for quad in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        # Own corners per face: the ambient occlusion is then cast along the face's normal,
+        # not along a corner normal that leans into the neighbouring plank. Each triangle
+        # faces away from the box along the line from its centre to the quad's centre (a
+        # twisted quad's triangle centroids can lie on the wrong side of a thin box's centre).
+        out = sum((corners[k] for k in quad), Vector((0, 0, 0))) / 4.0 - ctr
+        a, b, c, d = (geo.vert(corners[k], part) for k in quad)
+        geo.tri(a, b, c, shader, nmode, outward=out)
+        geo.tri(a, c, d, shader, nmode, outward=out)
+    return 12
+
+
+def box_at(geo, centre, size, part, shader, rot=None):
+    """An axis box of `size` around `centre`, turned by the Matrix `rot` about its centre."""
+    hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
+    pts = [Vector((sx * hx, sy * hy, sz * hz)) for sz in (-1, 1) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    m = rot if rot is not None else Matrix.Identity(3)
+    return add_box(geo, [Vector(centre) + m @ p for p in pts], part, shader)
+
+
+def board(geo, a, b, width, thick, up, part, shader):
+    """A plank from point a to point b (centre line), `width` across, `thick` along `up`."""
+    a, b = Vector(a), Vector(b)
+    t = (b - a).normalized()
+    n = Vector(up).normalized()
+    s = t.cross(n).normalized() * (width / 2)
+    n = s.cross(t).normalized() * (thick / 2)
+    pts = [a - s - n, b - s - n, b + s - n, a + s - n, a - s + n, b - s + n, b + s + n, a + s + n]
+    return add_box(geo, pts, part, shader)
+
+
+def hut_planks_long(geo, rng, y, side, door, window):
+    """A long wall of vertical planks at y (front -Y or back +Y), with a door gap and a
+    window opening (x ranges, or None), a few planks missing or broken short."""
+    x = -HUT_W / 2 + 0.08
+    out = -1.0 if y < 0 else 1.0
+    while x < HUT_W / 2 - 0.08:
+        w = rng.uniform(0.24, 0.32)
+        cx = x + w / 2
+        x += w + rng.uniform(0.0, 0.03)
+        if door and door[0] - 0.02 < cx < door[1] + 0.02:
+            continue
+        part = HUT_PARTS[side + ("_l" if cx < 0 else "_r")]
+        if not door and rng.random() < 0.06:
+            continue  # a missing plank
+        top = hut_eave_z(cx) + rng.uniform(-0.05, 0.04)
+        if rng.random() < 0.07:
+            top -= rng.uniform(0.4, 1.0)  # broken off
+        lean = rng.uniform(-0.02, 0.02)
+        yy = y + out * rng.uniform(0.0, 0.025)
+        sh = wood_shader(plank_tone(rng))
+        spans = [(HUT_FLOOR - 0.02, top)]
+        if window and window[0] - 0.1 < cx < window[1] + 0.1:
+            spans = [(HUT_FLOOR - 0.02, window[2]), (window[3], top)]
+        for z0, z1 in spans:
+            board(geo, (cx, yy, z0), (cx + lean * (z1 - z0), yy, z1), w - 0.02, 0.06, (0, out, 0), part, sh)
+
+
+def hut_planks_gable(geo, rng, x, side):
+    """A gable end of horizontal planks at x, up into the roof's triangle; one missing."""
+    out = -1.0 if x < 0 else 1.0
+    z = HUT_FLOOR
+    skip = rng.randint(4, 8)
+    k = 0
+    while True:
+        hgt = rng.uniform(0.24, 0.3)
+        zc = z + hgt / 2
+        z += hgt + rng.uniform(0.0, 0.02)
+        ridge = hut_ridge_z(x)
+        if zc > ridge - 0.25:
+            break
+        half = HUT_D / 2 - 0.05
+        if zc > HUT_EAVE:  # inside the roof triangle
+            half = (HUT_D / 2 + HUT_OVER) * (ridge - zc) / (ridge - HUT_EAVE) - HUT_OVER - 0.1
+            if half < 0.2:
+                break
+        k += 1
+        if k == skip:
+            continue  # a missing plank: a dark slit into the hut
+        y0, y1 = -half + rng.uniform(0.0, 0.06), half - rng.uniform(0.0, 0.06)
+        if rng.random() < 0.1:
+            y1 -= rng.uniform(0.6, 1.4)  # broken short
+        xx = x + out * rng.uniform(0.0, 0.025)
+        board(geo, (xx, y0, zc), (xx, y1, zc + rng.uniform(-0.03, 0.03)), hgt - 0.02, 0.06, (out, 0, 0),
+              HUT_PARTS[side], wood_shader(plank_tone(rng)))
+
+
+def hut_roof(geo, rng, front):
+    """One roof side of boards running down from the ridge to the eave. Two holes where
+    the boards have rotted through: there a board stops above the hole and starts again
+    below it, or is gone; here and there a board is shorter or shifted."""
+    sy = -1.0 if front else 1.0
+    x = -HUT_W / 2 - HUT_OVER
+    holes = [(rng.uniform(-2.3, -0.9), rng.uniform(0.35, 0.6), rng.uniform(0.25, 0.4), rng.uniform(0.55, 0.75)),
+             (rng.uniform(0.7, 2.3), rng.uniform(0.25, 0.45), rng.uniform(0.45, 0.6), rng.uniform(0.7, 0.9))]
+    while x < HUT_W / 2 + HUT_OVER - 0.1:
+        w = rng.uniform(0.27, 0.34)
+        cx = x + w / 2
+        x += w + rng.uniform(0.0, 0.02)
+        part = HUT_PARTS["roof_" + ("f" if front else "b") + ("l" if cx < 0 else "r")]
+        top = Vector((cx, sy * 0.05, hut_ridge_z(cx) + 0.06))
+        bot = Vector((cx, sy * (HUT_D / 2 + HUT_OVER), hut_eave_z(cx) - 0.18))
+        spans = [(0.0, 1.0)]
+        for hx, hw, t0, t1 in holes:
+            if abs(cx - hx) < hw:
+                edge = 1.0 - abs(cx - hx) / hw  # the hole is longest in its middle
+                a, b = t0 + (1 - edge) * 0.12 + rng.uniform(-0.04, 0.04), t1 - (1 - edge) * 0.12 + rng.uniform(-0.04, 0.04)
+                spans = [(0.0, a), (b, 1.0)] if rng.random() < 0.85 else [(0.0, a * rng.uniform(0.3, 0.8))]
+        if spans == [(0.0, 1.0)] and rng.random() < 0.07:
+            spans = [(0.0, rng.uniform(0.6, 0.9))]
+        sh = wood_shader(plank_tone(rng, True), True)
+        for t0, t1 in spans:
+            if t1 - t0 < 0.08:
+                continue
+            a, b = top + (bot - top) * t0, top + (bot - top) * t1
+            dz = rng.uniform(-0.03, 0.04)
+            board(geo, a, b + Vector((rng.uniform(-0.04, 0.04), 0, dz)), w - 0.015, 0.05,
+                  (0, sy * (HUT_EAVE - HUT_RIDGE), HUT_D / 2), part, sh)
+
+
+def hut_stones(geo, rng, n_side):
+    """The footing: rough stones along the walls, sunk below the origin."""
+    for wall in range(4):
+        horiz = wall < 2
+        length = HUT_W if horiz else HUT_D
+        n = n_side if horiz else max(3, int(n_side * HUT_D / HUT_W))
+        for i in range(n):
+            t = -length / 2 + (i + rng.uniform(0.3, 0.7)) * length / n
+            r = rng.uniform(0.2, 0.3)
+            if horiz:
+                c = Vector((t, (-1 if wall == 0 else 1) * (HUT_D / 2 - 0.05), 0.0))
+            else:
+                c = Vector(((-1 if wall == 2 else 1) * (HUT_W / 2 - 0.05), t, 0.0))
+            ax = (length / n * 0.62, r * 1.1, rng.uniform(0.3, 0.42)) if horiz else (r * 1.1, length / n * 0.62, rng.uniform(0.3, 0.42))
+            pts = [Vector((c.x + p.x * ax[0], c.y + p.y * ax[1], -0.3 + (p.z * 0.5 + 0.5) * (ax[2] + 0.3)))
+                   for p in fib_sphere(8, rng, 0.35)]
+            add_hull(geo, pts, HUT_PARTS["footing"], stone_shader(mul3(HUT_STONE, rng.uniform(0.85, 1.1))), "soft")
+
+
+def hut_rope(geo, centre, rings, part):
+    """A rope coil: flat stacked rings."""
+    sh = wood_shader(ROPE, True)
+    for k, (r, z) in enumerate(rings):
+        seg, tube, side = 10, 0.055, 4
+        ids = []
+        for i in range(seg):
+            a = TAU * i / seg + k * 0.3
+            ring = []
+            for j in range(side):
+                b = TAU * j / side
+                rr = r + tube * math.cos(b)
+                ring.append(geo.vert(Vector((centre[0] + rr * math.cos(a), centre[1] + rr * math.sin(a),
+                                             centre[2] + z + tube * math.sin(b))), part))
+            ids.append(ring)
+        ctr_ring = Vector((centre[0], centre[1], centre[2] + z))
+        for i in range(seg):
+            for j in range(side):
+                a0, a1 = ids[i][j], ids[(i + 1) % seg][j]
+                b0, b1 = ids[i][(j + 1) % side], ids[(i + 1) % seg][(j + 1) % side]
+                # outward from the tube's own centre line
+                a_ = TAU * (i + 0.5) / seg + k * 0.3
+                tc = ctr_ring + Vector((r * math.cos(a_), r * math.sin(a_), 0))
+                geo.tri(a0, a1, b1, sh, "soft", centre=tc)
+                geo.tri(a0, b1, b0, sh, "soft", centre=tc)
+
+
+def build_hut(kind, far):
+    rng = random.Random(4711)
+    geo = Geo()
+    P = HUT_PARTS
+    door = (-1.75, -0.75)  # x range of the door opening
+    window = (0.75, 1.55, 1.35, 2.1)  # x0, x1, z0, z1
+    crate_at = Vector((HUT_W / 2 + 0.75, -HUT_D / 2 + 0.6, 0.0))
+    if far:
+        frng = random.Random(4712)
+        wood = wood_shader(lerp3(WOOD_DARK, WOOD_LIGHT, 0.5))
+        dark = wood_shader(mul3(WOOD_DARK, 0.45))
+        roof = wood_shader(lerp3(ROOF_DARK, ROOF_MID, 0.5), True)
+        t = 0.08
+        zc, zh = (HUT_FLOOR + HUT_EAVE) / 2, HUT_EAVE - HUT_FLOOR
+        box_at(geo, (0, HUT_D / 2 - t / 2, zc), (HUT_W, t, zh), P["back_l"], wood)
+        for xs in (-1, 1):
+            box_at(geo, (xs * (HUT_W / 2 - t / 2), 0, zc), (t, HUT_D, zh), P["gable_w" if xs < 0 else "gable_e"], wood)
+            # the gable triangle
+            x0 = xs * (HUT_W / 2 - t / 2)
+            tri = [Vector((x0, -HUT_D / 2, HUT_EAVE)), Vector((x0, HUT_D / 2, HUT_EAVE)), Vector((x0, 0, HUT_RIDGE - 0.2))]
+            ids = [geo.vert(p, P["gable_w" if xs < 0 else "gable_e"]) for p in tri]
+            geo.tri(ids[0], ids[1], ids[2], wood, "flat", outward=(xs, 0, 0))
+            ids2 = [geo.vert(p - Vector((xs * t, 0, 0)), P["gable_w" if xs < 0 else "gable_e"]) for p in tri]
+            geo.tri(ids2[0], ids2[1], ids2[2], dark, "flat", outward=(-xs, 0, 0))
+        fy = -HUT_D / 2 + t / 2
+        box_at(geo, ((-HUT_W / 2 + door[0]) / 2, fy, zc), (door[0] + HUT_W / 2, t, zh), P["front_l"], wood)
+        box_at(geo, ((door[1] + HUT_W / 2) / 2, fy, zc), (HUT_W / 2 - door[1], t, zh), P["front_r"], wood)
+        box_at(geo, ((door[0] + door[1]) / 2, fy + 0.1, HUT_FLOOR + 1.0), (door[1] - door[0], 0.04, 2.0), P["frame"], dark)
+        box_at(geo, ((window[0] + window[1]) / 2, fy - 0.03, (window[2] + window[3]) / 2),
+               (window[1] - window[0], 0.02, window[3] - window[2]), P["window"], dark)
+        box_at(geo, (door[0] - 0.05, fy - 0.55, HUT_FLOOR + 0.95), (0.06, 0.95, 1.9), P["door"], wood)
+        for sy in (-1, 1):
+            a = Vector((0, sy * 0.05, hut_ridge_z(0) + 0.06))
+            for xs in (-1, 1):
+                x0, x1 = xs * 0.02, xs * (HUT_W / 2 + HUT_OVER)
+                pts = [Vector((x0, sy * 0.05, hut_ridge_z(0))), Vector((x1, sy * 0.05, hut_ridge_z(x1))),
+                       Vector((x1, sy * (HUT_D / 2 + HUT_OVER), hut_eave_z(x1) - 0.22)),
+                       Vector((x0, sy * (HUT_D / 2 + HUT_OVER), hut_eave_z(0) - 0.22))]
+                pts = pts + [p + Vector((0, 0, 0.07)) for p in pts]
+                add_box(geo, pts, P["roof_" + ("f" if sy < 0 else "b") + ("l" if xs < 0 else "r")], roof)
+        box_at(geo, (0, 0, -0.05), (HUT_W + 0.1, HUT_D + 0.1, 0.7), P["footing"], stone_shader(HUT_STONE))
+        box_at(geo, crate_at + Vector((0, 0, 0.28)), (0.75, 0.6, 0.56), P["clutter"], wood)
+        box_at(geo, (-HUT_W / 2 - 0.9, 0.6, 0.1), (0.9, 2.6, 0.2), P["planks"], wood)
+        box_at(geo, (HUT_W / 2 + 0.25, 0.9, 1.1), (0.25, 1.4, 2.2), P["planks"], wood)
+        return [(kind, geo)]
+
+    # Footing and a plank floor (seen through the door and the roof's holes).
+    hut_stones(geo, rng, 9)
+    box_at(geo, (0, 0, HUT_FLOOR - 0.04), (HUT_W - 0.2, HUT_D - 0.2, 0.08), P["footing"], wood_shader(mul3(WOOD_DARK, 0.8)))
+    # Corner and door posts.
+    for xs in (-1, 1):
+        for ys in (-1, 1):
+            box_at(geo, (xs * (HUT_W / 2 - 0.02), ys * (HUT_D / 2 - 0.02), (HUT_FLOOR + HUT_EAVE) / 2 + 0.05),
+                   (0.16, 0.16, HUT_EAVE - HUT_FLOOR + 0.12), P["front_l" if ys < 0 and xs < 0 else "front_r" if ys < 0 else
+                                                              "back_l" if xs < 0 else "back_r"],
+                   wood_shader(mul3(WOOD_DARK, 0.9)))
+    for dx in door:
+        box_at(geo, (dx + (0.05 if dx > door[0] else -0.05), -HUT_D / 2 - 0.04, HUT_FLOOR + 1.06), (0.12, 0.12, 2.12),
+               P["front_l"], wood_shader(mul3(WOOD_DARK, 0.85)))
+    box_at(geo, ((door[0] + door[1]) / 2, -HUT_D / 2 - 0.05, HUT_FLOOR + 2.16), (door[1] - door[0] + 0.3, 0.1, 0.12),
+           P["front_l"], wood_shader(mul3(WOOD_DARK, 0.85)))
+    # Walls.
+    hut_planks_long(geo, rng, -HUT_D / 2, "front", door, window)
+    hut_planks_long(geo, rng, HUT_D / 2, "back", None, None)
+    hut_planks_gable(geo, rng, -HUT_W / 2, "gable_w")
+    hut_planks_gable(geo, rng, HUT_W / 2, "gable_e")
+    # Roof frame: a ridge beam and a purlin each side, sagging with the ridge; then the boards.
+    fr = wood_shader(mul3(WOOD_DARK, 0.75))
+    xs_ = [-HUT_W / 2 - HUT_OVER + 0.1, -1.2, 1.2, HUT_W / 2 + HUT_OVER - 0.1]
+    for k in range(3):
+        a, b = xs_[k], xs_[k + 1]
+        board(geo, (a, 0, hut_ridge_z(a) - 0.06), (b, 0, hut_ridge_z(b) - 0.06), 0.14, 0.14, (0, 0, 1), P["frame"], fr)
+        for sy in (-1, 1):
+            f = 0.5
+            za, zb = lerp(hut_ridge_z(a), hut_eave_z(a), f) - 0.12, lerp(hut_ridge_z(b), hut_eave_z(b), f) - 0.12
+            board(geo, (a, sy * HUT_D / 4, za), (b, sy * HUT_D / 4, zb), 0.12, 0.12, (0, 0, 1), P["frame"], fr)
+    hut_roof(geo, rng, True)
+    hut_roof(geo, rng, False)
+    # The door: four planks on two battens and a brace, hanging open and crooked from its
+    # upper hinge (the lower one broken).
+    door_geo = Geo()
+    dw, dh = door[1] - door[0] - 0.06, 1.98
+    for i in range(4):
+        x0 = i * dw / 4
+        sh = wood_shader(plank_tone(rng))
+        board(door_geo, (x0 + dw / 8, 0, 0.02), (x0 + dw / 8, 0, dh - rng.uniform(0.0, 0.12)), dw / 4 - 0.015, 0.05,
+              (0, -1, 0), P["door"], sh)
+    for zb in (0.3, dh - 0.35):
+        board(door_geo, (0.05, 0.045, zb), (dw - 0.05, 0.045, zb), 0.14, 0.04, (0, 1, 0), P["door"], fr)
+    board(door_geo, (0.1, 0.045, 0.35), (dw - 0.1, 0.045, dh - 0.4), 0.12, 0.04, (0, 1, 0), P["door"], fr)
+    swing = Matrix.Rotation(math.radians(-68.0), 3, "Z") @ Matrix.Rotation(math.radians(7.0), 3, "Y")
+    hinge = Vector((door[0], -HUT_D / 2 - 0.05, HUT_FLOOR + 0.04))
+    door_geo.transform(lambda p: hinge + swing @ p)
+    merge(geo, door_geo)
+    # The window: a frame, and one shutter hanging from a single hinge, one board broken.
+    wsh = wood_shader(mul3(WOOD_DARK, 0.85))
+    wx0, wx1, wz0, wz1 = window
+    wy = -HUT_D / 2 - 0.06
+    for a, b in (((wx0 - 0.06, wy, wz0), (wx1 + 0.06, wy, wz0)), ((wx0 - 0.06, wy, wz1), (wx1 + 0.06, wy, wz1)),
+                 ((wx0, wy, wz0), (wx0, wy, wz1)), ((wx1, wy, wz0), (wx1, wy, wz1))):
+        board(geo, a, b, 0.1, 0.06, (0, -1, 0), P["window"], wsh)
+    sh_geo = Geo()
+    sw = (wx1 - wx0) / 2 + 0.04
+    for i in range(3):
+        top = (wz1 - wz0) - (rng.uniform(0.25, 0.4) if i == 2 else 0.0)
+        board(sh_geo, (i * sw / 3 + sw / 6, 0, 0), (i * sw / 3 + sw / 6, 0, top), sw / 3 - 0.01, 0.04, (0, -1, 0),
+              P["window"], wood_shader(plank_tone(rng)))
+    board(sh_geo, (0.03, 0.03, 0.15), (sw - 0.03, 0.03, 0.2), 0.1, 0.035, (0, 1, 0), P["window"], wsh)
+    hang = Matrix.Rotation(math.radians(-115.0), 3, "Z") @ Matrix.Rotation(math.radians(-24.0), 3, "Y")
+    pivot = Vector((wx1 + 0.06, wy - 0.04, wz0 + 0.1))
+    sh_geo.transform(lambda p: pivot + hang @ (p - Vector((0, 0, 0.0))))
+    merge(geo, sh_geo)
+    # Loose planks: three leaning on the east gable, three in a heap by the west gable.
+    for i in range(3):
+        y0 = 0.3 + i * 0.42 + rng.uniform(-0.08, 0.08)
+        foot = Vector((HUT_W / 2 + 0.55 + rng.uniform(0.0, 0.25), y0, 0.0))
+        top = Vector((HUT_W / 2 + 0.06, y0 + rng.uniform(-0.25, 0.25), rng.uniform(1.8, 2.4)))
+        board(geo, foot, top, rng.uniform(0.24, 0.3), 0.05, (1, 0, 0.3), P["planks"], wood_shader(plank_tone(rng)))
+    for i in range(3):
+        a = rng.uniform(-0.35, 0.35) + math.pi / 2
+        c = Vector((-HUT_W / 2 - 0.9 + rng.uniform(-0.2, 0.2), 0.6 + rng.uniform(-0.3, 0.3), 0.04 + i * 0.055))
+        d = Vector((math.cos(a), math.sin(a), 0.0)) * rng.uniform(1.1, 1.4)
+        board(geo, c - d, c + d, rng.uniform(0.24, 0.3), 0.05, (0, 0, 1), P["planks"], wood_shader(plank_tone(rng)))
+    # Clutter by the front: a crate and a rope coil.
+    crate = wood_shader(lerp3(WOOD_DARK, hexc("#7d6a50"), 0.6))
+    rot = Matrix.Rotation(0.35, 3, "Z")
+    box_at(geo, crate_at + Vector((0, 0, 0.28)), (0.7, 0.55, 0.52), P["clutter"], crate, rot)
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        box_at(geo, crate_at + rot @ Vector((sx * 0.33, sy * 0.26, 0.28)), (0.08, 0.08, 0.56), P["clutter"], fr, rot)
+    for z in (0.04, 0.52):
+        box_at(geo, crate_at + Vector((0, 0, z)), (0.74, 0.59, 0.07), P["clutter"], fr, rot)
+    hut_rope(geo, (door[1] + 0.9, -HUT_D / 2 - 0.75, 0.04), [(0.34, 0.0), (0.27, 0.07), (0.2, 0.1)], P["clutter"])
+    return [(kind, geo)]
+
+
+# ---------------------------------------------------------------------------
 # Kinds
 # ---------------------------------------------------------------------------
 
 KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c",
-         "bush_a", "bush_b", "bush_c"]  # rock kinds: rocks.KINDS
+         "bush_a", "bush_b", "bush_c", "hut_fisher"]  # rock kinds: rocks.KINDS
 SINGLE = ["tuft_a", "tuft_b", "tuft_c", "pebbles_a", "pebbles_b", "rubble_a", "rubble_b"]
 
 
@@ -1230,6 +1618,8 @@ def build_kind(kind, far):
         out = build_pebbles(kind)
     elif fam == "tuft":
         out = build_tuft(kind)
+    elif fam == "hut":
+        out = build_hut(kind, far)
     else:
         raise ValueError(kind)
     if far:
@@ -1237,6 +1627,8 @@ def build_kind(kind, far):
         fit_far(out[0][1], near[0][1], [g for _, g in out[1:]])
     if fam == "bush":
         finalize([out[0][1]], 0.0, 1.2, crown_w=(0.65, 0.25, 0.1))
+    elif fam == "hut":
+        finalize([out[0][1]], 0.0, 2.5)
     elif fam == "tuft":
         finalize([out[0][1]], 0.0, 0.3)
         out[0][1].normals = [UP.copy() for _ in out[0][1].normals]  # lit exactly like flat ground
@@ -1441,12 +1833,12 @@ def near_far_problems(name, far_info):
     return out
 
 
-def verify_all(names):
+def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
     expected_files = sorted(n + ".glb" for n in names + rocks.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
-    if present != expected_files:
+    if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
         ok = False
     for name in names:
@@ -1497,6 +1889,14 @@ def verify_all(names):
                 fm = info["meshes"].get("foam")
                 if fm is None or fm["tris"] == 0:
                     problems.append("no foam")
+        elif fam == "hut":
+            parts = sorted(set().union(*[m["parts"] for m in info["meshes"].values()]))
+            if any(p < 0 or p > 15 or p != int(p) for p in parts):
+                problems.append("_PART values %s (the part mask holds 0..15)" % parts)
+            if not far and len(parts) < 14:
+                problems.append("the hut needs a part per wall half, roof quarter, door, window and heap")
+            if not (4.2 <= info["ymax"] <= 5.0):
+                problems.append("height %.2f outside 4.2..5 m" % info["ymax"])
         if far:
             problems += near_far_problems(name, info)
         desc = "; ".join("%s(%d tris, _PART %s)" % (k, m["tris"], [int(p) if p == int(p) else p for p in sorted(m["parts"])])
@@ -1802,13 +2202,44 @@ def render_trees(cam):
 # ---------------------------------------------------------------------------
 
 
+def render_hut(cam):
+    """The hut beside a 7 x 3.3 m tank-sized block for scale: close at the game's 50 degree
+    angle (`hut_fisher_close.png`), near and far models side by side (`hut_fisher_near_far.png`),
+    turned 180 degrees (`hut_fisher_back.png`), and at the game camera 40 m wide."""
+    tank = plane("tank", 0.0, hexc("#4f5a32"), 1.0)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bm.to_mesh(tank.data)
+    bm.free()
+    tank.scale = (7.0, 3.3, 2.4)
+    tank.location = (7.5, -6.0, 1.2)
+    objs = place_kind("hut_fisher", (0, 0, 0), 0.0, prefix="h0_")
+    frame_camera(cam, objs + [tank], res=(1400, 1000), margin=1.15)
+    render(os.path.join(SHOT_DIR, "hut_fisher_close.png"))
+    game_camera(cam, (2.0, 0.0, 1.5), 40.0)
+    render(os.path.join(SHOT_DIR, "hut_fisher_game.png"))
+    remove_objects(objs)
+    objs = place_kind("hut_fisher", (0, 0, 0), math.pi, prefix="h1_")
+    frame_camera(cam, objs, res=(1400, 1000), margin=1.15)
+    render(os.path.join(SHOT_DIR, "hut_fisher_back.png"))
+    remove_objects(objs)
+    objs = place_kind("hut_fisher", (-6, 0, 0), 0.0, prefix="h2_") + place_kind("hut_fisher", (6, 0, 0), 0.0, far=True,
+                                                                               prefix="h3_")
+    frame_camera(cam, objs, res=(1600, 800), margin=1.08)
+    render(os.path.join(SHOT_DIR, "hut_fisher_near_far.png"))
+    remove_objects(objs + [tank])
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     cam = setup_scene()
     names = []
     jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
     keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES])
-    for f in sorted(os.listdir(OUT_DIR)):
+    if ONLY:  # just these kinds (near and far); nothing else is written or removed
+        jobs = [(k, far) for k, far in jobs if k in ONLY]
+        keep = None
+    for f in sorted(os.listdir(OUT_DIR)) if keep else []:
         if f.endswith(".glb") and f not in keep:
             os.remove(os.path.join(OUT_DIR, f))
     for kind, far in jobs:
@@ -1821,8 +2252,10 @@ def main():
             frame_camera(cam, objs)
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
-    ok = verify_all(names)
-    if RENDER:
+    ok = verify_all(names, full=not ONLY)
+    if RENDER and (not ONLY or "hut_fisher" in ONLY):
+        render_hut(cam)
+    if RENDER and not ONLY:
         render_groups(cam)
         scene_group(cam)
         render_damaged(cam)

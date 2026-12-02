@@ -73,14 +73,17 @@ const FAMILY = {
   rock: { wrap: 0.08, albedo: [1.3, 1.3, 1.3], sat: 1.0, gain: 0.85, grass: 1 },
   grass: { wrap: 0.5, albedo: [1.55, 1.7, 1.35], sat: 0.5, gain: 0.6, grass: 0 }, // tufts: yellow-green, not orange
   foam: { wrap: 0.5, albedo: [2.2, 2.2, 2.2], sat: 1, gain: 1.0, grass: 0 },
+  // weathered planks (the fisherman's hut): grey-brown that stays warm and readable in the
+  // shade, as on the owner's hut sheet; no grass dulling
+  wood: { wrap: 0.15, albedo: [1.8, 1.75, 1.65], sat: 0.5, gain: 1.0, grass: 0 },
 };
 const SKY_FADE_HEIGHT = 6; // metres above the foot where the bake's sky visibility stops mattering
 
 // Who casts into the cached shadow map, per `shadows` level.
 const CASTERS = {
   off: [],
-  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_'],
-  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
+  low: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_'],
+  high: ['pine_', 'rock_tor_', 'rock_coast_', 'cliff_', 'massif_', 'hut_', 'bush_', 'boulder_', 'rubble_', 'stone_'],
 };
 
 // Contact blobs (L5) per kind prefix: radius at scale 1 in metres and darkness 0..1. Rock
@@ -94,6 +97,7 @@ const BLOBS = [
   ['rock_coast_', { circle: 1.15, strength: 0.45 }],
   ['cliff_', { circle: 1.1, strength: 0.45 }],
   ['massif_', { circle: 1.1, strength: 0.5 }],
+  ['hut_', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
 const BLOB_FADE_START = 300; // metres from the camera
