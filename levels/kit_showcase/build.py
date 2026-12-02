@@ -63,20 +63,15 @@ def coast(x0, x1, step=30.0):
 
 
 def build(level):
-    X, Z = level.grid_xz()
-
     # Plain with rolling swells (R1), then a rough sea behind the coastline; the coast
     # landforms below shape the shore itself.
-    level.raise_grid(np.full(X.shape, PLAIN), "set")
+    level.raise_grid(np.full(level.height.shape, PLAIN), "set")
     lf.swells(level, seed=11, amplitude=0.5)
     s = lf.polyline_distance(level, coast(-60, 820))
     level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s), "min")
 
-    # Patchwork in the grass (G1), lightly: dry grass and a few earth patches.
-    n1 = lf.fbm(X, Z, 101, 26.0)
-    n2 = lf.fbm(X, Z, 102, 7.0)
-    level.paint_grid("grass_dry", 0.4 * smoothstep(0.0, 0.2, n1))
-    level.paint_grid("earth", 0.35 * smoothstep(0.2, 0.34, n2))
+    # Patchwork in the grass (G1, G2): earth and dry grass patches of several sizes.
+    lf.earth_patches(level, seed=101)
 
     # Coast, west to east.
     lf.coast_slope(level, coast(-40, 165), seed=21)

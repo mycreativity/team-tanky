@@ -172,6 +172,38 @@ test('test_patch: the shore map crosses 128 at the waterline', async () => {
 
 // Where kit_showcase's landforms are (levels/kit_showcase/build.py).
 const SHOWCASE_MUD = { x: 310, z: 80 };
+const SHOWCASE_BANK_HILL = { x: 190, z: 80 };
+
+/** Slope angles (degrees, central differences over one height cell) of the nodes within r of (x, z). */
+function slopesAround(level, x, z, r) {
+  const h = level.height, c = h.cell, out = [];
+  for (let iz = 1; iz < h.nz - 1; iz++) {
+    for (let ix = 1; ix < h.nx - 1; ix++) {
+      const px = level.minX + ix * c, pz = level.minZ + iz * c;
+      if (Math.hypot(px - x, pz - z) > r) continue;
+      const at = (i, j) => h.data[j * h.nx + i];
+      const gx = (at(ix + 1, iz) - at(ix - 1, iz)) / (2 * c), gz = (at(ix, iz + 1) - at(ix, iz - 1)) / (2 * c);
+      out.push(Math.atan(Math.hypot(gx, gz)) * 180 / Math.PI);
+    }
+  }
+  return out;
+}
+
+// R3: the eroded bank is a sloped scar, clearly steeper than the hill (45 to 60 degrees over
+// tens of square metres), never a near-vertical cut that reads as a wall from the camera.
+for (const [name, hill, minArea] of [['kit_showcase', SHOWCASE_BANK_HILL, 60]]) {
+  test(`${name}: the eroded bank is a 45 to 60 degree scar, not a wall`, async () => {
+    const { level } = await loadLevelFolder(name);
+    const deg = slopesAround(level, hill.x, hill.z, 30);
+    const cellArea = level.height.cell ** 2;
+    const steep = deg.filter((d) => d > 45);
+    assert.ok(steep.length * cellArea >= minArea, `${(steep.length * cellArea).toFixed(0)} m2 steeper than 45 degrees`);
+    steep.sort((a, b) => a - b);
+    const p95 = steep[Math.floor(steep.length * 0.95)];
+    assert.ok(p95 <= 60, `95 % of the scar at most 60 degrees (${p95.toFixed(1)})`);
+    assert.ok(Math.max(...deg) < 66, `nothing near-vertical (${Math.max(...deg).toFixed(1)} degrees)`);
+  });
+}
 const SHOWCASE_GROUPS = [{ x: 430, z: 75, radius: 14 }, { x: 540, z: 80, radius: 13 }];
 const SHOWCASE_OUTCROP = { x: 455, z: 192 };
 
@@ -183,14 +215,15 @@ test('kit_showcase: the mud low lies visibly lower than the grass around it', as
     return g.data[(iz * g.nx + ix) * 8 + 4];
   };
   // Along 24 rays from the centre: the mud's edge (the last texel that is mostly mud), the
-  // floor 6 m inside it and the grass 6 m outside it.
+  // floor 10 m inside it and the grass 8 m outside it (the low sinks over a wide, gentle
+  // bank, and the mud reaches some way up it).
   let inside = 0, outside = 0, rays = 0;
   for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
     const at = (r) => ({ x: SHOWCASE_MUD.x + r * Math.cos(a), z: SHOWCASE_MUD.z + r * Math.sin(a) });
     let edge = 0;
     for (let r = 0; r < 70; r += 0.5) if (mud(at(r).x, at(r).z) > 128) edge = r;
     if (edge < 12) continue;
-    const pi = at(edge - 6), po = at(edge + 6);
+    const pi = at(edge - 10), po = at(edge + 8);
     inside += sampleHeight(level, pi.x, pi.z);
     outside += sampleHeight(level, po.x, po.z);
     rays++;
@@ -199,6 +232,16 @@ test('kit_showcase: the mud low lies visibly lower than the grass around it', as
   const floor = inside / rays, grass = outside / rays;
   assert.ok(floor < grass - 0.5, `mud ${floor.toFixed(2)} m, grass around ${grass.toFixed(2)} m`);
   assert.ok(floor > 0.3, `mud ${floor.toFixed(2)} m stays above the water level for navigation`);
+});
+
+test('kit_showcase: the mud low sinks over a wide gentle bank, not a trench edge', async () => {
+  const { level } = await loadLevelFolder('kit_showcase');
+  // Within 30 m of the centre's floor and out to the grass around (48 m): no steep rim. The old
+  // 1 m drop over 3.5 m (about 23 degrees) drew a dark line in the light and the bake.
+  const deg = slopesAround(level, SHOWCASE_MUD.x, SHOWCASE_MUD.z, 48);
+  deg.sort((a, b) => a - b);
+  const p99 = deg[Math.floor(deg.length * 0.99)];
+  assert.ok(p99 < 12, `99 % of the low and its bank under 12 degrees (${p99.toFixed(1)})`);
 });
 
 test('kit_showcase: tree groups hold 5 to 20 pines, taller in the middle, bushes at the edge', async () => {

@@ -236,11 +236,14 @@ const ALBEDO_PAINTED = /* glsl */ `
     float grassy = w[0] + w[1];
     float toEarth = grassy * 0.75 * smoothstep(0.3, 0.75, slope + (tNoise(wxz / 7.0) - 0.5) * 0.3);
     // G1: in places the grass thins and the earth shows between its strokes (the height
-    // blend puts the earth in the grass's low strokes), in patches of a few to 20 m.
-    // A soft macro mask (about 21 m, 9 m and 4 m noise) for the bare patches of 3 to 20 m,
-    // about a third of open land; inside it the earth weight rises gradually.
-    float bare = 0.5 * tNoise(wxz / 21.0 + 11.0) + 0.32 * tNoise(wxz / 9.0 + 3.0) + 0.18 * tNoise(wxz / 4.0 + 8.0);
-    toEarth = max(toEarth, grassy * 0.85 * smoothstep(0.5, 0.68, bare));
+    // blend puts the earth in the grass's low strokes). The bare patches themselves are in
+    // the level's paint (landforms.earth_patches, so the rule-filled tufts and pebbles follow
+    // them); this mask only thins the grass, never to bare earth: about 21, 9 and 4 m noise
+    // under a domain warp (no blobs of one size), with an edge width that varies itself.
+    vec2 bw = wxz + 12.0 * vec2(tNoise(wxz / 31.0 + 40.0) - 0.5, tNoise(wxz / 31.0 + 71.0) - 0.5);
+    float bare = 0.5 * tNoise(bw / 21.0 + 11.0) + 0.32 * tNoise(bw / 9.0 + 3.0) + 0.18 * tNoise(wxz / 4.0 + 8.0);
+    float bareSoft = mix(0.03, 0.16, tNoise(wxz / 43.0 + 2.7));
+    toEarth = max(toEarth, grassy * 0.42 * smoothstep(0.58 - bareSoft, 0.58 + bareSoft, bare));
     if (grassy > 1e-4) { w[0] -= toEarth * w[0] / grassy; w[1] -= toEarth * w[1] / grassy; }
     w[2] += toEarth;
     // Standing water and wetness (water_field.js): depth below the muddy ground around,

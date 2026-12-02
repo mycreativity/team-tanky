@@ -19,6 +19,7 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     rock_outcrop(level, x, z, seed)              rock pile with stones around; at the
                                                  waterline it becomes coast rocks and boulders
     swells(level, seed, amplitude)               the gentle rolling ground (R1) over a level
+    earth_patches(level, seed, cover, dry)       bare earth and dry grass patches (G1, G2)
 
 Conventions
 - rot: radians about Y, as level.place (local +x points to world (cos rot, -sin rot)).
@@ -38,8 +39,9 @@ Conventions
   to drive anyway, or hidden under a rock formation.
 - Decal kinds are the atlas names (Task 10): puddle_1..6, bare_1..6, bank_1..4, moss_1..4,
   pebbles_1..6, path_edge_1..2, earth_edge_1..2. Orientation: the image's top edge lies on
-  the decal's local -z side; landforms turn bank, path_edge and earth_edge decals so the
-  top edge (the grass lip in those sheets) points uphill or away from the bare ground.
+  the decal's local -z side; landforms turn path_edge and earth_edge decals so the top edge
+  (the grass lip in those sheets) points uphill or away from the bare ground. The bank_*
+  sheets are painted side-on and are not used (hill_bank paints its face instead).
 - Each landform returns a dict with at least "props" and "decals": the ids it added.
 
 Determinism: all randomness comes from Rand (splitmix64 on Python ints) and from the hashed
@@ -58,7 +60,6 @@ _M64 = (1 << 64) - 1
 
 PUDDLES = [f"puddle_{i}" for i in range(1, 7)]
 BARE = [f"bare_{i}" for i in range(1, 7)]
-BANKS = [f"bank_{i}" for i in range(1, 5)]
 MOSS = [f"moss_{i}" for i in range(1, 5)]
 PEBBLES = [f"pebbles_{i}" for i in range(1, 7)]
 PATH_EDGES = ["path_edge_1", "path_edge_2"]
@@ -546,6 +547,34 @@ def swells(level, seed, amplitude=0.5):
     level.raise_grid(amplitude * 1.6 * np.tanh(n / 0.48))
 
 
+# -- G1, G2: patchwork in the grass -------------------------------------------------------
+
+def earth_patches(level, seed, cover=0.3, dry=0.2):
+    """Bare earth showing through the grass (G1, G2) over the whole level: irregular patches
+    of about 3 to 20 m, gathered in places and sparse in others, on `cover` of the level's
+    nodes (earth weight 0.5 or more), and dry-grass patches on about `dry` of it. Several
+    noise scales under a domain warp (no blob of one size), and an edge softness that itself
+    varies: here a crisp edge, there earth thinning out into the grass over a few metres
+    (partial weights, which the renderer's height blend turns into earth between the grass
+    strokes). Call it before the landforms, which paint over it."""
+    X, Z = level.grid_xz()
+    rand = Rand(seed, "earth_patches")
+    s = [rand.seed() for _ in range(9)]
+    wx = 8.0 * fbm(X, Z, s[0], 26.0, 2) / 0.4
+    wz = 8.0 * fbm(X, Z, s[1], 26.0, 2) / 0.4
+    Xw, Zw = X + wx, Z + wz
+    field = (0.5 * fbm(Xw, Zw, s[2], 17.0, 3) + 0.3 * fbm(Xw, Zw, s[3], 6.5, 3)
+             + 0.12 * fbm(X, Z, s[4], 2.4, 2) + 0.35 * fbm(X, Z, s[5], 55.0, 2))
+    thr = float(np.quantile(field, 1.0 - cover))
+    soft = 0.015 + 0.11 * smoothstep(-0.25, 0.3, fbm(X, Z, s[6], 38.0, 2))
+    core = smoothstep(thr - soft * 0.5, thr + soft * 0.5, field)
+    thin = 0.4 * smoothstep(thr - soft - 0.09, thr - soft * 0.5, field)
+    level.paint_grid("earth", 0.95 * np.maximum(core, thin))
+    nd = 0.6 * fbm(Xw, Zw, s[7], 24.0, 3) + 0.4 * fbm(X, Z, s[8], 9.0, 2)
+    t_dry = float(np.quantile(nd, 1.0 - dry))
+    level.paint_grid("grass_dry", 0.5 * smoothstep(t_dry - 0.1, t_dry + 0.06, nd) * (1.0 - core))
+
+
 # -- hills ---------------------------------------------------------------------------
 
 def _hill_core(level, x, z, rot, scale, rand, height, radius):
@@ -604,9 +633,12 @@ def hill(level, x, z, rot=0.0, scale=1.0, seed=0):
 
 def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     """A hill (as hill()) whose flank on its local +z side breaks open into an eroded earth
-    bank (R3): a ragged grass lip hanging over a nearly vertical face of bare earth and grey
-    rock (about 4 m of drop over 1.4 m) 10 to 20 m long, curving down the flank and tapering
-    at its ends, with a flatter fan of loose earth and stones (16) spreading below it."""
+    bank (R3): below a ragged grass lip, a sloped scar of bare earth and some grey rock (about
+    3.2 m of extra drop over 6 m, so 45 to 60 degrees with the hill's own flank, clearly
+    steeper than the hill but never a wall) 10 to 20 m long, curving down the flank and
+    tapering at its ends, with a flatter fan of loose earth and stones (16) spreading below
+    it. Top and foot are rounded (the cut follows a smoothstep), so the face reads as a scar
+    lying on the slope from the 50 degree camera, not as a box."""
     log = _Log(level)
     rand = Rand(seed, "hill_bank", x, z)
     patch, blob, _ = _hill_core(level, x, z, rot, scale, rand, 10.0, 32.0)
@@ -617,20 +649,22 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     th_b = math.pi / 2 + rand.uniform(-0.2, 0.2)
     alpha = rand.uniform(0.75, 0.9)
     lip_seed, depth_seed = rand.seed(), rand.seed()
-    face = 1.4 * scale  # horizontal width of the face: about 4 m of drop over it, nearly a cut
+    # Horizontal run of the face. The cut's smoothstep peaks at 1.5 * depth / face (about
+    # 0.8), on top of the hill flank's own 0.35 to 0.6 there: 45 to 60 degrees, with a
+    # rounded top and foot.
+    face = 6.0 * scale
     apron = 13.0 * scale
 
     def bank_terms(th_):
         dth = np.angle(np.exp(1j * (th_ - th_b)))
         aw = 1.0 - smoothstep(0.55 * alpha, alpha, np.abs(dth))
         lip = R * (0.38 + 0.14 * (dth / alpha) ** 2) + 0.5 * scale * fbm1(th_ * R / 4.0, lip_seed, 1.0) / 0.4
-        depth = 4.0 * scale * (0.9 + 0.25 * np.tanh(fbm1(th_ * R / 8.0, depth_seed, 1.0) / 0.4)) * aw ** 0.5
+        depth = 3.2 * scale * (0.9 + 0.25 * np.tanh(fbm1(th_ * R / 8.0, depth_seed, 1.0) / 0.4)) * aw ** 0.5
         return dth, aw, lip, depth
 
     dth, aw, lip, depth = bank_terms(th)
     cut = depth * smoothstep(lip, lip + face, r) * (1.0 - smoothstep(lip + face + 0.5, lip + face + 0.5 + apron, r))
-    overhang = 0.35 * scale * np.exp(-((r - (lip - 0.6)) / 0.7) ** 2) * aw
-    patch.height(-cut + overhang)
+    patch.height(-cut)
     slope = patch.slope()
 
     _hill_paint(level, patch, blob.rho(patch.X, patch.Z), rand)
@@ -641,20 +675,23 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     face_band = smoothstep(lip - 0.1, lip + 0.3, r) * (1.0 - smoothstep(lip + face + 0.3, lip + face + 1.3, r)) * on
     # Everything steep in the bank's reach is bare face too (the face shows in N.L and the bake).
     near_face = smoothstep(lip - 1.5, lip - 0.5, r) * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r))
-    face_band = np.maximum(face_band, smoothstep(0.8, 1.4, slope) * near_face * smoothstep(0.0, 0.12, aw))
+    face_band = np.maximum(face_band, smoothstep(0.7, 1.1, slope) * near_face * smoothstep(0.0, 0.12, aw))
     apron_end = lip + face + (4.0 + 5.0 * aw) * scale + 2.0 * na  # a fan of loose earth
     apron_band = (smoothstep(lip + face, lip + face + 0.8, r) * (1.0 - smoothstep(apron_end, apron_end + 3.5, r))
                   * smoothstep(0.1, 0.6, aw))
     fringe = (smoothstep(apron_end, apron_end + 2.0, r) * (1.0 - smoothstep(apron_end + 3.0, apron_end + 7.0, r))
               * smoothstep(0.05, 0.5, aw))
-    patch.paint("grass", 0.85 * lip_band)  # the overhanging grass stays green
+    patch.paint("grass", 0.85 * lip_band)  # the grass lip stays green
     patch.paint("earth", np.maximum(face_band, 0.85 * apron_band))
     # The cut's side walls at its tapering ends are bare too.
     walls = smoothstep(0.45, 0.8, slope) * smoothstep(lip - 1.5, lip - 0.5, r) * (1.0 - smoothstep(lip + face + 4.0, lip + face + 8.0, r)) \
         * (np.abs(dth) < alpha * 1.15)
     patch.paint("earth", 0.75 * walls)
-    patch.paint("mud", 0.3 * face_band)  # damp, darker brown soil in the cut
-    patch.paint("rock", 0.45 * face_band * smoothstep(-0.1, 0.2, nr))
+    # Grey rock breaks out under the lip, damp darker soil lower down the face (as on the
+    # board); rock stays below 128 of 255, so only the slope decides whether a tank passes.
+    upper = 1.0 - smoothstep(lip + 0.3 * face, lip + 0.55 * face, r)
+    patch.paint("mud", 0.3 * face_band * (1.0 - upper))
+    patch.paint("rock", 0.45 * face_band * upper * smoothstep(0.0, 0.25, nr))
     patch.paint("mud", 0.22 * apron_band * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r)))
     patch.paint("grass_dry", 0.45 * fringe * smoothstep(-0.1, 0.15, na))
 
@@ -669,15 +706,9 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
         l = math.hypot(x1 - x0, z1 - z0)
         return (x1 - x0) / l, (z1 - z0) / l
 
-    # Bank face decals along the face, the grass lip (image top) uphill.
-    nb = 4
-    for i in range(nb):
-        th_i = th_b + alpha * 0.62 * (2 * i / (nb - 1) - 1) + rand.uniform(-0.05, 0.05)
-        _, _, lip_i, _ = bank_terms(np.array(th_i))
-        px, pz = at(th_i, float(lip_i) + face * 0.5)
-        ux, uz = outward(th_i)
-        _decal(level, rand.choice(BANKS), px, pz, rot_up(-ux, -uz), rand.uniform(6.0, 7.5) * scale,
-               4.0 * scale)
+    # No bank face decals: the bank sheets are painted side-on (a vertical wall of soil),
+    # which reads as a box once laid on a 50 degree scar. The face is ground paint (earth,
+    # damp soil, grey rock under the lip) lit by the live sun and the bake.
     for _ in range(2):  # pebbles on the apron
         th_i = th_b + rand.uniform(-0.5, 0.5) * alpha
         _, _, lip_i, _ = bank_terms(np.array(th_i))
@@ -716,13 +747,16 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
     """A muddy low (R4, G4) 40 to 70 m across at scale 1 (base radius 24 m, stretched 1.3 to
     1.7 times along local x): its outline is a domain-warped ellipse (a large warp gives long
     tongues and bays, a finer one and an edge noise make it ragged), never a union of
-    circles. The floor lies 1.0 m below the ground around and is nearly flat, behind a short
-    soft edge about 3.5 m wide. Mud with moss islands and five to eight puddles of different
-    sizes (decals in slight flat dips), a darker wet rim of wet sand and earth, then dry grass
-    and earth patches around it; stones in the mud and around it, tufts on the rim."""
+    circles. The floor lies 0.9 m below the mean ground around it (levelled over any swells)
+    and is nearly flat; the edge is a wide, gentle bank (from 0.55 to 1.1 of the radius,
+    smoothed, under about 12 degrees), so neither the light nor the bake draws a line along
+    the rim. Mud with slightly raised moss islands and five to eight puddles of different
+    sizes (decals in slight flat dips); the mud's edge wanders up the bank, then a rim of
+    earth with patches of wet sand, then dry grass and earth patches around it; stones in the
+    mud and around it, tufts on the rim."""
     log = _Log(level)
     rand = Rand(seed, "mud_low", x, z)
-    R, D = 24.0 * scale, 1.0 * scale
+    R, D = 24.0 * scale, 0.9 * scale
     sa = math.sqrt(rand.uniform(1.3, 1.7))
     s1, s2, s3, s4, s5 = (rand.seed() for _ in range(5))
 
@@ -753,25 +787,43 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
             continue
         puddles.append((px, pz, rand.angle(), w, d))
 
-    dh = -D * (1.0 - smoothstep(0.85, 1.0, rho))
-    dh += 0.07 * scale * fbm(patch.X, patch.Z, rand.seed(), 5.0) * (1.0 - smoothstep(0.5, 0.8, rho))
+    # The bank: a smootherstep (zero slope and curvature at both ends) over rho 0.55..1.1.
+    # The floor is levelled to D below the mean ground of the ring just outside the low, so
+    # the swells under it do not lift parts of it back to the grass. Where the domain warp
+    # crowds the outline's contours the bank would steepen, so the change is smoothed over
+    # about 3 m (two box passes) before the floor's own relief goes on.
+    t = np.clip((rho - 0.55) / 0.55, 0.0, 1.0)
+    sink = 1.0 - t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+    ring_h = float(patch.h[(rho > 1.1) & (rho < 1.4)].mean())
+    dh = sink * (ring_h - D - patch.h)
+    k = max(1, int(round(3.0 * scale / HEIGHT_CELL)))
+    dh = _box_blur(_box_blur(dh, k), k)
+    # A slight relief on the floor, so the standing water forms sheets with mud between them.
+    dh += 0.2 * scale * fbm(patch.X, patch.Z, rand.seed(), 5.0) * (1.0 - smoothstep(0.5, 0.8, rho))
     for px, pz, prot, w, d in puddles:  # each puddle sits in a slight, flat dip
         lx, lz = rotate(patch.X - px, patch.Z - pz, prot)
         q = np.hypot(lx / (w * 0.5), lz / (d * 0.5))
         dh -= 0.06 * scale * (1.0 - smoothstep(0.6, 1.1, q))
-    patch.height(dh)
-
     nE = fbm(patch.X, patch.Z, rand.seed(), 3.0)
     nM = fbm(patch.X, patch.Z, rand.seed(), 7.0)
     nR = fbm(patch.X, patch.Z, rand.seed(), 2.5)
     nA = fbm(patch.X, patch.Z, rand.seed(), 6.0)
     nB = fbm(patch.X, patch.Z, rand.seed(), 4.0)
-    patch.paint("mud", 1.0 - smoothstep(0.84, 0.97, rho + 0.04 * nE))
     moss = smoothstep(0.08, 0.2, nM) * (1.0 - smoothstep(0.6, 0.8, rho))
+    # The moss islands stand a little proud of the floor, so the water keeps off them with a
+    # smooth outline (the renderer's water field leaves non-muddy ground dry node by node).
+    dh += 0.07 * moss
+    patch.height(dh)
+
+    # The mud's edge wanders across the bank (a noise of about 6 m moves it by up to a few
+    # metres) and fades over 2 to 4 m, so it never follows one height contour; the wet rim
+    # beyond it is earth with only patches of darker wet soil.
+    edge = rho + 0.04 * nE + 0.1 * nA
+    patch.paint("mud", 1.0 - smoothstep(0.8, 0.98, edge))
     patch.paint("grass", 0.8 * moss)
-    rim = smoothstep(0.86, 0.94, rho) * (1.0 - smoothstep(1.0, 1.1, rho + 0.04 * nR))
-    patch.paint("earth", 0.45 * rim)
-    patch.paint("sand_wet", 0.42 * rim)
+    rim = smoothstep(0.84, 0.95, edge) * (1.0 - smoothstep(1.0, 1.18, rho + 0.06 * nR / 0.4))
+    patch.paint("earth", 0.5 * rim)
+    patch.paint("sand_wet", 0.3 * rim * smoothstep(-0.05, 0.2, nB))
     ring = smoothstep(0.98, 1.06, rho) * (1.0 - smoothstep(1.25, 1.55, rho + 0.12 * nA))
     patch.paint("grass_dry", 0.55 * ring * smoothstep(-0.05, 0.2, nA))
     patch.paint("earth", 0.45 * ring * smoothstep(0.12, 0.32, nB))
@@ -1172,7 +1224,9 @@ def massif(level, x, z, seed=0):
     patch.paint("grass_dry", 0.55 * smoothstep(4.0, 8.0, up) * smoothstep(-0.1, 0.2, nT))
     patch.paint("earth", 0.5 * smoothstep(0.3, 0.6, slope) * smoothstep(0.5, 2.0, up))
     patch.paint("earth", 0.5 * foot * smoothstep(0.0, 0.25, nE))
-    patch.paint("rock", smoothstep(0.62, 1.05, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE)))
+    # Only on the massif itself: its window reaches far and may hold other landforms' slopes.
+    patch.paint("rock", smoothstep(0.62, 1.05, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE))
+                * (1.0 - smoothstep(1.1, 1.35, rho)))
 
     # Tors: two on the top, inside its edge, and two at the foot, away from the spur.
     tors = []
