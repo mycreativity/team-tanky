@@ -56,7 +56,7 @@ import os
 
 import numpy as np
 
-from level_lib import COLLIDERS, HEIGHT_CELL, prop_family, rotate, smoothstep
+from level_lib import COLLIDERS, HEIGHT_CELL, PATH_GRADE_RUN, prop_family, rotate, smoothstep
 
 TWO_PI = 2.0 * math.pi
 _M64 = (1 << 64) - 1
@@ -92,6 +92,7 @@ COAST_ROCKS = ["rock_coast_a", "rock_coast_b"]
 # y = ground). Sizes at scale 1 in metres (width along local x, height), from rocks.py's
 # header, each for faces of a range of heights.
 CLIFF_PIECES = {"cliff_b": (10.0, 6.0), "cliff_a": (12.0, 9.0), "cliff_c": (14.0, 11.0)}
+CLIFF_BIG = {"cliff_big_b": (20.0, 9.0), "cliff_big_a": (24.0, 13.0)}  # one fused mass each, sunk 1.5 m
 CLIFF_TOP = "cliff_top_a"
 CLIFF_MODELS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "assets", "models"))
 
@@ -920,11 +921,10 @@ def mud_low(level, x, z, rot=0.0, scale=1.0, seed=0):
 
 # -- path ------------------------------------------------------------------------------
 
-PATH_GRADE = 0.16  # the steepest a path's graded tread may climb, over PATH_GRADE_RUN metres
-PATH_GRADE_RUN = 4.0
+PATH_GRADE = 0.16  # the steepest a path's graded tread may climb, over level_lib.PATH_GRADE_RUN metres
 PATH_SMOOTH = 12.0  # metres: the running mean (three passes) that grades the tread's profile
 PATH_MAX_CUT = 2.2  # metres the tread may be cut into or filled above the ground
-PATH_MAX_SIDE = 0.75  # side slope (tangent) of the ground across the tread it may cut into
+PATH_MAX_SIDE = 0.45  # side slope (tangent) of the ground across the tread it may cut into
 
 
 def _running_mean(a, n):
@@ -945,12 +945,14 @@ def _grade_stretch(cum, h, run):
     return float(g[k]), float(t[k])
 
 
-def _path_profile(level, line, name):
+def _path_profile(level, line, name, half):
     """The graded height along a path's centre line (1 m spacing): the ground smoothed by
     a running mean, so the tread cuts through bumps and fills dips like a real track.
     ValueError, naming the stretch, when the route cannot be graded: the profile would
-    climb more than PATH_GRADE, the tread would cut or fill more than PATH_MAX_CUT, or the
-    ground across it is steeper than PATH_MAX_SIDE (a face). Returns (profile, arc length)."""
+    climb more than PATH_GRADE, the tread would cut or fill more than PATH_MAX_CUT (on its
+    centre line or at its edges, `half` metres out, where a side slope makes the cut
+    deepest), or the ground across it is steeper than PATH_MAX_SIDE (a face). Returns
+    (profile, arc length)."""
     seg = np.hypot(*np.diff(line, axis=0).T)
     cum = np.concatenate([[0.0], np.cumsum(seg)])
     h = sample_heights(level, line[:, 0], line[:, 1])
@@ -974,6 +976,12 @@ def _path_profile(level, line, name):
     tang = np.gradient(line, axis=0)
     tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
     nx_, nz_ = tang[:, 1], -tang[:, 0]
+    for sgn in (1.0, -1.0):
+        edge = np.abs(prof - sample_heights(level, line[:, 0] + sgn * half * nx_, line[:, 1] + sgn * half * nz_))
+        k = int(np.argmax(edge))
+        if edge[k] > PATH_MAX_CUT:
+            raise ValueError(f"{name}: the tread's edge would be cut or filled {edge[k]:.1f} m at {at(cum[k])}, "
+                             f"more than {PATH_MAX_CUT} m (a steep side slope); reroute it")
     side = np.abs(sample_heights(level, line[:, 0] + nx_, line[:, 1] + nz_)
                   - sample_heights(level, line[:, 0] - nx_, line[:, 1] - nz_)) / 2.0
     side = _running_mean(side, 3)
@@ -1026,7 +1034,7 @@ def path(level, points, width=4.0, seed=0):
     # Height: the tread graded to the profile along the line, level across, with shoulders
     # that widen with the cut or fill (about 1:1.6), then worn in.
     name = f"path (seed {seed}) from ({pts[0][0]:.0f}, {pts[0][1]:.0f})"
-    prof, cum = _path_profile(level, line, name)
+    prof, cum = _path_profile(level, line, name, 1.3 * half)
     target = np.interp(F.t, cum, prof)
     cut = target - patch.h
     shoulder = np.clip(1.5 + 1.6 * np.abs(cut), 1.5, 7.0)
@@ -1317,7 +1325,8 @@ def bay(level, x, z, radius=38.0, seed=0):
 
 def massif(level, x, z, seed=0):
     """The mountain faction's rock massif: a lobed mass about 36 m in radius rising 16 m,
-    with steep, gullied rock flanks, a rounded grassy top and a lower grassy spur (about
+    with steep, gullied rock faces lined with fused cliff masses (cliff_wall) on about three
+    fifths of the way round and steep grassy slopes on the rest, a rounded grassy top and a lower grassy spur (about
     9 m) on its south side, the side a base would face. The top itself is not reachable by
     driving (the flanks are rock); the fort that comes later decides its own access. Rock
     tors on the top and at the foot, boulders, rubble and stones around the foot, a group of
@@ -1339,7 +1348,14 @@ def massif(level, x, z, seed=0):
     reach = R * 1.9 + 60.0
     patch = _Patch.around(level, x, z, reach)
     rho = field(patch.X, patch.Z)
-    body = H * (1.0 - smoothstep(0.5, 1.0, rho))
+    # Not a cliff all round: on about two fifths of the way round the flank starts falling
+    # earlier and stays a steep grassy slope (no rock, no cliff pieces), so the massif reads
+    # as one rock mass with real faces rather than a ring. Its own random stream, and the
+    # footprint stays the same.
+    gentle_seed = Rand(seed, "massif_gentle", x, z).seed()
+    ang = np.arctan2(patch.Z - z, patch.X - x)
+    gentle = smoothstep(-0.05, 0.2, fbm(40.0 * np.cos(ang), 40.0 * np.sin(ang), gentle_seed, 30.0, 2))
+    body = H * (1.0 - smoothstep(0.45 - 0.25 * gentle, 1.0, rho))
     top = (0.12 * H * (1.0 - smoothstep(0.0, 0.55, rho)) + 1.4 * fbm(patch.X, patch.Z, rand.seed(), 11.0)) \
         * (1.0 - smoothstep(0.45, 0.75, rho))
     a_r = math.pi / 2 + rand.uniform(-0.5, 0.5)  # the spur's side (south-ish)
@@ -1359,7 +1375,7 @@ def massif(level, x, z, seed=0):
     patch.paint("earth", 0.5 * smoothstep(0.3, 0.6, slope) * smoothstep(0.5, 2.0, up))
     patch.paint("earth", 0.5 * foot * smoothstep(0.0, 0.25, nE))
     # Only on the massif itself: its window reaches far and may hold other landforms' slopes.
-    patch.paint("rock", smoothstep(0.62, 1.05, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE))
+    patch.paint("rock", smoothstep(0.8, 1.2, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE))
                 * (1.0 - smoothstep(1.1, 1.35, rho)))
 
     # Tors: two on the top, inside its edge, and two at the foot, away from the spur.
@@ -1396,8 +1412,20 @@ def massif(level, x, z, seed=0):
     trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
     # Real rock masses on the steep flanks, once the cliff kit exists (its own random stream).
     flanks = np.zeros(level.height.shape, dtype=bool)
-    flanks[patch.sl] = rho < 1.15
-    cliff_wall(level, flanks, seed=seed)
+    flanks[patch.sl] = (rho < 1.15) & (gentle < 0.5)
+    cliff_wall(level, flanks, seed=seed, min_slope=1.4)  # only the real faces; the crown is the mass
+    # ... and the top itself a crown of fused masses (one rock mass, not a ringed plateau).
+    crown = np.zeros(level.height.shape, dtype=bool)
+    crown[patch.sl] = rho < 0.62
+    cliff_crown(level, crown, (x, z), seed=seed)
+    # Rock faces the pieces do not cover read as texture draped over the slope: there the
+    # ground turns to earth (the shader still shows rock on the steepest parts).
+    near = np.zeros(patch.X.shape, dtype=bool)
+    for p in level.props:
+        if p["kind"].startswith("cliff_") and abs(p["x"] - x) < reach and abs(p["z"] - z) < reach:
+            near |= (patch.X - p["x"]) ** 2 + (patch.Z - p["z"]) ** 2 < (0.9 * p["radius"]) ** 2
+    if near.any():
+        patch.paint("earth", 0.75 * smoothstep(0.8, 1.2, patch.slope()) * (~near) * (rho < 1.35))
     return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"])
 
 
@@ -1426,7 +1454,9 @@ def _kit_kinds(kinds):
     return out
 
 
-CLIFF_MIN_FACE = 4.0  # metres: lower faces stay terrain (rock paint)
+CLIFF_MIN_SLOPE = 1.1  # tangent: only real faces get pieces; gentler flanks stay terrain
+CLIFF_MIN_BIG = 6.0  # metres of face for a big piece
+CLIFF_MIN_SMALL = 4.5  # metres of face for a small piece (gaps and ends only)
 CLIFF_FOOT_SLOPE = 0.45  # tangent below which a walk down (or up) a face has reached its foot (or crest)
 
 
@@ -1446,106 +1476,133 @@ def _walk(metres, slope, gx, gz, level, x, z, sign, limit=30.0):
     return None
 
 
-def cliff_wall(level, mask, seed=0, min_slope=0.9, top=True):
-    """Lines steep faces with cliff kit pieces (CLIFF_PIECES, rocks.py): real 3D rock masses
-    instead of rock texture draped over the slope. `mask` ((nz, nx) bool) limits the faces to
-    one landform; inside it the nodes steeper than `min_slope` (tangent) are the faces.
-    From each face node (in a fixed, hashed order) it walks down to the face's foot and up to
-    its crest; faces lower than CLIFF_MIN_FACE stay terrain. As rocks.py recommends: a piece
-    stands on the foot line, pulled 1 m out, local +z along the face's outward normal with up
-    to 15 degrees of jitter; its kind and scale (0.8 to 1.3) fit the face height (height plus
-    0 to 2 m), never the same kind twice in a row; centres 0.65 to 0.75 of the width apart
-    (neighbours overlap 3 to 4 m, a little more than rocks.py's 0.75 to 0.85, so the curved
-    flanks show no gaps); every other piece stepped 0.5 to 1.5 m in or out; faces taller than
-    a piece get more pieces stacked up the slope; a cliff_top_a 2 to 4 m behind the crest for
-    every third piece (with `top`). Its own random
-    stream (Rand(seed, "cliff_wall")), so the landform that calls it places everything else
-    the same whether the pieces exist or not; without the models it places nothing and says
-    so. Pieces keep clear of the start areas of bases already set (call level.base first). Returns the landform result dict (props, decals, skipped)."""
+def _fit(sizes, want, last):
+    """The kind of `sizes` whose height fits `want` best at a scale of 0.8 to 1.3 (never
+    `last` when another fits), and that scale."""
+    order = sorted(sizes, key=lambda k: sizes[k][1])
+    fits = [k for k in order if 0.8 <= want / sizes[k][1] <= 1.3]
+    pool = [k for k in fits if k != last] or [k for k in order if k != last] or order
+    kind = min(pool, key=lambda k: abs(want / sizes[k][1] - 1.0))
+    return kind, min(1.3, max(0.8, want / sizes[kind][1]))
+
+
+def cliff_wall(level, mask, seed=0, min_slope=CLIFF_MIN_SLOPE, top=True):
+    """Lines the real faces of a landform with fused cliff masses (rocks.py's kit), so a
+    massif reads as one grey rock mass with clefts rather than rock texture draped over the
+    slope or a ring of boulders. `mask` ((nz, nx) bool) limits it to one landform; faces are
+    the nodes steeper than `min_slope`. From each face node (a fixed, hashed order) it walks
+    down to the face's foot and up to its crest. As rocks.py recommends:
+      1. big pieces first (CLIFF_BIG, faces of CLIFF_MIN_BIG metres or more), kinds
+         alternating, centres 0.6 to 0.75 of the width apart (overlapping 25 to 40 %);
+      2. small pieces (CLIFF_PIECES) only where a face of CLIFF_MIN_SMALL metres or more is
+         still uncovered (gaps, ends, low stretches);
+    each on the foot line pulled 1 m out, turned to the face's outward normal (+-15 degrees),
+    scaled 0.8 to 1.3 to the face height plus 0 to 2 m, every second piece stepped 0.5 to
+    1.5 m in or out (alternately); a cliff_top_a behind the crest for every third big piece.
+    Pieces keep clear of the start areas of bases already set (call level.base first). Its
+    own random stream (Rand(seed, "cliff_wall")), so the landform that calls it places
+    everything else the same whether the pieces exist or not; without the models it places
+    nothing and says so. Returns the landform result dict (props, decals, skipped, pieces)."""
     log = _Log(level)
-    kinds = _kit_kinds(list(CLIFF_PIECES))
-    if not kinds:
-        print("cliff_wall: no cliff kit pieces in assets/models yet (cliff_a/b/c); skipped")
+    big = {k: v for k, v in CLIFF_BIG.items() if k in _kit_kinds(list(CLIFF_BIG))}
+    small = {k: v for k, v in CLIFF_PIECES.items() if k in _kit_kinds(list(CLIFF_PIECES))}
+    if not big and not small:
+        print("cliff_wall: no cliff kit pieces in assets/models yet; skipped")
         return log.result(skipped=True)
     tops = _kit_kinds([CLIFF_TOP]) if top else []
     rand = Rand(seed, "cliff_wall")
     _, _, metres = level.quantized_height()
     gz, gx = np.gradient(metres, HEIGHT_CELL)
     slope = np.hypot(gx, gz)
-    cand = np.asarray(mask, dtype=bool) & (slope > min_slope)
-    js, is_ = np.nonzero(cand)
+    js, is_ = np.nonzero(np.asarray(mask, dtype=bool) & (slope > min_slope))
     order = np.argsort(np.array([_hash_node(int(i), int(j), seed) for j, i in zip(js, is_)], dtype=np.uint64),
                        kind="stable")
-    by_height = sorted(kinds, key=lambda k: CLIFF_PIECES[k][1])
-    placed = []  # (foot x, foot z, width)
-    last = None
+    faces = []  # (foot, crest, (nx, nz), face height), in the hashed order
     for k in order:
-        j, i = int(js[k]), int(is_[k])
-        x, z = level.min_x + i * HEIGHT_CELL, level.min_z + j * HEIGHT_CELL
+        x, z = level.min_x + int(is_[k]) * HEIGHT_CELL, level.min_z + int(js[k]) * HEIGHT_CELL
         foot = _walk(metres, slope, gx, gz, level, x, z, 1)
         crest = _walk(metres, slope, gx, gz, level, x, z, -1)
         if foot is None or crest is None:
             continue
-        face_h = crest[2] - foot[2]
-        if face_h < CLIFF_MIN_FACE:
-            continue
-        # The outward normal: from the crest to the foot, in the ground plane.
         nx_, nz_ = foot[0] - crest[0], foot[1] - crest[1]
         nl = math.hypot(nx_, nz_)
         if nl < 1e-6:
             continue
-        nx_, nz_ = nx_ / nl, nz_ / nl
-        want = face_h + rand.uniform(0.0, 2.0)
-        fits = [kd for kd in by_height if 0.8 <= want / CLIFF_PIECES[kd][1] <= 1.3] or [
-            min(by_height, key=lambda kd: abs(want / CLIFF_PIECES[kd][1] - 1.0))]
-        choice = [kd for kd in fits if kd != last] or [kd for kd in by_height if kd != last] or fits
-        kind = choice[0] if len(choice) == 1 else choice[int(rand.random() * len(choice)) % len(choice)]
-        sc = min(1.3, max(0.8, want / CLIFF_PIECES[kind][1]))
-        w = CLIFF_PIECES[kind][0] * sc
-        gap = rand.uniform(0.65, 0.75)
+        faces.append((foot, crest, (nx_ / nl, nz_ / nl), crest[2] - foot[2]))
+
+    placed = []  # (x, z, width) of every piece, for the spacing
+    state = {"last": None, "n": 0, "big": 0}
+
+    def put(kind, sc, foot, crest, n, w, gap):
         if any((foot[0] - px) ** 2 + (foot[1] - pz) ** 2 < (gap * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
-            continue
-        step = (1.0 if len(placed) % 2 else -1.0) * rand.uniform(0.5, 1.5) if len(placed) % 2 else 0.0
-        out = 1.0 + step
-        px, pz = foot[0] + nx_ * out, foot[1] + nz_ * out
-        if not level.inside(px, pz):
-            continue
-        rot = math.atan2(nx_, nz_) + math.radians(rand.uniform(-15.0, 15.0))
-        if not _clear_of_bases(level, kind, px, pz, sc) or level.place(kind, px, pz, rot % TWO_PI, sc) is None:
-            continue
+            return False
+        i = state["n"]
+        step = 0.0 if i % 2 == 0 else (1.0 if (i // 2) % 2 == 0 else -1.0) * rand.uniform(0.5, 1.5)
+        px, pz = foot[0] + n[0] * (1.0 + step), foot[1] + n[1] * (1.0 + step)
+        rot = (math.atan2(n[0], n[1]) + math.radians(rand.uniform(-15.0, 15.0))) % TWO_PI
+        if not level.inside(px, pz) or not _clear_of_bases(level, kind, px, pz, sc):
+            return False
+        if level.place(kind, px, pz, rot, sc) is None:
+            return False
         placed.append((foot[0], foot[1], w))
-        last = kind
-        # A face taller than the piece gets more pieces stacked up it: each stands where the
-        # ground has risen 70 % of the piece below's height, set into the slope.
-        base_h, top_h, prev = foot[2], foot[2] + CLIFF_PIECES[kind][1] * sc, kind
-        while crest[2] - top_h > 1.5:
-            target = base_h + 0.7 * (top_h - base_h)
-            up = None
-            for d in np.arange(0.5, 30.0, 0.5):
-                qx, qz = foot[0] - nx_ * d, foot[1] - nz_ * d
-                qi, qj = int(round((qx - level.min_x) / HEIGHT_CELL)), int(round((qz - level.min_z) / HEIGHT_CELL))
-                if not (0 <= qi < level.nx and 0 <= qj < level.nz):
-                    break
-                if metres[qj, qi] >= target:
-                    up = (qx, qz, float(metres[qj, qi]))
-                    break
-            if up is None:
-                break
-            rest = crest[2] - up[2] + rand.uniform(0.0, 2.0)
-            k2 = [kd for kd in by_height if kd != prev] or by_height
-            k2 = min(k2, key=lambda kd: abs(rest / CLIFF_PIECES[kd][1] - 1.0))
-            s2 = min(1.3, max(0.8, rest / CLIFF_PIECES[k2][1]))
-            r2 = math.atan2(nx_, nz_) + math.radians(rand.uniform(-15.0, 15.0))
-            if (not _clear_of_bases(level, k2, up[0] + nx_ * 0.5, up[1] + nz_ * 0.5, s2)
-                    or level.place(k2, up[0] + nx_ * 0.5, up[1] + nz_ * 0.5, r2 % TWO_PI, s2) is None):
-                break
-            base_h, top_h, prev = up[2], up[2] + CLIFF_PIECES[k2][1] * s2, k2
-        if tops and len(placed) % 3 == 0:
-            back = rand.uniform(2.0, 4.0)
-            tx, tz = crest[0] - nx_ * back, crest[1] - nz_ * back
-            tsc = rand.uniform(0.8, 1.2)
+        state["last"], state["n"] = kind, i + 1
+        return rot
+
+    for foot, crest, n, face_h in faces:  # 1. big pieces
+        if not big or face_h < CLIFF_MIN_BIG:
+            continue
+        kind, sc = _fit(big, face_h + rand.uniform(0.0, 2.0), state["last"])
+        rot = put(kind, sc, foot, crest, n, big[kind][0] * sc, rand.uniform(0.6, 0.75))
+        if rot is False:
+            continue
+        state["big"] += 1
+        if tops and state["big"] % 3 == 0:
+            back, tsc = rand.uniform(2.0, 4.0), rand.uniform(0.8, 1.2)
+            tx, tz = crest[0] - n[0] * back, crest[1] - n[1] * back
             if level.inside(tx, tz) and _clear_of_bases(level, tops[0], tx, tz, tsc):
-                level.place(tops[0], tx, tz, rot % TWO_PI, tsc)
+                if level.place(tops[0], tx, tz, rot, tsc) is not None:
+                    placed.append((tx, tz, 12.0 * tsc))
+    for foot, crest, n, face_h in faces:  # 2. small pieces for what is left
+        if not small or face_h < CLIFF_MIN_SMALL:
+            continue
+        kind, sc = _fit(small, face_h + rand.uniform(0.0, 2.0), state["last"])
+        put(kind, sc, foot, crest, n, small[kind][0] * sc, rand.uniform(0.75, 0.85))
+    return log.result(skipped=False, pieces=len(placed))
+
+
+def cliff_crown(level, mask, centre, seed=0, scale=(1.0, 1.3)):
+    """Fills the top of a rock landform with fused cliff masses, so it reads as one rock mass
+    with clefts and stepped shoulders (the owner's rock_massif_2 sheet) instead of a grassy
+    plateau ringed by rocks: big pieces (CLIFF_BIG) on the nodes of `mask`, few and large (centres 0.75
+    to 0.85 of their width apart), each facing away from `centre` (x, z) with +-25 degrees of
+    jitter, kinds alternating, scaled `scale`. They stand on the top, so they rise above the
+    pieces along the faces below. Clear of base start areas; its own random stream
+    (Rand(seed, "cliff_crown")); nothing without the models."""
+    log = _Log(level)
+    big = {k: v for k, v in CLIFF_BIG.items() if k in _kit_kinds(list(CLIFF_BIG))}
+    if not big:
+        return log.result(skipped=True)
+    rand = Rand(seed, "cliff_crown")
+    js, is_ = np.nonzero(np.asarray(mask, dtype=bool))
+    order = np.argsort(np.array([_hash_node(int(i), int(j), seed + 7) for j, i in zip(js, is_)], dtype=np.uint64),
+                       kind="stable")
+    placed, last = [], None
+    kinds = sorted(big)
+    for k in order:
+        x, z = level.min_x + int(is_[k]) * HEIGHT_CELL, level.min_z + int(js[k]) * HEIGHT_CELL
+        kind = [kd for kd in kinds if kd != last][0] if last else kinds[int(rand.random() * len(kinds)) % len(kinds)]
+        sc = rand.uniform(*scale)
+        w = big[kind][0] * sc
+        gap = rand.uniform(0.75, 0.85)
+        if any((x - px) ** 2 + (z - pz) ** 2 < (gap * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
+            continue
+        ox, oz = x - centre[0], z - centre[1]
+        a = math.atan2(ox, oz) if ox * ox + oz * oz > 1.0 else rand.angle()
+        rot = (a + math.radians(rand.uniform(-25.0, 25.0))) % TWO_PI
+        if not _clear_of_bases(level, kind, x, z, sc) or level.place(kind, x, z, rot, sc) is None:
+            continue
+        placed.append((x, z, w))
+        last = kind
     return log.result(skipped=False, pieces=len(placed))
 
 
