@@ -31,8 +31,8 @@
 //
 // Contact darkening (L5): a soft dark blob on the ground under every prop (one per collider
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
-// multiplied onto the ground, so it disappears with the prop (setHidden). Its darkness is
-// scaled by the bake's sun visibility (less in a hill's shadow, which is already dark).
+// multiplied onto the ground, so it disappears with the prop (setHidden). It is ambient
+// occlusion, so it stays in cast and hill shade (only a low bake sky visibility eases it).
 //
 // Grounding (L5, grounding.js): trees, bushes, boulders, stones and rubble are sunk into the
 // drawn surface (trees by a fixed depth so trunk feet never end above a slope; rocks by a share
@@ -91,7 +91,6 @@ const CASTERS = {
 const BLOBS = [
   ['pine_dense_', { radius: 2.8, strength: 0.45 }],
   ['pine_tall_', { radius: 2.0, strength: 0.4 }],
-  ['bush_', { radius: 1.6, strength: 0.55 }],
   ['rubble_', { radius: 1.4, strength: 0.4 }],
   ['rock_tor_', { circle: 1.25, strength: 0.5 }],
   ['rock_coast_', { circle: 1.15, strength: 0.45 }],
@@ -424,14 +423,14 @@ void main() {
 }
 `;
 
-const BLOB_SHADE = 0.45; // share of a blob's darkness kept in full hill shade (bake R = 0)
+const BLOB_SKY = 0.7; // share of a blob's darkness kept at bake sky visibility 0 (ambient occlusion: it stays in shade)
 
 /** The contact blobs [x, z, radius, darkness] of prop `p` (`d`: its instance data, if any). */
 function blobsFor(level, p, d) {
   if (d?.blob) return [d.blob];
   const spec = BLOBS.find(([prefix]) => p.kind.startsWith(prefix))?.[1];
   if (!spec) return [];
-  const shade = BLOB_SHADE + (1 - BLOB_SHADE) * bakeAt(level, p.x, p.z).sun;
+  const shade = BLOB_SKY + (1 - BLOB_SKY) * bakeAt(level, p.x, p.z).sky;
   if (spec.circle) {
     return propColliders(p).map((c) => [c.x, c.z, c.r * spec.circle, spec.strength * shade]);
   }

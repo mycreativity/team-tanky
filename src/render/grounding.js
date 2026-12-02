@@ -12,8 +12,8 @@
 //     wet mud lies (water_field.js), the band is higher and darker (a wet line), and stones sink
 //     deeper, so they read as set into the water film instead of resting on it.
 //   - blob: radius (metres at scale 1, or of the model footprint) and darkness of the soft
-//     contact-darkening disc on the ground (props_view.js createBlobs), already scaled by the
-//     bake's sun visibility so a prop in a hill's shadow is not darkened twice.
+//     contact-darkening disc on the ground (props_view.js createBlobs). It is ambient occlusion,
+//     so it stays in shade; only a low sky visibility in the bake eases it a little.
 
 import { sampleHeight, sampleNormal } from '../world/level.js';
 import { buildWaterField, DEPTH_UNIT } from './water_field.js';
@@ -24,7 +24,7 @@ import { bakeAt } from './props_layout.js';
 // blob: [radius in metres at scale 1 (or `fit`: times the model's half-width), darkness].
 export const GROUNDING = [
   ['pine_', { sink: [0.35, 0.5], tilt: 0, band: 0.35, dark: 0.4 }],
-  ['bush_', { sink: [0.1, 0.18], tilt: 0, band: 0.25, dark: 0.35 }],
+  ['bush_', { share: [0.15, 0.25], tilt: 0, band: 0.2, dark: 0.45, blob: { fit: 1.3, dark: 0.55 } }],
   ['boulder_', { share: [0.15, 0.28], tilt: 0.6, band: 0.18, dark: 0.35, blob: { fit: 1.35, dark: 0.45 } }],
   ['stone_', { share: [0.2, 0.4], tilt: 0.8, band: 0.08, dark: 0.35, blob: { fit: 1.4, dark: 0.4 } }],
   ['pebbles_', { share: [0.25, 0.45], tilt: 1, band: 0.03, dark: 0.3 }], // a scatter: no single blob
@@ -35,7 +35,9 @@ const WET_BAND = 0.18; // metres added to the foot band in wet spots
 const WET_DARK = 0.55;
 const WET_SINK = 0.25; // extra share of the height a stone sinks in wet spots
 const BAND_SHARE = 0.2; // rocks: the foot band also grows with the visible height
-const BLOB_SHADE = 0.45; // share of the blob's darkness kept in full hill shade (bake R = 0)
+// The blob is ambient occlusion, not sun shadow: it stays in cast and hill shade and only eases
+// off where the bake's sky visibility is low (in a hollow, under an overhang), which is dark already.
+const BLOB_SKY = 0.7; // share of the blob's darkness kept at sky visibility 0
 
 const fields = new WeakMap();
 
@@ -89,7 +91,7 @@ export function groundingOf(level, p, model = { height: 1, halfWidth: 0.5 }) {
   let blob = null;
   if (spec.blob) {
     const b = bakeAt(level, p.x, p.z);
-    const shade = BLOB_SHADE + (1 - BLOB_SHADE) * b.sun;
+    const shade = BLOB_SKY + (1 - BLOB_SKY) * b.sky;
     blob = [p.x, p.z, model.halfWidth * spec.blob.fit * p.scale, spec.blob.dark * shade];
   }
   return {

@@ -29,3 +29,12 @@ test('trees sink a fixed depth and stay upright; unknown kinds are left alone', 
   const r = at('rock_tor_a', 8, 150, 100);
   assert.equal(groundingOf(level, r).y, r.y);
 });
+
+test('bushes sink 15 to 25 % of their height, stay upright and keep their contact blob in shade', () => {
+  const p = at('bush_a', 11, 150, 100, 1.1);
+  const g = groundingOf(level, p, { height: 1.7, halfWidth: 1.2 });
+  const share = (g.surface - g.y) / (1.7 * 1.1);
+  assert.ok(share >= 0.15 - 1e-9 && share <= 0.25 + 1e-9, `share ${share}`);
+  assert.equal(g.normal, null);
+  assert.ok(g.blob && g.blob[3] >= 0.55 * 0.7, 'ambient-occlusion blob, not scaled down by the sun term');
+});
