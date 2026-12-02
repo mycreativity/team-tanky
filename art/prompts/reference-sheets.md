@@ -110,3 +110,10 @@ Show it four times: (1) from the game camera at about 50 degrees from above, (2)
 Object: a large granite rock massif as on the top left and right of the reference: one big fused mass about 25 metres wide and 12 metres high, rounded and weathered like a granite tor, built from a few huge rounded masses pressed together with deep dark vertical clefts between them and stepped shoulders, a few large boulders fallen at its foot. In the sun the tops are pale warm grey to beige (#a89c86), the sides cool grey (#9a9690), the clefts and shadow sides deep blue-grey (#4c4f5a). Grass only as a thin dark olive skin on flat ledges and the top (#4f5a2c to #66733a), never bright green, never covering whole rocks.
 Show it three times: (1) from the game camera at about 50 degrees from above, (2) from the side, (3) a smaller variant about 12 metres wide.
 ```
+
+## 12. Woodcutter's hut — `hut_woodcutter.png` (added 2 December 2026)
+
+```
+Object: a small, old woodcutter's hut standing in a clearing among dense dark conifers, in the style of the reference: a single-room log cabin or plank shed (#6e6252 to #8a7d68, weathered grey-brown) on a low stone footing, with a small lean-to roof on one side sheltering a neatly stacked woodpile of split logs (warm pale cut ends), a mossy dark-board roof slightly sagging, a small chimney of rough stones, a chopping block with an axe in it, a few cut logs, stumps and wood chips around it, grass and ferns growing against the walls. Period: early-to-mid 20th century, matching the tanks; not medieval, not fantasy, not cartoon. It must look clearly different from a fisherman's hut (no nets, no boat, no rope).
+Show it four times: (1) from the game camera at about 50 degrees from above, (2) from the front, (3) from the side, (4) straight from above.
+```
