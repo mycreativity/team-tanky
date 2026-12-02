@@ -82,14 +82,17 @@ family's. The table is printed by `tools/blender/kit/rocks.py -- --colliders` (t
 from CC0 scans, December 2026), from the same geometry it exports: every boulder of a pile
 carries its own _PART number, so per part the x/z bounding circle of its vertices is taken
 (the foot stones, which do not block, and boulders resting on others, lowest vertex above 0,
-are left out), the closest pairs merged into enclosing circles until at most 6 remain, and the
-radii inset to 0.85 so the tank may brush the rounded flanks. Re-measure when the models
+are left out), the closest pairs merged into enclosing circles until at most 6 remain (cliff
+pieces: their long wall masses are first cut into slabs along the long axis, one circle per
+slab, so no circle reaches far out in front of the face; at most 8 remain), and the radii inset
+to 0.85 so the tank may brush the rounded flanks. Re-measure when the models
 change; levels built before the change keep the old circles in props.json until rebuilt.
 
     family        radius at scale 1   blocks   footprint it stands for
     pine_         0.5 m               yes      the trunk (crowns overhang, the tank passes under)
     rock_tor_     4.0 m               yes      granite pile (but see COLLIDERS)
     rock_coast_   3.0 m               yes      coastal rock (but see COLLIDERS)
+    cliff_        5.0 m               yes      cliff piece of a steep face (but see COLLIDERS)
     bush_         0.9 m               no       bush, about 1.8 m across
     boulder_      0.8 m               no       loose boulder, 1 to 2 m
     stone_        0.3 m               no
@@ -165,6 +168,7 @@ PROP_FAMILIES = {
     "pine_": (0.5, True),
     "rock_tor_": (4.0, True),
     "rock_coast_": (3.0, True),
+    "cliff_": (5.0, True),
     "bush_": (0.9, False),
     "boulder_": (0.8, False),
     "stone_": (0.3, False),
@@ -183,6 +187,13 @@ COLLIDERS = {
                    (3.5, -0.2, 3.1)],
     "rock_coast_a": [(-5.0, 3.2, 1.2), (-2.5, -1.2, 1.7), (-0.0, -0.1, 2.3), (1.2, 2.1, 1.3), (3.5, -0.9, 1.8)],
     "rock_coast_b": [(-3.1, -2.1, 1.1), (-0.0, 0.5, 1.9), (2.6, 1.1, 1.5)],
+    "cliff_a": [(-5.3, 1.0, 1.9), (-2.9, -0.2, 3.5), (-1.6, 1.3, 2.2), (2.7, -0.5, 3.5), (4.8, 2.4, 1.6)],
+    "cliff_b": [(-4.3, 1.8, 1.5), (-2.3, -0.1, 3.1), (2.4, -0.2, 3.1), (3.0, 0.1, 1.9), (4.6, 0.7, 1.4)],
+    "cliff_c": [(-4.6, 1.2, 2.8), (-3.2, 1.1, 3.5), (-2.8, 0.1, 2.7), (3.5, -1.2, 3.9), (5.8, 2.4, 1.7)],
+    "cliff_corner_a": [(-7.8, -1.0, 2.6), (-3.9, -1.1, 2.4), (-2.8, -0.2, 4.1), (-0.1, -5.6, 2.6), (2.3, -0.1, 4.2),
+                       (3.2, -6.1, 2.5), (3.8, 3.7, 1.5)],
+    "cliff_top_a": [(-6.5, -0.5, 1.6), (-3.4, 0.1, 2.3), (-1.2, -0.1, 2.4), (1.8, -1.0, 1.9), (2.9, 0.4, 1.7),
+                    (6.1, 0.3, 2.1)],
 }
 
 # fill_detail (see "Detail" in the header).

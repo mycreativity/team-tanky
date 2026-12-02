@@ -71,6 +71,16 @@ MANIFEST = {
         ("arm.jpg", "jpg/1k/namaqualand_boulders_01/namaqualand_boulders_01_arm_1k.jpg",
          "fc030df70560322257f8234c9ee47cf470020de004104da3a43ecafe65dd6568"),
     ],
+    "namaqualand_cliff_01": [
+        ("namaqualand_cliff_01.gltf", "gltf/1k/namaqualand_cliff_01/namaqualand_cliff_01_1k.gltf",
+         "cd225f3d1e088bd358fe5c426963d335eda9d8b78f084c555abf809b32b8cc85"),
+        ("namaqualand_cliff_01.bin", "gltf/8k/namaqualand_cliff_01/namaqualand_cliff_01.bin",
+         "401ecb3bcd3cdb655fa971a3db3a460055911fb35a3b18eaaeae0d860358ddda"),
+        ("diff.jpg", "jpg/1k/namaqualand_cliff_01/namaqualand_cliff_01_diff_1k.jpg",
+         "188303dfc45530c2ed4d73be4b3c4fb3257c5fdbae9bc32a60af3688bf58162d"),
+        ("arm.jpg", "jpg/1k/namaqualand_cliff_01/namaqualand_cliff_01_arm_1k.jpg",
+         "42accffb1ad7d9a4faa8caada34427220ed3d90bf65eafcdd1bbed420d8dae2a"),
+    ],
     "rock_07": [
         ("rock_07.gltf", "gltf/1k/rock_07/rock_07_1k.gltf",
          "efcc2dcaa133ff8ad5c865dc2135772e8f5dbc83fa38db2ee2cf25382436b6e6"),

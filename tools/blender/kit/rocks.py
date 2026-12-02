@@ -1,4 +1,5 @@
-"""Rock props from CC0 photo scans, stylised to the board: rock piles, coast rocks, boulders, stones.
+"""Rock props from CC0 photo scans, stylised to the board: rock piles, coast rocks, boulders, stones
+and cliff pieces.
 
 Run headless from the repository root (after `python3 -I tools/blender/kit/fetch_scans.py`):
 
@@ -9,8 +10,37 @@ Options after `--`: `--no-render` skips the check images, `--colliders` prints t
 table for tools/blender/level_lib.py measured from the exported GLBs.
 
 Output (assets/models/, only these files are written; props.py leaves them alone):
-    near + _far: rock_tor_a..c, rock_coast_a/b, boulder_a/b, stone_a..c
-Check images go to shots/rocks/.
+    near + _far: rock_tor_a..c, rock_coast_a/b, boulder_a/b, stone_a..c,
+                 cliff_a, cliff_b, cliff_c, cliff_corner_a, cliff_top_a
+Check images go to shots/rocks/ (the cliff wall to shots/rocks/cliffs/).
+
+Cliff pieces (the 3D rock masses of a steep face; the ground itself stays terrain):
+    cliff_b  about 10 m wide, 6 m high      for faces 4 to 6.5 m high
+    cliff_a  about 12 m wide, 9 m high      for faces 6.5 to 9.5 m high
+    cliff_c  about 14 m wide, 11 m high     for faces 9 to 12 m high
+    cliff_corner_a  outer corner, about 13 x 13 m, 8.5 m high, faces on local +Z and +X
+    cliff_top_a     crown for the top edge, about 12 x 5 m, 2.5 m high
+  Local frame (three.js / glTF): the face looks along local +Z, the hill lies behind (-Z), the
+  base reaches 1 m below local y = 0, the back is rough and must stay buried in the hill.
+  Recommended placement along a steep face (for the level script):
+    - orientation: local +Z = the outward face normal (nx, nz) in the ground plane, so with
+      level.js's convention (local z -> (sin rot, cos rot)) rot = atan2(nx, nz); add a yaw
+      jitter of up to +-15 degrees.
+    - position: the origin on the foot line of the steep face, pulled 1 m out along the normal;
+      y = the ground height there (the 1 m sink covers about 1 m of fall across the piece; on
+      steeper foot ground lower y by the extra fall). The hill behind should reach at least
+      60-80 % of the piece's height within about 5 m behind the origin.
+    - spacing: centres 0.75 to 0.85 x the piece's width (at its scale) apart along the face,
+      so neighbours overlap 2 to 3 m; alternate the kinds (never the same kind twice in a row),
+      step every other piece 0.5 to 1.5 m in or out along the normal.
+    - scale 0.8 to 1.3, chosen so the piece's height is the face height plus 0 to 2 m.
+    - no mirroring: props.json has one scalar scale, and a negative scale on instanced meshes
+      turns the faces inside out (back-face culling).
+    - cliff_corner_a at convex turns of more than about 50 degrees: its +Z face continues the
+      face on the left, its +X face the face on the right (seen from outside, facing the rock).
+    - cliff_top_a on the top edge: the origin 2 to 4 m behind the crest, same orientation as
+      the face below, y = the ground height there; one per two or three wall pieces.
+    - all cliff kinds block (level_lib PROP_FAMILIES "cliff_", COLLIDERS per kind).
 
 Source: Poly Haven photo scans (all CC0, see art/sources/README.md and fetch_scans.py). Only
 vertex positions, triangle indices, texture coordinates and the albedo/AO textures are read;
@@ -38,6 +68,7 @@ Every model: Blender Z-up exported as glTF Y-up, base at the origin, metres, one
     coast rocks: mesh `<kind>` (rock, bottom below local 0) plus mesh `foam`, a flat ring at
                  local height 0 in its own node (the renderer lifts it to the water level)
     boulders, stones: _PART 1 (a boulder's companion stone 2)
+    cliff pieces: _PART per major mass (1..n, n <= 14), foot stones carry their mass's part
 """
 
 import json
@@ -73,9 +104,10 @@ LIMITS = {
     "rock_coast": (1200, 150),
     "boulder": (300, 40),
     "stone": (80, 16),
+    "cliff": (2500, 300),
 }
 KINDS = ["rock_tor_a", "rock_tor_b", "rock_tor_c", "rock_coast_a", "rock_coast_b", "boulder_a", "boulder_b",
-         "stone_a", "stone_b", "stone_c"]
+         "stone_a", "stone_b", "stone_c", "cliff_a", "cliff_b", "cliff_c", "cliff_corner_a", "cliff_top_a"]
 FAMILIES = tuple(LIMITS)
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 
@@ -526,6 +558,17 @@ def stylise(key, tris, planar_deg=12.0, smooth_iters=2, hull_mix=0.12):
     v = [x.co.copy() for x in bm.verts]
     f = [tuple(x.index for x in face.verts) for face in bm.faces]
     bm.free()
+    # thin parts of the open wall scans collapse into double-sided sheets: drop both copies of a
+    # triangle that appears twice, and the vertices nothing uses any more
+    count = {}
+    for t in f:
+        k = tuple(sorted(t))
+        count[k] = count.get(k, 0) + 1
+    f = [t for t in f if count[tuple(sorted(t))] == 1]
+    used = sorted({k for t in f for k in t})
+    remap = {o: n for n, o in enumerate(used)}
+    v = [v[o] for o in used]
+    f = [(remap[a], remap[b], remap[c]) for a, b, c in f]
     data = obj.data
     bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.meshes.remove(data)
@@ -632,12 +675,16 @@ def compose(spec, far, ground_z, sink):
         piece, dims, (x, y), yaw, tilt, rest, up = b
         # smaller boulders get fewer triangles (the budget goes where the eye is)
         rel = max(dims) / big
+        sm, hm = PIECE_STYLE.get(piece, spec.get("style", (2, 0.12)))
         if far:
-            low = stylise(piece, max(8, int(round(spec["far_tris"] * rel ** 1.5))), 0.0)
+            low = stylise(piece, max(8, int(round(spec["far_tris"] * rel ** 1.5))), 0.0, sm, hm)
         else:
-            low = stylise(piece, max(30, int(round(spec["tris"] * rel))))
+            low = stylise(piece, max(30, int(round(spec["tris"] * rel * PIECE_TRIS.get(piece, 1.0)))), 12.0, sm, hm)
         d = Vector((cx - x, cy - y))
-        tdir = math.atan2(d.y, d.x) if d.length > 0.3 else math.radians(yaw)
+        if "lean_dir" in spec:  # cliffs lean back into the hill
+            tdir = math.radians(spec["lean_dir"])
+        else:
+            tdir = math.atan2(d.y, d.x) if d.length > 0.3 else math.radians(yaw)
         pts = boulder_points(low, dims, up, yaw, tilt, tdir)
         if far:
             # the coarse hull lies inside the near one: grow it a little to keep the outline
@@ -670,22 +717,24 @@ SMALL_PIECES = ["namaqualand_boulders_01:0", "namaqualand_boulders_01:1", "rock_
                 "rock_moss_set_02:1", "rock_moss_set_02:6"]
 
 
-def foot_stones(geo, count, seed, ground_z):
-    """Small stones round the foot of a pile (K4); each carries the part of its nearest boulder."""
+def foot_stones(geo, count, seed, ground_z, arc=(0.0, TAU)):
+    """Small stones round the foot of a pile (K4), over the directions `arc` (radians; cliffs:
+    the front only); each carries the part of its nearest boulder."""
     if not count:
         return
     rng = random.Random(seed)
     lo, hi = geo.bounds()
     bvh = BVHTree.FromPolygons(geo.v, geo.f, all_triangles=True)
     mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, ground_z + 0.3))
-    a0 = rng.uniform(0, TAU)
+    a0 = rng.uniform(0, TAU) if arc == (0.0, TAU) else arc[0]
+    span = arc[1] - arc[0]
     nb = int(max(geo.part))
     centres = []
     for j in range(nb):
         ps = [p for p, pt in zip(geo.v, geo.part) if int(pt) == j + 1]
         centres.append(sum(ps, Vector((0, 0, 0))) / len(ps))
     for k in range(count):
-        a = a0 + TAU * (k + rng.uniform(-0.3, 0.3)) / count
+        a = a0 + span * (k + (0.0 if span == TAU else 0.5) + rng.uniform(-0.3, 0.3)) / count
         d = Vector((math.cos(a), math.sin(a), 0.0))
         hit = bvh.ray_cast(mid + d * 40.0, -d, 80.0)
         if hit[0] is None:
@@ -730,7 +779,7 @@ def _ao_dirs(n=32):
     return AO_DIRS
 
 
-def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, tone=0.06):
+def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, tone=0.06, ledge=False, crev_w=0.9):
     """Per-corner normals and colours. `grass` 0..1.5 sets how much of the top carries the thin
     olive skin; `wet` is the water line height (coast rocks)."""
     occ_v, occ_f = list(geo.v), list(geo.f)
@@ -799,7 +848,7 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
             # the scan's own light and dark, low-passed, as a gentle modulation
             m = geo.lum[k] * (0.55 + 0.45 * geo.sao[k])
             col = mul3(col, bt * max(0.82, min(1.12, 0.62 + 0.4 * m)))
-            dark = clamp01((1.0 - ao[k]) * 1.35 + crev[k] * (0.9 if geo.bi[k] < 100 else 0.3))
+            dark = clamp01((1.0 - ao[k]) * 1.35 + crev[k] * (crev_w if geo.bi[k] < 100 else 0.3))
             col = lerp3(col, SHADE, smooth(0.08, 0.55, dark) * 0.85)
             col = lerp3(col, CRACK, smooth(0.55, 0.95, dark) * 0.85)
             if ground_z is not None:
@@ -809,7 +858,7 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
                 w = 1.0 - smooth(wet - 0.1, wet + 0.8, p.z)
                 col = lerp3(col, WET, 0.7 * w)
             if grass > 0.0 and geo.bi[k] < 100:
-                g = grass_weight(p, n, vn[k], ao[k], top_z, ground_z or 0.0, grass, seed)
+                g = grass_weight(p, n, vn[k], ao[k], top_z, ground_z or 0.0, grass, seed, ledge)
                 if g > 0.0:
                     gc = lerp3(GRASS_DARK, GRASS_LIGHT, vnoise(p, 0.8, seed + 5))
                     gc = mul3(gc, lerp(0.6, 1.0, ao[k]))
@@ -818,14 +867,14 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
     geo.normals, geo.colours = normals, colours
 
 
-def grass_weight(p, n, vn, ao, top_z, ground_z, amount, seed):
+def grass_weight(p, n, vn, ao, top_z, ground_z, amount, seed, ledge=False):
     """A thin olive skin in the saddles and over the shoulders of the top of a pile (K3): on
     up-facing surface (vertex normal, so the edge does not follow the facets) in the upper part,
     more where the surface is cupped (moderate AO between boulders), broken up by two noises and
     only partly mixed, so it never reads as a lid."""
     up = smooth(0.55, 0.95, vn.z)
     h = clamp01((p.z - ground_z) / max(0.1, top_z - ground_z))
-    high = smooth(0.4, 0.85, h)
+    high = smooth(0.12, 0.5, h) if ledge else smooth(0.4, 0.85, h)  # cliffs: on every ledge
     saddle = smooth(0.95, 0.7, ao) * smooth(0.3, 0.6, h)  # cupped between boulders, not low down
     noise = vnoise(p, 0.6, seed) * 0.6 + vnoise(p, 2.1, seed + 1) * 0.4
     v = up * (high * 0.55 + saddle * 0.8) * amount + (noise - 0.55) * 1.1
@@ -990,6 +1039,59 @@ STONES = {
     "stone_c": dict(seed=9303, tris=70, far_tris=14, sink=0.06, boulders=[(S7, (0.64, 0.56, 0.5), (0.0, 0.0), 10, 0, "g", "z")]),
 }
 
+# Cliff kit pieces: the 3D rock masses of a steep face (the board's massif outcrops). Local
+# frame: the face looks along -Y (Blender; glTF/three.js +Z), the hill lies behind (+Y), the
+# base reaches CLIFF_SINK below local 0. Lower masses stand on the ground, the next tiers are
+# dropped onto them a little further back, so the face steps back like a weathered granite
+# wall; the tops and ledges carry the thin grass skin. Wall scans (namaqualand_cliff_01, its
+# open back capped and hidden in the hill) and the large boulder scans make up the masses.
+CL1 = "namaqualand_cliff_01:0"
+# The wall scan is a facade of many small rounded blocks: smoothed harder and given fewer
+# triangles, they fuse into one stepped mass with ledges (as the board's massif reads).
+PIECE_STYLE = {CL1: (10, 0.3)}  # piece -> (smoothing passes, push towards the hull)
+PIECE_TRIS = {CL1: 0.7}
+CLIFF_SINK = 1.0
+CLIFFS = {
+    # about 12 m wide, 9 m high, 5 m deep: one big dome with a lower shoulder in front
+    "cliff_a": dict(seed=7101, grass=1.1, stones=6, tris=440, far_tris=150, lean_dir=90, crev=0.4, style=(8, 0.3),
+                    boulders=[
+        (N4, (12.0, 5.6, 9.6), (0.0, 0.4), 20, 2, "g", "z"),
+        (CL1, (7.0, 4.0, 5.4), (-3.4, -0.9), -6, 2, "g", "z"),
+        (M2[3], (3.2, 2.8, 2.4), (4.6, -2.2), 75, 8, "g", "z"),
+    ]),
+    # about 10 m wide, 6 m high, 5 m deep: the low wall, a long mass and a shoulder
+    "cliff_b": dict(seed=7202, grass=1.2, stones=5, tris=440, far_tris=150, lean_dir=90, crev=0.4, style=(8, 0.3),
+                    boulders=[
+        (N3, (10.4, 5.0, 7.0), (0.0, 0.2), 10, 2, "g", "z"),
+        (M1[5], (5.0, 3.8, 4.4), (3.6, -0.7), 150, 3, "g", "z"),
+        (M2[0], (2.8, 2.4, 1.9), (-4.4, -2.0), 200, 8, "g", "z"),
+    ]),
+    # about 14 m wide, 11 to 12 m high, 6 m deep: the tall wall, a dome in front, a step back
+    "cliff_c": dict(seed=7303, grass=1.0, stones=7, tris=480, far_tris=130, lean_dir=90, crev=0.4, style=(8, 0.3),
+                    boulders=[
+        (CL1, (14.0, 6.4, 10.6), (0.0, 0.4), 8, 2, "g", "z"),
+        (N4, (8.0, 6.0, 7.0), (-3.6, -0.7), 60, 2, "g", "z"),
+        (N3, (8.0, 5.0, 3.6), (2.6, 2.6), 110, 2, "d", "z"),
+        (M2[3], (3.4, 3.0, 2.6), (5.8, -2.4), 90, 8, "g", "z"),
+    ]),
+    # outer corner: faces towards -Y and +X, the hill in the -X/+Y quadrant; about 13 x 13 m
+    "cliff_corner_a": dict(seed=7404, grass=1.1, stones=6, tris=440, far_tris=120, crev=0.4, style=(8, 0.3),
+                           boulders=[
+        (N4, (10.0, 9.6, 9.4), (0.0, 0.0), 45, 2, "g", "z"),
+        (N3, (7.6, 4.8, 6.6), (-5.8, 1.0), -5, 2, "g", "z"),
+        (M1[0], (5.0, 7.6, 6.6), (1.4, 6.0), 90, 2, "g", "z"),
+        (M2[3], (3.0, 2.6, 2.2), (3.6, -3.4), 60, 8, "g", "z"),
+    ]),
+    # crown for the top edge of a face: a low row of rounded masses with grass, about 12 x 5 x 2.5 m
+    "cliff_top_a": dict(seed=7505, grass=1.4, stones=0, tris=520, far_tris=96, lean_dir=90, crev=0.4, style=(6, 0.25),
+                        boulders=[
+        (N3, (6.4, 4.6, 3.4), (-2.4, 0.0), 20, 3, "g", "z"),
+        (M2[5], (4.8, 4.0, 3.2), (2.4, 0.3), 120, 4, "g", "z"),
+        (M1[3], (4.0, 3.6, 3.4), (5.6, -0.2), 220, 4, "g", "z"),
+        (M2[4], (3.4, 2.8, 2.2), (-6.2, 0.5), 300, 5, "g", "z"),
+    ]),
+}
+
 
 def family(kind):
     for prefix in sorted(LIMITS, key=len, reverse=True):
@@ -1050,6 +1152,13 @@ def build_kind(kind, far=False):
         spec = STONES[kind]
         geo = compose(dict(spec, boulders=spec["boulders"]), far, 0.0, spec["sink"])
         out = [(kind, geo)]
+    elif fam == "cliff":
+        spec = CLIFFS[kind]
+        geo = compose(spec, far, 0.0, CLIFF_SINK)
+        if not far:
+            arc = (-0.6 * math.pi, 0.25 * math.pi) if "corner" in kind else (-0.92 * math.pi, -0.08 * math.pi)
+            foot_stones(geo, spec["stones"], spec["seed"] * 10 + 9, 0.0, arc)
+        out = [(kind, geo)]
     else:
         raise ValueError(kind)
     if far:
@@ -1064,6 +1173,8 @@ def build_kind(kind, far=False):
         grade(geo, None, 2.2, wet=0.15, seed=seed, normal_face=nf)
     elif fam == "boulder":
         grade(geo, 0.0, 1.6, grass=spec["grass"], seed=seed, normal_face=nf)
+    elif fam == "cliff":
+        grade(geo, 0.0, 3.0, grass=spec["grass"], seed=seed, normal_face=nf, ledge=True, crev_w=spec["crev"])
     else:
         grade(geo, 0.0, 0.6, seed=seed, normal_face=nf)
     if fam in ("boulder", "stone"):
@@ -1222,8 +1333,8 @@ def near_far_problems(name, far_info):
     lo_n, hi_n = _extent(near_info)
     lo_f, hi_f = _extent(far_info)
     fam = family(kind)
-    axes = (1,) if fam == "rock_tor" else (0, 1, 2)
-    tol = 0.08 if fam == "rock_tor" else 0.06
+    axes = (1,) if fam in ("rock_tor", "cliff") else (0, 1, 2)
+    tol = 0.08 if fam in ("rock_tor", "cliff") else 0.06
     for i in axes:
         sn, sf = hi_n[i] - lo_n[i], hi_f[i] - lo_f[i]
         if abs(sf - sn) > tol * sn:
@@ -1267,6 +1378,14 @@ def verify_all(names):
                 problems.append("rock pile needs one part per boulder")
             if not (6.0 <= info["ymax"] <= 10.5):
                 problems.append("pile height %.2f outside 6..10 m" % info["ymax"])
+        if fam == "cliff":
+            lo_h, hi_h = (2.0, 5.0) if "top" in kind else (5.0, 12.5)
+            if not (lo_h <= info["ymax"] <= hi_h):
+                problems.append("cliff height %.2f outside %g..%g m" % (info["ymax"], lo_h, hi_h))
+            if info["ymin"] > -0.9:
+                problems.append("cliff base %.2f not 1 m below ground" % info["ymin"])
+            if not far and len(parts) < 3:
+                problems.append("cliff needs one part per chunk")
         if fam == "rock_coast":
             if info["ymin"] > -1.0:
                 problems.append("coast rock bottom not below water")
@@ -1315,15 +1434,34 @@ def colliders(kind, max_circles=6, inset=0.85):
     by_part = {}
     for k in core:
         by_part.setdefault(int(geo.part[k]), []).append((geo.v[k].x, -geo.v[k].y, geo.v[k].z))
+    split = family(kind) == "cliff"
+    if split:
+        max_circles = 8
     circles = []
     for part in sorted(by_part):
         pts = np.array(by_part[part])
         if pts[:, 2].min() > 0.0:
             continue
-        lo, hi = pts[:, :2].min(axis=0), pts[:, :2].max(axis=0)
-        c = (lo + hi) / 2
-        r = float(np.max(np.linalg.norm(pts[:, :2] - c, axis=1)))
-        circles.append((float(c[0]), float(c[1]), r))
+        xy = pts[:, :2]
+        groups = [xy]
+        if split:
+            # long wall masses: one circle per slab along their long axis, not one huge circle
+            # that would reach far out in front of the face
+            c0 = xy.mean(axis=0)
+            w, vec = np.linalg.eigh(np.cov((xy - c0).T))
+            axis = vec[:, int(np.argmax(w))]
+            t = (xy - c0) @ axis
+            u = (xy - c0) @ np.array([-axis[1], axis[0]])
+            k = int(min(4, max(1, math.ceil((t.max() - t.min()) / max(0.5, 1.2 * (u.max() - u.min()))))))
+            edges = np.linspace(t.min(), t.max(), k + 1)
+            groups = [xy[(t >= edges[j]) & (t <= edges[j + 1])] for j in range(k)]
+        for g in groups:
+            if len(g) == 0:
+                continue
+            lo, hi = g.min(axis=0), g.max(axis=0)
+            c = (lo + hi) / 2
+            r = float(np.max(np.linalg.norm(g - c, axis=1)))
+            circles.append((float(c[0]), float(c[1]), r))
     while len(circles) > max_circles:
         best = None
         for i in range(len(circles)):
@@ -1469,7 +1607,73 @@ def lineup(cam, kinds, path, far=False, spacing=10.0, res=(1600, 800), margin=1.
     remove_objects(objs)
 
 
+def _hill(name, heights, front=1.0, rise=7.0, x0=-45.0, x1=45.0, y1=50.0):
+    """A ground heightfield behind a cliff line: 0 in front (y < front), rising to H(x) over
+    `rise` metres, H piecewise linear through `heights` [(x, h)]; the land the wall holds up."""
+    def H(x):
+        if x <= heights[0][0]:
+            return heights[0][1]
+        for (xa, ha), (xb, hb) in zip(heights, heights[1:]):
+            if x <= xb:
+                return ha + (hb - ha) * (x - xa) / (xb - xa)
+        return heights[-1][1]
+    nx, ny = int(x1 - x0), int(y1 - front + 6)
+    verts, faces = [], []
+    for j in range(ny + 1):
+        y = front - 6 + j
+        for i in range(nx + 1):
+            x = x0 + i
+            verts.append((x, y, H(x) * smooth(front, front + rise, y)))
+    for j in range(ny):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    mat = bpy.data.materials.new(name)
+    if getattr(mat, "node_tree", None) is None:
+        mat.use_nodes = True
+    gb = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    gb.inputs["Base Color"].default_value = tuple(to_linear(c) for c in GROUND) + (1.0,)
+    gb.inputs["Roughness"].default_value = 1.0
+    me.materials.append(mat)
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+# A short face for the check renders: (kind, x, y, yaw degrees, scale) along a face looking at -Y,
+# overlapping, then crown pieces on the top edge (z from the hill height there, sunk 1 m).
+CLIFF_WALL = [("cliff_b", -22.5, 0.4, 8.0, 0.95), ("cliff_a", -13.0, 0.0, -6.0, 1.0), ("cliff_c", -1.5, 0.6, 4.0, 1.0),
+              ("cliff_a", 9.5, 0.2, 14.0, 1.15), ("cliff_corner_a", 18.5, 0.8, 0.0, 1.0)]
+CLIFF_HILL = [(-30.0, 5.6), (-23.0, 6.0), (-13.0, 7.6), (-2.0, 9.6), (10.0, 8.6), (18.0, 7.6), (30.0, 7.0)]
+CLIFF_TOPS = [("cliff_top_a", -20.0, 4.6, 170.0, 0.9), ("cliff_top_a", 4.0, 5.0, 10.0, 1.1)]
+
+
+def render_cliffs(cam, out_dir):
+    hill = _hill("cliff_hill", CLIFF_HILL, front=2.5, rise=3.5)
+    objs = [hill]
+    for i, (k, x, y, yaw, sc) in enumerate(CLIFF_WALL):
+        objs += place_kind(k, (x, y, 0), math.radians(yaw), sc, prefix="w%d_" % i)
+    for i, (k, x, y, yaw, sc) in enumerate(CLIFF_TOPS):
+        h = min(hh for xx, hh in CLIFF_HILL if abs(xx - x) < 12) * smooth(2.5, 6.0, y) - 0.3
+        objs += place_kind(k, (x, y, h), math.radians(yaw), sc, prefix="t%d_" % i)
+    game_camera(cam, (0.0, 2.0, 3.0), 70.0, res=(1600, 900))
+    render(os.path.join(out_dir, "cliff_wall_game.png"))
+    game_camera(cam, (0.0, 4.0, 0.0), 130.0, res=(1600, 900))
+    render(os.path.join(out_dir, "cliff_wall_130m.png"))
+    remove_objects(objs)
+    for i, (far, name) in enumerate(((False, "cliffs.png"), (True, "cliffs_far.png"))):
+        objs = []
+        for j, k in enumerate(["cliff_a", "cliff_b", "cliff_c", "cliff_corner_a", "cliff_top_a"]):
+            objs += place_kind(k, ((j - 2) * 15.0, 0, 0), 0.0, far=far, prefix="c%d%d_" % (i, j))
+        frame_camera(cam, objs, res=(1800, 700), margin=1.05)
+        render(os.path.join(out_dir, name))
+        remove_objects(objs)
+
+
 def render_checks(cam):
+    render_cliffs(cam, os.path.join(SHOT_DIR, "cliffs"))
     tors = ["rock_tor_a", "rock_tor_b", "rock_tor_c"]
     lineup(cam, tors, os.path.join(SHOT_DIR, "rocks.png"), spacing=22.0)
     lineup(cam, tors, os.path.join(SHOT_DIR, "rocks_far.png"), far=True, spacing=22.0)
@@ -1556,7 +1760,7 @@ def main():
     if "--colliders" in ARGS:
         print("\nCOLLIDERS = {")
         for kind in KINDS:
-            if family(kind) in ("rock_tor", "rock_coast"):
+            if family(kind) in ("rock_tor", "rock_coast", "cliff"):
                 print('    "%s": %s,' % (kind, colliders(kind)))
         print("}")
     if RENDER:
