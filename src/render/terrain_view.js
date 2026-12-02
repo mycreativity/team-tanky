@@ -41,6 +41,7 @@ import { applyHaze, GROUND_LIGHT, SEA_COLOR } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
+import { PATH_BINS } from '../world/path_dir.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
@@ -146,7 +147,10 @@ float tNoise(vec2 p) {
 //  - the two strongest channels, each less the third strongest so nothing jumps where the
 //    second and third swap;
 //  - each channel's texture: projected along the camera's 40 degree view (u = x,
-//    v = z - tan(40) y), so the camera-facing slopes are not stretched; two fetches at
+//    v = z - tan(40) y), so the camera-facing slopes are not stretched; the path texture
+//    (streaks top to bottom, ruts) is turned so its streaks run along the path, from the
+//    level's path-direction map (src/world/path_dir.js: the two nearest of PATH_BINS fixed
+//    turns, blended, since a turn that changes per pixel would smear); two fetches at
 //    different offsets blended by a noise in world space (offsets only, no rotation, so the
 //    strokes keep their direction), the blend following the painted height; the `_2`
 //    variant mixed in by a slower noise; each layer scaled to the flat colour of its
@@ -165,7 +169,32 @@ uniform vec3 uBalance[16];
 uniform vec3 uGrassDry, uGrassLush, uMoss;
 uniform sampler2D uWater;
 uniform vec3 uSkyZenith, uSkyGrazing;
+uniform sampler2D uPathDir;
+uniform vec4 uPathGrid; // minX, minZ, cell of the path-direction map
+uniform vec2 uPathSize; // its texels along x and z
 float gWet; // wetness of this pixel (water_field.js), read by layerColour
+vec3 gPath; // the path texture's two turns (radians) and the blend between them (pathBins)
+
+// The path-direction map at a world point: the two fixed turns and their blend, as
+// decodePathDir and pathBins in src/world/path_dir.js.
+vec3 pathTurns(vec2 wxz) {
+  vec3 pd = texture2D(uPathDir, ((wxz - uPathGrid.xy) / uPathGrid.z + 0.5) / uPathSize).rgb;
+  vec2 d = (pd.rg * 255.0 - 128.0) / 127.0;
+  vec2 e = mix(vec2(-1.0, 0.0), d, clamp(pd.b, 0.0, 1.0));
+  if (dot(e, e) < 1e-8) e = vec2(-1.0, 0.0);
+  const float PI = 3.14159265;
+  const float BINS = ${PATH_BINS.toFixed(1)};
+  float a = 0.5 * atan(e.y, e.x);
+  if (a < 0.0) a += PI;
+  float f = min(a / (PI / BINS), BINS - 1e-4);
+  float k0 = floor(f);
+  return vec3(k0 * PI / BINS, mod(k0 + 1.0, BINS) * PI / BINS, f - k0);
+}
+// (px, pz) with the texture turned so its v axis runs along the direction at angle phi (pathUv).
+vec2 pathTurn(vec2 p, float phi) {
+  float c = cos(phi), s = sin(phi);
+  return vec2(p.x * s - p.y * c, p.x * c + p.y * s);
+}
 
 vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
   float idx = k * 8.0, fi = floor(idx), f = fract(idx);
@@ -178,13 +207,9 @@ vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
   return mix(a, b, smoothstep(0.25, 0.75, f + clamp((b.a - a.a) * 0.6, -0.25, 0.25)));
 }
 
-vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
-  float s = uTexScale[i];
-  vec2 uv = pw * s;
-  gx *= s; gy *= s;
+// A channel's texture and its _2 variant (mixed by vm), at uv with gradients gx, gy.
+vec4 layerFetch(int i, vec2 uv, vec2 gx, vec2 gy, float k, float vm) {
   float fl = float(i);
-  float k = tNoise(wxz / 23.0 + fl * 7.13);
-  float vm = smoothstep(0.4, 0.6, tNoise(wxz / 37.0 + vec2(fl * 13.7, 5.3)));
   int v = int(uVariant[i] + 0.5);
   vec4 c = vec4(0.0);
   if (vm < 0.999) {
@@ -195,6 +220,27 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
     vec4 m = tileFetch(float(v), uv + (v == i ? vec2(0.37, 0.61) : vec2(0.0)), gx, gy, 1.0 - k);
     c += vm * vec4(m.rgb * uBalance[v], m.a);
   }
+  return c;
+}
+
+vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
+  float s = uTexScale[i];
+  float fl = float(i);
+  float k = tNoise(wxz / 23.0 + fl * 7.13);
+  float vm = smoothstep(0.4, 0.6, tNoise(wxz / 37.0 + vec2(fl * 13.7, 5.3)));
+  vec4 c;
+  if (i == 3) {
+    // Path: the streaks along the path. Each fixed turn is a rigid rotation of the texture
+    // (gradients turned with it); the blend leans on the painted height like tileFetch, and
+    // is exactly 0 or 1 at the ends of a bin, so nothing jumps where the pair of turns changes.
+    vec4 c0 = gPath.z < 0.999 ? layerFetch(i, pathTurn(pw, gPath.x) * s, pathTurn(gx, gPath.x) * s, pathTurn(gy, gPath.x) * s, k, vm) : vec4(0.0);
+    vec4 c1 = gPath.z > 0.001 ? layerFetch(i, pathTurn(pw, gPath.y) * s, pathTurn(gx, gPath.y) * s, pathTurn(gy, gPath.y) * s, k, vm) : vec4(0.0);
+    float b = gPath.z < 0.001 ? 0.0 : gPath.z > 0.999 ? 1.0 : smoothstep(0.2, 0.8, gPath.z + clamp((c1.a - c0.a) * 0.6, -0.2, 0.2));
+    c = mix(c0, c1, b);
+  } else {
+    c = layerFetch(i, pw * s, gx * s, gy * s, k, vm);
+  }
+  gx *= s; gy *= s;
   // Less of the texture's own contrast where a pixel covers more ground (zoomed out), so the
   // tiles do not form a fine lattice in the overview.
   float mpp = max(length(gx), length(gy)) / s; // metres per pixel
@@ -274,6 +320,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
     vec2 gx = dFdx(pw), gy = dFdy(pw);
     vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.25, 0.55, macro));
+    gPath = (ia == 3 || ib == 3) ? pathTurns(wxz) : vec3(1.5707963, 1.5707963, 0.0);
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
     vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
     // Height blend.
@@ -330,6 +377,15 @@ export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PA
 /** The standing-water field (water_field.js) as an RG texture over the height grid. */
 function waterTexture(field) {
   return dataTexture(field.data, field.nx, field.nz, THREE.RGFormat, THREE.UnsignedByteType);
+}
+
+const NO_PATH_DIR = new Uint8Array([128, 128, 0, 255]); // weight 0: the path texture as painted
+
+/** The level's path-direction map (path_dir.js) as an RGBA texture; a neutral texel without one. */
+function pathDirTexture(level) {
+  const m = level.pathDir;
+  return m ? dataTexture(m.data, m.nx, m.nz, THREE.RGBAFormat, THREE.UnsignedByteType)
+    : dataTexture(NO_PATH_DIR, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
 }
 
 /** Linear multiplier that turns colour `base` into `hex`. */
@@ -432,6 +488,9 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       uWater: { value: waterTexture(water) },
       uSkyZenith: { value: new THREE.Color(WATER_ZENITH) },
       uSkyGrazing: { value: new THREE.Color(WATER_GRAZING) },
+      uPathDir: { value: pathDirTexture(level) },
+      uPathGrid: { value: level.pathDir ? new THREE.Vector4(level.minX, level.minZ, level.pathDir.cell, 0) : new THREE.Vector4(0, 0, 1, 0) },
+      uPathSize: { value: level.pathDir ? new THREE.Vector2(level.pathDir.nx, level.pathDir.nz) : new THREE.Vector2(1, 1) },
     });
   }
 
@@ -508,6 +567,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       uniforms.uLayers.value = makeGroundTexture(ground);
       uniforms.uWater.value.dispose();
       uniforms.uWater.value = waterTexture(water);
+      uniforms.uPathDir.value.dispose();
+      uniforms.uPathDir.value = pathDirTexture(level);
     }
   }
 

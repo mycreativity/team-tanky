@@ -56,6 +56,12 @@
     "nz": 201,
     "unit": 0.5
   },
+  "pathDir": {
+    "file": "path_dir.png",
+    "cell": 1,
+    "nx": 301,
+    "nz": 201
+  },
   "props": "props.json",
   "decals": "decals.json",
   "bases": [

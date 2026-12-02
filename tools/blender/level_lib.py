@@ -37,6 +37,10 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
                                               node coordinates for building them
     distance_to(mask, cell, cap)              metres from every node to the nearest True node
                                               of a mask (e.g. level.height < 0 for the sea)
+    level.add_path_direction(tx, tz, w)       which way a worn path runs, for the path texture's
+                                              streaks: (nz, nx) arrays of the direction (tx, tz)
+                                              and a weight 0..1 (NaN or 0 = no path here); paths
+                                              add up. Exported as path_dir.png (see below)
     level.place(kind, x, z, rot, scale, tint=None)   a prop; rot in radians about Y. Its y is
                                               the ground under it, sampled again at export from
                                               the exported height grid (bilinear, as
@@ -51,7 +55,14 @@ Steps after build (tools/blender/build_level.py runs them in this order):
     level.bake()           bake.png from the terrain alone: sun visibility, sky visibility,
                            sun-clear height (bake_visibility)
     level.export(folder)   writes level.json, height.u16, ground_a.png, ground_b.png,
-                           bake.png, shore.png, props.json, decals.json
+                           bake.png, shore.png, props.json, decals.json, and path_dir.png
+                           when add_path_direction was called
+
+Path direction (path_dir.png, optional; src/world/path_dir.js reads it): the directions given
+to add_path_direction are summed as doubled-angle vectors w * (cos 2a, sin 2a) (a and a + pi
+are the same: a rut has no front and back, and two paths meeting do not cancel), blurred over
+PATH_DIR_BLUR metres, divided by the blurred weight, and written on a 1 m grid: R, G =
+128 + 127 * vector, B = 255 * weight (the blurred weight, at most 1), A = 255.
 
 Prop footprints (PROP_FAMILIES): the radius written to props.json is the family's radius at
 scale 1 times the prop's scale; trees and rock formations block the tank (radius +
@@ -117,6 +128,8 @@ BAKE_CELL = 0.5
 BAKE_CLEAR_STEP = 0.1
 SHORE_CELL = 1.0
 SHORE_UNIT = 0.5  # metres per unit of shore.png
+PATH_DIR_CELL = 1.0  # path_dir.png
+PATH_DIR_BLUR = 1.5  # metres, half-width of each of the two box passes over the direction vectors
 SEA_LEVEL = 0.0  # the water surface; the shore map's waterline is where the ground crosses it
 
 DEFAULT_SUN = (0.62, 0.40, -0.67)  # towards the sun; normalised on export
@@ -234,6 +247,7 @@ class Level:
         self.ground = np.zeros((self.nz, self.nx, len(GROUND)), dtype=np.float64)
         self.ground[:, :, 0] = 1.0
         self.bake_rgba = None
+        self.path_dir = None  # (nz, nx, 3): summed w * cos 2a, w * sin 2a, w (add_path_direction)
         self.props = []
         self.decals = []
         self.bases = []
@@ -345,6 +359,41 @@ class Level:
         k = self._channel(channel)
         w = np.broadcast_to(np.asarray(w, dtype=np.float64), self.height.shape)
         self._apply_paint(self.ground, k, w, np.isfinite(w), mode)
+
+    def add_path_direction(self, tx, tz, w):
+        """Adds which way a path runs (see "Path direction" in the module header): (nz, nx)
+        arrays of the direction (tx, tz), any length, and a weight 0..1; NaN or 0 = none."""
+        shape = self.height.shape
+        tx = np.broadcast_to(np.asarray(tx, dtype=np.float64), shape)
+        tz = np.broadcast_to(np.asarray(tz, dtype=np.float64), shape)
+        w = np.broadcast_to(np.asarray(w, dtype=np.float64), shape)
+        l2 = tx * tx + tz * tz
+        ok = np.isfinite(w) & np.isfinite(l2) & (l2 > 1e-18) & (w > 0)
+        w = np.where(ok, np.clip(w, 0.0, 1.0), 0.0)
+        l2 = np.where(ok, l2, 1.0)
+        if self.path_dir is None:
+            self.path_dir = np.zeros(shape + (3,), dtype=np.float64)
+        self.path_dir[..., 0] += np.where(ok, w * (tx * tx - tz * tz) / l2, 0.0)
+        self.path_dir[..., 1] += np.where(ok, w * 2.0 * tx * tz / l2, 0.0)
+        self.path_dir[..., 2] += w
+
+    def path_dir_bytes(self):
+        """path_dir.png's RGBA on the 1 m grid (see "Path direction"), or None without paths."""
+        if self.path_dir is None:
+            return None
+        r = int(round(PATH_DIR_BLUR / HEIGHT_CELL))
+        acc = [_box_blur(_box_blur(self.path_dir[..., k], r), r) for k in range(3)]
+        wsum = acc[2]
+        has = wsum > 1e-6
+        vx = np.where(has, acc[0] / np.maximum(wsum, 1e-6), 0.0)
+        vz = np.where(has, acc[1] / np.maximum(wsum, 1e-6), 0.0)
+        rgba = np.empty(self.height.shape + (4,), dtype=np.uint8)
+        rgba[..., 0] = np.clip(np.floor(128.0 + 127.0 * vx + 0.5), 1, 255)
+        rgba[..., 1] = np.clip(np.floor(128.0 + 127.0 * vz + 0.5), 1, 255)
+        rgba[..., 2] = np.floor(np.clip(wsum, 0.0, 1.0) * 255.0 + 0.5)
+        rgba[..., 3] = 255
+        step = int(round(PATH_DIR_CELL / HEIGHT_CELL))
+        return np.ascontiguousarray(rgba[::step, ::step])
 
     def sample_height(self, x, z, grid=None):
         """Ground height at (x, z) exactly as sampleHeight in level.js and as the game draws it:
@@ -528,11 +577,19 @@ class Level:
                      "clearStep": BAKE_CLEAR_STEP},
             "shore": {"file": "shore.png", "cell": _num(SHORE_CELL), "nx": snx, "nz": snz,
                       "unit": SHORE_UNIT},
+        }
+        path_dir = self.path_dir_bytes()
+        if path_dir is not None:
+            pnz, pnx = path_dir.shape[:2]
+            if (pnx, pnz) != (_cells(self.width, PATH_DIR_CELL, "path_dir"), _cells(self.depth, PATH_DIR_CELL, "path_dir")):
+                raise AssertionError("path_dir grid size")
+            meta["pathDir"] = {"file": "path_dir.png", "cell": _num(PATH_DIR_CELL), "nx": pnx, "nz": pnz}
+        meta.update({
             "props": "props.json",
             "decals": "decals.json",
             "bases": [{"kind": b["kind"], "x": _num(b["x"]), "z": _num(b["z"]),
                        "startRadius": _num(b["startRadius"])} for b in self.bases],
-        }
+        })
 
         props = []
         for p in self.props:
@@ -561,8 +618,15 @@ class Level:
             "props.json": _json_list("props", props),
             "decals.json": _json_list("decals", decals),
         }
+        names = list(FILES)
+        stale = os.path.join(folder, "path_dir.png")
+        if path_dir is not None:
+            out["path_dir.png"] = png_rgba(path_dir)
+            names.append("path_dir.png")
+        elif os.path.exists(stale):
+            os.remove(stale)  # a level that no longer has paths leaves no old map behind
         written = []
-        for name in FILES:
+        for name in names:
             path = os.path.join(folder, name)
             with open(path, "wb") as f:
                 f.write(out[name])

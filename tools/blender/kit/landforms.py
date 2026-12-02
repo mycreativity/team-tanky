@@ -322,6 +322,16 @@ class _Patch:
         full[self.sl] = w
         self.level.paint_grid(channel, full)
 
+    def direction(self, tx, tz, w):
+        """Which way a path runs here (level.add_path_direction), from window arrays."""
+        shape = self.level.height.shape
+        full = []
+        for a in (tx, tz, w):
+            f = np.zeros(shape)
+            f[self.sl] = a
+            full.append(f)
+        self.level.add_path_direction(*full)
+
     def slope(self):
         h = self.h
         if min(h.shape) < 3:
@@ -877,7 +887,7 @@ def path(level, points, width=4.0, seed=0):
     """A worn path along a spline through the points (G3): its width wanders between about
     0.7 and 1.3 times `width`, its edges are ragged with grass creeping in, a fringe of
     earth runs along it, and its bed is flattened across and worn about 0.12 m into the
-    ground. Path-edge decals follow both edges here and there; a few pebbles lie on it."""
+    ground; its direction goes to the path-direction map. Path-edge decals follow both edges here and there; a few pebbles lie on it."""
     log = _Log(level)
     pts = np.asarray(points, dtype=np.float64)
     rand = Rand(seed, "path", float(pts[0][0]), float(pts[0][1]))
@@ -915,6 +925,9 @@ def path(level, points, width=4.0, seed=0):
     patch.paint("earth", 0.55 * smoothstep(hw - 0.3, hw + 0.3, de) * (1.0 - smoothstep(hw + 0.4, fringe_out, de)) * ok)
     creep = smoothstep(0.22, 0.45, fbm(patch.X, patch.Z, rand.seed(), 1.6)) * smoothstep(0.45, 0.95, d / hw)
     patch.paint("path", (1.0 - smoothstep(hw - 0.4, hw + 0.6, de)) * (1.0 - 0.7 * creep) * ok)
+    # Which way it runs (path_dir.png), out to a few metres beyond the paint, so the path
+    # texture's streaks (ruts) follow the path.
+    patch.direction(F.tx, F.tz, (1.0 - smoothstep(hw + 2.0, hw + 4.0, d)) * ok)
 
     # Edge decals, grass (image top) away from the path.
     t = rand.uniform(3.0, 9.0)

@@ -85,7 +85,7 @@ export async function loadLevel(name, opts = {}) {
   };
 
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
-  const [height, groundA, groundB, bake, shore, props, decals] = await Promise.all([
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -93,6 +93,7 @@ export async function loadLevel(name, opts = {}) {
     png(meta.shore.file),
     json(meta.props),
     json(meta.decals),
+    meta.pathDir ? png(meta.pathDir.file) : undefined, // optional: only when level.json names it
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir });
 }

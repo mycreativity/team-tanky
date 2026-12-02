@@ -113,3 +113,8 @@ def _path_segment(level, ax, az, bx, bz, half, soft):
         return 1 - smoothstep(half, half + soft, d)
 
     level.paint("path", w, cx, cz, length / 2 + half + soft)
+    # Which way it runs, out to a few metres beyond the paint (path_dir.png).
+    X, Z = level.grid_xz()
+    t = np.clip((X - ax) * ux + (Z - az) * uz, 0, length)
+    d = np.hypot(X - ax - t * ux, Z - az - t * uz)
+    level.add_path_direction(ux, uz, 1 - smoothstep(half + soft + 2, half + soft + 4, d))

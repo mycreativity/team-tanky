@@ -18,6 +18,7 @@
 //                "channels": ["grass", "grass_dry", "earth", "path", "mud", "sand", "sand_wet", "rock"]},
 //     "bake":   {"file": "bake.png", "cell": 0.5, "nx", "nz", "clearStep": 0.1},
 //     "shore":  {"file": "shore.png", "cell": 1, "nx", "nz", "unit": 0.5},
+//     "pathDir": {"file": "path_dir.png", "cell": 1, "nx", "nz"},   optional
 //     "props": "props.json", "decals": "decals.json",
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
 //   }
@@ -28,6 +29,8 @@
 //              which the sun ray clears the terrain, in steps of clearStep (0 to 25.5 m), A unused.
 // shore.png    nx * nz, R: signed distance to the waterline, 128 = waterline, one unit = 0.5 m,
 //              positive on land. RGB or RGBA; only R is kept.
+// path_dir.png (optional) nx * nz RGBA: the direction the worn paths run, for the path
+//              texture's streaks; RG a doubled-angle vector, B a weight (src/world/path_dir.js).
 // props.json   {"props": [{"id", "kind", "x", "y", "z", "rot", "scale", "tint": [r, g, b],
 //              "radius", "blocks"?, "colliders"?, "detail"?}]}. `blocks` is authoritative when present;
 //              without it the kind decides (propBlocks). `radius` bounds the prop's footprint.
@@ -52,6 +55,7 @@ export const HEIGHT_CELL = 0.5, HEIGHT_STEP = 0.01;
 export const GROUND_CELL = 0.5;
 export const BAKE_CELL = 0.5, BAKE_CLEAR_STEP = 0.1;
 export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
+export const PATH_DIR_CELL = 1;
 
 /**
  * Prop kinds that are obstacles when props.json leaves `blocks` out: trees and rock
@@ -157,6 +161,11 @@ export function parseLevelJson(text) {
     if (!isName(g.file)) invalid('shore.file is missing');
     same(g.unit, SHORE_UNIT, 'shore.unit');
   });
+  if (meta.pathDir !== undefined) {
+    grid(meta, 'pathDir', PATH_DIR_CELL, (g) => {
+      if (!isName(g.file)) invalid('pathDir.file is missing');
+    });
+  }
   if (!isName(meta.props)) invalid('props (the props file) is missing');
   if (!isName(meta.decals)) invalid('decals (the decals file) is missing');
 
@@ -228,13 +237,15 @@ function readDecal(d, i) {
 /**
  * Builds the in-memory Level from a checked LevelMeta and the file contents:
  * {height: raw bytes of height.u16, groundA, groundB, bake, shore: decoded PNGs
- * ({width, height, data} as decodePng gives), props: parsed props.json, decals: parsed decals.json}.
+ * ({width, height, data} as decodePng gives), pathDir: the decoded path_dir.png (only when
+ * level.json names one), props: parsed props.json, decals: parsed decals.json}.
  *
  * Level = {name, minX, minZ, width, depth, sun: [x, y, z] (unit length),
  *   height: {cell, nx, nz, data: Float32Array metres},
  *   ground: {cell, nx, nz, data: Uint8Array, 8 weights per texel in GROUND order},
  *   bake: {cell, nx, nz, data: Uint8Array RGBA},
  *   shore: {cell, nx, nz, data: Uint8Array, the R channel, one byte per texel},
+ *   pathDir: {cell, nx, nz, data: Uint8Array RGBA} or null when the level has none,
  *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...]}
  */
 export function buildLevel(meta, files) {
@@ -263,6 +274,12 @@ export function buildLevel(meta, files) {
   const shore = new Uint8Array(s.nx * s.nz);
   for (let i = 0; i < shore.length; i++) shore[i] = sd[i * 4];
 
+  let pathDir = null;
+  if (meta.pathDir) {
+    const p = meta.pathDir;
+    pathDir = { cell: p.cell, nx: p.nx, nz: p.nz, data: image(files.pathDir, p, p.file).slice() };
+  }
+
   const props = list(files.props, 'props', 'props.json').map(readProp);
   const decals = list(files.decals, 'decals', 'decals.json').map(readDecal);
   const sl = Math.hypot(...meta.sun);
@@ -274,6 +291,7 @@ export function buildLevel(meta, files) {
     ground: { cell: g.cell, nx: g.nx, nz: g.nz, data: ground },
     bake: { cell: meta.bake.cell, nx: meta.bake.nx, nz: meta.bake.nz, data: bake },
     shore: { cell: s.cell, nx: s.nx, nz: s.nz, data: shore },
+    pathDir,
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
   };

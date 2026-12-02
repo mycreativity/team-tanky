@@ -25,5 +25,6 @@ export async function loadLevelFolder(name) {
     props: JSON.parse(fs.readFileSync(path.join(dir, meta.props), 'utf8')),
     decals: JSON.parse(fs.readFileSync(path.join(dir, meta.decals), 'utf8')),
   };
+  if (meta.pathDir) files.pathDir = await png(meta.pathDir.file);
   return { meta, files, level: buildLevel(meta, files) };
 }
