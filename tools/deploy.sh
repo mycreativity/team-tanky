@@ -21,6 +21,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 git archive "$commit" "${served[@]}" | tar -x -C "$tmp"
 echo "$rev" > "$tmp/version.txt"
+chmod 755 "$tmp" # mktemp makes it 700; rsync -a copies that, and nginx's workers could not enter it
 
 ssh "$host" "mkdir -p $stack/site $stack/config"
 rsync -az --delete "$tmp/" "$host:$stack/site/"
