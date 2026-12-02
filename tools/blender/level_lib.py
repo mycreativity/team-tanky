@@ -54,6 +54,7 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
                                               place() never leave a prop floating or sunk
     level.decal(kind, x, z, rot, w, d)        a decal w x d metres, rot in radians about Y
     level.base(kind, x, z, start_radius)      'bay' or 'massif', exactly one of each
+    level.view = (x, z, width)                the opening view (optional; level.json "view")
 
 Steps after build (tools/blender/build_level.py runs them in this order):
     level.erode()          the global wear pass after the stamps (see _Erosion)
@@ -309,6 +310,7 @@ class Level:
         self.props = []
         self.decals = []
         self.bases = []
+        self.view = None  # the opening view (x, z, width), exported as level.json "view"
 
     # -- grids -------------------------------------------------------------
 
@@ -741,6 +743,11 @@ class Level:
             "bases": [{"kind": b["kind"], "x": _num(b["x"]), "z": _num(b["z"]),
                        "startRadius": _num(b["startRadius"])} for b in self.bases],
         })
+        if self.view is not None:
+            vx, vz, vw = (float(c) for c in self.view)
+            if not (self.inside(vx, vz) and vw > 0):
+                raise ValueError(f"view {self.view} must lie on the level with a width above 0")
+            meta["view"] = [_num(vx), _num(vz), _num(vw)]
 
         props = []
         for p in self.props:

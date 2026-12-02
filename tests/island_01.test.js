@@ -36,6 +36,8 @@ test('island_01: the level folder loads and names two bases, a bay and a massif'
   assert.equal(meta.name, NAME);
   assert.deepEqual(level.bases.map((b) => b.kind).sort(), ['bay', 'massif']);
   assert.ok(level.props.length > 1000, `${level.props.length} props`);
+  assert.ok(level.view && level.view.width === 130, 'an opening view, at the default width');
+  assert.ok(level.view.x > level.minX && level.view.x < level.minX + level.width, 'the opening view lies on the level');
 });
 
 test('island_01: passes the level check', async () => {

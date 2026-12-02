@@ -1611,11 +1611,13 @@ def _hash_node(i, j, seed):
 
 # -- props in groups -----------------------------------------------------------------------
 
-def tree_group(level, x, z, radius=13.0, family="dense", seed=0):
+def tree_group(level, x, z, radius=13.0, family="dense", seed=0, count=None):
     """A group of pines (T5): 5 to 20 trees (more for a larger radius) inside an irregular
     outline, gathered around two or three sub-centres, at least 3 to 4 m apart, taller in the middle (17 m) than at the edge
     (13 m); bushes in one or two clusters at the edge and a single young tree (5.5 to 7.5 m)
     just outside it. family: 'tall', 'dense' or 'mixed'. Each tree has its own tint.
+    `count` (5 to 30) sets the number of trees instead of the radius rule (a wood's core
+    group); the trees then stand closer where the outline is crowded.
     The ground under the group gets earth patches (needle litter), dry grass around it."""
     log = _Log(level)
     fam = str(family).replace("pine_", "")
@@ -1624,7 +1626,7 @@ def tree_group(level, x, z, radius=13.0, family="dense", seed=0):
     kinds = PINES["tall"] + PINES["dense"] if fam == "mixed" else PINES[fam]
     rand = Rand(seed, "tree_group", x, z)
     blob = Blob(rand, x, z, radius, aspect=rand.uniform(1.1, 1.5), rot=rand.angle(), amp=0.22, wobble=0.05)
-    n_target = int(min(20, max(5, round(radius * radius / 14.0))))
+    n_target = int(min(20, max(5, round(radius * radius / 14.0)))) if count is None else int(min(30, max(5, count)))
     spacing = {"tall": 3.0, "dense": 4.0, "mixed": 3.5}[fam]
 
     # Trees gather around two or three sub-centres inside the outline, so the group is

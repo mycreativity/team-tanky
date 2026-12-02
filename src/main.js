@@ -4,7 +4,8 @@
 // URL options:
 //   ?level=<name>           which level folder (default DEFAULT_LEVEL); on failure the error is shown
 //   ?view=overview          start fully zoomed out
-//   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
+//   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
+//                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render} for the console
@@ -189,11 +190,17 @@ function applyViewParam(rig, level, view) {
     // The focus starts at the centre of the level, which is what the overview fits.
   } else if (parts.length === 3 && parts.every(Number.isFinite) && parts[2] > 0) {
     [rig.focus.x, rig.focus.z, rig.viewWidth] = parts;
-  } else { // no view, or one that is not three numbers: the default view, at the bay base
+  } else { // no view, or one that is not three numbers: the level's opening view, else the bay base
     if (view) console.warn(`?view=: "${view}" is not "overview" or x,z,width; the default view is used`);
-    const start = level.bases.find((b) => b.kind === 'bay') ?? level.bases[0];
-    rig.focus.x = start.x;
-    rig.focus.z = start.z;
+    if (level.view) {
+      rig.focus.x = level.view.x;
+      rig.focus.z = level.view.z;
+      rig.viewWidth = level.view.width;
+    } else {
+      const start = level.bases.find((b) => b.kind === 'bay') ?? level.bases[0];
+      rig.focus.x = start.x;
+      rig.focus.z = start.z;
+    }
   }
   rig.update();
 }

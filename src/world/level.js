@@ -21,6 +21,8 @@
 //     "pathDir": {"file": "path_dir.png", "cell": 1, "nx", "nz"},   optional
 //     "props": "props.json", "decals": "decals.json",
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
+//     "view": [x, z, width]                                  optional: the opening view (focus
+//                                                            on the level, width > 0 metres)
 //   }
 // height.u16   nx * nz little-endian Uint16, row by row (iz, then ix); metres = min + value * step.
 // ground_a.png nx * nz RGBA: grass, grass_dry, earth, path.
@@ -179,6 +181,13 @@ export function parseLevelJson(text) {
     if (b.x < minX || b.x > minX + w || b.z < minZ || b.z > minZ + d) invalid(`bases[${i}] at (${b.x}, ${b.z}) lies outside the level`);
   });
   if (meta.bases[0].kind === meta.bases[1].kind) invalid('the bases must be one bay and one massif');
+  if (meta.view !== undefined) {
+    vector(meta.view, 3, 'view');
+    positive(meta.view[2], 'view[2] (width)');
+    if (meta.view[0] < minX || meta.view[0] > minX + w || meta.view[1] < minZ || meta.view[1] > minZ + d) {
+      invalid(`view focus (${meta.view[0]}, ${meta.view[1]}) lies outside the level`);
+    }
+  }
   return meta;
 }
 
@@ -294,6 +303,7 @@ export function buildLevel(meta, files) {
     pathDir,
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
+    view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
   };
 }
 

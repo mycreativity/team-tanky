@@ -196,6 +196,9 @@ test('broken level files give a clear error', () => {
     'no size': bad((m) => { delete m.size; }),
     'no origin': bad((m) => { delete m.origin; }),
     'no sun': bad((m) => { delete m.sun; }),
+    'view not three numbers': bad((m) => { m.view = [1, 2]; }),
+    'view zero width': bad((m) => { m.view = [m.bases[0].x, m.bases[0].z, 0]; }),
+    'view outside': bad((m) => { m.view = [1e4, m.bases[0].z, 130]; }),
   };
   for (const [what, text] of Object.entries(texts)) assert.throws(() => parseLevelJson(text), /^Error: Invalid level: /, what);
   // The brief's own list.
