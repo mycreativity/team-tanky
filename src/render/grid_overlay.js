@@ -1,0 +1,140 @@
+// The debug grid overlay (?grid, or the "grid" toggle of the debug panel): a honeycomb draped
+// on the ground and the places a vehicle cannot go. A design and checking aid, never part of
+// the look. It lives in the terrain's fragment shader (terrain_view.js), so the lines follow
+// every slope and cliff by construction: the hex is found from the world x and z of each pixel.
+//
+//  - lines: HEX_FLAT metres across the flats (src/world/hexgrid.js; the GLSL below repeats
+//    worldToHex), a constant LINE_PX wide on screen (fwidth), coloured by the hex's blocked
+//    share: green fully open, amber partly blocked, red mostly blocked (SHARE_BLOCKED). They fade
+//    out when a hex is under FADE_PX pixels across, so the overview does not turn into moire; then
+//    the hexes that are not open keep a stronger fill, so the overview still shows the no-go areas.
+//  - red tint: every 2 m nav cell a tank cannot enter (buildNavGrid + applyObstacles: water,
+//    slopes over MAX_SLOPE_TAN, rock, trees and rock formations), from a texture of the nav
+//    grid, sampled without smoothing so the cells show as they are. Mud is a faint orange.
+//  - water: the sea is drawn over the ground (water_view.js) and is no-go by definition.
+//    Shallows are translucent, so the red of the ground below shows through there; the deep
+//    sea hides the ground and with it the overlay. Water_view is not touched.
+//
+// Costs nothing when off: the GLSL is behind a define (TERRAIN_GRID), so the ground shader is
+// the same one as without this file. Turning it on recompiles the ground shader once and builds
+// the nav grid and its textures on first use.
+
+import * as THREE from 'three';
+import { buildNavGrid } from '../world/navgrid.js';
+import { HEX_FLAT, hexSize, hexShares, navMask } from '../world/hexgrid.js';
+
+const LINE_PX = 1.6; // line width on screen
+const FADE_PX = [4, 12]; // a hex narrower than the first on screen has no lines; fully drawn from the second
+
+export const GRID_PARS = /* glsl */ `
+#ifdef TERRAIN_GRID
+uniform sampler2D uNavMask, uHexShare;
+uniform vec4 uNavGrid;   // minX, minZ, cell, 0
+uniform vec2 uNavSize;   // cells along x and z
+uniform vec4 uHexTable;  // q0, r0, nq, nr
+uniform vec2 uHexDim;    // metres across the flats, circumradius
+
+// the same as worldToHex in src/world/hexgrid.js
+vec2 gridHex(vec2 xz) {
+  vec2 f = vec2((0.57735027 * xz.x - xz.y / 3.0) / uHexDim.y, (2.0 / 3.0 * xz.y) / uHexDim.y);
+  vec3 c = vec3(f.x, f.y, -f.x - f.y);
+  vec3 r = floor(c + 0.5);
+  vec3 d = abs(r - c);
+  if (d.x > d.y && d.x > d.z) r.x = -r.y - r.z;
+  else if (d.y > d.z) r.y = -r.x - r.z;
+  return r.xy;
+}
+vec2 gridHexCenter(vec2 qr) {
+  return uHexDim.y * vec2(1.7320508 * qr.x + 0.8660254 * qr.y, 1.5 * qr.y);
+}
+#endif
+`;
+
+// Runs just before the colour is written (lit colour in outgoingLight, linear).
+export const GRID_MAIN = /* glsl */ `
+#ifdef TERRAIN_GRID
+{
+  vec2 gxz = vTerrain.xz;
+  vec3 gcol = outgoingLight;
+  // the exact 2 m cells
+  vec2 nuv = ((gxz - uNavGrid.xy) / uNavGrid.z + 0.5) / uNavSize;
+  if (all(greaterThanEqual(nuv, vec2(0.0))) && all(lessThanEqual(nuv, vec2(1.0)))) {
+    vec4 nm = texture2D(uNavMask, nuv);
+    gcol = mix(gcol, vec3(0.85, 0.4, 0.08), 0.28 * nm.g);
+    gcol = mix(gcol, vec3(1.0, 0.1, 0.06), 0.4 * nm.r);
+  }
+  // the honeycomb
+  vec2 qr = gridHex(gxz);
+  vec4 hs = texture2D(uHexShare, (qr - uHexTable.xy + 0.5) / uHexTable.zw);
+  float metresPerPx = max(length(fwidth(gxz)), 1e-5);
+  float fade = smoothstep(${FADE_PX[0].toFixed(1)}, ${FADE_PX[1].toFixed(1)}, uHexDim.x / metresPerPx);
+  if (hs.a > 0.5) {
+    vec3 cls = hs.r < 0.002 ? vec3(0.3, 0.95, 0.4) : (hs.r >= 0.498 ? vec3(1.0, 0.2, 0.15) : vec3(1.0, 0.7, 0.1));
+    vec2 p = gxz - gridHexCenter(qr);
+    // distance to the nearest edge, and its width in pixels from the screen derivatives of the world
+    // position along that edge's normal (fwidth of the distance itself fails where the hex changes)
+    vec3 pr = vec3(abs(p.x), abs(dot(p, vec2(0.5, 0.8660254))), abs(dot(p, vec2(-0.5, 0.8660254))));
+    vec2 en = pr.x >= pr.y && pr.x >= pr.z ? vec2(1.0, 0.0) : (pr.y >= pr.z ? vec2(0.5, 0.8660254) : vec2(-0.5, 0.8660254));
+    float edge = uHexDim.x * 0.5 - max(pr.x, max(pr.y, pr.z));
+    float px = edge / max(abs(dot(dFdx(gxz), en)) + abs(dot(dFdy(gxz), en)), 1e-5);
+    float line = clamp(${(LINE_PX * 0.5).toFixed(2)} - px + 0.5, 0.0, 1.0) * fade;
+    // zoomed out the lines are gone, but hexes that are not open keep a stronger fill
+    gcol = mix(gcol, cls, 0.12 * fade + (hs.r < 0.002 ? 0.0 : 0.2 * (1.0 - fade)));
+    gcol = mix(gcol, mix(cls, vec3(1.0), 0.2), 0.9 * line);
+  }
+  outgoingLight = gcol;
+}
+#endif
+`;
+
+function texture(data, w, h, filter) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = filter;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The uniforms the overlay's GLSL reads, with 1 x 1 stand-ins until prepare() is called.
+ * prepare() builds the nav grid of the level and the textures (once); dispose() frees them.
+ */
+export function createGridOverlay(level) {
+  const blank = texture(new Uint8Array(4), 1, 1, THREE.NearestFilter);
+  const uniforms = {
+    uNavMask: { value: blank },
+    uHexShare: { value: blank },
+    uNavGrid: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uNavSize: { value: new THREE.Vector2(1, 1) },
+    uHexTable: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uHexDim: { value: new THREE.Vector2(HEX_FLAT, hexSize(HEX_FLAT)) },
+  };
+  let made = null;
+
+  function build() {
+    const nav = buildNavGrid(level);
+    const shares = hexShares(nav, HEX_FLAT);
+    const bytes = new Uint8Array(shares.nq * shares.nr * 4);
+    for (let k = 0; k < shares.count.length; k++) {
+      bytes[k * 4] = Math.round(shares.blocked[k] * 255);
+      bytes[k * 4 + 3] = shares.count[k] ? 255 : 0;
+    }
+    made = {
+      mask: texture(navMask(nav), nav.nx, nav.nz, THREE.NearestFilter),
+      share: texture(bytes, shares.nq, shares.nr, THREE.NearestFilter),
+    };
+    uniforms.uNavMask.value = made.mask;
+    uniforms.uHexShare.value = made.share;
+    uniforms.uNavGrid.value.set(nav.minX, nav.minZ, nav.cell, 0);
+    uniforms.uNavSize.value.set(nav.nx, nav.nz);
+    uniforms.uHexTable.value.set(shares.q0, shares.r0, shares.nq, shares.nr);
+  }
+
+  return {
+    uniforms,
+    prepare() { if (!made) build(); },
+    /** After a lost WebGL context: the textures are made again from the nav data. */
+    rebuild() { if (made) { made.mask.dispose(); made.share.dispose(); made = null; build(); } },
+  };
+}

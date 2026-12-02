@@ -96,4 +96,5 @@ body {
   border-radius: 4px;
 }
 #debug-panel pre { margin: 0 0 6px; }
-#debug-panel pre:last-child { margin: 0; opacity: 0.75; }
+#debug-panel pre:nth-child(2) { margin: 0 0 6px; opacity: 0.75; }
+#debug-panel .debug-toggle { display: block; pointer-events: auto; cursor: pointer; }

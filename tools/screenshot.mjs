@@ -13,7 +13,7 @@
 // --eval "<js>"  run this (awaited) after ready, print its JSON result, then take the picture
 // --time         time 5 x 60 renders (gl.finish by a 1-pixel read-back; needs ?debug for
 //                window.tanky) and print the median ms per render
-// Needs Node 22 or later (global fetch and WebSocket) and the web server on port 8080
+// Needs Node 22 or later (global fetch and WebSocket) and the web server on port 8080 (PORT=<n> for another)
 // (python3 -m http.server 8080 --bind 127.0.0.1).
 // Writes to shots/<out.png> (git-ignored) unless <out.png> is an absolute path.
 
@@ -110,7 +110,7 @@ async function run() {
   let state = '';
   for (let attempt = 1; attempt <= ATTEMPTS && !state; attempt++) {
     if (attempt > 1) console.error(`attempt ${attempt}: the page did not report ready, loading it again`);
-    await send('Page.navigate', { url: `http://localhost:8080/?${query}` });
+    await send('Page.navigate', { url: `http://localhost:${process.env.PORT ?? 8080}/?${query}` });
     const t0 = Date.now();
     while (!state && Date.now() - t0 < TIMEOUT_MS / ATTEMPTS) {
       await sleep(150);

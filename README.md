@@ -26,7 +26,8 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. |
 | `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals), `detail` (`high`, `low`, `off`: the ground grid's density and the small detail props: all tufts, pebbles and stones out to 380 m from the camera, a fixed half out to 240 m, or none) `shadows` (`high`: cached 4096 shadow map, every prop casts; `low`: 2048, only trees and rock piles cast; `off`: no shadows) and `effects` (`on`: the screen effects below; `off`: the scene is drawn straight to the canvas). `water` is parsed but not used yet. Unknown layers or levels are ignored with a console note. |
-| `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers). |
+| `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers, and a "grid" toggle). |
+| `?grid` | Debug overlay, a design and checking aid that is never part of the look: a honeycomb (10 m across the flats) draped on the ground by the terrain shader, so it follows slopes and cliffs, its lines coloured by the share of blocked 2 m nav cells in each hex (green open, amber partly, red mostly blocked), and a red tint on every cell a tank cannot enter (water, slopes steeper than `MAX_SLOPE_TAN`, rock, trees and rock formations; mud in faint orange), from `buildNavGrid`. Also a checkbox in the `?debug` panel. Off, it costs nothing (the shader branch is a define). The sea is no-go by definition: its shallows show the red of the ground below, the deep sea hides it. Code: `src/render/grid_overlay.js`, `src/world/hexgrid.js`. |
 
 Options combine, for example `?level=test_patch&view=overview`.
 
