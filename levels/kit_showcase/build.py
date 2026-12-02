@@ -1,6 +1,6 @@
 """kit_showcase: every kit landform and prop group once, with space between, for review.
 
-A 760 x 280 m strip of rolling grass (plain at 1.6 m with R1 swells), the sea along the
+A 1080 x 280 m strip of rolling grass (plain at 1.6 m with R1 swells), the sea along the
 south edge. Each landform fills about one default view (130 m wide). Centres, for
 screenshots (x, z):
 
@@ -14,6 +14,13 @@ screenshots (x, z):
                 coast_slope x 290..575 with a rock_outcrop at the waterline (360, ~236);
                 cliff x 550..705 (9 m); coast_slope x 680..820
     bases       bay (70, 168), massif (680, 135)
+    east        plateau (900, 80), 10 m, cliff edge, its ramp along the south face from the
+                foot (850, 136) to the top (930, 108), a path from beside the massif base up it;
+                gorge from the plateau top (922, 70) out through its east face (961, 88);
+                stream from the gorge mouth to the sea (1000, 245), ford at (985, 160);
+                beach x 820..1140
+    sites       capture on the plateau top (888, 78) r 12.5, build_pad (748, 108) r 8,
+                resource (955, 185) r 6
 
 Build: Blender --background --factory-startup --python tools/blender/build_level.py -- kit_showcase
 """
@@ -25,7 +32,7 @@ import numpy as np
 from kit import landforms as lf
 from level_lib import smoothstep
 
-SIZE = (760, 280)
+SIZE = (1080, 280)
 ORIGIN = (0, 0)
 
 PLAIN = 1.6
@@ -46,6 +53,18 @@ COAST_OUTCROP_X = 360.0
 LEE_GROVE = [("pine_tall_b", 648.5, 101.0, 0.95), ("pine_dense_a", 652.0, 96.0, 1.0),
              ("pine_tall_a", 646.5, 107.5, 0.9), ("pine_dense_c", 652.5, 107.0, 0.85)]
 BAY = (70.0, 218.0)
+
+# The east end (Task 1 of the island 01 level plan): a plateau with one ramp, a gorge out of
+# it, a stream with a ford, and one site of each kind.
+PLATEAU_OUTLINE = [(848, 62), (870, 44), (905, 40), (938, 50), (955, 75), (950, 105), (925, 118), (885, 120),
+                   (855, 108), (843, 85)]
+PLATEAU_HEIGHT = 10.0
+PLATEAU_RAMP = ((850.0, 136.0), (930.0, 108.0), 10.0)
+PLATEAU_PATH = [(700, 145), (760, 151), (812, 146)]  # then up the ramp's centre line
+GORGE = [(922, 70), (942, 78), (961, 88)]
+STREAM = [(956, 86), (975, 110), (985, 150), (990, 190), (1000, 245)]
+FORD = (985.0, 160.0, 8.0)
+SITES = [("capture", 888.0, 78.0, 12.5), ("build_pad", 748.0, 108.0, 8.0), ("resource", 955.0, 185.0, 6.0)]
 
 PATH = [BAY_BASE, (120, 158), (175, 150), (235, 160), (300, 148), (375, 156), (450, 146), (520, 156),
         (585, 146), (640, 140), MASSIF_BASE]
@@ -69,7 +88,7 @@ def build(level):
     # landforms below shape the shore itself.
     level.raise_grid(np.full(level.height.shape, PLAIN), "set")
     lf.swells(level, seed=11, amplitude=0.5)
-    s = lf.polyline_distance(level, coast(-60, 820))
+    s = lf.polyline_distance(level, coast(-60, 820) + coast(850, 1140))
     level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s), "min")
 
     # Patchwork in the grass (G1, G2): earth and dry grass patches of several sizes.
@@ -106,6 +125,15 @@ def build(level):
     level_z = _waterline_z(level, COAST_OUTCROP_X)
     lf.rock_outcrop(level, COAST_OUTCROP_X, level_z, seed=38)
 
+    # The east end: plateau, gorge, stream and ford, sites.
+    lf.beach(level, coast(820, 1140), seed=27)
+    plat = lf.plateau(level, PLATEAU_OUTLINE, PLATEAU_HEIGHT, [PLATEAU_RAMP], edge="cliff", seed=51)
+    ramp = plat["ramps"][0]
+    lf.path(level, PLATEAU_PATH + ramp[::8] + [ramp[-1]], 4.0, seed=52)
+    lf.gorge(level, GORGE, depth=12.0, width=10.0, seed=53)
+    lf.stream(level, STREAM, width=4.0, seed=54, fords=[FORD])
+    for kind, x, z, r in SITES:
+        level.site(kind, x, z, r)
 
 
 def _waterline_z(level, x):

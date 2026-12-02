@@ -26,6 +26,11 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     earth_patches(level, seed, cover, dry)       bare earth and dry grass patches (G1, G2)
     cliff_wall(level, mask, seed, min_slope)     cliff kit pieces along steep faces (cliff() calls
                                                  it; coast and genuine cliffs only)
+    plateau(level, outline, height, ramps, edge, seed)  raised flattish ground behind a cliff or
+                                                 a steep earth bank, climbed only by its ramps
+    gorge(level, points, depth, width, seed)     a steep-sided ravine with a stream at the bottom
+    stream(level, points, width, seed, fords)    a shallow channel below the water, no-go but
+                                                 at its fords (stony crossings at mud speed)
 
 Conventions
 - rot: radians about Y, as level.place (local +x points to world (cos rot, -sin rot)).
@@ -60,7 +65,7 @@ import os
 
 import numpy as np
 
-from level_lib import COLLIDERS, HEIGHT_CELL, PATH_GRADE_RUN, prop_family, rotate, smoothstep
+from level_lib import COLLIDERS, HEIGHT_CELL, NAV_MAX_SLOPE, PATH_GRADE_RUN, SEA_LEVEL, prop_family, rotate, smoothstep
 
 TWO_PI = 2.0 * math.pi
 _M64 = (1 << 64) - 1
@@ -362,7 +367,7 @@ class _LineField:
     keep d = inf): d, signed s (positive on the left of the walking direction), t (arc
     length of the nearest point), the nearest point (qx, qz) and the tangent there."""
 
-    def __init__(self, patch, line, reach):
+    def __init__(self, patch, line, reach, blur=True):
         X, Z = patch.X, patch.Z
         shape = X.shape
         self.line = line
@@ -412,8 +417,9 @@ class _LineField:
         self.valid = np.isfinite(d)
         self.s = np.where(side >= 0, 1.0, -1.0) * np.where(self.valid, d, 0.0)
         # Far from a curved line the nearest point jumps (inside a bend); t is only used for
-        # smooth changes along the line, so it is blurred over 6 m to remove those jumps.
-        self.t = _blur_valid(t, self.valid, int(round(6.0 / HEIGHT_CELL)))
+        # smooth changes along the line, so it is blurred over 6 m to remove those jumps
+        # (blur=False keeps the exact arc length, for a ramp whose legs run side by side).
+        self.t = _blur_valid(t, self.valid, int(round(6.0 / HEIGHT_CELL))) if blur else t
         self.qx, self.qz, self.tx, self.tz = qx, qz, tx, tz
 
     def end_weight(self, fade=15.0, jitter=0.0):
@@ -1853,3 +1859,552 @@ def _coast_outcrop(level, x, z, rand, log):
     patch.paint("rock", 0.5 * w * smoothstep(-0.2, 0.1, n1))
     patch.paint("earth", 0.4 * w * (1.0 - smoothstep(-0.2, 0.1, n1)))
     return log.result(coast=True, rocks=len(rocks))
+
+
+# -- plateaus, gorges and streams --------------------------------------------------------------
+#
+# A plateau is raised ground with a flattish top behind a face nobody can drive (a rock cliff
+# lined with cliff pieces, or a steep earth bank), climbed only by its ramps. A gorge is a
+# steep-sided ravine cut down to a stream. A stream is a shallow channel below the water,
+# crossed by tanks only at its fords. All three keep navigation's rule (level_lib.nav_rule):
+# faces are steeper than NAV_MAX_SLOPE once smoothed and their steep core is painted rock
+# above the blocking share, water lies below NAV_WATER_LEVEL, and every ramp is checked
+# again on the finished ground at export.
+
+PLATEAU_CLIFF_TAN = 2.6  # the steepest part of a plateau's cliff face (cliff_wall lines faces above CLIFF_MIN_SLOPE)
+PLATEAU_BANK_TAN = 1.6  # the steepest part of a plateau's earth bank
+PLATEAU_EASE = 0.3  # share of a face's run over which its slope eases in at the foot and out at the crest
+PLATEAU_TIER = 13.0  # metres: cliff faces taller than this get ledges (cliff pieces reach about 13 m x 1.3)
+PLATEAU_LEDGE = 3.5  # metres: the mean width of a ledge between two tiers (it wanders 2.5 to 4.5 m)
+PLATEAU_TOP_RELIEF = 1.0  # metres: the top's gentle noise spans at most this
+# The navigation smooths the height over a 4 m box, so a low face does not read as a wall:
+# measured, the slope alone let a tank up a 6 m bank and a 5 m cliff. Below these heights the
+# face's middle also gets a band of rock above the blocking share, at least 2.7 m wide (wider
+# than a navigation cell). erode() paints over it in patches, so below PLATEAU_MIN_HEIGHT not
+# even the rock seals the face (a 4 to 5 m face was climbed): plateau() refuses such a height.
+PLATEAU_SEAL_BANK = 9.0
+PLATEAU_SEAL_CLIFF = 7.0
+PLATEAU_MIN_HEIGHT = 6.0
+RAMP_MIN_WIDTH = 6.0  # metres: the narrowest ramp tread (the smoothed slope must read the tread, not its walls)
+RAMP_EASE = 0.15  # share of a ramp's length over which its grade eases in at the foot and out at the top
+RAMP_CUT_TAN = 1.3  # side walls where a ramp cuts into the plateau: a steep bank of earth and damp soil
+RAMP_FILL_TAN = 1.0  # side slopes where a ramp is built up above the ground
+RAMP_PROPS_MARGIN = 2.4  # metres beside the tread kept free of props (the tank's radius, 1.9 m, and some)
+GORGE_FLOOR = 0.6  # metres: the lowest a gorge floor goes, just above navigation's water level
+GORGE_WALL_TAN = 3.0  # the steepest part of a gorge wall
+GORGE_TIER = 13.0  # metres: walls taller than this get ledges, as plateau faces
+GORGE_LEDGE = 3.0  # metres: the mean width of those ledges
+GORGE_MIN_WIDTH = 8.0  # metres of floor: the stream and its banks fit with dry strips beside them
+STREAM_BED = -0.5  # metres: a stream's bed, below the water surface (y = 0) and navigation's water (0.3 m)
+STREAM_BANK_TAN = 0.8  # the banks rise from the bed at this slope (drivable down to the water)
+STREAM_VALLEY_FLOOR = 0.6  # metres: the top of the banks; the ground falls gently to it beside the stream
+STREAM_VALLEY_TAN = 0.1  # the gentle fall of the ground towards the banks
+STREAM_MIN_WIDTH = 3.0  # metres at the water surface: with the banks below 0.3 m the no-go band is over 3.7 m
+FORD_TOP = 0.42  # metres: a ford's crest, just above navigation's water level
+FORD_EDGE = 1.0  # metres over which a ford falls back to the bed, upstream and downstream
+FORD_MIN_WIDTH = 4.0  # metres along the stream: two navigation cells
+
+
+def _soft_ramp(u, e):
+    """0 for u <= 0, 1 for u >= 1: a straight ramp whose slope eases in and out over a share e
+    (at most 0.5) at each end, so it has no crease at its foot or crest. Its steepest slope
+    is 1 / (1 - e) times the mean."""
+    u = np.clip(np.asarray(u, dtype=np.float64), 0.0, 1.0)
+    lo = u * u / (2.0 * e)
+    hi = 1.0 - e - (1.0 - u) ** 2 / (2.0 * e)
+    return np.where(u < e, lo, np.where(u > 1.0 - e, hi, u - 0.5 * e)) / (1.0 - e)
+
+
+def _face_run(height, tan, tier, ledge):
+    """(tiers, tier height, run of one tier, whole horizontal width) of a steep face."""
+    n = max(1, int(math.ceil(height / tier - 1e-9)))
+    ht = height / n
+    run = ht / (tan * (1.0 - PLATEAU_EASE))
+    return n, ht, run, n * run + (n - 1) * ledge
+
+
+def _face_rise(dist, height, tan, tier, ledge, mean_ledge):
+    """Height (0 to `height`) of a steep face at horizontal distance `dist` from its foot:
+    tiers of at most `tier` metres, each a straight face of steepest slope `tan` eased in at
+    its foot and out at its crest (PLATEAU_EASE), split by ledges `ledge` metres wide (a
+    number or one per node; `mean_ledge` sizes the tiers)."""
+    n, ht, run, _ = _face_run(height, tan, tier, mean_ledge)
+    out = np.zeros(np.shape(dist))
+    for k in range(n):
+        out = out + ht * _soft_ramp((dist - k * (run + ledge)) / run, PLATEAU_EASE)
+    return out
+
+
+def _smooth_loop(points, spacing=1.0):
+    """A closed Catmull-Rom spline through the points, resampled every `spacing` metres:
+    (N, 2), the last point equal to the first."""
+    P = np.asarray(points, dtype=np.float64)
+    if P.ndim == 2 and len(P) > 3 and np.allclose(P[0], P[-1]):
+        P = P[:-1]
+    if P.ndim != 2 or P.shape[1] != 2 or len(P) < 3:
+        raise ValueError("an outline needs at least three (x, z) points")
+    n = len(P)
+    t = np.linspace(0.0, 1.0, 32, endpoint=False)[:, None]
+    parts = []
+    for i in range(n):
+        p0, p1, p2, p3 = P[(i - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]
+        parts.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                            + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
+    parts.append(P[0][None, :])
+    dense = np.vstack(parts)
+    seg = np.hypot(*np.diff(dense, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    m = max(4, int(math.ceil(cum[-1] / spacing)) + 1)
+    s = np.linspace(0.0, cum[-1], m)
+    out = np.stack([np.interp(s, cum, dense[:, 0]), np.interp(s, cum, dense[:, 1])], axis=1)
+    out[-1] = out[0]
+    return out
+
+
+def _inside(patch, loop):
+    """(nz, nx) bool over a patch: the nodes inside a closed polyline (even-odd rule)."""
+    X, Z = patch.X, patch.Z
+    zs = Z[:, 0]
+    inside = np.zeros(X.shape, dtype=bool)
+    for k in range(len(loop) - 1):
+        x0, z0 = loop[k]
+        x1, z1 = loop[k + 1]
+        if z0 == z1:
+            continue
+        j0 = int(np.searchsorted(zs, min(z0, z1), side="left"))
+        j1 = int(np.searchsorted(zs, max(z0, z1), side="right"))
+        if j0 >= j1:
+            continue
+        Zs, Xs = Z[j0:j1], X[j0:j1]
+        cross = (z0 > Zs) != (z1 > Zs)
+        xc = x0 + (Zs - z0) * (x1 - x0) / (z1 - z0)
+        inside[j0:j1] ^= cross & (Xs < xc)
+    return inside
+
+
+def _clear_props(level, mask):
+    """Removes the props already placed whose footprint touches the (nz, nx) mask (ground a
+    landform has just reshaped under them), without keeping later props off it."""
+    before = None if level.no_props is None else level.no_props.copy()
+    level.keep_props_off(mask)
+    level.no_props = before
+
+
+def _full(level, patch, values, fill=False):
+    """A patch array laid into a whole-level array (outside the patch: `fill`)."""
+    out = np.full(level.height.shape, fill, dtype=np.asarray(values).dtype)
+    out[patch.sl] = values
+    return out
+
+
+def _pick(rand, mask):
+    """A random node (x, z) of a patch-sized index set (tuple of arrays from np.nonzero), or None."""
+    js, is_ = mask
+    if len(js) == 0:
+        return None
+    k = rand.int(0, len(js) - 1)
+    return int(js[k]), int(is_[k])
+
+
+def _scatter_nodes(level, patch, rand, where, kinds, n, s_lo, s_hi, clear, jitter=0.25):
+    """Places up to n props of `kinds` on random nodes of a patch where `where` holds."""
+    idx = np.nonzero(where)
+    placed = 0
+    for _ in range(n * 6):
+        if placed >= n:
+            break
+        at = _pick(rand, idx)
+        if at is None:
+            break
+        j, i = at
+        px = float(patch.X[j, i]) + rand.uniform(-jitter, jitter)
+        pz = float(patch.Z[j, i]) + rand.uniform(-jitter, jitter)
+        if _place(level, rand.choice(kinds), px, pz, rand.angle(), rand.uniform(s_lo, s_hi), None, clear):
+            placed += 1
+    return placed
+
+
+def plateau(level, outline, height, ramps, edge="cliff", seed=0):
+    """Raised ground with a flattish top, `height` metres above the mean ground around its
+    foot, inside `outline` (a closed list of (x, z) points, smoothed into a spline and
+    wobbled a metre or two, so no edge runs straight). The top carries a gentle relief of at
+    most PLATEAU_TOP_RELIEF. The outline marks the middle of the face; the face is
+      edge="cliff"  grey rock, steepest slope PLATEAU_CLIFF_TAN, split by ledges of about
+                    PLATEAU_LEDGE metres into tiers of at most PLATEAU_TIER metres (so the
+                    cliff pieces fit), lined with cliff pieces (cliff_wall); rubble,
+                    boulders and stones at its foot;
+      edge="bank"   a steep earth bank (steepest slope PLATEAU_BANK_TAN), bare earth with
+                    damp soil and grey rock in its steep core; stones at its foot.
+    No tank climbs the face: `height` must be at least PLATEAU_MIN_HEIGHT, and faces lower
+    than PLATEAU_SEAL_BANK or PLATEAU_SEAL_CLIFF also get a band of rock above the blocking
+    share along their middle.
+    `ramps` is a list of ((x0, z0), (x1, z1), width): a ramp from the foot (x0, z0) to the
+    top (x1, z1), `width` metres of tread (at least RAMP_MIN_WIDTH). More points before the
+    width, ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through
+    them, for hairpins. The tread rises from the ground at the foot to the top along its
+    length (eased over RAMP_EASE of it at both ends), level across, cut into the plateau
+    between steep side walls and built up above lower ground on side slopes; it is painted
+    earth and kept free of props (RAMP_PROPS_MARGIN beside it too). A ramp whose graded
+    slope would exceed NAV_MAX_SLOPE raises ValueError("plateau ramp <i> at (<x>, <z>) is too
+    steep: <tan> > 0.95"); the export checks every ramp again on the finished ground.
+    Props already standing where the plateau rises are removed.
+    Returns the landform dict with "top" (an (nz, nx) bool mask of the top, past the crest),
+    "ramps" (each ramp's centre line from foot to top, [(x, z), ...] every metre, for a path
+    to follow) and "height" (the top's mean height in metres)."""
+    if edge not in ("cliff", "bank"):
+        raise ValueError(f"plateau edge must be 'cliff' or 'bank', not {edge!r}")
+    log = _Log(level)
+    loop = _smooth_loop(outline, 1.0)
+    cx, cz = (float(v) for v in loop[:-1].mean(axis=0))
+    if not height >= PLATEAU_MIN_HEIGHT:
+        raise ValueError(f"plateau at ({cx:.0f}, {cz:.0f}): a height of {height} m is less than {PLATEAU_MIN_HEIGHT} m; "
+                         f"navigation would not read so low a face as a wall (use a hill instead)")
+    rand = Rand(seed, "plateau", cx, cz)
+    if edge == "cliff":
+        tan, tier = PLATEAU_CLIFF_TAN, PLATEAU_TIER
+    else:
+        tan, tier = PLATEAU_BANK_TAN, height + 1.0
+    n_tiers, _, _, W = _face_run(height, tan, tier, PLATEAU_LEDGE)
+
+    parsed = []
+    for i, rp in enumerate(ramps):
+        if len(rp) < 3:
+            raise ValueError(f"plateau ramp {i}: give ((x0, z0), (x1, z1), width)")
+        pts, width = np.asarray(rp[:-1], dtype=np.float64), float(rp[-1])
+        if pts.ndim != 2 or pts.shape[1] != 2:
+            raise ValueError(f"plateau ramp {i}: its points must be (x, z) pairs")
+        if width < RAMP_MIN_WIDTH:
+            raise ValueError(f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f}): its width {width} m is "
+                             f"less than {RAMP_MIN_WIDTH} m")
+        parsed.append((pts, width))
+
+    margin = W / 2.0 + 30.0
+    xs = [loop[:, 0]] + [p[:, 0] for p, _ in parsed]
+    zs = [loop[:, 1]] + [p[:, 1] for p, _ in parsed]
+    patch = _Patch(level, min(float(a.min()) for a in xs) - margin, min(float(a.min()) for a in zs) - margin,
+                   max(float(a.max()) for a in xs) + margin, max(float(a.max()) for a in zs) + margin)
+    X, Z = patch.X, patch.Z
+    inside = _inside(patch, loop)
+    F = _LineField(patch, loop, W + 30.0)
+    r = np.where(inside, F.d, -F.d)  # signed: + inside; +-inf beyond the field's reach
+    s_wob, s_fine, s_rel, s_ledge = rand.seed(), rand.seed(), rand.seed(), rand.seed()
+    rw = r + 1.4 * np.tanh(fbm(X, Z, s_wob, 16.0, 3) / 0.4) + 0.45 * fbm(X, Z, s_fine, 4.5, 2) / 0.4
+    dist = np.where(np.isfinite(rw), rw + W / 2.0, np.where(rw > 0, 1e6, -1e6))  # metres from the foot
+    ring = (dist < -3.0) & (dist > -15.0)
+    if not ring.any():
+        raise ValueError(f"plateau at ({cx:.0f}, {cz:.0f}): no ground around its foot lies on the level")
+    base = float(patch.h[ring].mean())
+    top = base + height
+
+    def relief(XX, ZZ):
+        return 0.5 * PLATEAU_TOP_RELIEF * np.tanh(fbm(XX, ZZ, s_rel, 30.0, 3) / 0.35)
+
+    ledge = PLATEAU_LEDGE + 1.0 * np.tanh(fbm(X, Z, s_ledge, 10.0, 2) / 0.35)
+    p = _face_rise(dist, height, tan, tier, ledge, PLATEAU_LEDGE) / height
+    foot_h = [level.sample_height(float(pts[0][0]), float(pts[0][1])) for pts, _ in parsed]
+    _clear_props(level, _full(level, patch, dist > -2.0))
+    patch.height((top + relief(X, Z) - patch.h) * p)
+
+    # Ramps, through the same patch (one stamp for the whole landform, so erode() does not
+    # soften the plateau's own faces as where two landforms overlap).
+    lines = []
+    band = np.zeros(X.shape, dtype=bool)  # tread and side walls: no cliff pieces
+    tread = np.zeros(X.shape, dtype=bool)
+    tread_paint = np.zeros(X.shape)
+    cut_deep = np.zeros(X.shape, dtype=bool)
+    for i, (pts, width) in enumerate(parsed):
+        line = smooth_line(pts, 1.0)
+        seg = np.hypot(*np.diff(line, axis=0).T)
+        cum = np.concatenate([[0.0], np.cumsum(seg)])
+        L = float(cum[-1])
+        h0 = foot_h[i]
+        h1 = top + float(relief(np.array(pts[-1][0]), np.array(pts[-1][1])))
+        prof = h0 + (h1 - h0) * _soft_ramp(cum / L, RAMP_EASE)
+        g = float(np.max(np.abs(np.diff(prof)) / np.maximum(seg, 1e-9)))
+        if g > NAV_MAX_SLOPE:
+            raise ValueError(f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f}) is too steep: "
+                             f"{g:.2f} > {NAV_MAX_SLOPE}")
+        hw = width / 2.0
+        reach = hw + max(height, 4.0) / RAMP_FILL_TAN + 4.0
+        RF = _LineField(patch, line, reach, blur=False)
+        ok = RF.valid
+        T = np.interp(RF.t, cum, prof)
+        cut = T - patch.h
+        side = np.where(cut < 0, 0.8 + np.abs(cut) / RAMP_CUT_TAN, 1.0 + np.abs(cut) / RAMP_FILL_TAN)
+        d = np.where(ok, RF.d, 1e9)
+        w = 1.0 - _soft_ramp((d - hw) / side, 0.3)
+        patch.height(np.where(ok, cut * w, 0.0))
+        tread |= ok & (d <= hw + RAMP_PROPS_MARGIN)
+        band |= ok & (d <= hw + side + 3.0)
+        tread_paint = np.maximum(tread_paint, (1.0 - smoothstep(hw - 0.5, hw + 1.0, d)) * ok)
+        cut_deep |= ok & (d <= hw + side) & (cut < -0.5)
+        name = f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f})"
+        level.add_ramp_check(line, name)
+        lines.append([(float(a), float(b)) for a, b in line])
+    level.keep_props_off(_full(level, patch, tread))
+
+    # Paint: the face, its lip and foot, the top, the ramps.
+    slope = patch.slope()
+    nR = fbm(X, Z, rand.seed(), 3.0)
+    nE = fbm(X, Z, rand.seed(), 4.0)
+    nD = fbm(X, Z, rand.seed(), 9.0)
+    face = (dist > -1.0) & (dist < W + 1.0) & ~band
+    steep = smoothstep(0.75, 1.2, slope)
+    if edge == "cliff":
+        patch.paint("earth", 0.55 * smoothstep(0.45, 0.9, slope) * (dist > -4.0) * (dist < W + 3.0))
+        patch.paint("rock", (0.72 + 0.2 * smoothstep(-0.1, 0.2, nR)) * steep * face)
+    else:
+        patch.paint("earth", 0.9 * smoothstep(0.4, 0.8, slope) * (dist > -4.0) * (dist < W + 3.0))
+        patch.paint("mud", 0.3 * steep * face * smoothstep(-0.1, 0.2, nE))  # damp soil, below the water field's 0.45
+        patch.paint("rock", 0.4 * smoothstep(1.1, 1.5, slope) * face * smoothstep(0.0, 0.25, nR))  # grey breaking out
+    lip = smoothstep(W - 0.5, W + 0.5, dist) * (1.0 - smoothstep(W + 1.5, W + 3.5 + 2.0 * nE, dist))
+    patch.paint("earth", 0.45 * lip * smoothstep(-0.15, 0.1, nE) * ~band)
+    foot = smoothstep(-7.0 - 2.0 * nE, -5.0, dist) * (1.0 - smoothstep(-0.5, 0.5, dist))
+    patch.paint("earth", 0.5 * foot * ~band)
+    patch.paint("rock", (0.35 if edge == "cliff" else 0.2) * foot * smoothstep(0.0, 0.2, nR) * ~band)
+    on_top = smoothstep(W + 3.0, W + 6.0, dist)
+    patch.paint("grass_dry", 0.2 * on_top * smoothstep(0.05, 0.3, nD))
+    # The ramp: an earth tread; beside it the plateau's face and the cut walls are a bare bank
+    # of earth and damp soil (no cliff pieces there: they would stand on the tread).
+    beside = band & (slope > 0.6) & (tread_paint < 0.5)
+    patch.paint("earth", 0.8 * smoothstep(0.6, 1.0, slope) * beside)
+    patch.paint("mud", 0.3 * smoothstep(0.9, 1.4, slope) * beside * smoothstep(-0.1, 0.2, nE))
+    patch.paint("rock", 0.3 * smoothstep(1.2, 1.8, slope) * beside * smoothstep(0.0, 0.25, nR))
+    patch.paint("earth", 0.85 * tread_paint)
+    if height < (PLATEAU_SEAL_BANK if edge == "bank" else PLATEAU_SEAL_CLIFF):  # last: nothing paints over it
+        core = (np.abs(dist - W / 2.0) < max(0.35 * W, 1.6) + 0.25 * np.clip(nE / 0.4, -1.0, 1.0)) & ~band
+        patch.paint("rock", 0.85 * core)
+
+    # Props: cliff pieces on the faces (not on the ramps), debris at the foot, tufts on the lip.
+    if edge == "cliff":
+        cliff_wall(level, _full(level, patch, (dist > -2.0) & (dist < W + 2.0) & ~band), seed=seed)
+    L_loop = float(np.hypot(*np.diff(loop, axis=0).T).sum())
+    foot_zone = (dist > -6.0) & (dist < -0.5) & ~band
+    lip_zone = (dist > W + 0.4) & (dist < W + 1.8) & ~band
+    if edge == "cliff":
+        _scatter_nodes(level, patch, rand, foot_zone & (dist > -4.0), BOULDERS, int(5 * L_loop / 100), 0.9, 1.5, 1.4)
+        _scatter_nodes(level, patch, rand, foot_zone & (dist > -3.0), RUBBLE, int(3 * L_loop / 100), 0.8, 1.2, 1.0)
+    _scatter_nodes(level, patch, rand, foot_zone, STONES, int(12 * L_loop / 100), 0.8, 1.8, 0.6)
+    _scatter_nodes(level, patch, rand, lip_zone, TUFTS, int(10 * L_loop / 100), 0.9, 1.4, 0.4)
+
+    top_mask = (dist > W + 1.5) & ~cut_deep
+    return log.result(top=_full(level, patch, top_mask), ramps=lines, height=top, tiers=n_tiers)
+
+
+def _stream_cut(level, line, width, rand, fords, name, valley=True):
+    """The channel of a stream along a dense line (1 m spacing): its bed at STREAM_BED, banks
+    at STREAM_BANK_TAN up to STREAM_VALLEY_FLOOR, from where low ground rises gently
+    (STREAM_VALLEY_TAN) back to its own height, so the banks stay low (valley=False, or
+    ground more than about 2 m above the banks, as a gorge's walls: the banks run straight up
+    to the ground); the width at the water
+    surface wanders +-20 % about `width` and the edges are ragged. Each ford (x, z, width)
+    raises the bed to FORD_TOP over about `width` metres along the stream, its crest crossing
+    a little askew with ragged edges. Paints the bed, the banks and the fords and places
+    stones and tufts. Returns the fords' points on the line [(x, z), ...]."""
+    if width < STREAM_MIN_WIDTH:
+        raise ValueError(f"{name}: width {width} m is less than {STREAM_MIN_WIDTH} m (the water must close "
+                         f"two navigation cells)")
+    seg = np.hypot(*np.diff(line, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+    hw0 = width / 2.0
+    reach = hw0 * 1.2 + 24.0
+    patch = _Patch.around_line(level, line, reach + 1.0)
+    F = _LineField(patch, line, reach)
+    ok = F.valid
+    X, Z = patch.X, patch.Z
+    hw = hw0 * (1.0 + 0.2 * np.tanh(fbm1(F.t, rand.seed(), 14.0) / 0.4))
+    d = np.where(ok, F.d, 1e9)
+    de = d + 0.3 * fbm(X, Z, rand.seed(), 2.5, 2) / 0.4  # ragged edges
+
+    ford_w = np.zeros(X.shape)
+    ford_pts = []
+    for fx, fz, fwidth in fords:
+        fx, fz, fwidth = float(fx), float(fz), float(fwidth)
+        if fwidth < FORD_MIN_WIDTH:
+            raise ValueError(f"{name}: the ford at ({fx:.1f}, {fz:.1f}) is {fwidth} m wide, less than {FORD_MIN_WIDTH} m")
+        dd = np.hypot(line[:, 0] - fx, line[:, 1] - fz)
+        k = int(np.argmin(dd))
+        if dd[k] > max(fwidth, 2.0 * width):
+            raise ValueError(f"{name}: the ford at ({fx:.1f}, {fz:.1f}) lies {dd[k]:.1f} m from the stream")
+        tf = float(cum[k])
+        ford_pts.append((float(line[k, 0]), float(line[k, 1])))
+        along = np.abs(F.t - tf + rand.uniform(-0.3, 0.3) * F.s + 0.5 * fbm(X, Z, rand.seed(), 3.0) / 0.4)
+        ford_w = np.maximum(ford_w, 1.0 - _soft_ramp((along - fwidth / 2.0) / FORD_EDGE, 0.3))
+    ford_w = ford_w * ok
+    stones = fbm(X, Z, rand.seed(), 1.3)
+    bed = STREAM_BED + (FORD_TOP + 0.06 * np.clip(stones / 0.4, 0.0, 1.0) - STREAM_BED) * ford_w
+    d0 = np.maximum(0.5, hw - (SEA_LEVEL - STREAM_BED) / STREAM_BANK_TAN)  # where the flat bed ends
+    channel = bed + np.clip(de - d0, 0.0, None) * STREAM_BANK_TAN
+    h = patch.h
+    if valley:
+        vt = STREAM_VALLEY_FLOOR + np.clip(de - hw - 0.5, 0.0, None) * STREAM_VALLEY_TAN
+        # Only low ground leans down to the banks; hills and walls beside the stream are left.
+        fade = (1.0 - smoothstep(reach - 8.0, reach, d)) * (1.0 - smoothstep(1.8, 3.0, h - STREAM_VALLEY_FLOOR))
+        hv = h + (softmin([h, vt], 0.3) - h) * fade
+    else:
+        hv = h
+    new = np.minimum(softmin([hv, channel], 0.2), h)
+    new += (np.minimum(np.minimum(hv, channel), h) - new) * ford_w  # no soft lowering of a ford's crest
+    _clear_props(level, _full(level, patch, ok & (new < h - 0.1) & (de < hw + 2.0)))
+    patch.height(np.where(ok, new - h, 0.0))
+
+    h = patch.h
+    nB = fbm(X, Z, rand.seed(), 3.0)
+    nW = fbm(X, Z, rand.seed(), 5.0)
+    near = ok * (1.0 - smoothstep(hw + 3.0, hw + 6.0, de))
+    under = (1.0 - smoothstep(-0.05, 0.05, h)) * near * (1.0 - ford_w)
+    patch.paint("sand_wet", 0.6 * under)
+    patch.paint("earth", 0.35 * under * smoothstep(-0.1, 0.2, nB))
+    patch.paint("rock", 0.3 * under * smoothstep(0.1, 0.3, nB))
+    bank = smoothstep(-0.05, 0.1, h) * (1.0 - smoothstep(0.9, 1.5 + 0.4 * nW, h)) * near * (1.0 - ford_w)
+    patch.paint("earth", 0.55 * bank * smoothstep(-0.2, 0.15, nW))
+    patch.paint("mud", 0.35 * bank * (1.0 - smoothstep(0.3, 0.7, h)))  # damp, below the water field's 0.45
+    on_ford = ford_w * (1.0 - smoothstep(hw + 0.5 + 1.2 * nW / 0.4, hw + 3.0 + 1.5 * nW / 0.4, de))
+    patch.paint("sand_wet", 0.5 * on_ford * (1.0 - ford_w) * smoothstep(-0.1, 0.2, nW))  # wet sand where it falls to the bed
+    patch.paint("mud", 0.85 * on_ford)
+
+    # Stones on each ford, mostly along its upstream and downstream edges; tufts and stones on
+    # the banks.
+    for fx, fz, fwidth in fords:
+        k = int(np.argmin(np.hypot(line[:, 0] - float(fx), line[:, 1] - float(fz))))
+        tf = float(cum[k])
+        px, pz, ux, uz = F.at(tf)
+        for o in (-0.45, 0.45):  # gravel on the crest
+            _decal(level, rand.choice(PEBBLES), px + uz * o * hw0, pz - ux * o * hw0, rand.angle(),
+                   rand.uniform(2.2, 3.2), rand.uniform(1.8, 2.6))
+        placed = 0
+        for _ in range(80):
+            if placed >= 12:
+                break
+            edge_t = tf + (1 if rand.random() < 0.5 else -1) * float(fwidth) / 2.0 * rand.uniform(0.6, 1.05)
+            if rand.random() < 0.25:
+                edge_t = tf + rand.uniform(-0.4, 0.4) * float(fwidth)
+            px, pz, ux, uz = F.at(edge_t)
+            o = rand.uniform(-1.1, 1.1) * hw0
+            if _place(level, rand.choice(STONES), px + uz * o, pz - ux * o, rand.angle(), rand.uniform(0.8, 1.6), None, 0.5):
+                placed += 1
+    L = float(cum[-1])
+    _scatter_nodes(level, patch, rand, ok & (h > 0.5) & (h < 1.3) & (d < hw + 4.0) & (ford_w < 0.05), TUFTS,
+                   int(8 * L / 100), 0.9, 1.4, 0.4)
+    _scatter_nodes(level, patch, rand, ok & (h > 0.45) & (h < 1.0) & (d < hw + 3.0) & (ford_w < 0.05), STONES,
+                   int(5 * L / 100), 0.8, 1.5, 0.6)
+    return ford_pts
+
+
+def stream(level, points, width=4.0, seed=0, fords=()):
+    """A shallow stream along a spline through the points (they run downstream; let the last
+    reach the sea or a low): a channel `width` metres wide at the water surface (wandering
+    +-15 %, at least STREAM_MIN_WIDTH), its bed at STREAM_BED (below the water surface y = 0,
+    so the water shows, and below navigation's water level, so it is no-go), its banks rising
+    at STREAM_BANK_TAN to the ground, a rounded pool where it starts. A slight meander rides
+    on the spline. The bed is wet sand, earth and stones seen through the water; the banks
+    earth and damp soil; tufts and stones along them.
+    Each ford (x, z, width) is a stony crossing where the stream passes nearest (x, z):
+    `width` metres along the stream (at least FORD_MIN_WIDTH) its bed rises to FORD_TOP, just
+    above navigation's water level, falling back over FORD_EDGE metres either side; painted
+    mud and wet sand (drivable at mud speed), with a few stones along its edges. Props already
+    standing in the channel are removed. Returns the landform dict with "fords" (each ford's
+    point on the stream) and "line" (the stream's centre line)."""
+    log = _Log(level)
+    pts = np.asarray(points, dtype=np.float64)
+    rand = Rand(seed, "stream", float(pts[0][0]), float(pts[0][1]))
+    line = smooth_line(pts, 1.0)
+    seg = np.diff(line, axis=0)
+    tang = np.vstack([seg, seg[-1:]])
+    tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
+    tt = np.arange(len(line)) * 1.0
+    wiggle = 0.35 * width * fbm1(tt, rand.seed(), 18.0) / 0.4 * smoothstep(0, 10, tt) * smoothstep(0, 10, tt[-1] - tt)
+    line = line + np.stack([tang[:, 1], -tang[:, 0]], axis=1) * np.clip(wiggle, -0.5 * width, 0.5 * width)[:, None]
+    name = f"stream (seed {seed}) from ({pts[0][0]:.0f}, {pts[0][1]:.0f})"
+    ford_pts = _stream_cut(level, line, float(width), rand, fords, name)
+    return log.result(fords=ford_pts, line=[(float(a), float(b)) for a, b in line])
+
+
+def gorge(level, points, depth, width, seed=0):
+    """A steep-sided ravine along a spline through the points (they run downstream), with a
+    stream at the bottom. Its floor lies `depth` metres below the ground along the line
+    (smoothed over about 12 m), never lower than GORGE_FLOOR (just above navigation's water)
+    and never rising downstream; it is `width` metres wide (at least GORGE_MIN_WIDTH,
+    wandering +-15 %). The walls rise from the floor at up to GORGE_WALL_TAN until they meet
+    the ground, split by ledges into tiers of at most GORGE_TIER metres, grey rock lined with
+    cliff pieces (cliff_wall); the ends are rounded, steep heads. Where the floor has reached
+    GORGE_FLOOR a stream runs along the bottom (the same channel as stream(), up to 4 m wide):
+    give a depth that reaches the water for a wet gorge; above it the bottom is a dry bed of
+    earth and stones. Props already standing in the cut are removed. Returns the landform
+    dict with "line" (the centre line), "floor" (its lowest and highest height) and
+    "stream" (True when a stream runs in it)."""
+    if not depth > 0:
+        raise ValueError("gorge depth must be above 0")
+    if width < GORGE_MIN_WIDTH:
+        raise ValueError(f"gorge width {width} m is less than {GORGE_MIN_WIDTH} m (the stream and its banks)")
+    log = _Log(level)
+    pts = np.asarray(points, dtype=np.float64)
+    rand = Rand(seed, "gorge", float(pts[0][0]), float(pts[0][1]))
+    line = smooth_line(pts, 1.0)
+    seg = np.diff(line, axis=0)
+    tang = np.vstack([seg, seg[-1:]])
+    tang /= np.maximum(np.hypot(tang[:, 0], tang[:, 1]), 1e-9)[:, None]
+    tt = np.arange(len(line)) * 1.0
+    wiggle = 0.1 * width * fbm1(tt, rand.seed(), 20.0) / 0.4 * smoothstep(0, 8, tt) * smoothstep(0, 8, tt[-1] - tt)
+    line = line + np.stack([tang[:, 1], -tang[:, 0]], axis=1) * wiggle[:, None]
+    seg = np.hypot(*np.diff(line, axis=0).T)
+    cum = np.concatenate([[0.0], np.cumsum(seg)])
+
+    G = sample_heights(level, line[:, 0], line[:, 1])
+    for _ in range(3):
+        G = _running_mean(G, 13)
+    floor = np.minimum.accumulate(np.maximum(G - depth, GORGE_FLOOR))
+    # The walls' height: the ground beside the line, a little beyond where the walls rise.
+    tg = np.gradient(line, axis=0)
+    tg /= np.maximum(np.hypot(tg[:, 0], tg[:, 1]), 1e-9)[:, None]
+    off = 0.5 * width + 8.0
+    beside = [sample_heights(level, line[:, 0] + sg * off * tg[:, 1], line[:, 1] - sg * off * tg[:, 0]) for sg in (1, -1)]
+    wall_h = max(float(np.max(b)) for b in beside + [G]) - float(floor.min()) + 0.5
+    _, _, _, run = _face_run(wall_h, GORGE_WALL_TAN, GORGE_TIER, GORGE_LEDGE)
+    reach = width * 0.6 + run + 6.0
+    patch = _Patch.around_line(level, line, reach + 1.0)
+    F = _LineField(patch, line, reach)
+    ok = F.valid
+    X, Z = patch.X, patch.Z
+    d = np.where(ok, F.d, 1e9)
+    hw = 0.5 * width * (1.0 + 0.15 * np.tanh(fbm1(F.t, rand.seed(), 30.0) / 0.4))
+    dist = d - hw + 0.5 * fbm(X, Z, rand.seed(), 6.0, 2) / 0.4  # from the wall's foot, wobbled
+    ledge = GORGE_LEDGE + 0.8 * np.tanh(fbm(X, Z, rand.seed(), 9.0, 2) / 0.35)
+    fl = np.interp(F.t, cum, floor)
+    bumps = 0.12 * fbm(X, Z, rand.seed(), 4.0) * (1.0 - smoothstep(-2.0, 0.0, dist))
+    target = fl + np.maximum(bumps, 0.0) + _face_rise(dist, wall_h, GORGE_WALL_TAN, GORGE_TIER, ledge, GORGE_LEDGE)
+    h = patch.h
+    new = np.minimum(softmin([h, target], 0.5), h)
+    new = h + (new - h) * (1.0 - smoothstep(reach - 3.0, reach, d))  # ground rising further out: no step at the reach
+    _clear_props(level, _full(level, patch, ok & (new < h - 0.3)))
+    patch.height(np.where(ok, new - h, 0.0))
+
+    slope = patch.slope()
+    h = patch.h
+    cut = ok & (dist < run + 1.0)
+    nR = fbm(X, Z, rand.seed(), 3.0)
+    nE = fbm(X, Z, rand.seed(), 4.0)
+    patch.paint("earth", 0.6 * smoothstep(0.4, 0.8, slope) * cut)
+    patch.paint("rock", (0.75 + 0.2 * smoothstep(-0.1, 0.2, nR)) * smoothstep(0.8, 1.2, slope) * cut)
+    bottom = ok & (dist < 0.5)
+    patch.paint("earth", 0.5 * bottom * smoothstep(-0.2, 0.15, nE))
+    patch.paint("rock", 0.3 * bottom * smoothstep(0.1, 0.3, nR))
+    lip = ok & (dist > run - 1.0) & (dist < run + 4.0) & (slope < 0.6)
+    patch.paint("earth", 0.35 * lip * smoothstep(-0.1, 0.15, nE))
+
+    wet = np.nonzero(floor <= GORGE_FLOOR + 1e-9)[0]
+    has_stream = len(wet) > 0 and cum[-1] - cum[wet[0]] >= 6.0
+    if has_stream:
+        sub = line[int(wet[0]):]
+        sw = min(4.0, width - 4.0)
+        _stream_cut(level, sub, sw, rand, (), f"gorge (seed {seed}) from ({pts[0][0]:.0f}, {pts[0][1]:.0f})",
+                    valley=False)
+    else:
+        print(f"gorge (seed {seed}) from ({pts[0][0]:.0f}, {pts[0][1]:.0f}): the floor never reaches "
+              f"{GORGE_FLOOR} m, so no stream runs in it (give a larger depth for a wet gorge)")
+    cliff_wall(level, _full(level, patch, ok & (dist > -1.0) & (dist < run + 2.0)), seed=seed)
+    floor_zone = ok & (dist < -0.3) & (patch.h > 0.45)
+    _scatter_nodes(level, patch, rand, floor_zone, BOULDERS, int(6 * cum[-1] / 100) + 1, 0.8, 1.4, 1.2)
+    _scatter_nodes(level, patch, rand, floor_zone, STONES, int(20 * cum[-1] / 100) + 2, 0.8, 1.7, 0.6)
+    return log.result(line=[(float(a), float(b)) for a, b in line], floor=(float(floor.min()), float(floor.max())),
+                      stream=bool(has_stream))

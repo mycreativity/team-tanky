@@ -58,7 +58,9 @@ def main(argv):
     took = time.perf_counter() - start
     for path in written:
         print(f"  {os.path.relpath(path, ROOT)}  {os.path.getsize(path)} bytes")
-    print(f"built level {name}: {len(level.props)} props, {len(level.decals)} decals, {took:.1f} s")
+    clear, cx, cz = level.bake_clear_max
+    print(f"built level {name}: {len(level.props)} props, {len(level.decals)} decals, {took:.1f} s; "
+          f"deepest sun shadow {clear:.1f} m at ({cx:.0f}, {cz:.0f}) (bake.png holds {255 * level_lib.BAKE_CLEAR_STEP:.1f} m)")
 
 
 if __name__ == "__main__":

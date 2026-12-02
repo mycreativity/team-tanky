@@ -7,7 +7,7 @@
     0
   ],
   "size": [
-    760,
+    1080,
     280
   ],
   "sun": [
@@ -18,7 +18,7 @@
   "height": {
     "file": "height.u16",
     "cell": 0.5,
-    "nx": 1521,
+    "nx": 2161,
     "nz": 561,
     "min": -6.22,
     "step": 0.01
@@ -29,7 +29,7 @@
       "ground_b.png"
     ],
     "cell": 0.5,
-    "nx": 1521,
+    "nx": 2161,
     "nz": 561,
     "channels": [
       "grass",
@@ -45,21 +45,21 @@
   "bake": {
     "file": "bake.png",
     "cell": 0.5,
-    "nx": 1521,
+    "nx": 2161,
     "nz": 561,
     "clearStep": 0.1
   },
   "shore": {
     "file": "shore.png",
     "cell": 1,
-    "nx": 761,
+    "nx": 1081,
     "nz": 281,
     "unit": 0.5
   },
   "pathDir": {
     "file": "path_dir.png",
     "cell": 1,
-    "nx": 761,
+    "nx": 1081,
     "nz": 281
   },
   "props": "props.json",
@@ -76,6 +76,26 @@
       "x": 680,
       "z": 135,
       "startRadius": 12
+    }
+  ],
+  "sites": [
+    {
+      "kind": "build_pad",
+      "x": 748,
+      "z": 108,
+      "r": 8
+    },
+    {
+      "kind": "capture",
+      "x": 888,
+      "z": 78,
+      "r": 12.5
+    },
+    {
+      "kind": "resource",
+      "x": 955,
+      "z": 185,
+      "r": 6
     }
   ]
 }

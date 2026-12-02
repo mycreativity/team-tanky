@@ -23,12 +23,21 @@
 //     "bases": [{"kind": "bay" | "massif", "x", "z", "startRadius"}, ...]   exactly one of each
 //     "view": [x, z, width]                                  optional: the opening view (focus
 //                                                            on the level, width > 0 metres)
+//     "sites": [{"kind": "build_pad" | "capture" | "resource", "x", "z", "r"}, ...]
+//                                                            optional: places kept flat (slope
+//                                                            at most 0.1) and free of props but
+//                                                            the small "detail" ones within r
+//                                                            metres (r > 0, centre on the
+//                                                            level), for gameplay still being
+//                                                            designed; sorted by kind, then x,
+//                                                            then z (level_lib site())
 //   }
 // height.u16   nx * nz little-endian Uint16, row by row (iz, then ix); metres = min + value * step.
 // ground_a.png nx * nz RGBA: grass, grass_dry, earth, path.
 // ground_b.png nx * nz RGBA: mud, sand, sand_wet, rock. The eight weights of a texel sum to 255.
 // bake.png     nx * nz RGBA: R sun visibility, G sky visibility, B height above the ground at
-//              which the sun ray clears the terrain, in steps of clearStep (0 to 25.5 m), A unused.
+//              which the sun ray clears the terrain, in steps of clearStep (0 to 25.5 m; the
+//              builder refuses a level whose terrain shadow runs deeper), A unused.
 // shore.png    nx * nz, R: signed distance to the waterline, 128 = waterline, one unit = 0.5 m,
 //              positive on land. RGB or RGBA; only R is kept.
 // path_dir.png (optional) nx * nz RGBA: the direction the worn paths run, for the path
@@ -58,6 +67,7 @@ export const GROUND_CELL = 0.5;
 export const BAKE_CELL = 0.5, BAKE_CLEAR_STEP = 0.1;
 export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
 export const PATH_DIR_CELL = 1;
+export const SITE_KINDS = ['build_pad', 'capture', 'resource'];
 
 /**
  * Prop kinds that are obstacles when props.json leaves `blocks` out: trees, cliff pieces, rock
@@ -188,6 +198,17 @@ export function parseLevelJson(text) {
       invalid(`view focus (${meta.view[0]}, ${meta.view[1]}) lies outside the level`);
     }
   }
+  if (meta.sites !== undefined) {
+    if (!Array.isArray(meta.sites)) invalid('sites must be a list');
+    meta.sites.forEach((s, i) => {
+      if (!isObject(s)) invalid(`sites[${i}] is not an object`);
+      if (!SITE_KINDS.includes(s.kind)) invalid(`sites[${i}].kind must be one of ${SITE_KINDS.map((k) => `"${k}"`).join(', ')}, not ${JSON.stringify(s.kind)}`);
+      num(s.x, `sites[${i}].x`); num(s.z, `sites[${i}].z`);
+      if (s.x < minX || s.x > minX + w) invalid(`sites[${i}].x ${s.x} lies outside the level (${minX} to ${minX + w})`);
+      if (s.z < minZ || s.z > minZ + d) invalid(`sites[${i}].z ${s.z} lies outside the level (${minZ} to ${minZ + d})`);
+      positive(s.r, `sites[${i}].r`);
+    });
+  }
   return meta;
 }
 
@@ -255,7 +276,8 @@ function readDecal(d, i) {
  *   bake: {cell, nx, nz, data: Uint8Array RGBA},
  *   shore: {cell, nx, nz, data: Uint8Array, the R channel, one byte per texel},
  *   pathDir: {cell, nx, nz, data: Uint8Array RGBA} or null when the level has none,
- *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...]}
+ *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...],
+ *   view: {x, z, width} or null, sites: [{kind, x, z, r}, ...] (empty when level.json has none)}
  */
 export function buildLevel(meta, files) {
   if (!isObject(files)) invalid('no level files');
@@ -304,6 +326,7 @@ export function buildLevel(meta, files) {
     props, decals,
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
+    sites: (meta.sites ?? []).map((s) => ({ kind: s.kind, x: s.x, z: s.z, r: s.r })),
   };
 }
 

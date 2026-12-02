@@ -55,6 +55,17 @@ Stamps (each touches the nodes within `radius` of (x, z) only):
     level.decal(kind, x, z, rot, w, d)        a decal w x d metres, rot in radians about Y
     level.base(kind, x, z, start_radius)      'bay' or 'massif', exactly one of each
     level.view = (x, z, width)                the opening view (optional; level.json "view")
+    level.site(kind, x, z, r)                 a place kept for gameplay still being designed
+                                              (SITE_KINDS: build_pad, capture, resource): the
+                                              ground within r levelled (slope 0 inside, blending
+                                              back out beyond r), props kept off it but for
+                                              fill_detail's small detail (keep_props_off with
+                                              small=False), recorded for level.json "sites";
+                                              the export checks the slope within r again on the
+                                              final height (at most SITE_MAX_SLOPE)
+    level.add_ramp_check(line, name)          a ramp's centre line ((N, 2)), checked again on the
+                                              final height and paint at export: drivable by the
+                                              navigation's rule (nav_rule) all the way up
 
 Steps after build (tools/blender/build_level.py runs them in this order):
     level.erode()          the global wear pass after the stamps (see _Erosion)
@@ -64,6 +75,17 @@ Steps after build (tools/blender/build_level.py runs them in this order):
     level.export(folder)   writes level.json, height.u16, ground_a.png, ground_b.png,
                            bake.png, shore.png, props.json, decals.json, and path_dir.png
                            when add_path_direction was called
+
+The sun-clear height (bake.png B) is stored in steps of BAKE_CLEAR_STEP, so it holds 0 to
+255 * BAKE_CLEAR_STEP metres. bake() raises ValueError, naming the place, when the
+terrain casts a deeper sun shadow than that (it would be clipped, and props there lit inside
+the shadow); bake_clear_max records the largest value and where it is.
+
+Navigation's rule in numpy (nav_rule): the same tests as src/world/navgrid.js on a
+node: ground below NAV_WATER_LEVEL, slope of the height box-smoothed over +-NAV_SMOOTH_HALF
+metres (by central differences NAV_SLOPE_HALF metres either side) steeper than
+NAV_MAX_SLOPE, or rock weight above NAV_ROCK_LIMIT of 255. The export uses it on the ramp
+checks, so a plateau ramp is never silently undrivable.
 
 Path direction (path_dir.png, optional; src/world/path_dir.js reads it): the directions given
 to add_path_direction are summed as doubled-angle vectors w * (cos 2a, sin 2a) (a and a + pi
@@ -148,6 +170,17 @@ PATH_GRADE_RUN = 4.0
 PATH_DIR_CELL = 1.0  # path_dir.png
 PATH_DIR_BLUR = 1.5  # metres, half-width of each of the two box passes over the direction vectors
 SEA_LEVEL = 0.0  # the water surface; the shore map's waterline is where the ground crosses it
+
+# Navigation's rule (src/world/navgrid.js), for the build-time checks (nav_rule).
+NAV_WATER_LEVEL = 0.3  # ground lower than this is water
+NAV_MAX_SLOPE = 0.95  # MAX_SLOPE_TAN: the steepest drivable smoothed slope
+NAV_SMOOTH_HALF = 2.0  # metres, half the width of the smoothing box
+NAV_SLOPE_HALF = 1.0  # metres either side of the node for the central differences
+NAV_ROCK_LIMIT = 127  # rock weight (of 255) above which the ground blocks
+
+SITE_KINDS = ("build_pad", "capture", "resource")
+SITE_MAX_SLOPE = 0.1  # tangent: the steepest a site may be within its radius, on the final height
+SITE_BLEND = 1.0  # metres beyond r that stay level before the blend back to the ground
 
 DEFAULT_SUN = (0.62, 0.40, -0.67)  # towards the sun; normalised on export
 
@@ -303,6 +336,7 @@ class Level:
         self.bake_rgba = None
         self.path_dir = None  # (nz, nx, 3): summed w * cos 2a, w * sin 2a, w (add_path_direction)
         self.no_props = None  # (nz, nx) bool: nodes props keep off (keep_props_off)
+        self.no_big_props = None  # (nz, nx) bool: nodes ordinary props keep off, small detail allowed (sites)
         self.path_checks = []  # (name, centre line) re-checked at export (add_path_check)
         # Which local height stamps changed each node (erode() softens where two overlap):
         # the window of the last stamp that changed it, and how often that window changed.
@@ -314,6 +348,9 @@ class Level:
         self.decals = []
         self.bases = []
         self.view = None  # the opening view (x, z, width), exported as level.json "view"
+        self.sites = []  # {kind, x, z, r}, exported sorted as level.json "sites" (site())
+        self.ramp_checks = []  # (name, centre line) re-checked at export (add_ramp_check)
+        self.bake_clear_max = None  # (metres, x, z): the largest sun-clear height, set by bake()
 
     # -- grids -------------------------------------------------------------
 
@@ -487,23 +524,32 @@ class Level:
         step = int(round(PATH_DIR_CELL / HEIGHT_CELL))
         return np.ascontiguousarray(rgba[::step, ::step])
 
-    def keep_props_off(self, mask):
+    def keep_props_off(self, mask, small=True):
         """No props on these nodes (an (nz, nx) bool array, e.g. a path's tread): props
-        already placed whose footprint touches them are removed, place() refuses new ones."""
+        already placed whose footprint touches them are removed, place() refuses new ones.
+        small=False keeps ordinary props off but lets fill_detail's small detail (tufts,
+        pebbles, stones marked detail) dress the ground there (a site)."""
         mask = np.broadcast_to(np.asarray(mask, dtype=bool), self.height.shape)
-        self.no_props = mask.copy() if self.no_props is None else (self.no_props | mask)
+        if small:
+            self.no_props = mask.copy() if self.no_props is None else (self.no_props | mask)
+        else:
+            self.no_big_props = mask.copy() if self.no_big_props is None else (self.no_big_props | mask)
         self.props = [p for p in self.props if not self.on_no_props(p)]
 
     def on_no_props(self, p):
-        """True when a prop's footprint (its ground circles) touches a keep_props_off node."""
-        if self.no_props is None:
-            return False
+        """True when a prop's footprint (its ground circles) touches a keep_props_off node
+        (for an ordinary prop also a node kept off with small=False)."""
+        if self.no_props is not None and self._touches(p, self.no_props):
+            return True
+        return not p.get("detail") and self.no_big_props is not None and self._touches(p, self.no_big_props)
+
+    def _touches(self, p, no_props):
         c = HEIGHT_CELL
         for x, z, r in _footprint(p):
             # The node nearest the centre (a small circle may hold none), then all within r.
             ic = min(self.nx - 1, max(0, int(round((x - self.min_x) / c))))
             jc = min(self.nz - 1, max(0, int(round((z - self.min_z) / c))))
-            if self.no_props[jc, ic]:
+            if no_props[jc, ic]:
                 return True
             i0 = max(0, math.ceil((x - r - self.min_x) / c))
             i1 = min(self.nx - 1, math.floor((x + r - self.min_x) / c))
@@ -511,7 +557,7 @@ class Level:
             j1 = min(self.nz - 1, math.floor((z + r - self.min_z) / c))
             if i0 > i1 or j0 > j1:
                 continue
-            sub = self.no_props[j0:j1 + 1, i0:i1 + 1]
+            sub = no_props[j0:j1 + 1, i0:i1 + 1]
             if not sub.any():
                 continue
             xs = self.min_x + np.arange(i0, i1 + 1) * c - x
@@ -544,6 +590,28 @@ class Level:
                 raise ValueError(f"{name}: the finished ground climbs {g[k]:.0%} between ({x0:.1f}, {z0:.1f}) and "
                                  f"({x1:.1f}, {z1:.1f}), more than {PATH_MAX_GRADE:.0%}; a landform after the "
                                  f"path changed the ground there, or the route needs rerouting")
+
+    def add_ramp_check(self, line, name):
+        """Remembers a ramp's centre line ((N, 2), about 1 m apart) for check_ramps."""
+        self.ramp_checks.append((str(name), np.asarray(line, dtype=np.float64).copy()))
+
+    def check_ramps(self, metres, ground):
+        """Every remembered ramp, on the final height and paint (landforms and erode() after
+        the ramp may change it): ValueError naming the ramp and the place where its centre
+        line is not drivable by navigation's rule (nav_rule)."""
+        if not self.ramp_checks:
+            return
+        water, slope, rock = nav_rule(metres, ground)
+        for name, line in self.ramp_checks:
+            for x, z in line:
+                i = min(self.nx - 1, max(0, int(round((x - self.min_x) / HEIGHT_CELL))))
+                j = min(self.nz - 1, max(0, int(round((z - self.min_z) / HEIGHT_CELL))))
+                reason = ("water" if water[j, i] else f"slope {slope[j, i]:.2f} > {NAV_MAX_SLOPE}"
+                          if slope[j, i] > NAV_MAX_SLOPE else "rock" if rock[j, i] else "")
+                if reason:
+                    raise ValueError(f"{name}: the finished ground at ({x:.1f}, {z:.1f}) is not drivable "
+                                     f"({reason}); a landform after the ramp changed it, or the ramp needs "
+                                     f"a longer run")
 
     def sample_height(self, x, z, grid=None):
         """Ground height at (x, z) exactly as sampleHeight in level.js and as the game draws it:
@@ -621,6 +689,58 @@ class Level:
         self.bases.append(b)
         return b
 
+    def site(self, kind, x, z, r):
+        """A place kept for gameplay still being designed (SITE_KINDS): levels the ground
+        within r to the mean height there (flat out to r + SITE_BLEND, then a smoothstep back
+        to the ground over max(4 m, 0.6 r)), keeps props off the disc of radius r (props already
+        there are removed, later ones refused, fill_detail's bushes included), and records it
+        for level.json "sites". Only fill_detail's small detail (tufts, pebbles, stones, marked
+        detail: never blocking, drawn near the camera only) may dress it, so a site is not a
+        bare hole in the board's density (C4: no empty 20 m square of open land). The export
+        checks the slope within r again (SITE_MAX_SLOPE)."""
+        if kind not in SITE_KINDS:
+            raise ValueError(f"site kind must be one of {', '.join(SITE_KINDS)}, not {kind!r}")
+        if not self.inside(x, z):
+            raise ValueError(f"site {kind} at ({x}, {z}) lies outside the level")
+        if not r > 0:
+            raise ValueError(f"site {kind} at ({x}, {z}): r must be above 0")
+        flat = r + SITE_BLEND
+        blend = max(4.0, 0.6 * r)
+        win = self._window(x, z, flat + blend)
+        if win is None:
+            raise ValueError(f"site {kind} at ({x}, {z}) lies outside the level")
+        sl, DX, DZ, within = win
+        d = np.hypot(DX, DZ)
+        target = self.height[sl]
+        level_h = float(target[d <= r].mean()) if np.any(d <= r) else self.sample_height(x, z)
+        w = 1.0 - smoothstep(flat, flat + blend, d)
+        before = target.copy()
+        target[within] += ((level_h - target) * w)[within]
+        self._count_stamp(sl, before, target)
+        disc = np.zeros(self.height.shape, dtype=bool)
+        disc[sl] = d <= r
+        self.keep_props_off(disc, small=False)
+        s = {"kind": kind, "x": float(x), "z": float(z), "r": float(r)}
+        self.sites.append(s)
+        return s
+
+    def check_sites(self, metres):
+        """Every site's slope within its radius on the final height: ValueError naming the
+        site when it is steeper than SITE_MAX_SLOPE (a landform after site() changed it)."""
+        if not self.sites:
+            return
+        gz, gx = np.gradient(metres, HEIGHT_CELL)
+        slope = np.hypot(gx, gz)
+        X, Z = self.grid_xz()
+        for s in self.sites:
+            within = np.hypot(X - s["x"], Z - s["z"]) <= s["r"]
+            worst = float(slope[within].max(initial=0.0))
+            if worst > SITE_MAX_SLOPE:
+                k = int(np.argmax(np.where(within, slope, -1.0)))
+                raise ValueError(f"site {s['kind']} at ({s['x']:.1f}, {s['z']:.1f}): the finished ground slopes "
+                                 f"{worst:.2f} at ({X.flat[k]:.1f}, {Z.flat[k]:.1f}), more than "
+                                 f"{SITE_MAX_SLOPE}; a landform after the site changed it")
+
     # -- steps after build ---------------------------------------------------
 
     def erode(self):
@@ -645,6 +765,16 @@ class Level:
         baked), on the exported height (the metres level.js reads back). See bake_visibility."""
         _, _, metres = self.quantized_height()
         sun, sky, clear = bake_visibility(metres, HEIGHT_CELL, self.sun)
+        k = int(np.argmax(clear))
+        j, i = divmod(k, self.nx)
+        cmax = float(clear.flat[k])
+        self.bake_clear_max = (cmax, self.min_x + i * HEIGHT_CELL, self.min_z + j * HEIGHT_CELL)
+        limit = 255 * BAKE_CLEAR_STEP
+        if cmax / BAKE_CLEAR_STEP + 0.5 >= 256:
+            raise ValueError(f"the sun-clear height reaches {cmax:.1f} m at ({self.bake_clear_max[1]:.1f}, "
+                             f"{self.bake_clear_max[2]:.1f}), more than bake.png B holds ({limit:.1f} m in steps "
+                             f"of {BAKE_CLEAR_STEP} m): props there would be lit inside the terrain's shadow. "
+                             f"Lower the face, or raise BAKE_CLEAR_STEP here and in src/world/level.js")
         rgba = np.zeros((self.nz, self.nx, 4), dtype=np.uint8)
         rgba[..., 0] = np.floor(sun * 255.0 + 0.5)
         rgba[..., 1] = np.floor(sky * 255.0 + 0.5)
@@ -711,8 +841,10 @@ class Level:
             raise ValueError("bake() has not run")
         lo, q, metres = self.quantized_height()
         self.check_paths(metres)
-        os.makedirs(folder, exist_ok=True)
+        self.check_sites(metres)
         gb = self.ground_bytes()
+        self.check_ramps(metres, gb)
+        os.makedirs(folder, exist_ok=True)
         shore = self.shore_bytes(metres)
         snz, snx = shore.shape
         if (snx, snz) != (_cells(self.width, SHORE_CELL, "shore"), _cells(self.depth, SHORE_CELL, "shore")):
@@ -756,6 +888,9 @@ class Level:
             if not (self.inside(vx, vz) and vw > 0):
                 raise ValueError(f"view {self.view} must lie on the level with a width above 0")
             meta["view"] = [_num(vx), _num(vz), _num(vw)]
+        if self.sites:
+            meta["sites"] = [{"kind": s["kind"], "x": _num(s["x"]), "z": _num(s["z"]), "r": _num(s["r"])}
+                             for s in sorted(self.sites, key=lambda s: (s["kind"], s["x"], s["z"]))]
 
         props = []
         for p in self.props:
@@ -879,6 +1014,8 @@ class _Erosion:
         hard = (self.h < 0.6) | (self.g[..., 4] > 0.4)
         if lv.no_props is not None:
             hard |= lv.no_props
+        if lv.no_big_props is not None:
+            hard |= lv.no_big_props  # the sites stay level
         for b in lv.bases:
             hard |= np.hypot(self.X - b["x"], self.Z - b["z"]) <= b["startRadius"] + 3.0
         for p in lv.props:
@@ -1340,6 +1477,32 @@ class _Shifter:
         d = p[m + j0 + 1:m + j0 + 1 + nz, m + i0 + 1:m + i0 + 1 + nx]
         top = a + (b - a) * fx
         return top + (c + (d - c) * fx - top) * fz
+
+
+def nav_rule(metres, ground):
+    """Navigation's rule (src/world/navgrid.js) on every node of the 0.5 m grid: (water,
+    slope, rock), (nz, nx) arrays. water: ground below NAV_WATER_LEVEL; slope: the tangent of
+    the height box-smoothed over +-NAV_SMOOTH_HALF metres, by central differences
+    NAV_SLOPE_HALF metres either side, edges clipped (blocked above NAV_MAX_SLOPE); rock:
+    rock weight above NAV_ROCK_LIMIT. `ground` is the (nz, nx, 8) uint8 export (ground_bytes).
+    A node is drivable when none of the three holds; props are not looked at."""
+    h = np.asarray(metres, dtype=np.float64)
+    nz, nx = h.shape
+    r = int(round(NAV_SMOOTH_HALF / HEIGHT_CELL))
+    sat = np.zeros((nz + 1, nx + 1))
+    sat[1:, 1:] = np.cumsum(np.cumsum(h, axis=0), axis=1)
+    ii, jj = np.arange(nx), np.arange(nz)
+    a, b = np.maximum(0, ii - r), np.minimum(nx - 1, ii + r) + 1
+    c, e = np.maximum(0, jj - r), np.minimum(nz - 1, jj + r) + 1
+    box = ((sat[e][:, b] - sat[c][:, b] - sat[e][:, a] + sat[c][:, a])
+           / ((b - a)[None, :] * (e - c)[:, None]))
+    d = int(round(NAV_SLOPE_HALF / HEIGHT_CELL))
+    i0, i1 = np.maximum(0, ii - d), np.minimum(nx - 1, ii + d)
+    j0, j1 = np.maximum(0, jj - d), np.minimum(nz - 1, jj + d)
+    gx = (box[:, i1] - box[:, i0]) / ((i1 - i0) * HEIGHT_CELL)[None, :]
+    gz = (box[j1, :] - box[j0, :]) / ((j1 - j0) * HEIGHT_CELL)[:, None]
+    rock = np.asarray(ground)[..., GROUND.index("rock")] > NAV_ROCK_LIMIT
+    return h < NAV_WATER_LEVEL, np.hypot(gx, gz), rock
 
 
 def bake_visibility(h, cell, sun):
