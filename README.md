@@ -22,13 +22,13 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 
 | Option | Effect |
 |---|---|
-| `?level=test_patch` | Which level folder under `levels/` to load; the default is `test_patch`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
+| `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
-| `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. |
+| `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. Without `?view` the page opens on the level's own opening view (`"view": [x, z, width]` in its `level.json`, set by its build script as `level.view`; island_01 opens on a scene composed after the board), or at the bay base when the level has none. |
 | `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals), `detail` (`high`, `low`, `off`: the ground grid's density and the small detail props: all tufts, pebbles and stones out to 380 m from the camera, a fixed half out to 240 m, or none) `shadows` (`high`: cached 4096 shadow map, every prop casts; `low`: 2048, only trees and rock piles cast; `off`: no shadows) and `effects` (`on`: the screen effects below; `off`: the scene is drawn straight to the canvas). `water` is parsed but not used yet. Unknown layers or levels are ignored with a console note. |
 | `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers). |
 
-Options combine, for example `?level=test_patch&view=overview`.
+Options combine, for example `?level=vignette&view=overview`.
 
 ### Screen effects (`effects` layer)
 

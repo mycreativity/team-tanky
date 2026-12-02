@@ -47,6 +47,7 @@ import { applyHaze, SEA_COLOR } from './stage.js';
 import { halfFloatBits } from './terrain_grid.js';
 import { buildSeaBlocks, makeWaveNormals, rectHasSea, smoothShore, WAVE_SIZE } from './sea_maps.js';
 import { propColliders } from '../world/level.js';
+import { SEA_SURFACE_Y } from './effects_maps.js';
 
 export const ANIM_FPS = 30; // frames a second while the sea is on screen and nothing else moves
 // The shader's time wraps every TIME_WRAP seconds (float precision after hours). Over one wrap
@@ -332,7 +333,7 @@ export function createWaterView(level, quality = {}) {
   const cell = SEA_SIZE / SEA_SEGMENTS;
   const followCamera = (mesh) => (renderer, scene, camera) => {
     // Follows the camera in whole segments, so the vertices do not swim.
-    mesh.position.set(Math.round(camera.position.x / cell) * cell, 0, Math.round(camera.position.z / cell) * cell);
+    mesh.position.set(Math.round(camera.position.x / cell) * cell, SEA_SURFACE_Y, Math.round(camera.position.z / cell) * cell);
     mesh.updateMatrixWorld();
   };
   const deepSea = new THREE.Mesh(geometry, seaMaterial(true));
@@ -359,7 +360,7 @@ export function createWaterView(level, quality = {}) {
     for (const [x, y] of CORNERS) {
       ray.set(x, y, 0.5).unproject(camera).sub(camera.position);
       if (ray.y >= -1e-6) return true; // the horizon is in view, and the sea with it
-      const t = -camera.position.y / ray.y;
+      const t = (SEA_SURFACE_Y - camera.position.y) / ray.y;
       const px = camera.position.x + ray.x * t, pz = camera.position.z + ray.z * t;
       rect.minX = Math.min(rect.minX, px - VIEW_MARGIN); rect.maxX = Math.max(rect.maxX, px + VIEW_MARGIN);
       rect.minZ = Math.min(rect.minZ, pz - VIEW_MARGIN); rect.maxZ = Math.max(rect.maxZ, pz + VIEW_MARGIN);
@@ -393,7 +394,7 @@ function createFlatSea() {
   sea.frustumCulled = false;
   // Centred on the camera's x and z each frame, so it never ends in view.
   sea.onBeforeRender = (renderer, scene, camera) => {
-    sea.position.set(camera.position.x, 0, camera.position.z);
+    sea.position.set(camera.position.x, SEA_SURFACE_Y, camera.position.z);
     sea.updateMatrixWorld();
   };
   return sea;
@@ -489,7 +490,7 @@ export function createRockFoam(props) {
   applyHaze(material);
   const mesh = new THREE.InstancedMesh(geometry, material, n); // identity instance matrices
   mesh.name = 'coast rock foam';
-  mesh.position.y = 0.03; // just above the sea surface
+  mesh.position.y = SEA_SURFACE_Y + 0.03; // just above the sea surface
   mesh.updateMatrix();
   mesh.matrixAutoUpdate = false;
   mesh.frustumCulled = false;
