@@ -158,7 +158,9 @@ float tNoise(vec2 p) {
 //    turns, blended, since a turn that changes per pixel would smear); two fetches at
 //    different offsets blended by a noise in world space (offsets only, no rotation, so the
 //    strokes keep their direction), the blend following the painted height; the `_2`
-//    variant mixed in by a slower noise; each layer scaled to the flat colour of its
+//    variant mixed in by a slower noise; rock takes a side projection on faces turned east
+//    or west (biplanar), faster offsets and large-scale strata and patches (review (a),
+//    round 2: the massif's face read as one repeating tile); each layer scaled to the flat colour of its
 //    channel (the light was calibrated on those);
 //  - the two channels blended by height: w' = max(h + w - max(ha + wa, hb + wb) + d, 0), so
 //    grass grows over earth at its high strokes first and mud fills the low points;
@@ -178,6 +180,9 @@ uniform sampler2D uPathDir;
 uniform vec4 uPathGrid; // minX, minZ, cell of the path-direction map
 uniform vec2 uPathSize; // its texels along x and z
 float gWet; // wetness of this pixel (water_field.js), read by layerColour
+vec4 gSide; // rock's side projection (z, -y) and the weight of it (faces turned east or west), .w unused
+vec4 gSideGrad; // dFdx and dFdy of the side projection
+vec3 gRockVar; // large-scale colour of rock: strata in height, patches, warm and cool (zero mean)
 vec3 gPath; // the path texture's two turns (radians) and the blend between them (pathBins)
 
 // The path-direction map at a world point: the two fixed turns and their blend, as
@@ -242,6 +247,23 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
     vec4 c1 = gPath.z > 0.001 ? layerFetch(i, pathTurn(pw, gPath.y) * s, pathTurn(gx, gPath.y) * s, pathTurn(gy, gPath.y) * s, k, vm) : vec4(0.0);
     float b = gPath.z < 0.001 ? 0.0 : gPath.z > 0.999 ? 1.0 : smoothstep(0.2, 0.8, gPath.z + clamp((c1.a - c0.a) * 0.6, -0.2, 0.2));
     c = mix(c0, c1, b);
+  } else if (i == 7) {
+    // Rock: on faces turned east or west the view projection squeezes the texture into
+    // streaks, so those take a side projection (z, -y) instead (biplanar, blended by the
+    // normal). Its offsets and variant change faster than the ground's, in projected
+    // coordinates that climb the face, so a 40 m face does not repeat one 9 m tile.
+    float sw = gSide.z;
+    vec4 a = vec4(0.0), b = vec4(0.0);
+    if (sw < 0.999) {
+      a = layerFetch(i, pw * s, gx * s, gy * s, tNoise(pw / 11.0 + 61.0),
+                     smoothstep(0.35, 0.65, tNoise(pw / 17.0 + vec2(23.0, 5.0))));
+    }
+    if (sw > 0.001) {
+      vec2 ps = gSide.xy;
+      b = layerFetch(i, ps * s, gSideGrad.xy * s, gSideGrad.zw * s, tNoise(ps / 11.0 + 61.0),
+                     smoothstep(0.35, 0.65, tNoise(ps / 17.0 + vec2(23.0, 5.0))));
+    }
+    c = mix(a, b, sw);
   } else {
     c = layerFetch(i, pw * s, gx * s, gy * s, k, vm);
   }
@@ -254,6 +276,7 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
   c.rgb = mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, uSaturation[i]);
   if (i == 0) c.rgb *= grassTint;
   else if (i == 1) c.rgb *= mix(vec3(1.0), grassTint, 0.4);
+  else if (i == 7) c.rgb *= gRockVar;
   // Grass in and around mud is dull moss (G4), keeping the strokes' light and dark.
   if (i <= 1) c.rgb = mix(c.rgb, uMoss * (c.rgb / max(uGroundColors[0], vec3(1e-3))) * 0.6 + uMoss * 0.4, smoothstep(0.15, 0.6, gWet));
   return c;
@@ -324,6 +347,18 @@ const ALBEDO_PAINTED = /* glsl */ `
     // Textures, projected along the view.
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
     vec2 gx = dFdx(pw), gy = dFdy(pw);
+    // Rock's side projection and its large-scale variation (layerColour, i == 7).
+    vec2 ps = vec2(vTerrain.z, -vTerrain.y);
+    gSide = vec4(ps, smoothstep(0.45, 0.8, abs(terrainN.x)), 0.0);
+    gSideGrad = vec4(dFdx(ps), dFdy(ps));
+    gRockVar = vec3(1.0);
+    if (ia == 7 || ib == 7) {
+      vec2 q = vec2(vTerrain.x + 0.7 * vTerrain.y, vTerrain.z - 0.7 * vTerrain.y);
+      float strata = sin((vTerrain.y + 2.5 * tNoise(wxz / 19.0 + 3.3)) * 1.8);
+      float patches = tNoise(q / 13.0 + 8.0) + 0.5 * tNoise(q / 5.0 + 2.0) - 0.75;
+      gRockVar = (1.0 + 0.07 * strata + 0.2 * patches)
+               * mix(vec3(0.96, 1.0, 1.05), vec3(1.05, 1.0, 0.95), tNoise(wxz / 29.0 + 1.7));
+    }
     vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.25, 0.55, macro));
     gPath = (ia == 3 || ib == 3) ? pathTurns(wxz) : vec3(1.5707963, 1.5707963, 0.0);
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
