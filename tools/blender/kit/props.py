@@ -403,47 +403,54 @@ def finalize(geos, ground_z=0.0, ao_dist=3.0, crown_geos=None, crown_w=(0.45, 0.
 # ---------------------------------------------------------------------------
 
 TREES = {
-    # tall coastal pines: bare curved trunk for about half the height, open crown of flat pads
-    "pine_tall_a": dict(family="tall", seed=1101, height=17.0, whorls=7, lean=3.0, curve=0.35,
-                        crown_from=0.52, reach=1.9, pad_r=0.9, tint=(1.0, 1.0, 1.0)),
-    "pine_tall_b": dict(family="tall", seed=2207, height=18.0, whorls=6, lean=5.0, curve=0.5,
-                        crown_from=0.58, reach=1.7, pad_r=0.85, tint=(0.95, 0.99, 1.03)),
-    "pine_tall_c": dict(family="tall", seed=3313, height=15.5, whorls=8, lean=1.5, curve=0.3,
-                        crown_from=0.48, reach=2.1, pad_r=0.95, tint=(1.05, 1.03, 0.94)),
-    # dense conifers: crown of drooping, ragged needle tiers from low on the trunk to a point
-    "pine_dense_a": dict(family="dense", seed=4421, height=15.0, tiers=9, lean=0.0, curve=0.1,
-                         crown_from=0.26, radius=3.6, tint=(1.0, 1.0, 1.0)),
-    "pine_dense_b": dict(family="dense", seed=5527, height=13.0, tiers=8, lean=2.5, curve=0.15,
-                         crown_from=0.3, radius=3.0, tint=(0.93, 0.97, 1.0)),
-    "pine_dense_c": dict(family="dense", seed=6637, height=16.5, tiers=10, lean=1.0, curve=0.1,
-                         crown_from=0.24, radius=3.9, tint=(1.04, 1.02, 0.95)),
+    # tall coastal pines: long bare curved trunk; a branch skeleton in the upper half carries
+    # clusters of flat-topped clumps at the branch ends, so the crown reads as one dark canopy
+    # with sky gaps (not pads on a stick)
+    "pine_tall_a": dict(family="tall", seed=1101, height=17.0, lean=3.0, curve=0.35, crown_from=0.5,
+                        branches=7, reach=2.5, clump_r=1.3, tint=(1.0, 1.0, 1.0)),
+    "pine_tall_b": dict(family="tall", seed=2207, height=18.0, lean=5.0, curve=0.5, crown_from=0.56,
+                        branches=6, reach=2.3, clump_r=1.25, tint=(0.95, 0.99, 1.03)),
+    "pine_tall_c": dict(family="tall", seed=3313, height=15.5, lean=1.5, curve=0.3, crown_from=0.46,
+                        branches=8, reach=2.7, clump_r=1.35, tint=(1.05, 1.03, 0.94)),
+    # dense conifers: chunky clumps of different sizes scattered (Poisson disk) over an irregular,
+    # noise-deformed, off-axis crown envelope that is broad at the bottom; no rings per height
+    "pine_dense_a": dict(family="dense", seed=4421, height=15.0, lean=0.0, curve=0.1, crown_from=0.2,
+                         radius=4.3, clumps=30, apex=0.8, tint=(1.0, 1.0, 1.0)),
+    "pine_dense_b": dict(family="dense", seed=5527, height=13.0, lean=2.5, curve=0.15, crown_from=0.24,
+                         radius=3.8, clumps=27, apex=0.7, tint=(0.93, 0.97, 1.0)),
+    "pine_dense_c": dict(family="dense", seed=6637, height=16.5, lean=1.0, curve=0.1, crown_from=0.18,
+                         radius=4.7, clumps=32, apex=0.9, tint=(1.04, 1.02, 0.95)),
 }
 
 _TREE_SCALE = {}
 _TREE_CROWN = {}
+# tree foliage (sRGB): the palette the game's foliage light was calibrated with (Task 8)
+CLUMP_LIT = NEEDLE_LIT
+CLUMP_MID = NEEDLE_MID
+CLUMP_DEEP = NEEDLE_DEEP
 
 
-def foliage_shader(tint, bright, crown_axis):
-    """Foliage colour: direction-free. Deep inside the crown and under clumps it is almost black-
-    green; exposed outer tops are olive. `crown_axis(z)` gives the trunk centre at height z."""
-    lit = mul3(NEEDLE_LIT, mul3(tint, bright))
-    mid = mul3(NEEDLE_MID, mul3(tint, bright))
-    deep = mul3(NEEDLE_DEEP, tint)
+def clump_shader(tint, expo, ao_w, gain=1.0):
+    """Foliage colour of one clump, direction-free. `expo` (0..1) is the clump's exposure from the
+    layout (how far out and how high it sits in the crown envelope), shared by the near and the
+    far model, so both carry the same value; ray-cast AO only modulates it (weight `ao_w`).
+    Up-facing faces (the flat tops) are olive, the sides darker, undersides almost black."""
+    lit = mul3(CLUMP_LIT, mul3(tint, gain))
+    mid = mul3(CLUMP_MID, mul3(tint, gain))
+    deep = mul3(CLUMP_DEEP, tint)
 
     def sh(c):
         lo, hi = c.cl if c.cl else (c.p, c.p)
         t = clamp01((c.p.z - lo.z) / max(0.05, hi.z - lo.z))  # height within the clump
-        f = 0.04 + 1.05 * c.ao ** 1.8
-        f *= lerp(0.4, 1.0, t)
-        if c.fn.z < -0.25:
-            f *= 0.3  # undersides
-        if c.crown:
-            clo, chi = c.crown
-            ax = crown_axis(c.p.z)
-            rr = math.hypot(c.p.x - ax.x, c.p.y - ax.y)
-            rmax = max(0.5, 0.5 * max(chi.x - clo.x, chi.y - clo.y))
-            f *= lerp(0.72, 1.0, clamp01(rr / rmax))  # inner needles darker
-            f *= lerp(0.8, 1.0, smooth(clo.z, clo.z + 3.0, c.p.z))  # lowest tiers in the shade
+        ao = lerp(1.0, c.ao, ao_w)
+        up = c.fn.z
+        if up > 0.45:  # top facets
+            f = 0.3 + 0.6 * expo * lerp(0.8, 1.0, t)
+        elif up > -0.15:  # sides
+            f = 0.16 + 0.32 * expo * t
+        else:  # undersides
+            f = 0.03 + 0.04 * expo
+        f *= lerp(0.3, 1.0, ao ** 1.5)
         f = clamp01(f)
         if f < 0.45:
             return lerp3(deep, mid, f / 0.45)
@@ -452,8 +459,18 @@ def foliage_shader(tint, bright, crown_axis):
     return sh
 
 
+def core_shader(tint):
+    deep = mul3(CLUMP_DEEP, tint)
+    mid = mul3(CLUMP_MID, tint)
+
+    def sh(c):
+        return lerp3(deep, mid, 0.15 + 0.3 * c.ao)
+
+    return sh
+
+
 def tree_parts(kind, far):
-    """Return (stump_geo, upper_geo, break_point)."""
+    """Return (stump_geo, upper_geo, break_point, axis)."""
     spec = TREES[kind]
     H = spec["height"]
     trng = random.Random(spec["seed"] * 10 + 7)  # shared by near and far: trunk, lean, break
@@ -470,11 +487,11 @@ def tree_parts(kind, far):
         s = math.sin(math.pi * u * (1.6 if tall else 1.0))
         return Vector((lx * z * bend + cx * s, ly * z * bend + cy * s, z))
 
-    r0 = 0.24 if tall else 0.36
-    r_top = 0.07 if tall else 0.1
+    r0 = 0.26 if tall else 0.36
+    r_top = 0.08 if tall else 0.1
 
     def radius(z):
-        flare = (0.07 if tall else 0.12) * max(0.0, 1.0 - z / 0.9)
+        flare = (0.08 if tall else 0.12) * max(0.0, 1.0 - z / 0.9)
         return lerp(r0, r_top, z / H) + flare
 
     h_break = trng.uniform(1.35, 1.65)
@@ -544,10 +561,10 @@ def tree_parts(kind, far):
 
     upper = Geo()
     if tall:
-        trunk_top = H * 0.84
+        trunk_top = H * 0.9
         zs = [h_break] + ([H * 0.5, trunk_top] if far else [3.5, 6.0, 8.5, H * 0.62, H * 0.76, trunk_top])
     else:
-        trunk_top = H * 0.86
+        trunk_top = H * (0.6 if far else 0.72)  # the far crown is sparser: keep its trunk tip inside
         zs = [h_break] + ([trunk_top] if far else [H * 0.35, H * 0.6, trunk_top])
     rings = walls(upper, zs)
     top = upper.vert(axis(trunk_top + (0.2 if tall else 0.5)), 0)
@@ -556,18 +573,47 @@ def tree_parts(kind, far):
                   centre=axis(trunk_top - 0.2))
     break_cap(upper, -1.0)
 
-    lrng = random.Random(spec["seed"] * 10 + 3)  # crown layout, shared by near and far
+    # crown: one clump layout per tree from its seed alone; near and far mesh the same list
     if tall:
-        tall_crown(upper, spec, axis, lrng, far, trunk_shader)
-        stubs = 0 if far else 3
-        for s_ in range(stubs):
-            z = lerp(3.0, spec["crown_from"] * H - 1.0, (s_ + 0.5) / stubs) + lrng.uniform(-0.4, 0.4)
-            a = lrng.uniform(0, TAU)
-            d = Vector((math.cos(a), math.sin(a), 0.25))
-            p0 = axis(z)
-            branch(upper, p0, p0 + d * lrng.uniform(0.35, 0.6), 0.06, trunk_shader)
+        clumps, limbs = tall_layout(spec, axis)
+        if not far:
+            for (a, b, r, lift) in limbs:
+                branch(upper, a, b, r, trunk_shader, mid_lift=lift, sides=3)
+            srng = random.Random(spec["seed"] * 10 + 5)  # dead branch stubs on the bare trunk
+            for s_ in range(3):
+                z = lerp(3.0, spec["crown_from"] * H - 1.0, (s_ + 0.5) / 3) + srng.uniform(-0.4, 0.4)
+                a = srng.uniform(0, TAU)
+                p0 = axis(z)
+                branch(upper, p0, p0 + Vector((math.cos(a), math.sin(a), 0.25)) * srng.uniform(0.35, 0.6), 0.06,
+                       trunk_shader)
     else:
-        dense_crown(upper, spec, axis, far)
+        clumps, core = dense_layout(spec, axis)
+    nparts = 4 if far else 14
+    n = len(clumps)
+    for i, cl in enumerate(clumps):
+        cl["part"] = 1 + i * nparts // n  # clumps are ordered (by height), so parts are coherent
+    if far:
+        used = sum(len(g.f) for g in (stump, upper)) + (0 if tall else 2 * 15 - 4)
+        far_detail(clumps, LIMITS[family(kind)][1] - used - 6)
+    for i, cl in enumerate(clumps):
+        if cl.get("far_n", 1) == 0:
+            continue
+        # the far mesh is sparser, so its ray-cast AO comes out lighter: full AO weight and a
+        # slightly lower gain keep its value on the near model's (checked by render)
+        sh = clump_shader(spec["tint"], cl["expo"], 1.0, 0.97 if far else 1.0)
+        clump_mesh(upper, cl, cl["part"], i, sh, far)
+    if not tall:
+        # a cheap dark core inside the clumps, so the crown never shows sky through its middle
+        csh = core_shader(spec["tint"])
+        if far:
+            pts = [p for ring in core for p in ring[::2]]
+            add_hull(upper, pts, clumps[n // 2]["part"], csh, "crown", n)
+        else:
+            for b in range(3):
+                pts = core[b + 1] + core[b + 2] + (core[0] if b == 0 else [])
+                zm = sum(p.z for p in pts) / len(pts)
+                part = min(clumps, key=lambda cl: (abs(cl["c"].z - zm), cl["seed"]))["part"]
+                add_hull(upper, pts, part, csh, "crown", n + b)
 
     # exact height: the near tree is scaled about its foot so its top is at `height`; the far
     # tree reuses that scale (shared trunk) and only its crown is stretched to the height
@@ -621,235 +667,233 @@ def branch(geo, a, b, r, shader, mid_lift=0.0, sides=3):
             geo.tri(rings[j][k], rings[j + 1][k2], rings[j + 1][k], shader, "smooth", centre=mid)
 
 
-def needle_pad(geo, centre, R, T, out_a, rng, part, cid, shader, n=12, droop=0.25, lobes=True):
-    """A flat, lumpy pad of needles: lumpy faceted top, ragged drooping edge, flat dark underside.
+# A clump record (from a layout): c centre, R radius, T thickness, out (azimuth the clump faces),
+# tilt (radians its outer side hangs down), n rim points (near), seed, expo (0..1 exposure).
 
-    Built from explicit rings (not a hull) so the outline can be ragged. 8n triangles.
-    """
+
+def clump_mesh(geo, cl, part, cid, shader, far):
+    """One chunky faceted clump with a flattened top: a ragged rim of teeth and notches, a raised
+    inner ring and a low apex (so the top reads as a flat, faceted plate), and a shallow underside.
+    Near: 6n triangles. Far: a rim of `far_n` points with a top and a bottom fan, 2 far_n triangles,
+    from the same centre, size and tilt."""
+    rng = random.Random(cl["seed"])
+    R, T = cl["R"], cl["T"]
+    out = Vector((math.cos(cl["out"]), math.sin(cl["out"]), 0.0))
+    tang = UP.cross(out)
+    # positive tilt: the outer side hangs down; a random roll about the outward axis keeps the flat
+    # tops from lining up into horizontal bands
+    M = Matrix.Rotation(cl["tilt"], 3, tang) @ Matrix.Rotation(cl.get("roll", 0.0), 3, out)
+    c = cl["c"]
     rot = rng.uniform(0, TAU)
-    ang = [rot + TAU * k / n + rng.uniform(-0.25, 0.25) * TAU / n for k in range(n)]
-    edge = []
+
+    def P(x, y, z):
+        return c + M @ Vector((x, y, z))
+
+    if far:
+        n = cl["far_n"]
+        top = geo.vert(P(0, 0, T * 0.55 * cl.get("peak", 1.0)), part)
+        bot = geo.vert(P(0, 0, -T * 0.5), part)
+        rim = []
+        for k in range(n):
+            a = rot + TAU * k / n
+            r = R * 1.06 * (1.0 if k % 2 == 0 else 0.9)
+            rim.append(geo.vert(P(math.cos(a) * r, math.sin(a) * r, -T * 0.05), part))
+        for k in range(n):
+            k2 = (k + 1) % n
+            geo.tri(top, rim[k], rim[k2], shader, "crown", cid, centre=c)
+            geo.tri(bot, rim[k2], rim[k], shader, "crown", cid, centre=c)
+        return 2 * n
+    n = cl["n"]
+    ang = [rot + TAU * (k + rng.uniform(-0.28, 0.28)) / n for k in range(n)]
+    rr = []
     for k in range(n):
-        r = R * rng.uniform(0.8, 1.0)
-        if lobes and rng.random() < 0.35:
-            r *= rng.uniform(1.08, 1.2)
-        elif lobes and rng.random() < 0.3:
-            r *= rng.uniform(0.72, 0.85)  # a notch
-        edge.append(r)
-    out = Vector((math.cos(out_a), math.sin(out_a), 0.0))
-
-    def P(k, rf, zf, zj=0.0):
-        a = ang[k % n]
-        r = edge[k % n] * rf
-        d = Vector((math.cos(a), math.sin(a), 0.0))
-        z = T * (zf + zj)
-        z -= droop * T * max(0.0, d.dot(out)) * rf  # the outer side hangs lower
-        return centre + d * r + Vector((0, 0, z))
-
-    top = geo.vert(centre + Vector((rng.uniform(-0.15, 0.15) * R, rng.uniform(-0.15, 0.15) * R,
-                                    T * rng.uniform(0.46, 0.52))), part)
-    r1 = [geo.vert(P(k, rng.uniform(0.38, 0.52), 0.40, rng.uniform(-0.07, 0.08)), part) for k in range(n)]
-    r2 = [geo.vert(P(k, rng.uniform(0.74, 0.86), 0.16, rng.uniform(-0.07, 0.07)), part) for k in range(n)]
-    e = [geo.vert(P(k, 1.0, -0.14, rng.uniform(-0.1, 0.06)), part) for k in range(n)]
-    u = [geo.vert(P(k, rng.uniform(0.55, 0.68), -0.42, rng.uniform(-0.04, 0.04)), part) for k in range(n)]
-    bot = geo.vert(centre + Vector((0, 0, -T * 0.46)), part)
-    for k in range(n):
-        k2 = (k + 1) % n
-        geo.tri(top, r1[k], r1[k2], shader, "crown", cid)
-        geo.tri(r1[k], r2[k], r2[k2], shader, "crown", cid)
-        geo.tri(r1[k], r2[k2], r1[k2], shader, "crown", cid)
-        geo.tri(r2[k], e[k], e[k2], shader, "crown", cid)
-        geo.tri(r2[k], e[k2], r2[k2], shader, "crown", cid)
-        geo.tri(e[k], u[k2], e[k2], shader, "crown", cid)
-        geo.tri(e[k], u[k], u[k2], shader, "crown", cid)
-        geo.tri(u[k], bot, u[k2], shader, "crown", cid)
-    return 8 * n
-
-
-def far_pad(geo, centre, R, T, out_a, rng, part, cid, shader, n=8):
-    """Far-model pad: top fan and underside fan around a ragged edge, 2n triangles."""
-    rot = rng.uniform(0, TAU)
-    out = Vector((math.cos(out_a), math.sin(out_a), 0.0))
-    top = geo.vert(centre + Vector((0, 0, T * 0.5)), part)
-    bot = geo.vert(centre + Vector((0, 0, -T * 0.45)), part)
-    e = []
-    for k in range(n):
-        a = rot + TAU * k / n
-        d = Vector((math.cos(a), math.sin(a), 0.0))
-        r = R * (rng.uniform(0.9, 1.05) if k % 2 == 0 else rng.uniform(0.72, 0.88))
-        z = -T * 0.08 - 0.2 * T * max(0.0, d.dot(out))
-        e.append(geo.vert(centre + d * r + Vector((0, 0, z)), part))
-    for k in range(n):
-        k2 = (k + 1) % n
-        geo.tri(top, e[k], e[k2], shader, "crown", cid)
-        geo.tri(bot, e[k2], e[k], shader, "crown", cid)
-    return 2 * n
-
-
-def tall_crown(geo, spec, axis, rng, far, branch_shader):
-    """Open crown high on the trunk: irregular whorls of branches, each carrying one or two small,
-    flat needle pads (wider than thick), with sky gaps between them; narrow overall."""
-    H = spec["height"]
-    W = spec["whorls"]
-    z0 = spec["crown_from"] * H
-    a0 = rng.uniform(0, TAU)
-    pads = []  # (z, angle, reach, R, T, on_branch_tip)
-    for w in range(W):
-        u = w / (W - 1)
-        z = lerp(z0 + 0.5, H * 0.86, u) + rng.uniform(-0.3, 0.3)
-        nb = (2, 1, 2, 3, 1, 2, 2, 1)[w % 8]
-        aw = a0 + w * 2.4 + rng.uniform(-0.4, 0.4)
-        for b in range(nb):
-            a = aw + TAU * b / nb + rng.uniform(-0.6, 0.6)
-            reach = spec["reach"] * lerp(1.0, 0.5, u) * rng.uniform(0.75, 1.1)
-            R = spec["pad_r"] * lerp(1.0, 0.8, u) * rng.uniform(0.85, 1.15)
-            T = R * rng.uniform(0.38, 0.46)
-            zb = z + rng.uniform(-0.25, 0.25)
-            pads.append((zb, a, reach, R, T, True))
-            if reach > 1.1 and len(pads) < spec.get("max_pads", 24):
-                # a second pad part-way along the branch, a little higher and off to one side
-                pads.append((zb + rng.uniform(0.15, 0.4), a + rng.uniform(-0.5, 0.5), reach * rng.uniform(0.45, 0.6),
-                             R * rng.uniform(0.75, 0.9), T * 0.9, False))
-    # the top: two small pads round the tip
-    for k in range(2):
-        pads.append((H * 0.93 + 0.35 * k, a0 + math.pi * k + rng.uniform(-0.4, 0.4), 0.35,
-                     spec["pad_r"] * 0.75, spec["pad_r"] * 0.32, True))
-    n = len(pads)
-    for i, (z, a, reach, R, T, tip) in enumerate(pads):
-        prng = random.Random(spec["seed"] * 100 + i * 7)  # same outline near and far
-        bright = prng.uniform(0.88, 1.1)
-        shader = foliage_shader(spec["tint"], bright, axis)
-        out = Vector((math.cos(a), math.sin(a), 0.0))
-        c = axis(z) + out * reach
-        if far:
-            if tip:  # far: only the pads on branch tips, a little larger to cover the inner ones
-                far_pad(geo, c, R * 1.25, T * 1.2, a, prng, 1 + i * 4 // n, i, shader, n=6)
-            continue
-        needle_pad(geo, c, R, T, a, prng, 1 + i * 14 // n, i, shader, n=8)
-        if tip and reach > 0.6:
-            # branch from the trunk, up and out to the underside of the pad
-            base = axis(z - 0.45 * reach)
-            branch(geo, base, c - Vector((0, 0, T * 0.3)) - out * R * 0.3, 0.08, branch_shader,
-                   mid_lift=0.15 * reach, sides=3)
-
-
-def shingle(geo, ax, z0, a_lo, a_hi, R, drop, thick, rng, part, cid, shader, c=9):
-    """One clump of a needle tier: a drooping sector from the trunk out, with a puffy domed top, a
-    scalloped edge that hangs lower than its root and a dark underside. 8(c-1)+6 triangles."""
-    ang = [lerp(a_lo, a_hi, k / (c - 1)) + (rng.uniform(-0.05, 0.05) if 0 < k < c - 1 else 0.0) for k in range(c)]
-    bumps = 2 if c >= 8 else 1
-    ph = rng.uniform(-0.15, 0.15)
-    rad = []
-    for k in range(c):
-        u = k / (c - 1)
-        sc = abs(math.sin(math.pi * (u * bumps + ph)))  # rounded scallops, not teeth
-        rad.append(R * (0.72 + 0.3 * sc ** 0.6) * rng.uniform(0.95, 1.05))
-
-    def P(k, rf, dz):
-        a = ang[k]
-        return Vector((ax.x + math.cos(a) * rad[k] * rf, ax.y + math.sin(a) * rad[k] * rf, z0 + dz))
-
-    root = geo.vert(Vector((ax.x, ax.y, z0 + 0.3 * thick)), part)
-    uroot = geo.vert(Vector((ax.x, ax.y, z0 - thick)), part)
-    mid = [geo.vert(P(k, rng.uniform(0.44, 0.56), -drop * 0.18 + thick * 0.55 + rng.uniform(-0.18, 0.18)), part)
-           for k in range(c)]
-    out = [geo.vert(P(k, rng.uniform(0.78, 0.9), -drop * 0.5 + thick * 0.3 + rng.uniform(-0.18, 0.18)), part)
-           for k in range(c)]
-    edge = [geo.vert(P(k, 1.0, -drop * (rad[k] / R) ** 1.5 + rng.uniform(-0.1, 0.1)), part) for k in range(c)]
-    umid = [geo.vert(P(k, 0.55, -drop * 0.42 - thick * 0.7), part) for k in range(c)]
-    for k in range(c - 1):
-        geo.tri(root, mid[k], mid[k + 1], shader, "crown", cid)
-        geo.tri(mid[k], out[k], out[k + 1], shader, "crown", cid)
-        geo.tri(mid[k], out[k + 1], mid[k + 1], shader, "crown", cid)
-        geo.tri(out[k], edge[k], edge[k + 1], shader, "crown", cid)
-        geo.tri(out[k], edge[k + 1], out[k + 1], shader, "crown", cid)
-        geo.tri(edge[k], umid[k + 1], edge[k + 1], shader, "crown", cid)
-        geo.tri(edge[k], umid[k], umid[k + 1], shader, "crown", cid)
-        geo.tri(umid[k], uroot, umid[k + 1], shader, "crown", cid)
-    for k, sgn in ((0, -1), (c - 1, 1)):
-        # close the two sides of the sector
-        tang = Vector((-math.sin(ang[k]), math.cos(ang[k]), 0.0)) * sgn
-        geo.tri(root, mid[k], umid[k], shader, "crown", cid, outward=tang)
-        geo.tri(mid[k], out[k], umid[k], shader, "crown", cid, outward=tang)
-        geo.tri(out[k], edge[k], umid[k], shader, "crown", cid, outward=tang)
-        geo.tri(root, umid[k], uroot, shader, "crown", cid, outward=tang)
-    return 8 * (c - 1) + 8
-
-
-def dense_crown(geo, spec, axis, far):
-    """Drooping needle clumps on a spiral from low on the trunk to a small ragged top tuft.
-
-    Clumps vary in reach, angle, droop and height, so the outline is clumped and ragged, not a cone.
-    """
-    H = spec["height"]
-    nt = spec["tiers"]
-    z_base = spec["crown_from"] * H
-    z_top = H * 0.9
-    Rmax = spec["radius"]
-    nparts = 4 if far else 14
-    cid = 0
-
-    def profile(u):
-        # widest a little above the base, narrowing to the point
-        return Rmax * lerp(1.0, 0.16, u ** 1.05) * (1.0 + 0.12 * math.sin(math.pi * min(1.0, u * 1.6)))
-
-    # clumps on a spiral (golden angle) with a continuous rise, so no ring lines up into a
-    # stacked-disc tier; reach, droop and height vary per clump (ragged outline). The far model
-    # uses the very same clumps, each as a simple wedge, so near and far share the silhouette.
-    crng = random.Random(spec["seed"] * 10 + 4)
-    n = int(round(nt * 3.4))
-    golden = math.pi * (3.0 - math.sqrt(5.0))
-    a0 = crng.uniform(0, TAU)
-    for i in range(n):
-        u = i / (n - 1)
-        z = lerp(z_base + 1.0, z_top, u ** 0.9) + crng.uniform(-0.25, 0.25)
-        R = profile(u)
-        a = a0 + i * golden + crng.uniform(-0.3, 0.3)
-        width = crng.uniform(1.7, 2.5) * lerp(1.0, 1.35, u)
-        reach = R * crng.uniform(0.72, 1.25)
-        drop = lerp(1.6, 0.8, u) * (R / Rmax) ** 0.3 * crng.uniform(0.8, 1.3)
-        thick = lerp(0.8, 0.45, u) * crng.uniform(0.85, 1.15)
-        prng = random.Random(spec["seed"] * 1000 + i)
-        part = 1 + min(nparts - 1, i * nparts // n)
-        sh = foliage_shader(spec["tint"], prng.uniform(0.82, 1.15), axis)
-        if far:
-            far_shingle(geo, axis(z), z, a - width / 2, a + width / 2, reach, drop, thick, prng, part, cid, sh,
-                        c=4 if u < 0.6 else 3)
+        if k % 2 == 0:
+            rr.append(R * rng.uniform(0.94, 1.08))  # a tooth
         else:
-            shingle(geo, axis(z), z, a - width / 2, a + width / 2, reach, drop, thick, prng, part, cid, sh,
-                    c=9 if u < 0.6 else 7)
-        cid += 1
-    # the top: a small ragged tuft of two or three upright needle clumps, not a spike
-    prng = random.Random(spec["seed"] * 1000 + 999)
-    sh = foliage_shader(spec["tint"], 1.06, axis)
-    for j in range(2 if far else 3):
-        zc = z_top - 0.1 + 0.5 * j
-        off = Vector((prng.uniform(-0.25, 0.25), prng.uniform(-0.25, 0.25), 0.0)) * (1.0 - 0.3 * j)
-        r = Rmax * 0.15 * (1.0 - 0.22 * j) * prng.uniform(0.9, 1.1)
-        c0 = axis(zc) + off
-        pts = [c0 + Vector((q.x * r * prng.uniform(0.8, 1.2), q.y * r * prng.uniform(0.8, 1.2),
-                            q.z * r * 1.6 * prng.uniform(0.85, 1.15))) for q in fib_sphere(6 if far else 9, prng, 0.5)]
-        add_hull(geo, pts, nparts, sh, "crown", cid)
-        cid += 1
+            rr.append(R * rng.uniform(0.74, 0.88))  # a notch
+    stretch = rng.uniform(1.0, 1.15)  # a little wider along the tangent than outwards
+
+    def ring(f, zlo, zhi, jit=0.0):
+        pts = []
+        for k in range(n):
+            a = ang[k] + jit * rng.uniform(-1, 1)
+            r = rr[k] * f * rng.uniform(0.9, 1.1)
+            pts.append(geo.vert(P(math.cos(a) * r, math.sin(a) * r * stretch, T * rng.uniform(zlo, zhi)), part))
+        return pts
+
+    apex = geo.vert(P(R * rng.uniform(-0.12, 0.12), R * rng.uniform(-0.12, 0.12),
+                      T * rng.uniform(0.5, 0.58) * cl.get("peak", 1.0)), part)
+    top = ring(0.6, 0.32, 0.5, 0.3)
+    rim = ring(1.0, -0.14, 0.06)
+    und = ring(0.62, -0.5, -0.38, 0.1)
+    bot = geo.vert(P(0, 0, -T * 0.55), part)
+    for k in range(n):
+        k2 = (k + 1) % n
+        geo.tri(apex, top[k], top[k2], shader, "crown", cid, centre=c)
+        geo.tri(top[k], rim[k], rim[k2], shader, "crown", cid, centre=c)
+        geo.tri(top[k], rim[k2], top[k2], shader, "crown", cid, centre=c)
+        geo.tri(rim[k], und[k], und[k2], shader, "crown", cid, centre=c)
+        geo.tri(rim[k], und[k2], rim[k2], shader, "crown", cid, centre=c)
+        geo.tri(und[k], bot, und[k2], shader, "crown", cid, centre=c)
+    return 6 * n
 
 
-def far_shingle(geo, ax, z0, a_lo, a_hi, R, drop, thick, rng, part, cid, shader, c=4):
-    """Far-model clump: a simple drooping wedge (top fan, underside fan, two sides), 2(c-1)+2 tris."""
-    root = geo.vert(Vector((ax.x, ax.y, z0 + 0.4 * thick)), part)
-    uroot = geo.vert(Vector((ax.x, ax.y, z0 - thick)), part)
-    edge = []
-    for k in range(c):
-        a = lerp(a_lo, a_hi, k / (c - 1))
-        r = R * (0.8 if k in (0, c - 1) else rng.uniform(0.92, 1.05))
-        edge.append(geo.vert(Vector((ax.x + math.cos(a) * r, ax.y + math.sin(a) * r, z0 - drop * (r / R) ** 1.5)), part))
-    for k in range(c - 1):
-        geo.tri(root, edge[k], edge[k + 1], shader, "crown", cid)
-        geo.tri(uroot, edge[k + 1], edge[k], shader, "crown", cid)
-    for k, sgn in ((0, -1), (c - 1, 1)):
-        a = lerp(a_lo, a_hi, k / (c - 1))
-        geo.tri(root, edge[k], uroot, shader, "crown", cid,
-                outward=Vector((-math.sin(a), math.cos(a), 0.0)) * sgn)
-    return 2 * (c - 1) + 2
+def far_detail(clumps, budget):
+    """Choose a rim size per clump for the far model inside the triangle budget: every clump gets
+    a 4-point rim (8 triangles) in order of priority (big, exposed clumps first; the hidden inner
+    ones are dropped when the budget runs out), then the most visible ones are upgraded to 5 and 6."""
+    order = sorted(range(len(clumps)), key=lambda i: (-clumps[i]["R"] * (0.4 + clumps[i]["expo"]), i))
+    for cl in clumps:
+        cl["far_n"] = 0
+    left = budget
+    for i in order:
+        if left >= 8:
+            clumps[i]["far_n"] = 4
+            left -= 8
+    for target in (5, 6):
+        for i in order:
+            if clumps[i]["far_n"] == target - 1 and left >= 2:
+                clumps[i]["far_n"] = target
+                left -= 2
+
+
+def dense_layout(spec, axis):
+    """Clumps of a dense conifer: Poisson-disk darts inside a noise-deformed, off-axis envelope.
+
+    The envelope is broad at the bottom and narrows to an off-centre top; low-frequency noise per
+    azimuth and height pushes lobes in and out, so the silhouette is asymmetric. Clump centres are
+    drawn at random heights (more near the wide bottom), biased to the outer shell, with a minimum
+    spacing that still lets neighbours overlap. Size falls with height and varies randomly, so
+    the outline is chunky and ragged and nothing lines up into a ring. Returns (clumps ordered by
+    height, core hull points)."""
+    H = spec["height"]
+    rng = random.Random(spec["seed"] * 10 + 3)
+    z0 = spec["crown_from"] * H
+    z1 = H * 0.95
+    Rmax = spec["radius"]
+    seed = spec["seed"]
+    aa = rng.uniform(0, TAU)
+    apex = Vector((math.cos(aa), math.sin(aa), 0.0)) * spec["apex"]
+    csize = Rmax * 0.46  # the biggest clumps' radius
+
+    def zat(u):
+        return lerp(z0 + 0.5, z1, u)
+
+    def centre(u):
+        return axis(zat(u)) + apex * u ** 1.4
+
+    def env_r(u, a):
+        base = Rmax * (1.0 - u) ** 0.7 * (0.84 + 0.16 * math.sin(math.pi * min(1.0, u * 2.4)))
+        d = Vector((math.cos(a) * 1.6, math.sin(a) * 1.6, u * 2.2))
+        lobe = 1.0 + 0.55 * (vnoise(d, 1.0, seed) - 0.5) + 0.3 * (vnoise(d, 2.3, seed + 1) - 0.5)
+        return max(0.35, base * lobe)
+
+    clumps = []
+
+    def place(u, a, s, R, T, tilt, expo, n):
+        er = env_r(u, a)
+        rad = max(0.0, er * s - 0.5 * R)
+        c = centre(u) + Vector((math.cos(a), math.sin(a), 0.0)) * rad
+        clumps.append(dict(c=c, R=R, T=T, out=a, tilt=tilt, n=n, seed=seed * 1000 + len(clumps), expo=expo, u=u))
+
+    # the top: a cap of two overlapping clumps leaning towards the off-centre apex, the upper one
+    # peaked, so the crown ends in one ragged point (no stack of small discs or knobs)
+    place(0.82, aa, 0.4, csize * 0.5, csize * 0.5 * 0.8, 0.4, 1.0, 10)
+    place(0.88, aa + 2.4, 0.1, csize * 0.36, csize * 0.36 * 0.95, 0.3, 0.95, 8)
+    clumps[-1]["peak"] = 1.7
+    target = spec["clumps"]
+    for attempt in range(6000):
+        if len(clumps) >= target:
+            break
+        u = 0.8 * rng.random() ** 1.15  # more where the envelope is wide, but the top is covered too
+        a = rng.uniform(0, TAU)
+        s = math.sqrt(rng.uniform(0.35, 1.0))  # biased to the outer shell
+        R = csize * lerp(1.0, 0.55, u) * rng.uniform(0.72, 1.2)
+        T = R * rng.uniform(0.48, 0.6)
+        er = env_r(u, a)
+        rad = max(0.0, er * s - 0.8 * R)
+        c = centre(u) + Vector((math.cos(a), math.sin(a), 0.0)) * rad
+        ok = True
+        for o in clumps:
+            d = c - o["c"]
+            # vertical distance counts more: flat tops must not stack into tiers at one height
+            if math.sqrt(d.x * d.x + d.y * d.y + 2.0 * d.z * d.z) < 0.66 * (R + o["R"]):
+                ok = False
+                break
+        if not ok:
+            continue
+        expo = clamp01((0.25 + 0.6 * smooth(0.45, 1.0, s) + 0.25 * u) * rng.uniform(0.72, 1.15))
+        tilt = lerp(0.5, 0.25, u) * rng.uniform(0.7, 1.3)
+        clumps.append(dict(c=c, R=R, T=T, out=a + rng.uniform(-0.3, 0.3), tilt=tilt, roll=rng.uniform(-0.3, 0.3),
+                           n=12 if R > csize * 0.6 else 10, seed=seed * 1000 + len(clumps), expo=expo, u=u))
+    clumps.sort(key=lambda cl: (cl["c"].z, cl["seed"]))
+    # core: coarse rings at under half the envelope radius; the near model hulls them in three
+    # overlapping bands (so a damaged tree loses its core band by band with the clumps around it),
+    # the far model in one
+    core = []
+    for j, u in enumerate((0.04, 0.28, 0.5, 0.7, 0.82)):
+        ring = []
+        for q in range(6):
+            a = TAU * (q + 0.5 * j) / 6
+            f = 0.42 if u < 0.8 else 0.15
+            ring.append(centre(u) + Vector((math.cos(a), math.sin(a), 0.0)) * env_r(u, a) * f)
+        core.append(ring)
+    return clumps, core
+
+
+def tall_layout(spec, axis):
+    """Clumps of a tall coastal pine on a branch skeleton.
+
+    A few main branches leave the upper trunk at irregular heights and azimuths (golden angle with
+    jitter), rise outward and end in a cluster: one big flat-topped clump and one to three smaller
+    ones beside it at slightly different heights (layered). Long branches carry a clump part-way
+    along. A small cluster crowns the leader. Returns (clumps ordered by height, limbs as
+    (start, end, radius, mid lift))."""
+    H = spec["height"]
+    rng = random.Random(spec["seed"] * 10 + 3)
+    seed = spec["seed"]
+    z_lo = spec["crown_from"] * H
+    z_hi = H * 0.84
+    nb = spec["branches"]
+    a0 = rng.uniform(0, TAU)
+    Rc = spec["clump_r"]
+    clumps, limbs = [], []
+
+    def add(c, R, out, tilt, expo, n=10):
+        clumps.append(dict(c=c, R=R, T=R * rng.uniform(0.62, 0.8), out=out, tilt=tilt, roll=rng.uniform(-0.25, 0.25), n=n,
+                           seed=seed * 1000 + len(clumps), expo=expo))
+
+    for b in range(nb):
+        u = b / (nb - 1)
+        z = lerp(z_lo, z_hi, u) + rng.uniform(-0.35, 0.35)
+        a = a0 + b * 2.4 + rng.uniform(-0.5, 0.5)
+        out = Vector((math.cos(a), math.sin(a), 0.0))
+        L = spec["reach"] * lerp(1.0, 0.55, u) * rng.uniform(0.8, 1.15)
+        rise = L * rng.uniform(0.3, 0.55)
+        start = axis(z)
+        end = start + out * L + Vector((0, 0, rise))
+        limbs.append((start, end - Vector((0, 0, 0.25)), 0.11 * lerp(1.0, 0.7, u), 0.12 * L))
+        R = Rc * lerp(1.0, 0.78, u) * rng.uniform(0.88, 1.12)
+        expo = lerp(0.72, 1.0, u)
+        add(end + Vector((0, 0, 0.1)), R, a, rng.uniform(0.02, 0.18), expo)
+        for j in range(3 if L > 2.2 else 2 if L > 1.4 else 1):
+            side = 1 if (j + b) % 2 == 0 else -1
+            a2 = a + side * rng.uniform(0.7, 1.3)
+            off = Vector((math.cos(a2), math.sin(a2), 0.0)) * R * rng.uniform(0.6, 0.95)
+            R2 = R * rng.uniform(0.6, 0.85)
+            add(end + off + Vector((0, 0, rng.uniform(-0.45, 0.5))), R2, a2, rng.uniform(0.05, 0.25),
+                expo * rng.uniform(0.85, 1.0), 8)
+        if L > 1.9:
+            mid = start + out * (L * 0.45) + Vector((0, 0, rise * 0.45 + 0.35))
+            add(mid, R * 0.72, a, 0.1, expo * 0.8, 8)
+    # the leader's top cluster
+    for j in range(3):
+        a = a0 + 2.1 * j + rng.uniform(-0.3, 0.3)
+        out = Vector((math.cos(a), math.sin(a), 0.0))
+        zc = H * (0.9 + 0.035 * j)
+        add(axis(zc) + out * Rc * (0.45 - 0.12 * j), Rc * (0.82 - 0.14 * j), a, 0.1, 1.0, 10 if j == 0 else 8)
+    clumps.sort(key=lambda cl: (cl["c"].z, cl["seed"]))
+    return clumps, limbs
 
 
 # ---------------------------------------------------------------------------
@@ -1411,7 +1455,7 @@ def build_kind(kind, far):
         # near and far share trunk, break point and scale; the far crown is stretched to the height
         stump, upper, bp, _ = tree_parts(kind, far)
         # dense crowns keep more of the face normal: faceted lumps rather than puffy rings
-        finalize([stump, upper], 0.0, 3.0, crown_w=(0.4, 0.28, 0.32) if fam == "pine_dense" else (0.45, 0.35, 0.2))
+        finalize([stump, upper], 0.0, 3.0, crown_w=(0.25, 0.3, 0.45) if fam == "pine_dense" else (0.3, 0.3, 0.4))
         return [("stump", stump, Vector((0, 0, 0)), False), ("upper", upper, bp, False)]
     if fam == "bush":
         out = build_bush(kind, far)
@@ -1949,6 +1993,57 @@ def render_damaged(cam):
     remove_objects(objs)
 
 
+TREE_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
+# a board-like stand: dense pines merging into one mass, taller in the middle, tall coastal pines
+# beside it, bushes at the edge (kind, x, y, scale)
+TREE_STAND = [("pine_dense_a", 0, 2, 1.1), ("pine_dense_c", -5, 7, 1.05), ("pine_dense_b", 5, 8, 1.0),
+              ("pine_dense_a", -8, -1, 0.95), ("pine_dense_c", 6, -2, 0.92), ("pine_dense_b", -2, -6, 0.85),
+              ("pine_dense_a", 10, 4, 0.95), ("pine_dense_b", -11, 6, 0.9), ("pine_dense_c", 1, 12, 1.0),
+              ("pine_dense_b", -14, 1, 0.8), ("pine_tall_a", 18, 9, 1.0), ("pine_tall_b", 23, 3, 0.95),
+              ("pine_tall_c", 27, 10, 1.0), ("pine_tall_a", 31, 4, 0.9), ("pine_tall_c", 21, 15, 0.92),
+              ("bush_a", -12, -7, 1.0), ("bush_b", 3, -10, 1.1), ("bush_c", 11, -6, 1.0), ("bush_b", -6, -10, 0.9),
+              ("bush_a", 16, -2, 1.0)]
+
+
+def render_trees(cam):
+    """Tree check images: every tree's near and far model side by side at the same scale
+    (`trees_near_far.png`), and the board-like stand at the game's camera and default view width,
+    130 m (`trees_wide.png` near models, `trees_wide_far.png` far models), plus a close view."""
+    objs = []
+    for i, kind in enumerate(TREE_KINDS):
+        for j, far in enumerate((False, True)):
+            objs += place_kind(kind, ((2 * i + j - 5.5) * 11.0, 0, 0), 0.0, far=far, prefix="nf%d%d_" % (i, j))
+    frame_camera(cam, objs, res=(2200, 700), margin=1.04)
+    render(os.path.join(SHOT_DIR, "trees_near_far.png"))
+    remove_objects(objs)
+    # per tree: near and far side by side in one frame, then each alone with the very same camera
+    # (`lod/<kind>_near.png`, `lod/<kind>_far.png`) for comparing silhouette and value
+    for kind in TREE_KINDS:
+        objs = place_kind(kind, (-5.5, 0, 0), prefix="p0_") + place_kind(kind, (5.5, 0, 0), far=True, prefix="p1_")
+        frame_camera(cam, objs, res=(1400, 900), margin=1.08)
+        render(os.path.join(SHOT_DIR, "lod", kind + "_pair.png"))
+        remove_objects(objs)
+        objs = place_kind(kind, (0, 0, 0), prefix="n_")
+        frame_camera(cam, objs, res=(800, 900), margin=1.15)
+        render(os.path.join(SHOT_DIR, "lod", kind + "_near.png"))
+        remove_objects(objs)
+        objs = place_kind(kind, (0, 0, 0), far=True, prefix="f_")
+        render(os.path.join(SHOT_DIR, "lod", kind + "_far.png"))
+        remove_objects(objs)
+    for far in (False, True):
+        rng = random.Random(4243)
+        objs = []
+        for i, (k, x, y, s) in enumerate(TREE_STAND):
+            tint = (rng.uniform(0.94, 1.06), rng.uniform(0.95, 1.05), rng.uniform(0.94, 1.04))
+            objs += place_kind(k, (x, y, 0), rng.uniform(0, TAU), s, far=far, tint=tint, prefix="ts%d_" % i)
+        if not far:
+            frame_camera(cam, objs, res=(1600, 1000), margin=1.05)
+            render(os.path.join(SHOT_DIR, "trees_stand.png"))
+        game_camera(cam, (8.0, 4.0, 0.0), 130.0)
+        render(os.path.join(SHOT_DIR, "trees_wide_far.png" if far else "trees_wide.png"))
+        remove_objects(objs)
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -1978,6 +2073,7 @@ def main():
         render_groups(cam)
         scene_group(cam)
         render_damaged(cam)
+        render_trees(cam)
     if not ok:
         raise SystemExit(1)
 
