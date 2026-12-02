@@ -17,11 +17,12 @@ Check images go to shots/rocks/ (the cliff wall to shots/rocks/cliffs/, the mass
 tank for scale to shots/rocks/massifs/).
 
 Massifs (the owner's sheets art/reference-sheets/rock_massif*.jpeg): one authored kit model per
-massif, not assembled in the level. Tall flat-topped granite blocks pressed together, deep
-vertical clefts, flat grassy tops, lower shoulders in front, large boulders fallen at the foot.
+massif, not assembled in the level. Tall flat-topped granite slabs (procedural, see MASSIFS)
+pressed together, narrow dark vertical clefts, vertical fluting, flat grassy tops, lower
+shoulders in front, large boulders (scans) fallen at the foot.
     massif_a      about 26 x 12 m (width x depth), 11.6 m high   the sheet's middle one
-    massif_b      about 22 x 10 m, 9.1 m high, four clear vertical blocks   the left one
-    massif_small  about 12 x 10 m, 7.1 m high, one rounder mass and a shoulder   the right one
+    massif_b      about 20 x 10 m, 10.2 m high, four clear vertical slabs   the left one
+    massif_small  about 13 x 10 m, 8 m high, one broad slab with a rounded top   the right one
   Local frame as for the cliffs: the front (shoulders and fallen boulders) looks along local +Z,
   base 1.5 m below local y = 0. Placement: on a grassy mound or plain ground, front towards the
   open side (rot = atan2(nx, nz) of the outward direction), y = the ground height at the origin
@@ -891,7 +892,7 @@ def _ao_dirs(n=32):
 
 
 def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, tone=0.06, ledge=False, crev_w=0.9,
-          tops=False):
+          tops=False, pal=None):
     """Per-corner normals and colours. `grass` 0..1.5 sets how much of the top carries the thin
     olive skin; `wet` is the water line height (coast rocks)."""
     occ_v, occ_f = list(geo.v), list(geo.f)
@@ -953,8 +954,9 @@ def grade(geo, ground_z, ao_dist, grass=0.0, wet=None, seed=0, normal_face=1.0, 
             n = (fn * normal_face + vn[k] * (1.0 - normal_face)).normalized()
             normals.append(n)
             up = fn.z * 0.7 + vn[k].z * 0.3
-            col = lerp3(SIDE_COOL, TOP_WARM, smooth(0.25, 0.85, up))
-            col = lerp3(col, SIDE_BLUE, 0.3 * (1.0 - smooth(-0.3, 0.45, up)))
+            top_c, side_c, blue_c = pal or (TOP_WARM, SIDE_COOL, SIDE_BLUE)
+            col = lerp3(side_c, top_c, smooth(0.25, 0.85, up))
+            col = lerp3(col, blue_c, 0.3 * (1.0 - smooth(-0.3, 0.45, up)))
             if up < -0.1:
                 col = lerp3(col, SHADE, 0.25 + 0.35 * smooth(-0.1, -0.7, up))
             # the scan's own light and dark, low-passed, as a gentle modulation
@@ -1005,8 +1007,8 @@ def tops_grass(p, vn, ao, top_z, ground_z, amount, seed):
     flat = smooth(0.8, 0.93, vn.z)
     h = clamp01((p.z - ground_z) / max(0.1, top_z - ground_z))
     noise = vnoise(p, 0.5, seed) * 0.55 + vnoise(p, 1.9, seed + 1) * 0.45
-    v = flat * (0.55 + 0.6 * smooth(0.3, 0.7, h)) * amount + (noise - 0.5) * 1.2
-    return 0.7 * smooth(0.35, 0.8, v)
+    v = flat * (0.55 + 0.6 * smooth(0.3, 0.7, h)) * amount + (noise - 0.5) * 1.4
+    return 0.65 * smooth(0.35, 0.8, v)
 
 
 # ---------------------------------------------------------------------------
@@ -1240,110 +1242,204 @@ CLIFFS = {
 }
 
 
-# Massifs (the owner's sheets rock_massif.jpeg / rock_massif_2.jpeg): two to four TALL,
-# FLAT-TOPPED granite blocks pressed together, about twice as wide as high, deep vertical clefts
-# between them, flat grassy tops, stepped shoulders, a few large rounded boulders fallen at the
-# foot. One kit model per massif. Each block is a scan piece stretched to a tall box and then
-# shaped: its sides pulled most of the way onto a rounded, slightly tapering box (near-vertical
-# faces; the scan keeps the rest as weathering), its top pressed flat with a rounded rim. The
-# blocks are melted into one mass (voxel union); the taper opens a V-shaped cleft upwards
-# between neighbours. Fallen boulders stay separate pieces.
-# blocks: (piece, (w, d, h), (x, y), yaw, tilt, taper); loose: (piece, (w, d, h), (x, y), yaw, tilt)
+# Massifs (the owner's sheets rock_massif.jpeg / rock_massif_2.jpeg): three to six TALL,
+# FLAT-TOPPED granite slabs pressed together, about twice as wide as high, narrow dark vertical
+# clefts between them, flat grassy tops, lower shoulders in front, a few large rounded boulders
+# (scans) fallen at the foot. One kit model per massif. The slabs are procedural (scans and the
+# voxel union only give rounded blobs): an irregular convex footprint polygon with chamfered
+# corners, extruded to its height with a slight taper and lean, the sides displaced by a noise
+# that varies only along the perimeter (vertical fluting), a bevelled top rim and a flat top
+# with a slight convex crown; a planar dissolve then merges each flute strip into one tall flat
+# facet. Blocks stay separate closed shells (pressed tight or 1 to 2 m apart: the clefts).
+# blocks: (w, d, h, (x, y), yaw deg, lean deg, taper, corners, flute amplitude m, bevel m)
+# loose (fallen boulders, scans): (piece, (w, d, h), (x, y), yaw, tilt)
 MASSIF_SINK = 1.5
+MASSIF_PALETTE = (hexc("#a59d90"), hexc("#948f88"), hexc("#686c77"))  # lit tops, sides, steep shade
 MASSIFS = {
-    # the sheet's middle massif: about 26 m wide, 12 m high, 12 m deep; four blocks pressed together
-    # (neighbours overlap 1.5 to 2 m at the base), two lower shoulders in front
-    "massif_a": dict(seed=6101, grass=0.7, fuse=3300, far_fuse=390, voxel=0.35, shape=(0.88, 0.92, 8.0),
-                     fuse_smooth=1, planar=16.0, blocks=[
-        (N4, (8.4, 9.0, 9.0), (-8.2, 0.2), 10, 2, 0.05),
-        (M1[0], (9.0, 10.0, 13.2), (-1.2, 2.0), 95, 1, 0.04),
-        (N3, (7.6, 9.4, 10.2), (5.4, 0.6), 175, 2, 0.05),
-        (M1[5], (6.2, 7.4, 7.0), (10.4, -0.6), 30, 3, 0.06),
-        (M2[5], (6.4, 4.6, 5.2), (-5.0, -4.4), 60, 3, 0.06),
-        (N6, (5.6, 4.4, 4.4), (7.8, -4.2), 200, 3, 0.06),
+    # the sheet's middle massif: about 26 m wide, 12 m high: a tall central slab set back, slabs
+    # stepping down to the right (a narrow cleft left and right of the centre), two lower
+    # shoulders in front
+    "massif_a": dict(seed=6101, grass=0.6, pack=0.9, blocks=[
+        (9.6, 9.4, 9.0, (-8.6, 0.0), 8, 2.0, 0.88, 6, 0.45, 0.9),
+        (10.6, 10.4, 11.6, (-0.4, 1.8), -4, 1.5, 0.88, 7, 0.5, 1.0),
+        (7.8, 9.0, 9.6, (7.8, 0.6), 12, 2.5, 0.87, 6, 0.42, 0.9),
+        (6.2, 7.0, 6.8, (12.6, -0.4), -10, 3.0, 0.85, 5, 0.38, 0.8),
+        (7.0, 5.0, 4.8, (-3.6, -4.4), 6, 3.0, 0.86, 5, 0.32, 0.8),
+        (5.4, 4.6, 3.8, (7.4, -4.2), -14, 3.0, 0.86, 5, 0.3, 0.7),
     ], loose=[
-        (N3, (4.2, 3.6, 3.0), (-11.6, -5.8), 30, 8),
-        (M2[2], (3.8, 3.2, 2.6), (-1.4, -6.6), 120, 6),
-        (M1[3], (3.4, 3.0, 2.6), (11.6, -5.6), 250, 8),
-        (S2, (1.8, 1.4, 1.2), (3.2, -7.2), 20, 6),
+        (N3, (4.2, 3.6, 3.0), (-11.8, -5.8), 30, 8),
+        (M2[2], (3.8, 3.2, 2.6), (0.8, -6.8), 120, 6),
+        (M1[3], (3.4, 3.0, 2.6), (12.4, -5.4), 250, 8),
+        (S2, (1.8, 1.4, 1.2), (3.8, -7.4), 20, 6),
     ]),
-    # the sheet's left massif: about 22 m wide, 10 m high, clear vertical blocks
-    "massif_b": dict(seed=6202, grass=0.7, fuse=3300, far_fuse=390, voxel=0.35, shape=(0.88, 0.92, 8.0),
-                     fuse_smooth=1, planar=16.0, blocks=[
-        (M1[4], (6.2, 8.0, 9.8), (-7.6, 0.4), 15, 2, 0.05),
-        (N3, (6.4, 9.0, 10.8), (-2.0, 0.8), 80, 1, 0.04),
-        (M1[0], (5.8, 8.0, 9.0), (3.4, 0.4), 160, 2, 0.05),
-        (N4, (5.6, 7.2, 7.0), (8.4, 0.0), 250, 3, 0.06),
-        (M2[3], (5.2, 3.6, 4.0), (-9.4, -4.4), 40, 4, 0.06),
+    # the sheet's left massif: about 22 m wide, 10 m high, four clear vertical slabs
+    "massif_b": dict(seed=6202, grass=0.6, pack=0.82, blocks=[
+        (6.8, 8.4, 9.2, (-7.6, 0.2), 6, 2.0, 0.88, 6, 0.45, 0.8),
+        (7.2, 9.2, 10.2, (-1.6, 0.8), -6, 1.5, 0.88, 6, 0.45, 0.9),
+        (6.2, 8.4, 8.4, (5.0, 0.4), 10, 2.5, 0.87, 5, 0.42, 0.8),
+        (5.8, 7.2, 6.4, (9.8, -0.2), -8, 3.0, 0.85, 6, 0.38, 0.8),
+        (5.8, 4.0, 3.8, (-9.2, -4.4), 12, 3.0, 0.86, 5, 0.3, 0.7),
     ], loose=[
-        (M2[5], (3.8, 3.2, 2.8), (-5.6, -6.0), 300, 8),
-        (N3, (3.6, 3.0, 2.6), (6.0, -5.8), 100, 8),
-        (S1, (1.8, 1.5, 1.2), (0.6, -6.6), 0, 6),
+        (M2[5], (3.8, 3.2, 2.8), (-5.2, -6.2), 300, 8),
+        (N3, (3.6, 3.0, 2.6), (6.6, -5.8), 100, 8),
+        (S1, (1.8, 1.5, 1.2), (1.0, -6.8), 0, 6),
     ]),
-    # the sheet's right massif: about 12 m wide, 8 m high, a rounder faceted mass with a shoulder
-    "massif_small": dict(seed=6303, grass=0.7, fuse=2900, far_fuse=390, voxel=0.3, shape=(0.35, 0.3, 2.5),
-                         fuse_smooth=2, planar=14.0, blocks=[
-        (N4, (8.6, 8.4, 8.6), (-1.0, 0.4), 40, 2, 0.2),
-        (M1[5], (5.6, 6.4, 6.0), (3.6, -0.3), 140, 3, 0.12),
-        (M2[2], (4.6, 3.6, 3.6), (-3.8, -3.8), 70, 4, 0.08),
+    # the sheet's right massif: about 12 m wide, 8 m high, one broad mass with a heavily rounded
+    # top and a shoulder
+    "massif_small": dict(seed=6303, grass=0.6, pack=0.85, blocks=[
+        (9.4, 9.0, 7.8, (-1.0, 0.4), 20, 2.0, 0.8, 8, 0.45, 1.5),
+        (5.8, 6.4, 5.4, (4.0, -0.6), -12, 3.0, 0.82, 6, 0.38, 1.0),
+        (4.8, 3.8, 3.2, (-3.8, -4.0), 8, 3.0, 0.86, 5, 0.3, 0.7),
     ], loose=[
-        (M2[5], (3.4, 3.0, 2.6), (3.8, -4.8), 200, 8),
-        (S2, (1.8, 1.5, 1.2), (-0.6, -5.6), 30, 6),
+        (M2[5], (3.4, 3.0, 2.6), (4.2, -4.8), 200, 8),
+        (S2, (1.8, 1.5, 1.2), (-0.4, -5.8), 30, 6),
     ]),
 }
 
 
-def _vertex_normals_of(pts, faces):
-    vn = [Vector((0, 0, 0)) for _ in pts]
-    for a, b, c in faces:
-        n = (pts[b] - pts[a]).cross(pts[c] - pts[a])
-        for k in (a, b, c):
-            vn[k] += n
-    return [n.normalized() if n.length > 1e-12 else UP.copy() for n in vn]
-
-
-def shape_block(pts, faces, dims, taper, k_side=0.65, k_top=0.9, n=4.0):
-    """Pull a stretched scan towards a tall rounded box (points centred, z from -h/2 to h/2;
-    returned with z from 0 to h): sides most of the way onto a superellipse rim that tapers
-    towards the top and rounds in over the last fifth, the top pressed flat with a slightly
-    lower rim. What is left of the scan reads as weathering."""
-    a, b, h = dims[0] / 2.0, dims[1] / 2.0, dims[2]
-    vns = _vertex_normals_of(pts, faces)
+def _footprint(w, d, corners, rng):
+    """An irregular convex polygon (counter-clockwise) inside a w x d ellipse-ish box, its
+    corners chamfered so the vertical edges are only lightly rounded."""
+    pts = []
+    for i in range(corners):
+        a = TAU * i / corners + rng.uniform(-0.28, 0.28) * TAU / corners
+        r = rng.uniform(0.92, 1.08)
+        # a squarish superellipse so the long faces stay long and flat
+        c, s_ = math.cos(a), math.sin(a)
+        k = (abs(c) ** 3 + abs(s_) ** 3) ** (-1.0 / 3.0)
+        pts.append(Vector((c * k * r * w / 2, s_ * k * r * d / 2, 0.0)))
+    hv, _ = _hull2d(pts)
     out = []
-    for p, nrm in zip(pts, vns):
-        z = p.z + h / 2.0
-        zf = clamp01(z / h)
-        ux, uy = p.x / a, p.y / b
-        s = (abs(ux) ** n + abs(uy) ** n) ** (1.0 / n)
-        edge = 0.0 if zf < 0.86 else ((zf - 0.86) / 0.14) ** 2 * 0.12
-        rim = (1.0 - taper * zf) * (1.0 - edge)
-        side = 1.0 - min(1.0, abs(nrm.z)) ** 2
-        if s > 1e-6:
-            f = lerp(1.0, rim / s, k_side * side)
-            ux, uy = ux * f, uy * f
-        if nrm.z > 0.3 and zf > 0.5:
-            s2 = (abs(ux) ** n + abs(uy) ** n) ** (1.0 / n)
-            ztop = h * (1.0 - 0.05 * smooth(0.7, 1.0, s2 / max(rim, 1e-3)))
-            z = lerp(z, ztop, k_top * smooth(0.3, 0.7, nrm.z))
-        out.append(Vector((ux * a, uy * b, z)))
+    n = len(hv)
+    for i in range(n):
+        p0, p1, p2 = hv[i - 1], hv[i], hv[(i + 1) % n]
+        e0, e1 = (p0 - p1), (p2 - p1)
+        c0 = min(0.35, 0.22 * e0.length)
+        c1 = min(0.35, 0.22 * e1.length)
+        out.append(p1 + e0.normalized() * c0)
+        out.append(p1 + e1.normalized() * c1)
     return out
 
 
+def _hull2d(pts):
+    """Convex hull (counter-clockwise) of points in the xy plane."""
+    ps = sorted(set((round(p.x, 6), round(p.y, 6)) for p in pts))
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in ps:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(ps):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    hull = lower[:-1] + upper[:-1]
+    return [Vector((x, y, 0.0)) for x, y in hull], None
+
+
+def _resample(poly, step):
+    """Points every ~`step` metres along a closed polygon, keeping its corners; per point the
+    arc length and the outward normal (corners: the mean of the two edges)."""
+    out = []
+    n = len(poly)
+    s = 0.0
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        e = b - a
+        L = e.length
+        nrm = Vector((e.y, -e.x, 0.0)).normalized()  # outward for a counter-clockwise polygon
+        k = max(1, int(round(L / step)))
+        for j in range(k):
+            t = j / k
+            out.append([a + e * t, s + L * t, nrm.copy(), j == 0])
+        s += L
+    for i, q in enumerate(out):
+        if q[3]:
+            prev = out[i - 1][2]
+            q[2] = (q[2] + prev).normalized()
+    return out, s
+
+
+def slab(spec_block, seed, far):
+    """One procedural granite slab: (verts, faces) with z from -MASSIF_SINK to its top."""
+    w, d, h, (x, y), yaw, lean, taper, corners, flute, bevel = spec_block
+    rng = random.Random(seed)
+    poly = _footprint(w, d, corners, rng)
+    ring, perim = _resample(poly, 2.4 if far else 1.3)
+    fl = 0.0 if far else flute * 1.5
+    nseed = rng.randrange(1 << 20)
+    disp = []
+    for p, sarc, nrm, _ in ring:
+        q = Vector((sarc, 0.0, 0.0))
+        f = (vnoise(q, 1.0 / 1.6, nseed) - 0.5) * 2.0 * fl  # vertical flutes
+        f += (vnoise(q, 1.0 / 4.5, nseed + 1) - 0.5) * 2.0 * fl * 0.9  # broader undulation: big facets
+        disp.append(p + nrm * f)
+    m = Matrix.Rotation(math.radians(yaw), 3, "Z")
+    lean_v = Vector((0.0, math.tan(math.radians(lean)), 0.0))  # lean back into the hill (+Y)
+    bevel = min(bevel, 0.3 * min(w, d))
+    base_z, wall_z = -MASSIF_SINK, h - bevel
+    levels = [(base_z, 0.0, 1.0), (wall_z, 0.0, 1.0)]
+    if not far:
+        levels += [(h - bevel * 0.3, bevel * 0.7, 0.4)]
+    levels += [(h, bevel, 0.0)]
+    verts, faces, rings = [], [], []
+    for z, inset, fk in levels:
+        t = lerp(1.0, taper, clamp01(z / h))
+        idx = []
+        for (p, sarc, nrm, _), pd in zip(ring, disp):
+            q = p.lerp(pd, fk) - nrm * inset
+            q = Vector((q.x * t, q.y * t, 0.0)) + lean_v * max(0.0, z)
+            idx.append(len(verts))
+            verts.append(m @ Vector((q.x, q.y, z)) + Vector((x, y, 0.0)))
+        rings.append(idx)
+    n = len(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((r0[i], r0[j], r1[j]))
+            faces.append((r0[i], r1[j], r1[i]))
+    # flat top with a slight convex crown (never a dish), and a closed bottom
+    top_c = sum((verts[k] for k in rings[-1]), Vector((0, 0, 0))) / n
+    ct = len(verts)
+    verts.append(top_c + Vector((0, 0, min(0.18, 0.02 * w))))
+    for i in range(n):
+        faces.append((rings[-1][i], rings[-1][(i + 1) % n], ct))
+    bc = sum((verts[k] for k in rings[0]), Vector((0, 0, 0))) / n
+    cb = len(verts)
+    verts.append(bc)
+    for i in range(n):
+        faces.append((rings[0][(i + 1) % n], rings[0][i], cb))
+    # merge coplanar pieces into big flat facets (each flute strip becomes one tall facet)
+    bm = bmesh.new()
+    vs = [bm.verts.new(v) for v in verts]
+    for f in faces:
+        try:
+            bm.faces.new((vs[f[0]], vs[f[1]], vs[f[2]]))
+        except ValueError:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(7.0 if not far else 10.0), verts=bm.verts[:],
+                             edges=bm.edges[:])
+    bmesh.ops.triangulate(bm, faces=bm.faces[:], quad_method="BEAUTY", ngon_method="BEAUTY")
+    bm.verts.index_update()
+    v = [q.co.copy() for q in bm.verts]
+    f = [tuple(q.index for q in face.verts) for face in bm.faces]
+    bm.free()
+    return v, f
+
+
 def build_massif(spec, far):
-    """The blocks shaped, tilted a little, sunk MASSIF_SINK and melted into one mass (one _PART
-    per block); the fallen boulders added as separate pieces with their own parts."""
+    """The slabs (one _PART each) and the fallen boulders (scans, their own parts)."""
     geo = Geo()
-    for i, (piece, dims, (x, y), yaw, tilt, taper) in enumerate(spec["blocks"]):
-        low = stylise(piece, 50 if far else 260, 0.0 if far else 12.0, 4, 0.2)
-        pts = boulder_points(low, dims, "z", yaw, 0.0, 0.0)
-        ks, kt, nn = spec["shape"]
-        pts = shape_block(pts, low.f, dims, taper, ks, kt, nn)
-        m = Matrix.Rotation(math.radians(tilt), 3, Vector((1.0, 0.0, 0.0)))  # lean back into the hill
-        pts = [m @ q + Vector((x, y, -MASSIF_SINK)) for q in pts]
-        geo.add(pts, low.f, i + 1, i, low.lum, low.ao)
+    pack = spec.get("pack", 1.0)
+    for i, blk in enumerate(spec["blocks"]):
+        blk = blk[:3] + ((blk[3][0] * pack, blk[3][1]),) + blk[4:]
+        v, f = slab(blk, spec["seed"] * 31 + i, far)
+        geo.add(v, f, i + 1, i, [1.0] * len(v), [1.0] * len(v))
     geo.core = len(geo.f)
-    geo = fuse(geo, spec["voxel"], spec["far_fuse"] if far else spec["fuse"], spec["seed"],
-               spec.get("fuse_smooth", 3), spec.get("planar", 10.0))
     nb = len(spec["blocks"])
     for j, (piece, dims, (x, y), yaw, tilt) in enumerate(spec["loose"]):
         low = stylise(piece, 12 if far else 120, 0.0 if far else 12.0, 4, 0.25)
@@ -1442,7 +1538,7 @@ def build_kind(kind, far=False):
     elif fam in CLIFF_FAMILIES:
         grade(geo, 0.0, 3.0, grass=spec["grass"], seed=seed, normal_face=nf, ledge=True, crev_w=spec["crev"])
     elif fam == "massif":
-        grade(geo, 0.0, 3.5, grass=spec["grass"], seed=seed, normal_face=nf, crev_w=0.9, tops=True)
+        grade(geo, 0.0, 3.5, grass=spec["grass"], seed=seed, normal_face=nf, crev_w=1.0, tops=True, pal=MASSIF_PALETTE)
     else:
         grade(geo, 0.0, 0.6, seed=seed, normal_face=nf)
     if fam in ("boulder", "stone"):
