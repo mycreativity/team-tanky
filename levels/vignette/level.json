@@ -1,0 +1,75 @@
+{
+  "format": "team-tanky-level",
+  "version": 1,
+  "name": "vignette",
+  "origin": [
+    0,
+    0
+  ],
+  "size": [
+    340,
+    320
+  ],
+  "sun": [
+    0.622087,
+    0.401347,
+    -0.672256
+  ],
+  "height": {
+    "file": "height.u16",
+    "cell": 0.5,
+    "nx": 681,
+    "nz": 641,
+    "min": -6.01,
+    "step": 0.01
+  },
+  "ground": {
+    "files": [
+      "ground_a.png",
+      "ground_b.png"
+    ],
+    "cell": 0.5,
+    "nx": 681,
+    "nz": 641,
+    "channels": [
+      "grass",
+      "grass_dry",
+      "earth",
+      "path",
+      "mud",
+      "sand",
+      "sand_wet",
+      "rock"
+    ]
+  },
+  "bake": {
+    "file": "bake.png",
+    "cell": 0.5,
+    "nx": 681,
+    "nz": 641,
+    "clearStep": 0.1
+  },
+  "shore": {
+    "file": "shore.png",
+    "cell": 1,
+    "nx": 341,
+    "nz": 321,
+    "unit": 0.5
+  },
+  "props": "props.json",
+  "decals": "decals.json",
+  "bases": [
+    {
+      "kind": "bay",
+      "x": 98,
+      "z": 214,
+      "startRadius": 12
+    },
+    {
+      "kind": "massif",
+      "x": 262,
+      "z": 292,
+      "startRadius": 12
+    }
+  ]
+}

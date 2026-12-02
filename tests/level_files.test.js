@@ -14,7 +14,7 @@ import { checkLevel } from '../src/world/level_check.js';
 import { inflateNode } from './helpers/png_node.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEVELS = ['test_patch', 'kit_showcase'];
+const LEVELS = ['test_patch', 'kit_showcase', 'vignette'];
 
 /** Reads levels/<name>/ the way the page does: level.json, then the files it names. */
 async function loadLevelFolder(name) {
@@ -173,6 +173,7 @@ test('test_patch: the shore map crosses 128 at the waterline', async () => {
 // Where kit_showcase's landforms are (levels/kit_showcase/build.py).
 const SHOWCASE_MUD = { x: 310, z: 80 };
 const SHOWCASE_BANK_HILL = { x: 190, z: 80 };
+const VIGNETTE_BANK_HILL = { x: 204, z: 101 };
 
 /** Slope angles (degrees, central differences over one height cell) of the nodes within r of (x, z). */
 function slopesAround(level, x, z, r) {
@@ -191,7 +192,7 @@ function slopesAround(level, x, z, r) {
 
 // R3: the eroded bank is a sloped scar, clearly steeper than the hill (45 to 60 degrees over
 // tens of square metres), never a near-vertical cut that reads as a wall from the camera.
-for (const [name, hill, minArea] of [['kit_showcase', SHOWCASE_BANK_HILL, 60]]) {
+for (const [name, hill, minArea] of [['kit_showcase', SHOWCASE_BANK_HILL, 60], ['vignette', VIGNETTE_BANK_HILL, 25]]) {
   test(`${name}: the eroded bank is a 45 to 60 degree scar, not a wall`, async () => {
     const { level } = await loadLevelFolder(name);
     const deg = slopesAround(level, hill.x, hill.z, 30);
