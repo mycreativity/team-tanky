@@ -5,13 +5,11 @@
 // the half-float height texture (height minus the rounded middle of the range), then the
 // height drawn at points inside each triangle, by barycentric interpolation as the GPU does.
 //
-// Bound: inside 128 m of the focus (more than the default view reaches, see defaultReach)
-// p99 < 0.01 m and max < 0.1 m on test_patch (measured: p99 0.003 m, max 0.076 m; with the
-// Task 5 grid it was p99 0.04-0.07 m, max 0.68 m). What is left is the difference between
-// the two triangles and bilinear interpolation inside one 0.5 m cell, plus half a
-// half-float step: a centimetre or two, invisible under a prop. On sharp cliffs that twist
-// alone reaches 0.2-0.4 m (kit_showcase); only a sampleHeight that splits cells the way the
-// grid does would remove it.
+// sampleHeight splits each cell along the same diagonal as the grid, so inside ring 0 (0.5 m,
+// out to 128 m from the focus) the two agree up to half a half-float step of the height
+// texture: bound max < 0.01 m, on test_patch and on kit_showcase's 9 m cliff and massif.
+// (With bilinear sampleHeight the cliffs differed by 0.2-0.4 m; with the Task 5 grid,
+// p99 0.04-0.07 m and max 0.68 m on test_patch.)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,16 +96,20 @@ test('the default view reaches less than 128 m from its focus, so it is all draw
   assert.ok(d.quads * place.spacing >= 128, 'ring 0 reaches 128 m');
 });
 
-test('drawn ground follows sampleHeight inside 128 m of the focus (test_patch, detail high)', async () => {
-  const level = await loadLevel('test_patch', { fetch: diskFetch });
-  for (const focus of [{ x: 55, z: 95 }, { x: 150, z: 60 }, { x: 245, z: 95 }, { x: 150, z: 100 }]) {
-    const r = drawnErrors(level, focus, TERRAIN_DETAIL.high, 127);
-    assert.equal(r.spacing, 0.5, `spacing at ${JSON.stringify(focus)}`);
-    assert.ok(r.n > 100000, `samples ${r.n}`);
-    assert.ok(r.p99 < 0.01, `p99 ${r.p99.toFixed(4)} m at ${JSON.stringify(focus)}`);
-    assert.ok(r.max < 0.1, `max ${r.max.toFixed(4)} m at ${JSON.stringify(focus)}`);
-  }
-});
+for (const [name, foci] of [
+  ['test_patch', [{ x: 55, z: 95 }, { x: 150, z: 60 }, { x: 245, z: 95 }, { x: 150, z: 100 }]],
+  ['kit_showcase', [{ x: 70, z: 168 }, { x: 620, z: 215 }, { x: 680, z: 90 }, { x: 200, z: 88 }]],
+]) {
+  test(`drawn ground equals sampleHeight inside 128 m of the focus (${name}, detail high, cliffs included)`, async () => {
+    const level = await loadLevel(name, { fetch: diskFetch });
+    for (const focus of foci) {
+      const r = drawnErrors(level, focus, TERRAIN_DETAIL.high, 127);
+      assert.equal(r.spacing, 0.5, `spacing at ${JSON.stringify(focus)}`);
+      assert.ok(r.n > 100000, `samples ${r.n}`);
+      assert.ok(r.max < 0.01, `max ${r.max.toFixed(4)} m (p99 ${r.p99.toFixed(4)}) at ${JSON.stringify(focus)}`);
+    }
+  });
+}
 
 test('halfFloatBits rounds to the nearest half float', () => {
   for (const v of [0, 1, -1, 0.1, 1.2345, 7.9999, 8.0001, -12.34, 31.99, 6e-8, 65504]) {
@@ -115,4 +117,13 @@ test('halfFloatBits rounds to the nearest half float', () => {
     const e = v === 0 ? 0 : 2 ** (Math.floor(Math.log2(Math.abs(v))) - 10);
     assert.ok(Math.abs(r - v) <= Math.max(e / 2, 2 ** -25) + 1e-15, `${v} -> ${r}`);
   }
+});
+
+test('sampleHeight is linear in the two triangles of a cell, split along (1, 0)-(0, 1)', () => {
+  // One cell, the (1, 1) corner raised by 1 m: bilinear would give 0.25 at the centre.
+  const level = { minX: 0, minZ: 0, height: { cell: 0.5, nx: 2, nz: 2, data: new Float32Array([0, 0, 0, 1]) } };
+  assert.equal(sampleHeight(level, 0.25, 0.25), 0); // on the diagonal
+  assert.equal(sampleHeight(level, 0.1, 0.1), 0); // the (0, 0) triangle is flat
+  assert.ok(Math.abs(sampleHeight(level, 0.4, 0.4) - 0.6) < 1e-6); // (1, 1) triangle: 1 - 0.2 - 0.2
+  assert.ok(Math.abs(sampleHeight(level, 0.5, 0.5) - 1) < 1e-6);
 });

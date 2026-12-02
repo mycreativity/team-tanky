@@ -319,8 +319,9 @@ class Level:
         self._apply_paint(self.ground, k, w, np.isfinite(w), mode)
 
     def sample_height(self, x, z, grid=None):
-        """Ground height at (x, z), bilinear between nodes, exactly as sampleHeight in level.js
-        (outside the grid: the lowest node)."""
+        """Ground height at (x, z) exactly as sampleHeight in level.js and as the game draws it:
+        each cell split into two triangles along its (i + 1, j)-(i, j + 1) diagonal, linear
+        inside each (outside the grid: the lowest node)."""
         d = self.height if grid is None else grid
         nz, nx = d.shape
         u = (x - self.min_x) / HEIGHT_CELL
@@ -330,11 +331,12 @@ class Level:
         i = min(nx - 2, math.floor(u))
         j = min(nz - 2, math.floor(v))
         fu, fv = u - i, v - j
-        a, b = float(d[j, i]), float(d[j, i + 1])
-        c, e = float(d[j + 1, i]), float(d[j + 1, i + 1])
-        top = a + (b - a) * fu
-        bottom = c + (e - c) * fu
-        return top + (bottom - top) * fv
+        b, c = float(d[j, i + 1]), float(d[j + 1, i])
+        if fu + fv <= 1.0:
+            a = float(d[j, i])
+            return a + (b - a) * fu + (c - a) * fv
+        e = float(d[j + 1, i + 1])
+        return e + (c - e) * (1.0 - fu) + (b - e) * (1.0 - fv)
 
     # -- things on the ground ---------------------------------------------
 

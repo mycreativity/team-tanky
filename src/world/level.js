@@ -290,16 +290,24 @@ function heightRange(h) {
   return r;
 }
 
-/** Height of the ground at (x, z), bilinear between the grid nodes; outside the grid the lowest value of the grid. */
+/**
+ * Height of the ground at (x, z), exactly as the game draws it: each grid cell is split into
+ * two triangles along its (i + 1, j)-(i, j + 1) diagonal, as the terrain mesh
+ * (src/render/terrain_grid.js), and the height is linear inside each triangle. So props
+ * placed with it neither float nor sink, even on cliffs where bilinear interpolation would
+ * differ from the drawn surface by decimetres. Outside the grid: the lowest value of the grid.
+ * tools/blender/level_lib.py sample_height does the same.
+ */
 export function sampleHeight(level, x, z) {
   const h = level.height;
   const u = (x - level.minX) / h.cell, v = (z - level.minZ) / h.cell;
   if (!(u >= 0 && v >= 0 && u <= h.nx - 1 && v <= h.nz - 1)) return heightRange(h).min;
   const i = Math.min(h.nx - 2, Math.floor(u)), j = Math.min(h.nz - 2, Math.floor(v));
   const fu = u - i, fv = v - j, o = j * h.nx + i, d = h.data;
-  const top = d[o] + (d[o + 1] - d[o]) * fu;
-  const bottom = d[o + h.nx] + (d[o + h.nx + 1] - d[o + h.nx]) * fu;
-  return top + (bottom - top) * fv;
+  const h10 = d[o + 1], h01 = d[o + h.nx];
+  if (fu + fv <= 1) return d[o] + (h10 - d[o]) * fu + (h01 - d[o]) * fv;
+  const h11 = d[o + h.nx + 1];
+  return h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
 }
 
 /** Unit normal of the ground at (x, z), {x, y, z}, from central differences one cell either side. */
