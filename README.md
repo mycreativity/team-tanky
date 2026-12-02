@@ -2,7 +2,7 @@
 
 A browser tank game for phones, played on a hand-built island seen from above.
 
-**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, with the light and shadow of the hills baked in Blender. You can pan and zoom over it. Props, water, the tank and its tracks follow in the next tasks.
+**Where it stands: the hand-built world.** The island is shaped by Blender scripts and exported as a level folder (`levels/<name>/`). The page loads a level and shows its ground in a warm, low-sun look, painted with the owner's ground textures and decals (puddles, bare patches, path and earth edges, moss, pebbles, eroded banks), with the light and shadow of the hills baked in Blender. You can pan and zoom over it. Props, water, the tank and its tracks follow in the next tasks.
 
 ## Run it
 
@@ -57,6 +57,7 @@ Uses the test runner built into Node (`node --test`), no packages to install.
 | `docs/superpowers/plans/` | The build plan and the visual targets |
 | `art/LOOK_AND_FEEL.md`, `art/boards/` | The look, and the reference art boards |
 | `levels/` | Level folders, each with its `build.py` and the exported files |
+| `assets/textures/`, `assets/decals/` | Ground textures and the decal atlas the game loads (made by `tools/textures/prepare.py`) |
 | `tools/blender/` | The Blender level pipeline and the prop kit |
 | `src/sim/` | Game rules: driving, routes (plain JavaScript, no Three.js) |
 | `src/world/` | The level as data: file format, ground questions, navigation grid, level check |

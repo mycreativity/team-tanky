@@ -72,9 +72,12 @@ const ALBEDO = /* glsl */ `
   vec2 auv = clamp(vRect.xy + cellUv * vRect.zw, vRect.xy + inset, vRect.xy + vRect.zw - inset);
   vec4 decal = textureGrad(uAtlas, auv, gx, gy);
   if (isStrip) {
+    // Ragged ends and a ragged earth side (the image bottom), so a strip never shows its
+    // rectangle: the painted earth melts into the ground's own earth.
     float end = min(q.x, 1.0 - q.x) * vSize.x;
-    decal.a *= smoothstep(0.0, min(${STRIP_FADE.toFixed(2)}, 0.25 * vSize.x), end);
-    decal.a *= 1.0 - smoothstep(0.55, 1.0, q.y); // the earth side (image bottom) melts into the ground
+    decal.a *= smoothstep(0.0, min(${STRIP_FADE.toFixed(2)}, 0.25 * vSize.x) * (0.5 + tNoise(vec2(q.y * 5.0, 1.7))), end);
+    float cut = 0.4 + 0.35 * tNoise(vec2(q.x * vSize.x * 1.3, 4.1));
+    decal.a *= 1.0 - smoothstep(cut, cut + 0.12, q.y);
   }
   if (decal.a < 0.004) discard;
   float waterMask = isPuddle ? smoothstep(0.03, 0.07, decal.b - decal.r) : 0.0;

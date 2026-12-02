@@ -238,7 +238,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     // Textures, projected along the view.
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
     vec2 gx = dFdx(pw), gy = dFdy(pw);
-    vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.35, 0.65, macro));
+    vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.3, 0.6, macro));
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
     vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
     // Height blend.

@@ -30,7 +30,7 @@ export const TEXTURE_METRES = { grass: 16, grass_dry: 14, earth: 12, path: 12, m
  * flat colour). The painted detail is strong; the large-scale variation comes from the macro
  * colour instead (G1), as on the board.
  */
-export const TEXTURE_CONTRAST = { grass: 0.5, grass_dry: 0.7, earth: 0.8, path: 0.8, mud: 0.9, sand: 0.8, sand_wet: 0.9, rock: 1.0 };
+export const TEXTURE_CONTRAST = { grass: 0.5, grass_dry: 0.7, earth: 0.8, path: 0.8, mud: 0.65, sand: 0.8, sand_wet: 0.9, rock: 1.0 };
 
 /** Channels with a `_2` variant, in the order of their layers (8, 9, ...). */
 const VARIANTS = ['grass', 'earth', 'path', 'mud', 'sand', 'sand_wet', 'rock'];
@@ -41,15 +41,18 @@ for (let i = 0; i < 256; i++) {
   SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
+/** A file as a Blob; a network error (not an HTTP error) is tried twice more, as the level's files. */
 async function fetchBlob(url) {
-  let response;
-  try {
-    response = await fetch(url);
-  } catch (err) {
-    throw new Error(`Could not load ${url}: ${err && err.message ? err.message : err}`);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
+      return await response.blob();
+    } catch (err) {
+      if (!err.final && attempt < 3) continue;
+      throw new Error(`Could not load ${url}: ${err && err.message ? err.message : err}`);
+    }
   }
-  if (!response.ok) throw new Error(`Could not load ${url}: HTTP ${response.status}`);
-  return response.blob();
 }
 
 /** A JPEG or PNG at size x size, its sRGB bytes untouched (no colour management, no premultiply). */
