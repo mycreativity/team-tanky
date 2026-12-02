@@ -7,8 +7,8 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
-//                           detail, stage, rig, water, render} for the console
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low
+//                           detail, stage, rig, water, effects, render} for the console
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -24,6 +24,7 @@ import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import { parseQuality, createFpsMeter } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
+import { createEffects } from './render/effects.js';
 
 const DEFAULT_LEVEL = 'test_patch'; // island_01 once it exists (Task 14)
 const RAY_MAX = 20000; // metres
@@ -72,6 +73,9 @@ async function main() {
     focusBounds: bounds, // the focus stays on the level
   });
   applyViewParam(rig, level, params.get('view'));
+  // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
+  const effects = quality.effects === 'on'
+    ? createEffects(stage.renderer, stage.scene, rig.camera, quality, { focusDistance: () => rig.distance() }) : null;
 
   const debug = params.has('debug');
   const panel = debug ? createDebugPanel({ quality }) : null;
@@ -96,7 +100,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
     stage.updateMovers();
     water.update(performance.now() / 1000);
-    stage.renderer.render(stage.scene, rig.camera);
+    if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
     if (panel) {
       const now = performance.now();
@@ -114,6 +118,7 @@ async function main() {
   function onResize() {
     size = stage.resize();
     rig.setAspect(size.width / size.height);
+    if (effects) effects.resize(size.width, size.height);
     requestRender();
   }
   window.addEventListener('resize', onResize);
@@ -153,7 +158,7 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      render: requestRender,
+      effects, render: requestRender,
     };
   }
   requestRender();
