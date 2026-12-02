@@ -53,11 +53,17 @@ export const SEA_COLOR = '#3f6f8f'; // deep water (target S3), used by the place
 // shadow at about L* 16 (the board's lit to shaded ratio of about 4 in luminance, target L2),
 // warm light from the sun term, a dim, cool and only slightly blue shadow from the sky term.
 // (The visual targets' #8a8f45 / #3d4a2a were read by eye and are brighter than the board.)
+// Review (a): the owner wants it a little lighter than the board. LIGHT_LIFT multiplies all
+// three terms alike (in linear light), so the board's value structure stays: the lit to
+// shaded ratio, the warm sun and the cool shadow are unchanged, everything is brighter.
+const BOARD_LIGHT = { sunScale: 0.74, sky: '#46596a', coolShadow: '#2c354a' }; // matched to the board
+const LIGHT_LIFT = 1.45; // about +6 L* in the midtones (fixes-a report)
+const lift = (hex) => `#${new THREE.Color(hex).multiplyScalar(LIGHT_LIFT).getHexString()}`;
 export const GROUND_LIGHT = {
   sun: SUN_COLOR,
-  sunScale: 0.74,
-  sky: '#46596a',
-  coolShadow: '#2c354a',
+  sunScale: BOARD_LIGHT.sunScale * LIGHT_LIFT,
+  sky: lift(BOARD_LIGHT.sky),
+  coolShadow: lift(BOARD_LIGHT.coolShadow),
 };
 
 const SHADOW_MAP_SIZE = { low: 2048, high: 4096 }; // per `shadows` quality level
