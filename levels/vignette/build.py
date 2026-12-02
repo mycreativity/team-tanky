@@ -28,7 +28,8 @@ Where things are (x, z; the camera looks north, along -z):
     mud low     (170, 124)
     path        from the bay base past the low's east side and the bank hill's foot to the
                 coast at the top left; a branch east of the low to the massif base
-    bank hill   (204, 101), the bank on its east-south-east flank, half turned to the sun
+    bank hill   (204, 101), the bank on its south-east flank, facing the camera and mostly
+                in shade (a dark hollow with grey rock, as on the board)
     bases       bay (98, 214) by the bay (62, 182); massif (262, 292) south of the massif
                 (262, 232); both outside the frame
 
@@ -97,7 +98,7 @@ def build(level):
 
     # Shapes.
     lf.hill(level, *RIDGE, rot=0.2, scale=0.42, seed=75)
-    lf.hill_bank(level, *BANK_HILL, rot=1.1, scale=0.68, seed=76)  # bank faces east-south-east, half to the sun
+    lf.hill_bank(level, *BANK_HILL, rot=0.75, scale=0.68, seed=76)  # bank faces south-east, towards the camera, the sun grazing it: a shaded hollow (R3)
     lf.mud_low(level, *MUD, rot=1.45, scale=0.62, seed=77)
     lf.massif(level, *MASSIF, seed=78)
 

@@ -641,13 +641,29 @@ def hill(level, x, z, rot=0.0, scale=1.0, seed=0):
     return log.result(top=(x, z, level.sample_height(x, z)))
 
 
+FAN_ITERATIONS = 60  # passes of the fill that turns an eroded bank's foot into a debris fan
+
+
+def _bank_fan_fill(patch, cut, zone, iters=FAN_ITERATIONS):
+    """How much to raise each node of a hill_bank patch so the ground below the face has
+    no hollow (a ditch along the foot): within `zone`, the ground is raised repeatedly to the
+    mean of its 3 x 3 neighbourhood wherever it lies below it, never above the ground before
+    the cut. What is left is a debris fan, convex or flat, falling away from the face."""
+    h = patch.h.copy()
+    top = h + cut
+    for _ in range(iters):
+        h = np.where(zone, np.minimum(np.maximum(h, _box_blur(h, 1)), top), h)
+    return h - patch.h
+
+
 def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     """A hill (as hill()) whose flank on its local +z side breaks open into an eroded earth
-    bank (R3): below a ragged grass lip, a sloped scar of bare earth and some grey rock (about
-    3.2 m of extra drop over 6 m, so 45 to 60 degrees with the hill's own flank, clearly
-    steeper than the hill but never a wall) 10 to 20 m long, curving down the flank and
+    bank (R3): below a ragged grass lip, a sloped scar of damp dark soil and grey rock over
+    bare earth (about 3.8 m of extra drop over 7 m, so 45 to 60 degrees with the hill's own
+    flank, clearly steeper than the hill but never a wall), curving down the flank and
     tapering at its ends, with a flatter fan of loose earth and stones (16) spreading below
-    it. Top and foot are rounded (the cut follows a smoothstep), so the face reads as a scar
+    it; the fan is filled so no ditch runs along the foot. Turned away from the sun it reads
+    as the board's dark hollow. Top and foot are rounded (the cut follows a smoothstep), so the face reads as a scar
     lying on the slope from the 50 degree camera, not as a box."""
     log = _Log(level)
     rand = Rand(seed, "hill_bank", x, z)
@@ -657,24 +673,31 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     th = np.arctan2(ez, ex)
     r = np.hypot(ex, ez) / (blob.outline(th) / R)  # radial metres, outline taken out
     th_b = math.pi / 2 + rand.uniform(-0.2, 0.2)
-    alpha = rand.uniform(0.75, 0.9)
+    alpha = rand.uniform(0.85, 1.0)
     lip_seed, depth_seed = rand.seed(), rand.seed()
     # Horizontal run of the face. The cut's smoothstep peaks at 1.5 * depth / face (about
     # 0.8), on top of the hill flank's own 0.35 to 0.6 there: 45 to 60 degrees, with a
     # rounded top and foot.
-    face = 6.0 * scale
+    face = 7.0 * scale
     apron = 13.0 * scale
 
     def bank_terms(th_):
         dth = np.angle(np.exp(1j * (th_ - th_b)))
         aw = 1.0 - smoothstep(0.55 * alpha, alpha, np.abs(dth))
         lip = R * (0.38 + 0.14 * (dth / alpha) ** 2) + 0.5 * scale * fbm1(th_ * R / 4.0, lip_seed, 1.0) / 0.4
-        depth = 3.2 * scale * (0.9 + 0.25 * np.tanh(fbm1(th_ * R / 8.0, depth_seed, 1.0) / 0.4)) * aw ** 0.5
+        depth = 3.8 * scale * (0.9 + 0.25 * np.tanh(fbm1(th_ * R / 8.0, depth_seed, 1.0) / 0.4)) * aw ** 0.5
         return dth, aw, lip, depth
 
     dth, aw, lip, depth = bank_terms(th)
     cut = depth * smoothstep(lip, lip + face, r) * (1.0 - smoothstep(lip + face + 0.5, lip + face + 0.5 + apron, r))
     patch.height(-cut)
+    # The apron falls away from the face. Towards the bank's ends the cut runs across the
+    # hill's slope, where the flank does not fall outwards; there the cut's rise back to the
+    # flank left a ditch along the foot whose outer wall faced away from the sun (a long dark
+    # streak in the bake and the light, review (a)). Fill the hollows below the face into a
+    # fan of debris, filling no more than was cut.
+    foot_zone = (r > lip + 0.75 * face) & (cut > 1e-3)
+    patch.height(_bank_fan_fill(patch, cut, foot_zone))
     slope = patch.slope()
 
     _hill_paint(level, patch, blob.rho(patch.X, patch.Z), rand)
@@ -700,8 +723,8 @@ def hill_bank(level, x, z, rot=0.0, scale=1.0, seed=0):
     # Grey rock breaks out under the lip, damp darker soil lower down the face (as on the
     # board); rock stays below 128 of 255, so only the slope decides whether a tank passes.
     upper = 1.0 - smoothstep(lip + 0.3 * face, lip + 0.55 * face, r)
-    patch.paint("mud", 0.3 * face_band * (1.0 - upper))
-    patch.paint("rock", 0.45 * face_band * upper * smoothstep(0.0, 0.25, nr))
+    patch.paint("mud", 0.5 * face_band * (0.6 + 0.4 * (1.0 - upper)))
+    patch.paint("rock", 0.48 * face_band * smoothstep(-0.25, 0.1, nr) * (0.75 + 0.25 * upper))
     patch.paint("mud", 0.22 * apron_band * (1.0 - smoothstep(lip + face + 1.0, lip + face + 3.0, r)))
     patch.paint("grass_dry", 0.45 * fringe * smoothstep(-0.1, 0.15, na))
 
