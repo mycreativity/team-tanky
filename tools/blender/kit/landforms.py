@@ -13,15 +13,16 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     beach(level, shoreline_points, seed)         sand slope to wet sand at the waterline
     coast_slope(level, shoreline_points, seed)   grass running down to the water
     cliff(level, points, height, seed)           a steep rock face, high on the land side
-    massif(level, x, z, seed)                    the mountain faction's rock massif
+    massif(level, x, z, seed, kind, scale)       the mountain faction's massif: one authored
+                                                 massif model on a grassy mound
     bay(level, x, z, radius, seed)               deep water pocket with a gentle shore
     tree_group(level, x, z, radius, family, seed)  5 to 20 pines, bushes and a young tree
     rock_outcrop(level, x, z, seed)              rock pile with stones around; at the
                                                  waterline it becomes coast rocks and boulders
     swells(level, seed, amplitude)               the gentle rolling ground (R1) over a level
     earth_patches(level, seed, cover, dry)       bare earth and dry grass patches (G1, G2)
-    cliff_wall(level, mask, seed, min_slope)     cliff kit pieces along steep faces (massif() and
-                                                 cliff() call it)
+    cliff_wall(level, mask, seed, min_slope)     cliff kit pieces along steep faces (cliff() calls
+                                                 it; coast and genuine cliffs only)
 
 Conventions
 - rot: radians about Y, as level.place (local +x points to world (cos rot, -sin rot)).
@@ -1323,110 +1324,92 @@ def bay(level, x, z, radius=38.0, seed=0):
 
 # -- the massif ------------------------------------------------------------------------
 
-def massif(level, x, z, seed=0):
-    """The mountain faction's rock massif: a lobed mass about 36 m in radius rising 16 m,
-    with steep, gullied rock faces lined with fused cliff masses (cliff_wall) on about three
-    fifths of the way round and steep grassy slopes on the rest, a rounded grassy top and a lower grassy spur (about
-    9 m) on its south side, the side a base would face. The top itself is not reachable by
-    driving (the flanks are rock); the fort that comes later decides its own access. Rock
-    tors on the top and at the foot, boulders, rubble and stones around the foot, a group of
-    tall pines on the far side."""
+MASSIF_MODEL = "massif_a"  # the base massif: one authored kit model (rocks.py, the owner's rock_massif_2 sheet)
+
+
+def massif(level, x, z, seed=0, kind=MASSIF_MODEL, scale=1.2):
+    """The mountain faction's massif (the owner's rock_massif_2 sheet): ONE authored granite
+    massif model (`kind`, rocks.py: tall flat-topped slabs, clefts, fallen boulders) on a
+    gentle grassy mound about 9 m high and 36 m in radius, with a lower grassy spur (about
+    9 m) on its south side, the side a base would face (the level check's `massif` rule,
+    ground 8 m above the base within 40 m, is met by the terrain alone). The model stands on
+    the mound's top, sunk as its notes say (the sink is in the model), its front (the long
+    face) turned to the sun so it is lit. No steep textured faces:
+    the mound stays below tangent 0.6 everywhere. A few scan boulders, rubble and stones
+    around its foot, a group of tall pines on the far side. Returns the landform result dict
+    (props, decals, top, spur_dir, trees, model)."""
     log = _Log(level)
     rand = Rand(seed, "massif", x, z)
-    R, H = 36.0, 16.0
-    blobs = [Blob(rand, x, z, R, aspect=rand.uniform(1.15, 1.35), rot=rand.angle(), amp=0.14, wobble=0.0)]
-    for _ in range(2):
-        a = rand.angle()
-        dist = rand.uniform(0.4, 0.55) * R
-        blobs.append(Blob(rand, x + dist * math.cos(a), z + dist * math.sin(a), rand.uniform(0.5, 0.65) * R,
-                          aspect=rand.uniform(1.0, 1.4), rot=rand.angle(), amp=0.16, wobble=0.0))
-    gully = rand.seed()
-
-    def field(X, Z):
-        return softmin([b.rho(X, Z) for b in blobs], 0.08) * (1.0 + 0.07 * fbm(X, Z, gully, 7.0))
-
-    reach = R * 1.9 + 60.0
+    R, H = 36.0, 9.0
+    blob = Blob(rand, x, z, R, aspect=rand.uniform(1.15, 1.35), rot=rand.angle(), amp=0.12, wobble=0.0)
+    reach = R * 1.9 + 30.0
     patch = _Patch.around(level, x, z, reach)
-    rho = field(patch.X, patch.Z)
-    # Not a cliff all round: on about two fifths of the way round the flank starts falling
-    # earlier and stays a steep grassy slope (no rock, no cliff pieces), so the massif reads
-    # as one rock mass with real faces rather than a ring. Its own random stream, and the
-    # footprint stays the same.
-    gentle_seed = Rand(seed, "massif_gentle", x, z).seed()
-    ang = np.arctan2(patch.Z - z, patch.X - x)
-    gentle = smoothstep(-0.05, 0.2, fbm(40.0 * np.cos(ang), 40.0 * np.sin(ang), gentle_seed, 30.0, 2))
-    body = H * (1.0 - smoothstep(0.45 - 0.25 * gentle, 1.0, rho))
-    top = (0.12 * H * (1.0 - smoothstep(0.0, 0.55, rho)) + 1.4 * fbm(patch.X, patch.Z, rand.seed(), 11.0)) \
-        * (1.0 - smoothstep(0.45, 0.75, rho))
+    rho = blob.rho(patch.X, patch.Z)
+    mound = H * np.clip(1.0 - rho * rho, 0.0, None) ** 1.5 + 0.8 * fbm(patch.X, patch.Z, rand.seed(), 14.0, 2) \
+        * np.clip(1.0 - rho, 0.0, None)
     a_r = math.pi / 2 + rand.uniform(-0.5, 0.5)  # the spur's side (south-ish)
     spur_blob = Blob(rand, x + 0.8 * R * math.cos(a_r), z + 0.8 * R * math.sin(a_r), 0.62 * R,
                      aspect=rand.uniform(1.2, 1.5), rot=-a_r + rand.uniform(-0.3, 0.3), amp=0.15, wobble=0.05)
     sq = spur_blob.rho(patch.X, patch.Z)
-    spur = 0.56 * H * np.clip(1.0 - sq * sq, 0.0, None) ** 1.6
+    spur = 9.0 * np.clip(1.0 - sq * sq, 0.0, None) ** 1.6
     base = patch.h.copy()
-    patch.height(np.maximum(body + top, spur))
+    patch.height(np.maximum(mound, spur))
 
     slope = patch.slope()
     nT = fbm(patch.X, patch.Z, rand.seed(), 8.0)
     nE = fbm(patch.X, patch.Z, rand.seed(), 5.0)
-    foot = smoothstep(0.85, 0.98, rho) * (1.0 - smoothstep(1.1, 1.3, rho + 0.1 * nE))
     up = patch.h - base
-    patch.paint("grass_dry", 0.55 * smoothstep(4.0, 8.0, up) * smoothstep(-0.1, 0.2, nT))
-    patch.paint("earth", 0.5 * smoothstep(0.3, 0.6, slope) * smoothstep(0.5, 2.0, up))
-    patch.paint("earth", 0.5 * foot * smoothstep(0.0, 0.25, nE))
-    # Only on the massif itself: its window reaches far and may hold other landforms' slopes.
-    patch.paint("rock", smoothstep(0.8, 1.2, slope) * (0.8 + 0.2 * smoothstep(-0.1, 0.2, nE))
-                * (1.0 - smoothstep(1.1, 1.35, rho)))
+    patch.paint("grass", 0.5 * smoothstep(1.0, 3.0, up) * (1.0 - smoothstep(0.9, 1.1, rho)))
+    patch.paint("grass_dry", 0.45 * smoothstep(3.0, 7.0, up) * smoothstep(-0.1, 0.2, nT))
+    patch.paint("earth", 0.4 * smoothstep(0.35, 0.6, slope) * smoothstep(0.1, 0.3, nE))
 
-    # Tors: two on the top, inside its edge, and two at the foot, away from the spur.
-    tors = []
-    for i, (da, where) in enumerate(((2.4, "top"), (4.0, "top"), (1.9, "foot"), (4.5, "foot"))):
-        a = a_r + da + rand.uniform(-0.25, 0.25)
-        kind = ("rock_tor_b", "rock_tor_c", "rock_tor_a", "rock_tor_b")[i]
-        sc = rand.uniform(1.0, 1.3) if where == "top" else rand.uniform(0.85, 1.1)
-        hl, hw_, _ = TORS[kind]
-        if where == "top":
-            rr = edge_along(field, x, z, a, 0.5, reach) - hw_ * sc - 3.0
-        else:
-            rr = edge_along(field, x, z, a, 1.02, reach) + hw_ * sc * 0.6
-        px, pz = x + rr * math.cos(a), z + rr * math.sin(a)
-        trot = rot_along(-math.sin(a), math.cos(a)) + rand.uniform(-0.3, 0.3)
-        _seat(level, px, pz, trot, hl * sc, hw_ * sc)
-        tors.append(_place(level, kind, px, pz, trot, sc))
+    # The massif model on the top, its front (the long face, shoulders and fallen boulders)
+    # turned to the sun so it is lit. With the sun in the north-east that lays the massif's
+    # length from north-west to south-east: the camera (looking north) sees it wide, at an
+    # angle, its flat grassy tops lit and the back in shade, as the board's outcrops.
+    sx, sz = level.sun[0], level.sun[2]
+    rot = (math.atan2(sx, sz) + rand.uniform(-0.15, 0.15)) % TWO_PI
+    model = None
+    if _kit_kinds([kind]):
+        # Level its footprint (the model's 1.5 m sink covers about that much fall, no more).
+        _seat(level, x, z, rot, 13.0 * scale, 6.0 * scale)
+        model = level.place(kind, x, z, rot, scale)
+        if model is not None:
+            # Earth and dark ground under its foot, grass close around it.
+            foot = np.zeros(patch.X.shape)
+            for cx, cz, cr in [(c[0], c[1], c[2]) for c in _footprint_world(model)]:
+                d = np.hypot(patch.X - cx, patch.Z - cz)
+                foot = np.maximum(foot, 1.0 - smoothstep(cr * 0.9, cr + 3.0, d))
+            patch.paint("earth", 0.6 * foot * smoothstep(-0.2, 0.15, nE))
+    else:
+        print(f"massif: no {kind}.glb in assets/models yet; the mound stands without its rock")
 
-    for kinds, n, lo, hi, s_lo, s_hi, clear in ((BOULDERS, 9, 0.98, 1.2, 1.0, 1.6, 1.6),
-                                                (RUBBLE, 4, 0.95, 1.1, 0.9, 1.3, 1.0),
-                                                (STONES, 20, 1.0, 1.5, 0.8, 1.8, 0.7)):
-        for _ in range(n * 5):
+    # Scan boulders fallen at the foot, rubble and stones further out (outside the model).
+    span = 0.5 * 26.0 * scale
+    for kinds, n, lo, hi, s_lo, s_hi, clear in ((BOULDERS, 5, 1.0, 1.35, 1.2, 1.9, 2.0),
+                                                (RUBBLE, 3, 1.05, 1.5, 0.9, 1.3, 1.2),
+                                                (STONES, 14, 1.1, 2.0, 0.8, 1.8, 0.7)):
+        for _ in range(n * 6):
             if n <= 0:
                 break
             a = rand.angle()
-            if abs(np.angle(np.exp(1j * (a - a_r)))) < 0.35:
-                continue  # keep the spur clear
-            rr = edge_along(field, x, z, a, 1.0, reach) * rand.uniform(lo, hi)
+            rr = span * rand.uniform(lo, hi)
             if _place(level, rand.choice(kinds), x + rr * math.cos(a), z + rr * math.sin(a), rand.angle(),
                       rand.uniform(s_lo, s_hi), None, clear):
                 n -= 1
     a_t = a_r + 3.0 + rand.uniform(-0.3, 0.3)
-    rr = edge_along(field, x, z, a_t, 1.0, reach) + 13.0
+    rr = edge_along(blob.rho, x, z, a_t, 0.8, reach) + 6.0
     trees = tree_group(level, x + rr * math.cos(a_t), z + rr * math.sin(a_t), 10.0, "tall", rand.int(0, 1 << 30))
-    # Real rock masses on the steep flanks, once the cliff kit exists (its own random stream).
-    flanks = np.zeros(level.height.shape, dtype=bool)
-    flanks[patch.sl] = (rho < 1.15) & (gentle < 0.5)
-    cliff_wall(level, flanks, seed=seed, min_slope=1.4)  # only the real faces; the crown is the mass
-    # ... and the top itself a crown of fused masses (one rock mass, not a ringed plateau).
-    crown = np.zeros(level.height.shape, dtype=bool)
-    crown[patch.sl] = rho < 0.62
-    cliff_crown(level, crown, (x, z), seed=seed)
-    # Rock faces the pieces do not cover read as texture draped over the slope: there the
-    # ground turns to earth (the shader still shows rock on the steepest parts).
-    near = np.zeros(patch.X.shape, dtype=bool)
-    for p in level.props:
-        if p["kind"].startswith("cliff_") and abs(p["x"] - x) < reach and abs(p["z"] - z) < reach:
-            near |= (patch.X - p["x"]) ** 2 + (patch.Z - p["z"]) ** 2 < (0.9 * p["radius"]) ** 2
-    if near.any():
-        patch.paint("earth", 0.75 * smoothstep(0.8, 1.2, patch.slope()) * (~near) * (rho < 1.35))
-    return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"])
+    return log.result(top=(x, z, level.sample_height(x, z)), spur_dir=a_r, trees=trees["props"],
+                      model=model["id"] if model else None)
+
+
+def _footprint_world(p):
+    """A placed prop's ground circles in world metres [(x, z, r)] (level_lib's rule)."""
+    if "colliders" not in p:
+        return [(p["x"], p["z"], p["radius"])]
+    c, s_, k = math.cos(p["rot"]), math.sin(p["rot"]), p["scale"]
+    return [(p["x"] + k * (c * dx + s_ * dz), p["z"] + k * (-s_ * dx + c * dz), k * r) for dx, dz, r in p["colliders"]]
 
 
 # -- cliff pieces ---------------------------------------------------------------------------
@@ -1567,42 +1550,6 @@ def cliff_wall(level, mask, seed=0, min_slope=CLIFF_MIN_SLOPE, top=True):
             continue
         kind, sc = _fit(small, face_h + rand.uniform(0.0, 2.0), state["last"])
         put(kind, sc, foot, crest, n, small[kind][0] * sc, rand.uniform(0.75, 0.85))
-    return log.result(skipped=False, pieces=len(placed))
-
-
-def cliff_crown(level, mask, centre, seed=0, scale=(1.0, 1.3)):
-    """Fills the top of a rock landform with fused cliff masses, so it reads as one rock mass
-    with clefts and stepped shoulders (the owner's rock_massif_2 sheet) instead of a grassy
-    plateau ringed by rocks: big pieces (CLIFF_BIG) on the nodes of `mask`, few and large (centres 0.75
-    to 0.85 of their width apart), each facing away from `centre` (x, z) with +-25 degrees of
-    jitter, kinds alternating, scaled `scale`. They stand on the top, so they rise above the
-    pieces along the faces below. Clear of base start areas; its own random stream
-    (Rand(seed, "cliff_crown")); nothing without the models."""
-    log = _Log(level)
-    big = {k: v for k, v in CLIFF_BIG.items() if k in _kit_kinds(list(CLIFF_BIG))}
-    if not big:
-        return log.result(skipped=True)
-    rand = Rand(seed, "cliff_crown")
-    js, is_ = np.nonzero(np.asarray(mask, dtype=bool))
-    order = np.argsort(np.array([_hash_node(int(i), int(j), seed + 7) for j, i in zip(js, is_)], dtype=np.uint64),
-                       kind="stable")
-    placed, last = [], None
-    kinds = sorted(big)
-    for k in order:
-        x, z = level.min_x + int(is_[k]) * HEIGHT_CELL, level.min_z + int(js[k]) * HEIGHT_CELL
-        kind = [kd for kd in kinds if kd != last][0] if last else kinds[int(rand.random() * len(kinds)) % len(kinds)]
-        sc = rand.uniform(*scale)
-        w = big[kind][0] * sc
-        gap = rand.uniform(0.75, 0.85)
-        if any((x - px) ** 2 + (z - pz) ** 2 < (gap * 0.5 * (w + pw)) ** 2 for px, pz, pw in placed):
-            continue
-        ox, oz = x - centre[0], z - centre[1]
-        a = math.atan2(ox, oz) if ox * ox + oz * oz > 1.0 else rand.angle()
-        rot = (a + math.radians(rand.uniform(-25.0, 25.0))) % TWO_PI
-        if not _clear_of_bases(level, kind, x, z, sc) or level.place(kind, x, z, rot, sc) is None:
-            continue
-        placed.append((x, z, w))
-        last = kind
     return log.result(skipped=False, pieces=len(placed))
 
 
