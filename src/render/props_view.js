@@ -91,6 +91,34 @@ const BLOB_FADE_START = 300; // metres from the camera
 
 const loader = new GLTFLoader();
 const modelCache = new Map(); // name -> Promise<model|null>
+// Fetching, as the level and the ground art do (load_level.js, textures.js): a busy dev server
+// drops connections when 45 files load at once, so at most IN_FLIGHT at a time, and a network
+// error (not an HTTP error) is tried again a little later each time.
+const IN_FLIGHT = 6;
+const FETCH_ATTEMPTS = 4;
+const FETCH_TIMEOUT_MS = 15000;
+let active = 0;
+const waiting = [];
+
+async function fetchModel(url) {
+  if (active >= IN_FLIGHT) await new Promise((r) => waiting.push(r));
+  else active++;
+  try {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+        if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
+        return await response.arrayBuffer();
+      } catch (err) {
+        if (err.final || attempt >= FETCH_ATTEMPTS) throw err;
+        await new Promise((r) => setTimeout(r, 250 * attempt));
+      }
+    }
+  } finally {
+    const next = waiting.shift();
+    if (next) next(); else active--;
+  }
+}
 
 /**
  * Loads assets/models/<name>.glb once: {parts: [{name, geometry, matrix}]} (meshes in file
@@ -98,7 +126,7 @@ const modelCache = new Map(); // name -> Promise<model|null>
  */
 export function loadKitModel(name) {
   if (!modelCache.has(name)) {
-    modelCache.set(name, loader.loadAsync(`${MODEL_DIR}${name}.glb`).then((gltf) => {
+    modelCache.set(name, fetchModel(`${MODEL_DIR}${name}.glb`).then((data) => loader.parseAsync(data, MODEL_DIR)).then((gltf) => {
       gltf.scene.updateMatrixWorld(true);
       const parts = [];
       gltf.scene.traverse((o) => {
