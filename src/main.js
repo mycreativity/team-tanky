@@ -63,6 +63,7 @@ async function main() {
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   const props = await createPropsView(level, quality, {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
+    shadowPass: () => stage.shadowPass,
   });
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });

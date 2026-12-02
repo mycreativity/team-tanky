@@ -346,15 +346,28 @@ export function createStage(canvas, opts = {}) {
 
   /**
    * A static caster: drawn into the sun's cached map with `shadowCount` instances (an
-   * InstancedMesh may draw fewer in the main pass, e.g. far LOD sectors), never into the
-   * movers' map.
+   * InstancedMesh may draw fewer in the main pass, e.g. culled props, or none: shadow-only
+   * copies), never into the movers' map. On frames that do not redraw the sun's map, a caster
+   * that draws no instances in the main pass is hidden (scene.onBeforeRender), so three.js
+   * does not set up hundreds of empty draws. A caster drawn into the sun's map with instances
+   * gets userData.shadowPass = the number of that drawing (stage.shadowPass), so its owner can
+   * tell what the cached map holds (props_view.js: a sector's far-model shadows).
    */
+  const staticCasters = new Set();
+  let shadowPass = 0;
+  scene.onBeforeRender = () => {
+    const redraw = renderer.shadowMap.enabled && sun.castShadow && sun.shadow.needsUpdate;
+    if (redraw) shadowPass++;
+    for (const m of staticCasters) m.visible = redraw || !m.isInstancedMesh || m.count > 0;
+  };
   function staticCaster(mesh) {
+    staticCasters.add(mesh);
     let mainCount = 0;
     mesh.onBeforeShadow = (r, object, camera, shadowCamera) => {
       if (!object.isInstancedMesh) return;
       mainCount = object.count;
       object.count = shadowCamera === mover.shadow.camera ? 0 : (object.userData.shadowCount ?? object.count);
+      if (shadowCamera === sun.shadow.camera && object.count > 0) object.userData.shadowPass = shadowPass;
     };
     mesh.onAfterShadow = (r, object) => {
       if (object.isInstancedMesh) object.count = mainCount;
@@ -421,6 +434,8 @@ export function createStage(canvas, opts = {}) {
     setHazeDistance, resize,
     /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
     get shadowRedraws() { return shadowRedraws; },
+    /** Number of the latest drawing of the sun's map (staticCaster: userData.shadowPass). */
+    get shadowPass() { return shadowPass; },
     get shadowWindow() { return window_; },
   };
 }
