@@ -42,6 +42,7 @@ import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } fro
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
+import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
@@ -515,6 +516,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     uGroundColors: { value: GROUND.map((name) => new THREE.Color(GROUND_COLORS[name])) },
     uRings: { value: new THREE.Vector2() },
   };
+  const gridOverlay = createGridOverlay(level); // the debug grid (?grid), built when first switched on
+  Object.assign(uniforms, gridOverlay.uniforms);
   const water = ground ? buildWaterField(level) : null;
   if (ground) {
     const flat = uniforms.uGroundColors.value;
@@ -549,11 +552,12 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
+    shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
       .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT))
       .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : ''))
       .replace('#include <lights_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '');
+      .replace('#include <lights_fragment_end>', '')
+      .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat');
   applyHaze(material);
@@ -604,6 +608,14 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
   }
 
+  /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
+  function setGrid(on) {
+    if (on) gridOverlay.prepare();
+    if (on === !!material.defines?.TERRAIN_GRID) return;
+    material.defines = on ? { TERRAIN_GRID: '' } : {};
+    material.needsUpdate = true;
+  }
+
   /** Remakes every texture from the Level arrays (after a lost WebGL context). */
   function rebuildTextures() {
     const fresh = makeTextures(level, heightOffset);
@@ -619,7 +631,8 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
       uniforms.uPathDir.value.dispose();
       uniforms.uPathDir.value = pathDirTexture(level);
     }
+    gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, heightRange: range };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, heightRange: range };
 }

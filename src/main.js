@@ -9,6 +9,9 @@
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render} for the console
+//   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
+//                           and a red tint on everything a tank cannot enter (water, steep slopes,
+//                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off
 
 import { loadLevel } from './level/load_level.js';
@@ -79,7 +82,10 @@ async function main() {
     ? createEffects(stage.renderer, stage.scene, rig.camera, quality, { focusDistance: () => rig.distance() }) : null;
 
   const debug = params.has('debug');
-  const panel = debug ? createDebugPanel({ quality }) : null;
+  let grid = params.has('grid');
+  terrain.setGrid(grid);
+  const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
+  const panel = debug ? createDebugPanel({ quality, grid, onGrid: setGrid }) : null;
   const meter = createFpsMeter();
   let lastFrame = 0;
 
@@ -159,7 +165,7 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      effects, render: requestRender,
+      effects, render: requestRender, setGrid,
     };
   }
   requestRender();
