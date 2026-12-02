@@ -13,6 +13,21 @@
 // GPU skips.
 
 /**
+ * The grid per `detail` quality level: half-size of ring 0 in quads, number of rings, and the
+ * smallest spacing in height cells. High draws everything within 128 m of the focus at the
+ * height cell (0.5 m), so the drawn ground is the height grid itself wherever the default
+ * view (which reaches about 100 m) can see: props placed with sampleHeight neither float nor
+ * sink (tests/terrain_surface.test.js). 2 rings: 0.5 m to 128 m, 1 m to 256 m; about 526 k
+ * vertices and 920 k triangles, which costs little because the ground is fragment-bound.
+ * Low and off are the Task 5 grids (107 k and 27 k triangles).
+ */
+export const TERRAIN_DETAIL = {
+  high: { quads: 256, levels: 2, cells: 1 },
+  low: { quads: 64, levels: 4, cells: 1 },
+  off: { quads: 32, levels: 4, cells: 2 },
+};
+
+/**
  * @param {number} n half-size of ring 0 in quads (even)
  * @param {number} levels number of rings (1 or more)
  * @returns {{positions: Float32Array, indices: Uint32Array, half: number}} positions as
@@ -82,4 +97,32 @@ export function placeTerrainGrid(centre, reach, opts) {
     x: originX + Math.round((centre.x - originX) / snap) * snap,
     z: originZ + Math.round((centre.z - originZ) / snap) * snap,
   };
+}
+
+/**
+ * The IEEE half float nearest to v, as its 16 bits (round to nearest, ties away from zero).
+ * three.js's DataUtils.toHalfFloat truncates the mantissa, which costs up to a whole step
+ * (0.008 m at 8 m from the height texture's middle); rounding halves that.
+ */
+export function halfFloatBits(v) {
+  if (Number.isNaN(v)) return 0x7e00;
+  const sign = v < 0 || Object.is(v, -0) ? 0x8000 : 0;
+  const a = Math.abs(v);
+  if (a >= 65520) return sign | 0x7c00; // rounds to infinity
+  if (a < 2 ** -14) return sign | Math.round(a / 2 ** -24); // subnormal (1024 is the smallest normal)
+  let e = Math.floor(Math.log2(a));
+  if (2 ** e > a) e--; // log2 rounding at exact powers of two
+  else if (2 ** (e + 1) <= a) e++;
+  let m = Math.round((a / 2 ** e - 1) * 1024);
+  if (m === 1024) { m = 0; e++; }
+  if (e > 15) return sign | 0x7c00;
+  return sign | ((e + 15) << 10) | m;
+}
+
+/** The value of a half float's 16 bits. */
+export function halfFloatValue(bits) {
+  const sign = bits & 0x8000 ? -1 : 1, e = (bits >> 10) & 0x1f, m = bits & 0x3ff;
+  if (e === 0) return sign * m * 2 ** -24;
+  if (e === 31) return m ? NaN : sign * Infinity;
+  return sign * (1 + m / 1024) * 2 ** (e - 15);
 }

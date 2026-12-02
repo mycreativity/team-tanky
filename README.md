@@ -23,7 +23,7 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 | `?level=test_patch` | Which level folder under `levels/` to load; the default is `test_patch`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. |
-| `?q=shadows:low,detail:low` | Quality layers (`shadows`, `detail`, `effects`, `textures`, `water`); unknown layers or levels are ignored with a console note. |
+| `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals) and `detail` (`high`, `low`, `off`: the ground grid's density). `shadows`, `effects` and `water` are parsed but not used yet. Unknown layers or levels are ignored with a console note. |
 | `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers). |
 
 Options combine, for example `?level=test_patch&view=overview`.

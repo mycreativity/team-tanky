@@ -3,8 +3,9 @@
 // and 3). Nothing about the ground is in the mesh itself, so later changes to the ground
 // (craters) are texture updates only.
 //
-// The grid (terrain_grid.js): concentric square rings around the camera focus, 128 quads
-// across each (DETAIL), LEVELS rings. Ring 0 has the finest spacing, every ring outwards
+// The grid (terrain_grid.js): concentric square rings around the camera focus, quads and
+// ring count per `detail` level (TERRAIN_DETAIL; high: 0.5 m out to 128 m from the focus,
+// then 1 m to 256 m). Ring 0 has the finest spacing, every ring outwards
 // twice the spacing of the one inside, and the rings are stitched so there are no cracks.
 // Every frame update(camera) measures how far the camera's view of the ground reaches from
 // the focus (the four corner rays met with the lowest and the highest ground of the level,
@@ -29,13 +30,9 @@
 
 import * as THREE from 'three';
 import { applyHaze, GROUND_LIGHT, SEA_COLOR } from './stage.js';
-import { buildTerrainGrid, placeTerrainGrid } from './terrain_grid.js';
+import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 
-const LEVELS = 4; // rings: 0.5, 1, 2 and 4 m at the default view, reaching 256 m from the focus
-// Per `detail` quality level: half-size of ring 0 in quads (64: 32 m at 0.5 m) and the
-// smallest spacing in height cells. Fewer quads at twice the spacing reach as far.
-const DETAIL = { high: { quads: 64, cells: 1 }, low: { quads: 32, cells: 2 }, off: { quads: 16, cells: 4 } };
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const NORMAL_REACH = 1.0; // metres either side for the normal
 
@@ -135,7 +132,7 @@ function dataTexture(data, width, height, format, type) {
 function makeTextures(level, heightOffset) {
   const h = level.height;
   const half = new Uint16Array(h.data.length);
-  for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(h.data[i] - heightOffset);
+  for (let i = 0; i < half.length; i++) half[i] = halfFloatBits(h.data[i] - heightOffset);
   const g = level.ground, n = g.nx * g.nz;
   const a = new Uint8Array(n * 4), b = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -199,8 +196,8 @@ export function createTerrainView(level, renderer, quality = {}) {
   material.customProgramCacheKey = () => 'terrain grid';
   applyHaze(material);
 
-  const detail = DETAIL[quality.detail] ?? DETAIL.high;
-  const grid = buildTerrainGrid(detail.quads, LEVELS);
+  const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
+  const grid = buildTerrainGrid(detail.quads, detail.levels);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(grid.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(grid.indices, 1));
@@ -239,7 +236,7 @@ export function createTerrainView(level, renderer, quality = {}) {
       }
     }
     const place = placeTerrainGrid(centre, Math.min(reach, 1e6) + REACH_MARGIN, {
-      n: detail.quads, levels: LEVELS, baseSpacing: h.cell, minSpacing, originX: level.minX, originZ: level.minZ,
+      n: detail.quads, levels: detail.levels, baseSpacing: h.cell, minSpacing, originX: level.minX, originZ: level.minZ,
     });
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
   }

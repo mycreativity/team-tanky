@@ -8,10 +8,11 @@
 //   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, render}
 //                           for the console
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=shadows:low,effects:off
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
+import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
@@ -21,7 +22,6 @@ import { createDebugPanel } from './ui/debug_panel.js';
 
 const DEFAULT_LEVEL = 'test_patch'; // island_01 once it exists (Task 14)
 const RAY_MAX = 20000; // metres
-const WATER_LEVEL = 0.3; // metres; ground below is water
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');

@@ -3,7 +3,10 @@
 // parallel. The PNGs are decoded by png.js with the browser's DecompressionStream as inflate.
 //
 // Errors, never half a level:
-//   - a file that cannot be fetched (network, HTTP 404...): Error('Could not load level <name>: <file>: <reason>')
+//   - a file that cannot be fetched (network, HTTP 404, a download that breaks off...):
+//     Error('Could not load level <name>: <file>: <reason>')
+//   - a level name with '/', a backslash or '..' in it (only folders directly in levels/ are levels):
+//     Error('Could not load level <name>: not a level name')
 //   - a file that is there but wrong: Error('Invalid level: <what>'), from level.js, or
 //     'Invalid level: <file>: <reason>' for a PNG or JSON file that does not decode.
 
@@ -26,6 +29,7 @@ export async function loadLevel(name, opts = {}) {
   const fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis);
   const base = opts.base ?? 'levels/';
   if (typeof name !== 'string' || name === '') throw new Error('Could not load level: no level name');
+  if (/[\\/]|\.\./.test(name)) throw new Error(`Could not load level ${name}: not a level name`);
   const dir = `${base}${name}/`;
 
   async function get(file) {
@@ -45,8 +49,17 @@ export async function loadLevel(name, opts = {}) {
     }
     return response;
   }
-  const bytes = async (file) => new Uint8Array(await (await get(file)).arrayBuffer());
-  const text = async (file) => (await get(file)).text();
+  // The body can still fail after the headers arrived (a dropped connection mid-download).
+  async function body(file, read) {
+    const response = await get(file);
+    try {
+      return await read(response);
+    } catch (err) {
+      throw new Error(`Could not load level ${name}: ${file}: ${err && err.message ? err.message : err}`);
+    }
+  }
+  const bytes = (file) => body(file, async (r) => new Uint8Array(await r.arrayBuffer()));
+  const text = (file) => body(file, (r) => r.text());
   const png = async (file) => {
     const data = await bytes(file);
     try {

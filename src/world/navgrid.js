@@ -32,7 +32,7 @@ export const NAV_CELL = 2; // metres
 export const TANK_RADIUS = 1.9; // metres, the tank as a circle for obstacles
 export const MAX_SLOPE_TAN = 0.95; // steepest drivable smoothed slope (about 43 degrees)
 
-const WATER_LEVEL = 0.3; // ground lower than this is water
+export const WATER_LEVEL = 0.3; // ground lower than this is water
 const ROCK_LIMIT = 127; // rock weight above this blocks
 const SMOOTH_HALF = 2; // metres, half the width of the smoothing box
 const SLOPE_HALF = 1; // metres either side of the node for the central differences

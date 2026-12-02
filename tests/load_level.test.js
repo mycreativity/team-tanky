@@ -71,3 +71,27 @@ test('malformed level.json and props.json: "Invalid level: ..."', async () => {
   const badProps = diskFetch((file, bytes) => (file === 'props.json' ? new TextEncoder().encode('{"props": [') : bytes));
   await assert.rejects(loadLevel('test_patch', { fetch: badProps }), /^Error: Invalid level: props\.json is not JSON/);
 });
+
+test('a download that breaks off after the headers: "Could not load level <name>: <file>: ..."', async () => {
+  const disk = diskFetch();
+  const fetch = async (url) => {
+    if (!url.endsWith('ground_b.png')) return disk(url);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([137, 80, 78, 71]));
+        controller.error(new TypeError('network error'));
+      },
+    });
+    return new Response(stream, { status: 200 });
+  };
+  await assert.rejects(loadLevel('test_patch', { fetch }), /^Error: Could not load level test_patch: ground_b\.png: network error/);
+});
+
+test('level names with "/", "\\" or ".." are refused before anything is fetched', async () => {
+  let fetched = 0;
+  const fetch = async () => { fetched++; return new Response('', { status: 404 }); };
+  for (const name of ['../shots/x', 'a/b', '..', 'a\\b', 'x..y']) {
+    await assert.rejects(loadLevel(name, { fetch }), (err) => err.message === `Could not load level ${name}: not a level name`);
+  }
+  assert.equal(fetched, 0);
+});

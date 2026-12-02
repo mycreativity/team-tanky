@@ -1,0 +1,118 @@
+// The drawn ground against sampleHeight (src/world/level.js), which places props and
+// answers every gameplay question about the ground. A pure JavaScript replica of the
+// terrain's vertex path (terrain_view.js): the real grid (buildTerrainGrid), its placement
+// for the default view (placeTerrainGrid), the node each vertex reads (floor(... + 0.5)),
+// the half-float height texture (height minus the rounded middle of the range), then the
+// height drawn at points inside each triangle, by barycentric interpolation as the GPU does.
+//
+// Bound: inside 128 m of the focus (more than the default view reaches, see defaultReach)
+// p99 < 0.01 m and max < 0.1 m on test_patch (measured: p99 0.003 m, max 0.076 m; with the
+// Task 5 grid it was p99 0.04-0.07 m, max 0.68 m). What is left is the difference between
+// the two triangles and bilinear interpolation inside one 0.5 m cell, plus half a
+// half-float step: a centimetre or two, invisible under a prop. On sharp cliffs that twist
+// alone reaches 0.2-0.4 m (kit_showcase); only a sampleHeight that splits cells the way the
+// grid does would remove it.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevel } from '../src/level/load_level.js';
+import { sampleHeight } from '../src/world/level.js';
+import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, halfFloatValue, TERRAIN_DETAIL } from '../src/render/terrain_grid.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const diskFetch = async (url) => {
+  const file = path.join(ROOT, url);
+  if (!fs.existsSync(file)) return new Response('', { status: 404 });
+  return new Response(new Uint8Array(fs.readFileSync(file)), { status: 200 });
+};
+
+/**
+ * How far (largest |dx| or |dz|, metres) the default view (130 m wide at the focus, 16:9,
+ * 30 degrees vertical field of view, tilted 50 degrees down; camera_rig.js) reaches from
+ * its focus on the planes y = lo and y = hi, focus at y = focusY.
+ */
+function defaultReach(focusY, lo, hi, aspect = 16 / 9) {
+  const tanV = Math.tan((15 * Math.PI) / 180), tilt = (50 * Math.PI) / 180;
+  const d = 130 / (2 * aspect * tanV);
+  const cam = [0, focusY + d * Math.sin(tilt), d * Math.cos(tilt)];
+  // Camera basis: forward (0, -sin, -cos), up (0, cos, -sin), right (1, 0, 0).
+  const f = [0, -Math.sin(tilt), -Math.cos(tilt)], u = [0, Math.cos(tilt), -Math.sin(tilt)];
+  let reach = 0;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const y0 of [lo, hi]) {
+    const dir = [sx * tanV * aspect, f[1] + sy * tanV * u[1], f[2] + sy * tanV * u[2]];
+    if (dir[1] >= 0) return Infinity;
+    const t = (y0 - cam[1]) / dir[1];
+    reach = Math.max(reach, Math.abs(cam[0] + dir[0] * t), Math.abs(cam[2] + dir[2] * t));
+  }
+  return reach;
+}
+
+/** Errors (drawn - sampleHeight) at points inside every triangle within `inside` m of the focus. */
+function drawnErrors(level, focus, detail, inside) {
+  const h = level.height;
+  let min = Infinity, max = -Infinity;
+  for (const v of h.data) { if (v < min) min = v; if (v > max) max = v; }
+  const offset = Math.round((min + max) / 2);
+  const stored = new Float32Array(h.data.length);
+  for (let i = 0; i < stored.length; i++) stored[i] = halfFloatValue(halfFloatBits(h.data[i] - offset)) + offset;
+
+  const reach = defaultReach(1.5, min, max) + 8; // REACH_MARGIN in terrain_view.js
+  const grid = buildTerrainGrid(detail.quads, detail.levels);
+  const place = placeTerrainGrid(focus, reach, {
+    n: detail.quads, levels: detail.levels, baseSpacing: h.cell, minSpacing: h.cell * detail.cells,
+    originX: level.minX, originZ: level.minZ,
+  });
+  const vx = new Float64Array(grid.positions.length / 3), vz = new Float64Array(vx.length), vy = new Float64Array(vx.length);
+  for (let i = 0; i < vx.length; i++) {
+    const x = place.x + grid.positions[i * 3] * place.spacing, z = place.z + grid.positions[i * 3 + 2] * place.spacing;
+    const ix = Math.floor((x - level.minX) / h.cell + 0.5), iz = Math.floor((z - level.minZ) / h.cell + 0.5);
+    vx[i] = x; vz[i] = z;
+    vy[i] = ix >= 0 && iz >= 0 && ix <= h.nx - 1 && iz <= h.nz - 1 ? stored[iz * h.nx + ix] : min;
+  }
+  const bary = [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]];
+  const errors = [];
+  const ins = (x, z) => Math.abs(x - focus.x) <= inside && Math.abs(z - focus.z) <= inside
+    && x >= level.minX && z >= level.minZ && x <= level.minX + level.width && z <= level.minZ + level.depth;
+  const idx = grid.indices;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (!ins(vx[a], vz[a]) || !ins(vx[b], vz[b]) || !ins(vx[c], vz[c])) continue;
+    for (const [wa, wb, wc] of bary) {
+      const x = wa * vx[a] + wb * vx[b] + wc * vx[c], z = wa * vz[a] + wb * vz[b] + wc * vz[c];
+      errors.push(Math.abs(wa * vy[a] + wb * vy[b] + wc * vy[c] - sampleHeight(level, x, z)));
+    }
+  }
+  errors.sort((p, q) => p - q);
+  return { spacing: place.spacing, reach, n: errors.length, p99: errors[Math.floor(errors.length * 0.99)], max: errors[errors.length - 1] };
+}
+
+test('the default view reaches less than 128 m from its focus, so it is all drawn at 0.5 m', () => {
+  const reach = defaultReach(1.5, -6, 12) + 8;
+  assert.ok(reach < 120, `reach ${reach}`);
+  const d = TERRAIN_DETAIL.high;
+  const place = placeTerrainGrid({ x: 55, z: 95 }, reach, { n: d.quads, levels: d.levels, baseSpacing: 0.5, originX: 0, originZ: 0 });
+  assert.equal(place.spacing, 0.5);
+  assert.ok(d.quads * place.spacing >= 128, 'ring 0 reaches 128 m');
+});
+
+test('drawn ground follows sampleHeight inside 128 m of the focus (test_patch, detail high)', async () => {
+  const level = await loadLevel('test_patch', { fetch: diskFetch });
+  for (const focus of [{ x: 55, z: 95 }, { x: 150, z: 60 }, { x: 245, z: 95 }, { x: 150, z: 100 }]) {
+    const r = drawnErrors(level, focus, TERRAIN_DETAIL.high, 127);
+    assert.equal(r.spacing, 0.5, `spacing at ${JSON.stringify(focus)}`);
+    assert.ok(r.n > 100000, `samples ${r.n}`);
+    assert.ok(r.p99 < 0.01, `p99 ${r.p99.toFixed(4)} m at ${JSON.stringify(focus)}`);
+    assert.ok(r.max < 0.1, `max ${r.max.toFixed(4)} m at ${JSON.stringify(focus)}`);
+  }
+});
+
+test('halfFloatBits rounds to the nearest half float', () => {
+  for (const v of [0, 1, -1, 0.1, 1.2345, 7.9999, 8.0001, -12.34, 31.99, 6e-8, 65504]) {
+    const r = halfFloatValue(halfFloatBits(v));
+    const e = v === 0 ? 0 : 2 ** (Math.floor(Math.log2(Math.abs(v))) - 10);
+    assert.ok(Math.abs(r - v) <= Math.max(e / 2, 2 ** -25) + 1e-15, `${v} -> ${r}`);
+  }
+});
