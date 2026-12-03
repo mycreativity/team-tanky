@@ -274,16 +274,22 @@ test('equal health: draw', () => {
 
 test('after the result, steps change nothing', () => {
   // Two heavies firing at each other outside the ring and a light driving away when the clock
-  // runs out: a shell is in flight and a tank has a route at the end.
-  const m = matchWith([
-    { side: 0, kind: 'heavy', x: 150, z: 141, heading: 0 },
-    { side: 0, kind: 'light', x: 150, z: 120 },
-    { side: 1, kind: 'heavy', x: 190, z: 141, heading: Math.PI },
-  ], { combat: true });
-  assert.equal(orderMove(m, 0, [m.tanks[1].id], 120, 90).ok, true);
-  m.time = RULES.matchTime - 0.2;
-  const events = [];
-  for (let i = 0; i < steps(1) && !m.result; i++) events.push(...run(m, 1));
+  // runs out: a shell is in flight and a tank has a route at the end. Built twice: `twin` is
+  // not stepped after the result, so its rng shows whether the steps drew from `m`'s.
+  const ended = () => {
+    const k = matchWith([
+      { side: 0, kind: 'heavy', x: 150, z: 141, heading: 0 },
+      { side: 0, kind: 'light', x: 150, z: 120 },
+      { side: 1, kind: 'heavy', x: 190, z: 141, heading: Math.PI },
+    ], { combat: true });
+    assert.equal(orderMove(k, 0, [k.tanks[1].id], 120, 90).ok, true);
+    k.time = RULES.matchTime - 0.2;
+    const evs = [];
+    for (let i = 0; i < steps(1) && !k.result; i++) evs.push(...run(k, 1));
+    return { k, evs };
+  };
+  const { k: m, evs: events } = ended();
+  const { k: twin } = ended();
   assert.deepEqual(m.result, { winner: 0, reason: 'health' }, 'side 0: 260 + 100 against 260');
   assert.ok(m.shells.length > 0, 'a shell is in flight at the end');
   assert.ok(m.tanks[1].path, 'a tank still has a route at the end');
@@ -295,11 +301,10 @@ test('after the result, steps change nothing', () => {
     result: m.result, time: m.time, speed: m.nav.speed, region: m.nav.region, tracks: m.tracks.count, plans: m.plans,
   });
   const before = snapshot();
-  const rng = m.rng;
   const after = run(m, steps(10));
   assert.deepEqual(after, [], 'no events, no second ended');
   assert.deepEqual(snapshot(), before);
-  assert.equal(m.rng, rng);
+  assert.equal(m.rng(), twin.rng(), 'no random draws after the result');
   assert.equal(matchBusy(m), false);
 });
 
