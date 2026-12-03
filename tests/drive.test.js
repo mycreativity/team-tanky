@@ -2,12 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
-  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
-} from '../src/sim/game.js';
+  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createTank, planRoute, stepDrive, createTrackLog, createClock,
+} from '../src/sim/drive.js';
 import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
+//
+// The tests of the single-tank game (src/sim/game.js, now split into drive.js and match.js),
+// unchanged in meaning: one tank on its own (no other tanks, speed factor 1, so exactly the
+// ground speed), driven through a small stand-in for the old game object.
+
+/** One tank at the first base facing +X, its own track log and a clock time. */
+function createGame(level, nav) {
+  const c = level.bases[0];
+  return {
+    level, nav, time: 0,
+    tank: createTank({ id: 1, side: 0, kind: 'light', x: c.x, z: c.z, heading: 0 }),
+    tracks: createTrackLog(),
+    get tankPrev() { return { x: this.tank.prevX, z: this.tank.prevZ, heading: this.tank.prevHeading }; },
+  };
+}
+
+/** The old orderMove: planRoute for the one tank. */
+function orderMove(game, x, z) {
+  return planRoute(game.nav, game.tank, x, z);
+}
+
+/** The old stepGame: one stepDrive with no other tanks and the ground speed as it is. */
+function stepGame(game) {
+  stepDrive(game.nav, game.tank, 1, [], game.tracks);
+  game.time += SIM_DT;
+}
+
+/** The old clock, stepping the stand-in. */
+const createGameClock = () => createClock(stepGame);
 
 /** Calls stepGame seconds * 30 times. */
 function run(game, seconds) {
@@ -130,7 +159,7 @@ test('mud makes the tank dirty and it stays dirty', () => {
 });
 
 test('back from the background: bounded catch-up', () => {
-  const g = flat(); const clock = createClock();
+  const g = flat(); const clock = createGameClock();
   orderMove(g, g.tank.x + 70, g.tank.z);
   clock.advance(g, 0.11); // three steps
   const x = g.tank.x; const alpha = clock.advance(g, 600); // ten minutes away
@@ -286,7 +315,7 @@ test('buried with no drivable ground within 8 m: the tank stops where it is', ()
 });
 
 test('the clock survives an infinite or invalid elapsed time', () => {
-  const g = flat(); const clock = createClock();
+  const g = flat(); const clock = createGameClock();
   orderMove(g, g.tank.x + 70, g.tank.z);
   for (const t of [Infinity, NaN, -1, 0.05]) {
     const alpha = clock.advance(g, t);
@@ -321,4 +350,52 @@ test('an exit 7.5 to 8 m behind a moving tank: no drop leaves it stuck', () => {
   }
   assert.ok(withExit > 50 && farExits > 10, `${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
   console.log(`# stranded sweep: ${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
+});
+
+// ---------------------------------------------------------------------------
+// The tank of the multi-tank match: its shape, its speed factor, and others in its way
+
+test('createTank: the documented shape, at rest, with the health of its kind', () => {
+  const t = createTank({ id: 7, side: 1, kind: 'heavy', x: 10, z: 20, heading: 1 });
+  for (const k of ['id', 'side', 'kind', 'x', 'z', 'heading', 'turret', 'speed', 'mud', 'path', 'dest', 'stranded', 'hp', 'prevX', 'prevZ', 'prevHeading', 'prevTurret']) {
+    assert.ok(k in t, `${k} missing`);
+  }
+  assert.equal(t.id, 7); assert.equal(t.side, 1); assert.equal(t.kind, 'heavy');
+  assert.equal(t.hp, 260); assert.equal(t.speed, 0); assert.equal(t.path, null); assert.equal(t.stranded, null);
+  assert.equal(t.turret, 1); assert.equal(t.prevX, 10); assert.equal(t.prevZ, 20); assert.equal(t.prevHeading, 1); assert.equal(t.prevTurret, 1);
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 }).hp, 100);
+});
+
+test('the speed factor scales the ground speed', () => {
+  const top = (factor) => {
+    const g = flat(); orderMove(g, g.tank.x + 150, g.tank.z);
+    let best = 0;
+    for (let i = 0; i < 30 * 8; i++) { stepDrive(g.nav, g.tank, factor, [], g.tracks); best = Math.max(best, g.tank.speed); }
+    return best;
+  };
+  const grass = speedAt(buildNavGrid(flatLevel), flatLevel.bases[0].x, flatLevel.bases[0].z);
+  assert.ok(Math.abs(top(1) - grass) < 1e-6);
+  assert.ok(Math.abs(top(1.3) - 1.3 * grass) < 1e-6);
+  assert.ok(Math.abs(top(0.8) - 0.8 * grass) < 1e-6);
+});
+
+test('a wreck on the line: the tank drives around it, never closer than the two radii', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' }; // a circle of 2 m
+  orderMove(g, home.x + 50, home.z);
+  let closest = Infinity;
+  for (let i = 0; i < 30 * 60 && g.tank.path; i++) {
+    stepDrive(g.nav, g.tank, 1, [wreck], g.tracks);
+    closest = Math.min(closest, Math.hypot(g.tank.x - wreck.x, g.tank.z - wreck.z));
+  }
+  assert.equal(g.tank.path, null);
+  assert.ok(Math.hypot(g.tank.x - home.x - 50, g.tank.z - home.z) < 0.3);
+  assert.ok(closest >= 1.7 + 2.0, `closest ${closest} m`);
+});
+
+test('others may hold the tank itself: it is skipped', () => {
+  const a = flat(), b = flat();
+  orderMove(a, a.tank.x + 40, a.tank.z); orderMove(b, b.tank.x + 40, b.tank.z);
+  for (let i = 0; i < 30 * 20; i++) { stepDrive(a.nav, a.tank, 1, [a.tank], a.tracks); stepDrive(b.nav, b.tank, 1, [], b.tracks); }
+  assert.deepEqual(a.tank, b.tank);
 });

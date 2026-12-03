@@ -1,0 +1,24 @@
+// The starting values of the match rules, together in one place so a playtest can tune them
+// (docs/superpowers/specs/2026-12-03-gameplay-demo-design.md). They are starting points, not
+// promises. Pure data: no DOM, no Three.js.
+//
+// Per tank kind:
+//   hp          health at the start
+//   speedFactor times the ground speed of the navigation grid
+//   range       metres, on level ground (see the height bonus)
+//   damage      per hit
+//   reload      seconds between shots
+//   shellSpeed  m/s, shells fly visibly
+//   bodyRadius  metres, the tank as a circle for other tanks and wrecks
+
+export const RULES = {
+  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 1.7 },
+  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 2.0 },
+  heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
+  heightBonusMax: 0.3, // the range bonus at most
+  treeCover: 0.4, // hit chance is this much lower when the target stands among trees
+  captureTime: 15, // seconds to fill the capture bar with only one side in the ring
+  matchTime: 600, // seconds in a duel
+  duelStart: { light: 3, heavy: 2 }, // tanks per side at the start of a duel
+  abandonTime: 120, // seconds with both players gone before a match ends
+};

@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
 import { blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
-import { createGame, orderMove, stepGame } from '../src/sim/game.js';
+import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
+import { createMatch } from '../src/sim/match.js';
+import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
@@ -56,6 +58,14 @@ const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
 const RIDGE_CUTS = [{ x: 306, z: 256 }, { x: 398, z: 220 }];
 const RIDGE_FEET = [{ x: 238, z: 282 }, { x: 394, z: 266 }];
 const RIDGE_CUT = 22;
+/** One tank at the first base facing +X, driven on its own at the ground speed (speed factor 1). */
+function soloTank(level, nav) {
+  const c = level.bases[0];
+  return { nav, tank: createTank({ id: 1, side: 0, kind: 'light', x: c.x, z: c.z, heading: 0 }), tracks: createTrackLog() };
+}
+const orderMove = (g, x, z) => planRoute(g.nav, g.tank, x, z);
+const stepGame = (g) => stepDrive(g.nav, g.tank, 1, [], g.tracks);
+
 let cached = null;
 /** The level is large: read it once for all tests. */
 async function island() {
@@ -162,7 +172,7 @@ test('island_01: a tank drives the north route over the Old Bridge, base to base
   const north = variant(nav, (c) => onlyRoutes(c, ['north']));
   const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
   const deckY = level.props.find((p) => p.kind === 'bridge_old').y;
-  const g = createGame(level, north);
+  const g = soloTank(level, north);
   for (const goal of [b, a]) {
     assert.equal(orderMove(g, goal.x, goal.z).ok, true);
     let steps = 0, onBridge = 0, lowest = Infinity;
@@ -488,7 +498,7 @@ test('island_01: every prop stands on the ground within 0.02 m (the bridge 5 cm 
 test('island_01: a tank drives from the bay base to the massif base and back on drivable ground', async () => {
   const { level, nav } = await island();
   const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
-  const g = createGame(level, nav);
+  const g = soloTank(level, nav);
   for (const goal of [b, a]) {
     assert.equal(orderMove(g, goal.x, goal.z).ok, true);
     let steps = 0;
@@ -499,6 +509,28 @@ test('island_01: a tank drives from the bay base to the massif base and back on 
     assert.equal(g.tank.path, null, 'the tank arrives');
     assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3);
     console.log(`# to the ${goal.kind} base in ${(steps / 30).toFixed(0)} s`);
+  }
+});
+
+test('island_01: the duel starts with 3 light + 2 heavy per side in front of their base, facing the centre', async () => {
+  const { level, nav } = await island();
+  const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
+  for (const [side, kind] of [[0, 'bay'], [1, 'massif']]) {
+    const base = level.bases.find((b) => b.kind === kind), mine = m.tanks.filter((t) => t.side === side);
+    assert.equal(mine.filter((t) => t.kind === 'light').length, 3);
+    assert.equal(mine.filter((t) => t.kind === 'heavy').length, 2);
+    for (const t of mine) {
+      const where = `${kind} tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
+      assert.ok(speedAt(nav, t.x, t.z) > 0, `${where}: not drivable`);
+      assert.equal(regionAt(nav, t.x, t.z), regionAt(nav, base.x, base.z), `${where}: cut off from its base`);
+      assert.ok(Math.hypot(t.x - base.x, t.z - base.z) <= 30, `${where}: too far from its base`);
+      // Facing the island's centre (CENTRE; the sim uses the midpoint between the bases, about 1 m off it).
+      const face = Math.atan2(CENTRE.z - t.z, CENTRE.x - t.x);
+      assert.ok(Math.abs(Math.atan2(Math.sin(t.heading - face), Math.cos(t.heading - face))) < 0.01, `${where}: not facing the centre`);
+    }
+  }
+  for (const a of m.tanks) for (const b of m.tanks) {
+    if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= RULES[a.kind].bodyRadius + RULES[b.kind].bodyRadius);
   }
 });
 
