@@ -15,13 +15,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import {
+  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt,
+} from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
-import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
+import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { createMatch, groupSlots, orderMove as orderGroup, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
+import { checkInlandWater } from './helpers/water_bodies.js';
 
 const NAME = 'island_01';
 
@@ -212,6 +215,121 @@ test('island_01: the Ford is a shallow crossing at mud speed, the stream deep on
   // The road ends on the banks: the ford's crest is stony mud, not road paint.
   assert.ok(weight(level, 3, FORD.x, FORD.z) < 0.3 && weight(level, 4, FORD.x, FORD.z) > 0.4, 'mud on the crest, no road');
   assert.ok(joined(variant(nav, (c) => onlyRoutes(c, ['south'])), level), 'the south route joins the bases');
+});
+
+// Standing water (navgrid.js): the mire's pools lie in lows below WATER_LEVEL (lowest node
+// 0.00 m on the 2 m grid) that reach neither the sea nor ground below DEEP_WATER, so they are
+// drivable, slowly; the stream and the gorge (beds at -0.5 m) and the sea stay blocked.
+const MIRE_POOL = { x0: 546, x1: 572, z0: 426, z1: 468 }; // the big pool, about (559, 448)
+const MIRE_VALLEY = { x0: 480, x1: 572, z0: 420, z1: 470 }; // the big pool and the pools at the stream's head
+
+/** Height at a navigation cell's node: the height grid node it sits on (as buildNavGrid reads it). */
+function nodeHeight(level, x, z) {
+  const h = level.height;
+  return h.data[Math.round((z - level.minZ) / h.cell) * h.nx + Math.round((x - level.minX) / h.cell)];
+}
+function shoreByte(level, x, z) {
+  const s = level.shore;
+  return s.data[Math.min(s.nz - 1, Math.round((z - level.minZ) / s.cell)) * s.nx + Math.min(s.nx - 1, Math.round((x - level.minX) / s.cell))];
+}
+const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+
+test('island_01: the mire pools are shallow standing water: drivable at standing-water speed, and mud', async () => {
+  const { level, nav } = await island();
+  let pool = 0, lowMud = 0;
+  for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
+    const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
+    if (!inBox(MIRE_VALLEY, x, z) || nodeHeight(level, x, z) >= WATER_LEVEL) continue;
+    const o = iz * nav.nx + ix, v = nav.speed[o];
+    assert.ok(v > 0 && v <= STANDING_WATER_SPEED + 1e-6, `mire water at (${x}, ${z}) drives at ${v} m/s`);
+    // Standing water counts as full mud, also where the paint has little mud (the tank gets
+    // muddy and leaves wet tracks there, drive.js).
+    assert.equal(nav.mud[o], 255, `mire water at (${x}, ${z}) counts as full mud`);
+    if (weight(level, 4, x, z) <= 127 / 255) lowMud++;
+    if (inBox(MIRE_POOL, x, z)) pool++;
+  }
+  assert.ok(pool >= 100, `${pool} cells of standing water in the big pool`);
+  assert.ok(lowMud >= 20, `${lowMud} of them painted with little mud (weight 127 or less)`);
+});
+
+test('island_01: inland water keeps clear of DEEP_WATER: the mire\'s pools shallow, the stream and the gorge deep', async () => {
+  const { level } = await island();
+  const report = checkInlandWater(level, {
+    shallow: [{ name: 'Mire Valley', ...MIRE_VALLEY }],
+    deep: [{ name: 'the stream above the Ford', x0: 380, x1: 480, z0: 418, z1: 460 }, { name: 'the gorge', x0: 600, x1: 715, z0: 130, z1: 255 }],
+  });
+  assert.equal(report.length, 6, 'the gorge, the stream above the Ford and the four mire pools');
+});
+
+test('island_01: only the mire\'s pools open: the sea, its beaches, the stream and the gorge stay blocked', async () => {
+  const { level, nav } = await island();
+  assert.equal(speedAt(nav, 88, 296), 0, 'the bay');
+  let sea = 0;
+  for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
+    const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
+    if (nodeHeight(level, x, z) >= WATER_LEVEL) continue;
+    const v = nav.speed[iz * nav.nx + ix];
+    if (shoreByte(level, x, z) < 128) { sea++; assert.equal(v, 0, `sea at (${x}, ${z})`); }
+    if (v > 0) assert.ok(inBox(MIRE_VALLEY, x, z), `water below WATER_LEVEL drivable outside Mire Valley at (${x}, ${z})`);
+  }
+  assert.ok(sea > 10000, `${sea} sea cells`);
+  // The wet beach just above the sea surface (the shore map calls it land) is part of the sea.
+  for (const [x, z] of [[550, 482], [470, 88], [558, 482]]) {
+    const h = nodeHeight(level, x, z);
+    assert.ok(h >= 0 && h < WATER_LEVEL && shoreByte(level, x, z) >= 128, `(${x}, ${z}) is beach (${h.toFixed(2)} m)`);
+    assert.equal(speedAt(nav, x, z), 0, `the beach at (${x}, ${z}) stays blocked`);
+  }
+});
+
+test('island_01: the stream is crossed only at the Ford', async () => {
+  const { level, nav } = await island();
+  // A box along the stream from just below its head to the sea, everything else closed.
+  const box = { x0: 380, x1: 476, z0: 424, z1: 462 };
+  const ford = { x0: 400, x1: 424, z0: 446, z1: 454 };
+  const west = { x: 400, z: 440 }, east = { x: 440, z: 446 };
+  const only = (c, closeFord) => {
+    for (let iz = 0; iz < c.nz; iz++) for (let ix = 0; ix < c.nx; ix++) {
+      const x = c.minX + ix * c.cell, z = c.minZ + iz * c.cell;
+      if (!inBox(box, x, z) || (closeFord && inBox(ford, x, z))) c.speed[iz * c.nx + ix] = 0;
+    }
+  };
+  const open = variant(nav, (c) => only(c, false)), shut = variant(nav, (c) => only(c, true));
+  assert.ok(regionAt(open, west.x, west.z) > 0 && regionAt(open, west.x, west.z) === regionAt(open, east.x, east.z), 'over the Ford the banks are joined');
+  assert.notEqual(regionAt(shut, west.x, west.z), regionAt(shut, east.x, east.z), 'with the Ford closed the stream parts the banks');
+  assert.ok(regionAt(shut, west.x, west.z) > 0 && regionAt(shut, east.x, east.z) > 0, 'both banks are drivable');
+});
+
+test('island_01: a tank drives into the mire pool and out the other side, slowly, gets muddy and leaves wet tracks', async () => {
+  const { level, nav } = await island();
+  const g = { nav, tank: createTank({ id: 1, side: 0, kind: 'light', x: 540, z: 446, heading: 0 }), tracks: createTrackLog() };
+  // The tank brakes at its usual rate (drive.js ACCEL), so it is judged once it has been in
+  // the water for 1.5 s: from grass speed it is down to the water's within that.
+  let inWater = 0, run = 0, fastest = 0;
+  const cellNode = (v, min) => min + Math.round((v - min) / nav.cell) * nav.cell;
+  for (const goal of [{ x: 560, z: 446 }, { x: 580, z: 446 }]) {
+    assert.ok(speedAt(nav, goal.x, goal.z) > 0, `(${goal.x}, ${goal.z}) is drivable`);
+    assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+    let steps = 0;
+    for (; steps < 30 * 120 && g.tank.path; steps++) {
+      stepGame(g);
+      if (nodeHeight(level, cellNode(g.tank.x, nav.minX), cellNode(g.tank.z, nav.minZ)) < WATER_LEVEL) {
+        inWater++;
+        if (++run > 45) fastest = Math.max(fastest, g.tank.speed);
+      } else run = 0;
+    }
+    assert.equal(g.tank.path, null, `the tank arrives at (${goal.x}, ${goal.z})`);
+    assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3, `at (${goal.x}, ${goal.z}) itself`);
+  }
+  assert.ok(inWater / 30 >= 5, `${(inWater / 30).toFixed(1)} s in standing water`);
+  assert.ok(fastest > 0 && fastest <= STANDING_WATER_SPEED + 1e-6, `at most ${STANDING_WATER_SPEED} m/s once in the water (${fastest.toFixed(2)})`);
+  assert.ok(g.tank.mud > 0, 'the tank got muddy');
+  let wet = 0;
+  for (let i = 0; i < g.tracks.count; i++) {
+    const o = i * STAMP_FLOATS;
+    if (g.tracks.data[o + 3] === 1 && inBox(MIRE_POOL, g.tracks.data[o], g.tracks.data[o + 1])) wet++;
+  }
+  assert.ok(wet >= 10, `${wet} wet track stamps in the pool`);
+  console.log(`# through the mire pool: ${(inWater / 30).toFixed(1)} s in standing water, fastest ${fastest.toFixed(2)} m/s, mud ${g.tank.mud.toFixed(2)}`);
 });
 
 /** Median of the ground in a box, and of the ring round a point. */
