@@ -1,0 +1,13 @@
+# Keep the build context to what the Dockerfile copies. The art sources, tools and
+# history are large and never served.
+.git
+.forgejo
+.claude/
+.superpowers/
+art/
+docs/
+tools/
+tests/
+shots/
+node_modules/
+**/.DS_Store
