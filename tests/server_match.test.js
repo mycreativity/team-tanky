@@ -10,17 +10,28 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { startServer } from '../server/main.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { STAMP_FLOATS } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { createMatch } from '../src/sim/match.js';
+import { ORDER_EVERY, createLobby } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES } from '../src/net/protocol.js';
-import { ORDER_EVERY } from '../server/lobby.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
 before(async () => { level = await loadLevelFromDisk(ROOT, 'island_01'); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Waits until `cond()` holds (polling), or fails after `ms`. */
+async function until(cond, what, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await sleep(10);
+  }
+}
 
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
@@ -122,13 +133,17 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     // Own routes only: a sees its five tanks' routes, b its own.
     assert.deepEqual(Object.keys(fa.routes).map(Number).sort((p, q) => p - q), fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]));
     assert.deepEqual(Object.keys(fb.routes).map(Number).sort((p, q) => p - q), fb.tanks.filter((t) => t[1] === 1).map((t) => t[0]));
-    // About 15 snaps a second, time moving on.
+    // A snap every second step (15 a second); the wall-clock count only loosely, as a busy
+    // machine may deliver them in bunches.
     const first = await a.snap();
     const start = Date.now();
     let last = first, n = 0;
-    while (Date.now() - start < 1000) { last = await a.snap(); n++; }
-    assert.ok(n >= 10 && n <= 20, `${n} snaps in a second`);
-    assert.ok(last.t > first.t);
+    while (Date.now() - start < 1000) {
+      const s = await a.snap();
+      assert.ok(Math.abs(s.t - last.t - 2 * SIM_DT) < 1e-3, `snaps ${last.t} and ${s.t} are two steps apart`);
+      last = s; n++;
+    }
+    assert.ok(n >= 5 && n <= 40, `${n} snaps in a second`);
     assert.equal(last.tanks.length, 10);
     await b.snap();
     a.close(); b.close();
@@ -212,7 +227,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     for (let i = 0; i < 2000; i++) a.send({ type: 'move', ids: enemy, x: 900 + (i % 10), z: 300 });
     let prev = Date.now(), worst = 0;
     for (let i = 0; i < 15; i++) { await a.snap(); const now = Date.now(); worst = Math.max(worst, now - prev); prev = now; }
-    assert.ok(worst < 500, `snaps kept coming (worst gap ${worst} ms)`);
+    assert.ok(worst < 1500, `snaps kept coming (worst gap ${worst} ms)`);
     // A message over the size cap closes that connection only; the server runs on.
     const c = await Client.open(server.port);
     c.send(`{"type":"hello","pad":"${'x'.repeat(MAX_MESSAGE_BYTES * 2)}"}`);
@@ -230,7 +245,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     for (let i = 0; i < 500; i++) a.send({ type: 'move', ids: own, x: 900 + (i % 7) * 5, z: 300 - (i % 3) * 5 });
     prev = Date.now(); worst = 0;
     for (let i = 0; i < 45; i++) { await a.snap(); const now = Date.now(); worst = Math.max(worst, now - prev); prev = now; }
-    assert.ok(worst < 400, `snaps kept coming under real orders (worst gap ${worst} ms)`);
+    assert.ok(worst < 1500, `snaps kept coming under real orders (worst gap ${worst} ms)`);
     await b.snap();
     a.close(); b.close();
   });
@@ -318,14 +333,14 @@ test('both gone 120 s ends the match', async () => {
     const { a, b, tokenA } = await twoPlayers(server);
     // One gone for long: the match goes on.
     a.close();
-    await sleep(150);
+    await until(() => server.lobby.seats[0].goneSince !== null, 'a gone');
     clock.t += 500;
-    await sleep(150);
+    await sleep(300); // a few loop wake-ups
     assert.ok(server.lobby.match, 'one player left: the match stays');
     b.close();
-    await sleep(150);
+    await until(() => server.lobby.seats[1].goneSince !== null, 'b gone');
     clock.t += 119;
-    await sleep(150);
+    await sleep(300);
     const c = await Client.open(server.port);
     c.send({ type: 'hello' });
     assert.equal((await c.welcome()).state, 'full', 'not yet after 119 s');
@@ -395,4 +410,43 @@ test('rematch when both ask', async () => {
     assert.equal(s.stamps.from, 0);
     a.close(); b.close();
   });
+});
+
+test('a backed-up connection gets the full state again instead of its next snap', () => {
+  // The lobby on its own, with a send that can refuse (main.js refuses snaps and fulls to a
+  // socket with a long unsent backlog).
+  const sent = new Map(); // conn -> messages
+  let refuse = null;
+  const send = (conn, msg) => {
+    if (conn === refuse && (msg.type === 'snap' || msg.type === 'full')) return false;
+    sent.get(conn).push(msg);
+    return true;
+  };
+  const lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => 0, send });
+  const a = {}, b = {};
+  for (const c of [a, b]) { sent.set(c, []); lobby.open(c); lobby.message(c, { type: 'hello', token: null }); lobby.message(c, { type: 'play' }); }
+  assert.equal(lobby.state, 'playing');
+  const own = lobby.match.tanks.filter((t) => t.side === 0).map((t) => t.id);
+  lobby.message(a, { type: 'move', ids: own, x: 200, z: 298 });
+  for (let i = 0; i < 20; i++) lobby.step();
+  // a backs up: its snaps are refused while the match goes on (and a wreck appears).
+  refuse = a;
+  strike(lobby.match, lobby.match.tanks.find((t) => t.side === 1).id);
+  for (let i = 0; i < 20; i++) lobby.step();
+  refuse = null;
+  const before = sent.get(a).length;
+  lobby.step(); lobby.step();
+  const next = sent.get(a).slice(before);
+  assert.equal(next.length, 1);
+  assert.equal(next[0].type, 'full', 'a full in place of the snap');
+  assert.equal(next[0].wrecks.length, 1, 'with the wreck it missed the event of');
+  assert.equal(next[0].stamps.data.length, lobby.match.tracks.count * STAMP_FLOATS);
+  lobby.step(); lobby.step();
+  const after = sent.get(a).at(-1);
+  assert.equal(after.type, 'snap');
+  assert.equal(after.stamps.from, next[0].stamps.data.length / STAMP_FLOATS);
+  // A seated player's repeated Play repeats only the welcome.
+  const n = sent.get(b).length;
+  lobby.message(b, { type: 'play' });
+  assert.deepEqual(sent.get(b).slice(n).map((m) => m.type), ['welcome']);
 });

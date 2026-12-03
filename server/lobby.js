@@ -31,8 +31,10 @@
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
 // connection keeps the number of stamps it has been sent, set to all of them by a 'full'. When
-// send() returns false (the connection is backed up) the snap is skipped for it and its stamps
-// come with the next one.
+// send() returns false for a snap or a full (the connection is backed up), that connection is
+// marked stale: the events it missed are gone, so instead of its next snap it gets a 'full'
+// again (all stamps, wrecks, craters), as soon as send() takes one.
+// A seated player's repeated Play or hello only repeats the welcome (a full can be megabytes).
 
 import { RULES } from '../src/sim/rules.js';
 import { orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
@@ -86,7 +88,8 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
   function sendFull(conn) {
     const c = conns.get(conn);
     if (!match || c.side === null) return;
-    if (send(conn, encodeFull(match, c.side, state)) !== false) c.stamps = match.tracks.count;
+    if (send(conn, encodeFull(match, c.side, state)) !== false) { c.stamps = match.tracks.count; c.stale = false; }
+    else c.stale = true;
   }
 
   /** Every connection after hello gets its welcome; seated ones the full state too when `full`. */
@@ -113,7 +116,9 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
   function snaps() {
     for (const [conn, c] of conns) {
       if (c.side === null) continue;
+      if (c.stale) { sendFull(conn); continue; }
       if (send(conn, encodeSnap(match, events, c.stamps, c.side)) !== false) c.stamps = match.tracks.count;
+      else c.stale = true;
     }
     events = [];
   }
@@ -128,7 +133,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
   }
 
   function play(conn, c) {
-    if (c.side !== null) { welcome(conn); sendFull(conn); return; }
+    if (c.side !== null) return welcome(conn); // seated already: it has the full state
     if (!seats[0]) {
       seats[0] = { token: c.token, goneSince: null };
       state = 'waiting';
@@ -150,7 +155,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
   return {
     /** A new connection; nothing is sent until its hello. */
     open(conn) {
-      conns.set(conn, { token: null, side: null, stamps: 0, queue: [] });
+      conns.set(conn, { token: null, side: null, stamps: 0, stale: false, queue: [] });
     },
 
     /** A parsed client message (parseClientMessage) from `conn`. */

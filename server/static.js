@@ -27,6 +27,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
+import { pipeline } from 'node:stream';
 
 const gzip = promisify(zlib.gzip);
 
@@ -107,9 +108,8 @@ export async function serveStatic(req, res, root) {
     headers['Content-Length'] = entry.size;
     res.writeHead(200, headers);
     if (req.method === 'HEAD') return void res.end();
-    const stream = fs.createReadStream(real);
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    // pipeline closes the file when the client goes away mid-download (pipe would leak it).
+    pipeline(fs.createReadStream(real), res, () => {});
   } catch {
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });

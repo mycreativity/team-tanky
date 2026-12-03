@@ -17,7 +17,8 @@
 // rest dropped; orders wait in the lobby's small queue and are carried out a few per step.
 // A connection that does not answer pings for HEARTBEAT_MS is closed, so a phone that locks
 // or drops off the Wi-Fi without a close counts as gone (and its player can come back with
-// its token). A snapshot to a connection that is backed up (BACKLOG_BYTES unsent) is skipped.
+// its token). A snap or full to a connection that is backed up (BACKLOG_BYTES unsent) is
+// skipped; the lobby then sends that connection a full state once it can.
 // SIGTERM and SIGINT close everything and exit (node runs as PID 1 in the container).
 
 import http from 'node:http';
@@ -60,7 +61,8 @@ export async function startServer({
   const send = (conn, msg) => {
     const ws = conn.ws;
     if (ws.readyState !== WebSocket.OPEN) return false;
-    if (msg.type === 'snap' && ws.bufferedAmount > BACKLOG_BYTES) return false;
+    // Backed up (a phone not reading): no snap or full now; the lobby sends a full later.
+    if ((msg.type === 'snap' || msg.type === 'full') && ws.bufferedAmount > BACKLOG_BYTES) return false;
     try {
       ws.send(JSON.stringify(msg));
       return true;
