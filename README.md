@@ -6,17 +6,27 @@ A browser tank game for phones, played on a hand-built island seen from above.
 
 ## Run it
 
-Static files, no build step and no dependencies. Three.js r160 is included in `vendor/`.
+No build step: the browser loads the files as they are. Three.js r160 is included in `vendor/`. The server (`server/main.js`, Node 26) serves the files and runs the online match; its one dependency is `ws`.
 
 **Three.js version.** Keep `vendor/three.module.js` and `vendor/addons/` at r160 unless you re-check the screen effects: `src/render/effects.js` relies on r160 internals to keep the scene's colours exact in its render target (see its header). On another revision it warns in the console, and with `?debug` the first frame is compared with the plain path (`tanky.effects.checkColour()`).
 
 ```bash
-python3 -m http.server 8080 --bind 0.0.0.0
+npm ci                          # once, and after package-lock.json changes
+PORT=8080 node server/main.js   # or: PORT=8080 npm start
 ```
 
 Open `http://localhost:8080/` on the computer. On a phone in the same network, open `http://<computer's LAN IP>:8080/` (find the IP with `ipconfig getifaddr en0` on a Mac). Hold the phone in landscape. On iPhone, "Add to Home Screen" runs it without the browser bars.
 
 Controls: drag to pan, pinch or use the mouse wheel to zoom.
+
+The server, `node server/main.js`:
+- **Port:** `PORT` (default 80). One HTTP port for the files and the WebSocket at `/ws`.
+- **Level:** `LEVEL` (default `island_01`), loaded from `levels/` once at start.
+- **Files:** only what the browser loads (`index.html`, `style.css`, `version.txt`, `src/`, `vendor/`, `assets/`, `levels/`), with `Cache-Control: no-cache`, content ETags and gzip (`server/static.js`; it replaced nginx).
+- **The match:** two players. The first to tap Play gets side 0 (west), the second side 1, and the match runs at 30 steps a second with snapshots 15 times a second (`server/lobby.js`, messages in `src/net/protocol.js`). A phone that drops out comes back to its side with its token; with both players gone for 120 s the match ends.
+- **Stopping:** Ctrl-C (or SIGTERM).
+
+`python3 -m http.server 8080 --bind 0.0.0.0` still serves the page for `?sandbox`, without online play.
 
 ### URL options
 
@@ -60,13 +70,13 @@ The output is byte-identical on every run. The file format is described at the t
 npm test
 ```
 
-Uses the test runner built into Node (`node --test`), no packages to install. Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
+Uses the test runner built into Node (`node --test`); run `npm ci` first, for `ws` (the server tests start a real server and connect to it). Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
 
 `tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "level=test_patch&view=overview" overview.png`. `--phone` emulates a phone in landscape (844 x 390, device pixel ratio 3, touch and a coarse pointer), `--scale <n>` sets the device pixel ratio, and `--profile <dir>` keeps the Chrome profile (and so localStorage) between runs. `tools/compare.py` places a screenshot next to a crop of the reference board.
 
 ## Deploy
 
-`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs the tests, and only when they pass asks Coolify to build the `Dockerfile` (nginx with `deploy/nginx.conf`) and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
+`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs `npm ci` and the tests, and only when they pass asks Coolify to build the `Dockerfile` and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). The image is `node:26-alpine` (pinned by digest) running `node server/main.js` as the `node` user on container port 80 (host port 3005, through Traefik; the WebSocket at `/ws` goes through the same router). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
 ## Where things are
 
@@ -79,6 +89,8 @@ Uses the test runner built into Node (`node --test`), no packages to install. Ne
 | `assets/textures/`, `assets/decals/` | Ground textures and the decal atlas the game loads (made by `tools/textures/prepare.py`) |
 | `tools/blender/` | The Blender level pipeline and the prop kit |
 | `src/sim/` | Game rules: the match, driving, routes (plain JavaScript, no Three.js) |
+| `src/net/` | The messages between the server and the page |
+| `server/` | The Node server: static files, the lobby and the match loop |
 | `src/world/` | The level as data: file format, ground questions, navigation grid, level check |
 | `src/level/` | Loading a level folder in the browser |
 | `src/render/` | Drawing with Three.js |

@@ -2,6 +2,10 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "start": "node server/main.js",
     "test": "node --test tests/"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
   }
 }

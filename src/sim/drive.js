@@ -107,7 +107,7 @@ const WET_MUD = 127; // mud weight above which the ground is wet
 const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
-const STAMP_FLOATS = 4; // x, z, heading, wet
+export const STAMP_FLOATS = 4; // floats per track stamp: x, z, heading, wet
 
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others

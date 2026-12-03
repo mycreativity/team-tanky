@@ -1,0 +1,224 @@
+// The lobby: the two seats, the one match and who hears what. Pure: no sockets and no timers.
+// server/main.js hands it connections (any object, one per WebSocket), parsed client
+// messages (src/net/protocol.js), a step every SIM_DT and a tick now and then; the lobby
+// answers through `send(conn, message)`.
+//
+// Players and seats:
+//   - A connection counts after its hello. Its token (the client's own, or a new one) is the
+//     player; a token on a seat gets that seat's side back on any connection, also while an
+//     older connection of it is still open (a phone that dropped without a close).
+//   - Play: the first player gets side 0 ('waiting'), the second side 1, and the match starts
+//     ('playing'). With both seats taken, anyone else is told 'full'.
+//   - The match ends with its result (match.result set by the rules): 'ended'. Rematch on the
+//     end screen: when both players have asked, a new match starts (createMatch gives it a
+//     navigation grid of its own).
+//   - Both seated players gone (no open connection) for RULES.abandonTime seconds by `now()`:
+//     the seats and the match are cleared and the lobby is open again ('idle'). This also
+//     frees a seat whose player left while waiting. One player gone keeps everything.
+//   - Every change of standing sends each connection its 'welcome' again; a seated player also
+//     gets the 'full' state whenever a match starts or after it reconnects.
+//
+// Orders: queued per connection (at most QUEUE_MAX waiting, more are dropped) and carried out
+// at the start of a step while the side has credit: each side earns one order every
+// ORDER_EVERY steps (3 a second), up to ORDER_BURST saved up. A move order runs its route
+// searches at once (about 10 ms per tank across island_01, 50 ms for a group of five), so a
+// client sending too fast, on any number of connections, costs its side's share and never
+// stalls the loop; a person tapping orders never notices the limit. Only while playing, only for the
+// sender's side; orders for tanks that are not its live tanks change nothing (orderMove and
+// orderAttack ignore them), and only a move refused as 'blocked' or 'unreachable' is answered
+// ('refused').
+//
+// Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
+// of the steps since the last one and the track stamps that connection has not had: each
+// connection keeps the number of stamps it has been sent, set to all of them by a 'full'. When
+// send() returns false (the connection is backed up) the snap is skipped for it and its stamps
+// come with the next one.
+
+import { RULES } from '../src/sim/rules.js';
+import { orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
+import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+
+export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
+export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
+export const ORDER_BURST = 4; // order credits a side can save up
+export const QUEUE_MAX = 4; // orders waiting per connection at most
+
+/** A random token for a first visit. */
+function randomToken() {
+  const bytes = new Uint8Array(18);
+  globalThis.crypto.getRandomValues(bytes);
+  let s = '';
+  for (const b of bytes) s += 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63];
+  return s;
+}
+
+/**
+ * A lobby. `createMatch()` returns a new match (level, fresh navigation grid, mode and seed
+ * bound by the caller); `now()` is the time in seconds (for leaving); `send(conn, message)`
+ * delivers a message and returns false when it could not.
+ */
+export function createLobby({ createMatch, now, send, newToken = randomToken }) {
+  const conns = new Map(); // conn -> {token, side, stamps: count sent, queue: orders}
+  let seats = [null, null]; // {token, goneSince: seconds | null}
+  let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
+  let match = null;
+  let steps = 0;
+  let events = []; // match events since the last snap
+  let rematch = [false, false];
+  const FULL_CREDIT = ORDER_BURST * ORDER_EVERY;
+  let credit = [FULL_CREDIT, FULL_CREDIT]; // in steps: ORDER_EVERY of them buy one order (see the header)
+
+  const sideOf = (token) => (seats[0]?.token === token ? 0 : seats[1]?.token === token ? 1 : null);
+  const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
+
+  function standing(c) {
+    if (c.side !== null) return state;
+    return seats[0] && seats[1] ? 'full' : 'idle';
+  }
+
+  function welcome(conn) {
+    const c = conns.get(conn);
+    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c) };
+    if (msg.state === 'ended') msg.rematch = [...rematch];
+    send(conn, msg);
+  }
+
+  function sendFull(conn) {
+    const c = conns.get(conn);
+    if (!match || c.side === null) return;
+    if (send(conn, encodeFull(match, c.side, state)) !== false) c.stamps = match.tracks.count;
+  }
+
+  /** Every connection after hello gets its welcome; seated ones the full state too when `full`. */
+  function broadcast(full = false) {
+    for (const [conn, c] of conns) {
+      if (c.token === null) continue;
+      welcome(conn);
+      if (full) sendFull(conn);
+    }
+  }
+
+  function startMatch() {
+    match = createMatch();
+    drainEvents(match);
+    state = 'playing';
+    steps = 0;
+    events = [];
+    rematch = [false, false];
+    credit = [FULL_CREDIT, FULL_CREDIT];
+    for (const c of conns.values()) c.queue.length = 0;
+    broadcast(true);
+  }
+
+  function snaps() {
+    for (const [conn, c] of conns) {
+      if (c.side === null) continue;
+      if (send(conn, encodeSnap(match, events, c.stamps, c.side)) !== false) c.stamps = match.tracks.count;
+    }
+    events = [];
+  }
+
+  function hello(conn, c, token) {
+    if (c.token !== null) return welcome(conn); // already known: just the standing again
+    c.token = token ?? newToken();
+    c.side = sideOf(c.token);
+    if (c.side !== null) seats[c.side].goneSince = null;
+    welcome(conn);
+    sendFull(conn);
+  }
+
+  function play(conn, c) {
+    if (c.side !== null) { welcome(conn); sendFull(conn); return; }
+    if (!seats[0]) {
+      seats[0] = { token: c.token, goneSince: null };
+      state = 'waiting';
+    } else if (!seats[1] && state === 'waiting') {
+      seats[1] = { token: c.token, goneSince: null };
+    } else return welcome(conn); // full
+    for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
+    if (seats[1]) startMatch();
+    else broadcast();
+  }
+
+  function carryOut(conn, c, o) {
+    if (o.type === 'move') {
+      const r = orderMove(match, c.side, o.ids, o.x, o.z);
+      if (!r.ok && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: o.x, z: o.z });
+    } else orderAttack(match, c.side, o.ids, o.target);
+  }
+
+  return {
+    /** A new connection; nothing is sent until its hello. */
+    open(conn) {
+      conns.set(conn, { token: null, side: null, stamps: 0, queue: [] });
+    },
+
+    /** A parsed client message (parseClientMessage) from `conn`. */
+    message(conn, msg) {
+      const c = conns.get(conn);
+      if (!c || !msg) return;
+      if (msg.type === 'hello') return hello(conn, c, msg.token);
+      if (c.token === null) return; // nothing before hello
+      if (msg.type === 'play') return play(conn, c);
+      if (msg.type === 'rematch') {
+        if (state !== 'ended' || c.side === null) return;
+        rematch[c.side] = true;
+        if (rematch[0] && rematch[1]) startMatch();
+        else broadcast();
+        return;
+      }
+      if ((msg.type === 'move' || msg.type === 'attack') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+        c.queue.push(msg);
+      }
+    },
+
+    /** The connection closed. */
+    close(conn) {
+      const c = conns.get(conn);
+      if (!c) return;
+      conns.delete(conn);
+      if (c.side !== null && seats[c.side] && !present(c.side)) seats[c.side].goneSince = now();
+    },
+
+    /** One step of the match (SIM_DT) while playing: orders, the rules, snapshots, the result. */
+    step() {
+      if (state !== 'playing' || !match) return;
+      for (const side of [0, 1]) credit[side] = Math.min(FULL_CREDIT, credit[side] + 1);
+      for (const [conn, c] of conns) {
+        if (c.side === null || !c.queue.length || credit[c.side] < ORDER_EVERY) continue;
+        credit[c.side] -= ORDER_EVERY;
+        carryOut(conn, c, c.queue.shift());
+      }
+      if (!match.result) {
+        stepMatch(match);
+        events.push(...drainEvents(match));
+        steps++;
+      }
+      if (match.result) {
+        snaps(); // the last steps' events, the 'ended' among them
+        state = 'ended';
+        for (const c of conns.values()) c.queue.length = 0;
+        broadcast();
+      } else if (steps % SNAP_EVERY === 0) snaps();
+    },
+
+    /** Clears the lobby when both seated players have been gone for RULES.abandonTime. */
+    tick() {
+      if (state === 'idle') return;
+      const taken = seats.filter(Boolean);
+      if (taken.some((s) => s.goneSince === null)) return;
+      if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
+      seats = [null, null];
+      match = null;
+      state = 'idle';
+      events = [];
+      rematch = [false, false];
+      for (const c of conns.values()) { c.side = null; c.queue.length = 0; }
+      broadcast();
+    },
+
+    get state() { return state; },
+    get match() { return match; },
+    get seats() { return seats.map((s) => (s ? { ...s } : null)); },
+  };
+}
