@@ -147,7 +147,14 @@ The owner was told the choice and why. He speaks in outcomes and left the how to
 | Shells | fly visibly, with a short travel time |
 
 - **Tanks:**
-  - **Model:** a placeholder from basic shapes (hull, turret, gun, two tracks), with a light and a heavy size, in a strong colour per player that stands out against grass and mud.
+  - **Models (owner, 3 December):** own models in the boards' style, built by Blender script like the rest of the kit, not downloaded.
+    - The west player is the fleet (`art/boards/r4-B-tanks-vloot.jpeg`): low and round, blue-grey riveted steel, brass, and a mast with a pennant.
+    - The east player is the mountain faction (`art/boards/r6-A-tanks-berg-eigen-vormen.jpeg`): tall and angular, ochre and rust, canvas and lanterns. `art/LOOK_AND_FEEL.md` describes both.
+    - Each faction has a light tank (small and low) and a heavy tank (large, with a long gun).
+    - Faction and kind must read from overview height on a phone, and silhouette matters more than detail.
+    - The turret turns separately from the hull.
+    - Each model has a near and a far version, light enough for 16 moving tanks on the OnePlus 7.
+    - Until those models exist, simple placeholders in the faction colours stand in for them, so milestone 1 does not wait on art.
   - **On the ground:** they follow the ground and tilt with it, get muddy, and leave permanent tracks.
   - **Group moves:** they avoid each other, and a group sent to one point spreads around it instead of piling up.
   - This folds in the hand-built world plan's Task 17 (tank view and wear-map tracks).
