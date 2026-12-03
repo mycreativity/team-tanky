@@ -1,0 +1,142 @@
+{
+  "format": "team-tanky-level",
+  "version": 1,
+  "name": "island_02",
+  "origin": [
+    0,
+    0
+  ],
+  "size": [
+    640,
+    380
+  ],
+  "sun": [
+    0.622087,
+    0.401347,
+    -0.672256
+  ],
+  "height": {
+    "file": "height.u16",
+    "cell": 0.5,
+    "nx": 1281,
+    "nz": 761,
+    "min": -6.04,
+    "step": 0.01
+  },
+  "ground": {
+    "files": [
+      "ground_a.png",
+      "ground_b.png"
+    ],
+    "cell": 0.5,
+    "nx": 1281,
+    "nz": 761,
+    "channels": [
+      "grass",
+      "grass_dry",
+      "earth",
+      "path",
+      "mud",
+      "sand",
+      "sand_wet",
+      "rock"
+    ]
+  },
+  "bake": {
+    "file": "bake.png",
+    "cell": 0.5,
+    "nx": 1281,
+    "nz": 761,
+    "clearStep": 0.1
+  },
+  "shore": {
+    "file": "shore.png",
+    "cell": 1,
+    "nx": 641,
+    "nz": 381,
+    "unit": 0.5
+  },
+  "pathDir": {
+    "file": "path_dir.png",
+    "cell": 1,
+    "nx": 641,
+    "nz": 381
+  },
+  "props": "props.json",
+  "decals": "decals.json",
+  "bases": [
+    {
+      "kind": "bay",
+      "x": 104,
+      "z": 190,
+      "startRadius": 12
+    },
+    {
+      "kind": "massif",
+      "x": 536,
+      "z": 190,
+      "startRadius": 12
+    }
+  ],
+  "view": [
+    398,
+    128,
+    130
+  ],
+  "sites": [
+    {
+      "kind": "build_pad",
+      "x": 160,
+      "z": 170,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 162,
+      "z": 214,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 478,
+      "z": 166,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 480,
+      "z": 210,
+      "r": 8
+    },
+    {
+      "kind": "capture",
+      "x": 320,
+      "z": 192,
+      "r": 12.5
+    },
+    {
+      "kind": "resource",
+      "x": 206,
+      "z": 236,
+      "r": 6
+    },
+    {
+      "kind": "resource",
+      "x": 240,
+      "z": 140,
+      "r": 6
+    },
+    {
+      "kind": "resource",
+      "x": 400,
+      "z": 240,
+      "r": 6
+    },
+    {
+      "kind": "resource",
+      "x": 434,
+      "z": 144,
+      "r": 6
+    }
+  ]
+}
