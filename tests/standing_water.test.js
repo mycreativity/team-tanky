@@ -1,10 +1,11 @@
 // Standing water (navgrid.js): ground below WATER_LEVEL is water, but only the sea and deep
 // water block. A body of water (cells below WATER_LEVEL joined side to side) that reaches
-// the sea or has ground below DEEP_WATER somewhere is blocked; any other body is shallow
-// standing water, drivable at no more than STANDING_WATER_SPEED, and counts as full mud (the
-// tank gets muddy and leaves wet tracks). On a fixture: a mud pool from wall to wall that a
-// tank must drive through, an inland stream crossed only at its ford, the sea and its wet
-// beach, and a shallow pocket joined to the stream.
+// the sea or has ground below DEEP_WATER somewhere is blocked; any other body is shallow.
+// Shallow water in mud is standing water, drivable at no more than STANDING_WATER_SPEED, and
+// counts as full mud (the tank gets muddy and leaves wet tracks); a shallow low without mud
+// drives as its ground. On a fixture: a mud pool from wall to wall that a tank must drive
+// through, an inland stream crossed only at its ford, the sea and its wet beach, a shallow
+// pocket joined to the stream, and a grass dip.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,7 @@ const POOL = { x: 240, floor: 0.1, half: 6, bank: 10, dip: { x: 240, z: 100, r: 
 const STREAM = { x: 320, bed: -0.5, half: 4, bank: 10 };
 const FORD = { z: 140, half: 5, crest: 0.45 };
 const POCKET = { x: 334, z: 100, r: 8, floor: 0.1 }; // shallow, but joined to the stream
+const DIP = { x: 150, z: 190, r: 6, floor: 0.15 }; // a shallow low in grass, no mud
 const Z_IN = [62, 218]; // the trenches run between the cliffs, strictly inside these z
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -58,6 +60,7 @@ function world() {
       if (Math.abs(z - FORD.z) <= FORD.half) s = Math.max(s, Math.min(h, FORD.crest));
       out = Math.min(out, s);
       if (Math.hypot(x - POCKET.x, z - POCKET.z) < POCKET.r) out = Math.min(out, POCKET.floor);
+      if (Math.hypot(x - DIP.x, z - DIP.z) < DIP.r) out = Math.min(out, DIP.floor);
       return out;
     },
     paint: [
@@ -86,6 +89,7 @@ test('standing water: the fixture is what the test means (pool, dip, stream bed,
   assert.ok(sampleHeight(level, STREAM.x, 100) < DEEP_WATER, 'the stream bed is deep');
   assert.ok(sampleHeight(level, STREAM.x, FORD.z) > WATER_LEVEL, 'the ford crest is dry');
   assert.ok(sampleHeight(level, POCKET.x, POCKET.z) < WATER_LEVEL, 'the pocket holds water');
+  assert.ok(sampleHeight(level, DIP.x, DIP.z) < WATER_LEVEL, 'the grass dip lies below WATER_LEVEL');
 });
 
 test('standing water: a shallow mud pool away from the sea is drivable, slowly, and counts as mud', () => {
@@ -166,4 +170,10 @@ test('standing water: a shallow pocket joined to the deep stream is part of it a
   const { nav } = world();
   assert.equal(speedAt(nav, POCKET.x + 4, POCKET.z), 0);
   assert.ok(mudAt(nav, POCKET.x + 4, POCKET.z) > 127, 'mud ground, still blocked');
+});
+
+test('standing water: a shallow low without mud shows no water and drives as its ground', () => {
+  const { nav } = world();
+  assert.ok(Math.abs(speedAt(nav, DIP.x, DIP.z) - 7) < 1e-6, `grass speed in the dip (${speedAt(nav, DIP.x, DIP.z)})`);
+  assert.equal(mudAt(nav, DIP.x, DIP.z), 0, 'no mud');
 });
