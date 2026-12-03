@@ -3,8 +3,9 @@
 //
 // Instancing (research sections 4 and 9): one InstancedMesh per kind, model part (`stump`,
 // `upper`, `foam`, or the kind's single mesh) and level of detail per 128 m sector
-// (props_layout.js). Instance matrix = the prop's place, rot about Y (three.js rotation.y = rot,
-// the collider convention of level.js) and scale, times the part's node transform from the GLB
+// (props_layout.js; 512 m with geometry:screen, the phone presets, for fewer draw calls).
+// Instance matrix = the prop's place, rot about Y (three.js rotation.y = rot, the collider
+// convention of level.js) and scale, times the part's node transform from the GLB
 // (the break point of `upper`). Per instance: the prop's tint (instance colour), aPartMask
 // (one bit per `_part` value 0..15; 65535 = everything visible, 0 = hidden) and the bake
 // under the prop. The `_part` attribute (GLTFLoader lower-cases `_PART`) stays on the
@@ -23,7 +24,9 @@
 // beyond, decided per instance (the instance's foot to the camera). Task 6 fitted the far
 // models to the near ones' boxes and shares the break point; over the LOD_BAND (20 m) beyond
 // 300 m the two cross-fade with a screen-door dither (complementary per pixel, so no holes),
-// so even where a far silhouette differs (the dense pines) nothing pops. Each sector mesh
+// so even where a far silhouette differs (the dense pines) nothing pops. The switch is the
+// same on every preset: on a phone the far models read differently too (props_layout.js,
+// screenDistanceFor). Each sector mesh
 // draws only its instances in its LOD range and in the view (props_cull.js: the instances are
 // reordered so those come first, whenever the camera has moved a few metres). Shadows come
 // from every instance in the shadow pass (stage.staticCaster): from the near models while a
@@ -36,6 +39,8 @@
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
 // multiplied onto the ground, so it disappears with the prop (setHidden). It is ambient
 // occlusion, so it stays in cast and hill shade (only a low bake sky visibility eases it).
+// Only the blobs in the view frustum are drawn (createBlobs update, refilled with the props'
+// lists); with geometry:screen those beyond the LOD switch have 4 x 4 quads instead of 8 x 8.
 //
 // Grounding (L5, grounding.js): trees, bushes, boulders, stones and rubble are sunk into the
 // drawn surface (trees by a fixed depth so trunk feet never end above a slope; rocks by a share
@@ -56,12 +61,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
-import { propColliders } from '../world/level.js';
+import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily, SECTOR_SIZES,
 } from './props_layout.js';
-import { CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
+import {
+  BLOB_NOT_DRAWN, CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, selectBlobs, sphereInFrustum,
+} from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
 const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
@@ -106,6 +113,10 @@ const BLOBS = [
   ['hut_', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
+const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
+// Only blobs up to this radius (m) get the coarse grid: the big ones under rock piles and cliffs
+// lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
+const BLOB_COARSE_MAX_RADIUS = 3.5;
 const BLOB_FADE_START = 300; // metres from the camera
 
 // ---------------------------------------------------------------------------
@@ -460,9 +471,17 @@ function blobsFor(level, p, d) {
 }
 
 /**
- * The soft contact blobs of `props` as one instanced mesh draped on the terrain. `opts.grid`
+ * The soft contact blobs of `props` as an instanced mesh draped on the terrain. `opts.grid`
  * quads per side (default BLOB_GRID); `opts.fade` [start, end] metres from the camera, or
- * null for the haze's distance.
+ * null for the haze's distance; `opts.split` () => metres: blobs further from the camera (up
+ * to BLOB_COARSE_MAX_RADIUS) are drawn by a second mesh with BLOB_GRID_FAR quads per side
+ * (geometry:screen: beyond the screen distance, where a blob has no more pixels on the phone
+ * than on the laptop beyond 300 m, and the drape's quads are a few pixels), or null for one mesh.
+ *
+ * Culling (F1 of the memory plan): update(camera) draws only the blobs in the view frustum
+ * (and within the fade end, when `opts.fade` gives one), refilled whenever the camera has moved
+ * a few metres, with the props' refill step and margin (props_cull.js). Before the first
+ * update every blob is drawn. Returns {mesh, meshes, hide(id, hidden), update(camera), count}.
  */
 export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const list = [], owner = [];
@@ -473,18 +492,20 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
       owner.push(p.id);
     }
   }
-  if (!terrain || list.length === 0) return { mesh: null, hide() {} };
-  const grid = opts.grid ?? BLOB_GRID;
-  const plane = new THREE.PlaneGeometry(2, 2, grid, grid);
-  plane.rotateX(-Math.PI / 2);
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', plane.getAttribute('position'));
-  geometry.setIndex(plane.getIndex());
-  const data = new Float32Array(list.length * 4);
-  list.forEach((b, i) => data.set(b, i * 4));
-  const attr = new THREE.InstancedBufferAttribute(data, 4);
-  geometry.setAttribute('aBlob', attr);
-  geometry.instanceCount = list.length;
+  if (!terrain || list.length === 0) return { mesh: null, meshes: [], hide() {}, update() {} };
+  const n = list.length;
+  const master = new Float32Array(n * 4); // prop order; the drawn arrays are filled from it
+  list.forEach((b, i) => master.set(b, i * 4));
+  // Culling spheres: the blob drapes over the ground within its radius, so the sphere is wide
+  // enough for a 45 degree slope across it, plus the drawn surface's offset from the height grid.
+  const spheres = new Float32Array(n * 4);
+  const fineOnly = Uint8Array.from(list, (b) => (b[2] > BLOB_COARSE_MAX_RADIUS ? 1 : 0));
+  let minY = Infinity;
+  list.forEach((b, i) => {
+    const y = sampleHeight(level, b[0], b[1]);
+    minY = Math.min(minY, y);
+    spheres.set([b[0], y, b[1], b[2] * 1.5 + 2], i * 4);
+  });
   const u = terrain.uniforms;
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -504,28 +525,81 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -4,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'contact blobs';
-  mesh.frustumCulled = false; // raised in the shader
-  mesh.renderOrder = 2; // after the decals
-  mesh.matrixAutoUpdate = false;
-  mesh.onBeforeRender = () => {
+  const onBeforeRender = () => {
     if (opts.fade) { material.uniforms.uBlobFade.value.set(opts.fade[0], opts.fade[1]); return; }
     // Out by the time the haze is full (stage.js), not before BLOB_FADE_START.
     const far = Math.max(hazeUniforms.uHazeFar.value, BLOB_FADE_START * 2);
     material.uniforms.uBlobFade.value.set(Math.max(far * 0.5, BLOB_FADE_START), far);
   };
+  /** One instanced mesh of the blobs with `grid` quads per side; its aBlob holds the drawn blobs. */
+  const makeMesh = (grid, name) => {
+    const plane = new THREE.PlaneGeometry(2, 2, grid, grid);
+    plane.rotateX(-Math.PI / 2);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', plane.getAttribute('position'));
+    geometry.setIndex(plane.getIndex());
+    const data = new Float32Array(n * 4);
+    const attr = new THREE.InstancedBufferAttribute(data, 4);
+    geometry.setAttribute('aBlob', attr);
+    geometry.instanceCount = 0;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.frustumCulled = false; // raised in the shader; culled per blob in update()
+    mesh.renderOrder = 2; // after the decals
+    mesh.matrixAutoUpdate = false;
+    mesh.visible = false;
+    mesh.onBeforeRender = onBeforeRender;
+    return { mesh, geometry, data, attr };
+  };
+  const fine = makeMesh(opts.grid ?? BLOB_GRID, 'contact blobs');
+  const coarse = opts.split ? makeMesh(BLOB_GRID_FAR, 'contact blobs far') : null;
+  const nearList = new Int32Array(n), farList = new Int32Array(n);
+  const slot = Int32Array.from({ length: n }, (_, i) => i); // see selectBlobs
+  /** Draws blobs idx[0..count) (blob numbers) with mesh `m`. */
+  const fill = (m, idx, count) => {
+    for (let s = 0; s < count; s++) {
+      const i = idx[s] * 4, o = s * 4;
+      m.data[o] = master[i]; m.data[o + 1] = master[i + 1]; m.data[o + 2] = master[i + 2]; m.data[o + 3] = master[i + 3];
+    }
+    m.geometry.instanceCount = count;
+    m.mesh.visible = count > 0;
+    m.attr.needsUpdate = true;
+  };
+  fill(fine, slot, n); // every blob until the first update
+
+  const frustum = new THREE.Frustum(), planes = new Float64Array(24), pm = new THREE.Matrix4();
+  const last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let lastProj = '', lastSplit = NaN;
+  /** After a camera move of more than the refill step: draw only the blobs in view (selectBlobs). */
+  function update(camera) {
+    const c = camera.position;
+    const height = Math.max(1, c.y - minY);
+    const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
+    const split = coarse ? opts.split() : Infinity;
+    if (proj === lastProj && split === lastSplit && last.distanceTo(c) <= refillStep(height)) return;
+    lastProj = proj; lastSplit = split; last.copy(c);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.planes.forEach((pl, i) => { planes[i * 4] = pl.normal.x; planes[i * 4 + 1] = pl.normal.y; planes[i * 4 + 2] = pl.normal.z; planes[i * 4 + 3] = pl.constant; });
+    const fadeEnd = opts.fade ? opts.fade[1] : Infinity;
+    const [a, b] = selectBlobs(spheres, planes, c.x, c.y, c.z, refillMargin(height), fadeEnd, split, nearList, farList, slot, fineOnly);
+    fill(fine, nearList, a);
+    if (coarse) fill(coarse, farList, b);
+  }
+
   const strength = list.map((b) => b[3]);
   function hide(id, hidden) {
-    let changed = false;
     owner.forEach((o, i) => {
       if (o !== id) return;
-      data[i * 4 + 3] = hidden ? 0 : strength[i];
-      changed = true;
+      master[i * 4 + 3] = hidden ? 0 : strength[i];
+      const s = slot[i];
+      if (s === BLOB_NOT_DRAWN) return;
+      const m = s >= 0 ? fine : coarse, k = s >= 0 ? s : -1 - s;
+      m.data[k * 4 + 3] = master[i * 4 + 3];
+      m.attr.needsUpdate = true;
     });
-    if (changed) attr.needsUpdate = true;
   }
-  return { mesh, hide, count: list.length };
+  return { mesh: fine.mesh, meshes: coarse ? [fine.mesh, coarse.mesh] : [fine.mesh], hide, update, count: n };
 }
 
 // ---------------------------------------------------------------------------
@@ -533,14 +607,15 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
 
 /**
  * @param {object} level the Level (level.props; detail props are left to detail_view.js)
- * @param {{shadows?: string, water?: string}} quality quality layers (quality.js)
+ * @param {{shadows?: string, water?: string, geometry?: string}} quality quality layers (quality.js); geometry
+ *   sets the sector size (props_layout.js SECTOR_SIZES) and, with screen, the coarse blobs beyond the switch
  * @param {{terrain?: object, models?: Map, onChange?: () => void, staticCaster?: (mesh) => void, shadowPass?: () => number}} [opts]
  *   terrain: the terrain view (its grid uniforms, for the contact blobs); models: from
  *   loadKitModels (loaded here when left out); onChange: called when a prop's look changed
  *   (setHidden), so the stage draws the cached shadows again; staticCaster: stage.staticCaster;
  *   shadowPass: () => stage.shadowPass (which drawing of the sun's map is cached)
  * @returns {Promise<{group, models, setHidden(id, hidden): void, update(camera): void,
- *   setLodDistance(d): void, stats: object}>}
+ *   setLodDistance(d): void, setScreenDistance(d): void, stats: object}>}
  */
 export async function createPropsView(level, quality = {}, opts = {}) {
   const models = opts.models ?? await loadKitModels(level);
@@ -548,6 +623,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
   const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
   const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
+  const screen = quality.geometry === 'screen';
+  const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
   const materials = {};
   const material = (family, side) => {
@@ -565,7 +642,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const stats = { meshes: 0, instances: 0, triangles: 0, drawn: 0, refills: 0 };
   const spheres = new Map(); // model -> its bounding sphere at scale 1
 
-  for (const s of groupBySector(level, props)) {
+  for (const s of groupBySector(level, props, sectorSize)) {
     const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [] };
     const reach = { center: new THREE.Vector3(), radius: 0, spheres: [] };
     for (const [kind, list] of s.kinds) {
@@ -628,8 +705,10 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     sectors.push(sector);
   }
 
-  const blobs = createBlobs(level, props, opts.terrain, data);
-  if (blobs.mesh) group.add(blobs.mesh);
+  // geometry:screen: the blobs beyond the screen distance get the coarse grid (createBlobs).
+  let screenDistance = Infinity; // props_layout.js screenDistanceFor; main.js sets it
+  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance } : {});
+  for (const m of blobs.meshes) group.add(m);
   const rockFoam = modelFoam ? { mesh: null, hide() {} } : createRockFoam(props);
   if (rockFoam.mesh) group.add(rockFoam.mesh);
 
@@ -767,6 +846,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       last.copy(c);
       refill(camera, refillMargin(height));
     }
+    blobs.update(camera);
   }
   let minPropY = Infinity;
   for (const s of sectors) minPropY = Math.min(minPropY, s.minY);
@@ -776,6 +856,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
+    /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
+    setScreenDistance(d) { screenDistance = d; },
+    get screenDistance() { return screenDistance; },
     blobCount: blobs.count ?? 0,
   };
 }

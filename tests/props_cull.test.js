@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN, refillMargin,
-  refillStep, sphereInFrustum,
+  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN,
+  refillMargin, refillStep, selectBlobs, sphereInFrustum,
 } from '../src/render/props_cull.js';
 
 const L = 300, BAND = 20;
@@ -43,6 +43,39 @@ test('partition: kept instances first in their own order, then the rest; every i
   for (let s = 0; s < n; s++) assert.equal(slotOf[order[s]], s);
   assert.equal(partition(4, () => false, new Int32Array(4), new Int32Array(4)), 0);
   assert.equal(partition(4, () => true, new Int32Array(4), new Int32Array(4)), 4);
+});
+
+test('selectBlobs: only blobs in the frustum and within the fade end; near and far lists split by distance, in blob order', () => {
+  // the box -100..100 on x and z, -10..10 on y as frustum planes; the camera at the origin
+  const planes = [1, 0, 0, 100, -1, 0, 0, 100, 0, 1, 0, 10, 0, -1, 0, 10, 0, 0, 1, 100, 0, 0, -1, 100];
+  const blobs = [
+    [10, 0, 0, 2], // 0: near
+    [50, 0, 0, 2], // 1: beyond the split
+    [150, 0, 0, 2], // 2: out of the frustum
+    [0, 11, 0, 2], // 3: just above the box, inside by its radius
+    [-20, 0, 0, 2], // 4: near
+    [0, 0, 90, 2], // 5: in the frustum, beyond the fade end
+  ];
+  const spheres = new Float32Array(blobs.flat());
+  const near = new Int32Array(6), far = new Int32Array(6), slot = new Int32Array(6);
+  const [a, b] = selectBlobs(spheres, planes, 0, 0, 0, 0, 80, 30, near, far, slot);
+  assert.deepEqual([a, b], [3, 1]);
+  assert.deepEqual([...near.subarray(0, a)], [0, 3, 4]);
+  assert.deepEqual([...far.subarray(0, b)], [1]);
+  assert.deepEqual([...slot], [0, -1, BLOB_NOT_DRAWN, 1, 2, BLOB_NOT_DRAWN]);
+  // fineOnly keeps a blob in the near (fine) list wherever it is
+  const fine = Uint8Array.from([0, 1, 0, 0, 0, 0]);
+  assert.deepEqual(selectBlobs(spheres, planes, 0, 0, 0, 0, 80, 30, near, far, slot, fine), [4, 0]);
+  assert.deepEqual([...near.subarray(0, 4)], [0, 1, 3, 4]);
+  // no split and no fade end: every blob in view, all in the near list, in blob order
+  const [a2, b2] = selectBlobs(spheres, planes, 0, 0, 0, 0, Infinity, Infinity, near, far, slot);
+  assert.deepEqual([a2, b2], [5, 0]);
+  assert.deepEqual([...near.subarray(0, a2)], [0, 1, 3, 4, 5]);
+  // the margin widens the frustum, and the fade end with it
+  const [a3] = selectBlobs(spheres, planes, 0, 0, 0, 60, Infinity, Infinity, near, far, slot);
+  assert.equal(a3, 6, 'blob 2 is within the margin of the frustum');
+  const [a4] = selectBlobs(spheres, planes, 0, 0, 0, 10, 80, Infinity, near, far, slot);
+  assert.equal(a4, 5, 'blob 5 is within the fade end plus the margin, blob 2 is not');
 });
 
 test('refill step and margin: a few metres up close, a share of the distance zoomed out; margin covers the step', () => {

@@ -76,6 +76,29 @@ export function partition(n, keep, order, slotOf) {
   return k;
 }
 
+export const BLOB_NOT_DRAWN = -2147483648; // selectBlobs: a blob in neither list
+
+/**
+ * The contact blobs to draw (props_view.js createBlobs, F1 of the memory plan): those whose
+ * sphere (spheres: flat [x, y, z, r] per blob) widened by `margin` touches the frustum
+ * (`planes` as sphereInFrustum) and whose nearest point is within fadeEnd + margin of the
+ * camera (cx, cy, cz). A blob whose centre is within `split` of the camera, or whose
+ * fineOnly[i] is set (when given), goes to `near` (drawn with the fine grid), the others to
+ * `far`; both lists keep blob order, so blobs that overlap are blended in the same order as when
+ * all are drawn. slot[i] is the blob's place: s in near, -1 - s in far, or BLOB_NOT_DRAWN.
+ * Returns [count in near, count in far].
+ */
+export function selectBlobs(spheres, planes, cx, cy, cz, margin, fadeEnd, split, near, far, slot, fineOnly = null) {
+  let a = 0, b = 0;
+  for (let i = 0, n = spheres.length / 4; i < n; i++) {
+    const x = spheres[i * 4], y = spheres[i * 4 + 1], z = spheres[i * 4 + 2], r = spheres[i * 4 + 3];
+    const d = Math.hypot(x - cx, y - cy, z - cz);
+    if (d - r > fadeEnd + margin || !sphereInFrustum(planes, x, y, z, r, margin)) { slot[i] = BLOB_NOT_DRAWN; continue; }
+    if (d <= split || (fineOnly && fineOnly[i])) { slot[i] = a; near[a++] = i; } else { slot[i] = -1 - b; far[b++] = i; }
+  }
+  return [a, b];
+}
+
 /**
  * Whether a sector casts with its far models, given what it did (wasFar) and its nearest
  * distance to the camera. Near casters within margins.near beyond the near band, far beyond

@@ -162,13 +162,14 @@ export function createDetailView(level, quality = {}, opts = {}) {
     }
   }
 
-  // Soft contact blobs under the pebbles and loose stones (static: one mesh each, all of them,
-  // faded with the same distances as the models).
+  // Soft contact blobs under the pebbles and loose stones (one mesh each, faded with the same
+  // distances as the models; only those in view and within the fade end are drawn).
+  const blobSets = [];
   if (opts.terrain) {
     for (const g of ['pebbles', 'stone']) {
       const list = items.filter((p) => detailGroup(p.kind) === g);
       const blobs = createBlobs(level, list, opts.terrain, data, { grid: BLOB_GRID, fade: fadeOf(g) });
-      if (blobs.mesh) { blobs.mesh.name = `detail blobs ${g}`; group.add(blobs.mesh); }
+      if (blobs.mesh) { blobs.mesh.name = `detail blobs ${g}`; group.add(blobs.mesh); blobSets.push(blobs); }
     }
   }
 
@@ -230,6 +231,7 @@ export function createDetailView(level, quality = {}, opts = {}) {
 
   function update(camera) {
     shared.uViewPos.value.copy(camera.position);
+    for (const b of blobSets) b.update(camera);
     const rect = viewRect(camera);
     const cells = rect ? cellsInRect(index, rect) : [];
     const key = cells.length ? `${cells[0]}:${cells[cells.length - 1]}:${cells.length}` : '';
