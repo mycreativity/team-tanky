@@ -67,7 +67,7 @@ const ROUTE = { halfPx: 1.0, alpha: 0.55, step: 3 }; // resampled every `step` m
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const RING_SEGMENTS = 40;
-const RING_DROP = 1.5; // metres a ring may lie below the ground at its centre
+const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
 const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull's footprint
 
@@ -238,11 +238,14 @@ void main() {
   float px = d * uPxWorld;
   float r = max(aParams.x, aParams.y * px);
   vec2 wxz = c + aCentreDir.zw * (r + aParams.w * aParams.z * px);
-  // A ring around a tank on the bridge deck must not drop into the gorge beside it: at most
-  // RING_DROP below its centre (a slope keeps its shape, a cliff edge is cut off). Over the
-  // sea (a refused tap there) it lies on the water, not on the seabed.
-  float y = max(max(terrainSurface(wxz), cy - ${RING_DROP.toFixed(2)}), 0.0) + 0.12 + d * 0.002;
+  // A ring around a tank on the bridge deck must not drop into the gorge beside it: the part
+  // over ground more than RING_DROP below its centre stays at that depth and fades out (a
+  // slope keeps its shape, a cliff edge is cut off). Over the sea (a refused tap there) it
+  // lies on the water, not on the seabed.
+  float ground = terrainSurface(wxz);
+  float y = max(max(ground, cy - ${RING_DROP.toFixed(2)}), 0.0) + 0.12 + d * 0.002;
   vColor = aColor;
+  vColor.a *= 1.0 - smoothstep(${(RING_DROP * 0.5).toFixed(2)}, ${RING_DROP.toFixed(2)}, cy - ground);
   vEdge = aParams.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(wxz.x, y, wxz.y, 1.0);
 }
@@ -303,14 +306,15 @@ function createMarks(terrainUniforms) {
   let verts = 0, tris = 0;
   const _c = new THREE.Color();
   function vertex(cx, cz, dx, dz, radius, minPx, halfPx, side, rgb, alpha) {
-    const i = verts++;
-    centreDir.set([cx, cz, dx, dz], i * 4);
-    params.set([radius, minPx, halfPx, side], i * 4);
-    color.set([rgb.r, rgb.g, rgb.b, alpha], i * 4);
+    const i = verts++, o = i * 4;
+    centreDir[o] = cx; centreDir[o + 1] = cz; centreDir[o + 2] = dx; centreDir[o + 3] = dz;
+    params[o] = radius; params[o + 1] = minPx; params[o + 2] = halfPx; params[o + 3] = side;
+    color[o] = rgb.r; color[o + 1] = rgb.g; color[o + 2] = rgb.b; color[o + 3] = alpha;
     return i;
   }
   function quad(a, b, c, d) { // a-b inner/outer at one end, c-d at the other
-    index.set([a, b, d, a, d, c], tris * 3);
+    const o = tris * 3;
+    index[o] = a; index[o + 1] = b; index[o + 2] = d; index[o + 3] = a; index[o + 4] = d; index[o + 5] = c;
     tris += 2;
   }
   const builder = {
