@@ -546,7 +546,10 @@ class Level:
 
     def on_no_props(self, p):
         """True when a prop's footprint (its ground circles) touches a keep_props_off node
-        (for an ordinary prop also a node kept off with small=False)."""
+        (for an ordinary prop also a node kept off with small=False). A bridge never does:
+        it carries the road, its deck is kept free of other props by the level script."""
+        if p["kind"].startswith("bridge_"):
+            return False
         if self.no_props is not None and self._touches(p, self.no_props):
             return True
         return not p.get("detail") and self.no_big_props is not None and self._touches(p, self.no_big_props)

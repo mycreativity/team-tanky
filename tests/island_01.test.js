@@ -1,18 +1,50 @@
-// island_01, the first real level (levels/island_01/build.py, Task 14): it loads, passes the
+// island_01, the first real level (levels/island_01/build.py; Task 14, rebuilt to the level
+// design in docs/superpowers/specs/2026-12-02-island-01-level-design.md): it loads, passes the
 // level check, every prop stands on the ground, a tank drives from base to base without
-// leaving drivable ground, the island is about a kilometre long with the bay base at one end
-// and the massif base at the other, the fisherman's hut stands on the bay's shore, and no
+// leaving drivable ground (also over the Old Bridge with only the north route open), the
+// island is about a kilometre long with the bay base at one end and the massif base at the
+// other, three routes (north, centre, south) each join the bases alone, the north route
+// crosses the gorge only on the bridge, the plateaus stand at their heights and the
+// Tableland's top is reached only by its ramps, the bases are equally far from the ramps,
+// the twins mirror about the centre, every wood is one tree family, the sites are where the
+// design wants them, nothing hides behind a plateau, the huts stand where they belong, and no
 // 20 x 20 m window of open land is empty (C4, scanned at a 1 m step).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
+import { blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createGame, orderMove, stepGame } from '../src/sim/game.js';
+import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 const NAME = 'island_01';
+
+// The level design (levels/island_01/build.py says the same). Half-turn symmetry about CENTRE.
+const CENTRE = { x: 558, z: 298 };
+const twin = (p) => ({ x: 2 * CENTRE.x - p.x, z: 2 * CENTRE.z - p.z });
+// Cross-sections of the island; at each the north, centre and south routes cross it at about
+// these z (build.py ROUTE_N, ROUTE_C, ROUTE_S). x 300 and 816 lie outside the fields where the
+// routes link up, x 558 at the Tableland.
+const SECTIONS = [
+  { x: 300, north: 152, centre: 306, south: 428 },
+  { x: 558, north: 170, centre: 298, south: 426 },
+  { x: 816, north: 168, centre: 290, south: 444 },
+];
+const GAP = 12; // metres either side of a route left open at a section
+const BRIDGE = { x: 704, z: 146, half: 11, across: 3 }; // the Old Bridge's deck, along x
+const FORD = { x: 412, z: 450 };
+// Plateaus: a point well inside the top, the inner box whose ground is the top, and the ring
+// round the foot that is the ground they stand on.
+const TABLELAND = { x: 558, z: 298, top: { x0: 500, x1: 616, z0: 250, z1: 346 }, ring: [120, 140] };
+const PINE_RIDGE = { x: 318, z: 214, top: { x0: 286, x1: 350, z0: 194, z1: 234 }, ring: [85, 105] };
+const SHOULDER = { x: 798, z: 382, top: { x0: 766, x1: 830, z0: 362, z1: 402 }, ring: [85, 105] };
+// A point on each Tableland ramp where closing a 14 m circle cuts it (the middle leg of the
+// switchbacks, the gully's narrow part), and each ramp's foot.
+const RAMP_CUTS = [{ x: 462, z: 296 }, { x: 654, z: 300 }, { x: 596, z: 362 }];
+const RAMP_FEET = [{ x: 438, z: 250 }, { x: 678, z: 346 }, { x: 558, z: 416 }];
+const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
 let cached = null;
 /** The level is large: read it once for all tests. */
 async function island() {
@@ -45,29 +77,285 @@ test('island_01: passes the level check', async () => {
   assert.deepEqual(checkLevel(level, nav), []);
 });
 
-test('island_01: two separate routes join the bases (north and south), each enough on its own', async () => {
-  const { level, nav } = await island();
+/** A copy of the grid with its own speeds; `change` edits it, then regions are relabelled. */
+function variant(nav, change) {
+  const copy = { ...nav, speed: nav.speed.slice(), region: nav.region.slice() };
+  change(copy);
+  relabelRegions(copy);
+  return copy;
+}
+
+/** Closes every section except a GAP round each listed route's crossing. */
+function onlyRoutes(nav, routes) {
+  for (let iz = 0; iz < nav.nz; iz++) {
+    for (let ix = 0; ix < nav.nx; ix++) {
+      const cx = nav.minX + ix * nav.cell, cz = nav.minZ + iz * nav.cell;
+      for (const sec of SECTIONS) {
+        if (Math.abs(cx - sec.x) < 3 && routes.every((r) => Math.abs(cz - sec[r]) > GAP)) nav.speed[iz * nav.nx + ix] = 0;
+      }
+    }
+  }
+}
+
+function joined(nav, level) {
   const [a, b] = level.bases;
-  // Three cross-sections of the island; at each, the north route and the south route cross it
-  // at about these z (levels/island_01/build.py ROUTE_N, ROUTE_S). Close the whole section
-  // except a 24 m gap round one route: the bases must still be joined, through that gap only.
-  const sections = [{ x: 300, n: 206, s: 390 }, { x: 450, n: 235, s: 370 }, { x: 800, n: 213, s: 390 }];
-  for (const { x, n, s } of sections) {
-    for (const [route, gap] of [['north', n], ['south', s]]) {
-      const copy = { ...nav, speed: nav.speed.slice(), region: nav.region.slice() };
-      for (let iz = 0; iz < copy.nz; iz++) {
-        for (let ix = 0; ix < copy.nx; ix++) {
-          const cx = copy.minX + ix * copy.cell, cz = copy.minZ + iz * copy.cell;
-          if (Math.abs(cx - x) < 3 && Math.abs(cz - gap) > 12) copy.speed[iz * copy.nx + ix] = 0;
+  const ra = regionAt(nav, a.x, a.z);
+  return ra > 0 && ra === regionAt(nav, b.x, b.z);
+}
+
+function closeBridge(nav) {
+  for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
+    const cx = nav.minX + ix * nav.cell, cz = nav.minZ + iz * nav.cell;
+    if (Math.abs(cx - BRIDGE.x) <= BRIDGE.half + 2 && Math.abs(cz - BRIDGE.z) <= BRIDGE.across + 2) nav.speed[iz * nav.nx + ix] = 0;
+  }
+}
+
+test('island_01: three routes: north, centre and south each join the bases when the other two are closed', async () => {
+  const { level, nav } = await island();
+  for (const route of ['north', 'centre', 'south']) {
+    for (const sec of SECTIONS) {
+      let onPath = false;
+      for (let dz = -GAP; dz <= GAP && !onPath; dz += 0.5) onPath = weight(level, 3, sec.x, sec[route] + dz) > 0.5;
+      assert.ok(onPath, `the ${route} route crosses x ${sec.x} within ${GAP} m of z ${sec[route]}`);
+    }
+    assert.ok(joined(variant(nav, (c) => onlyRoutes(c, [route])), level), `with only the ${route} route open the bases are cut off`);
+  }
+  assert.ok(!joined(variant(nav, (c) => onlyRoutes(c, [])), level), 'the sections close the island: no fourth way round');
+});
+
+test('island_01: the north route crosses the gorge only at the Old Bridge', async () => {
+  const { level, nav } = await island();
+  const bridges = level.props.filter((p) => p.kind === 'bridge_old');
+  assert.equal(bridges.length, 1);
+  const br = bridges[0];
+  assert.ok(Math.hypot(br.x - BRIDGE.x, br.z - BRIDGE.z) < 3, `the bridge at (${br.x}, ${br.z})`);
+  for (let dx = -BRIDGE.half; dx <= BRIDGE.half; dx += 2) {
+    assert.ok(speedAt(nav, BRIDGE.x + dx, BRIDGE.z) > 0, `the deck is drivable at x ${BRIDGE.x + dx}`);
+    const deck = sampleHeight(level, BRIDGE.x + dx, BRIDGE.z);
+    assert.ok(br.y - deck > 0.02 && br.y - deck < 0.1, `the model's deck lies just above the ground strip at x ${BRIDGE.x + dx}`);
+  }
+  // Under the deck: the gorge floor 5.6 to 9 m below it, beside the deck too.
+  let floor = Infinity;
+  for (let dx = -4; dx <= 4; dx += 1) floor = Math.min(floor, sampleHeight(level, BRIDGE.x + dx, BRIDGE.z + 6));
+  assert.ok(br.y - floor >= 5.6 && br.y - floor <= 9.5, `the gorge floor ${(br.y - floor).toFixed(1)} m below the deck`);
+  assert.ok(joined(variant(nav, (c) => onlyRoutes(c, ['north'])), level), 'the north route joins the bases');
+  assert.ok(!joined(variant(nav, (c) => { onlyRoutes(c, ['north']); closeBridge(c); }), level),
+    'with the bridge closed the north route no longer joins the bases');
+});
+
+test('island_01: a tank drives the north route over the Old Bridge, base to base, on drivable ground', async () => {
+  const { level, nav } = await island();
+  const north = variant(nav, (c) => onlyRoutes(c, ['north']));
+  const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
+  const g = createGame(level, north);
+  assert.equal(orderMove(g, b.x, b.z).ok, true);
+  let steps = 0, onBridge = 0, lowest = Infinity;
+  for (; steps < 30 * 900 && g.tank.path; steps++) {
+    stepGame(g);
+    assert.ok(speedAt(north, g.tank.x, g.tank.z) > 0, `off drivable ground at (${g.tank.x.toFixed(1)}, ${g.tank.z.toFixed(1)})`);
+    if (Math.abs(g.tank.x - BRIDGE.x) < BRIDGE.half && Math.abs(g.tank.z - BRIDGE.z) < 2.5) {
+      onBridge++;
+      lowest = Math.min(lowest, sampleHeight(level, g.tank.x, g.tank.z));
+    }
+  }
+  assert.equal(g.tank.path, null, 'the tank arrives');
+  assert.ok(Math.hypot(g.tank.x - b.x, g.tank.z - b.z) < 0.3);
+  assert.ok(onBridge > 30, `the tank crossed on the deck (${onBridge} steps on it)`);
+  const deckY = level.props.find((p) => p.kind === 'bridge_old').y;
+  assert.ok(deckY - lowest < 0.15, `the tank never dipped below the deck (lowest ${lowest.toFixed(2)}, deck ${deckY.toFixed(2)})`);
+  console.log(`# north route to the massif base in ${(steps / 30).toFixed(0)} s, ${a.kind} to ${b.kind}`);
+});
+
+/** Median of the ground in a box, and of the ring round a point. */
+function median(values) {
+  const v = values.slice().sort((p, q) => p - q);
+  return v[Math.floor(v.length / 2)];
+}
+function plateauRise(level, pl) {
+  const top = [], ring = [];
+  for (let z = pl.top.z0; z <= pl.top.z1; z += 2) for (let x = pl.top.x0; x <= pl.top.x1; x += 2) top.push(sampleHeight(level, x, z));
+  for (let a = 0; a < 2 * Math.PI; a += Math.PI / 48) {
+    for (let r = pl.ring[0]; r <= pl.ring[1]; r += 4) {
+      const x = pl.x + r * Math.cos(a), z = pl.z + 0.75 * r * Math.sin(a), h = sampleHeight(level, x, z);
+      if (h > 0.5 && h < 12) ring.push(h); // land round it, not the sea or another plateau
+    }
+  }
+  return { top: median(top), foot: median(ring), rise: median(top) - median(ring) };
+}
+
+test('island_01: plateaus stand at their heights', async () => {
+  const { level, nav } = await island();
+  const t = plateauRise(level, TABLELAND), p = plateauRise(level, PINE_RIDGE), s = plateauRise(level, SHOULDER);
+  // Heights as in the spec's table: metres above the sea (the median of the top); the rise
+  // above the ground round the foot is logged.
+  console.log(`# tops: Tableland ${t.top.toFixed(1)} m, Pine Ridge ${p.top.toFixed(1)} m, Massif Shoulder ${s.top.toFixed(1)} m; `
+    + `above their feet ${t.rise.toFixed(1)}, ${p.rise.toFixed(1)}, ${s.rise.toFixed(1)} m`);
+  assert.ok(t.top >= 23 && t.top <= 29, `the Tableland's top median is ${t.top.toFixed(1)} m`);
+  assert.ok(p.top >= 10 && p.top <= 14, `Pine Ridge's top median is ${p.top.toFixed(1)} m`);
+  assert.ok(s.top >= 10 && s.top <= 14, `Massif Shoulder's top median is ${s.top.toFixed(1)} m`);
+  assert.ok(t.rise >= 18 && p.rise >= 7 && s.rise >= 7, 'each top stands well above its foot');
+  // The Tableland's top is reached only through its ramps.
+  const top = regionAt(nav, TABLELAND.x, TABLELAND.z);
+  assert.ok(top > 0 && joined(nav, level) && top === regionAt(nav, level.bases[0].x, level.bases[0].z), 'the top is reached from the bases');
+  const cut = variant(nav, (c) => { for (const r of RAMP_CUTS) blockCircle(c, r.x, r.z, 14); });
+  const alone = regionAt(cut, TABLELAND.x, TABLELAND.z);
+  assert.ok(alone > 0, 'the top itself stays drivable');
+  for (const b of level.bases) assert.notEqual(alone, regionAt(cut, b.x, b.z), `with the ramps closed the top is cut off from the ${b.kind} base`);
+  let cells = 0;
+  for (const r of cut.region) if (r === alone) cells++;
+  assert.ok(cells * cut.cell ** 2 > 12000, `the cut-off top is the whole top (${cells * cut.cell ** 2} m2)`);
+  // Each ramp alone is a way up.
+  for (let i = 0; i < RAMP_CUTS.length; i++) {
+    const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, 14); }));
+    assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, RAMP_FEET[i].x, RAMP_FEET[i].z), `ramp ${i} alone joins its foot to the top`);
+  }
+});
+
+test('fair: base-to-ramp distances match within 5%', async () => {
+  const { level, nav } = await island();
+  const top = regionAt(nav, TABLELAND.x, TABLELAND.z);
+  assert.ok(sampleHeight(level, TABLELAND.x, TABLELAND.z) > 20, 'the Tableland stands at the centre');
+  for (const f of RAMP_FEET) {
+    assert.ok(sampleHeight(level, f.x, f.z) < 8 && regionAt(nav, f.x, f.z) === top, `the ramp foot (${f.x}, ${f.z}) lies at the foot and leads to the top`);
+  }
+  const times = level.bases.map((b) => {
+    const t = RAMP_FEET.map((f) => findNavPath(nav, b, f)?.cost ?? Infinity);
+    return Math.min(...t);
+  });
+  console.log(`# nearest Tableland ramp foot: ${times.map((t, i) => `${level.bases[i].kind} ${t.toFixed(1)} s`).join(', ')}`);
+  assert.ok(times.every(Number.isFinite), 'both bases reach a ramp foot');
+  assert.ok(Math.max(...times) / Math.min(...times) <= 1.05, `travel times ${times.map((t) => t.toFixed(1)).join(' and ')} s`);
+});
+
+/** Centre of the drivable or high ground in a box: the mean of points above `h`. */
+function centroidAbove(level, box, h) {
+  let sx = 0, sz = 0, n = 0;
+  for (let z = box.z0; z <= box.z1; z += 2) for (let x = box.x0; x <= box.x1; x += 2) {
+    if (sampleHeight(level, x, z) > h) { sx += x; sz += z; n++; }
+  }
+  return { x: sx / n, z: sz / n };
+}
+
+/** Pines grouped into woods: clusters linked within `link` metres. */
+function woods(level, link = 12) {
+  const pines = level.props.filter((p) => p.kind.startsWith('pine_'));
+  const cell = new Map(), key = (i, j) => `${i},${j}`;
+  pines.forEach((p, k) => {
+    const c = key(Math.floor(p.x / link), Math.floor(p.z / link));
+    if (!cell.has(c)) cell.set(c, []);
+    cell.get(c).push(k);
+  });
+  const seen = new Int32Array(pines.length).fill(-1), out = [];
+  for (let s0 = 0; s0 < pines.length; s0++) {
+    if (seen[s0] >= 0) continue;
+    const members = [s0], stack = [s0];
+    seen[s0] = out.length;
+    while (stack.length) {
+      const p = pines[stack.pop()];
+      const ci = Math.floor(p.x / link), cj = Math.floor(p.z / link);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        for (const k of cell.get(key(ci + di, cj + dj)) ?? []) {
+          if (seen[k] < 0 && Math.hypot(pines[k].x - p.x, pines[k].z - p.z) <= link) { seen[k] = out.length; members.push(k); stack.push(k); }
         }
       }
-      let onPath = false;
-      for (let dz = -12; dz <= 12 && !onPath; dz += 0.5) onPath = weight(level, 3, x, gap + dz) > 0.5;
-      assert.ok(onPath, `the ${route} route crosses x ${x} within 12 m of z ${gap}`);
-      relabelRegions(copy);
-      const ra = regionAt(copy, a.x, a.z), rb = regionAt(copy, b.x, b.z);
-      assert.ok(ra > 0 && ra === rb, `with only the ${route} route open at x ${x}, the bases are cut off`);
     }
+    out.push(members.map((k) => pines[k]));
+  }
+  return out;
+}
+const centre = (ps) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length });
+
+test('island_01: twins mirror about (558, 298) within 25 m', async () => {
+  const { level } = await island();
+  const pairs = [];
+  const box = (pl) => ({ x0: pl.x - 90, x1: pl.x + 90, z0: pl.z - 70, z1: pl.z + 70 });
+  const pr = plateauRise(level, PINE_RIDGE), sh = plateauRise(level, SHOULDER);
+  pairs.push(['Pine Ridge / Massif Shoulder', centroidAbove(level, box(PINE_RIDGE), pr.foot + 8), centroidAbove(level, box(SHOULDER), sh.foot + 8)]);
+  // The two big woods: the largest wood round each design point.
+  const all = woods(level);
+  const big = (p) => all.filter((w) => w.length >= 40).map((w) => ({ w, c: centre(w) }))
+    .filter(({ c }) => Math.hypot(c.x - p.x, c.z - p.z) < 60).sort((a, b) => b.w.length - a.w.length)[0];
+  const ww = big(WOODS.westwood), ew = big(WOODS.eastwood);
+  assert.ok(ww && ew, 'Westwood and Eastwood are each one big wood');
+  pairs.push(['Westwood / Eastwood', ww.c, ew.c]);
+  const br = level.props.find((p) => p.kind === 'bridge_old');
+  pairs.push(['Ford / Old Bridge', FORD, br]);
+  const res = level.sites.filter((s) => s.kind === 'resource');
+  const used = new Set();
+  for (const s of res) {
+    if (used.has(s)) continue;
+    const m = twin(s);
+    const other = res.filter((q) => q !== s && !used.has(q)).sort((p, q) => Math.hypot(p.x - m.x, p.z - m.z) - Math.hypot(q.x - m.x, q.z - m.z))[0];
+    assert.ok(other, `resource site (${s.x}, ${s.z}) has a twin`);
+    used.add(s); used.add(other);
+    pairs.push([`resource (${s.x}, ${s.z}) / (${other.x}, ${other.z})`, s, other]);
+  }
+  const pads = level.sites.filter((s) => s.kind === 'build_pad');
+  for (const s of pads.filter((p) => p.x < CENTRE.x)) {
+    const m = twin(s);
+    const other = pads.filter((q) => q.x > CENTRE.x).sort((p, q) => Math.hypot(p.x - m.x, p.z - m.z) - Math.hypot(q.x - m.x, q.z - m.z))[0];
+    pairs.push([`build pad (${s.x}, ${s.z})`, s, other]);
+  }
+  for (const [name, a, b] of pairs) {
+    const m = twin(a), d = Math.hypot(m.x - b.x, m.z - b.z);
+    assert.ok(d <= 25, `${name}: the twin of (${a.x.toFixed(0)}, ${a.z.toFixed(0)}) lies ${d.toFixed(1)} m from (${b.x.toFixed(0)}, ${b.z.toFixed(0)})`);
+  }
+});
+
+test('island_01: trees by family: every wood is at least 90% one family', async () => {
+  const { level } = await island();
+  const bad = [];
+  let counted = 0;
+  for (const w of woods(level)) {
+    if (w.length < 8) continue;
+    counted++;
+    const tall = w.filter((p) => p.kind.startsWith('pine_tall_')).length;
+    const share = Math.max(tall, w.length - tall) / w.length;
+    if (share < 0.9) { const c = centre(w); bad.push(`wood of ${w.length} at (${c.x.toFixed(0)}, ${c.z.toFixed(0)}): ${(100 * share).toFixed(0)}%`); }
+  }
+  console.log(`# ${counted} woods of 8 trees or more`);
+  assert.ok(counted >= 8, `${counted} woods`);
+  assert.deepEqual(bad, [], 'mixed woods');
+});
+
+test('island_01: sites: 3 build pads per base, one capture at the tower, 6 resource sites, each flat and free of blocking props', async () => {
+  const { level } = await island();
+  const kinds = (k) => level.sites.filter((s) => s.kind === k);
+  for (const b of level.bases) {
+    const near = kinds('build_pad').filter((s) => level.bases.every((o) => Math.hypot(s.x - b.x, s.z - b.z) <= Math.hypot(s.x - o.x, s.z - o.z)));
+    assert.equal(near.length, 3, `3 build pads by the ${b.kind} base`);
+    for (const s of near) assert.ok(Math.hypot(s.x - b.x, s.z - b.z) < 100 && s.r >= 7 && s.r <= 9, `build pad (${s.x}, ${s.z}) r ${s.r} near its base`);
+  }
+  const cap = kinds('capture');
+  assert.equal(cap.length, 1);
+  assert.equal(cap[0].r, 12.5);
+  const tower = level.props.filter((p) => p.kind === 'ruin_tower');
+  assert.equal(tower.length, 1, 'one signal tower ruin');
+  assert.ok(Math.hypot(tower[0].x - cap[0].x, tower[0].z - cap[0].z) < cap[0].r + 8, 'the capture ring lies at the tower');
+  assert.ok(sampleHeight(level, cap[0].x, cap[0].z) > 20, 'the capture ring lies on the Tableland');
+  assert.equal(kinds('resource').length, 6);
+  const solid = level.props.filter((p) => p.blocks).flatMap((p) => propColliders(p));
+  for (const s of level.sites) {
+    for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
+      for (const f of [0, 0.5, 1]) {
+        const x = s.x + f * s.r * Math.cos(a), z = s.z + f * s.r * Math.sin(a), n = sampleNormal(level, x, z);
+        assert.ok(Math.hypot(n.x, n.z) / n.y <= 0.12, `${s.kind} (${s.x}, ${s.z}) is flat`);
+        assert.ok(sampleHeight(level, x, z) > 0.5, `${s.kind} (${s.x}, ${s.z}) is dry`);
+      }
+    }
+    const hit = solid.find((c) => Math.hypot(c.x - s.x, c.z - s.z) < s.r + c.r);
+    assert.ok(!hit, `${s.kind} (${s.x}, ${s.z}) holds a blocking prop at (${hit?.x}, ${hit?.z})`);
+  }
+});
+
+test('island_01: no site or base hides behind a plateau', async () => {
+  const { level } = await island();
+  const dir = { x: 0, y: Math.sin((50 * Math.PI) / 180), z: Math.cos((50 * Math.PI) / 180) };
+  assert.equal(level.sites.length, 13, 'the 13 sites of the design');
+  for (const s of [...level.sites, ...level.bases]) {
+    const o = { x: s.x, y: sampleHeight(level, s.x, s.z) + 1, z: s.z };
+    const hit = raycastLevel(level, o, dir, 80);
+    assert.equal(hit, null, `${s.kind} (${s.x}, ${s.z}) is hidden from the camera by the ground at (${hit?.x.toFixed(0)}, ${hit?.z.toFixed(0)})`);
   }
 });
 
@@ -86,11 +374,14 @@ test('island_01: about a kilometre of land, the bay base at one end and the mass
   assert.ok(massif.x > maxX - 0.2 * length, `massif base at x ${massif.x}`);
 });
 
-test('island_01: every prop stands on the ground within 0.02 m', async () => {
+test('island_01: every prop stands on the ground within 0.02 m (the bridge 5 cm above its strip)', async () => {
   const { level } = await island();
   let worst = 0;
   for (const p of level.props) {
-    const d = Math.abs(p.y - sampleHeight(level, p.x, p.z));
+    // The Old Bridge's deck lies on a raised strip of ground and is drawn BRIDGE_LIFT (0.05 m)
+    // above it, so the two never z-fight (build.py old_bridge, level_lib place(lift=)).
+    const lift = p.kind === 'bridge_old' ? 0.05 : 0;
+    const d = Math.abs(p.y - lift - sampleHeight(level, p.x, p.z));
     worst = Math.max(worst, d);
     assert.ok(d < 0.02, `prop ${p.id} (${p.kind}) at y ${p.y}, ground ${sampleHeight(level, p.x, p.z)}`);
   }
@@ -139,6 +430,10 @@ test('island_01: two woodcutter\'s huts stand in clearings, on the ground, away 
     assert.equal(near.length, 0, 'a clearing round the hut');
     const wood = level.props.filter((p) => p.kind.startsWith('pine_') && Math.hypot(p.x - h.x, p.z - h.z) < 35);
     assert.ok(wood.length >= 10, `${wood.length} pines round the hut: it stands in or at a wood`);
+    assert.ok(wood.every((p) => p.kind.startsWith('pine_dense_')), 'a round-crowned wood');
+  }
+  for (const w of Object.values(WOODS)) {
+    assert.ok(huts.some((h) => Math.hypot(h.x - w.x, h.z - w.z) < 45), `a woodcutter's hut in the wood at (${w.x}, ${w.z})`);
   }
 });
 
@@ -206,4 +501,20 @@ test('island_01: no 20 x 20 m window of open land is empty (C4, 1 m step)', asyn
   console.log(`# ${windows} open windows, ${empty.length} empty`);
   assert.ok(windows > 10000, `${windows} open windows: the scan sees the island`);
   assert.deepEqual(empty.slice(0, 20), [], `${empty.length} empty 20 x 20 m windows of open land`);
+});
+
+test('island_01: the shore map: the bay and the open sea read as sea, the stream and the gorge as land', async () => {
+  const { level } = await island();
+  const s = level.shore;
+  const at = (x, z) => s.data[Math.round((z - level.minZ) / s.cell) * s.nx + Math.round((x - level.minX) / s.cell)];
+  assert.ok(sampleHeight(level, 88, 296) < -3 && at(88, 296) < 128, 'the bay is sea');
+  let inland = 0, wrong = 0;
+  const boxes = [{ x0: 600, x1: 715, z0: 130, z1: 250 }, { x0: 400, x1: 480, z0: 418, z1: 456 }]; // gorge, stream
+  for (const b of boxes) for (let z = b.z0; z <= b.z1; z++) for (let x = b.x0; x <= b.x1; x++) {
+    if (sampleHeight(level, x, z) >= -0.05) continue;
+    inland++;
+    if (at(x, z) < 128) wrong++;
+  }
+  assert.ok(inland > 150, `${inland} gorge and stream texels under the water`);
+  assert.equal(wrong, 0, `${wrong} of ${inland} inland water texels read as sea`);
 });
