@@ -26,6 +26,12 @@ The server, `node server/main.js`:
 - **The match:** two players. The first to tap Play gets side 0 (west), the second side 1, and the match runs at 30 steps a second with snapshots 15 times a second (`server/lobby.js`, messages in `src/net/protocol.js`). A phone that drops out comes back to its side with its token; with both players gone for 120 s the match ends. One player gone keeps the match and both seats, so a player who comes back on another device or in a private window (a new token) is told the match is full. To free the lobby, both close the page and wait 2 minutes.
 - **Stopping:** Ctrl-C (or SIGTERM).
 
+**Playing online** (the default page, without `?sandbox`): open the server's address on both phones, in landscape. The island loads behind a [Play] card. The first player to tap Play waits ("Waiting for the other player…"), and the second starts the duel. Each camera starts at the player's own base: west bay for the first player, east massif for the second. Orders work as in the sandbox (tap a tank, [All], tap the ground or an enemy). They go to the server at once, and the ring shows straight away; a red ring means the server could not route there. A third visitor sees "Match in progress" and can look around the island. The end screen has [Rematch], and a new match starts when both players have tapped it.
+- **Locked screen or Wi-Fi drop:** the page reconnects by itself (after 0.5 s, doubling to 5 s between tries), at once when the screen comes back on. It keeps its side through the token in `localStorage['tanky.token']` and gets the whole match state again. The screen stays on while a match runs (wake lock, where the browser has one).
+- **Server redeploy:** the page reloads once the server is back.
+- **Two players on one computer:** they need two browser profiles (or a private window), because the token is shared per profile.
+- **Code:** `src/net/online_game.js` (the page side); `client.js` (connection, reconnect, wake lock); `online_view.js` (snapshots to plain data for the views); `interp.js` (drawn 100 ms behind the newest snapshot, interpolated); `src/ui/play_overlay.js`.
+
 `python3 -m http.server 8080 --bind 0.0.0.0` still serves the page for `?sandbox`, without online play.
 
 ### URL options
@@ -89,7 +95,7 @@ Uses the test runner built into Node (`node --test`); run `npm ci` first, for `w
 | `assets/textures/`, `assets/decals/` | Ground textures and the decal atlas the game loads (made by `tools/textures/prepare.py`) |
 | `tools/blender/` | The Blender level pipeline and the prop kit |
 | `src/sim/` | Game rules: the match, driving, routes (plain JavaScript, no Three.js) |
-| `src/net/` | The messages between the server and the page |
+| `src/net/` | The messages between the server and the page, and the page's online play (connection, interpolation, snapshot adapter) |
 | `server/` | The Node server: static files, the lobby and the match loop |
 | `src/world/` | The level as data: file format, ground questions, navigation grid, level check |
 | `src/level/` | Loading a level folder in the browser |

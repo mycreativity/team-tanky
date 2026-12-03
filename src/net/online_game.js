@@ -1,0 +1,262 @@
+// The default page: a duel against the other phone, run by the game server (server/main.js).
+// createOnline gives main.js the same object as its ?sandbox (frame, tap, busy, selectAll,
+// startView, restoreContext, rematch, tanks, combat, hud, bars), so the render loop, the
+// gestures and the [All] button work alike; there is no side switch (the server gives the side).
+//
+// - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
+//   server redeploy (close 1001) the page reloads once the server answers again.
+// - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
+//   screen and [Rematch], which sends {type: 'rematch'}).
+// - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
+//   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
+//   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
+//   setWrecks), the wear map (stampNew; restampAll after a full state, which also follows a
+//   reconnect), the combat view (render/combat_view.js), the match HUD (ui/match_hud.js) and
+//   the health bars (ui/health_bars.js).
+// - Orders: a tap with a selection sends move or attack at once and the ring shows at once
+//   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
+//   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
+//   refused point.
+// - Camera: at the player's own base when the side is first known and at every new match
+//   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
+//   camera stays where ?view put it until the first match state has come (so the debug
+//   panel's reload keeps its view).
+// - Drawing: busy() is true while the match is playing, so every frame is drawn (and counts
+//   for the frame rate line and the adaptive resolution), for SETTLE_S after the last message
+//   otherwise (the tanks come to rest where the server left them), and while the combat
+//   view's smoke lives.
+// - Combat view (createCombatView(stage, level, {terrain, wear, kindOf}), as the sandbox's):
+//   every frame onEvents(the due events, 'crater' ones included: it stamps them into the wear
+//   map), update(shells, t, undefined, camera) with t the render time in match seconds (what a
+//   shell's t0 counts in), no shells once there is a result, and setCapture(capture).
+// - Craters (online_view.js createSceneSync, as wrecks): the combat view's ledger stamps each crater once, from the events
+//   and from syncCraters(the snapshot's list), which runs after every full state and whenever
+//   the list grows (a snapshot pushed out of online_view's queue hands out no events, but its
+//   craters are in the list). A new match (a rematch, or the first full state) clears the wear
+//   map (wear.clear: tracks and craters) and resets the combat view (smoke, shells, ring and
+//   the ledger) before the new state is drawn. A reconnect into the same match keeps the wear
+//   map's craters: restampAll replays the full state's track log with them in place, and
+//   syncCraters adds the ones made while away.
+// - Wrecks: tanks.setWrecks(the snapshot's wrecks) after a full state and when their number
+//   changes; a new match empties them first (wreck ids repeat across matches). A wreck from
+//   before a reconnect does not smoke (its 'destroyed' event was not seen).
+// - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
+//   hud.update({time: t, capture, side, result}) with `time` the elapsed match time. Shown only
+//   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
+//   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
+//   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
+// - Health bars: healthBarInto(unit, selected) decides which tanks get one, as in the sandbox.
+// Spray is not drawn online: it needs the navigation grid's mud on the client.
+
+import * as THREE from 'three';
+import { createTankView } from '../render/tank_view.js';
+import { createCombatView } from '../render/combat_view.js';
+import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
+import { createSelection } from '../input/selection.js';
+import { baseOf } from '../sim/match.js';
+import { connectGame, socketUrl } from './client.js';
+import { createOnlineView, createSceneSync } from './online_view.js';
+import { createPlayOverlay, syncMatchHud } from '../ui/play_overlay.js';
+
+const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
+const DOUBLE_TAP_MS = 350;
+const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
+const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
+const NO_SHELLS = [];
+
+/**
+ * @param {object} level
+ * @param {object} stage
+ * @param {object} terrain
+ * @param {Map} models the tank models (main.js loadTankModels)
+ * @param {object} wear the wear map
+ * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, url?: string}} env
+ */
+export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, url = socketUrl(location) }) {
+  const tanks = createTankView(stage, level, models, { terrain });
+  stage.scene.add(tanks.group);
+  const kinds = new Map(); // id -> kind, for the combat view's flashes
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: (id) => kinds.get(id) ?? 'light' });
+  stage.scene.add(combat.group);
+  const sync = createSceneSync({ wear, combat, tanks });
+  const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
+  const view = createOnlineView();
+  const nowS = () => performance.now() / 1000;
+
+  let side = null;
+  let state = null; // the lobby state of the last welcome
+  let connected = false;
+  let joining = false;
+  let rematch = null;
+  let result = null;
+  let units = [];
+  let tracks = view.log;
+  let hud = null; // the match HUD (main.js sets play.hud)
+  let settleUntil = 0;
+  let focusedSide = null;
+  let holdView = keepView; // ?view: no camera move until the first match state has come
+
+  const overlay = createPlayOverlay({
+    onPlay() {
+      if (client.send({ type: 'play' })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
+    },
+    onRematch: askRematch,
+  });
+
+  function askRematch() {
+    if (!client.send({ type: 'rematch' })) return;
+    client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen
+    if (side === 0 || side === 1) { rematch = rematch ? [...rematch] : [false, false]; rematch[side] = true; }
+    showLobby();
+  }
+
+  const seated = () => side === 0 || side === 1;
+  const inMatch = () => seated() && (state === 'playing' || state === 'ended');
+  function showLobby() {
+    overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud });
+    syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    requestRender();
+  }
+
+  /** The camera to the own base, or to the own tanks when given. */
+  function focusOwn(ownTanks) {
+    if (!seated()) return;
+    focusedSide = side;
+    if (holdView) return;
+    const mine = (ownTanks ?? []).filter((t) => t.side === side);
+    const p = mine.length
+      ? { x: mine.reduce((a, t) => a + t.x, 0) / mine.length, z: mine.reduce((a, t) => a + t.z, 0) / mine.length }
+      : baseOf(level, side);
+    if (p) focus(p.x, p.z, START_VIEW_WIDTH);
+  }
+
+  const client = connectGame({
+    url,
+    onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
+    onConnection(open) {
+      connected = open;
+      showLobby();
+    },
+    onWelcome(msg) {
+      side = msg.side ?? null;
+      state = msg.state ?? null;
+      rematch = msg.rematch ?? null;
+      joining = false;
+      if (!inMatch() && view.hasMatch) { view.clear(); result = null; } // the match is gone (the lobby reset, or no seat)
+      if (seated() && side !== focusedSide) focusOwn(null);
+      showLobby();
+    },
+    onFull(msg) {
+      const { newMatch } = view.applyFull(msg, nowS());
+      settleUntil = nowS() + SETTLE_S;
+      if (newMatch) {
+        selection.clear();
+        tanks.setSelection([]);
+        if (holdView) holdView = false; // ?view kept until now; later matches start at the base again
+        else focusOwn(msg.tanks.map((a) => ({ side: a[1], x: a[3], z: a[4] })));
+      }
+      requestRender();
+    },
+    onSnap(msg) {
+      view.applySnap(msg, nowS());
+      settleUntil = nowS() + SETTLE_S;
+      requestRender();
+    },
+    onRefused(msg) {
+      tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
+      requestRender();
+    },
+  });
+
+  const showSelection = () => tanks.setSelection(selection.ids());
+  const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
+  const hudArgs = { time: 0, capture: null, side: 0, result: null }; // reused every frame
+  const _v = new THREE.Vector3();
+
+  /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
+  function drawBars(camera, size) {
+    if (!play.bars || !camera || !size) return;
+    let n = 0;
+    for (const u of units) {
+      if (n >= BAR_MAX) break;
+      const it = barItems[n];
+      if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
+      const c = tanks.centreOf(u.id);
+      if (!c) continue;
+      _v.set(c.x, c.y + (u.kind === 'heavy' ? BAR_ABOVE.heavy : BAR_ABOVE.light), c.z).project(camera);
+      if (_v.z > 1 || _v.z < -1) continue;
+      const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
+      if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
+      it.x = x; it.y = y;
+      n++;
+    }
+    play.bars.update(barItems, n);
+  }
+
+  const play = {
+    tanks, selection, view, client, combat,
+    /** The match HUD (main.js sets it): shown or put away by the lobby state from then on. */
+    get hud() { return hud; },
+    set hud(h) { hud = h; showLobby(); },
+    /** The health bars (main.js sets them). */
+    bars: null,
+    get side() { return side; },
+    get state() { return state; },
+    /** The opening view: none of its own (the level's, until the side is known). */
+    startView() { return null; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active; },
+    /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
+    frame(time, viewRect, camera, size) {
+      const f = view.frame(nowS());
+      tracks = f.tracks;
+      sync.apply(f); // wear map, effects, craters, wrecks and the capture ring (online_view.js createSceneSync)
+      if (f.result !== result) { result = f.result; showLobby(); }
+      units = f.units;
+      for (const u of units) kinds.set(u.id, u.kind);
+      const ids = new Set(selection.ids());
+      tanks.showRoutes(units.filter((u) => ids.has(u.id)));
+      tanks.update(units, 1, viewRect);
+      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
+      if (hud && inMatch() && view.hasMatch) {
+        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result;
+        hud.update(hudArgs);
+      }
+      drawBars(camera, size);
+    },
+    /** After a lost WebGL context: the wear map draws the whole track log again. */
+    restoreContext() { wear.restampAll(tracks); },
+    /** [Rematch] on the end screen. */
+    rematch: askRematch,
+    /** A tap (as the sandbox's): select, or order the selected tanks at once. */
+    tap(x, y, now, project, ground) {
+      if (!seated() || state !== 'playing') return;
+      const screen = new Map();
+      for (const u of units) {
+        const p = tanks.centreOf(u.id);
+        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
+      }
+      const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      if (!r) return;
+      if (r.select) showSelection();
+      if (r.move) {
+        const sent = client.send({ type: 'move', ids: r.move.ids, x: r.move.x, z: r.move.z });
+        tanks.showOrder({ x: r.move.x, z: r.move.z, ok: sent }); // before any answer; 'refused' adds the red ring
+      }
+      if (r.attack) {
+        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) tanks.showTarget(r.attack.target);
+        else { // not sent (connection lost): the red ring on the target, as for a move
+          const t = units.find((u) => u.id === r.attack.target);
+          if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
+        }
+      }
+    },
+    selectAll() {
+      if (!seated()) return;
+      selection.all(units, side);
+      showSelection();
+    },
+  };
+  overlay.set({ connected, state, joining, side, rematch, result, endHud: false }); // no frame request yet: main.js is still setting up
+  return play;
+}

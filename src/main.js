@@ -1,6 +1,12 @@
 // Entry point: loads a level folder (levels/<name>/, built by tools/blender) and shows it with
 // a camera you can pan (drag) and zoom (pinch or wheel).
 //
+// Without ?sandbox the page is the online duel (net/online_game.js): the island loads behind a
+// [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
+// first two players and runs the match, and this page draws its snapshots and sends the orders.
+// The camera starts at the player's own base; there is no side switch. A third visitor sees
+// "Match in progress" and can look around the island.
+//
 // URL options:
 //   ?sandbox                a whole duel runs in this page (mode 'duel', no server; milestone 1's
 //                           single-device mode, later a test tool): both sides' tanks at their
@@ -91,9 +97,10 @@ import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { createMatchHud } from './ui/match_hud.js';
-import { createHealthBars, healthBarInto, BAR_MAX } from './ui/health_bars.js';
+import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
+import { createOnline } from './net/online_game.js';
 
 const DEFAULT_LEVEL = 'island_01';
 const RAY_MAX = 20000; // metres
@@ -138,10 +145,10 @@ async function main() {
   const stage = createStage(canvas, {
     sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
-  // ?sandbox: the wear map (permanent tracks and scorch, read by the ground and the decals) at
-  // the `tracks` layer's resolution; nothing is allocated without tanks.
+  // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
+  // `tracks` layer's resolution, for the sandbox and the online match alike.
   const sandbox = params.has('sandbox');
-  const wear = sandbox ? createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas }) : null;
+  const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear });
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
@@ -149,8 +156,8 @@ async function main() {
   const decals = atlas ? createDecalsView(level, atlas, quality, terrain) : null;
   if (decals) stage.scene.add(decals.group);
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
-  // ?sandbox: the tank models load alongside the props (a missing one is drawn as boxes).
-  const tankModels = sandbox ? loadTankModels() : null;
+  // The tank models load alongside the props (a missing one is drawn as boxes).
+  const tankModels = loadTankModels();
   const props = await createPropsView(level, quality, {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
     shadowPass: () => stage.shadowPass,
@@ -159,7 +166,17 @@ async function main() {
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear) : null;
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear) : startOnline(await tankModels);
+  // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
+  // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
+  // frames as messages come; both callbacks run only later, from network events.
+  function startOnline(models) {
+    return createOnline(level, stage, terrain, models, wear, {
+      keepView: params.has('view'),
+      requestRender: () => requestRender(),
+      focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
+    });
+  } // ---- end of the online block
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
@@ -307,28 +324,33 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
-  // ?sandbox: [All] at the bottom left, the West / East switch at the bottom right. Switching
-  // side clears the selection and moves the camera to that side's tanks (same zoom).
+  // [All] at the bottom left; ?sandbox adds the West / East switch at the bottom right (online
+  // the server gives the side). Switching side clears the selection and moves the camera to
+  // that side's tanks (same zoom).
   if (play) {
     const controls = createHud({
       onAll() { play.selectAll(); requestRender(); },
-      onSide(side) {
+      onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
         const c = play.centroid(side);
         if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
         requestRender();
-      },
+      } : undefined,
     });
-    controls.setSide(play.side);
-    // The match HUD (clock, plateau bar, end screen with [Rematch]) and the health bars.
-    // [Rematch] also brings the camera back to your side's tanks (at their bases again), as
-    // the side switch does, since the new duel's clock runs at once.
+    if (sandbox) controls.setSide(play.side);
+    // The match HUD (clock, plateau bar, end screen with [Rematch]) and the health bars, for
+    // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
+    // back to your side's tanks (at their bases again), as the side switch does, since the new
+    // duel's clock runs at once; online it asks the server, and online_game.js moves the
+    // camera when the new match's state comes.
     play.hud = createMatchHud({
       onRematch() {
         play.rematch();
-        const c = play.centroid(play.side);
-        if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
+        if (sandbox) {
+          const c = play.centroid(play.side);
+          if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
+        }
         requestRender();
       },
     });
@@ -760,9 +782,6 @@ function createSandbox(level, stage, terrain, models, wear) {
   };
   return play;
 }
-
-/** Metres above a tank's foot where its health bar sits (above the turret roof). */
-const BAR_ABOVE = { light: 3.6, heavy: 4.2 };
 
 /** projectToScreen without allocating: writes {x, y, onScreen} of world point `p` into `out`; false behind the camera. */
 const _pi = new THREE.Vector3();

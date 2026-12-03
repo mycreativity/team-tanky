@@ -185,6 +185,9 @@ body {
   left: max(12px, env(safe-area-inset-left));
   bottom: max(12px, env(safe-area-inset-bottom));
 }
+/* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): [All] only while this
+   player's match is playing, not behind the lobby card or for a third visitor. */
+html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #side-switch {
   position: absolute;
   right: max(12px, env(safe-area-inset-right));
@@ -305,3 +308,72 @@ body {
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: 2px; background: #ece6d6; transform-origin: left center; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: #e3a33f; }
 #health-bars .health-bar[data-tone="critical"] .health-fill { background: #d9483b; }
+
+
+/* The online lobby (ui/play_overlay.js): a card in the middle with [Play] or [Rematch], and a
+   small banner near the top ("Match in progress", "Reconnecting…", "Waiting for the other
+   player…"), below where Task 7's clock and plateau bar sit (#match-hud, top centre, about
+   48px tall), so it never covers them. The layer catches no taps, only the card does, so the
+   island can be panned and zoomed around it. Under the rotate screen (40), over the game's
+   controls and over Task 7's end screen (#match-end, 30), so the banner is not dimmed by it. */
+#play-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 31;
+  pointer-events: none;
+}
+/* Task 7's match HUD is display: flex; online it is hidden outside a seated player's match. */
+#match-hud[hidden] { display: none; }
+#play-overlay .play-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 220px;
+  max-width: min(80vw, 420px);
+  box-sizing: border-box;
+  padding: 18px 26px 20px;
+  border-radius: 14px;
+  background: rgba(40, 32, 24, 0.82);
+  text-align: center;
+  pointer-events: auto;
+}
+#play-overlay .play-card[hidden],
+#play-overlay .play-banner[hidden],
+#play-overlay [hidden] { display: none; }
+#play-overlay h1 {
+  margin: 0 0 6px;
+  font: 700 24px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.02em;
+}
+#play-overlay p {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+#play-overlay button {
+  height: 52px;
+  min-width: 140px;
+  margin-top: 6px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(244, 239, 226, 0.92);
+  color: #2c2a24;
+  font: 700 18px/52px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#play-overlay button:disabled { opacity: 0.45; cursor: default; }
+#play-overlay .play-banner {
+  position: absolute;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top)) + 56px);
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(40, 32, 24, 0.7);
+  font-size: 14px;
+  white-space: nowrap;
+}
