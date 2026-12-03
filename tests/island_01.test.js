@@ -40,10 +40,13 @@ const FORD = { x: 412, z: 450 };
 const TABLELAND = { x: 558, z: 298, top: { x0: 500, x1: 616, z0: 250, z1: 346 }, ring: [120, 140] };
 const PINE_RIDGE = { x: 318, z: 214, top: { x0: 286, x1: 350, z0: 194, z1: 234 }, ring: [85, 105] };
 const SHOULDER = { x: 798, z: 382, top: { x0: 766, x1: 830, z0: 362, z1: 402 }, ring: [85, 105] };
-// A point on each Tableland ramp where closing a 14 m circle cuts it (the middle leg of the
-// switchbacks, the gully's narrow part), and each ramp's foot.
-const RAMP_CUTS = [{ x: 474, z: 296 }, { x: 642, z: 300 }, { x: 596, z: 362 }];
-const RAMP_FEET = [{ x: 450, z: 250 }, { x: 666, z: 346 }, { x: 558, z: 416 }];
+// A point on each Tableland ramp where closing a RAMP_CUT circle cuts it (high on the west and
+// east traverses, where the spur meets the face, and the gully's cut), and each ramp's foot.
+// The traverses are spurs with grassy flanks a tank can partly climb, so the circle spans the
+// spur's whole width there, not just its tread.
+const RAMP_CUTS = [{ x: 468, z: 252 }, { x: 648, z: 344 }, { x: 562, z: 362 }];
+const RAMP_CUT = 22;
+const RAMP_FEET = [{ x: 440, z: 382 }, { x: 676, z: 214 }, { x: 546, z: 404 }];
 const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
 let cached = null;
 /** The level is large: read it once for all tests. */
@@ -222,7 +225,7 @@ test('island_01: plateaus stand at their heights', async () => {
   // The Tableland's top is reached only through its ramps.
   const top = regionAt(nav, TABLELAND.x, TABLELAND.z);
   assert.ok(top > 0 && joined(nav, level) && top === regionAt(nav, level.bases[0].x, level.bases[0].z), 'the top is reached from the bases');
-  const cut = variant(nav, (c) => { for (const r of RAMP_CUTS) blockCircle(c, r.x, r.z, 14); });
+  const cut = variant(nav, (c) => { for (const r of RAMP_CUTS) blockCircle(c, r.x, r.z, RAMP_CUT); });
   const alone = regionAt(cut, TABLELAND.x, TABLELAND.z);
   assert.ok(alone > 0, 'the top itself stays drivable');
   for (const b of level.bases) assert.notEqual(alone, regionAt(cut, b.x, b.z), `with the ramps closed the top is cut off from the ${b.kind} base`);
@@ -231,7 +234,7 @@ test('island_01: plateaus stand at their heights', async () => {
   assert.ok(cells * cut.cell ** 2 > 12000, `the cut-off top is the whole top (${cells * cut.cell ** 2} m2)`);
   // Each ramp alone is a way up.
   for (let i = 0; i < RAMP_CUTS.length; i++) {
-    const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, 14); }));
+    const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RAMP_CUT); }));
     assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, RAMP_FEET[i].x, RAMP_FEET[i].z), `ramp ${i} alone joins its foot to the top`);
   }
 });

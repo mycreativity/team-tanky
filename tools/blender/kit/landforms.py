@@ -26,8 +26,9 @@ fine wobble), every line is a smoothed spline: no straight edge or regular corne
     earth_patches(level, seed, cover, dry)       bare earth and dry grass patches (G1, G2)
     cliff_wall(level, mask, seed, min_slope)     cliff kit pieces along steep faces (cliff() calls
                                                  it; coast and genuine cliffs only)
-    plateau(level, outline, height, ramps, edge, seed)  raised flattish ground behind a cliff or
-                                                 a steep earth bank, climbed only by its ramps
+    plateau(level, outline, height, ramps, edge, seed, cliff_share)  raised flattish ground
+                                                 behind a cliff, a steep earth bank or both in
+                                                 stretches, climbed only by its ramps
     gorge(level, points, depth, width, seed)     a steep-sided ravine with a stream at the bottom
     stream(level, points, width, seed, fords)    a shallow channel below the water, no-go but
                                                  at its fords (stony crossings at mud speed)
@@ -1881,6 +1882,8 @@ PLATEAU_EASE = 0.3  # share of a face's run over which its slope eases in at the
 PLATEAU_TIER = 13.0  # metres: cliff faces taller than this get ledges (cliff pieces reach about 13 m x 1.3)
 PLATEAU_LEDGE = 3.5  # metres: the mean width of a ledge between two tiers (it wanders 2.5 to 4.5 m)
 PLATEAU_TOP_RELIEF = 1.0  # metres: the top's gentle noise spans at most this
+PLATEAU_BANK_EASE = 0.45  # a bank eases in and out over more of its run: a rounded shoulder on top, a soft foot
+PLATEAU_CLIFF_SHARE = 0.35  # edge="mixed": the share of the outline that is cliff, in stretches
 # The navigation smooths the height over a 4 m box, so a low face does not read as a wall:
 # measured, the slope alone let a tank up a 6 m bank and a 5 m cliff. Below these heights the
 # face's middle also gets a band of rock above the blocking share, at least 2.7 m wide (wider
@@ -1893,6 +1896,7 @@ RAMP_MIN_WIDTH = 6.0  # metres: the narrowest ramp tread (the smoothed slope mus
 RAMP_EASE = 0.15  # share of a ramp's length over which its grade eases in at the foot and out at the top
 RAMP_CUT_TAN = 1.3  # side walls where a ramp cuts into the plateau: a steep bank of earth and damp soil
 RAMP_FILL_TAN = 1.0  # side slopes where a ramp is built up above the ground
+RAMP_SPUR_TAN = 0.6  # a spur ramp's sides: a grassy shoulder (steepest about 1.1 with its rounding)
 RAMP_PROPS_MARGIN = 2.4  # metres beside the tread kept free of props (the tank's radius, 1.9 m, and some)
 GORGE_FLOOR = 0.6  # metres: the lowest a gorge floor goes, just above navigation's water level
 GORGE_WALL_TAN = 3.0  # the steepest part of a gorge wall
@@ -1919,23 +1923,25 @@ def _soft_ramp(u, e):
     return np.where(u < e, lo, np.where(u > 1.0 - e, hi, u - 0.5 * e)) / (1.0 - e)
 
 
-def _face_run(height, tan, tier, ledge):
+def _face_run(height, tan, tier, ledge, ease=None):
     """(tiers, tier height, run of one tier, whole horizontal width) of a steep face."""
+    ease = PLATEAU_EASE if ease is None else ease
     n = max(1, int(math.ceil(height / tier - 1e-9)))
     ht = height / n
-    run = ht / (tan * (1.0 - PLATEAU_EASE))
+    run = ht / (tan * (1.0 - ease))
     return n, ht, run, n * run + (n - 1) * ledge
 
 
-def _face_rise(dist, height, tan, tier, ledge, mean_ledge):
+def _face_rise(dist, height, tan, tier, ledge, mean_ledge, ease=None):
     """Height (0 to `height`) of a steep face at horizontal distance `dist` from its foot:
     tiers of at most `tier` metres, each a straight face of steepest slope `tan` eased in at
     its foot and out at its crest (PLATEAU_EASE), split by ledges `ledge` metres wide (a
     number or one per node; `mean_ledge` sizes the tiers)."""
-    n, ht, run, _ = _face_run(height, tan, tier, mean_ledge)
+    ease = PLATEAU_EASE if ease is None else ease
+    n, ht, run, _ = _face_run(height, tan, tier, mean_ledge, ease)
     out = np.zeros(np.shape(dist))
     for k in range(n):
-        out = out + ht * _soft_ramp((dist - k * (run + ledge)) / run, PLATEAU_EASE)
+        out = out + ht * _soft_ramp((dist - k * (run + ledge)) / run, ease)
     return out
 
 
@@ -2028,7 +2034,7 @@ def _scatter_nodes(level, patch, rand, where, kinds, n, s_lo, s_hi, clear, jitte
     return placed
 
 
-def plateau(level, outline, height, ramps, edge="cliff", seed=0):
+def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLATEAU_CLIFF_SHARE):
     """Raised ground with a flattish top, `height` metres above the mean ground around its
     foot, inside `outline` (a closed list of (x, z) points, smoothed into a spline and
     wobbled a metre or two, so no edge runs straight). The top carries a gentle relief of at
@@ -2037,15 +2043,22 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
                     PLATEAU_LEDGE metres into tiers of at most PLATEAU_TIER metres (so the
                     cliff pieces fit), lined with cliff pieces (cliff_wall); rubble,
                     boulders and stones at its foot;
-      edge="bank"   a steep earth bank (steepest slope PLATEAU_BANK_TAN), bare earth with
-                    damp soil and grey rock in its steep core; stones at its foot.
+      edge="bank"   a steep earth bank (steepest slope PLATEAU_BANK_TAN) with a rounded
+                    shoulder at the top and a soft foot (PLATEAU_BANK_EASE), bare earth with
+                    damp soil and grey rock breaking out of its steep core; stones at its foot;
+      edge="mixed"  the two in stretches along the outline: cliff over about `cliff_share`
+                    of it, in runs of tens of metres, bank elsewhere, blending where they meet
+                    (a hill with a flat top whose flanks break into rock here and there).
     No tank climbs the face: `height` must be at least PLATEAU_MIN_HEIGHT, and faces lower
     than PLATEAU_SEAL_BANK or PLATEAU_SEAL_CLIFF also get a band of rock above the blocking
     share along their middle.
     `ramps` is a list of ((x0, z0), (x1, z1), width): a ramp from the foot (x0, z0) to the
     top (x1, z1), about `width` metres of tread (at least RAMP_MIN_WIDTH; it wanders +-10 %
     and the ramp meanders slightly between its ends). More points before the width, ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through
-    them, for hairpins. The tread rises from the ground at the foot to the top along its
+    them, for hairpins. In place of the width a dict {"width": w, "style": "spur"} makes the
+    ramp a spur: a shoulder of ground built out from the face along the flank, its sides
+    grassy (style "cut", the default, paints them as a bare earth bank). The tread rises from
+    the ground at the foot to the top along its
     length (eased over RAMP_EASE of it at both ends), level across, cut into the plateau
     between steep side walls and built up above lower ground on side slopes; it is painted
     earth and kept free of props (RAMP_PROPS_MARGIN beside it too). A ramp whose graded
@@ -2055,8 +2068,8 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     Returns the landform dict with "top" (an (nz, nx) bool mask of the top, past the crest),
     "ramps" (each ramp's centre line from foot to top, [(x, z), ...] every metre, for a path
     to follow) and "height" (the top's mean height in metres)."""
-    if edge not in ("cliff", "bank"):
-        raise ValueError(f"plateau edge must be 'cliff' or 'bank', not {edge!r}")
+    if edge not in ("cliff", "bank", "mixed"):
+        raise ValueError(f"plateau edge must be 'cliff', 'bank' or 'mixed', not {edge!r}")
     log = _Log(level)
     loop = _smooth_loop(outline, 1.0)
     cx, cz = (float(v) for v in loop[:-1].mean(axis=0))
@@ -2064,27 +2077,28 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
         raise ValueError(f"plateau at ({cx:.0f}, {cz:.0f}): a height of {height} m is less than {PLATEAU_MIN_HEIGHT} m; "
                          f"navigation would not read so low a face as a wall (use a hill instead)")
     rand = Rand(seed, "plateau", cx, cz)
-    if edge == "cliff":
-        tan, tier = PLATEAU_CLIFF_TAN, PLATEAU_TIER
-    else:
-        tan, tier = PLATEAU_BANK_TAN, height + 1.0
-    n_tiers, _, _, W = _face_run(height, tan, tier, PLATEAU_LEDGE)
+    n_tiers, _, _, Wc = _face_run(height, PLATEAU_CLIFF_TAN, PLATEAU_TIER, PLATEAU_LEDGE)
+    _, _, _, Wb = _face_run(height, PLATEAU_BANK_TAN, height + 1.0, PLATEAU_LEDGE, PLATEAU_BANK_EASE)
+    W = {"cliff": Wc, "bank": Wb, "mixed": max(Wc, Wb)}[edge]
 
     parsed = []
     for i, rp in enumerate(ramps):
         if len(rp) < 3:
             raise ValueError(f"plateau ramp {i}: give ((x0, z0), (x1, z1), width)")
-        pts, width = np.asarray(rp[:-1], dtype=np.float64), float(rp[-1])
+        spec = rp[-1] if isinstance(rp[-1], dict) else {"width": rp[-1]}
+        pts, width, style = np.asarray(rp[:-1], dtype=np.float64), float(spec["width"]), spec.get("style", "cut")
         if pts.ndim != 2 or pts.shape[1] != 2:
             raise ValueError(f"plateau ramp {i}: its points must be (x, z) pairs")
+        if style not in ("cut", "spur"):
+            raise ValueError(f"plateau ramp {i}: style must be 'cut' or 'spur', not {style!r}")
         if width < RAMP_MIN_WIDTH:
             raise ValueError(f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f}): its width {width} m is "
                              f"less than {RAMP_MIN_WIDTH} m")
-        parsed.append((pts, width))
+        parsed.append((pts, width, style))
 
     margin = W / 2.0 + 30.0
-    xs = [loop[:, 0]] + [p[:, 0] for p, _ in parsed]
-    zs = [loop[:, 1]] + [p[:, 1] for p, _ in parsed]
+    xs = [loop[:, 0]] + [p[:, 0] for p, _, _ in parsed]
+    zs = [loop[:, 1]] + [p[:, 1] for p, _, _ in parsed]
     patch = _Patch(level, min(float(a.min()) for a in xs) - margin, min(float(a.min()) for a in zs) - margin,
                    max(float(a.max()) for a in xs) + margin, max(float(a.max()) for a in zs) + margin)
     X, Z = patch.X, patch.Z
@@ -2092,8 +2106,33 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     F = _LineField(patch, loop, W + 30.0)
     r = np.where(inside, F.d, -F.d)  # signed: + inside; +-inf beyond the field's reach
     s_wob, s_fine, s_rel, s_ledge = rand.seed(), rand.seed(), rand.seed(), rand.seed()
-    rw = r + 1.4 * np.tanh(fbm(X, Z, s_wob, 16.0, 3) / 0.4) + 0.45 * fbm(X, Z, s_fine, 4.5, 2) / 0.4
-    dist = np.where(np.isfinite(rw), rw + W / 2.0, np.where(rw > 0, 1e6, -1e6))  # metres from the foot
+    wob = 1.4 * np.tanh(fbm(X, Z, s_wob, 16.0, 3) / 0.4) + 0.45 * fbm(X, Z, s_fine, 4.5, 2) / 0.4
+    rw = r + wob
+
+    # Which stretches of the outline are cliff (wc 1) and which bank (0): noise read round the
+    # loop on a circle, so it meets itself at the seam, cut at the quantile that gives
+    # cliff_share.
+    if edge == "mixed":
+        s_edge = rand.seed()
+        L_loop = F.length
+        rad = L_loop / TWO_PI
+
+        def along(t):
+            a = np.asarray(t) / L_loop * TWO_PI
+            return fbm(rad * np.cos(a), rad * np.sin(a), s_edge, 55.0, 2) / 0.4
+
+        th = float(np.quantile(along(np.arange(0.0, L_loop, 1.0)), 1.0 - cliff_share))
+        wc = smoothstep(th - 0.12, th + 0.12, along(F.t))
+    else:
+        wc = np.full(X.shape, 1.0 if edge == "cliff" else 0.0)
+    wb = 1.0 - wc
+
+    def dist_from_foot(width):
+        return np.where(np.isfinite(rw), rw + width / 2.0, np.where(rw > 0, 1e6, -1e6))
+
+    dist_c, dist_b = dist_from_foot(Wc), dist_from_foot(Wb)
+    dist = dist_c * wc + dist_b * wb  # metres from the foot
+    Wn = Wc * wc + Wb * wb  # the face's width here
     ring = (dist < -3.0) & (dist > -15.0)
     if not ring.any():
         raise ValueError(f"plateau at ({cx:.0f}, {cz:.0f}): no ground around its foot lies on the level")
@@ -2104,8 +2143,10 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
         return 0.5 * PLATEAU_TOP_RELIEF * np.tanh(fbm(XX, ZZ, s_rel, 30.0, 3) / 0.35)
 
     ledge = PLATEAU_LEDGE + 1.0 * np.tanh(fbm(X, Z, s_ledge, 10.0, 2) / 0.35)
-    p = _face_rise(dist, height, tan, tier, ledge, PLATEAU_LEDGE) / height
-    foot_h = [level.sample_height(float(pts[0][0]), float(pts[0][1])) for pts, _ in parsed]
+    p_c = _face_rise(dist_c, height, PLATEAU_CLIFF_TAN, PLATEAU_TIER, ledge, PLATEAU_LEDGE) / height
+    p_b = _face_rise(dist_b, height, PLATEAU_BANK_TAN, height + 1.0, ledge, PLATEAU_LEDGE, PLATEAU_BANK_EASE) / height
+    p = p_c * wc + p_b * wb
+    foot_h = [level.sample_height(float(pts[0][0]), float(pts[0][1])) for pts, _, _ in parsed]
     _clear_props(level, _full(level, patch, dist > -2.0))
     patch.height((top + relief(X, Z) - patch.h) * p)
 
@@ -2115,8 +2156,9 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     band = np.zeros(X.shape, dtype=bool)  # tread and side walls: no cliff pieces
     tread = np.zeros(X.shape, dtype=bool)
     tread_paint = np.zeros(X.shape)
+    spur_side = np.zeros(X.shape)  # the grassy sides of spur ramps
     cut_deep = np.zeros(X.shape, dtype=bool)
-    for i, (pts, width) in enumerate(parsed):
+    for i, (pts, width, style) in enumerate(parsed):
         line = smooth_line(pts, 1.0)
         # A slight meander, held still at the foot and the top, so no ramp runs ruler-straight.
         sd = np.diff(line, axis=0)
@@ -2137,19 +2179,35 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
         if g > NAV_MAX_SLOPE:
             raise ValueError(f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f}) is too steep: "
                              f"{g:.2f} > {NAV_MAX_SLOPE}")
-        reach = width / 2.0 + max(height, 4.0) / RAMP_FILL_TAN + 4.0
+        fill_tan = RAMP_SPUR_TAN if style == "spur" else RAMP_FILL_TAN
+        reach = width / 2.0 + max(height, 4.0) / fill_tan + 4.0
         RF = _LineField(patch, line, reach, blur=False)
         ok = RF.valid
         hw = width / 2.0 * (1.0 + 0.1 * np.tanh(fbm1(RF.t, w_seed, 20.0) / 0.4))  # the tread's width wanders
         T = np.interp(RF.t, cum, prof)
         cut = T - patch.h
-        side = np.where(cut < 0, 0.8 + np.abs(cut) / RAMP_CUT_TAN, 1.0 + np.abs(cut) / RAMP_FILL_TAN)
+        side = np.where(cut < 0, 0.8 + np.abs(cut) / RAMP_CUT_TAN, 1.0 + np.abs(cut) / fill_tan)
         d = np.where(ok, RF.d, 1e9)
-        w = 1.0 - _soft_ramp((d - hw) / side, 0.3)
-        patch.height(np.where(ok, cut * w, 0.0))
+        # A spur's sides round off at the top and spread at the foot (a shoulder, not a wall).
+        w = 1.0 - _soft_ramp((d - hw) / side, 0.45 if style == "spur" else 0.3)
+        if style == "spur":
+            # On the plateau's side a spur is built against the face: the ground between the
+            # tread and the face is filled up to the tread (no trench behind the spur); cuts
+            # into the face keep their ordinary walls.
+            mid = len(line) // 2
+            tx_, tz_ = line[min(mid + 1, len(line) - 1)] - line[max(mid - 1, 0)]
+            towards = np.sign((cx - line[mid][0]) * tz_ - (cz - line[mid][1]) * tx_ + 1e-12)
+            inner = (RF.s * towards) > 0
+            w_in = 1.0 - _soft_ramp((d - hw) / (side + 12.0), 0.45)
+            dh = np.where(cut > 0, cut * np.where(inner, np.maximum(w, w_in), w), cut * w)
+        else:
+            dh = cut * w
+        patch.height(np.where(ok, dh, 0.0))
         tread |= ok & (d <= hw + RAMP_PROPS_MARGIN)
         band |= ok & (d <= hw + side + 3.0)
         tread_paint = np.maximum(tread_paint, (1.0 - smoothstep(hw - 0.5, hw + 1.0, d)) * ok)
+        if style == "spur":
+            spur_side = np.maximum(spur_side, ok * (cut > 0.3) * (d > hw) * (1.0 - smoothstep(hw + side, hw + side + 3.0, d)))
         cut_deep |= ok & (d <= hw + side) & (cut < -0.5)
         name = f"plateau ramp {i} at ({pts[0][0]:.1f}, {pts[0][1]:.1f})"
         level.add_ramp_check(line, name)
@@ -2161,46 +2219,59 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0):
     nR = fbm(X, Z, rand.seed(), 3.0)
     nE = fbm(X, Z, rand.seed(), 4.0)
     nD = fbm(X, Z, rand.seed(), 9.0)
-    face = (dist > -1.0) & (dist < W + 1.0) & ~band
+    face = (dist > -1.0) & (dist < Wn + 1.0) & ~band
     steep = smoothstep(0.75, 1.2, slope)
-    if edge == "cliff":
-        patch.paint("earth", 0.55 * smoothstep(0.45, 0.9, slope) * (dist > -4.0) * (dist < W + 3.0))
-        patch.paint("rock", (0.72 + 0.2 * smoothstep(-0.1, 0.2, nR)) * steep * face)
-    else:
-        patch.paint("earth", 0.9 * smoothstep(0.4, 0.8, slope) * (dist > -4.0) * (dist < W + 3.0))
-        patch.paint("mud", 0.3 * steep * face * smoothstep(-0.1, 0.2, nE))  # damp soil, below the water field's 0.45
-        patch.paint("rock", 0.4 * smoothstep(1.1, 1.5, slope) * face * smoothstep(0.0, 0.25, nR))  # grey breaking out
-    lip = smoothstep(W - 0.5, W + 0.5, dist) * (1.0 - smoothstep(W + 1.5, W + 3.5 + 2.0 * nE, dist))
-    patch.paint("earth", 0.45 * lip * smoothstep(-0.15, 0.1, nE) * ~band)
+    near_face = (dist > -4.0) & (dist < Wn + 3.0)
+    # Cliff stretches: grey rock; bank stretches: earth, damp soil, rock breaking out.
+    # A bank is a grassy flank whose steep core breaks open into earth in patches (the board's
+    # hill banks), not a bare wall.
+    patch.paint("earth", 0.55 * wc * smoothstep(0.45, 0.9, slope) * near_face)
+    patch.paint("earth", 0.75 * wb * smoothstep(0.8, 1.35, slope) * near_face * smoothstep(-0.25, 0.15, nE))
+    patch.paint("mud", 0.3 * wb * steep * face * smoothstep(-0.1, 0.2, nE))  # damp soil, below the water field's 0.45
+    patch.paint("rock", wb * 0.4 * smoothstep(1.1, 1.5, slope) * face * smoothstep(0.0, 0.25, nR))
+    patch.paint("rock", wc * (0.72 + 0.2 * smoothstep(-0.1, 0.2, nR)) * steep * face)
+    # A bank's rounded shoulder keeps its grass where it is gentle.
+    patch.paint("grass", 0.55 * wb * (1.0 - smoothstep(0.5, 1.0, slope)) * near_face)
+    lip = smoothstep(Wn - 0.5, Wn + 0.5, dist) * (1.0 - smoothstep(Wn + 1.5, Wn + 3.5 + 2.0 * nE, dist))
+    patch.paint("earth", 0.45 * lip * wc * smoothstep(-0.15, 0.1, nE) * ~band)
     foot = smoothstep(-7.0 - 2.0 * nE, -5.0, dist) * (1.0 - smoothstep(-0.5, 0.5, dist))
     patch.paint("earth", 0.5 * foot * ~band)
-    patch.paint("rock", (0.35 if edge == "cliff" else 0.2) * foot * smoothstep(0.0, 0.2, nR) * ~band)
-    on_top = smoothstep(W + 3.0, W + 6.0, dist)
+    patch.paint("rock", (0.35 * wc + 0.2 * wb) * foot * smoothstep(0.0, 0.2, nR) * ~band)
+    on_top = smoothstep(Wn + 3.0, Wn + 6.0, dist)
     patch.paint("grass_dry", 0.2 * on_top * smoothstep(0.05, 0.3, nD))
-    # The ramp: an earth tread; beside it the plateau's face and the cut walls are a bare bank
-    # of earth and damp soil (no cliff pieces there: they would stand on the tread).
-    beside = band & (slope > 0.6) & (tread_paint < 0.5)
+    # The ramp: an earth tread; a cut ramp's walls are a bare bank of earth and damp soil (no
+    # cliff pieces there: they would stand on the tread); a spur's sides are grass with dry
+    # grass and earth showing through.
+    beside = band & (slope > 0.6) & (tread_paint < 0.5) & (spur_side < 0.5)
     patch.paint("earth", 0.8 * smoothstep(0.6, 1.0, slope) * beside)
     patch.paint("mud", 0.3 * smoothstep(0.9, 1.4, slope) * beside * smoothstep(-0.1, 0.2, nE))
     patch.paint("rock", 0.3 * smoothstep(1.2, 1.8, slope) * beside * smoothstep(0.0, 0.25, nR))
+    patch.paint("grass", 0.75 * spur_side * (1.0 - tread_paint))
+    patch.paint("grass_dry", 0.35 * spur_side * (1.0 - tread_paint) * smoothstep(-0.05, 0.25, nD))
+    patch.paint("earth", 0.35 * spur_side * (1.0 - tread_paint) * smoothstep(0.65, 1.0, slope) * smoothstep(0.0, 0.3, nE))
     patch.paint("earth", 0.85 * tread_paint)
-    if height < (PLATEAU_SEAL_BANK if edge == "bank" else PLATEAU_SEAL_CLIFF):  # last: nothing paints over it
-        core = (np.abs(dist - W / 2.0) < max(0.35 * W, 1.6) + 0.25 * np.clip(nE / 0.4, -1.0, 1.0)) & ~band
+    seal = height < PLATEAU_SEAL_BANK if edge != "cliff" else height < PLATEAU_SEAL_CLIFF
+    if seal:  # last: nothing paints over it
+        core = (np.abs(dist - Wn / 2.0) < np.maximum(0.35 * Wn, 1.6) + 0.25 * np.clip(nE / 0.4, -1.0, 1.0)) & ~band
         patch.paint("rock", 0.85 * core)
 
-    # Props: cliff pieces on the faces (not on the ramps), debris at the foot, tufts on the lip.
-    if edge == "cliff":
-        cliff_wall(level, _full(level, patch, (dist > -2.0) & (dist < W + 2.0) & ~band), seed=seed)
+    # Props: cliff pieces on the cliff stretches (not on the ramps), debris at the foot, tufts
+    # on the lip.
+    if edge != "bank":
+        cliff_wall(level, _full(level, patch, (dist > -2.0) & (dist < Wn + 2.0) & ~band & (wc > 0.5)), seed=seed)
     L_loop = float(np.hypot(*np.diff(loop, axis=0).T).sum())
     foot_zone = (dist > -6.0) & (dist < -0.5) & ~band
-    lip_zone = (dist > W + 0.4) & (dist < W + 1.8) & ~band
-    if edge == "cliff":
-        _scatter_nodes(level, patch, rand, foot_zone & (dist > -4.0), BOULDERS, int(5 * L_loop / 100), 0.9, 1.5, 1.4)
-        _scatter_nodes(level, patch, rand, foot_zone & (dist > -3.0), RUBBLE, int(3 * L_loop / 100), 0.8, 1.2, 1.0)
+    lip_zone = (dist > Wn + 0.4) & (dist < Wn + 1.8) & ~band
+    share_c = float(np.mean(wc[(dist > 0) & (dist < Wn)])) if edge == "mixed" else (1.0 if edge == "cliff" else 0.0)
+    if share_c > 0:
+        _scatter_nodes(level, patch, rand, foot_zone & (dist > -4.0) & (wc > 0.5), BOULDERS,
+                       int(5 * share_c * L_loop / 100), 0.9, 1.5, 1.4)
+        _scatter_nodes(level, patch, rand, foot_zone & (dist > -3.0) & (wc > 0.5), RUBBLE,
+                       int(3 * share_c * L_loop / 100), 0.8, 1.2, 1.0)
     _scatter_nodes(level, patch, rand, foot_zone, STONES, int(12 * L_loop / 100), 0.8, 1.8, 0.6)
     _scatter_nodes(level, patch, rand, lip_zone, TUFTS, int(10 * L_loop / 100), 0.9, 1.4, 0.4)
 
-    top_mask = (dist > W + 1.5) & ~cut_deep
+    top_mask = (dist > Wn + 1.5) & ~cut_deep
     return log.result(top=_full(level, patch, top_mask), ramps=lines, height=top, tiers=n_tiers)
 
 

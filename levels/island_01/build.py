@@ -141,24 +141,28 @@ COAST = [
 _TABLE_HALF = [(464, 344), (462, 300), (468, 256), (490, 230), (524, 224), (560, 230), (596, 222), (632, 228)]
 TABLELAND = _TABLE_HALF + twins(_TABLE_HALF)
 TABLELAND_TOP = 26.0  # metres above the sea (the spec's height column is absolute)
-# The west switchback: three legs up the west face (20 m and more apart, centre to centre, so
-# a path follows the hairpins), from its foot in Bay Fields to the top.
-RAMP_W = [(450, 250), (446, 292), (448, 332), (458, 347), (472, 340), (475, 296), (471, 258), (482, 243), (497, 252),
-          (501, 290), (502, 306)]  # leg 1 at the face's foot, leg 2 in the face, leg 3 on the top
+# The plateaus are flat-topped hills: banks with rounded shoulders, breaking into cliff in
+# stretches (edge "mixed"); their ramps are spurs built out from the face along a flank, one
+# sweeping traverse each, no hairpins (roads keep to 16 %).
+TABLELAND_CLIFF = 0.4  # share of the Tableland's outline that is cliff
+# The west traverse: from its foot by Bay Fields' south end north along the west face, built
+# out from it, onto the top at the north-west corner.
+RAMP_W = [(440, 382), (452, 332), (460, 288), (468, 252), (482, 228), (500, 232)]
 RAMP_E = twins(RAMP_W)
-# The south gully: from the mire (its foot on the symmetry axis, as far from both bases) east
-# along the south face, a hairpin, and back west cut into the face. An earth ramp, no path.
-RAMP_S = [(558, 416), (598, 402), (628, 392), (642, 380), (630, 366), (596, 361), (560, 354), (540, 348)]
+# The south gully: cut into the south face from the mire (its foot near the symmetry axis, as
+# far from both bases). Steep (about 30 %) for an earth gully, but within a tank's climb; no road.
+RAMP_S = [(546, 404), (554, 380), (564, 354), (570, 336)]
 RAMP_WIDTH = 9.0
 
-# Pine Ridge (earth banks) and its twin Massif Shoulder (cliffs).
+# Pine Ridge and its twin Massif Shoulder: banks, rock in stretches (more on the Shoulder).
 PINE_RIDGE = [(250, 236), (254, 196), (278, 174), (318, 170), (360, 176), (384, 196), (388, 228), (372, 252),
               (330, 258), (286, 256)]
 SHOULDER = twins(PINE_RIDGE)
 RIDGE_TOP = 12.0  # metres above the sea
-RIDGE_RAMPS = [  # from the bay side (south-west) and from Bay Fields (east), each up along a face
+RIDGE_CLIFF, SHOULDER_CLIFF = 0.2, 0.35
+RIDGE_RAMPS = [  # spurs: from the bay side along the south face, from Bay Fields north along the east face
     [(238, 282), (268, 272), (300, 262), (326, 244)],
-    [(404, 252), (406, 224), (398, 198), (372, 190)],
+    [(394, 266), (402, 238), (404, 210), (382, 196)],
 ]
 SHOULDER_RAMPS = [twins(r) for r in RIDGE_RAMPS]
 RIDGE_RAMP_WIDTH = 8.0
@@ -191,24 +195,49 @@ MIRE_FLOOR = 1.0
 MUDS = [((492.0, 436.0), 0.3, 0.7, 1521), ((560.0, 446.0), 2.0, 0.75, 1522), ((636.0, 440.0), 1.1, 0.65, 1523)]
 
 # -- routes (every point by hand; the south route and the east halves are turned copies) --
-ROUTE_N_WEST = [BAY_BASE, (172, 262), (210, 214), (252, 172), (300, 152), (346, 150), (392, 160), (436, 162),
-                (476, 156), (518, 166), (558, 170), (598, 166), (636, 158), (668, 150), (689, 146)]
-ROUTE_N_EAST = [(719, 146), (746, 150), (780, 160), (816, 168), (856, 182), (896, 214), (916, 250), (944, 284),
-                MASSIF_BASE]
+# Every route leaves its base along a short shared trunk (BAY_TRUNK) and branches off at a
+# soft angle; long stretches get a gentle bend between their points (curvy), so no road runs
+# straight.
+BAY_TRUNK = (176.0, 300.0)
+
+
+def curvy(points, seed, longest=34.0, amp=0.13, cap=7.0):
+    """The points with a bend put into every stretch longer than `longest` metres: a midpoint
+    pushed sideways by up to `amp` of the stretch (at most `cap` metres), its side by a fixed
+    random draw."""
+    r = lf.Rand(seed, "curvy")
+    out = [tuple(map(float, points[0]))]
+    for (ax, az), (bx, bz) in zip(points[:-1], points[1:]):
+        L = math.hypot(bx - ax, bz - az)
+        if L > longest:
+            o = min(cap, amp * L) * r.uniform(0.55, 1.0) * (1 if r.random() < 0.5 else -1)
+            out.append(((ax + bx) / 2.0 - (bz - az) / L * o, (az + bz) / 2.0 + (bx - ax) / L * o))
+        out.append((float(bx), float(bz)))
+    return out
+
+
+ROUTE_N_WEST = curvy([BAY_BASE, BAY_TRUNK, (194, 280), (206, 250), (222, 214), (246, 182), (272, 162), (300, 154), (346, 152),
+                      (392, 162), (436, 164), (476, 158), (518, 166), (558, 170), (598, 166), (636, 158), (668, 150),
+                      (689, 146)], 1470)
+ROUTE_N_EAST = curvy([(719, 146), (746, 150), (780, 160), (816, 168), (866, 190), (894, 214), (910, 246), (922, 276),
+                      twin(BAY_TRUNK), MASSIF_BASE], 1471)
 # The south route: the north route turned, in two paths that end on the stream's banks either
 # side of the ford (a path over the ford would grade its crest into a road and keep its stones off).
 _ROUTE_S = twins(list(reversed(ROUTE_N_WEST + ROUTE_N_EAST)))
 ROUTE_S_WEST = [p for p in _ROUTE_S if p[0] < 397] + [(403, 450)]
 ROUTE_S_EAST = [(421, 450)] + [p for p in _ROUTE_S if p[0] > 427]
-ROUTE_C_WEST = [BAY_BASE, (186, 300), (240, 304), (300, 306), (352, 300), (396, 280), (436, 258)]  # to RAMP_W's foot
-ROUTE_C_TOP = [(502, 306), (520, 300), (558, 298), (596, 296), (630, 292)]  # RAMP_W's top to RAMP_E's top
+# The centre route: along Bay Fields, a hook into the west traverse's foot; over the top past
+# the capture ring; the east half turned.
+ROUTE_C_WEST = curvy([BAY_BASE, BAY_TRUNK, (210, 302), (244, 306), (278, 310), (310, 312), (342, 320), (370, 336)],
+                     1472) + [(392, 358), (406, 380), (422, 390)]  # to RAMP_W's foot
+ROUTE_C_TOP = [(500, 232), (520, 262), (540, 288), (558, 302), (576, 316), (596, 340), (616, 364)]  # top to top
 ROUTE_C_EAST = twins(list(reversed(ROUTE_C_WEST)))  # from RAMP_E's foot
-LINK_W = [(436, 162), (432, 204), (424, 240), (406, 278), (396, 330), (390, 380), (378, 416), (370, 446)]  # laid before the roads
+LINK_W = curvy([(436, 164), (432, 204), (426, 240), (420, 280), (406, 320), (394, 366), (380, 410), (370, 446)], 1473)
 LINK_E = twins(LINK_W)
 
 # -- sites --
 SITES_WEST = [
-    ("build_pad", 160.0, 232.0, 8.0), ("build_pad", 200.0, 270.0, 8.0), ("build_pad", 206.0, 332.0, 8.0),
+    ("build_pad", 160.0, 232.0, 8.0), ("build_pad", 218.0, 276.0, 8.0), ("build_pad", 226.0, 326.0, 8.0),
     ("resource", 232.0, 236.0, 6.0),  # by Pine Ridge
     ("resource", 346.0, 392.0, 6.0),  # by Westwood
     ("resource", 450.0, 214.0, 6.0),  # at the Tableland's north-west foot
@@ -266,7 +295,7 @@ HUT_SCALE = 1.5
 # Rolling hills between the plateaus, granite tors and the coast rocks.
 HILLS = [((206.0, 432.0), 2.3, 0.4, 1505), ((910.0, 164.0), 0.9, 0.4, 1506), ((470.0, 128.0), 0.2, 0.36, 1801),
          ((176.0, 420.0), 0.5, 0.33, 1530), ((1004.0, 340.0), 1.2, 0.33, 1531)]
-TORS = [((526.0, 262.0), 1709), ((590.0, 334.0), 1703),  # on the Tableland's top
+TORS = [((592.0, 256.0), 1709), ((524.0, 340.0), 1703),  # on the Tableland's top
         ((772.0, 372.0), 1704), ((826.0, 400.0), 1705),  # on Massif Shoulder
         ((150.0, 388.0), 1706), ((480.0, 190.0), 1707)]
 COAST_ROCKS = [((300.0, 440.0), (0.0, 1.0), 1721), ((650.0, 450.0), (0.0, 1.0), 1722),
@@ -432,12 +461,15 @@ def build(level):
 
     # The plateaus. plateau() raises by `height` above the mean ground round its foot, so the
     # height asked for is the absolute top less that ground (measured the same way here).
-    table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, 17.8),
-                       [RAMP_W + [RAMP_WIDTH], RAMP_E + [RAMP_WIDTH], RAMP_S + [RAMP_WIDTH]], edge="cliff", seed=1450)
-    ridge = lf.plateau(level, PINE_RIDGE, RIDGE_TOP - foot_ground(level, PINE_RIDGE, 10.7),
-                       [r + [RIDGE_RAMP_WIDTH] for r in RIDGE_RAMPS], edge="bank", seed=1451)
-    shoulder = lf.plateau(level, SHOULDER, RIDGE_TOP - foot_ground(level, SHOULDER, 6.6),
-                          [r + [RIDGE_RAMP_WIDTH] for r in SHOULDER_RAMPS], edge="cliff", seed=1452)
+    spur = {"width": RAMP_WIDTH, "style": "spur"}
+    table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, 29.5),
+                       [RAMP_W + [spur], RAMP_E + [spur], RAMP_S + [RAMP_WIDTH]], edge="mixed", seed=1450,
+                       cliff_share=TABLELAND_CLIFF)
+    rspur = {"width": RIDGE_RAMP_WIDTH, "style": "spur"}
+    ridge = lf.plateau(level, PINE_RIDGE, RIDGE_TOP - foot_ground(level, PINE_RIDGE, 10.2),
+                       [r + [rspur] for r in RIDGE_RAMPS], edge="mixed", seed=1451, cliff_share=RIDGE_CLIFF)
+    shoulder = lf.plateau(level, SHOULDER, RIDGE_TOP - foot_ground(level, SHOULDER, 10.2),
+                          [r + [rspur] for r in SHOULDER_RAMPS], edge="mixed", seed=1452, cliff_share=SHOULDER_CLIFF)
     print(f"island_01: Tableland top {table['height']:.1f} m, Pine Ridge {ridge['height']:.1f} m, "
           f"Massif Shoulder {shoulder['height']:.1f} m")
 
