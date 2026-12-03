@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
-import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
@@ -325,7 +325,7 @@ test('the same seed and orders give exactly the same match', () => {
   assert.deepEqual(a.tanks, b.tanks);
   assert.equal(a.time, b.time);
   assert.equal(a.tracks.count, b.tracks.count);
-  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * 4), b.tracks.data.subarray(0, b.tracks.count * 4));
+  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * STAMP_FLOATS), b.tracks.data.subarray(0, b.tracks.count * STAMP_FLOATS));
   assert.ok(a.tracks.count > 0, 'every tank stamps into the one track log');
   assert.equal(a.rng(), b.rng());
 });

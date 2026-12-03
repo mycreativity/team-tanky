@@ -237,7 +237,8 @@ async function main() {
       const info = stage.renderer.info.render;
       panel.setStats({
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
-        devicePixelRatio: window.devicePixelRatio || 1,
+        devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
+        wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
       });
     }
     if (drawnContinuously) {
@@ -563,7 +564,7 @@ function createSandbox(level, stage, terrain, models, wear) {
         lastAt = time;
       }
       if (awake) alpha = clock.advance(match, dt);
-      wear.stampNew(match.tracks, match.tanks);
+      wear.stampNew(match.tracks);
       spray.update(awake ? match.tanks : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps ('halted': the route and destination ring go with the
       // path, showRoutes), kept for the caller in play.events and passed to play.onEvents.

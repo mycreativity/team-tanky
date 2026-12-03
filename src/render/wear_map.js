@@ -9,10 +9,17 @@
 // texture itself is never uploaded). The big texture's own `image.data` is a zero buffer only
 // until its first upload (onUpdate drops it): the CPU copy lives in wear_stamp.js's tiles,
 // which are allocated where something was written.
+// That zero buffer is the price of uploading through three.js: r160's DataTexture path always
+// follows texStorage2D with a texSubImage2D of `image.data`, so there is no allocate-only
+// upload. It is made again on every context restore (restampAll), at a moment memory is
+// tight, on top of the CPU tiles: 28.8 MB on island_01 at 0.25 m, 7.6 MB at 0.5 m, freed
+// right after the upload. The alternative, a raw texStorage2D through renderer.properties,
+// would bypass three.js's texture bookkeeping and is not worth it.
 //
-// Ribs: a texel is about one rib (0.25 m), so the map only says where a track is and which
-// way it runs (B); the shader lays the tread across that heading at the pixel's own
-// resolution. The tread is the `tread_dry` / `tread_wet` decals (assets/decals/atlas.json),
+// Ribs: a texel is about one rib (0.25 m), so the map only says where a track is, which way
+// it runs and where across its band a texel lies (B); the shader lays the tread across that
+// heading at the pixel's own resolution, its row from the offset across the band (TREAD_Q:
+// the band's edges at q = +-1 fall on the painting's rib ends). The tread is the `tread_dry` / `tread_wet` decals (assets/decals/atlas.json),
 // one band of each cut from the atlas into a small repeating texture (TREAD_W x 2 TREAD_ROWS,
 // dry above wet), so the ribs and their wet water are the board's painting. Without the
 // atlas (textures:low) a plain painted rib pattern of the same layout stands in.
@@ -37,17 +44,24 @@ const ATLAS_FULL = 4096; // the atlas's own size (atlas.json pixels)
 // Metres from rib to rib on the ground. Coarser than a real track's links (and than the
 // decal's own proportion), so the cross-bars read at the game's default view (owner).
 export const RIB_PERIOD = 0.4;
+// Rows of the tread texture per band half-width: q = +-1 (the band's edges) at 0.5 -+ TREAD_Q,
+// where the painting's ribs end (measured: ribs from 7 % to 93 % of each cut-out band).
+export const TREAD_Q = 0.43;
 
 /**
  * @param {object} level the Level
  * @param {{renderer: THREE.WebGLRenderer, cell: number, atlas?: object|null}} options
  *   `cell` metres per texel (wear_stamp.js WEAR_CELL), `atlas` textures.js loadDecalAtlas or null
  * @returns {{texture: THREE.DataTexture, uniforms: object, layout: object,
- *   stampNew(tracks, tanks?): number, restampAll(tracks): void, stampCrater(x, z, r): void,
- *   stats(): {stamps, cpuBytes, gpuBytes, uploads}}}
+ *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void,
+ *   stats(): {stamps, craters, cpuBytes, gpuBytes, uploads, cell, wantedCell, maxTextureSize, size}}}
  */
 export function createWearMap(level, { renderer, cell, atlas = null }) {
-  const layout = wearLayout(landBounds(level), cell, renderer.capabilities.maxTextureSize);
+  const maxTextureSize = renderer.capabilities.maxTextureSize;
+  const layout = wearLayout(landBounds(level), cell, maxTextureSize);
+  if (layout.cell !== layout.wanted) {
+    console.info(`wear map: ${layout.wanted} m a texel does not fit MAX_TEXTURE_SIZE ${maxTextureSize}; using ${layout.cell} m (${layout.nx} x ${layout.nz})`);
+  }
   const grid = createWearGrid(layout);
   const texture = new THREE.DataTexture(null, layout.nx, layout.nz, THREE.RGBAFormat, THREE.UnsignedByteType);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -67,21 +81,21 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
     texture.needsUpdate = true;
   }
 
-  /** Copies every changed rectangle to the GPU. */
-  function upload() {
+  /** One changed rectangle (takeDirty) through the staging texture to the GPU. */
+  function uploadRect(x, z, w, h, tile, tx0, tz0) {
     const buf = staging.image.data;
-    takeDirty(grid, (x, z, w, h, tile, tx0, tz0) => {
-      for (let r = 0; r < h; r++) {
-        const src = ((tz0 + r) * WEAR_TILE + tx0) * 4, dst = r * w * 4;
-        for (let b = 0; b < w * 4; b++) buf[dst + b] = tile[src + b];
-      }
-      staging.image.width = w;
-      staging.image.height = h;
-      at.set(x, z);
-      renderer.copyTextureToTexture(at, staging, texture);
-      uploads++;
-    });
+    for (let r = 0; r < h; r++) {
+      const src = ((tz0 + r) * WEAR_TILE + tx0) * 4, dst = r * w * 4;
+      for (let b = 0; b < w * 4; b++) buf[dst + b] = tile[src + b];
+    }
+    staging.image.width = w;
+    staging.image.height = h;
+    at.set(x, z);
+    renderer.copyTextureToTexture(at, staging, texture);
+    uploads++;
   }
+  /** Copies every changed rectangle to the GPU. */
+  function upload() { takeDirty(grid, uploadRect); }
 
   const uniforms = {
     uWear: { value: texture },
@@ -93,9 +107,9 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
 
   return {
     texture, uniforms, layout,
-    /** Draws the stamps added to `tracks` since the last call (each one's kind from `tanks`), and uploads them. */
-    stampNew(tracks, tanks = null) {
-      const n = stampNewTracks(grid, tracks, tanks);
+    /** Draws the stamps added to `tracks` since the last call, and uploads them. */
+    stampNew(tracks) {
+      const n = stampNewTracks(grid, tracks);
       upload();
       return n;
     },
@@ -111,7 +125,7 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
       upload();
     },
     stats() {
-      return { stamps: grid.stamped, craters: grid.craters.length, cpuBytes: wearBytes(grid), gpuBytes: layout.nx * layout.nz * 4, uploads, cell: layout.cell, size: [layout.nx, layout.nz] };
+      return { stamps: grid.stamped, craters: grid.craters.length, cpuBytes: wearBytes(grid), gpuBytes: layout.nx * layout.nz * 4, uploads, cell: layout.cell, wantedCell: layout.wanted, maxTextureSize, size: [layout.nx, layout.nz] };
     },
   };
 }

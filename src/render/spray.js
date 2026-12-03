@@ -26,6 +26,8 @@ export const SPRAY = {
   puff: { perMetre: 0.45, life: [0.9, 1.4], size: [0.7, 1.1], grow: 1.2, back: [0.08, 0.2], up: [0.2, 0.5], side: 0.4, drag: 1.8, alpha: 0.42, falls: false },
 };
 
+const KIND_LISTS = { mud: ['clod', 'drop'], dust: ['dust'], puff: ['puff'] }; // spray kinds per ground
+
 /** An empty pool of `max` particles (kind -1: free). */
 export function createSprayPool(max = SPRAY_MAX) {
   return {
@@ -78,7 +80,8 @@ function spawn(pool, kind, x, y, z, fx, fz, speed, rand) {
 /**
  * Throws the spray of `dt` seconds for every tank in `tanks`. `ground(x, z)` -> {kind, y}:
  * the spray kind there (sprayKind) and the ground height; `trackOf(tank)` -> {back, gauge}:
- * metres from the tank's centre to the back of its tracks and to each track's middle.
+ * metres from the tank's centre to the back of its tracks and to each track's middle. Both
+ * may return one reused object each (read before the next call).
  */
 export function emitSpray(pool, tanks, dt, ground, trackOf, rand = Math.random) {
   for (const t of tanks) {
@@ -89,7 +92,7 @@ export function emitSpray(pool, tanks, dt, ground, trackOf, rand = Math.random) 
     const rx = t.x - fx * back * Math.sign(t.speed), rz = t.z - fz * back * Math.sign(t.speed);
     const g = ground(rx, rz);
     if (!g.kind) { pool.carry.delete(t.id); continue; }
-    const kinds = g.kind === 'mud' ? ['clod', 'drop'] : [g.kind];
+    const kinds = KIND_LISTS[g.kind];
     let owed = pool.carry.get(t.id) ?? 0;
     for (const kind of kinds) owed += SPRAY[kind].perMetre * 2 * speed * dt;
     let n = Math.floor(owed);

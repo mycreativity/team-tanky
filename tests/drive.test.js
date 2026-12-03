@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
-  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createTank, planRoute, stepDrive, createTrackLog, createClock,
+  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
 } from '../src/sim/drive.js';
 import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
 import { RULES } from '../src/sim/rules.js';
@@ -144,7 +144,8 @@ test('tracks: one stamp per half metre, without a maximum', () => {
   assert.ok(g.tracks.count > expected * 0.9 && g.tracks.count < expected * 1.3);
   for (let i = 0; i < 400; i++) { orderMove(g, g.tank.x + (i % 2 ? -36 : 36), g.tank.z); run(g, 20); }
   assert.ok(g.tracks.count > 20000);
-  assert.ok(g.tracks.data.length >= g.tracks.count * 4);
+  assert.ok(g.tracks.data.length >= g.tracks.count * STAMP_FLOATS);
+  for (let k = 0; k < 200; k++) assert.equal(g.tracks.data[k * STAMP_FLOATS + 4], KIND_CODE[g.tank.kind], 'driving stamps carry the kind, no pivot');
 });
 
 test('mud makes the tank dirty and it stays dirty', () => {
@@ -154,7 +155,7 @@ test('mud makes the tank dirty and it stays dirty', () => {
   const g = createGame(L, buildNavGrid(L)); const far = { x: home.x + 60.6, z: home.z };
   orderMove(g, far.x, far.z); run(g, 90);
   assert.ok(g.tank.mud > 0.5 && g.tank.mud <= 1);
-  assert.ok(g.tracks.data[(g.tracks.count - 20) * 4 + 3] === 1);
+  assert.ok(g.tracks.data[(g.tracks.count - 20) * STAMP_FLOATS + 3] === 1);
   const mud = g.tank.mud;
   orderMove(g, home.x, home.z); run(g, 90); assert.ok(g.tank.mud >= mud);
 });
@@ -217,6 +218,9 @@ test('turning on the spot leaves one stamp per 0.2 rad', () => {
   assert.equal(g.tank.speed, 0);
   const turned = Math.abs(Math.atan2(Math.sin(g.tank.heading), Math.cos(g.tank.heading)));
   assert.ok(Math.abs(g.tracks.count - Math.floor(turned / 0.2)) <= 1, `${g.tracks.count} stamps after ${turned} rad`);
+  for (let k = 0; k < g.tracks.count; k++) {
+    assert.equal(g.tracks.data[k * STAMP_FLOATS + 4], KIND_CODE[g.tank.kind] + STAMP_PIVOT, 'every stamp, the first included, is a pivot');
+  }
 });
 
 test('the same orders give exactly the same game', () => {
@@ -231,7 +235,7 @@ test('the same orders give exactly the same game', () => {
   assert.deepEqual(a.tank, b.tank);
   assert.equal(a.time, b.time);
   assert.equal(a.tracks.count, b.tracks.count);
-  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * 4), b.tracks.data.subarray(0, b.tracks.count * 4));
+  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * STAMP_FLOATS), b.tracks.data.subarray(0, b.tracks.count * STAMP_FLOATS));
 });
 
 test('a tank standing in a blocked cell drives out and on to its order', () => {

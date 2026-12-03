@@ -31,7 +31,10 @@
 //   - `mud` rises by MUD_RATE per second while the tank moves over ground with a mud weight
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
-//     TURN_STAMP rad. The log has no maximum and never expires.
+//     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
+//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (1 light, 2 heavy)
+//     plus STAMP_PIVOT when it was made turning on the spot. The view draws the tracks from
+//     it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
 //
 // Avoidance: other tanks and wrecks (`others`, circles of their body radius) are avoided in
 // three layers, all local, with no change to the navigation grid and no route search. With
@@ -97,7 +100,9 @@ const WET_MUD = 127; // mud weight above which the ground is wet
 const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
-const STAMP_FLOATS = 4; // x, z, heading, wet
+export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
+export const KIND_CODE = { light: 1, heavy: 2 }; // a stamp's flags & 3
+export const STAMP_PIVOT = 4; // a stamp's flags bit: made turning on the spot
 
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others
@@ -133,7 +138,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
   };
 }
 
-/** An empty track log: `count` stamps of 4 floats (x, z, heading, wet 0 or 1) in `data`. */
+/** An empty track log: `count` stamps of STAMP_FLOATS floats (x, z, heading, wet 0 or 1, flags) in `data`. */
 export function createTrackLog() {
   return { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
 }
@@ -495,19 +500,19 @@ function leaveTracks(nav, tank, tracks, moved, turn) {
       // The stamp lies where the tank passed the spacing mark, `back` metres behind it.
       const back = tank.odometer;
       const x = tank.x - Math.cos(tank.heading) * back, z = tank.z - Math.sin(tank.heading) * back;
-      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0);
+      addStamp(tracks, x, z, tank.heading, mudAt(nav, x, z) > WET_MUD ? 1 : 0, KIND_CODE[tank.kind] ?? 0);
     }
   } else if (turn !== 0) {
     tank.turnOdometer += Math.abs(turn);
     while (tank.turnOdometer >= TURN_STAMP) {
       tank.turnOdometer -= TURN_STAMP;
-      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0);
+      addStamp(tracks, tank.x, tank.z, tank.heading, mudAt(nav, tank.x, tank.z) > WET_MUD ? 1 : 0, (KIND_CODE[tank.kind] ?? 0) + STAMP_PIVOT);
     }
   }
 }
 
 /** Appends a stamp; the storage doubles when full and has no maximum. */
-function addStamp(tracks, x, z, heading, wet) {
+function addStamp(tracks, x, z, heading, wet, flags) {
   if ((tracks.count + 1) * STAMP_FLOATS > tracks.data.length) {
     const grown = new Float32Array(tracks.data.length * 2);
     grown.set(tracks.data);
@@ -518,6 +523,7 @@ function addStamp(tracks, x, z, heading, wet) {
   tracks.data[o + 1] = z;
   tracks.data[o + 2] = heading;
   tracks.data[o + 3] = wet;
+  tracks.data[o + 4] = flags;
   tracks.count++;
 }
 

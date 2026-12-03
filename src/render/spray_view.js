@@ -7,7 +7,6 @@
 
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
-import { bakeAt } from './props_layout.js';
 import { sampleHeight, GROUND } from '../world/level.js';
 import { mudAt } from '../world/navgrid.js';
 import { GAUGE, LENGTH } from './wear_stamp.js';
@@ -84,14 +83,29 @@ export function createSprayView(level, nav) {
 
   const g = level.ground;
   const weights = [0, 0, 0, 0, 0, 0, 0, 0];
+  // One reused answer each, so a frame allocates nothing (emitSpray reads them at once).
+  const groundOut = { kind: null, y: 0 }, trackOut = { back: 0, gauge: 0 };
   const ground = (x, z) => {
     const i = Math.min(g.nx - 1, Math.max(0, Math.round((x - level.minX) / g.cell)));
     const j = Math.min(g.nz - 1, Math.max(0, Math.round((z - level.minZ) / g.cell)));
     for (let k = 0; k < GROUND.length; k++) weights[k] = g.data[(j * g.nx + i) * 8 + k];
-    return { kind: sprayKind(mudAt(nav, x, z) > WET_MUD, weights), y: sampleHeight(level, x, z) };
+    groundOut.kind = sprayKind(mudAt(nav, x, z) > WET_MUD, weights);
+    groundOut.y = sampleHeight(level, x, z);
+    return groundOut;
   };
   // Just behind the ends of the tracks, so the hull does not hide where the spray starts.
-  const trackOf = (t) => ({ back: (LENGTH[t.kind] ?? LENGTH.unknown) / 2 + 0.2, gauge: GAUGE[t.kind] ?? GAUGE.unknown });
+  const trackOf = (t) => {
+    trackOut.back = (LENGTH[t.kind] ?? LENGTH.unknown) / 2 + 0.2;
+    trackOut.gauge = GAUGE[t.kind] ?? GAUGE.unknown;
+    return trackOut;
+  };
+  /** Baked sun visibility (0 to 1) at the nearest bake texel. */
+  const bake = level.bake;
+  const sunAt = (x, z) => {
+    const i = Math.min(bake.nx - 1, Math.max(0, Math.round((x - level.minX) / bake.cell)));
+    const j = Math.min(bake.nz - 1, Math.max(0, Math.round((z - level.minZ) / bake.cell)));
+    return bake.data[(j * bake.nx + i) * 4] / 255;
+  };
   let alive = 0;
 
   /**
@@ -104,8 +118,7 @@ export function createSprayView(level, nav) {
       const before = pool.next;
       emitSpray(pool, tanks, dt, ground, trackOf);
       for (let i = before; i !== pool.next; i = (i + 1) % pool.max) {
-        const b = bakeAt(level, pool.x[i], pool.z[i]);
-        light[i] = SHADE_DIM + (1 - SHADE_DIM) * b.sun;
+        light[i] = SHADE_DIM + (1 - SHADE_DIM) * sunAt(pool.x[i], pool.z[i]);
       }
       stepSpray(pool, dt);
     }
