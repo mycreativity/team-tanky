@@ -19,7 +19,8 @@ Where things are (x, z; the camera looks north, along -z):
                     on the bay's north-east shore
     Pine Ridge      the fleet's home plateau, about (318, 214), 12 m, banks with rock in places, tall pines
                     on the rim, two ramps (from the bay side and from Bay Fields)
-    The Tableland   the central plateau, (558, 298), about 190 x 150 m, 26 m, a flat-topped hill: banks breaking into cliff in stretches; an open
+    The Tableland   the central plateau, (558, 298), about 190 x 150 m, 26 m, a flat-topped hill:
+                    banks breaking into cliff in stretches, bays and shoulders in its outline; an open
                     top with granite tors and the signal tower ruin (558, 280) by the capture
                     ring; three ramps: the west and east traverses (spurs up the flanks) and the
                     south gully
@@ -114,7 +115,8 @@ OUTLINE = [
     (684, 470), (752, 484), (822, 471), (888, 452), (948, 428), (1006, 398),
     (1046, 352), (1064, 292), (1058, 228), (1036, 172),
     (992, 130), (930, 112), (862, 121), (792, 104), (722, 97), (652, 112), (590, 128), (560, 142), (532, 146),
-    (506, 116), (478, 88), (452, 100), (428, 134), (400, 140), (372, 112), (300, 124), (232, 118), (162, 138), (106, 172),
+    (506, 116), (478, 88), (452, 100), (428, 134), (400, 140), (372, 112), (300, 124), (232, 118), (162, 138),
+    (106, 172),
     (68, 216), (48, 270), (44, 334),
 ]
 
@@ -139,16 +141,21 @@ COAST = [
 # -- the plateaus (outlines mark the middle of the face; ramps run from the foot to the top) --
 
 # The Tableland: point-symmetric about CENTRE, the west and north faces drawn, the rest turned.
-_TABLE_HALF = [(464, 344), (462, 300), (468, 256), (490, 230), (524, 224), (560, 230), (596, 222), (632, 228)]
+# The west face bends in two bays behind the traverse; the north rim pushes out in a shoulder
+# at (514, 216) and falls back in a bay at (562, 238), so no stretch of it runs straight.
+_TABLE_HALF = [(462, 350), (476, 326), (466, 300), (482, 276), (472, 252), (492, 232), (514, 216), (540, 228),
+               (562, 238), (586, 222), (610, 216), (632, 230)]
 TABLELAND = _TABLE_HALF + twins(_TABLE_HALF)
 TABLELAND_TOP = 26.0  # metres above the sea (the spec's height column is absolute)
 # The plateaus are flat-topped hills: banks with rounded shoulders, breaking into cliff in
 # stretches (edge "mixed"); their ramps are spurs built out from the face along a flank, one
 # sweeping traverse each, no hairpins (roads keep to 16 %).
 TABLELAND_CLIFF = 0.4  # share of the Tableland's outline that is cliff
+BANK_TAN_SOUTH = 1.25  # the banks facing the camera: gentler, grassier, still sealed (steepest above 0.95)
+PLAIN_FOOT = 3.0  # metres: about the ground round the plateaus' feet, to size their faces (face_width)
 # The west traverse: from its foot by Bay Fields' south end north along the west face, built
-# out from it, onto the top at the north-west corner.
-RAMP_W = [(440, 382), (452, 332), (460, 288), (468, 252), (482, 228), (500, 232)]
+# out from it, turning onto the top inside the north-west corner (its flanks stay off the north face).
+RAMP_W = [(440, 382), (452, 332), (460, 288), (468, 256), (480, 240), (500, 248), (518, 262)]
 RAMP_E = twins(RAMP_W)
 # The south gully: cut into the south face from the mire (its foot near the symmetry axis, as
 # far from both bases). Steep (about 30 %) for an earth gully, but within a tank's climb; no road.
@@ -163,7 +170,7 @@ RIDGE_TOP = 12.0  # metres above the sea
 RIDGE_CLIFF, SHOULDER_CLIFF = 0.12, 0.22
 RIDGE_RAMPS = [  # spurs: from the bay side along the south face, from Bay Fields north along the east face
     [(238, 282), (268, 272), (300, 262), (326, 244)],
-    [(394, 266), (402, 238), (404, 210), (382, 196)],
+    [(394, 266), (402, 240), (404, 216), (392, 210), (372, 216)],  # turning in before the north-east corner
 ]
 SHOULDER_RAMPS = [twins(r) for r in RIDGE_RAMPS]
 RIDGE_RAMP_WIDTH = 8.0
@@ -177,6 +184,7 @@ GORGE_WIDTH = 10.0
 SPUR = [(690, 196), (702, 150), (706, 112)]  # the spur's crest line
 SPUR_RISE = 4.5  # metres added to the plain within SPUR_FLAT of the crest line
 SPUR_FLAT, SPUR_FADE = 25.0, 85.0
+INLAND_RISE = (6.0, 30.0)  # metres inland over which the spur's and the massif's rises come in
 # The massif base stands at about 6 m (the spec's table): a broad rise under the base and the
 # massif, laid before the massif's mound (which adds to the ground it finds).
 MASSIF_RISE, MASSIF_RISE_FLAT, MASSIF_RISE_FADE = 3.6, 45.0, 120.0
@@ -187,7 +195,8 @@ BRIDGE_APPROACH = 4.0  # metres of strip beyond each end of the deck, where the 
 BRIDGE_LIFT = 0.05
 
 # The stream from the mire's west end through the ford to the south beach.
-STREAM = [(474, 424), (448, 427), (426, 432), (415, 441), (412, 450), (410, 460), (404, 474), (398, 494)]  # north to south at the ford
+# north to south at the ford
+STREAM = [(474, 424), (448, 427), (426, 432), (415, 441), (412, 450), (410, 460), (404, 474), (398, 494)]
 FORD = (412.0, 450.0, 8.0)
 # Mire Valley: a low basin (about 1 m) with muddy lows in it.
 MIRE = (565.0, 440.0)
@@ -217,7 +226,8 @@ def curvy(points, seed, longest=34.0, amp=0.13, cap=7.0):
     return out
 
 
-ROUTE_N_WEST = curvy([BAY_BASE, BAY_TRUNK, (194, 280), (206, 250), (222, 214), (246, 182), (272, 162), (300, 154), (346, 152),
+ROUTE_N_WEST = curvy([BAY_BASE, BAY_TRUNK, (194, 280), (206, 250), (222, 214), (246, 182), (272, 162), (300, 154),
+                      (346, 152),
                       (392, 162), (436, 164), (476, 158), (518, 166), (558, 170), (598, 166), (636, 158), (668, 150),
                       (689, 146)], 1470)
 ROUTE_N_EAST = curvy([(719, 146), (746, 150), (780, 160), (816, 168), (866, 190), (894, 214), (910, 246), (922, 276),
@@ -231,7 +241,10 @@ ROUTE_S_EAST = [(421, 450)] + [p for p in _ROUTE_S if p[0] > 427]
 # the capture ring; the east half turned.
 ROUTE_C_WEST = curvy([BAY_BASE, BAY_TRUNK, (210, 302), (244, 306), (278, 310), (310, 312), (342, 320), (370, 336)],
                      1472) + [(392, 358), (406, 380), (422, 390)]  # to RAMP_W's foot
-ROUTE_C_TOP = [(500, 232), (520, 262), (540, 288), (558, 302), (576, 316), (596, 340), (616, 364)]  # top to top
+# Across the top from RAMP_W's top to RAMP_E's (its twin), an S through the capture ring,
+# leaving each ramp's top in its own direction (no kink).
+_TOP_HALF = [(518, 262), (532, 272), (544, 286)]
+ROUTE_C_TOP = curvy(_TOP_HALF + [(558, 300)] + twins(list(reversed(_TOP_HALF))), 1474)
 ROUTE_C_EAST = twins(list(reversed(ROUTE_C_WEST)))  # from RAMP_E's foot
 LINK_W = curvy([(436, 164), (432, 204), (426, 240), (420, 280), (406, 320), (394, 366), (380, 410), (370, 446)], 1473)
 LINK_E = twins(LINK_W)
@@ -315,6 +328,17 @@ FILL_COAST = 45.0  # metres from the coast: tall pines
 FILL_HIGH = 8.0  # metres up: tall pines (ridges, rims, the spur)
 FILL_APART = 30.0  # metres from a tree of the other family
 FILL_WOODED = 9.0  # metres from any tree: already wooded
+FILL_MARGIN = 50.0  # metres from the level's edge where the candidate grid starts
+FILL_JITTER = 0.4  # share of FILL_STEP a candidate moves off its grid point
+FILL_MIN_HEIGHT = 1.0  # metres: no groups on the wet shore or in the mire's pools
+FILL_MAX_SLOPE = 0.45  # tangent: no groups on faces and banks
+FILL_SHORE_MIN = 8.0  # metres inland at least
+FILL_SITE = 12.0  # metres beyond a site's radius
+FILL_BASE = 40.0  # metres from a base
+FILL_SINGLES = 0.25  # share of candidates that get a single tree or two instead of a group
+FILL_SINGLE_HEIGHT = (11.0, 16.0)  # metres
+FILL_RADIUS = (7.0, 10.0)  # metres: a group's radius
+FILL_COUNT_TALL, FILL_COUNT_DENSE = (7, 11), (10, 16)  # trees in a group
 TRUNK_GAP = 2.8  # metres between pine trunks where two groups of a wood meet
 ROUTE_CLEAR = 3.6  # metres from a path's centre line that blocking trees keep clear, so a tank passes
 OPENING_VIEW = (700.0, 168.0, 130.0)  # level.json "view": the Old Bridge over the gorge, the sea above
@@ -432,11 +456,13 @@ def build(level):
         ux, uz = bx - ax, bz - az
         t = np.clip(((X - ax) * ux + (Z - az) * uz) / (ux * ux + uz * uz), 0.0, 1.0)
         spur_d = np.minimum(spur_d, np.hypot(X - ax - t * ux, Z - az - t * uz))
-    level.raise_grid(SPUR_RISE * (1.0 - smoothstep(SPUR_FLAT, SPUR_FADE, spur_d)) * smoothstep(6.0, 30.0, s))
+    level.raise_grid(SPUR_RISE * (1.0 - smoothstep(SPUR_FLAT, SPUR_FADE, spur_d)) * smoothstep(*INLAND_RISE, s))
     massif_d = np.hypot(X - MASSIF_BASE[0], (Z - MASSIF_BASE[1]) * 1.3)
-    level.raise_grid(MASSIF_RISE * (1.0 - smoothstep(MASSIF_RISE_FLAT, MASSIF_RISE_FADE, massif_d)) * smoothstep(6.0, 30.0, s))
+    level.raise_grid(MASSIF_RISE * (1.0 - smoothstep(MASSIF_RISE_FLAT, MASSIF_RISE_FADE, massif_d))
+                     * smoothstep(*INLAND_RISE, s))
     level.raise_grid(2.7 + 60.0 * smoothstep(175.0, 215.0, bay_d), "min")  # no swell above the bay's carve
-    level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s) + 60.0 * smoothstep(14, 40, s), "min")
+    level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s) + 60.0 * smoothstep(14, 40, s),
+                     "min")
 
     # Bare earth and dry grass patches (G1, G2) first; the landforms paint over them.
     lf.earth_patches(level, seed=1403, cover=0.17, dry=0.14)
@@ -472,14 +498,16 @@ def build(level):
     # The plateaus. plateau() raises by `height` above the mean ground round its foot, so the
     # height asked for is the absolute top less that ground (measured the same way here).
     spur = {"width": RAMP_WIDTH, "style": "spur"}
-    table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, 29.5),
+    table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, face_width(TABLELAND_TOP)),
                        [RAMP_W + [spur], RAMP_E + [spur], RAMP_S + [RAMP_WIDTH]], edge="mixed", seed=1450,
-                       cliff_share=TABLELAND_CLIFF)
+                       cliff_share=TABLELAND_CLIFF, bank_tan_south=BANK_TAN_SOUTH)
     rspur = {"width": RIDGE_RAMP_WIDTH, "style": "spur"}
-    ridge = lf.plateau(level, PINE_RIDGE, RIDGE_TOP - foot_ground(level, PINE_RIDGE, 10.2),
-                       [r + [rspur] for r in RIDGE_RAMPS], edge="mixed", seed=1451, cliff_share=RIDGE_CLIFF)
-    shoulder = lf.plateau(level, SHOULDER, RIDGE_TOP - foot_ground(level, SHOULDER, 10.2),
-                          [r + [rspur] for r in SHOULDER_RAMPS], edge="mixed", seed=1452, cliff_share=SHOULDER_CLIFF)
+    ridge = lf.plateau(level, PINE_RIDGE, RIDGE_TOP - foot_ground(level, PINE_RIDGE, face_width(RIDGE_TOP)),
+                       [r + [rspur] for r in RIDGE_RAMPS], edge="mixed", seed=1451, cliff_share=RIDGE_CLIFF,
+                       bank_tan_south=BANK_TAN_SOUTH)
+    shoulder = lf.plateau(level, SHOULDER, RIDGE_TOP - foot_ground(level, SHOULDER, face_width(RIDGE_TOP)),
+                          [r + [rspur] for r in SHOULDER_RAMPS], edge="mixed", seed=1452,
+                          cliff_share=SHOULDER_CLIFF, bank_tan_south=BANK_TAN_SOUTH)
     print(f"island_01: Tableland top {table['height']:.1f} m, Pine Ridge {ridge['height']:.1f} m, "
           f"Massif Shoulder {shoulder['height']:.1f} m")
 
@@ -521,7 +549,8 @@ def build(level):
     place_hut(level)
     for (x, z), rot in WOODCUTTER_HUTS:
         lf._seat(level, x, z, rot, 4.0 * WOODCUTTER_SCALE, 3.0 * WOODCUTTER_SCALE)
-        assert level.place("hut_woodcutter", x, z, rot, WOODCUTTER_SCALE) is not None, f"woodcutter's hut at ({x}, {z}) on a path"
+        hut = level.place("hut_woodcutter", x, z, rot, WOODCUTTER_SCALE)
+        assert hut is not None, f"woodcutter's hut at ({x}, {z}) on a path"
     place_tower(level)
 
     # Sites: after every landform that changes the height near them (the export checks it).
@@ -559,7 +588,6 @@ def build(level):
     print(f"island_01: the bridge's deck at {deck:.2f} m, the gorge floor {g['floor'][0]:.2f} m")
 
 
-
 def fill_woods(level, shore):
     """Small groups between the hand-placed woods, by rule (the board's density without its
     scatter): candidates on a jittered FILL_STEP grid; none in Bay Fields or East Fields, on
@@ -573,52 +601,66 @@ def fill_woods(level, shore):
     gz, gx = np.gradient(level.height, HEIGHT_CELL)
     slope = np.hypot(gx, gz)
     fields = [FILL_BAY_FIELDS, (*twin(FILL_BAY_FIELDS[2:]), *twin(FILL_BAY_FIELDS[:2]))]
-    pines = [(p["x"], p["z"], p["kind"].startswith("pine_tall_")) for p in level.props if p["kind"].startswith("pine_")]
-    P = np.array([(x, z) for x, z, _ in pines]) if pines else np.zeros((0, 2))
-    T = np.array([t for _, _, t in pines], dtype=bool)
+
+    def pine_table():
+        ps = [p for p in level.props if p["kind"].startswith("pine_")]
+        return (np.array([(p["x"], p["z"]) for p in ps]).reshape(-1, 2),
+                np.array([p["kind"].startswith("pine_tall_") for p in ps], dtype=bool))
+
+    P, T = pine_table()
     placed = 0
-    z = 50.0
-    while z < SIZE[1] - 40:
-        x = 50.0
-        while x < SIZE[0] - 40:
-            px, pz = x + r.uniform(-0.4, 0.4) * FILL_STEP, z + r.uniform(-0.4, 0.4) * FILL_STEP
+    z = FILL_MARGIN
+    while z < SIZE[1] - FILL_MARGIN:
+        x = FILL_MARGIN
+        while x < SIZE[0] - FILL_MARGIN:
+            px = x + r.uniform(-FILL_JITTER, FILL_JITTER) * FILL_STEP
+            pz = z + r.uniform(-FILL_JITTER, FILL_JITTER) * FILL_STEP
             x += FILL_STEP
             if not level.inside(px, pz):
                 continue
             i, j = int(round((px - level.min_x) / HEIGHT_CELL)), int(round((pz - level.min_z) / HEIGHT_CELL))
             h, sd = level.sample_height(px, pz), shore[j, i]
-            if h < 1.0 or h > FILL_TOP_MAX or slope[j, i] > 0.45 or sd < 8.0:
+            if h < FILL_MIN_HEIGHT or h > FILL_TOP_MAX or slope[j, i] > FILL_MAX_SLOPE or sd < FILL_SHORE_MIN:
                 continue
             if any(x0 <= px <= x1 and z0 <= pz <= z1 for x0, z0, x1, z1 in fields):
                 continue
             if any(np.hypot(line[:, 0] - px, line[:, 1] - pz).min() < FILL_ROAD for line in lines):
                 continue
-            if any(math.hypot(px - st[1], pz - st[2]) < st[3] + 12.0 for st in SITES):
+            if any(math.hypot(px - st[1], pz - st[2]) < st[3] + FILL_SITE for st in SITES):
                 continue
-            if any(math.hypot(px - b["x"], pz - b["z"]) < 40.0 for b in level.bases):
+            if any(math.hypot(px - b["x"], pz - b["z"]) < FILL_BASE for b in level.bases):
                 continue
             tall = sd < FILL_COAST or h > FILL_HIGH
             if len(P):
                 d = np.hypot(P[:, 0] - px, P[:, 1] - pz)
                 if (d < FILL_APART)[T != tall].any() or (d < FILL_WOODED).any():
                     continue
-            if r.random() < 0.25:  # a single tree or two
+            n0 = len(level.props)
+            if r.random() < FILL_SINGLES:  # a single tree or two
                 kinds = lf.PINES["tall" if tall else "dense"]
                 for k in range(r.int(1, 2)):
                     kind, mh = r.choice(kinds)
                     lf._place(level, kind, px + r.uniform(-3, 3), pz + r.uniform(-3, 3), r.angle(),
-                              r.uniform(11.0, 16.0) / mh, lf._tint(r, 0.07), 2.0)
+                              r.uniform(*FILL_SINGLE_HEIGHT) / mh, lf._tint(r, 0.07), 2.0)
             else:
-                lf.tree_group(level, px, pz, r.uniform(7.0, 10.0), "tall" if tall else "dense", seed=r.int(0, 1 << 30),
-                              count=r.int(7, 11) if tall else r.int(10, 16))
-            new = [(p["x"], p["z"], p["kind"].startswith("pine_tall_")) for p in level.props[len(level.props) - 40:]
-                   if p["kind"].startswith("pine_")]
-            pines += [q for q in new if (q[0], q[1]) not in {(a, b) for a, b, _ in pines[-40:]}]
-            P = np.array([(a, b) for a, b, _ in pines])
-            T = np.array([t for _, _, t in pines], dtype=bool)
+                lf.tree_group(level, px, pz, r.uniform(*FILL_RADIUS), "tall" if tall else "dense",
+                              seed=r.int(0, 1 << 30), count=r.int(*(FILL_COUNT_TALL if tall else FILL_COUNT_DENSE)))
+            new = [p for p in level.props[n0:] if p["kind"].startswith("pine_")]
+            if new:
+                P = np.vstack([P, [(p["x"], p["z"]) for p in new]])
+                T = np.concatenate([T, [p["kind"].startswith("pine_tall_") for p in new]])
             placed += 1
         z += FILL_STEP
     print(f"island_01: {placed} filling groups")
+
+
+def face_width(top):
+    """The horizontal width of a mixed plateau face rising from the plain to `top` (the wider
+    of its bank and cliff profiles, as plateau() lays them out), for foot_ground."""
+    h = top - PLAIN_FOOT
+    bank = lf._face_run(h, BANK_TAN_SOUTH, h + 1.0, lf.PLATEAU_LEDGE, lf.PLATEAU_BANK_EASE)[3]
+    cliff = lf._face_run(h, lf.PLATEAU_CLIFF_TAN, lf.PLATEAU_TIER, lf.PLATEAU_LEDGE)[3]
+    return max(bank, cliff)
 
 
 def foot_ground(level, outline, face):
@@ -675,7 +717,8 @@ def place_tower(level):
 
 def drop_misplaced_pines(level):
     """tree_group does not look at the ground: pines that ended up at the waterline (below
-    0.8 m, so erode's rills never bring one below the 0.6 m the tests ask), in mud, on slopes steeper than tangent 0.9 or inside a rock, massif, cliff piece or
+    0.8 m, so erode's rills never bring one below the 0.6 m the tests ask), in mud, on slopes
+    steeper than tangent 0.9 or inside a rock, massif, cliff piece or
     the hut are taken out."""
     g = np.clip(level.ground, 0.0, None)
     mud = g[..., 4] / np.maximum(g.sum(axis=2), 1e-12)
@@ -751,7 +794,7 @@ def place_hut(level):
     r = lf.Rand(1460, "hut")
     for k in range(6):
         a, rr = r.angle(), r.uniform(5.0, 8.0) * HUT_SCALE
-        lf._place(level, r.choice(lf.STONES), x + rr * math.cos(a), z + rr * math.sin(a), r.angle(), r.uniform(0.8, 1.5),
-                  None, 0.8)
+        lf._place(level, r.choice(lf.STONES), x + rr * math.cos(a), z + rr * math.sin(a), r.angle(),
+                  r.uniform(0.8, 1.5), None, 0.8)
     lf._place(level, "boulder_b", x + 5.5 * HUT_SCALE * uz, z - 5.5 * HUT_SCALE * ux, r.angle(), 0.8, None, 1.5)
     return hut

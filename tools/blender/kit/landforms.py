@@ -1882,8 +1882,9 @@ PLATEAU_EASE = 0.3  # share of a face's run over which its slope eases in at the
 PLATEAU_TIER = 13.0  # metres: cliff faces taller than this get ledges (cliff pieces reach about 13 m x 1.3)
 PLATEAU_LEDGE = 3.5  # metres: the mean width of a ledge between two tiers (it wanders 2.5 to 4.5 m)
 PLATEAU_TOP_RELIEF = 1.0  # metres: the top's gentle noise spans at most this
-PLATEAU_BANK_EASE = 0.45  # a bank eases in and out over more of its run: a rounded shoulder on top, a soft foot
+PLATEAU_BANK_EASE = 0.35  # a bank eases in and out over more of its run: a rounded shoulder on top, a soft foot
 PLATEAU_CLIFF_SHARE = 0.35  # edge="mixed": the share of the outline that is cliff, in stretches
+PLATEAU_MEET_ROCK = 2.5  # metres either side of the outline: the rock that seals where cliff meets bank
 # The navigation smooths the height over a 4 m box, so a low face does not read as a wall:
 # measured, the slope alone let a tank up a 6 m bank and a 5 m cliff. Below these heights the
 # face's middle also gets a band of rock above the blocking share, at least 2.7 m wide (wider
@@ -2034,7 +2035,8 @@ def _scatter_nodes(level, patch, rand, where, kinds, n, s_lo, s_hi, clear, jitte
     return placed
 
 
-def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLATEAU_CLIFF_SHARE):
+def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLATEAU_CLIFF_SHARE,
+            bank_tan_south=None):
     """Raised ground with a flattish top, `height` metres above the mean ground around its
     foot, inside `outline` (a closed list of (x, z) points, smoothed into a spline and
     wobbled a metre or two, so no edge runs straight). The top carries a gentle relief of at
@@ -2049,13 +2051,17 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLA
       edge="mixed"  the two in stretches along the outline: cliff over about `cliff_share`
                     of it, in runs of tens of metres, bank elsewhere, blending where they meet
                     (a hill with a flat top whose flanks break into rock here and there).
+    `bank_tan_south` (a tangent below PLATEAU_BANK_TAN, at least NAV_MAX_SLOPE + 0.25) makes the
+    banks that face the camera (outward towards +z) gentler, so they catch the sky instead of
+    reading as a dark band in the low sun's shade; their steep middle still seals them.
     No tank climbs the face: `height` must be at least PLATEAU_MIN_HEIGHT, and faces lower
     than PLATEAU_SEAL_BANK or PLATEAU_SEAL_CLIFF also get a band of rock above the blocking
     share along their middle.
     `ramps` is a list of ((x0, z0), (x1, z1), width): a ramp from the foot (x0, z0) to the
     top (x1, z1), about `width` metres of tread (at least RAMP_MIN_WIDTH; it wanders +-10 %
-    and the ramp meanders slightly between its ends). More points before the width, ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through
-    them, for hairpins. In place of the width a dict {"width": w, "style": "spur"} makes the
+    and the ramp meanders slightly between its ends). More points before the width,
+    ((x0, z0), (xa, za), ..., (x1, z1), width), make a ramp along a spline through them, for
+    hairpins. In place of the width a dict {"width": w, "style": "spur"} makes the
     ramp a spur: a shoulder of ground built out from the face along the flank, its sides
     grassy (style "cut", the default, paints them as a bare earth bank). The tread rises from
     the ground at the foot to the top along its
@@ -2078,8 +2084,12 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLA
                          f"navigation would not read so low a face as a wall (use a hill instead)")
     rand = Rand(seed, "plateau", cx, cz)
     n_tiers, _, _, Wc = _face_run(height, PLATEAU_CLIFF_TAN, PLATEAU_TIER, PLATEAU_LEDGE)
-    _, _, _, Wb = _face_run(height, PLATEAU_BANK_TAN, height + 1.0, PLATEAU_LEDGE, PLATEAU_BANK_EASE)
-    W = {"cliff": Wc, "bank": Wb, "mixed": max(Wc, Wb)}[edge]
+    if bank_tan_south is not None and not (NAV_MAX_SLOPE + 0.25 <= bank_tan_south <= PLATEAU_BANK_TAN):
+        raise ValueError(f"plateau at ({cx:.0f}, {cz:.0f}): bank_tan_south {bank_tan_south} must lie between "
+                         f"{NAV_MAX_SLOPE + 0.25:.2f} and {PLATEAU_BANK_TAN} (the bank must stay sealed)")
+    gentlest = PLATEAU_BANK_TAN if bank_tan_south is None else bank_tan_south
+    _, _, _, Wb_max = _face_run(height, gentlest, height + 1.0, PLATEAU_LEDGE, PLATEAU_BANK_EASE)
+    W = {"cliff": Wc, "bank": Wb_max, "mixed": max(Wc, Wb_max)}[edge]
 
     parsed = []
     for i, rp in enumerate(ramps):
@@ -2130,6 +2140,14 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLA
     def dist_from_foot(width):
         return np.where(np.isfinite(rw), rw + width / 2.0, np.where(rw > 0, 1e6, -1e6))
 
+    # The bank's steepest slope: gentler where it faces the camera (outward towards +z).
+    if bank_tan_south is None:
+        tan_b = PLATEAU_BANK_TAN
+    else:
+        ox, oz = X - cx, Z - cz
+        facing = oz / np.maximum(np.hypot(ox, oz), 1e-9)
+        tan_b = PLATEAU_BANK_TAN + (bank_tan_south - PLATEAU_BANK_TAN) * smoothstep(0.15, 0.75, facing)
+    _, _, _, Wb = _face_run(height, tan_b, height + 1.0, PLATEAU_LEDGE, PLATEAU_BANK_EASE)
     dist_c, dist_b = dist_from_foot(Wc), dist_from_foot(Wb)
     dist = dist_c * wc + dist_b * wb  # metres from the foot
     Wn = Wc * wc + Wb * wb  # the face's width here
@@ -2144,8 +2162,14 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLA
 
     ledge = PLATEAU_LEDGE + 1.0 * np.tanh(fbm(X, Z, s_ledge, 10.0, 2) / 0.35)
     p_c = _face_rise(dist_c, height, PLATEAU_CLIFF_TAN, PLATEAU_TIER, ledge, PLATEAU_LEDGE) / height
-    p_b = _face_rise(dist_b, height, PLATEAU_BANK_TAN, height + 1.0, ledge, PLATEAU_LEDGE, PLATEAU_BANK_EASE) / height
-    p = p_c * wc + p_b * wb
+    p_b = _face_rise(dist_b, height, tan_b, height + 1.0, ledge, PLATEAU_LEDGE, PLATEAU_BANK_EASE) / height
+    if edge == "mixed":
+        # Never a blend of the two profiles alone: where cliff and bank meet, their average
+        # would soften the face into a climbable terrace. The cliff stretches keep the bank's
+        # skirt below them, so the face is at least as steep as the bank everywhere.
+        p = p_b * wb + np.maximum(p_c, p_b) * wc
+    else:
+        p = p_c * wc + p_b * wb
     foot_h = [level.sample_height(float(pts[0][0]), float(pts[0][1])) for pts, _, _ in parsed]
     _clear_props(level, _full(level, patch, dist > -2.0))
     patch.height((top + relief(X, Z) - patch.h) * p)
@@ -2250,6 +2274,11 @@ def plateau(level, outline, height, ramps, edge="cliff", seed=0, cliff_share=PLA
     patch.paint("grass_dry", 0.35 * spur_side * (1.0 - tread_paint) * smoothstep(-0.05, 0.25, nD))
     patch.paint("earth", 0.35 * spur_side * (1.0 - tread_paint) * smoothstep(0.65, 1.0, slope) * smoothstep(0.0, 0.3, nE))
     patch.paint("earth", 0.85 * tread_paint)
+    if edge == "mixed":
+        # Where cliff and bank meet, the face's middle is rock above the blocking share (the
+        # blend of two profiles can leave a climbable line; this closes it), last but one.
+        meet = (wc > 0.03) & (wc < 0.97) & (np.abs(rw) < PLATEAU_MEET_ROCK) & ~band
+        patch.paint("rock", 0.9 * meet)
     seal = height < PLATEAU_SEAL_BANK if edge != "cliff" else height < PLATEAU_SEAL_CLIFF
     if seal:  # last: nothing paints over it
         core = (np.abs(dist - Wn / 2.0) < np.maximum(0.35 * Wn, 1.6) + 0.25 * np.clip(nE / 0.4, -1.0, 1.0)) & ~band

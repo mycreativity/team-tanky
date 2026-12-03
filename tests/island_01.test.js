@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import { blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createGame, orderMove, stepGame } from '../src/sim/game.js';
 import { findNavPath } from '../src/sim/navpath.js';
@@ -24,13 +24,16 @@ const NAME = 'island_01';
 // The level design (levels/island_01/build.py says the same). Half-turn symmetry about CENTRE.
 const CENTRE = { x: 558, z: 298 };
 const twin = (p) => ({ x: 2 * CENTRE.x - p.x, z: 2 * CENTRE.z - p.z });
-// Cross-sections of the island; at each the north, centre and south routes cross it at about
-// these z (build.py ROUTE_N, ROUTE_C, ROUTE_S). x 300 and 816 lie outside the fields where the
-// routes link up, x 558 at the Tableland.
+// The routes' gates: cross-sections of the island where the north, centre and south routes
+// pass at about these z (build.py ROUTE_N_*, ROUTE_C_*, ROUTE_S_*). x 300 lies west of Bay
+// Fields, where the routes link up, and x 558 at the Tableland; the east gate is the west
+// gate turned about CENTRE (the north route's twin is the south route).
+const WEST_GATE = { x: 300, north: 152, centre: 306, south: 428 };
 const SECTIONS = [
-  { x: 300, north: 152, centre: 306, south: 428 },
+  WEST_GATE,
   { x: 558, north: 170, centre: 298, south: 426 },
-  { x: 816, north: 168, centre: 290, south: 444 },
+  { x: twin(WEST_GATE).x, north: twin({ x: 0, z: WEST_GATE.south }).z, centre: twin({ x: 0, z: WEST_GATE.centre }).z,
+    south: twin({ x: 0, z: WEST_GATE.north }).z },
 ];
 const GAP = 12; // metres either side of a route left open at a section
 const BRIDGE = { x: 704, z: 146, half: 11, across: 3 }; // the Old Bridge's deck, along x
@@ -40,14 +43,19 @@ const FORD = { x: 412, z: 450 };
 const TABLELAND = { x: 558, z: 298, top: { x0: 500, x1: 616, z0: 250, z1: 346 }, ring: [120, 140] };
 const PINE_RIDGE = { x: 318, z: 214, top: { x0: 286, x1: 350, z0: 194, z1: 234 }, ring: [85, 105] };
 const SHOULDER = { x: 798, z: 382, top: { x0: 766, x1: 830, z0: 362, z1: 402 }, ring: [85, 105] };
-// A point on each Tableland ramp where closing a RAMP_CUT circle cuts it (high on the west and
+// A point on each Tableland ramp where closing a RAMP_CUT circle cuts it (at the top of the west and
 // east traverses, where the spur meets the face, and the gully's cut), and each ramp's foot.
 // The traverses are spurs with grassy flanks a tank can partly climb, so the circle spans the
 // spur's whole width there, not just its tread.
-const RAMP_CUTS = [{ x: 468, z: 252 }, { x: 648, z: 344 }, { x: 562, z: 362 }];
-const RAMP_CUT = 22;
+const RAMP_CUTS = [{ x: 484, z: 240 }, { x: 632, z: 356 }, { x: 562, z: 362 }];
+const RAMP_CUT = 20;
 const RAMP_FEET = [{ x: 440, z: 382 }, { x: 676, z: 214 }, { x: 546, z: 404 }];
 const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
+// Pine Ridge's two ramps (spurs) and where closing a RIDGE_CUT circle cuts each, high up where
+// it meets the top; Massif Shoulder's are their twins.
+const RIDGE_CUTS = [{ x: 306, z: 256 }, { x: 398, z: 220 }];
+const RIDGE_FEET = [{ x: 238, z: 282 }, { x: 394, z: 266 }];
+const RIDGE_CUT = 22;
 let cached = null;
 /** The level is large: read it once for all tests. */
 async function island() {
@@ -113,7 +121,7 @@ function closeBridge(nav) {
   }
 }
 
-test('island_01: three routes: north, centre and south each join the bases when the other two are closed', async () => {
+test('island_01: three routes: with the island closed at its three gates except a gap round one route, each route alone joins the bases', async () => {
   const { level, nav } = await island();
   for (const route of ['north', 'centre', 'south']) {
     for (const sec of SECTIONS) {
@@ -236,6 +244,50 @@ test('island_01: plateaus stand at their heights', async () => {
   for (let i = 0; i < RAMP_CUTS.length; i++) {
     const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RAMP_CUT); }));
     assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, RAMP_FEET[i].x, RAMP_FEET[i].z), `ramp ${i} alone joins its foot to the top`);
+  }
+});
+
+test('island_01: Pine Ridge and Massif Shoulder are reached only by their ramps', async () => {
+  const { level, nav } = await island();
+  for (const [name, pl, cuts, feet] of [['Pine Ridge', PINE_RIDGE, RIDGE_CUTS, RIDGE_FEET],
+    ['Massif Shoulder', SHOULDER, RIDGE_CUTS.map(twin), RIDGE_FEET.map(twin)]]) {
+    // A drivable point on the top (its middle may stand in the rim's pines).
+    const top = nearestDrivable(nav, pl.x, pl.z, 25);
+    assert.ok(top && sampleHeight(level, top.x, top.z) > 10, `${name}'s top is drivable`);
+    assert.equal(regionAt(nav, top.x, top.z), regionAt(nav, level.bases[0].x, level.bases[0].z), `${name}'s top is reached from the bases`);
+    const cut = variant(nav, (c) => cuts.forEach((r) => blockCircle(c, r.x, r.z, RIDGE_CUT)));
+    const alone = regionAt(cut, top.x, top.z);
+    assert.ok(alone > 0, `${name}'s top stays drivable`);
+    for (const b of level.bases) assert.notEqual(alone, regionAt(cut, b.x, b.z), `with its ramps closed ${name} is cut off from the ${b.kind} base`);
+    for (let i = 0; i < cuts.length; i++) {
+      const one = variant(nav, (c) => cuts.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RIDGE_CUT); }));
+      assert.equal(regionAt(one, top.x, top.z), regionAt(one, feet[i].x, feet[i].z), `${name}'s ramp ${i} alone joins its foot to the top`);
+      assert.equal(regionAt(one, top.x, top.z), regionAt(one, level.bases[0].x, level.bases[0].z), `and the bases`);
+    }
+  }
+});
+
+test('island_01: the plateau rims mix steep bank and cliff, in stretches', async () => {
+  const { level } = await island();
+  for (const [name, pl, minCliff] of [['the Tableland', TABLELAND, 0.12], ['Pine Ridge', PINE_RIDGE, 0.02],
+    ['Massif Shoulder', SHOULDER, 0.04]]) {
+    let cliff = 0, bank = 0, n = 0;
+    for (let a = 0; a < 2 * Math.PI; a += Math.PI / 90) {
+      // Along a ray from the middle of the top outwards: the steepest slope over 2 m.
+      let steepest = 0;
+      for (let r = 20; r < 150; r += 1) {
+        const x = pl.x + r * Math.cos(a), z = pl.z + r * Math.sin(a);
+        const g = Math.abs(sampleHeight(level, x + Math.cos(a), z + Math.sin(a)) - sampleHeight(level, x - Math.cos(a), z - Math.sin(a))) / 2;
+        steepest = Math.max(steepest, g);
+        if (sampleHeight(level, x, z) < sampleHeight(level, pl.x, pl.z) - 15 && r > 60) break;
+      }
+      n++;
+      if (steepest > 2.0) cliff++;
+      else if (steepest > 1.05) bank++;
+    }
+    console.log(`# ${name}: ${(100 * cliff / n).toFixed(0)}% cliff, ${(100 * bank / n).toFixed(0)}% steep bank`);
+    assert.ok(cliff / n >= minCliff, `${name}: cliff on ${(100 * cliff / n).toFixed(0)}% of its rim`);
+    assert.ok(bank / n >= 0.3, `${name}: steep bank on ${(100 * bank / n).toFixed(0)}% of its rim`);
   }
 });
 
@@ -362,6 +414,23 @@ test('island_01: sites: 3 build pads per base, one capture at the tower, 6 resou
   assert.ok(Math.hypot(tower[0].x - cap[0].x, tower[0].z - cap[0].z) < cap[0].r + 8, 'the capture ring lies at the tower');
   assert.ok(sampleHeight(level, cap[0].x, cap[0].z) > 20, 'the capture ring lies on the Tableland');
   assert.equal(kinds('resource').length, 6);
+  // By role: one by each home plateau, one by each wood, two at the Tableland's foot.
+  const res = kinds('resource'), used = new Set();
+  const take = (what, ok) => {
+    const s = res.find((q) => !used.has(q) && ok(q));
+    assert.ok(s, `a resource site ${what}`);
+    used.add(s);
+  };
+  for (const [name, p] of [['by Pine Ridge', PINE_RIDGE], ['by Massif Shoulder', SHOULDER]]) {
+    take(name, (q) => Math.hypot(q.x - p.x, q.z - p.z) < 110 && sampleHeight(level, q.x, q.z) < 8);
+  }
+  for (const [name, w] of Object.entries(WOODS)) take(`by ${name}`, (q) => Math.hypot(q.x - w.x, q.z - w.z) < 70);
+  for (const k of [1, 2]) {
+    take(`at the Tableland's foot (${k})`, (q) => {
+      const d = Math.hypot(q.x - TABLELAND.x, q.z - TABLELAND.z);
+      return d > 110 && d < 160 && sampleHeight(level, q.x, q.z) < 8;
+    });
+  }
   const solid = level.props.filter((p) => p.blocks).flatMap((p) => propColliders(p));
   for (const s of level.sites) {
     for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
