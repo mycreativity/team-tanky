@@ -1,4 +1,5 @@
 {
+  "name": "team-tanky",
   "type": "module",
   "private": true,
   "scripts": {

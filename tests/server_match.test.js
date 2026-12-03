@@ -2,15 +2,18 @@
 // clients, on island_01 loaded from disk. The tests reach into the server's match only to
 // stage what a short test cannot play out (a tank destroyed, a crater, the result) and to
 // check what the server holds; everything a player does goes over the socket.
+// A match is compared by identity with assert.ok(x === y), never assert.equal: a failing
+// assert.equal prints and diffs the whole match (its navigation grid too), which takes minutes.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { startServer } from '../server/main.js';
+import { startServer, startLoop, IDLE_WAKE_MS } from '../server/main.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { SIM_DT, STAMP_FLOATS } from '../src/sim/drive.js';
+import { SIM_DT, STAMP_FLOATS, MAX_CATCHUP_STEPS } from '../src/sim/drive.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { ORDER_EVERY, createLobby } from '../server/lobby.js';
@@ -33,6 +36,22 @@ async function until(cond, what, ms = 5000) {
   }
 }
 
+/** Resolves when client `c` has closed, with its close code; fails after `ms` (no hung runner). */
+function closed(c, ms = 3000) {
+  return new Promise((resolve, reject) => {
+    if (c.closed) { resolve(c.closeCode); return; }
+    const timer = setTimeout(() => reject(new Error('timed out waiting for the connection to close')), ms);
+    c.ws.once('close', (code) => { clearTimeout(timer); resolve(code); });
+  });
+}
+
+/** Waits until the server's loop has stepped the match `n` more times (it is running). */
+async function loopRuns(server, n = 3) {
+  const match = server.lobby.match;
+  const t0 = match.time;
+  await until(() => match.time >= t0 + (n - 0.5) * SIM_DT, `${n} steps of the loop`);
+}
+
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
   const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {}, ...opts });
@@ -52,11 +71,12 @@ class Client {
     c.read = 0;
     c.waiters = new Set();
     c.closed = false;
+    c.closeCode = null;
     c.ws.on('message', (data) => {
       c.msgs.push(JSON.parse(data.toString()));
       for (const w of c.waiters) w();
     });
-    c.ws.on('close', () => { c.closed = true; for (const w of c.waiters) w(); });
+    c.ws.on('close', (code) => { c.closed = true; c.closeCode = code; for (const w of c.waiters) w(); });
     c.ws.on('error', () => {});
     await new Promise((resolve, reject) => { c.ws.once('open', resolve); c.ws.once('error', reject); });
     return c;
@@ -138,12 +158,16 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     const first = await a.snap();
     const start = Date.now();
     let last = first, n = 0;
-    while (Date.now() - start < 1000) {
+    while (Date.now() - start < 1500) {
       const s = await a.snap();
       assert.ok(Math.abs(s.t - last.t - 2 * SIM_DT) < 1e-3, `snaps ${last.t} and ${s.t} are two steps apart`);
       last = s; n++;
     }
-    assert.ok(n >= 5 && n <= 40, `${n} snaps in a second`);
+    const wall = (Date.now() - start) / 1000;
+    assert.ok(n >= 8 && n <= 60, `${n} snaps in ${wall} s`);
+    // Match time keeps pace with the wall clock (loosely; the fake-clock loop test is exact).
+    const rate = (last.t - first.t) / wall;
+    assert.ok(rate > 0.5 && rate < 1.3, `${rate} match seconds per second`);
     assert.equal(last.tanks.length, 10);
     await b.snap();
     a.close(); b.close();
@@ -152,19 +176,25 @@ test('two players get sides 0 and 1 and snaps start', async () => {
 
 test('a move order changes the tank\'s dest in later snaps; each stamp arrives once', async () => {
   await withServer({}, async (server) => {
-    const { a, b, fa } = await twoPlayers(server);
+    const { a, b, fa, fb } = await twoPlayers(server);
     const own = fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]);
     const id = own[0];
     assert.equal(fa.routes[id].dest, null);
-    const stamps = [...fa.stamps.data];
-    let expected = fa.stamps.from + fa.stamps.data.length / STAMP_FLOATS;
-    const collect = (s) => {
-      assert.equal(s.stamps.from, expected, 'stamps follow on without a gap or a repeat');
-      assert.equal(s.stamps.stride, STAMP_FLOATS);
-      stamps.push(...s.stamps.data);
-      expected += s.stamps.data.length / STAMP_FLOATS;
-      return s;
+    // Each player's stamps, as its snaps deliver them after its full.
+    const collector = (full, who) => {
+      const got = { stamps: [...full.stamps.data], expected: full.stamps.from + full.stamps.data.length / STAMP_FLOATS };
+      got.first = got.expected;
+      got.collect = (s) => {
+        assert.equal(s.stamps.from, got.expected, `${who}: stamps follow on without a gap or a repeat`);
+        assert.equal(s.stamps.stride, STAMP_FLOATS);
+        got.stamps.push(...s.stamps.data);
+        got.expected += s.stamps.data.length / STAMP_FLOATS;
+        return s;
+      };
+      return got;
     };
+    const ca = collector(fa, 'a'), cb = collector(fb, 'b');
+    const collect = ca.collect;
     a.send({ type: 'move', ids: [id], x: 200, z: 298 });
     let s, tries = 0;
     do s = collect(await a.snap()); while (!(s.routes[id] && s.routes[id].dest) && ++tries < 60);
@@ -172,7 +202,7 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     assert.ok(Math.hypot(dest.x - 200, dest.z - 298) < 8.5, 'dest at the order point');
     assert.ok(path.length >= 1);
     // b sees no routes of a's tanks.
-    const sb = await b.snap();
+    const sb = cb.collect(await b.snap());
     assert.equal(sb.routes[id], undefined);
     // The tank drives: it moves in later snaps and leaves stamps, each sent once.
     const x0 = s.tanks.find((t) => t[0] === id)[3];
@@ -180,10 +210,15 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     do s = collect(await a.snap()); while (Math.abs(s.tanks.find((t) => t[0] === id)[3] - x0) <= 3 && Date.now() < deadline);
     assert.ok(Math.abs(s.tanks.find((t) => t[0] === id)[3] - x0) > 3, 'the tank moved');
     for (let i = 0; i < 5; i++) collect(await a.snap());
+    // b's snaps, in order, until b has had as many stamps as a: each player has its own count.
+    while (cb.expected < ca.expected) cb.collect(await b.snap());
     const tracks = server.lobby.match.tracks;
-    assert.ok(expected > 0 && expected <= tracks.count);
-    assert.equal(stamps.length, expected * STAMP_FLOATS);
-    for (let i = 0; i < stamps.length; i++) assert.ok(Math.abs(stamps[i] - tracks.data[i]) <= 0.005, `stamp float ${i}`);
+    for (const [who, got] of [['a', ca], ['b', cb]]) {
+      assert.ok(got.expected > got.first, `${who} got new stamps`);
+      assert.ok(got.expected <= tracks.count);
+      assert.equal(got.stamps.length, got.expected * STAMP_FLOATS);
+      for (let i = 0; i < got.stamps.length; i++) assert.ok(Math.abs(got.stamps[i] - tracks.data[i]) <= 0.005, `${who}: stamp float ${i}`);
+    }
     a.close(); b.close();
   });
 });
@@ -231,7 +266,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     // A message over the size cap closes that connection only; the server runs on.
     const c = await Client.open(server.port);
     c.send(`{"type":"hello","pad":"${'x'.repeat(MAX_MESSAGE_BYTES * 2)}"}`);
-    await new Promise((resolve) => { if (c.closed) resolve(); else c.ws.once('close', resolve); });
+    await closed(c);
     await sleep(100);
     assert.equal(snapshot(), before, 'no tank got a path, a dest or a target');
     assert.deepEqual(match.wrecks.find((w) => w.id === dead), wreck);
@@ -309,6 +344,49 @@ test('a dropped client reconnects with its token to the same side and receives f
   });
 });
 
+/** Fills the match's track log with `n` stamps shaped like real ones (varied, not compressible to nothing). */
+function stageStamps(match, n) {
+  const data = new Float32Array((n + 1024) * STAMP_FLOATS);
+  let x = 300, z = 300, h = 0, seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  for (let i = 0; i < n; i++) {
+    h += (rand() - 0.5) * 0.3;
+    x += Math.cos(h) * 0.9; z += Math.sin(h) * 0.9;
+    if (x < 50 || x > 950 || z < 50 || z > 950) { x = 200 + rand() * 600; z = 200 + rand() * 600; }
+    const o = i * STAMP_FLOATS;
+    data[o] = x; data[o + 1] = z; data[o + 2] = h;
+    for (let k = 3; k < STAMP_FLOATS; k++) data[o + k] = rand() < 0.3 ? 1 : 0;
+  }
+  match.tracks = { count: n, data };
+}
+
+test('a reconnect late in a busy match (a full of megabytes) gets snaps again right after its full', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, tokenA } = await twoPlayers(server);
+    // A full of about 3.5 MB of stamps, compressed (the client negotiates permessage-deflate,
+    // as browsers do). Counting the full itself as backlog refused every snap after it and
+    // gave this connection nothing but fulls. A real match reaches that with about 1.5 MB
+    // (60k stamps, 9 minutes of ten tanks driving) between two machines; in one process over
+    // loopback the socket drains faster, so the test needs more to show it.
+    stageStamps(server.lobby.match, 150000);
+    a.drop();
+    await sleep(100);
+    const a2 = await Client.open(server.port);
+    assert.ok(a2.ws.extensions.includes('permessage-deflate'), 'compression negotiated');
+    a2.send({ type: 'hello', token: tokenA });
+    await a2.welcome('playing');
+    const f = await a2.full();
+    assert.ok(f.stamps.data.length / STAMP_FLOATS >= 150000);
+    const first = await a2.snap(() => true, 'a snap within a second of the full', 1000);
+    assert.equal(first.stamps.from, f.stamps.data.length / STAMP_FLOATS, 'snaps follow on from the full');
+    await sleep(1000);
+    const later = a2.msgs.slice(a2.read);
+    assert.equal(later.filter((m) => m.type === 'full').length, 0, 'no second full');
+    assert.ok(later.filter((m) => m.type === 'snap').length >= 8, `${later.filter((m) => m.type === 'snap').length} snaps in the next second`);
+    a2.close(); b.close();
+  });
+});
+
 test('third visitor gets full', async () => {
   await withServer({}, async (server) => {
     const { a, b } = await twoPlayers(server);
@@ -320,7 +398,7 @@ test('third visitor gets full', async () => {
     c.send({ type: 'play' });
     assert.equal((await c.welcome()).state, 'full');
     c.send({ type: 'move', ids: [1], x: 200, z: 298 });
-    await sleep(300);
+    for (let i = 0; i < 4; i++) await a.snap(); // the loop ran on meanwhile
     assert.equal(c.msgs.some((m) => m.type === 'snap' || m.type === 'full'), false, 'a visitor gets no match state');
     assert.equal(server.lobby.match.tanks.find((t) => t.id === 1).dest, null);
     a.close(); b.close(); c.close();
@@ -335,19 +413,19 @@ test('both gone 120 s ends the match', async () => {
     a.close();
     await until(() => server.lobby.seats[0].goneSince !== null, 'a gone');
     clock.t += 500;
-    await sleep(300); // a few loop wake-ups
+    for (let i = 0; i < 4; i++) await b.snap(); // the loop ran (and ticked) meanwhile
     assert.ok(server.lobby.match, 'one player left: the match stays');
     b.close();
     await until(() => server.lobby.seats[1].goneSince !== null, 'b gone');
     clock.t += 119;
-    await sleep(300);
+    await loopRuns(server);
     const c = await Client.open(server.port);
     c.send({ type: 'hello' });
     assert.equal((await c.welcome()).state, 'full', 'not yet after 119 s');
     clock.t += 2;
     // Whoever is connected hears the lobby is free again.
     assert.equal((await c.welcome('idle')).side, null);
-    assert.equal(server.lobby.match, null);
+    assert.ok(server.lobby.match === null, 'server.lobby.match === null');
     // The old token no longer has a side; a new match can start.
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
@@ -363,7 +441,7 @@ test('a silent client is dropped by the heartbeat', async () => {
     const quiet = await Client.open(server.port, { autoPong: false });
     quiet.send({ type: 'hello' });
     await quiet.welcome();
-    await new Promise((resolve) => { if (quiet.closed) resolve(); else quiet.ws.once('close', resolve); });
+    await closed(quiet);
     // A client that answers pings stays.
     const fine = await Client.open(server.port);
     fine.send({ type: 'hello' });
@@ -384,21 +462,24 @@ test('rematch when both ask', async () => {
     await a.snap((m) => m.events.some((e) => e.type === 'destroyed'), 'the wreck');
     assert.equal(speedAt(old.nav, victim.x, victim.z), 0, 'the wreck blocks the grid');
     a.send({ type: 'rematch' }); // not yet ended: nothing
+    b.send({ type: 'rematch' });
+    for (let i = 0; i < 3; i++) await a.snap(); // both read and ignored before the end
+    assert.ok(server.lobby.match === old, 'no rematch during play');
     old.result = { winner: 0, reason: 'eliminated' };
-    await a.welcome('ended');
+    assert.deepEqual((await a.welcome('ended')).rematch, [false, false]);
     await b.welcome('ended');
     a.send({ type: 'rematch' });
     const wa = await a.welcome('ended');
     assert.deepEqual(wa.rematch, [true, false]);
-    assert.equal(server.lobby.match, old);
+    assert.ok(server.lobby.match === old, 'server.lobby.match === old');
     b.send({ type: 'rematch' });
     assert.equal((await a.welcome('playing')).side, 0);
     assert.equal((await b.welcome('playing')).side, 1);
     const f = await a.full();
     await b.full();
     const fresh = server.lobby.match;
-    assert.notEqual(fresh, old);
-    assert.notEqual(fresh.nav, old.nav, 'a navigation grid of its own');
+    assert.ok(fresh !== old, 'fresh !== old');
+    assert.ok(fresh.nav !== old.nav, 'a navigation grid of its own');
     assert.ok(speedAt(fresh.nav, victim.x, victim.z) > 0, 'no wreck in the new grid');
     assert.equal(f.tanks.length, 10);
     assert.deepEqual(f.wrecks, []);
@@ -449,4 +530,207 @@ test('a backed-up connection gets the full state again instead of its next snap'
   const n = sent.get(b).length;
   lobby.message(b, { type: 'play' });
   assert.deepEqual(sent.get(b).slice(n).map((m) => m.type), ['welcome']);
+});
+
+/**
+ * The lobby on its own (no sockets, no timers): `t` is its clock, `refuse(conn, msg)` makes
+ * send() refuse a message the way main.js refuses a snap or full to a backed-up socket.
+ */
+function pureLobby() {
+  const env = { t: 1000, refuse: () => false, sent: new Map() };
+  const send = (conn, msg) => {
+    if (env.refuse(conn, msg)) return false;
+    env.sent.get(conn).push(msg);
+    return true;
+  };
+  env.lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send });
+  /** A new connection that says hello (with `token`, or as a first visit). */
+  env.join = (token = null) => {
+    const c = {};
+    env.sent.set(c, []);
+    env.lobby.open(c);
+    env.lobby.message(c, { type: 'hello', token });
+    return c;
+  };
+  env.token = (c) => env.sent.get(c).find((m) => m.type === 'welcome').token;
+  /** Two players a (side 0) and b (side 1) in a match. */
+  env.match = () => {
+    const a = env.join(), b = env.join();
+    env.lobby.message(a, { type: 'play' });
+    env.lobby.message(b, { type: 'play' });
+    assert.equal(env.lobby.state, 'playing');
+    return { a, b, tokenA: env.token(a), tokenB: env.token(b) };
+  };
+  return env;
+}
+
+test('a player who drops and comes back with its token keeps the match when the other leaves', () => {
+  const env = pureLobby();
+  const { lobby } = env;
+  const { a, b, tokenA } = env.match();
+  const match = lobby.match;
+  lobby.close(a);
+  const a2 = env.join(tokenA); // back, on a new connection
+  lobby.close(b);
+  env.t += 200;
+  lobby.tick();
+  assert.ok(lobby.match === match, 'a is back: one player gone keeps the match');
+  assert.equal(lobby.state, 'playing');
+  // Now a leaves too: both gone, counted from a's leaving.
+  lobby.close(a2);
+  env.t += 119;
+  lobby.tick();
+  assert.ok(lobby.match === match, 'not yet 120 s since both were gone');
+  env.t += 2;
+  lobby.tick();
+  assert.ok(lobby.match === null, 'lobby.match === null');
+  assert.equal(lobby.state, 'idle');
+});
+
+test('a new connection of a player that takes over from its open old one keeps the match', () => {
+  const env = pureLobby();
+  const { lobby } = env;
+  const { a, b, tokenA } = env.match();
+  const match = lobby.match;
+  const a2 = env.join(tokenA); // the phone reconnects before the old socket is closed
+  lobby.close(a); // the heartbeat closes the old one
+  lobby.close(b);
+  env.t += 200;
+  lobby.tick();
+  assert.ok(lobby.match === match, 'a is still there on its new connection');
+  lobby.close(a2);
+  env.t += 121;
+  lobby.tick();
+  assert.ok(lobby.match === null, 'lobby.match === null');
+});
+
+test('a reconnect between two snaps does not get the events its full already holds', () => {
+  const env = pureLobby();
+  const { lobby, sent } = env;
+  const { b, tokenA } = env.match();
+  const craters = (m) => m.events.filter((e) => e.type === 'crater').map((e) => [e.x, e.z, e.r]);
+  lobby.step(); lobby.step(); // a snap
+  // An event on the odd step (no snap after it), its effect in the match.
+  lobby.match.craters.push({ x: 1, z: 2, r: 3 });
+  lobby.match.events.push({ type: 'crater', x: 1, z: 2, r: 3 });
+  lobby.step();
+  const a2 = env.join(tokenA);
+  const full = sent.get(a2).find((m) => m.type === 'full');
+  assert.deepEqual(full.craters, [[1, 2, 3]]);
+  // An event on the next step, after the full: a2 must get that one.
+  lobby.match.craters.push({ x: 4, z: 5, r: 6 });
+  lobby.match.events.push({ type: 'crater', x: 4, z: 5, r: 6 });
+  lobby.step(); // a snap
+  const snapA2 = sent.get(a2).filter((m) => m.type === 'snap');
+  assert.equal(snapA2.length, 1);
+  assert.deepEqual(craters(snapA2[0]), [[4, 5, 6]], 'only the event after the full');
+  assert.deepEqual(craters(sent.get(b).filter((m) => m.type === 'snap').at(-1)), [[1, 2, 3], [4, 5, 6]], 'b had no full: both');
+  // And the snap after that carries no old events for anyone.
+  lobby.step(); lobby.step();
+  assert.deepEqual(craters(sent.get(a2).filter((m) => m.type === 'snap').at(-1)), []);
+});
+
+test('a connection backed up when the match ends still gets the result', () => {
+  const env = pureLobby();
+  const { lobby, sent } = env;
+  const { a } = env.match();
+  for (let i = 0; i < 4; i++) lobby.step();
+  env.refuse = (conn, msg) => conn === a && (msg.type === 'snap' || msg.type === 'full');
+  lobby.match.result = { winner: 1, reason: 'eliminated' };
+  lobby.step();
+  assert.equal(lobby.state, 'ended');
+  env.refuse = () => false;
+  const n = sent.get(a).length;
+  for (let i = 0; i < 3; i++) { lobby.step(); lobby.tick(); }
+  const fulls = sent.get(a).slice(n).filter((m) => m.type === 'full');
+  assert.equal(fulls.length, 1, 'one full, once the socket takes it');
+  assert.deepEqual(fulls[0].result, { winner: 1, reason: 'eliminated' });
+  assert.equal(fulls[0].state, 'ended');
+});
+
+test('rematch during play does nothing', () => {
+  const env = pureLobby();
+  const { lobby, sent } = env;
+  const { a, b } = env.match();
+  const match = lobby.match;
+  lobby.message(a, { type: 'rematch' });
+  lobby.message(b, { type: 'rematch' });
+  assert.ok(lobby.match === match, 'lobby.match === match');
+  assert.equal(lobby.state, 'playing');
+  match.result = { winner: 0, reason: 'eliminated' };
+  lobby.step();
+  assert.equal(lobby.state, 'ended');
+  assert.deepEqual(sent.get(a).filter((m) => m.type === 'welcome').at(-1).rematch, [false, false]);
+});
+
+/**
+ * The server's match loop on a fake clock: wake-ups are fired by hand, each `late` seconds
+ * after the time the loop asked for (a busy machine).
+ */
+function fakeLoop(lobby) {
+  const env = { t: 50, next: null };
+  env.stop = startLoop(lobby, { monotonic: () => env.t, schedule: (fn, ms) => { env.next = { fn, ms }; return 0; }, cancel: () => {} });
+  env.wake = (late = 0) => { env.t += env.next.ms / 1000 + late; env.next.fn(); };
+  env.jump = (seconds) => { env.t += seconds; env.next.fn(); };
+  return env;
+}
+
+test('the match loop steps 30 times a second of its clock and does not drift', () => {
+  const lobby = { state: 'playing', steps: 0, step() { this.steps++; }, tick() {} };
+  const loop = fakeLoop(lobby);
+  assert.equal(lobby.steps, 1, 'a match starting now: one step');
+  let seed = 3;
+  const late = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32) * 0.004; // 0 to 4 ms late
+  const t0 = loop.t, s0 = lobby.steps;
+  while (loop.t - t0 < 1) loop.wake(late());
+  assert.ok(Math.abs(lobby.steps - s0 - (loop.t - t0) / SIM_DT) <= 1, `${lobby.steps - s0} steps in ${loop.t - t0} s`);
+  while (loop.t - t0 < 10) loop.wake(late());
+  assert.ok(Math.abs(lobby.steps - s0 - (loop.t - t0) / SIM_DT) <= 1, `${lobby.steps - s0} steps in ${loop.t - t0} s: no drift`);
+  // A long stall (the process was paused): a capped catch-up, the rest dropped, no burst after.
+  let before = lobby.steps;
+  loop.jump(10);
+  assert.equal(lobby.steps - before, MAX_CATCHUP_STEPS);
+  before = lobby.steps;
+  loop.wake();
+  assert.equal(lobby.steps - before, 1, 'one step on the next wake-up');
+  loop.stop();
+});
+
+test('a lobby cleared by tick() and a new match before the next wake-up: no catch-up burst', () => {
+  let clear = false;
+  const lobby = { state: 'playing', steps: 0, step() { this.steps++; }, tick() { if (clear) this.state = 'idle'; } };
+  const loop = fakeLoop(lobby);
+  for (let i = 0; i < 10; i++) loop.wake();
+  clear = true;
+  loop.wake();
+  clear = false;
+  assert.equal(lobby.state, 'idle');
+  assert.equal(loop.next.ms, IDLE_WAKE_MS);
+  lobby.state = 'playing'; // two players tap Play within the idle wait
+  const before = lobby.steps;
+  loop.wake();
+  assert.equal(lobby.steps - before, 1, 'the new match starts with one step');
+  loop.stop();
+});
+
+test('shutdown closes clients with 1001 going away; HTTP keep-alive outlasts Traefik\'s idle pool', async () => {
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
+  let closedServer = false;
+  try {
+    const agent = new http.Agent({ keepAlive: true });
+    const headers = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: server.port, path: '/', agent }, (res) => { res.resume(); res.on('end', () => resolve(res.headers)); }).on('error', reject);
+    });
+    agent.destroy();
+    assert.equal(headers['keep-alive'], 'timeout=95');
+    const c = await Client.open(server.port);
+    c.send({ type: 'hello' });
+    await c.welcome();
+    const code = closed(c);
+    await server.close();
+    closedServer = true;
+    assert.equal(await code, 1001);
+  } finally {
+    if (!closedServer) await server.close();
+  }
 });

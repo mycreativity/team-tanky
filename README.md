@@ -23,7 +23,7 @@ The server, `node server/main.js`:
 - **Port:** `PORT` (default 80). One HTTP port for the files and the WebSocket at `/ws`.
 - **Level:** `LEVEL` (default `island_01`), loaded from `levels/` once at start.
 - **Files:** only what the browser loads (`index.html`, `style.css`, `version.txt`, `src/`, `vendor/`, `assets/`, `levels/`), with `Cache-Control: no-cache`, content ETags and gzip (`server/static.js`; it replaced nginx).
-- **The match:** two players. The first to tap Play gets side 0 (west), the second side 1, and the match runs at 30 steps a second with snapshots 15 times a second (`server/lobby.js`, messages in `src/net/protocol.js`). A phone that drops out comes back to its side with its token; with both players gone for 120 s the match ends.
+- **The match:** two players. The first to tap Play gets side 0 (west), the second side 1, and the match runs at 30 steps a second with snapshots 15 times a second (`server/lobby.js`, messages in `src/net/protocol.js`). A phone that drops out comes back to its side with its token; with both players gone for 120 s the match ends. One player gone keeps the match and both seats, so a player who comes back on another device or in a private window (a new token) is told the match is full. To free the lobby, both close the page and wait 2 minutes.
 - **Stopping:** Ctrl-C (or SIGTERM).
 
 `python3 -m http.server 8080 --bind 0.0.0.0` still serves the page for `?sandbox`, without online play.
