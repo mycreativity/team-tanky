@@ -20,7 +20,15 @@
 // (drive.js) and throws mud spray. A shallow low without mud shows no water (the sea surface
 // lies at 0 m and the ground shader draws standing water only on mud), so it drives as the
 // ground. A body is judged as a whole, so a shallow pocket joined to a stream is part of the
-// stream, and a pool's cells with little mud are as slow as the rest.
+// stream, a pool with a single node below DEEP_WATER blocks whole, and a pool's cells with
+// little mud are as slow as the rest (and count as mud too). Bodies join only side to side;
+// a pool that touches deep water only at a corner stays open, which leaks no crossing,
+// since segmentClear refuses a segment through the corner of a blocked cell. waterBodies
+// lists the bodies; the level check (level_check.js, water-depth) keeps every inland body's
+// lowest ground clear of DEEP_WATER, so a small edit cannot flip a pool or a stream.
+// The cap is on the ground's speed: a tank kind's speed factor applies on top (drive.js,
+// rules.js), so a light tank (factor 1.3) does about 2.6 m/s in standing water, as it does
+// 3.25 m/s in mud. Light tanks are meant to be faster everywhere.
 //
 // A cell is blocked (speed 0) when
 //   - deep water: it belongs to a deep body of water (above);
@@ -68,7 +76,7 @@ const EPS = 1e-6; // cells within this distance of a segment count as under it
 export function buildNavGrid(level) {
   const h = level.height, g = level.ground;
   const cell = NAV_CELL, minX = level.minX, minZ = level.minZ;
-  const nx = Math.floor(level.width / cell + 1e-9) + 1, nz = Math.floor(level.depth / cell + 1e-9) + 1;
+  const { nx, nz } = gridSize(level);
   const n = nx * nz;
   const nav = {
     minX, minZ, cell, nx, nz,
@@ -76,16 +84,13 @@ export function buildNavGrid(level) {
     mud: new Uint8Array(n),
     region: new Int32Array(n),
   };
-  const water = new Uint8Array(n); // 0 dry, WET, DEEP (see standingWater)
-  const onSea = seaTest(level.shore);
+  const samples = waterSamples(level, nx, nz);
   const box = boxMean(h, Math.round(SMOOTH_HALF / h.cell));
   const d = Math.round(SLOPE_HALF / h.cell);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const o = iz * nx + ix;
     const x = ix * cell, z = iz * cell; // relative to (minX, minZ)
     const hi = Math.min(h.nx - 1, Math.round(x / h.cell)), hj = Math.min(h.nz - 1, Math.round(z / h.cell));
-    const ground = h.data[hj * h.nx + hi];
-    if (ground < WATER_LEVEL) water[o] = ground < DEEP_WATER || onSea(x, z) ? DEEP : WET;
     const i0 = Math.max(0, hi - d), i1 = Math.min(h.nx - 1, hi + d);
     const j0 = Math.max(0, hj - d), j1 = Math.min(h.nz - 1, hj + d);
     const gx = (box(i1, hj) - box(i0, hj)) / ((i1 - i0) * h.cell);
@@ -102,54 +107,81 @@ export function buildNavGrid(level) {
     nav.mud[o] = g.data[t + MUD];
     nav.speed[o] = steep || g.data[t + ROCK] > ROCK_LIMIT || rest === 0 ? 0 : sum / rest;
   }
-  standingWater(nav, water);
+  // Water (see the header): a deep body blocks whole; standing water in mud is slow, and mud.
+  for (const b of findWaterBodies(level, nx, nz, samples)) {
+    for (const o of b.cells) {
+      if (b.deep) nav.speed[o] = 0;
+      else if (b.muddy) { nav.speed[o] = Math.min(nav.speed[o], STANDING_WATER_SPEED); nav.mud[o] = 255; }
+    }
+  }
   applyObstacles(nav, level.props);
   return nav;
 }
 
-const WET = 1, DEEP = 2; // water[] marks: a water cell, and one that makes its body deep
-
-/**
- * True when the shore map puts (x, z) (relative to the level's origin) on the sea. Without a
- * shore map nothing is sea.
- */
-function seaTest(shore) {
-  if (!shore) return () => false;
-  return (x, z) => {
-    const i = Math.min(shore.nx - 1, Math.round(x / shore.cell)), j = Math.min(shore.nz - 1, Math.round(z / shore.cell));
-    return shore.data[j * shore.nx + i] < SHORE_LINE;
-  };
+/** Nodes of the navigation grid of a level along x and z. */
+function gridSize(level) {
+  return { nx: Math.floor(level.width / NAV_CELL + 1e-9) + 1, nz: Math.floor(level.depth / NAV_CELL + 1e-9) + 1 };
 }
 
 /**
- * Judges each body of water (four-connected water cells, see the header): a body with a DEEP
- * cell is blocked whole; in one that holds mud the speed is capped at STANDING_WATER_SPEED and
- * the mud weight raised to 255; any other keeps its ground speed. Steep or rocky cells stay
- * blocked.
+ * Per cell of the navigation grid: the ground at its node (height grid node), whether the
+ * shore map puts the node on sea (without a shore map nothing is), and the mud weight of the
+ * ground texel there. {ground: Float32Array, sea: Uint8Array, mud: Uint8Array}.
  */
-function standingWater(nav, water) {
-  const { nx, nz, speed, mud } = nav;
-  const seen = new Uint8Array(nx * nz), body = new Int32Array(nx * nz);
-  for (let start = 0; start < nx * nz; start++) {
-    if (!water[start] || seen[start]) continue;
-    let n = 0, deep = false, muddy = false;
-    seen[start] = 1;
-    body[n++] = start;
-    for (let k = 0; k < n; k++) {
-      const o = body[k], ix = o % nx;
-      if (water[o] === DEEP) deep = true;
-      if (mud[o] > WET_MUD) muddy = true;
-      if (ix > 0 && water[o - 1] && !seen[o - 1]) { seen[o - 1] = 1; body[n++] = o - 1; }
-      if (ix < nx - 1 && water[o + 1] && !seen[o + 1]) { seen[o + 1] = 1; body[n++] = o + 1; }
-      if (o >= nx && water[o - nx] && !seen[o - nx]) { seen[o - nx] = 1; body[n++] = o - nx; }
-      if (o < nx * (nz - 1) && water[o + nx] && !seen[o + nx]) { seen[o + nx] = 1; body[n++] = o + nx; }
-    }
-    for (let k = 0; k < n; k++) {
-      const o = body[k];
-      if (deep) speed[o] = 0;
-      else if (muddy) { speed[o] = Math.min(speed[o], STANDING_WATER_SPEED); mud[o] = 255; }
-    }
+function waterSamples(level, nx, nz) {
+  const h = level.height, g = level.ground, s = level.shore;
+  const out = { ground: new Float32Array(nx * nz), sea: new Uint8Array(nx * nz), mud: new Uint8Array(nx * nz) };
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    const o = iz * nx + ix, x = ix * NAV_CELL, z = iz * NAV_CELL; // relative to the origin
+    out.ground[o] = h.data[Math.min(h.nz - 1, Math.round(z / h.cell)) * h.nx + Math.min(h.nx - 1, Math.round(x / h.cell))];
+    out.mud[o] = g.data[(Math.min(g.nz - 1, Math.round(z / g.cell)) * g.nx + Math.min(g.nx - 1, Math.round(x / g.cell))) * 8 + MUD];
+    if (s) out.sea[o] = s.data[Math.min(s.nz - 1, Math.round(z / s.cell)) * s.nx + Math.min(s.nx - 1, Math.round(x / s.cell))] < SHORE_LINE ? 1 : 0;
   }
+  return out;
+}
+
+/**
+ * The bodies of water of a level on its navigation grid (see the header), in scan order of
+ * their first cell: [{cells: Int32Array of cell indices, minGround (metres, the lowest node),
+ * sea (a node on sea), deep (sea, or minGround below DEEP_WATER: blocked), muddy (a mud weight
+ * above WET_MUD: standing water in mud when not deep), x0, z0, x1, z1 (the nodes' bounds in
+ * metres)}]. buildNavGrid judges water by exactly these; the level check reads them too.
+ */
+export function waterBodies(level) {
+  const { nx, nz } = gridSize(level);
+  return findWaterBodies(level, nx, nz, waterSamples(level, nx, nz));
+}
+
+/** Four-connected flood fill over the water cells (ground below WATER_LEVEL); see waterBodies. */
+function findWaterBodies(level, nx, nz, { ground, sea, mud }) {
+  const n = nx * nz, water = (o) => ground[o] < WATER_LEVEL;
+  const seen = new Uint8Array(n), stack = new Int32Array(n), bodies = [];
+  for (let start = 0; start < n; start++) {
+    if (seen[start] || !water(start)) continue;
+    let count = 0, minGround = Infinity, onSea = false, muddy = false;
+    let ix0 = nx, ix1 = -1, iz0 = nz, iz1 = -1;
+    seen[start] = 1;
+    stack[count++] = start;
+    for (let k = 0; k < count; k++) {
+      const o = stack[k], ix = o % nx, iz = (o - ix) / nx;
+      if (ground[o] < minGround) minGround = ground[o];
+      if (sea[o]) onSea = true;
+      if (mud[o] > WET_MUD) muddy = true;
+      if (ix < ix0) ix0 = ix;
+      if (ix > ix1) ix1 = ix;
+      if (iz < iz0) iz0 = iz;
+      if (iz > iz1) iz1 = iz;
+      if (ix > 0 && !seen[o - 1] && water(o - 1)) { seen[o - 1] = 1; stack[count++] = o - 1; }
+      if (ix < nx - 1 && !seen[o + 1] && water(o + 1)) { seen[o + 1] = 1; stack[count++] = o + 1; }
+      if (iz > 0 && !seen[o - nx] && water(o - nx)) { seen[o - nx] = 1; stack[count++] = o - nx; }
+      if (iz < nz - 1 && !seen[o + nx] && water(o + nx)) { seen[o + nx] = 1; stack[count++] = o + nx; }
+    }
+    bodies.push({
+      cells: stack.slice(0, count), minGround, sea: onSea, deep: onSea || minGround < DEEP_WATER, muddy,
+      x0: level.minX + ix0 * NAV_CELL, z0: level.minZ + iz0 * NAV_CELL, x1: level.minX + ix1 * NAV_CELL, z1: level.minZ + iz1 * NAV_CELL,
+    });
+  }
+  return bodies;
 }
 
 /**

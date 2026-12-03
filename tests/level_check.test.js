@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkLevel } from '../src/world/level_check.js';
+import { checkLevel, waterReport } from '../src/world/level_check.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -54,4 +54,27 @@ test('fair is a factor of 1.25, both ways', () => {
   assert.equal(ratioBroken(12, 390), false); // (12 / 2.5 + 138 / 7) / (150 / 7), about 1.14
   assert.equal(ratioBroken(45, 390), true); // about 1.54, massif side
   assert.equal(ratioBroken(45, 90), true); // bay side
+});
+
+test('water-depth: an inland pool whose lowest ground lies within DEPTH_MARGIN of DEEP_WATER breaks the rule', () => {
+  // A round mud pool off the route (floor 0.1 m) with one node at `low`. The fixture's shore
+  // map is a stand-in from the height (below about -0.13 m reads as sea); the island's inland
+  // ground is marked land, as a real shore map would have it (the deep pocket by the bay base
+  // then is inland water too, far below DEEP_WATER).
+  const withPool = (low) => {
+    const L = fixtureLevel({
+      shape: (x, z, h) => (x === 240 && z === 210 ? low : Math.hypot(x - 240, z - 210) < 8 ? Math.min(h, 0.1) : h),
+      paint: [{ ground: 'mud', x: 240, z: 210, r: 10 }],
+    });
+    const s = L.shore;
+    for (let j = 44; j <= 236; j++) for (let i = 44; i <= 436; i++) s.data[j * s.nx + i] = Math.max(s.data[j * s.nx + i], 129);
+    return L;
+  };
+  assert.deepEqual(check(withPool(0.05)), []); // 0.30 m above DEEP_WATER: a shallow pool
+  assert.deepEqual(check(withPool(-0.2)), ['water-depth']); // 0.05 m above: too close
+  assert.deepEqual(check(withPool(-0.3)), ['water-depth']); // 0.05 m below: too close
+  assert.deepEqual(check(withPool(-0.6)), []); // 0.35 m below: plainly deep
+  const pool = waterReport(withPool(-0.2)).find((b) => b.x0 <= 240 && b.x1 >= 240 && b.z0 <= 210 && b.z1 >= 210);
+  assert.ok(pool && pool.tooClose && !pool.deep && pool.muddy && pool.cells > 20, 'the report flags the pool');
+  assert.ok(Math.abs(pool.minGround - -0.2) < 0.01, `its lowest ground ${pool.minGround}`);
 });

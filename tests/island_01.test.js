@@ -24,6 +24,7 @@ import { createMatch, groupSlots, orderMove as orderGroup, stepMatch } from '../
 import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
+import { checkInlandWater } from './helpers/water_bodies.js';
 
 const NAME = 'island_01';
 
@@ -233,17 +234,31 @@ function shoreByte(level, x, z) {
 }
 const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 
-test('island_01: the mire pools are shallow standing water: drivable at standing-water speed', async () => {
+test('island_01: the mire pools are shallow standing water: drivable at standing-water speed, and mud', async () => {
   const { level, nav } = await island();
-  let pool = 0;
+  let pool = 0, lowMud = 0;
   for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
     const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
     if (!inBox(MIRE_VALLEY, x, z) || nodeHeight(level, x, z) >= WATER_LEVEL) continue;
-    const v = nav.speed[iz * nav.nx + ix];
+    const o = iz * nav.nx + ix, v = nav.speed[o];
     assert.ok(v > 0 && v <= STANDING_WATER_SPEED + 1e-6, `mire water at (${x}, ${z}) drives at ${v} m/s`);
+    // Standing water counts as full mud, also where the paint has little mud (the tank gets
+    // muddy and leaves wet tracks there, drive.js).
+    assert.equal(nav.mud[o], 255, `mire water at (${x}, ${z}) counts as full mud`);
+    if (weight(level, 4, x, z) <= 127 / 255) lowMud++;
     if (inBox(MIRE_POOL, x, z)) pool++;
   }
   assert.ok(pool >= 100, `${pool} cells of standing water in the big pool`);
+  assert.ok(lowMud >= 20, `${lowMud} of them painted with little mud (weight 127 or less)`);
+});
+
+test('island_01: inland water keeps clear of DEEP_WATER: the mire\'s pools shallow, the stream and the gorge deep', async () => {
+  const { level } = await island();
+  const report = checkInlandWater(level, {
+    shallow: [{ name: 'Mire Valley', ...MIRE_VALLEY }],
+    deep: [{ name: 'the stream above the Ford', x0: 380, x1: 480, z0: 418, z1: 460 }, { name: 'the gorge', x0: 600, x1: 715, z0: 130, z1: 255 }],
+  });
+  assert.equal(report.length, 6, 'the gorge, the stream above the Ford and the four mire pools');
 });
 
 test('island_01: only the mire\'s pools open: the sea, its beaches, the stream and the gorge stay blocked', async () => {

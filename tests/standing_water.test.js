@@ -4,8 +4,9 @@
 // Shallow water in mud is standing water, drivable at no more than STANDING_WATER_SPEED, and
 // counts as full mud (the tank gets muddy and leaves wet tracks); a shallow low without mud
 // drives as its ground. On a fixture: a mud pool from wall to wall that a tank must drive
-// through, an inland stream crossed only at its ford, the sea and its wet beach, a shallow
-// pocket joined to the stream, and a grass dip.
+// through (with a patch painted earth), an inland stream crossed only at its ford, the sea
+// and its wet beach, a shallow pocket joined to the stream, a grass dip, a pool with one
+// node below DEEP_WATER, and a pool at the head of a short stream.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +17,7 @@ import {
 } from '../src/world/navgrid.js';
 import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
+import { waterReport } from '../src/world/level_check.js';
 
 // The fixture island spans x 40..440, z 40..240. Two trenches cross it from cliff to cliff:
 // a mud pool at x 240 (floor 0.1 m, one dip to -0.1 m) and a stream at x 320 (bed -0.5 m)
@@ -26,6 +28,11 @@ const STREAM = { x: 320, bed: -0.5, half: 4, bank: 10 };
 const FORD = { z: 140, half: 5, crest: 0.45 };
 const POCKET = { x: 334, z: 100, r: 8, floor: 0.1 }; // shallow, but joined to the stream
 const DIP = { x: 150, z: 190, r: 6, floor: 0.15 }; // a shallow low in grass, no mud
+const LOW_MUD = { x0: 236, z0: 170, x1: 244, z1: 180 }; // a patch of the pool painted earth (mud weight 0)
+// A round mud pool, shallow but for one node below DEEP_WATER at its centre: blocked whole.
+const SPIKE = { x: 150, z: 100, r: 8, floor: 0.1, deep: -0.3 };
+// A short stream (bed -0.5 m, running z 150..176 at x 190) with a mud pool at its head: blocked whole.
+const HEAD = { x: 190, z0: 150, z1: 176, half: 2, bank: 5, pool: { x: 190, z: 183, r: 7, floor: 0.1 } };
 const Z_IN = [62, 218]; // the trenches run between the cliffs, strictly inside these z
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -61,13 +68,28 @@ function world() {
       out = Math.min(out, s);
       if (Math.hypot(x - POCKET.x, z - POCKET.z) < POCKET.r) out = Math.min(out, POCKET.floor);
       if (Math.hypot(x - DIP.x, z - DIP.z) < DIP.r) out = Math.min(out, DIP.floor);
+      if (Math.hypot(x - SPIKE.x, z - SPIKE.z) < SPIKE.r) out = Math.min(out, SPIKE.floor);
+      if (x === SPIKE.x && z === SPIKE.z) out = SPIKE.deep; // one height node
+      if (z >= HEAD.z0 && z <= HEAD.z1) out = Math.min(out, trench(h, Math.abs(x - HEAD.x), HEAD, STREAM.bed));
+      if (Math.hypot(x - HEAD.pool.x, z - HEAD.pool.z) < HEAD.pool.r) out = Math.min(out, HEAD.pool.floor);
       return out;
     },
     paint: [
       { ground: 'mud', x0: POOL.x - POOL.bank - 2, z0: Z_IN[0] - 2, x1: POOL.x + POOL.bank + 2, z1: Z_IN[1] + 2 },
       { ground: 'mud', x: POCKET.x, z: POCKET.z, r: POCKET.r + 2 },
+      { ground: 'earth', ...LOW_MUD },
+      { ground: 'mud', x: SPIKE.x, z: SPIKE.z, r: SPIKE.r + 2 },
+      { ground: 'mud', x: HEAD.pool.x, z: HEAD.pool.z, r: HEAD.pool.r + 2 },
     ],
   });
+  // The fixture's shore map is a stand-in from the height alone (any ground below about
+  // -0.13 m reads as sea); a real one counts only water joined to the open sea. Mark the
+  // island's inland ground as land, so the trenches are judged by their depth, as on a level.
+  const s = level.shore;
+  for (let j = 0; j < s.nz; j++) for (let i = 0; i < s.nx; i++) {
+    const x = i * s.cell, z = j * s.cell;
+    if (x >= 44 && x <= 436 && z >= 44 && z <= 236) s.data[j * s.nx + i] = Math.max(s.data[j * s.nx + i], 129);
+  }
   cached = { level, nav: buildNavGrid(level) };
   return cached;
 }
@@ -90,6 +112,9 @@ test('standing water: the fixture is what the test means (pool, dip, stream bed,
   assert.ok(sampleHeight(level, STREAM.x, FORD.z) > WATER_LEVEL, 'the ford crest is dry');
   assert.ok(sampleHeight(level, POCKET.x, POCKET.z) < WATER_LEVEL, 'the pocket holds water');
   assert.ok(sampleHeight(level, DIP.x, DIP.z) < WATER_LEVEL, 'the grass dip lies below WATER_LEVEL');
+  assert.ok(Math.abs(sampleHeight(level, SPIKE.x, SPIKE.z) - SPIKE.deep) < 0.01, 'the spike pool\'s one deep node');
+  assert.ok(sampleHeight(level, SPIKE.x + 0.5, SPIKE.z) > DEEP_WATER, 'only one node');
+  assert.ok(sampleHeight(level, HEAD.x, (HEAD.z0 + HEAD.z1) / 2) < DEEP_WATER, 'the short stream is deep');
 });
 
 test('standing water: a shallow mud pool away from the sea is drivable, slowly, and counts as mud', () => {
@@ -103,6 +128,39 @@ test('standing water: a shallow mud pool away from the sea is drivable, slowly, 
     assert.equal(nav.mud[c.o], 255, `pool cell (${c.x}, ${c.z}) counts as full mud`);
   }
   assert.ok(speedAt(nav, POOL.dip.x, POOL.dip.z) > 0, 'the dip below the sea surface is still shallow standing water');
+});
+
+test('standing water: pool cells painted with little mud count as full mud too', () => {
+  const { level, nav } = world();
+  const patch = cellsIn(nav, LOW_MUD.x0 + 1, LOW_MUD.z0 + 1, LOW_MUD.x1 - 1, LOW_MUD.z1 - 1).filter((c) => sampleHeight(level, c.x, c.z) < WATER_LEVEL);
+  assert.ok(patch.length >= 4, `${patch.length} water cells in the earth patch`);
+  const g = level.ground;
+  for (const c of patch) {
+    const paint = g.data[(Math.round(c.z / g.cell) * g.nx + Math.round(c.x / g.cell)) * 8 + 4];
+    assert.ok(paint < 127, `painted mud ${paint} at (${c.x}, ${c.z})`);
+    assert.equal(nav.mud[c.o], 255, `(${c.x}, ${c.z}) counts as full mud`);
+    assert.ok(nav.speed[c.o] > 0 && nav.speed[c.o] <= STANDING_WATER_SPEED + 1e-6, `and is as slow as the pool (${nav.speed[c.o]})`);
+  }
+});
+
+test('standing water: a pool with one node below DEEP_WATER is deep and blocked whole', () => {
+  const { level, nav } = world();
+  const cells = cellsIn(nav, SPIKE.x - SPIKE.r, SPIKE.z - SPIKE.r, SPIKE.x + SPIKE.r, SPIKE.z + SPIKE.r).filter((c) => sampleHeight(level, c.x, c.z) < WATER_LEVEL);
+  assert.ok(cells.length >= 20, `${cells.length} pool cells`);
+  for (const c of cells) assert.equal(nav.speed[c.o], 0, `spike pool cell (${c.x}, ${c.z})`);
+  // The level check sees it: its lowest ground lies within DEPTH_MARGIN of DEEP_WATER.
+  const body = waterReport(level).find((b) => b.x0 <= SPIKE.x && b.x1 >= SPIKE.x && b.z0 <= SPIKE.z && b.z1 >= SPIKE.z);
+  assert.ok(body && body.deep && body.tooClose, 'the water report flags the spike pool');
+  const pool = waterReport(level).find((b) => b.x0 <= POOL.x && b.x1 >= POOL.x && b.z0 <= 140 && b.z1 >= 140);
+  assert.ok(pool && !pool.deep && pool.muddy && !pool.tooClose, `the big pool (lowest ${pool.minGround.toFixed(2)} m) is clear of DEEP_WATER`);
+});
+
+test('standing water: a mud pool at a stream\'s head is part of the stream and blocked whole', () => {
+  const { level, nav } = world();
+  const p = HEAD.pool;
+  const cells = cellsIn(nav, p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r).filter((c) => sampleHeight(level, c.x, c.z) < WATER_LEVEL);
+  assert.ok(cells.length >= 20, `${cells.length} pool cells`);
+  for (const c of cells) assert.equal(nav.speed[c.o], 0, `head pool cell (${c.x}, ${c.z})`);
 });
 
 test('standing water: a tank is ordered through the pool, crosses it slowly, gets muddy and leaves wet tracks', () => {
