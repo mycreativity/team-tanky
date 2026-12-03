@@ -17,12 +17,13 @@ Where things are (x, z; the camera looks north, along -z):
 
     Fleet Bay       bay base (142, 298), the bay (88, 296) west of it, the fisherman's hut
                     on the bay's north-east shore
-    Pine Ridge      the fleet's home plateau, about (318, 214), 12 m, earth banks, tall pines
+    Pine Ridge      the fleet's home plateau, about (318, 214), 12 m, banks with rock in places, tall pines
                     on the rim, two ramps (from the bay side and from Bay Fields)
-    The Tableland   the central plateau, (558, 298), about 190 x 150 m, 26 m, cliffs; an open
+    The Tableland   the central plateau, (558, 298), about 190 x 150 m, 26 m, a flat-topped hill: banks breaking into cliff in stretches; an open
                     top with granite tors and the signal tower ruin (558, 280) by the capture
-                    ring; three ramps: the west and east switchbacks and the south gully
-    Massif Shoulder the mountain faction's home plateau, (798, 382), twin of Pine Ridge, cliffs
+                    ring; three ramps: the west and east traverses (spurs up the flanks) and the
+                    south gully
+    Massif Shoulder the mountain faction's home plateau, (798, 382), twin of Pine Ridge, more rock
     The Massif      massif base (975, 300), the massif (975, 236) north of it
     Old Bridge      (704, 146): the gorge runs from the Tableland's north rim to the north coast
                     through a raised spur; the north route crosses it only on the bridge
@@ -36,7 +37,7 @@ Routes (paths, graded by lf.path):
 
     north   bay -> Pine Ridge's north foot -> the cliff road under the Tableland's north face
             -> the Old Bridge -> through Eastwood -> massif           ROUTE_N
-    centre  bay -> Bay Fields -> west switchback -> over the Tableland -> east switchback ->
+    centre  bay -> Bay Fields -> west traverse -> over the Tableland -> east traverse ->
             East Fields -> massif                                     ROUTE_C_*
     south   the north route turned about CENTRE: bay -> through Westwood -> the Ford ->
             Mire Valley -> Massif Shoulder's south foot -> massif     ROUTE_S_*
@@ -159,7 +160,7 @@ PINE_RIDGE = [(250, 236), (254, 196), (278, 174), (318, 170), (360, 176), (384, 
               (330, 258), (286, 256)]
 SHOULDER = twins(PINE_RIDGE)
 RIDGE_TOP = 12.0  # metres above the sea
-RIDGE_CLIFF, SHOULDER_CLIFF = 0.2, 0.35
+RIDGE_CLIFF, SHOULDER_CLIFF = 0.12, 0.22
 RIDGE_RAMPS = [  # spurs: from the bay side along the south face, from Bay Fields north along the east face
     [(238, 282), (268, 272), (300, 262), (326, 244)],
     [(394, 266), (402, 238), (404, 210), (382, 196)],
@@ -237,7 +238,7 @@ LINK_E = twins(LINK_W)
 
 # -- sites --
 SITES_WEST = [
-    ("build_pad", 160.0, 232.0, 8.0), ("build_pad", 218.0, 276.0, 8.0), ("build_pad", 226.0, 326.0, 8.0),
+    ("build_pad", 160.0, 232.0, 8.0), ("build_pad", 214.0, 270.0, 8.0), ("build_pad", 226.0, 326.0, 8.0),
     ("resource", 232.0, 236.0, 6.0),  # by Pine Ridge
     ("resource", 346.0, 392.0, 6.0),  # by Westwood
     ("resource", 450.0, 214.0, 6.0),  # at the Tableland's north-west foot
@@ -305,6 +306,15 @@ COAST_ROCKS = [((300.0, 440.0), (0.0, 1.0), 1721), ((650.0, 450.0), (0.0, 1.0), 
                ((560.0, 150.0), (0.0, -1.0), 1730), ((1030.0, 300.0), (1.0, 0.0), 1732),
                ((132.0, 334.0), (-1.0, 0.1), 1733), ((538.0, 160.0), (0.15, -1.0), 1806)]
 MASSIF_ROCKS = [("massif_small", (1010.0, 380.0), 0.9, 1713)]
+# fill_woods: the rule-placed groups between the woods.
+FILL_STEP = 22.0  # metres between candidates
+FILL_BAY_FIELDS = (372.0, 170.0, 434.0, 420.0)  # x0, z0, x1, z1 kept open (East Fields: its twin)
+FILL_TOP_MAX = 18.0  # metres: nothing on the Tableland's open top
+FILL_ROAD = 11.0  # metres from a road's centre line
+FILL_COAST = 45.0  # metres from the coast: tall pines
+FILL_HIGH = 8.0  # metres up: tall pines (ridges, rims, the spur)
+FILL_APART = 30.0  # metres from a tree of the other family
+FILL_WOODED = 9.0  # metres from any tree: already wooded
 TRUNK_GAP = 2.8  # metres between pine trunks where two groups of a wood meet
 ROUTE_CLEAR = 3.6  # metres from a path's centre line that blocking trees keep clear, so a tank passes
 OPENING_VIEW = (700.0, 168.0, 130.0)  # level.json "view": the Old Bridge over the gorge, the sea above
@@ -533,6 +543,7 @@ def build(level):
     for w, (_, groups) in enumerate(WOODS):
         for k, (x, z, radius, family, count) in enumerate(groups):
             lf.tree_group(level, x, z, radius, family, seed=1600 + 20 * w + k, count=count)
+    fill_woods(level, s)
     clear_routes(level, ROUTE_CLEAR)
     thin_trunks(level, TRUNK_GAP)
     # The clearing reaches further to the camera's side, so the camera (looking north) sees the hut.
@@ -547,6 +558,67 @@ def build(level):
     assert kinds.count("hut_woodcutter") == 2 and kinds.count("hut_fisher") == 1, "the huts stand"
     print(f"island_01: the bridge's deck at {deck:.2f} m, the gorge floor {g['floor'][0]:.2f} m")
 
+
+
+def fill_woods(level, shore):
+    """Small groups between the hand-placed woods, by rule (the board's density without its
+    scatter): candidates on a jittered FILL_STEP grid; none in Bay Fields or East Fields, on
+    the Tableland's top, on steep ground, near a road, a site or a base, or where a wood
+    already stands. The family follows the ground: tall pines within FILL_COAST metres of the
+    coast or above FILL_HIGH metres (ridges, rims, the spur), round-crowned trees in the lows;
+    never within FILL_APART metres of a tree of the other family, so every wood stays one
+    family. `shore` is the signed distance to the outline (metres, positive on land)."""
+    r = lf.Rand(1690, "fill")
+    lines = [line for _, line in level.path_checks]
+    gz, gx = np.gradient(level.height, HEIGHT_CELL)
+    slope = np.hypot(gx, gz)
+    fields = [FILL_BAY_FIELDS, (*twin(FILL_BAY_FIELDS[2:]), *twin(FILL_BAY_FIELDS[:2]))]
+    pines = [(p["x"], p["z"], p["kind"].startswith("pine_tall_")) for p in level.props if p["kind"].startswith("pine_")]
+    P = np.array([(x, z) for x, z, _ in pines]) if pines else np.zeros((0, 2))
+    T = np.array([t for _, _, t in pines], dtype=bool)
+    placed = 0
+    z = 50.0
+    while z < SIZE[1] - 40:
+        x = 50.0
+        while x < SIZE[0] - 40:
+            px, pz = x + r.uniform(-0.4, 0.4) * FILL_STEP, z + r.uniform(-0.4, 0.4) * FILL_STEP
+            x += FILL_STEP
+            if not level.inside(px, pz):
+                continue
+            i, j = int(round((px - level.min_x) / HEIGHT_CELL)), int(round((pz - level.min_z) / HEIGHT_CELL))
+            h, sd = level.sample_height(px, pz), shore[j, i]
+            if h < 1.0 or h > FILL_TOP_MAX or slope[j, i] > 0.45 or sd < 8.0:
+                continue
+            if any(x0 <= px <= x1 and z0 <= pz <= z1 for x0, z0, x1, z1 in fields):
+                continue
+            if any(np.hypot(line[:, 0] - px, line[:, 1] - pz).min() < FILL_ROAD for line in lines):
+                continue
+            if any(math.hypot(px - st[1], pz - st[2]) < st[3] + 12.0 for st in SITES):
+                continue
+            if any(math.hypot(px - b["x"], pz - b["z"]) < 40.0 for b in level.bases):
+                continue
+            tall = sd < FILL_COAST or h > FILL_HIGH
+            if len(P):
+                d = np.hypot(P[:, 0] - px, P[:, 1] - pz)
+                if (d < FILL_APART)[T != tall].any() or (d < FILL_WOODED).any():
+                    continue
+            if r.random() < 0.25:  # a single tree or two
+                kinds = lf.PINES["tall" if tall else "dense"]
+                for k in range(r.int(1, 2)):
+                    kind, mh = r.choice(kinds)
+                    lf._place(level, kind, px + r.uniform(-3, 3), pz + r.uniform(-3, 3), r.angle(),
+                              r.uniform(11.0, 16.0) / mh, lf._tint(r, 0.07), 2.0)
+            else:
+                lf.tree_group(level, px, pz, r.uniform(7.0, 10.0), "tall" if tall else "dense", seed=r.int(0, 1 << 30),
+                              count=r.int(7, 11) if tall else r.int(10, 16))
+            new = [(p["x"], p["z"], p["kind"].startswith("pine_tall_")) for p in level.props[len(level.props) - 40:]
+                   if p["kind"].startswith("pine_")]
+            pines += [q for q in new if (q[0], q[1]) not in {(a, b) for a, b, _ in pines[-40:]}]
+            P = np.array([(a, b) for a, b, _ in pines])
+            T = np.array([t for _, _, t in pines], dtype=bool)
+            placed += 1
+        z += FILL_STEP
+    print(f"island_01: {placed} filling groups")
 
 
 def foot_ground(level, outline, face):
