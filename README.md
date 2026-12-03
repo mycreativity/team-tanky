@@ -22,6 +22,7 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 
 | Option | Effect |
 |---|---|
+| `?sandbox` | Drive tanks on this device, with no server (milestone 1's single-device mode; a test tool later). Both sides start at their bases (3 light and 2 heavy tanks each) and you order either side: tap your tank to select it (tap it again to deselect; a double-tap selects every tank of that kind on screen), tap the ground to send the selected tanks there (a pale ring at the point; a short red ring when nowhere near it can be reached), and [All] at the bottom left selects all your tanks. The West / East switch at the bottom right picks the side you order and moves the camera to it. A tap within 28 px of a tank hits it, and the nearer of two overlapping tanks wins. Selected tanks show a ring, and while they drive their route and destination. Tapping an enemy with a selection is an attack order, which does nothing until combat exists. Without `?view` the camera starts on the west side's tanks. The match runs in the page on the fixed-step clock of `src/sim/drive.js`; every frame is drawn while a tank moves, and the page draws on demand again once all are at rest. Code: `src/sim/match.js` (the rules), `src/render/tank_view.js` (tanks and ground marks), `src/input/selection.js`, `src/ui/hud.js`. |
 | `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. Without `?view` the page opens on the level's own opening view (`"view": [x, z, width]` in its `level.json`, set by its build script as `level.view`; island_01 opens on a scene composed after the board), or at the bay base when the level has none. |
@@ -77,10 +78,11 @@ Uses the test runner built into Node (`node --test`), no packages to install. Ne
 | `levels/` | Level folders, each with its `build.py` and the exported files |
 | `assets/textures/`, `assets/decals/` | Ground textures and the decal atlas the game loads (made by `tools/textures/prepare.py`) |
 | `tools/blender/` | The Blender level pipeline and the prop kit |
-| `src/sim/` | Game rules: driving, routes (plain JavaScript, no Three.js) |
+| `src/sim/` | Game rules: the match, driving, routes (plain JavaScript, no Three.js) |
 | `src/world/` | The level as data: file format, ground questions, navigation grid, level check |
 | `src/level/` | Loading a level folder in the browser |
 | `src/render/` | Drawing with Three.js |
-| `src/input/` | Taps, drags and pinches |
+| `src/input/` | Taps, drags and pinches; the tank selection |
+| `src/ui/` | Buttons and panels over the canvas |
 | `tests/` | Tests |
 | `GAME_DESIGN.md` | The first concept, now outdated |

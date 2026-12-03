@@ -2,6 +2,19 @@
 // a camera you can pan (drag) and zoom (pinch or wheel).
 //
 // URL options:
+//   ?sandbox                the match runs in this page (no server; milestone 1's single-device
+//                           mode, later a test tool): both sides' tanks at their bases, and you
+//                           order either side. Tap your tank to select it (again: deselect; a
+//                           double-tap selects every tank of its kind on screen), tap the ground to
+//                           send the selected tanks there; [All] (bottom left) selects all your
+//                           tanks, the West / East switch (bottom right) picks the side you order
+//                           and moves the camera to it. Without ?view the camera starts on the
+//                           west side's tanks. Tapping an enemy with a selection is an attack
+//                           order, which does nothing until combat exists. The match steps on a
+//                           fixed-step clock (sim/drive.js createClock) in the render loop, and
+//                           every frame is drawn while a tank moves (these frames count for the
+//                           frame rate readout and the adaptive resolution); with every tank at
+//                           rest the page draws on demand again and the match does not step.
 //   ?level=<name>           which level folder (default DEFAULT_LEVEL); on failure the error is shown
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
@@ -34,6 +47,7 @@
 // pixel ratio drops in steps from the preset's cap (`resolution` layer, and never above the
 // screen's own ratio) to 1 when 30 fps is missed, and rises again when there is headroom.
 
+import * as THREE from 'three';
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
@@ -54,6 +68,13 @@ import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
+import { buildNavGrid, regionAt } from './world/navgrid.js';
+import { createMatch, orderMove, stepMatch, drainEvents, groupSlots } from './sim/match.js';
+import { createClock } from './sim/drive.js';
+import { loadKitModel } from './render/props_view.js';
+import { createTankView, tankModelNames } from './render/tank_view.js';
+import { createSelection } from './input/selection.js';
+import { createHud } from './ui/hud.js';
 
 const DEFAULT_LEVEL = 'island_01';
 const RAY_MAX = 20000; // metres
@@ -61,6 +82,9 @@ const PRESET_KEY = 'tanky.preset'; // localStorage
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
 const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
 const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
+const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
+const DOUBLE_TAP_MS = 350;
+const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -102,6 +126,9 @@ async function main() {
   const decals = atlas ? createDecalsView(level, atlas, quality, terrain) : null;
   if (decals) stage.scene.add(decals.group);
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
+  // ?sandbox: the tank models load alongside the props (a missing one is drawn as boxes).
+  const sandbox = params.has('sandbox');
+  const tankModels = sandbox ? loadTankModels() : null;
   const props = await createPropsView(level, quality, {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
     shadowPass: () => stage.shadowPass,
@@ -109,13 +136,15 @@ async function main() {
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
+  // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels) : null;
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
     focusBounds: bounds, // the focus stays on the level
   });
-  applyViewParam(rig, level, params.get('view'));
+  applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
   const effects = quality.effects === 'on'
     ? createEffects(stage.renderer, stage.scene, rig.camera, quality, { focusDistance: () => rig.distance() }) : null;
@@ -127,7 +156,7 @@ async function main() {
   let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
-  const hud = createHud();
+  const hud = createFpsReadout();
 
   // Continuous rendering: while a finger or mouse button is down, a wheel turn is recent or the
   // debug panel is open, every frame asks for the next one. Only the intervals between two
@@ -135,7 +164,8 @@ async function main() {
   // demand and the sea's run at ANIM_FPS, and their gaps say nothing about speed.
   const pointersDown = new Set();
   let wheelUntil = 0;
-  const continuous = () => panelOpen || pointersDown.size > 0 || performance.now() < wheelUntil;
+  // ?sandbox adds: a tank moves, or an order's ring is still fading.
+  const continuous = () => panelOpen || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false);
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -182,8 +212,10 @@ async function main() {
     props.update(rig.camera);
     detail.update(rig.camera);
     stage.setHazeDistance(rig.distance());
-    stage.setShadowFocus(rig.focus, shadowRadius(rig, size));
-    stage.updateMovers();
+    const viewRadius = shadowRadius(rig, size);
+    stage.setShadowFocus(rig.focus, viewRadius);
+    if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius });
+    stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
@@ -195,7 +227,7 @@ async function main() {
         devicePixelRatio: window.devicePixelRatio || 1,
       });
     }
-    if (drawnContinuously) {
+    if (drawnContinuously || play?.busy()) {
       requestRender(); // keep drawing every frame while rendering continuously
     } else if (!seaTimer && water.wantsFrames(rig.camera)) {
       // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
@@ -224,9 +256,10 @@ async function main() {
     requestRender();
   });
 
-  const groundPoint = (x, y) => {
+  /** The ground (or sea surface) under a pixel; else the focus plane's point, or null when `fallback` is false. */
+  const groundPoint = (x, y, fallback = true) => {
     const ray = rig.screenRay(x, y, size.width, size.height);
-    return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || rig.focusPlanePoint(x, y, size.width, size.height);
+    return raycastLevel(level, ray.origin, ray.dir, RAY_MAX) || (fallback ? rig.focusPlanePoint(x, y, size.width, size.height) : null);
   };
 
   const gestures = createGestures({
@@ -238,10 +271,30 @@ async function main() {
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
     },
-    onTap() {}, // the tank drives to the tapped point from Task 15 on
+    onTap(x, y) {
+      if (!play) return;
+      play.tap(x, y, performance.now(), (p) => projectToScreen(rig.camera, p, size), groundPoint(x, y, false));
+      requestRender();
+    },
     onHover() {},
   });
   bindPointerEvents(canvas, gestures);
+
+  // ?sandbox: [All] at the bottom left, the West / East switch at the bottom right. Switching
+  // side clears the selection and moves the camera to that side's tanks (same zoom).
+  if (play) {
+    const controls = createHud({
+      onAll() { play.selectAll(); requestRender(); },
+      onSide(side) {
+        play.setSide(side);
+        controls.setSide(side);
+        const c = play.centroid(side);
+        if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
+        requestRender();
+      },
+    });
+    controls.setSide(play.side);
+  }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -295,7 +348,7 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud,
+      effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       // Test hook: n synthetic frame times through the same path as real continuous frames.
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
@@ -341,7 +394,7 @@ function storePreset(name) {
  * The small readout at the top right: "58 fps 17.2 ms · 1.5x · medium". It catches no taps.
  * Before the first continuously drawn frames the frame rate is a dash.
  */
-function createHud() {
+function createFpsReadout() {
   const el = document.createElement('div');
   el.id = 'hud';
   el.setAttribute('aria-hidden', 'true');
@@ -392,7 +445,8 @@ function meanLandHeight(level) {
   return n ? sum / n : 0;
 }
 
-function applyViewParam(rig, level, view) {
+/** `fallback` {x, z, width}: the view without a valid ?view, before the level's own (the sandbox's tanks). */
+function applyViewParam(rig, level, view, fallback = null) {
   const parts = view ? view.split(',').map(Number) : [];
   if (view === 'overview') {
     rig.viewWidth = rig.maxViewWidth;
@@ -401,7 +455,11 @@ function applyViewParam(rig, level, view) {
     [rig.focus.x, rig.focus.z, rig.viewWidth] = parts;
   } else { // no view, or one that is not three numbers: the level's opening view, else the bay base
     if (view) console.warn(`?view=: "${view}" is not "overview" or x,z,width; the default view is used`);
-    if (level.view) {
+    if (fallback) {
+      rig.focus.x = fallback.x;
+      rig.focus.z = fallback.z;
+      rig.viewWidth = fallback.width;
+    } else if (level.view) {
       rig.focus.x = level.view.x;
       rig.focus.z = level.view.z;
       rig.viewWidth = level.view.width;
@@ -412,6 +470,129 @@ function applyViewParam(rig, level, view) {
     }
   }
   rig.update();
+}
+
+/** Every tank model (tank_view.js tankModelNames): Map(name -> model|null); a missing one warns and is drawn as boxes. */
+async function loadTankModels() {
+  const names = tankModelNames();
+  const models = await Promise.all(names.map(loadKitModel));
+  return new Map(names.map((n, i) => [n, models[i]]));
+}
+
+/**
+ * ?sandbox: a match on `level` run in this page, its tanks drawn, and the player's selection
+ * and orders (see the header). frame(time, view) once per drawn frame steps the match on its
+ * fixed-step clock while a tank moves and draws the tanks; busy() says whether the page must
+ * keep drawing.
+ */
+function createSandbox(level, stage, terrain, models) {
+  const nav = buildNavGrid(level);
+  const match = createMatch(level, nav, { mode: 'sandbox' });
+  const tanks = createTankView(stage, level, models, { terrain });
+  stage.scene.add(tanks.group);
+  const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
+  const clock = createClock(stepMatch);
+  let side = 0;
+  let awake = false; // the match steps: a tank moves
+  let lastAt = 0; // rAF time of the previous stepped frame; 0 while asleep, so waking starts without a jump
+  let alpha = 1;
+
+  // A tank moves while it has a route or speed, and for one step more after it stopped
+  // (its previous pose still differs), so the last frame shows it where it came to rest.
+  const moving = () => match.tanks.some((t) => t.hp > 0 && (t.path || t.speed !== 0 || t.x !== t.prevX
+    || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret));
+  const live = (s) => match.tanks.filter((t) => t.side === s && t.hp > 0);
+  const showSelection = () => tanks.setSelection(selection.ids());
+  tanks.update(match.tanks, 1);
+
+  const play = {
+    match, nav, tanks, selection,
+    get side() { return side; },
+    get awake() { return awake; },
+    /** Mean position of the side's live tanks, or null. */
+    centroid(s) {
+      const ts = live(s);
+      if (!ts.length) return null;
+      return { x: ts.reduce((a, t) => a + t.x, 0) / ts.length, z: ts.reduce((a, t) => a + t.z, 0) / ts.length };
+    },
+    /** The opening view: the west side's tanks. */
+    startView() {
+      const c = play.centroid(0);
+      return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
+    },
+    busy() { return awake || tanks.animating; },
+    /** One drawn frame at rAF `time`: step the match (when awake) and draw the tanks; `view` {x, z, radius}. */
+    frame(time, view) {
+      if (awake) {
+        const dt = lastAt ? (time - lastAt) / 1000 : 0;
+        lastAt = time;
+        alpha = clock.advance(match, dt);
+      }
+      drainEvents(match); // 'halted': the route and destination ring go with the path (showRoutes)
+      const ids = new Set(selection.ids());
+      tanks.showRoutes(match.tanks.filter((t) => ids.has(t.id)));
+      tanks.update(match.tanks, alpha, view);
+      if (awake && !moving()) { awake = false; lastAt = 0; }
+    },
+    /**
+     * A tap at (x, y) CSS px at `now` ms. `project(p) -> {x, y, onScreen} | null` puts a world
+     * point on the screen; `ground` is the point under the tap, or null.
+     */
+    tap(x, y, now, project, ground) {
+      const units = match.tanks;
+      const screen = new Map();
+      for (const u of units) {
+        const p = tanks.centreOf(u.id);
+        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }) : null); // the hull's middle
+      }
+      const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      if (!r) return;
+      if (r.select) showSelection();
+      if (r.move) {
+        const result = orderMove(match, side, r.move.ids, r.move.x, r.move.z);
+        tanks.showOrder({ x: r.move.x, z: r.move.z, ok: result.ok });
+        if (result.ok) awake = true;
+      }
+      // r.attack: attack orders come with combat (orderAttack, a later task); nothing yet.
+    },
+    selectAll() {
+      selection.all(match.tanks, side);
+      showSelection();
+    },
+    setSide(s) {
+      side = s;
+      selection.clear();
+      showSelection();
+    },
+    /** Debug (?debug, tanky.sandbox): moves the side's live tanks to a block around (x, z), at rest. */
+    place(s, x, z, facing = 0) {
+      const ts = live(s);
+      const slots = groupSlots(nav, regionAt(nav, x, z), x, z, ts.length, facing, 8.2);
+      if (!slots.ok) return slots;
+      ts.forEach((t, i) => {
+        const p = slots.points[Math.min(i, slots.points.length - 1)];
+        Object.assign(t, { x: p.x, z: p.z, prevX: p.x, prevZ: p.z, heading: facing, prevHeading: facing, turret: facing, prevTurret: facing, speed: 0, path: null, dest: null });
+      });
+      return { ok: true, n: ts.length };
+    },
+    /** Debug: orders the side's live tanks to (x, z) as a tap would. */
+    order(s, x, z) {
+      const result = orderMove(match, s, live(s).map((t) => t.id), x, z);
+      if (result.ok) awake = true;
+      return result;
+    },
+  };
+  return play;
+}
+
+/** A world point {x, y, z} on a w x h viewport (CSS px): {x, y, onScreen}, or null behind the camera. */
+const _proj = new THREE.Vector3();
+function projectToScreen(camera, p, size) {
+  _proj.set(p.x, p.y, p.z).project(camera);
+  if (_proj.z > 1 || _proj.z < -1) return null;
+  const x = ((_proj.x + 1) / 2) * size.width, y = ((1 - _proj.y) / 2) * size.height;
+  return { x, y, onScreen: x >= 0 && x <= size.width && y >= 0 && y <= size.height };
 }
 
 /** Furthest distance from the focus to where a screen corner meets the focus plane. */

@@ -4,11 +4,11 @@
 // Shadows (research section 9): the sun's shadow map is cached. It covers a window around the
 // focus (shadow_window.js) and is drawn again only when the focus has moved more than a
 // quarter of the window, the zoom has changed by more than 20 %, or a prop changed
-// (invalidateShadow). Moving things (the tank, Task 17) get their own small shadow map from a
-// second, lightless DirectionalLight fitted around them every frame (addMover): static
+// (invalidateShadow). Moving things (the tanks, tank_view.js) get their own small shadow map
+// from a second, lightless DirectionalLight fitted around them every frame (addMover): static
 // casters (staticCaster) skip that map and movers skip the cached one. Receivers take the
-// minimum of both maps (LIVE_SHADOW_GLSL; the props use it, the ground reads only the sun's
-// map until Task 17 switches it). The `shadows` quality layer: off (no shadow maps), low
+// minimum of both maps (LIVE_SHADOW_GLSL: the ground, the decals, the props and the tanks).
+// The `shadows` quality layer: off (no shadow maps), low
 // (2048, only trees and rock piles cast), high (4096, every prop but the detail casts).
 // Zooming out, the live shadows fade to nothing between 70 % and 100 % of a view radius of
 // 1000 m (shadow_window.js liveShadowFade, uniform uLiveShadowFade), and only then is the map
@@ -284,7 +284,7 @@ export function createStage(canvas, opts = {}) {
   scene.add(sun, sun.target);
 
   // Movers' shadow map: no light of its own (intensity 0), only a shadow. Added after the
-  // sun so the sun stays directional shadow 0 (the ground reads only that one for now).
+  // sun so the sun stays directional shadow 0.
   const mover = new THREE.DirectionalLight(0xffffff, 0);
   mover.castShadow = false; // on while there are movers; switching recompiles the lit materials once
   mover.shadow.mapSize.set(MOVER_MAP_SIZE, MOVER_MAP_SIZE);
@@ -385,7 +385,7 @@ export function createStage(canvas, opts = {}) {
   }
 
   /**
-   * A moving object (the tank, falling trees, Task 17): it casts into the movers' small shadow
+   * A moving object (a tank, later falling trees): it casts into the movers' small shadow
    * map, which follows the movers every frame (updateMovers), and not into the sun's cached
    * map. Its meshes need castShadow themselves. Returns a function that removes it again.
    */

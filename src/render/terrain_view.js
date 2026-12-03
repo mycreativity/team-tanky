@@ -20,7 +20,8 @@
 //             + mix(coolShadow, sky, N.y * 0.5 + 0.5) * bakedSky)
 // N from the height texture in the fragment shader, by central differences NORMAL_REACH
 // metres either side (wide enough to hide the 0.01 m steps of height.u16); bakedSun and
-// bakedSky from bake.png; liveShadow from the shadow map (props, later). The terrain does
+// bakedSky from bake.png; liveShadow from the shadow maps (the props' in the sun's cached map,
+// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL). The terrain does
 // not cast into the shadow map: its own shadows are in the bake. The colours of the light
 // are GROUND_LIGHT in stage.js.
 //
@@ -38,7 +39,7 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT } from './stage.js';
+import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
@@ -381,13 +382,9 @@ const ALBEDO_PAINTED = /* glsl */ `
 // Lighting (research section 2) from diffuseColor, terrainN and the bake at tuv. Shared with
 // the decals, so they are lit exactly like the ground under them.
 const LIGHT = /* glsl */ `
+  // The sun's cached map and the movers' map (the tanks), faded out with the zoom (stage.js).
   float liveShadow = 1.0;
-  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-    DirectionalLightShadow terrainShadow = directionalLightShadows[ 0 ];
-    liveShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], terrainShadow.shadowMapSize,
-      terrainShadow.shadowBias, terrainShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
-    liveShadow = mix(1.0, liveShadow, uLiveShadowFade); // fades out with the zoom (stage.js)
-  #endif
+  ${LIVE_SHADOW_GLSL}
   vec4 baked = texture2D(uBake, tuv);
   float sunVis = min(baked.r, liveShadow);
   vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * sunVis;

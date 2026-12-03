@@ -1,0 +1,44 @@
+// Where a tank is drawn: between its previous and current sim step, standing on the ground.
+// No Three.js, so Node tests can import it (tank_view.js turns the pose into matrices).
+//
+// - Position, heading and turret are interpolated by `alpha` between the previous step
+//   (prevX, prevZ, prevHeading, prevTurret) and the current one; angles on the shorter arc.
+// - Tilt: the ground under the hull's footprint, not one point (one height cell either side
+//   would make a 6 m tank rock on every bump): heights at the front and back (half the hull
+//   length along the heading) and at the left and right (half its width) give the hull's
+//   plane. The tank stands at the mean of those four heights, or at the height under its
+//   centre where that is higher (on a crest the hull rests on its middle).
+
+/** The angle from a to b by fraction t, the shorter way round (radians). */
+export function lerpAngle(a, b, t) {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
+
+/**
+ * The pose of `unit` at `alpha` (0 the previous step, 1 the current one) on the ground
+ * `heightAt(x, z)`, for a hull `length` x `width` metres:
+ * {x, y, z, heading, turret, normal: {x, y, z}} with the normal of the hull's plane (y > 0).
+ */
+export function tankPose(unit, alpha, heightAt, { length, width }) {
+  const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
+  const px = unit.prevX ?? unit.x, pz = unit.prevZ ?? unit.z;
+  const x = px + (unit.x - px) * a, z = pz + (unit.z - pz) * a;
+  const heading = lerpAngle(unit.prevHeading ?? unit.heading, unit.heading, a);
+  const turret = lerpAngle(unit.prevTurret ?? unit.turret ?? heading, unit.turret ?? heading, a);
+  const fx = Math.cos(heading), fz = Math.sin(heading); // forward
+  const rx = -fz, rz = fx; // across (to the tank's right in x-z with y up: +90 degrees)
+  const hl = length / 2, hw = width / 2;
+  const hF = heightAt(x + fx * hl, z + fz * hl), hB = heightAt(x - fx * hl, z - fz * hl);
+  const hR = heightAt(x + rx * hw, z + rz * hw), hL = heightAt(x - rx * hw, z - rz * hw);
+  const y = Math.max((hF + hB + hR + hL) / 4, heightAt(x, z));
+  // Hull plane from its two axes: F = (fx*L, hF - hB, fz*L), R = (rx*W, hR - hL, rz*W).
+  const Fx = fx * length, Fy = hF - hB, Fz = fz * length;
+  const Rx = rx * width, Ry = hR - hL, Rz = rz * width;
+  let nx = Fy * Rz - Fz * Ry, ny = Fz * Rx - Fx * Rz, nz = Fx * Ry - Fy * Rx;
+  const l = Math.hypot(nx, ny, nz) || 1;
+  if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  return { x, y, z, heading, turret, normal: { x: nx / l, y: ny / l, z: nz / l } };
+}
