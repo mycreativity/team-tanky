@@ -1,5 +1,5 @@
-// The tanks on the island, and the marks the player's orders leave on the ground: selection
-// rings, route lines, destination rings and the ring at a tapped point.
+// The tanks on the island, their wrecks, and the marks the player's orders leave on the
+// ground: selection rings, route lines, destination rings and the ring at a tapped point.
 //
 // Models (tools/blender/kit/tanks.py): side 0 drives tank_fleet_<kind>, side 1
 // tank_mountain_<kind>, each a near and a _far GLB with the nodes hull > turret > gun (the
@@ -34,9 +34,17 @@
 // Ground marks: one draped mesh, rebuilt each update, with every ring and line; its vertex
 // shader lays it on the drawn terrain (terrain_view.js terrainSurface), so it follows the
 // ground at every zoom. Widths are in screen pixels and rings have a smallest size in pixels,
-// so a selection still shows at overview. An attack tap gets a short amber ring on the target
-// tank (showTarget) until attack orders exist. A soft dark contact blob under every tank (as under
-// the props) keeps it on the ground when the live shadows fade at wide zoom.
+// so a selection still shows at overview. An accepted attack order gets a short amber ring on
+// the target tank (showTarget), a refused one the red ring (showOrder). A soft dark contact
+// blob under every tank and wreck (as under the props) keeps it on the ground when the live
+// shadows fade at wide zoom.
+//
+// Wrecks (setWrecks, from match.wrecks or a snapshot): a tank that is destroyed leaves the
+// units (update drops it) and its wreck appears in the same place: the same model with the
+// char on (uChar: soot black, burnt-off rusty patches, a little old paint), sunk WRECK.sink
+// into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
+// It is posed once and stays for the whole match; it casts into the movers' map like a tank
+// when in view. Its smoke is combat_view.js's.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -64,6 +72,10 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // and how far towards grey first. The mountain models' ochre read as a clean, saturated orange
 // under the game's sun; board r6-A's plates are a darker, rusty, weathered brown.
 const FACTION_TINT = { fleet: [1, 1, 1, 0], mountain: [0.8, 0.67, 0.56, 0.45] };
+// Wrecks: soot and burnt-off rust colours (linear albedo, over the vertex colours), how far the
+// hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
+// id), the turret knocked askew (rad), the contact blob's darkness.
+const WRECK = { soot: ['0.045', '0.042', '0.04'], rust: ['0.17', '0.095', '0.055'], sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
 const MARK = '#f4efe2';
@@ -162,6 +174,7 @@ attribute float _part;
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform vec2 uMud;  // band height (m), darkness at the ground
 varying float vTankLit;
+varying vec3 vTankP;
 varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
@@ -170,6 +183,7 @@ varying vec3 vTankN;
 const TANK_VERTEX_MAIN = /* glsl */ `
   {
     vec4 tankWorld = modelMatrix * vec4(transformed, 1.0);
+    vTankP = tankWorld.xyz;
     float above = tankWorld.y - uBake.x;
     vTankLit = max(smoothstep(uBake.y - ${CLEAR_SOFT.toFixed(2)}, uBake.y + ${CLEAR_SOFT.toFixed(2)}, above), uBake.z);
     vTankSky = mix(uBake.w, 1.0, smoothstep(0.0, ${SKY_FADE_HEIGHT.toFixed(1)}, above));
@@ -183,7 +197,9 @@ uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec4 uTint;   // faction: rgb multiplier, share towards grey first
+uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
 varying float vTankLit;
+varying vec3 vTankP;
 varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
@@ -193,6 +209,19 @@ const TANK_LIGHT = /* glsl */ `
   vec3 tankN = normalize(vTankN);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uTint.w) * uTint.rgb;
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
+  if (uChar > 0.0) {
+    // Burnt out (board r6-B): soot black over the paint, patches of rusty brown where the
+    // paint burnt off, a little of the old colour left in places; blocky noise in world space.
+    vec3 cell = floor(vTankP * 1.6);
+    float n1 = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float n2 = fract(sin(dot(floor(vTankP * 0.7), vec3(39.346, 11.135, 83.155))) * 24634.6345);
+    float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 soot = vec3(${WRECK.soot.join(', ')}) * (0.75 + 0.5 * n1);
+    vec3 rust = vec3(${WRECK.rust.join(', ')}) * (0.8 + 0.4 * n1);
+    vec3 burnt = mix(soot, rust, smoothstep(0.7, 0.85, n2) * 0.55);
+    burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.88, 0.98, n1) * 0.5) + grey * 0.03;
+    diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
+  }
   float liveShadow = 1.0;
   ${LIVE_SHADOW_GLSL}
   float sunVis = min(vTankLit, liveShadow);
@@ -210,6 +239,7 @@ function createTankMaterial(shared, tint = FACTION_TINT.fleet) {
     uTint: { value: new THREE.Vector4(...tint) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
+    uChar: { value: 0 },
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
     uFamily: { value: new THREE.Vector3(TANK_FAMILY.wrap, TANK_FAMILY.sat, TANK_FAMILY.gain) },
   };
@@ -271,8 +301,11 @@ void main() {
 }
 `;
 
-/** The dynamic mark mesh: a list of quads filled by the builder below. */
-function createMarks(terrainUniforms) {
+/**
+ * The dynamic mark mesh, draped on the drawn terrain: a list of quads filled by the builder
+ * below (begin, ring, arc, line, end). Also used for the capture ring (combat_view.js).
+ */
+export function createGroundMarks(terrainUniforms) {
   const geometry = new THREE.BufferGeometry();
   const centreDir = new Float32Array(MAX_MARK_VERTS * 4);
   const params = new Float32Array(MAX_MARK_VERTS * 4);
@@ -332,11 +365,20 @@ function createMarks(terrainUniforms) {
   const builder = {
     begin() { verts = 0; tris = 0; },
     ring(x, z, radius, minPx, halfPx, hex, alpha) {
-      if (verts + 2 * (RING_SEGMENTS + 1) > MAX_MARK_VERTS) return;
+      builder.arc(x, z, radius, minPx, halfPx, hex, alpha, 0, Math.PI * 2);
+    },
+    /**
+     * Part of a ring, from angle a0 to a1 (radians, a = atan2(dz, dx); increasing a runs
+     * clockwise on screen, the camera looking along -z), with as many segments as its share
+     * of RING_SEGMENTS (at least one).
+     */
+    arc(x, z, radius, minPx, halfPx, hex, alpha, a0, a1) {
+      const n = Math.max(1, Math.ceil((RING_SEGMENTS * Math.abs(a1 - a0)) / (Math.PI * 2)));
+      if (verts + 2 * (n + 1) > MAX_MARK_VERTS) return;
       const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
-      for (let k = 0; k <= RING_SEGMENTS; k++) {
-        const a = (k / RING_SEGMENTS) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+      for (let k = 0; k <= n; k++) {
+        const a = a0 + (k / n) * (a1 - a0), dx = Math.cos(a), dz = Math.sin(a);
         const inner = vertex(x, z, dx, dz, radius, minPx, halfPx, -1, rgb, alpha);
         vertex(x, z, dx, dz, radius, minPx, halfPx, 1, rgb, alpha);
         if (prev >= 0) quad(prev, prev + 1, inner, inner + 1);
@@ -465,7 +507,7 @@ function createBlobs(terrainUniforms, capacity) {
  *   a missing or null model is drawn as boxes
  * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
- * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
+ * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
 export function createTankView(stage, level, models, opts = {}) {
@@ -487,23 +529,26 @@ export function createTankView(stage, level, models, opts = {}) {
     kits.set(`${faction}_${kind}`, { near, far, size: hullSize(near, kind) });
   }
 
-  const marks = opts.terrain ? createMarks(opts.terrain.uniforms) : null;
+  const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
   const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
   if (blobs) group.add(blobs.mesh);
 
   const tanks = new Map(); // id -> tank object (below)
+  const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
+  const both = [tanks, wrecks];
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
-  /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material. */
-  function buildTank(unit) {
+  /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
+  function buildTank(unit, burnt = false) {
     const kit = kits.get(`${FACTIONS[unit.side] ?? 'fleet'}_${unit.kind}`) ?? kits.get('fleet_light');
     const material = createTankMaterial(shared, FACTION_TINT[FACTIONS[unit.side]] ?? FACTION_TINT.fleet);
+    if (burnt) material.userData.own.uChar.value = 1;
     const lod = new THREE.LOD();
-    lod.name = `tank ${unit.id}`;
+    lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
     const meshes = [];
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
@@ -575,29 +620,84 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
-
-    // Movers: the tanks in view, else the one nearest to it (the map stays on).
-    if (shadows && tanks.size) {
-      let nearest = null, nearestD = Infinity, any = false;
-      for (const t of tanks.values()) {
-        const d = view ? Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z) : 0;
-        const inView = !view || !Number.isFinite(view.radius) || d <= view.radius + t.radius + MOVER_MARGIN;
-        if (inView) any = true;
-        if (d < nearestD) { nearest = t; nearestD = d; }
-        t.inView = inView;
-      }
-      for (const t of tanks.values()) setMover(t, t.inView || (!any && t === nearest));
-    }
-
+    lastView = view;
+    updateMovers();
     drawGround();
+  }
+
+  let lastView = null;
+  /**
+   * Movers: the tanks and wrecks in view, else the one nearest to it (the map stays on: at
+   * least one mover always, so the lit materials are never recompiled by the map switching).
+   */
+  function updateMovers() {
+    const view = lastView;
+    if (!shadows || (!tanks.size && !wrecks.size)) return;
+    let nearest = null, nearestD = Infinity, any = false;
+    for (const map of both) for (const t of map.values()) {
+      const d = view ? Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z) : 0;
+      const inView = !view || !Number.isFinite(view.radius) || d <= view.radius + t.radius + MOVER_MARGIN;
+      if (inView) any = true;
+      if (d < nearestD) { nearest = t; nearestD = d; }
+      t.inView = inView;
+    }
+    for (const map of both) for (const t of map.values()) setMover(t, t.inView || (!any && t === nearest));
+  }
+
+  const _qt = new THREE.Quaternion(), _e = new THREE.Euler();
+  /**
+   * A wreck {id, side, kind, x, z, heading, turret}: the tank's model burnt out, sunk a little
+   * into the ground and tilted (either way by its id), the turret at its last angle and
+   * knocked askew. Posed once: a wreck never moves.
+   */
+  function buildWreck(w) {
+    const t = buildTank(w, true);
+    const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
+    const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
+    t.lod.position.set(pose.x, pose.y - WRECK.sink, pose.z);
+    _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
+    _qy.setFromAxisAngle(_up, -pose.heading);
+    _qt.setFromEuler(_e.set(sign(3) * WRECK.roll, 0, sign(7) * WRECK.pitch));
+    t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
+    for (const p of t.pivots) { p.rotation.set(sign(11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
+    t.lod.updateMatrixWorld(true);
+    t.drawn.set(pose.x, pose.y, pose.z);
+    t.heading = pose.heading;
+    const b = bakeAt(level, pose.x, pose.z);
+    t.material.userData.own.uBake.value.set(pose.y - WRECK.sink, b.clear, b.sun, b.sky);
+    t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
+    t.sky = b.sky;
+    t.wreck = true;
+    return t;
+  }
+
+  /**
+   * The wrecks to draw (match.wrecks or a snapshot's: {id, side, kind, x, z, heading,
+   * turret}): a new id gets its wreck, an id no longer listed loses it (a new match).
+   */
+  function setWrecks(list) {
+    // The usual frame: the same wrecks as before (checked without allocating).
+    if (list.length === wrecks.size) {
+      let same = true;
+      for (let i = 0; i < list.length && same; i++) same = wrecks.has(list[i].id);
+      if (same) return;
+    }
+    let changed = false;
+    const seen = new Set();
+    for (const w of list) {
+      seen.add(w.id);
+      if (!wrecks.has(w.id)) { wrecks.set(w.id, buildWreck(w)); changed = true; }
+    }
+    for (const [id, t] of wrecks) if (!seen.has(id)) { disposeTank(t); wrecks.delete(id); changed = true; }
+    if (changed) { updateMovers(); drawGround(); }
   }
 
   function drawGround() {
     if (blobs) {
       let i = 0;
-      for (const t of tanks.values()) {
+      for (const map of both) for (const t of map.values()) {
         if (i >= 64) break;
-        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, BLOB.strength * (0.7 + 0.3 * (t.sky ?? 1)));
+        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength) * (0.7 + 0.3 * (t.sky ?? 1)));
         blobs.size.setXY(i, (t.size.length / 2) * BLOB.scale, (t.size.width / 2) * BLOB.scale);
         i++;
       }
@@ -652,6 +752,7 @@ export function createTankView(stage, level, models, opts = {}) {
   return {
     group,
     update,
+    setWrecks,
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);
@@ -677,7 +778,7 @@ export function createTankView(stage, level, models, opts = {}) {
         routeCount++;
       }
     },
-    /** Feedback for an attack tap: a short amber ring on tank `id`, following it. */
+    /** Feedback for an accepted attack order: a short amber ring on tank `id`, following it. */
     showTarget(id) {
       if (!tanks.has(id)) return;
       orders.push({ target: id, t0: performance.now() / 1000 });
@@ -697,6 +798,8 @@ export function createTankView(stage, level, models, opts = {}) {
     dispose() {
       for (const t of tanks.values()) disposeTank(t);
       tanks.clear();
+      for (const t of wrecks.values()) disposeTank(t);
+      wrecks.clear();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
   };

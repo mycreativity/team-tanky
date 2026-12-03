@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   WEAR_TILE, WEAR_MARGIN, HEADING_BINS, ACROSS_RANGE, GAUGE, BAND, LENGTH, CHURN_CODE, WET_REACH,
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
-  trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes,
+  trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
 
@@ -311,6 +311,50 @@ test('a crater scorches, wipes the tracks inside it, and later tracks cross it a
   const before = bytes(g);
   restampAllTracks(g, tracks);
   assert.deepEqual(bytes(g), before, 'restamped in the same order');
+});
+
+test('a crater writes G falling with the distance: the shader reads the profile back', () => {
+  const g = grid();
+  const r = 2.5;
+  stampCraterNow(g, 50, 30, r);
+  const G = (d, a = 0) => at(g, 50 + Math.cos(a) * d * r, 30 + Math.sin(a) * d * r)[1];
+  assert.equal(G(0), 255);
+  assert.equal(G(1.6), 0, 'nothing past the rim');
+  // Falling with the distance in every direction, about linearly between core and outer.
+  for (let a = 0; a < 6.28; a += 0.7) {
+    let prev = 256;
+    for (let d = 0.25; d <= 1.35; d += 0.1) {
+      const v = G(d, a);
+      assert.ok(v <= prev, `falls outwards at a=${a.toFixed(1)} d=${d.toFixed(2)}`);
+      prev = v;
+      const expected = 255 * (CRATER_PROFILE.outer - d) / (CRATER_PROFILE.outer - CRATER_PROFILE.core);
+      assert.ok(Math.abs(v - expected) < 255 * 0.09, `near linear at d=${d.toFixed(2)}: ${v} vs ${expected.toFixed(0)}`);
+    }
+  }
+  // Not a perfect circle: the same distance reads differently around the crater.
+  const ring = [];
+  for (let a = 0; a < 6.28; a += 0.2) ring.push(G(1.0, a));
+  assert.ok(Math.max(...ring) - Math.min(...ring) >= 4, 'a wobbly outline');
+});
+
+test('clearWear empties the map for a new match and marks only the written tiles', () => {
+  const g = grid();
+  const tracks = log(straight(20, 30, 20));
+  stampNewTracks(g, tracks);
+  stampCraterNow(g, 30, 30, 3);
+  takeDirty(g, () => {});
+  const written = g.tiles.filter(Boolean).length;
+  clearWear(g);
+  assert.equal(g.stamped, 0);
+  assert.equal(g.craters.length, 0);
+  assert.deepEqual(at(g, 30, 30), [0, 0, 0, 0]);
+  let rects = 0;
+  takeDirty(g, (x, z, w, h) => { rects++; assert.equal(w, WEAR_TILE); assert.equal(h, WEAR_TILE); });
+  assert.equal(rects, written, 'each written tile goes up once, nothing else');
+  // A new match's log starts at 0 and is drawn again from its first stamp.
+  const fresh = log(straight(20, 30, 4));
+  assert.ok(stampNewTracks(g, fresh) > 0);
+  assert.equal(at(g, 22, 30 + GAUGE.unknown)[0], 255);
 });
 
 test('tiles are allocated only where something was written', () => {

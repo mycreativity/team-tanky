@@ -47,7 +47,7 @@ import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
 import { RIB_PERIOD, TREAD_Q } from './wear_map.js';
-import { ACROSS_LEVELS, ACROSS_RANGE } from './wear_stamp.js';
+import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE } from './wear_stamp.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
@@ -439,7 +439,11 @@ export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PA
 // cross-bars across the driving direction, readable at the normal zoom on every ground,
 // sometimes deep (sunk into mud, with water standing in them), sometimes very light, never
 // uniform.
-//  - Scorch (G) burns the ground towards SCORCH_CORE through SCORCH_EDGE.
+//  - Craters (G, the distance from the nearest crater's centre): a bowl burnt towards
+//    SCORCH_CORE at its centre and SCORCH_EDGE at its wall, a rim of thrown-out earth
+//    (towards CHURN_EARTH, lumpy, dark clods) fading into the ground, and their relief in
+//    light: the normal bends by the slope of craterHeight along the direction away from the
+//    centre (G's gradient from four more fetches, on crater pixels only).
 //  - The band is R cut at half cover (a slightly ragged cut, broken by a 1 m noise where the
 //    ground was churned), the cut as wide as about a pixel, so its edge is sharp at any zoom
 //    although a texel is 0.25 m.
@@ -481,7 +485,12 @@ export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PA
 // After the light, wet ruts get a faint sky film, a broad sheen in their bottom and warm thin
 // glints (GLINT) on the rib edges and band edges, from a coarse ripple and a fine one, both
 // fading out before they would alias (so nothing twinkles while panning).
-const SCORCH_CORE = '#1f1a16', SCORCH_EDGE = '#4a3c30';
+const SCORCH_CORE = '#29211b', SCORCH_EDGE = '#53402f';
+// Craters (board r4-A): a dark, burnt bowl and a rim of thrown-out earth, lighter and lumpy.
+const CRATER_RIM_EARTH = 0.65; // how far the rim's colour goes from the ground towards CHURN_EARTH
+const CRATER_DEPTH = 0.3; // radii: the bowl's depth for the light (the ground itself stays flat)
+const CRATER_RIM = 0.1; // radii: the rim's height
+const CRATER_RELIEF = 1.0; // the relief's strength in the light
 const CHURN_EARTH = '#8a6a48'; // turned-over earth, lighter than a rut
 const TREAD_GAIN = 0.8;
 const RUT_DEPTH = 0.14; // metres, the deepest rut (softness 1, mud)
@@ -531,6 +540,11 @@ vec3 treadMix(float bin, float wet, vec2 p, vec2 dpx, vec2 dpy, float v) {
   vec3 wt = wet > 0.01 ? treadOf(bin, 1.0, p, dpx, dpy, v) : vec3(0.0);
   return dry * ${TREAD_GAIN.toFixed(2)} * (1.0 - wet) + wt * wet;
 }
+// A crater's height (in radii) at distance d from its centre (in radii): a bowl, deepest at
+// the centre, and a raised rim around the hole.
+float craterHeight(float d) {
+  return -${CRATER_DEPTH.toFixed(2)} * (1.0 - smoothstep(0.0, 0.92, d)) + ${CRATER_RIM.toFixed(2)} * exp(-pow((d - 1.0) / 0.18, 2.0));
+}
 // The rut's height across the band at offset q (band half-widths), in units of its depth:
 // -1 on the flat bottom, walls from 0.7 to 1.0, a raised rim (RIM 0.35) just outside.
 float rutProfile(float q) {
@@ -553,8 +567,31 @@ function wearAlbedo(painted) {
     vec2 wt = (wp - uWearGrid.xy) / uWearGrid.z;
     vec4 w = texture2D(uWear, wt / uWearSize);
     if (w.g > 0.004) {
-      vec3 burnt = mix(uScorchEdge, uScorchCore, smoothstep(0.45, 0.95, w.g));
-      diffuseColor.rgb = mix(diffuseColor.rgb, burnt, smoothstep(0.0, 0.55, w.g));
+      // A crater: G gives the distance from its centre in radii (wear_stamp.js CRATER_PROFILE).
+      float cd = ${CRATER_PROFILE.outer.toFixed(2)} - w.g * ${(CRATER_PROFILE.outer - CRATER_PROFILE.core).toFixed(2)};
+      float lump = tNoise(wp * 1.7 + 17.0);
+      vec3 ground = diffuseColor.rgb;
+      // The rim: earth thrown out of the hole, pulled towards turned-over earth, lumpy, dark clods.
+      float clodFade = 1.0 - smoothstep(0.25, 0.45, 6.0 * mpp);
+      float clod = smoothstep(0.6, 0.78, tNoise(wp * 6.0 + 3.0)) * clodFade;
+      vec3 rimCol = mix(ground, uChurnEarth, ${CRATER_RIM_EARTH.toFixed(2)}) * (0.82 + 0.3 * lump) * mix(1.0, 0.55, clod);
+      // The bowl: burnt dark at its centre, scorched brown towards its wall.
+      vec3 burnt = mix(uScorchCore, uScorchEdge, smoothstep(0.25, 0.8, cd + (lump - 0.5) * 0.25));
+      burnt *= mix(1.0, 0.7, clod * 0.6);
+      vec3 col = mix(burnt, rimCol, smoothstep(0.72, 0.98, cd + (lump - 0.5) * 0.22));
+      float cover = 1.0 - smoothstep(1.08, 1.36, cd + (lump - 0.5) * 0.16);
+      diffuseColor.rgb = mix(ground, col, cover);
+      // Relief by the real sun: the profile's slope along the direction away from the centre
+      // (where G falls), so the bowl's far wall is lit, its near wall shaded and the rim
+      // catches the light.
+      vec2 e = vec2(uWearGrid.z, 0.0);
+      vec2 out2 = -vec2(wearAt(wp + e.xy).g - wearAt(wp - e.xy).g, wearAt(wp + e.yx).g - wearAt(wp - e.yx).g);
+      float ol = length(out2);
+      if (ol > 1e-4) {
+        float dh = (craterHeight(cd + 0.03) - craterHeight(cd - 0.03)) / 0.06;
+        vec2 grad = out2 / ol * dh * ${CRATER_RELIEF.toFixed(2)} * (1.0 - smoothstep(0.25, 0.6, mpp));
+        terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
+      }
     }
     if (w.r > 0.02) {
       const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
@@ -727,7 +764,7 @@ export const WEAR_GLSL = {
   // (A / R stands in for the depth the decal shader does not know).
   decalFade: /* glsl */ `
   { vec4 wd = wearAt(vTerrain.xz); float wdWet = clamp(wd.a / max(wd.r, 1e-3), 0.0, 1.0);
-    decal.a *= (1.0 - smoothstep(0.35, 0.65, wd.r) * mix(0.55, 1.0, wdWet)) * (1.0 - smoothstep(0.1, 0.6, wd.g)); }
+    decal.a *= (1.0 - smoothstep(0.35, 0.65, wd.r) * mix(0.55, 1.0, wdWet)) * (1.0 - smoothstep(0.02, 0.3, wd.g)); }
 `,
 };
 

@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 import {
   WEAR_TILE, landBounds, wearLayout, createWearGrid, takeDirty, stampNewTracks,
-  stampCraterNow, restampAllTracks, wearBytes,
+  stampCraterNow, restampAllTracks, wearBytes, clearWear,
 } from './wear_stamp.js';
 
 const TREAD_W = 512; // texels along a tread band
@@ -53,7 +53,7 @@ export const TREAD_Q = 0.43;
  * @param {{renderer: THREE.WebGLRenderer, cell: number, atlas?: object|null}} options
  *   `cell` metres per texel (wear_stamp.js WEAR_CELL), `atlas` textures.js loadDecalAtlas or null
  * @returns {{texture: THREE.DataTexture, uniforms: object, layout: object,
- *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void,
+ *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void, clear(): void,
  *   stats(): {stamps, craters, cpuBytes, gpuBytes, uploads, cell, wantedCell, maxTextureSize, size}}}
  */
 export function createWearMap(level, { renderer, cell, atlas = null }) {
@@ -119,9 +119,17 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
       restampAllTracks(grid, tracks);
       upload();
     },
-    /** Scorches a crater at (x, z), radius r metres, and wipes the tracks inside it (Task 7). */
+    /** A crater at (x, z), radius r metres: scorched bowl and rim (G), tracks inside wiped. */
     stampCrater(x, z, r) {
       stampCraterNow(grid, x, z, r);
+      upload();
+    },
+    /**
+     * Empties the map for a new match (a rematch): only the tiles written so far are zeroed and
+     * uploaded again, and the next match's track log is drawn from its first stamp.
+     */
+    clear() {
+      clearWear(grid);
       upload();
     },
     stats() {

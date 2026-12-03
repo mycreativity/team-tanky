@@ -196,3 +196,104 @@ body {
 #side-switch button:first-child { border-radius: 10px 0 0 10px; }
 #side-switch button:last-child { border-radius: 0 10px 10px 0; }
 #side-switch button[aria-pressed="true"] { background: rgba(244, 239, 226, 0.88); color: #2c2a24; }
+
+/* The match HUD (ui/match_hud.js): top centre, between the debug gear (left) and the frame-rate
+   line (right); catches no taps. The clock over the plateau bar: your end on the left in your
+   side's colour (--you), the enemy's on the right (--enemy), filled from the middle. */
+#match-hud {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 17;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px 6px;
+  border-radius: 8px;
+  background: rgba(40, 32, 24, 0.45);
+  color: #f4efe2;
+  font: 600 15px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  pointer-events: none;
+  --you: #6d8398;
+  --enemy: #ad5f36;
+}
+#match-hud .match-clock { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+#match-hud .match-clock-late { color: #f0c27a; }
+#match-hud .match-plateau { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; }
+#match-hud .plateau-label { box-sizing: border-box; width: 4.6em; padding: 1px 5px; border-radius: 4px; opacity: 0.8; text-align: center; }
+#match-hud .plateau-held { opacity: 1; color: #fff; }
+#match-hud .plateau-you.plateau-held { background: var(--you); }
+#match-hud .plateau-enemy.plateau-held { background: var(--enemy); }
+#match-hud .plateau-bar {
+  position: relative;
+  width: 112px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(244, 239, 226, 0.25);
+  overflow: hidden;
+}
+#match-hud .plateau-fill { position: absolute; top: 0; bottom: 0; width: 50%; transform: scaleX(0); }
+#match-hud .plateau-fill-you { right: 50%; background: var(--you); transform-origin: right center; }
+#match-hud .plateau-fill-enemy { left: 50%; background: var(--enemy); transform-origin: left center; }
+#match-hud .plateau-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(244, 239, 226, 0.6); }
+
+/* The end screen: over the game's buttons (#controls 18), under the rotate notice (40). */
+#match-end {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 16, 12, 0.35);
+  pointer-events: auto;
+}
+#match-end[hidden] { display: none; }
+#match-end .match-end-card {
+  max-width: min(80vw, 420px);
+  padding: 18px 26px 20px;
+  border-radius: 12px;
+  background: rgba(40, 32, 24, 0.88);
+  color: #f4efe2;
+  text-align: center;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#match-end .match-end-title { margin: 0 0 6px; font-size: 28px; font-weight: 700; letter-spacing: 0.02em; }
+#match-end[data-outcome="win"] .match-end-title { color: #f2dfae; }
+#match-end[data-outcome="lose"] .match-end-title { color: #e6b19a; }
+#match-end .match-end-reason { margin: 0 0 16px; font-size: 15px; line-height: 1.4; opacity: 0.9; }
+#match-end .match-end-rematch {
+  height: 48px;
+  min-width: 140px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(244, 239, 226, 0.9);
+  color: #2c2a24;
+  font: 600 17px/48px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#match-end .match-end-rematch:active { background: #fff; }
+
+/* Health bars (ui/health_bars.js): positioned by transform at the point above the tank; the
+   bar is centred on it and sits just above. Thin, with a dark edge, readable on any ground. */
+#health-bars { position: fixed; inset: 0; z-index: 16; pointer-events: none; overflow: hidden; }
+#health-bars .health-bar {
+  position: absolute;
+  left: -15px;
+  top: -8px;
+  width: 30px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(20, 16, 12, 0.65);
+  box-shadow: 0 0 0 1px rgba(20, 16, 12, 0.55);
+  will-change: transform;
+}
+#health-bars .health-bar[hidden] { display: none; }
+#health-bars .health-fill { width: 100%; height: 100%; border-radius: 2px; background: #ece6d6; transform-origin: left center; }
+#health-bars .health-bar[data-tone="low"] .health-fill { background: #e3a33f; }
+#health-bars .health-bar[data-tone="critical"] .health-fill { background: #d9483b; }

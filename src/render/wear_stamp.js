@@ -10,7 +10,10 @@
 // minZ + (j + 0.5) cell). Channels:
 //   R  track: how much of the texel a track band covers (255 all of it); the shader cuts
 //      the band's edge at 128 (half covered), so the edge is sharper than a texel
-//   G  scorch (stampCrater)
+//   G  crater (stampCrater): falls linearly with the distance from the nearest crater's
+//      centre, 255 inside CRATER_PROFILE.core radii and 0 from CRATER_PROFILE.outer (the
+//      outer foot of the rim), so the shader reads back the distance d (in radii) and draws
+//      the scorched bowl, the churned raised rim and their relief from it (terrain_view.js)
 //   B  the track's heading and where across its band the texel lies (trackCode):
 //      HEADING_BINS fixed turns over 180 degrees in the high four bits; in the low four the
 //      texel centre's true offset from the band's middle across the heading, signed along the
@@ -44,7 +47,11 @@
 // (coverage times a smooth noise), and a smear fills the ground between the tracks; all of
 // it marked CHURN_CODE, so turning tears up a wide, broken patch.
 //
-// A crater (stampCrater) scorches G from the centre outwards and wipes R and A inside it.
+// A crater (stampCrater) writes G from the centre outwards (the maximum with what is there,
+// so of two overlapping craters the nearer centre wins) and wipes R and A inside it. Its
+// outline is not a perfect circle: the distance is stretched by a smooth wobble around the
+// centre (CRATER_WOBBLE, phases from the crater's position), so the profile stays smooth
+// enough for the shader's relief while no two craters have the same shape.
 // Craters are kept with the number of stamps drawn before them, so restampAll replays stamps
 // and craters in their original order and gives the same bytes.
 
@@ -72,8 +79,10 @@ export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39 }; // metres, sta
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71 }; // metres, band width
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0 }; // metres, a track's length on the ground
 
-const CRATER_WIPE = [0.55, 0.9]; // tracks fade back in from 55 % to 90 % of the radius
-const CRATER_SCORCH = [0.25, 1.1]; // scorch full inside 25 % of the radius, none past 110 %
+const CRATER_WIPE = [1.08, 1.16]; // tracks are gone inside the rim's crest and back past it (a short fade: a half-wiped band breaks into specks)
+// G = 255 inside `core` radii, falling linearly to 0 at `outer` (the rim's outer foot).
+export const CRATER_PROFILE = { core: 0.2, outer: 1.4 };
+const CRATER_WOBBLE = [[5, 0.035], [9, 0.02]]; // [lobes around the crater, share of the distance]
 
 /** Land rectangle of a level: every height node above WATER_LEVEL. */
 export function landBounds(level) {
@@ -319,31 +328,54 @@ export function drawStamp(grid, data, k) {
 /** Writes a crater at (x, z) of radius r (see the header) and returns the texel rectangle or null. */
 export function drawCrater(grid, x, z, r) {
   const L = grid.layout, c = L.cell;
-  const reach = r * CRATER_SCORCH[1] + c;
+  const { core, outer } = CRATER_PROFILE;
+  let wobbleMax = 0;
+  for (const [, a] of CRATER_WOBBLE) wobbleMax += a;
+  const reach = (r * outer) / (1 - wobbleMax) + c;
   const found = bandRect(L, x, z, 1, 0, reach, reach);
   if (!found || !(r > 0)) return null;
   const rect = { ...found };
   const smooth = (a, b, t) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
+  // The wobble's phases from the crater's position (deterministic: restamping gives the same bytes).
+  const p0 = hash3(Math.round(x * 4), Math.round(z * 4), 101) * Math.PI * 2;
+  const p1 = hash3(Math.round(x * 4), Math.round(z * 4), 202) * Math.PI * 2;
   for (let j = rect.j0; j <= rect.j1; j++) {
     const wz = L.minZ + (j + 0.5) * c - z;
     for (let i = rect.i0; i <= rect.i1; i++) {
       const wx = L.minX + (i + 0.5) * c - x;
       const d = Math.hypot(wx, wz) / r;
-      if (d > CRATER_SCORCH[1] + 0.2) continue;
-      const ragged = d + (hash3(i, j, 7919) - 0.5) * 0.2;
-      const scorch = Math.round(255 * (1 - smooth(CRATER_SCORCH[0], CRATER_SCORCH[1], ragged)));
+      if (d * (1 - wobbleMax) >= outer) continue;
+      const a = Math.atan2(wz, wx);
+      const ragged = d * (1 + CRATER_WOBBLE[0][1] * Math.sin(CRATER_WOBBLE[0][0] * a + p0) + CRATER_WOBBLE[1][1] * Math.sin(CRATER_WOBBLE[1][0] * a + p1));
+      const g = Math.round(255 * Math.min(1, Math.max(0, (outer - ragged) / (outer - core))));
       const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], d);
-      if (scorch <= 0 && keep >= 1) continue;
+      if (g <= 0 && keep >= 1) continue;
       const t = Math.floor(j / WEAR_TILE) * L.tilesX + Math.floor(i / WEAR_TILE);
       const tile = tileOf(grid, t);
       const o = ((j % WEAR_TILE) * WEAR_TILE + (i % WEAR_TILE)) * 4;
-      if (scorch > tile[o + 1]) tile[o + 1] = scorch;
+      if (g > tile[o + 1]) tile[o + 1] = g;
       tile[o] = Math.round(tile[o] * keep);
       tile[o + 3] = Math.round(tile[o + 3] * keep);
     }
   }
   markDirty(grid, rect.i0, rect.j0, rect.i1, rect.j1);
   return rect;
+}
+
+/**
+ * Empties the map for a new match: every allocated tile zeroed and marked changed (the next
+ * upload sends only those tiles, not the whole map), no stamps drawn, no craters kept.
+ */
+export function clearWear(grid) {
+  const L = grid.layout;
+  grid.tiles.forEach((tile, t) => {
+    if (!tile) return;
+    tile.fill(0);
+    const tx = t % L.tilesX, tz = Math.floor(t / L.tilesX);
+    markDirty(grid, tx * WEAR_TILE, tz * WEAR_TILE, tx * WEAR_TILE + WEAR_TILE - 1, tz * WEAR_TILE + WEAR_TILE - 1);
+  });
+  grid.stamped = 0;
+  grid.craters.length = 0;
 }
 
 /**

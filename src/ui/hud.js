@@ -1,8 +1,8 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
 // #controls): [All] at the bottom left selects all your tanks. The sandbox adds a West / East
 // switch at the bottom right (which side you order). The buy buttons of milestone 3 take the
-// bottom right; the switch then moves. The fps readout (main.js) and the debug gear are not
-// part of it.
+// bottom right; the switch then moves. The fps readout (main.js), the debug gear, the match
+// HUD at the top centre (match_hud.js) and the health bars (health_bars.js) are not part of it.
 
 const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
 
