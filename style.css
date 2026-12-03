@@ -201,15 +201,19 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #side-switch button[aria-pressed="true"] { background: rgba(244, 239, 226, 0.88); color: #2c2a24; }
 
 /* The online lobby (ui/play_overlay.js): a card in the middle with [Play] or [Rematch], and a
-   small banner at the top ("Match in progress", "Reconnecting…"). The layer catches no taps,
-   only the card does, so the island can be panned and zoomed around it. Under the rotate
-   screen, over the game's controls. */
+   small banner near the top ("Match in progress", "Reconnecting…", "Waiting for the other
+   player…"), below where Task 7's clock and plateau bar sit (#match-hud, top centre, about
+   48px tall), so it never covers them. The layer catches no taps, only the card does, so the
+   island can be panned and zoomed around it. Under the rotate screen (40), over the game's
+   controls and over Task 7's end screen (#match-end, 30), so the banner is not dimmed by it. */
 #play-overlay {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 31;
   pointer-events: none;
 }
+/* Task 7's match HUD is display: flex; online it is hidden outside a seated player's match. */
+#match-hud[hidden] { display: none; }
 #play-overlay .play-card {
   position: absolute;
   left: 50%;
@@ -255,7 +259,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #play-overlay .play-banner {
   position: absolute;
   left: 50%;
-  top: max(12px, env(safe-area-inset-top));
+  top: calc(max(8px, env(safe-area-inset-top)) + 56px);
   transform: translateX(-50%);
   padding: 6px 14px;
   border-radius: 8px;

@@ -27,7 +27,8 @@
 //             drawn, so a track never runs ahead of its tank)
 //   rebuild   true on the first frame after a full state: draw the wear map again from
 //             `tracks` and `craters` (restampAll), and set the wrecks again
-//   newMatch  true with rebuild when that full state began a new match (rematch): clear the
+//   newMatch  true with rebuild when that full state began a new match (rematch): its time or
+//             stamp count went back, or it has no result where this view had one; clear the
 //             wear map first
 //   side      the player's side from the last full state (null before one)
 // Events, wrecks, craters and stamps are applied when their snapshot's time is drawn, so a wreck
@@ -152,7 +153,12 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     /** A full state arrived at `arrival` seconds. Returns {newMatch}: it began a new match. */
     applyFull(msg, arrival) {
       const f = decodeFull(msg);
-      const fresh = !hasMatch || lastT === null || f.t < lastT || (msg.stamps?.data?.length ?? 0) / STAMP_FLOATS < log.count;
+      // A new match: time or stamps went back, or the result went away (a result is never undone
+      // within a match; a reconnect into a rematch that began while this page was away can have a
+      // later time and more stamps than the match it last saw).
+      const fresh = !hasMatch || lastT === null || f.t < lastT
+        || (msg.stamps?.data?.length ?? 0) / STAMP_FLOATS < log.count
+        || (result !== null && !f.result);
       buffer.reset();
       buffer.push(f, arrival);
       log.reset(msg.stamps);

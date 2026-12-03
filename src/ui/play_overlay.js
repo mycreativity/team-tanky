@@ -10,6 +10,7 @@
 //                        screen and [Rematch]) only a banner "Waiting for the other player…"
 //                        once this player asked for the rematch; without it a card of its own:
 //                        "You win" / "You lose" / "Draw", the reason, [Rematch].
+// syncMatchHud keeps Task 7's match HUD in step with the lobby (see there).
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
 // It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
 // hides the [All] button unless it is 'playing', which only a seated player gets (a third
@@ -71,6 +72,39 @@ export function overlayModel(s) {
     default:
       return banner(null);
   }
+}
+
+const REMATCH = 'Rematch';
+const ASKED = 'Waiting…';
+
+/**
+ * Task 7's match HUD (src/ui/match_hud.js: {element, endElement, update}) beside the lobby:
+ *   - the clock and plateau bar (`element`) only for a seated player while playing or at the end;
+ *   - otherwise the end screen (`endElement`) is put away: update() with no result (the HUD
+ *     hides its end screen only that way, and remembers what it showed) and endElement hidden,
+ *     so an old "You win" card never covers [Play] after the lobby went back to idle;
+ *   - its [Rematch] button (.match-end-rematch) reads "Waiting…" and is disabled once this
+ *     player asked, and is disabled while the connection is lost.
+ * Writes only properties of the objects it is given (Node tests pass fakes). Returns whether
+ * the HUD is shown. `s`: {seated, state, side, rematch, connected}.
+ */
+export function syncMatchHud(hud, { seated = false, state = null, side = null, rematch = null, connected = false } = {}) {
+  if (!hud) return false;
+  const on = !!seated && (state === 'playing' || state === 'ended');
+  if (hud.element) hud.element.hidden = !on;
+  if (!on) {
+    try { hud.update?.({ time: 0, capture: null, side: side === 1 ? 1 : 0, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
+    if (hud.endElement) hud.endElement.hidden = true;
+  }
+  const button = hud.endElement?.querySelector?.('.match-end-rematch');
+  if (button) {
+    const asked = on && state === 'ended' && !!rematch?.[side];
+    const label = asked ? ASKED : REMATCH;
+    if (button.textContent !== label) button.textContent = label;
+    const disabled = asked || !connected;
+    if (button.disabled !== disabled) button.disabled = disabled;
+  }
+  return on;
 }
 
 /**

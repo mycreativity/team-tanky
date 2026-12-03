@@ -12,7 +12,8 @@
 //   that still says OPEN but is dead. When the page becomes visible again after being hidden
 //   longer than `hiddenMs` (2 s), or when it comes back (visible, 'pageshow', 'online') while
 //   playing with nothing received for `staleMs` (1.5 s), or with a socket that is not open,
-//   the socket is dropped and a new one opened at once (no backoff wait), so play resumes
+//   or on 'online' after an 'offline' (the Wi-Fi dropped: the server may have dropped this
+//   connection while the socket here still says OPEN, in any lobby state), the socket is dropped and a new one opened at once (no backoff wait), so play resumes
 //   within a second or two: the server sends a seated player the full state again. Times
 //   come from Date.now(), which keeps running while a phone sleeps (performance.now() may
 //   not). A watchdog does the same
@@ -26,9 +27,13 @@
 // - Orders are not queued while disconnected: send() returns false and the order is lost.
 // - A screen wake lock (navigator.wakeLock, where the browser has it) is held while this page
 //   has a seat (the welcome's side is 0 or 1) and the lobby state is 'waiting', 'playing' or
-//   'ended', so a phone does not lock while it waits for the other player or for a rematch;
-//   keepAwake() asks for it straight from the [Play] tap (a user gesture). It is asked for
-//   again when the page becomes visible (the browser releases it when the page is hidden).
+//   'ended', so a phone does not lock while it waits for the other player or for a rematch.
+//   Outside 'playing' it is let go after `wakeIdleMs` (3 min) without a welcome or a tap, so a
+//   phone left on the couch on the end screen or on "Waiting…" still turns its screen off;
+//   every welcome (a lobby change, also the other player asking for a rematch) and every
+//   keepAwake() starts that time again. keepAwake() asks for it straight from the [Play] and
+//   [Rematch] taps (user gestures). It is asked for again when the page becomes visible (the
+//   browser releases it when the page is hidden), unless the time ran out.
 // The browser APIs are injectable, so the logic has Node tests (tests/client.test.js).
 
 export const TOKEN_KEY = 'tanky.token';
@@ -135,7 +140,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {() => void} [opts.onRestart]  welcomed again after the server went away for a redeploy (1001)
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
  * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
- * window (for 'pageshow' and 'online'), wakeLock; and hiddenMs, staleMs, watchdogMs.
+ * window (for 'pageshow', 'online' and 'offline'), wakeLock; and hiddenMs, staleMs, watchdogMs, wakeIdleMs.
  * @returns {{send(msg): boolean, close(): void, resume(): void, keepAwake(): void, readonly state: string|null,
  *   readonly connected: boolean, readonly attempt: number}}
  */
@@ -146,7 +151,7 @@ export function connectGame({
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
   now = () => Date.now(), document = globalThis.document, navigator = globalThis.navigator,
   window: win = globalThis.window, wakeLock = createWakeLock({ navigator, document }),
-  hiddenMs = 2000, staleMs = 1500, watchdogMs = 4000,
+  hiddenMs = 2000, staleMs = 1500, watchdogMs = 4000, wakeIdleMs = 3 * 60 * 1000,
 }) {
   let ws = null;
   let gen = 0;
@@ -157,6 +162,8 @@ export function connectGame({
   let lastMessage = now();
   let hiddenAt = null;
   let restarted = false; // the last close was the server's 1001
+  let wakeTimer = null; // lets the wake lock go outside 'playing'
+  let wentOffline = false; // an 'offline' event since the last resume
 
   function connect() {
     timer = null;
@@ -203,7 +210,7 @@ export function connectGame({
         attempt = 0;
         writeToken(storage, msg.token);
         state = msg.state ?? null;
-        wakeLock.set((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
+        wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
         if (restarted) { restarted = false; onRestart?.(); }
         onWelcome?.(msg);
         onState?.(state, msg);
@@ -212,6 +219,15 @@ export function connectGame({
       case 'snap': onSnap?.(msg); break;
       case 'refused': onRefused?.(msg); break;
       default: break;
+    }
+  }
+
+  /** Wants the wake lock or not; outside 'playing' only for wakeIdleMs from now. */
+  function wake(on) {
+    if (wakeTimer !== null) { cancel(wakeTimer); wakeTimer = null; }
+    wakeLock.set(on);
+    if (on && state !== 'playing') {
+      wakeTimer = later(() => { wakeTimer = null; if (state !== 'playing') wakeLock.set(false); }, wakeIdleMs);
     }
   }
 
@@ -243,9 +259,11 @@ export function connectGame({
   function resume() {
     if (closed) return;
     const hiddenFor = hiddenAt === null ? 0 : now() - hiddenAt;
+    const offline = wentOffline;
     hiddenAt = null;
+    wentOffline = false;
     wakeLock.refresh();
-    if (!ws) { reconnectNow(); return; }
+    if (!ws || offline) { reconnectNow(); return; } // back online: the server may have dropped us
     if (ws.readyState === CONNECTING) return;
     const stale = state === 'playing' && now() - lastMessage > staleMs; // a missed 'hidden', or a dead OPEN socket
     if (ws.readyState !== OPEN || hiddenFor > hiddenMs || stale) reconnectNow();
@@ -259,9 +277,11 @@ export function connectGame({
     }
   };
   const onPageShow = () => resume();
+  const onOffline = () => { wentOffline = true; };
   document?.addEventListener?.('visibilitychange', onVisibility);
   win?.addEventListener?.('pageshow', onPageShow);
   win?.addEventListener?.('online', onPageShow);
+  win?.addEventListener?.('offline', onOffline);
   const watchdog = every(() => {
     if (closed || hiddenAt !== null || !ws || ws.readyState !== OPEN || state !== 'playing') return; // hidden: resume() decides
     if (now() - lastMessage > watchdogMs) reconnectNow();
@@ -283,8 +303,8 @@ export function connectGame({
       }
     },
     resume,
-    /** Asks for the wake lock now (the [Play] tap); the next welcome decides whether it stays. */
-    keepAwake() { if (!closed) wakeLock.set(true); },
+    /** Asks for the wake lock now (the [Play] or [Rematch] tap), for wakeIdleMs outside 'playing'; the next welcome decides whether it stays. */
+    keepAwake() { if (!closed) wake(true); },
     close() {
       closed = true;
       if (timer !== null) { cancel(timer); timer = null; }
@@ -292,7 +312,9 @@ export function connectGame({
       document?.removeEventListener?.('visibilitychange', onVisibility);
       win?.removeEventListener?.('pageshow', onPageShow);
       win?.removeEventListener?.('online', onPageShow);
+      win?.removeEventListener?.('offline', onOffline);
       drop();
+      if (wakeTimer !== null) { cancel(wakeTimer); wakeTimer = null; }
       wakeLock.set(false);
     },
   };

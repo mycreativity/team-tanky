@@ -393,3 +393,65 @@ test('coming back while playing with nothing received for 1.5 s reconnects, even
   assert.equal(w.sockets.length, 2);
   c.close();
 });
+
+test("'online' after an 'offline' replaces a socket that still says OPEN, in any lobby state", () => {
+  // The Wi-Fi drops longer than the server's heartbeat: the server ends the connection, but the
+  // close never reaches the phone, so the socket here still says OPEN.
+  for (const state of ['waiting', 'ended', 'idle']) {
+    const w = fakeWorld();
+    const c = connectGame(w.options());
+    w.last.open();
+    w.last.receive(welcome(state));
+    w.fire('offline');
+    w.advance(30000);
+    assert.equal(w.last.readyState, 1, 'still says OPEN');
+    w.fire('online');
+    assert.equal(w.sockets.length, 2, `${state}: replaced`);
+    assert.ok(w.sockets[0].closedByClient);
+    // the flag is used up: a later 'online' with no 'offline' before it keeps the socket
+    w.last.open();
+    w.last.receive(welcome(state));
+    w.fire('online');
+    assert.equal(w.sockets.length, 2, `${state}: kept without an 'offline'`);
+    c.close();
+  }
+});
+
+test('the wake lock is let go after 3 min in waiting or ended; a welcome, a tap or playing takes it again', async () => {
+  const w = fakeWorld();
+  const c = connectGame(w.options({ watchdogMs: 1e9 }));
+  w.last.open();
+  w.last.receive(welcome('waiting'));
+  await flush();
+  assert.ok(w.locks.held, 'waiting: held');
+  w.advance(2.5 * 60 * 1000);
+  w.last.receive(welcome('waiting', { side: 0 })); // a lobby change (the same state) starts the time again
+  w.advance(2.5 * 60 * 1000);
+  await flush();
+  assert.ok(w.locks.held, 'held 2.5 min after the last welcome');
+  w.advance(31 * 1000);
+  await flush();
+  assert.equal(w.locks.held, null, 'let go after 3 min without a welcome');
+  w.setVisible(false);
+  w.setVisible(true);
+  await flush();
+  assert.equal(w.locks.held, null, 'not asked again when visible once the time ran out');
+  w.last.receive(welcome('playing'));
+  await flush();
+  assert.ok(w.locks.held, 'playing: held');
+  w.advance(20 * 60 * 1000);
+  w.last.receive({ type: 'snap', t: 1 });
+  await flush();
+  assert.ok(w.locks.held, 'playing: no time limit');
+  w.last.receive(welcome('ended', { rematch: [false, false] }));
+  w.advance(3 * 60 * 1000 + 1000);
+  await flush();
+  assert.equal(w.locks.held, null, 'the end screen: let go after 3 min');
+  c.keepAwake(); // the [Rematch] tap
+  await flush();
+  assert.ok(w.locks.held, 'a tap takes it again');
+  w.advance(3 * 60 * 1000 + 1000);
+  await flush();
+  assert.equal(w.locks.held, null, 'and for 3 min only');
+  c.close();
+});

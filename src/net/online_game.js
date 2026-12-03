@@ -41,7 +41,9 @@
 //     start, which the combat view's group joins, so main.js can hide it for the ?debug check.
 //   play.hud: main.js may set it (createMatchHud), else it is made here; update({time: t,
 //     capture, side, result}) with `time` the elapsed match time. Shown only to a seated
-//     player while playing or at the end.
+//     player while playing or at the end; otherwise play_overlay.js syncMatchHud puts its end
+//     screen away (an old result must not cover [Play] after the lobby reset), and it gives
+//     the end screen's [Rematch] its "Waiting…" state once this player asked.
 //   play.bars: main.js may set it (createHealthBars); then healthBar(unit, selected) decides
 //     which tanks get one, as in the sandbox.
 
@@ -51,7 +53,7 @@ import { createSelection } from '../input/selection.js';
 import { baseOf } from '../sim/match.js';
 import { connectGame, socketUrl } from './client.js';
 import { createOnlineView } from './online_view.js';
-import { createPlayOverlay } from '../ui/play_overlay.js';
+import { createPlayOverlay, syncMatchHud } from '../ui/play_overlay.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -133,14 +135,16 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
 
   function askRematch() {
     if (!client.send({ type: 'rematch' })) return;
+    client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen
     if (side === 0 || side === 1) { rematch = rematch ? [...rematch] : [false, false]; rematch[side] = true; }
     showLobby();
   }
 
   const seated = () => side === 0 || side === 1;
+  const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
     overlay.set({ connected, state, joining, side, rematch, result, endHud: !!play.hud });
-    if (play.hud?.element) play.hud.element.hidden = !seated() || (state !== 'playing' && state !== 'ended');
+    syncMatchHud(play.hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
     requestRender();
   }
 
@@ -168,7 +172,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
       state = msg.state ?? null;
       rematch = msg.rematch ?? null;
       joining = false;
-      if ((state === 'idle' || state === 'full') && view.hasMatch) { view.clear(); result = null; }
+      if (!inMatch() && view.hasMatch) { view.clear(); result = null; } // the match is gone (the lobby reset, or no seat)
       if (seated() && side !== focusedSide) focusOwn(null);
       showLobby();
     },
@@ -263,7 +267,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
           combat.setCapture?.(f.capture);
         } catch (err) { console.warn('combat view hook failed:', err); combatRoot.remove(combat.group); combat = null; }
       }
-      if (play.hud && seated() && view.hasMatch) {
+      if (play.hud && inMatch() && view.hasMatch) {
         try { play.hud.update({ time: f.t, capture: f.capture, side, result: f.result }); } catch (err) { console.warn('match HUD hook failed:', err); play.hud = null; }
       }
       drawBars(camera, size);

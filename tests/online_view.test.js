@@ -133,6 +133,31 @@ test('a rematch full is a new match; a reconnect full is not; clear() empties', 
   assert.deepEqual(v.frame(111.5).units, [], 'snaps before a full state are ignored');
 });
 
+test('a reconnect full from a rematch begun while away (later time, more stamps, no result) is a new match', () => {
+  // Match 1 ends by elimination at t=60; this phone is away while the rematch starts and comes
+  // back 90 s into match 2: its time and stamp count are past match 1's, only the result went.
+  const v = createOnlineView();
+  v.applyFull(full({ t: 50, stamps: stamps(0, 100) }), 100);
+  v.applySnap(snap(60, {
+    stamps: stamps(100, 0),
+    events: [
+      { type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0 },
+      { type: 'crater', x: 50, z: 50, r: 2 },
+      { type: 'ended', winner: 0, reason: 'eliminated' },
+    ],
+  }), 110);
+  assert.deepEqual(v.frame(111).result, { winner: 0, reason: 'eliminated' });
+  // a reconnect within the ended match keeps it
+  assert.deepEqual(v.applyFull(full({ t: 60, stamps: stamps(0, 100), result: { winner: 0, reason: 'eliminated' } }), 120), { newMatch: false });
+  v.frame(120.1);
+  assert.deepEqual(v.applyFull(full({ t: 90, wrecks: [], craters: [], stamps: stamps(0, 300), result: null }), 200), { newMatch: true });
+  const f = v.frame(200.1);
+  assert.equal(f.newMatch, true);
+  assert.equal(f.rebuild, true);
+  assert.equal(f.result, null);
+  assert.equal(f.tracks.count, 300);
+});
+
 test('back after snapshots kept coming with no frames: state applied, only the last 0.5 s of effects handed out', () => {
   const v = createOnlineView();
   v.applyFull(full(), 100); // t 5 arrives at 100: the clock offset is 95

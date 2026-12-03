@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overlayModel, resultTitle } from '../src/ui/play_overlay.js';
+import { overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
 
 test('the lobby overlay: Play, waiting, match in progress, hidden while playing, the end screen', () => {
   const connecting = overlayModel({ connected: false, state: null });
@@ -30,4 +30,64 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: null }).card.title, '', 'no "Draw" before the result is known');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Draw');
   assert.equal(resultTitle(null, 0), 'Draw');
+});
+
+// A stand-in for Task 7's createMatchHud (feat/gameplay-demo src/ui/match_hud.js) as it behaves:
+// the end screen hides only through update() with no result, and update() remembers the result
+// it last showed, writing the DOM only when that changes.
+function fakeMatchHud() {
+  const button = { textContent: 'Rematch', disabled: false };
+  const endElement = { hidden: true, querySelector: (sel) => (sel === '.match-end-rematch' ? button : null) };
+  const element = { hidden: false };
+  let shownKey;
+  return {
+    element, endElement, button,
+    update({ side = 0, result = null } = {}) {
+      const key = result ? `${result.winner}|${result.reason}|${side}` : '';
+      if (key === shownKey) return;
+      shownKey = key;
+      endElement.hidden = !result;
+    },
+  };
+}
+
+test("Task 7's end card is put away when the lobby resets to idle, so [Play] is not covered", () => {
+  const hud = fakeMatchHud();
+  const result = { winner: 0, reason: 'eliminated' };
+  // the match ended: frame() shows the result through the HUD
+  assert.equal(syncMatchHud(hud, { seated: true, state: 'ended', side: 0, rematch: [false, false], connected: true }), true);
+  hud.update({ time: 60, capture: null, side: 0, result });
+  assert.equal(hud.endElement.hidden, false, 'end card shown');
+  assert.equal(hud.element.hidden, false);
+  // both phones away for longer than abandonTime: the lobby resets, the welcome is idle, no side
+  const lobby = { seated: false, state: 'idle', side: null, rematch: null, connected: true };
+  assert.equal(syncMatchHud(hud, lobby), false);
+  assert.equal(hud.endElement.hidden, true, 'no old "You win" card over [Play]');
+  assert.equal(hud.element.hidden, true, 'no clock on the lobby');
+  assert.deepEqual(overlayModel({ ...lobby, endHud: true }).card.button, { label: 'Play', action: 'play', disabled: false });
+  // the next match ending with the same result shows the card again (the HUD's memory was reset)
+  syncMatchHud(hud, { seated: true, state: 'playing', side: 0, connected: true });
+  hud.update({ side: 0, result: null });
+  hud.update({ side: 0, result });
+  assert.equal(hud.endElement.hidden, false);
+  // a seated 'waiting' (a reconnect after the reset) and a third visitor's 'full' put it away too
+  for (const s of [{ seated: true, state: 'waiting', side: 1 }, { seated: false, state: 'full', side: null }]) {
+    const h = fakeMatchHud();
+    h.update({ side: 0, result });
+    syncMatchHud(h, { ...s, connected: true });
+    assert.equal(h.endElement.hidden, true, s.state);
+  }
+  assert.equal(syncMatchHud(null, lobby), false, 'no HUD (before Task 7): nothing to do');
+});
+
+test("Task 7's [Rematch] reads Waiting… once asked, is disabled while the connection is lost, and resets", () => {
+  const hud = fakeMatchHud();
+  syncMatchHud(hud, { seated: true, state: 'ended', side: 1, rematch: [false, false], connected: true });
+  assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: false });
+  syncMatchHud(hud, { seated: true, state: 'ended', side: 1, rematch: [false, true], connected: true });
+  assert.deepEqual({ ...hud.button }, { textContent: 'Waiting…', disabled: true });
+  syncMatchHud(hud, { seated: true, state: 'playing', side: 1, rematch: null, connected: true }); // the rematch began
+  assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: false });
+  syncMatchHud(hud, { seated: true, state: 'ended', side: 1, rematch: [true, false], connected: false });
+  assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: true }, 'the other asked; this one is offline');
 });
