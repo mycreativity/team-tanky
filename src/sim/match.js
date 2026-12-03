@@ -3,7 +3,9 @@
 // rules. The state changes only through orderMove, orderAttack and stepMatch, and all
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
 // the same match. Each tank drives by the rules in drive.js and fights by those in combat.js
-// (attack orders, turrets, shells, wrecks, craters); capture and the result come later.
+// (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also fills the
+// capture bar and decides the result by the rules in capture.js; a 'sandbox' match never does
+// either and never ends.
 // Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
 // of its own.
 //
@@ -53,7 +55,10 @@
 // one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
 //
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
-// then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat).
+// then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
+// clock advances, and in a duel the capture bar moves and the result is evaluated
+// (capture.js). Once match.result is set a step does nothing at all: the clock, the tanks,
+// the shells in flight and the bar stay as they were.
 
 import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
@@ -61,6 +66,7 @@ import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
+import { stepCapture, stepResult } from './capture.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 
@@ -197,9 +203,11 @@ function endAttack(t) {
 
 /**
  * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
- * order of match.tanks, then combat (combat.js; not with `combat: false`).
+ * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
+ * mode 'duel' the capture bar and the result (capture.js). Nothing once match.result is set.
  */
 export function stepMatch(match) {
+  if (match.result) return;
   startPlans(match);
   const mayPlan = (t) => askPlan(match, t);
   if (match.combat) steerAttacks(match);
@@ -220,6 +228,10 @@ export function stepMatch(match) {
   if (match.combat) stepCombat(match);
   endPlans(match);
   match.time += SIM_DT;
+  if (match.mode === 'duel') {
+    stepCapture(match);
+    stepResult(match);
+  }
 }
 
 /**

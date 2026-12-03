@@ -795,11 +795,12 @@ test('same seed, same orders gives the same match', () => {
 });
 
 test('matchBusy: moving, turning, shells in flight, targets and enemies in range', () => {
-  // The duel start: bases far apart, nobody moving.
-  const duel = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', seed: 1 });
-  assert.equal(matchBusy(duel), false);
-  orderMove(duel, 0, [duel.tanks[0].id], 150, 141);
-  assert.equal(matchBusy(duel), true, 'a tank with a path');
+  // The start (a sandbox: a duel is busy until its result, its clock runs; capture.test.js):
+  // bases far apart, nobody moving.
+  const start = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
+  assert.equal(matchBusy(start), false);
+  orderMove(start, 0, [start.tanks[0].id], 150, 141);
+  assert.equal(matchBusy(start), true, 'a tank with a path');
 
   // Enemies in range, before any step (a match that was never stepped still wakes).
   const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 200, z: 141 }, { side: 1, kind: 'light', x: 230, z: 161, hp: 1 }]);

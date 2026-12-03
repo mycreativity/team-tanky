@@ -37,7 +37,8 @@ const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b
  *          one ground (weight 255), in order;
  *   props: [{kind, x, z, ...}] the rest of each prop is filled in (y from the ground, radius by
  *          kind, blocks by propBlocks(kind)); colliders are passed through;
- *   bases: replaces the two default bases; startRadius default 12.
+ *   bases: replaces the two default bases; startRadius default 12;
+ *   sites: [{kind, x, z, r}] the level's sites (as level.json gives them), default none.
  */
 export function fixtureLevel(opts = {}) {
   const [iw, id] = opts.island ?? [400, 200];
@@ -116,6 +117,7 @@ export function fixtureLevel(opts = {}) {
     props: [],
     decals: [],
     bases: bases.map((b) => ({ ...b })),
+    sites: (opts.sites ?? []).map((s) => ({ kind: s.kind, x: s.x, z: s.z, r: s.r })),
   };
 
   // Shore: a stand-in from the height (128 at the waterline, positive on land), not a true distance.

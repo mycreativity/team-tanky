@@ -99,7 +99,8 @@
 //
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
 // first, then every tank aims and fires, then the destroyed tanks become wrecks. matchBusy
-// tells the page whether stepping would change anything.
+// tells the page whether stepping would change anything (always in a duel until its result,
+// never after it; capture.js).
 
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
@@ -408,13 +409,18 @@ export function amongTrees(level, x, z) {
 }
 
 /**
- * True while stepping the match would change something the page shows: a shell in flight, a
- * live tank with a path, speed, an attack order or a turret off its hull, or two enemies in
- * range of each other (computed from where they stand, so a match that was never stepped,
- * or restored, wakes too). With combat off (createMatch {combat: false}) only driving
- * counts. False means the page may stop stepping until the next order.
+ * True while stepping the match would change something the page shows: a duel that has not
+ * ended (its clock runs towards RULES.matchTime and its capture bar may move, even with
+ * nobody driving), a shell in flight, a live tank with a path, speed, an attack order or a
+ * turret off its hull, or two enemies in range of each other (computed from where they
+ * stand, so a match that was never stepped, or restored, wakes too). With combat off
+ * (createMatch {combat: false}) only driving and the duel's clock count. Always false once
+ * match.result is set: stepMatch does nothing more. False means the page may stop stepping
+ * until the next order.
  */
 export function matchBusy(match) {
+  if (match.result) return false;
+  if (match.mode === 'duel') return true;
   if (match.shells.length) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
