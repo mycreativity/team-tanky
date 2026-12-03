@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
 import {
-  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt,
+  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, buildNavGrid, nearestDrivable, regionAt, speedAt,
 } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
@@ -25,6 +25,9 @@ import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { checkInlandWater } from './helpers/water_bodies.js';
+import {
+  centre, centroidAbove, emptyWindows, joined, median, onlyRoutes as closeSections, plateauRise, variant, weight, woods,
+} from './helpers/island.js';
 
 const NAME = 'island_01';
 
@@ -81,14 +84,6 @@ async function island() {
   return cached;
 }
 
-/** Ground weight 0..1 of channel c (GROUND order) at the nearest texel to (x, z). */
-function weight(level, c, x, z) {
-  const g = level.ground;
-  const ix = Math.min(g.nx - 1, Math.max(0, Math.round((x - level.minX) / g.cell)));
-  const iz = Math.min(g.nz - 1, Math.max(0, Math.round((z - level.minZ) / g.cell)));
-  return g.data[(iz * g.nx + ix) * 8 + c] / 255;
-}
-
 test('island_01: the level folder loads and names two bases, a bay and a massif', async () => {
   const { meta, level } = await island();
   assert.equal(meta.name, NAME);
@@ -103,30 +98,9 @@ test('island_01: passes the level check', async () => {
   assert.deepEqual(checkLevel(level, nav), []);
 });
 
-/** A copy of the grid with its own speeds; `change` edits it, then regions are relabelled. */
-function variant(nav, change) {
-  const copy = { ...nav, speed: nav.speed.slice(), region: nav.region.slice() };
-  change(copy);
-  relabelRegions(copy);
-  return copy;
-}
-
 /** Closes every section except a GAP round each listed route's crossing. */
 function onlyRoutes(nav, routes) {
-  for (let iz = 0; iz < nav.nz; iz++) {
-    for (let ix = 0; ix < nav.nx; ix++) {
-      const cx = nav.minX + ix * nav.cell, cz = nav.minZ + iz * nav.cell;
-      for (const sec of SECTIONS) {
-        if (Math.abs(cx - sec.x) < 3 && routes.every((r) => Math.abs(cz - sec[r]) > GAP)) nav.speed[iz * nav.nx + ix] = 0;
-      }
-    }
-  }
-}
-
-function joined(nav, level) {
-  const [a, b] = level.bases;
-  const ra = regionAt(nav, a.x, a.z);
-  return ra > 0 && ra === regionAt(nav, b.x, b.z);
+  closeSections(nav, SECTIONS, routes, GAP);
 }
 
 function closeBridge(nav) {
@@ -332,23 +306,6 @@ test('island_01: a tank drives into the mire pool and out the other side, slowly
   console.log(`# through the mire pool: ${(inWater / 30).toFixed(1)} s in standing water, fastest ${fastest.toFixed(2)} m/s, mud ${g.tank.mud.toFixed(2)}`);
 });
 
-/** Median of the ground in a box, and of the ring round a point. */
-function median(values) {
-  const v = values.slice().sort((p, q) => p - q);
-  return v[Math.floor(v.length / 2)];
-}
-function plateauRise(level, pl) {
-  const top = [], ring = [];
-  for (let z = pl.top.z0; z <= pl.top.z1; z += 2) for (let x = pl.top.x0; x <= pl.top.x1; x += 2) top.push(sampleHeight(level, x, z));
-  for (let a = 0; a < 2 * Math.PI; a += Math.PI / 48) {
-    for (let r = pl.ring[0]; r <= pl.ring[1]; r += 4) {
-      const x = pl.x + r * Math.cos(a), z = pl.z + 0.75 * r * Math.sin(a), h = sampleHeight(level, x, z);
-      if (h > 0.5 && h < 12) ring.push(h); // land round it, not the sea or another plateau
-    }
-  }
-  return { top: median(top), foot: median(ring), rise: median(top) - median(ring) };
-}
-
 test('island_01: plateaus stand at their heights', async () => {
   const { level, nav } = await island();
   const t = plateauRise(level, TABLELAND), p = plateauRise(level, PINE_RIDGE), s = plateauRise(level, SHOULDER);
@@ -436,44 +393,6 @@ test('fair: base-to-ramp distances match within 5%', async () => {
   assert.ok(times.every(Number.isFinite), 'both bases reach a ramp foot');
   assert.ok(Math.max(...times) / Math.min(...times) <= 1.05, `travel times ${times.map((t) => t.toFixed(1)).join(' and ')} s`);
 });
-
-/** Centre of the drivable or high ground in a box: the mean of points above `h`. */
-function centroidAbove(level, box, h) {
-  let sx = 0, sz = 0, n = 0;
-  for (let z = box.z0; z <= box.z1; z += 2) for (let x = box.x0; x <= box.x1; x += 2) {
-    if (sampleHeight(level, x, z) > h) { sx += x; sz += z; n++; }
-  }
-  return { x: sx / n, z: sz / n };
-}
-
-/** Pines grouped into woods: clusters linked within `link` metres. */
-function woods(level, link = 12) {
-  const pines = level.props.filter((p) => p.kind.startsWith('pine_'));
-  const cell = new Map(), key = (i, j) => `${i},${j}`;
-  pines.forEach((p, k) => {
-    const c = key(Math.floor(p.x / link), Math.floor(p.z / link));
-    if (!cell.has(c)) cell.set(c, []);
-    cell.get(c).push(k);
-  });
-  const seen = new Int32Array(pines.length).fill(-1), out = [];
-  for (let s0 = 0; s0 < pines.length; s0++) {
-    if (seen[s0] >= 0) continue;
-    const members = [s0], stack = [s0];
-    seen[s0] = out.length;
-    while (stack.length) {
-      const p = pines[stack.pop()];
-      const ci = Math.floor(p.x / link), cj = Math.floor(p.z / link);
-      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        for (const k of cell.get(key(ci + di, cj + dj)) ?? []) {
-          if (seen[k] < 0 && Math.hypot(pines[k].x - p.x, pines[k].z - p.z) <= link) { seen[k] = out.length; members.push(k); stack.push(k); }
-        }
-      }
-    }
-    out.push(members.map((k) => pines[k]));
-  }
-  return out;
-}
-const centre = (ps) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length });
 
 test('island_01: twins mirror about (558, 298) within 25 m', async () => {
   const { level } = await island();
@@ -752,47 +671,7 @@ test('island_01: the fisherman\'s hut stands on the bay\'s shore, clear of the s
 
 test('island_01: no 20 x 20 m window of open land is empty (C4, 1 m step)', async () => {
   const { level } = await island();
-  // Samples on a 1 m grid; a window is the 20 x 20 samples from its corner.
-  const W = Math.floor(level.width), D = Math.floor(level.depth), N = 20, EDGE = 10;
-  const inStart = (x, z) => level.bases.some((b) => Math.hypot(x - b.x, z - b.z) <= b.startRadius + 2);
-  const open = new Uint8Array(W * D), occ = new Uint8Array(W * D);
-  for (let j = 0; j < D; j++) {
-    for (let i = 0; i < W; i++) {
-      const x = level.minX + i + 0.5, z = level.minZ + j + 0.5;
-      if (sampleHeight(level, x, z) <= 0.45 || weight(level, 7, x, z) > 0.5 || weight(level, 3, x, z) > 0.3 || inStart(x, z)) continue;
-      const n = sampleNormal(level, x, z);
-      if (Math.hypot(n.x, n.z) / n.y < 0.9) open[j * W + i] = 1;
-    }
-  }
-  const mark = (x, z) => {
-    const i = Math.floor(x - level.minX), j = Math.floor(z - level.minZ);
-    if (i >= 0 && j >= 0 && i < W && j < D) occ[j * W + i] = 1;
-  };
-  for (const p of level.props) {
-    mark(p.x, p.z);
-    if (!p.colliders) continue;
-    for (const c of propColliders(p)) {
-      const r = 0.7 * c.r;
-      for (let z = c.z - r; z <= c.z + r; z += 1) for (let x = c.x - r; x <= c.x + r; x += 1) mark(x, z);
-    }
-  }
-  const table = (a) => {
-    const s = new Float64Array((W + 1) * (D + 1));
-    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
-      s[(j + 1) * (W + 1) + i + 1] = a[j * W + i] + s[j * (W + 1) + i + 1] + s[(j + 1) * (W + 1) + i] - s[j * (W + 1) + i];
-    }
-    return (i, j) => s[(j + N) * (W + 1) + i + N] - s[j * (W + 1) + i + N] - s[(j + N) * (W + 1) + i] + s[j * (W + 1) + i];
-  };
-  const openSum = table(open), occSum = table(occ);
-  const empty = [];
-  let windows = 0;
-  for (let j = EDGE; j + N <= D - EDGE; j++) {
-    for (let i = EDGE; i + N <= W - EDGE; i++) {
-      if (openSum(i, j) < 0.95 * N * N) continue;
-      windows++;
-      if (occSum(i, j) === 0) empty.push(`(${level.minX + i}, ${level.minZ + j})`);
-    }
-  }
+  const { windows, empty } = emptyWindows(level);
   console.log(`# ${windows} open windows, ${empty.length} empty`);
   assert.ok(windows > 10000, `${windows} open windows: the scan sees the island`);
   assert.deepEqual(empty.slice(0, 20), [], `${empty.length} empty 20 x 20 m windows of open land`);

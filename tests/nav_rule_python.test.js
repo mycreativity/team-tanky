@@ -13,7 +13,7 @@ import { loadLevelFolder } from './helpers/level_folder.js';
 import { waterBodies } from '../src/world/navgrid.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEVELS = ['island_01', 'kit_showcase', 'test_patch', 'vignette'];
+const LEVELS = ['island_01', 'island_02', 'kit_showcase', 'test_patch', 'vignette'];
 const run = spawnSync('python3', ['-I', path.join(ROOT, 'tools/blender/nav_water_selftest.py'), ...LEVELS], { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26 });
 const usable = run.status === 0;
 const skip = usable ? false : `python3 with numpy is needed (${(run.stderr || String(run.error || '')).trim().split('\n').pop()})`;
