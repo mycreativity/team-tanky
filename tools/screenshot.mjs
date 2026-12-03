@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless screenshot of the page over the Chrome DevTools protocol (Node only, no packages).
-//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"]
+//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir]
 // Usually through tools/screenshot.sh, which has the same arguments.
 //
 // Why not `chrome --screenshot --virtual-time-budget`: virtual time runs ahead while the page
@@ -13,6 +13,11 @@
 // --eval "<js>"  run this (awaited) after ready, print its JSON result, then take the picture
 // --time         time 5 x 60 renders (gl.finish by a 1-pixel read-back; needs ?debug for
 //                window.tanky) and print the median ms per render
+// --scale <n>    device pixel ratio of the emulated screen (default 1)
+// --phone        emulate a phone in landscape: 844 x 390 CSS px (unless a size is given), device
+//                pixel ratio 3 (unless --scale), mobile viewport, touch and a coarse pointer
+// --profile <dir> use (and keep) this Chrome profile folder, so localStorage survives between
+//                runs (default: a fresh temporary profile, removed afterwards)
 // Needs Node 22 or later (global fetch and WebSocket) and the web server on port 8080 (PORT=<n> for another)
 // (python3 -m http.server 8080 --bind 127.0.0.1).
 // Writes to shots/<out.png> (git-ignored) unless <out.png> is an absolute path.
@@ -31,11 +36,15 @@ const ATTEMPTS = 3;
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v; };
 const evalCode = flag('--eval');
-const time = args.includes('--time');
-if (time) args.splice(args.indexOf('--time'), 1);
-const [query, out, size = '1600,900'] = args;
+const scaleArg = flag('--scale');
+const profileArg = flag('--profile');
+const boolFlag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
+const time = boolFlag('--time');
+const phone = boolFlag('--phone');
+const scale = Number(scaleArg ?? (phone ? 3 : 1));
+const [query, out, size = phone ? '844,390' : '1600,900'] = args;
 if (query === undefined || !out) {
-  console.error('usage: node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"]');
+  console.error('usage: node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir]');
   process.exit(2);
 }
 const [width, height] = size.split(',').map(Number);
@@ -43,7 +52,11 @@ const file = path.isAbsolute(out) ? out : path.join(ROOT, 'shots', path.basename
 fs.mkdirSync(path.dirname(file), { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-shot-'));
+const profile = profileArg ? path.resolve(profileArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-shot-'));
+if (profileArg) {
+  fs.mkdirSync(profile, { recursive: true });
+  fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true }); // a stale one would point at a dead Chrome
+}
 // Port 0: Chrome picks a free debugging port and writes it to DevToolsActivePort in its
 // profile, so parallel runs never meet each other's page.
 const chrome = spawn(CHROME, [
@@ -63,7 +76,8 @@ async function cleanup() {
   cleaned = true;
   killChrome();
   await Promise.race([chromeExited, sleep(5000)]);
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  if (!profileArg) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  else { try { fs.rmSync(path.join(profile, 'DevToolsActivePort')); } catch { /* gone already */ } }
 }
 
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup().finally(() => process.exit(130)); });
@@ -103,7 +117,11 @@ async function run() {
 
   await send('Runtime.enable');
   await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: scale, mobile: phone,
+    ...(phone ? { screenWidth: width, screenHeight: height, screenOrientation: { type: 'landscapePrimary', angle: 90 } } : {}),
+  });
+  if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // also (pointer: coarse)
   // A busy dev server sometimes drops a connection; when that hits one of the page's
   // modules the page never starts. So the page is loaded again (ATTEMPTS in all) when it
   // has not reported a state within its share of the time.

@@ -6,15 +6,33 @@
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
-//   ?debug                  open the debug panel at load (fps, draw calls, triangles, quality layers;
+//   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
 //                           the gear button at the top left opens and closes it at any time);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
-//                           detail, stage, rig, water, effects, render} for the console
+//                           detail, stage, rig, water, effects, render, quality, preset, resolution, ...} for the
+//                           console; tanky.feedFrames(ms, n) feeds n frame times to the adaptive resolution
+//                           (a test hook: the same path as real frames)
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off,
-//                           resolution:medium (pixel ratio at most 1 / 1.5 / 2); also buttons in the debug panel
+//   ?preset=low|medium|high quality preset (render/quality.js PRESETS): every layer at once. Remembered on
+//                           this device (localStorage, when the browser allows it), so later visits
+//                           without ?preset use it too; the preset buttons in the debug panel do the same.
+//                           Without a URL or remembered choice a phone (coarse pointer and a screen whose
+//                           shorter side is at most 600 CSS px, quality.js isPhone) starts at medium,
+//                           anything else at high. ?preset=auto forgets the remembered choice.
+//   ?q=<layer>:<level>,...  quality layers over the preset, e.g. ?q=textures:low,detail:low,shadows:low,
+//                           water:low,effects:off,resolution:medium (pixel ratio at most 1 / 1.5 / 2); they win
+//                           over the preset for their layer; also buttons in the debug panel
+//
+// Always on screen (top right): the frame rate, frame time, pixel ratio and preset, for example
+// "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
+// continuously (a finger or mouse button down, the wheel, the debug panel open); idle, it keeps
+// the last measured value, or shows a dash before the first.
+//
+// Adaptive resolution (render/adaptive_resolution.js): from the same continuous frames, the
+// pixel ratio drops in steps from the preset's cap (`resolution` layer, and never above the
+// screen's own ratio) to 1 when 30 fps is missed, and rises again when there is headroom.
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -28,16 +46,26 @@ import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
-import { parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP } from './render/quality.js';
+import {
+  parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone,
+} from './render/quality.js';
+import { createResolutionController } from './render/adaptive_resolution.js';
+import { msaaSamples } from './render/effects_maps.js';
+import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
 
 const DEFAULT_LEVEL = 'island_01';
 const RAY_MAX = 20000; // metres
+const PRESET_KEY = 'tanky.preset'; // localStorage
+const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
+const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
+const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
-const quality = parseQuality(params.get('q'));
+const preset = resolvePreset(params);
+const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 addFullscreenButton();
@@ -49,16 +77,24 @@ main().catch((err) => {
 
 async function main() {
   // The whole level is loaded and checked before anything is drawn: never half a world.
-  // The painted ground and the decal atlas load alongside (textures:high); if they cannot
+  // The painted ground and the decal atlas load alongside (textures:high or medium); if they cannot
   // be loaded the ground falls back to flat colours, with a console note.
-  const painted = quality.textures === 'high';
-  const art = painted ? loadArt() : Promise.resolve({ ground: null, atlas: null });
+  const painted = quality.textures !== 'low';
+  const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
   const models = loadKitModels(level); // a missing model warns and leaves its props out
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows, maxPixelRatio: PIXEL_RATIO_CAP[quality.resolution] });
+  // With effects:on the MSAA of the effects target follows the ratio (effects.js resize), so the
+  // controller skips a step that would only turn it on; with effects off the canvas MSAA is fixed.
+  const resolution = createResolutionController({
+    devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution],
+    samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
+  });
+  const stage = createStage(canvas, {
+    sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
+  });
   const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
@@ -91,7 +127,40 @@ async function main() {
   let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
-  let lastFrame = 0;
+  const hud = createHud();
+
+  // Continuous rendering: while a finger or mouse button is down, a wheel turn is recent or the
+  // debug panel is open, every frame asks for the next one. Only the intervals between two
+  // such frames are frame times (the meter and the adaptive resolution); idle frames are on
+  // demand and the sea's run at ANIM_FPS, and their gaps say nothing about speed.
+  const pointersDown = new Set();
+  let wheelUntil = 0;
+  const continuous = () => panelOpen || pointersDown.size > 0 || performance.now() < wheelUntil;
+  let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
+
+  let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
+  /** One frame time from continuous rendering: the readout, then the adaptive resolution. */
+  function frameTime(ms, now = Infinity) {
+    meter.frame(ms);
+    if (now < adaptFrom) return;
+    const ratio = resolution.frame(ms);
+    if (ratio !== null) setPixelRatio(ratio);
+  }
+
+  /** Draws at another pixel ratio from the next frame on: canvas and render targets follow. */
+  function setPixelRatio(ratio) {
+    stage.renderer.setPixelRatio(ratio); // three.js resizes the drawing buffer at the same CSS size
+    if (effects) effects.resize();
+    hudTime = 0;
+    requestRender();
+  }
+
+  let hudTime = 0;
+  function updateHud(now) {
+    if (now - hudTime < HUD_INTERVAL_MS) return;
+    hudTime = now;
+    hud.set({ fps: meter.fps, ms: meter.ms, ratio: stage.renderer.getPixelRatio(), preset: preset.name });
+  }
 
   let pending = false;
   let seaTimer = 0;
@@ -101,8 +170,13 @@ async function main() {
     requestAnimationFrame(render);
   }
 
-  function render() {
+  function render(time) {
     pending = false;
+    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
+    const drawnContinuously = continuous();
+    if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
+    if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
+    lastFrameAt = drawnContinuously ? time : 0;
     rig.update();
     terrain.update(rig.camera, rig.focus);
     props.update(rig.camera);
@@ -113,13 +187,16 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
+    updateHud(performance.now());
     if (panelOpen) {
-      const now = performance.now();
-      if (lastFrame) meter.frame(now - lastFrame);
-      lastFrame = now;
       const info = stage.renderer.info.render;
-      panel.setStats({ fps: meter.fps, ms: meter.ms, drawCalls: info.calls, triangles: info.triangles });
-      requestRender(); // keep rendering every frame while the panel is open
+      panel.setStats({
+        drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
+        devicePixelRatio: window.devicePixelRatio || 1,
+      });
+    }
+    if (drawnContinuously) {
+      requestRender(); // keep drawing every frame while rendering continuously
     } else if (!seaTimer && water.wantsFrames(rig.camera)) {
       // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
@@ -165,26 +242,50 @@ async function main() {
     onHover() {},
   });
   bindPointerEvents(canvas, gestures);
+  // Continuous rendering (above) while a pointer is down or the wheel turns.
+  canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, (e) => pointersDown.delete(e.pointerId));
+  }
+  canvas.addEventListener('wheel', () => { wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
 
   // The debug button (top left) opens and closes the panel; ?debug opens it at load.
-  // While the panel is open every frame is drawn, so its frame rate is real; closed, the
-  // game draws only when something asks for a frame again.
+  // While the panel is open every frame is drawn, so the frame rate on screen is real; closed,
+  // the game draws only when something asks for a frame again.
   const setPanel = (on) => {
-    if (on && !panel) panel = createDebugPanel({ quality, grid, onGrid: setGrid, onQuality: reloadWithQuality });
+    if (on && !panel) {
+      panel = createDebugPanel({
+        quality, preset: preset.name, presetSource: preset.source, grid,
+        onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset,
+      });
+    }
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
-    lastFrame = 0;
     debugButton.setAttribute('aria-pressed', String(on));
     requestRender();
   };
   const debugButton = addDebugButton(() => setPanel(!panelOpen));
   // A quality layer is read once, when the scene is built, so changing one reloads the page:
   // same level and grid, the camera where it is now, the panel open. The browser revalidates
-  // its cached files, so the reload costs little.
+  // its cached files, so the reload costs little. ?q holds the layers that differ from the
+  // active preset (compared with the preset, so a button whose level is the global default
+  // but not the preset's still sticks).
   function reloadWithQuality(name, value) {
     const next = new URLSearchParams(location.search);
-    const q = formatQuality({ ...quality, [name]: value });
+    const q = formatQuality({ ...quality, [name]: value }, PRESETS[preset.name]);
     if (q) next.set('q', q); else next.delete('q');
+    reload(next);
+  }
+  // Another preset: remembered on this device and the page reloaded without ?q (a preset is a
+  // whole set of levels) and without ?preset, so the remembered choice is what counts from now
+  // on; only when the browser cannot store it does ?preset carry it.
+  function reloadWithPreset(name) {
+    const next = new URLSearchParams(location.search);
+    next.delete('q');
+    if (storePreset(name)) next.delete('preset'); else next.set('preset', name);
+    reload(next);
+  }
+  function reload(next) {
     next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
     next.set('debug', '');
     location.search = next.toString().replace(/=(?=&|$)/g, '');
@@ -194,10 +295,64 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      effects, render: requestRender, setGrid, setPanel,
+      effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud,
+      // Test hook: n synthetic frame times through the same path as real continuous frames.
+      feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
   requestRender();
+}
+
+/**
+ * The preset for this page load (quality.js choosePreset): ?preset=, else the one remembered on
+ * this device, else by device. A preset from the URL is remembered; ?preset=auto forgets.
+ */
+function resolvePreset(params) {
+  const url = params.get('preset');
+  if (url === 'auto') storePreset(null);
+  const phone = isPhone({
+    coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, screenWidth: screen.width, screenHeight: screen.height,
+  });
+  const choice = choosePreset({ url, stored: readStoredPreset(), phone });
+  if (choice.source === 'url') storePreset(choice.name);
+  return choice;
+}
+
+/** The remembered preset name, or null (none, or no storage: private mode, blocked). */
+function readStoredPreset() {
+  try {
+    return localStorage.getItem(PRESET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers `name` on this device (null forgets). Returns false when the browser does not allow it. */
+function storePreset(name) {
+  try {
+    if (name) localStorage.setItem(PRESET_KEY, name); else localStorage.removeItem(PRESET_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The small readout at the top right: "58 fps 17.2 ms · 1.5x · medium". It catches no taps.
+ * Before the first continuously drawn frames the frame rate is a dash.
+ */
+function createHud() {
+  const el = document.createElement('div');
+  el.id = 'hud';
+  el.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(el);
+  return {
+    element: el,
+    set({ fps, ms, ratio, preset }) {
+      const rate = ms > 0 ? `${fps.toFixed(0)} fps ${ms.toFixed(1)} ms` : '\u2013 fps';
+      el.textContent = `${rate} \u00b7 ${+ratio.toFixed(2)}x \u00b7 ${preset}`;
+    },
+  };
 }
 
 /** The round button at the top left that opens and closes the debug panel. */
@@ -214,10 +369,15 @@ function addDebugButton(onClick) {
   return button;
 }
 
-/** The painted ground layers and the decal atlas; {ground: null, atlas: null} when they fail to load. */
-async function loadArt() {
+/**
+ * The painted ground layers and the decal atlas at the sizes of `level` (textures:high or
+ * medium); {ground: null, atlas: null} when they fail to load.
+ */
+async function loadArt(level) {
   try {
-    const [ground, atlas] = await Promise.all([loadGroundTextures(), loadDecalAtlas()]);
+    const [ground, atlas] = await Promise.all([
+      loadGroundTextures(undefined, TEXTURE_SIZES[level]), loadDecalAtlas(undefined, ATLAS_SIZES[level]),
+    ]);
     return { ground, atlas };
   } catch (err) {
     console.warn(`Painted ground not available, flat colours are used: ${err.message || err}`);

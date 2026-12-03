@@ -24,11 +24,12 @@
 // not cast into the shadow map: its own shadows are in the bake. The colours of the light
 // are GROUND_LIGHT in stage.js.
 //
-// Albedo: with textures:high the painted ground (ALBEDO_PAINTED below, research section 1);
-// with textures:low a flat colour per channel (GROUND_COLORS), mixed by the paint weights.
+// Albedo: with textures:high or medium the painted ground (ALBEDO_PAINTED below, research
+// section 1; medium has half the texture size); with textures:low a flat colour per channel
+// (GROUND_COLORS), mixed by the paint weights.
 // The painted layers are scaled so each one's mean is its channel's flat colour, so both
 // paths share the light calibration of Task 5.
-// Standing water in mud (textures:high, G4): water_field.js marks the low spots of muddy
+// Standing water in mud (painted ground, G4): water_field.js marks the low spots of muddy
 // ground (and the level's puddle decals); the shader adds a large-scale noise and draws flat
 // sky-reflecting water there (WATER), a darker wet rim around it, and dull moss for grass in
 // and around the mud.
@@ -147,7 +148,7 @@ float tNoise(vec2 p) {
 
 `;
 
-// Painted ground (textures:high, research section 1). Per pixel:
+// Painted ground (textures:high and medium, research section 1). Per pixel:
 //  - the eight paint weights, plus slope: moderate slopes turn grass to earth, steep ones to
 //    rock (G5; the look only, navigation reads the paint map);
 //  - the two strongest channels, each less the third strongest so nothing jumps where the

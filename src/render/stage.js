@@ -237,15 +237,20 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high', maxPixelRatio?: number}} [opts] `sun`:
- *   direction towards the sun, from the level; `shadows`: the quality layer (default high);
- *   `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer; default 2)
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', maxPixelRatio?: number, antialias?: boolean}} [opts]
+ *   `sun`: direction towards the sun, from the level; `shadows`: the quality layer (default
+ *   high); `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
+ *   default 2; main.js lowers it at runtime with setPixelRatio); `antialias`: MSAA on the
+ *   canvas (default true). With effects:on the scene is drawn into the effects' own target and
+ *   the canvas only gets one full-screen quad, which MSAA cannot change, so main.js turns it
+ *   off there: that saves the canvas's multisampled buffers (about 32 bytes a pixel, 48 MB on
+ *   a phone at pixel ratio 2) and their resolve.
  */
 export function createStage(canvas, opts = {}) {
   if (opts.sun) setSunDirection(opts.sun);
   const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
   const mapSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? true, powerPreference: 'high-performance' });
   const maxRatio = opts.maxPixelRatio > 0 ? opts.maxPixelRatio : MAX_PIXEL_RATIO;
   renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, maxRatio)));
   renderer.shadowMap.enabled = shadows !== 'off';
