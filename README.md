@@ -52,9 +52,13 @@ The output is byte-identical on every run. The file format is described at the t
 npm test
 ```
 
-Uses the test runner built into Node (`node --test`), no packages to install.
+Uses the test runner built into Node (`node --test`), no packages to install. Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
 
 `tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "level=test_patch&view=overview" overview.png`. `tools/compare.py` places a screenshot next to a crop of the reference board.
+
+## Deploy
+
+`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs the tests, and only when they pass asks Coolify to build the `Dockerfile` (nginx with `deploy/nginx.conf`) and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
 ## Where things are
 
