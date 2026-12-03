@@ -26,9 +26,13 @@ function baseOf(level, side) {
   return level.bases.find((b) => b.kind === (side === 0 ? 'bay' : 'massif')) ?? level.bases[side];
 }
 
-/** A sandbox match on `level` with the tanks `specs` ({side, kind, x, z, heading?}) in place of the starting ones. */
-function matchWith(level, specs) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
+/**
+ * A sandbox match on `level` with the tanks `specs` ({side, kind, x, z, heading?}) in place of
+ * the starting ones. `opts` go to createMatch: the driving tests with both sides in range of
+ * each other pass {combat: false}, so nobody shoots (combat has its own tests).
+ */
+function matchWith(level, specs, opts = {}) {
+  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1, ...opts });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -94,7 +98,7 @@ test('tanks never overlap', () => {
   const P = { x: 240, z: 141 };
   const at = [[200, 136], [200, 146], [280, 136], [280, 146], [235, 181], [245, 181], [235, 101], [245, 101]];
   for (const grouped of [false, true]) {
-    const m = matchWith(flatLevel, at.map(([x, z], i) => ({ side: grouped ? 0 : i % 2, kind: i % 3 ? 'light' : 'heavy', x, z })));
+    const m = matchWith(flatLevel, at.map(([x, z], i) => ({ side: grouped ? 0 : i % 2, kind: i % 3 ? 'light' : 'heavy', x, z })), { combat: false });
     assertApart(m, 'start');
     if (grouped) assert.equal(orderMove(m, 0, m.tanks.map((t) => t.id), P.x, P.z).ok, true);
     else for (const t of m.tanks) assert.deepEqual(orderMove(m, t.side, [t.id], P.x, P.z), { ok: true, dests: { [t.id]: P } });
@@ -196,7 +200,7 @@ function headOn(level, a, b, destA, destB, sides) {
   const at = [];
   for (let i = 0; i < 8; i++) at.push({ side: sides[0], kind: i % 2 ? 'light' : 'heavy', x: a.x + (i % 4) * 8, z: a.z + Math.floor(i / 4) * 8 });
   for (let i = 0; i < 8; i++) at.push({ side: sides[1], kind: i % 2 ? 'light' : 'heavy', x: b.x - (i % 4) * 8, z: b.z + Math.floor(i / 4) * 8 });
-  const m = matchWith(level, at);
+  const m = matchWith(level, at, { combat: false });
   assertApart(m, 'start');
   const A = orderMove(m, sides[0], m.tanks.slice(0, 8).map((t) => t.id), destA.x, destA.z);
   const B = orderMove(m, sides[1], m.tanks.slice(8).map((t) => t.id), destB.x, destB.z);
@@ -268,7 +272,7 @@ test('an idle friendly tank on a single-file bridge gives way and the mover arri
 
 test('a tank that gives up its order is halted: an event, no path, no destination', () => {
   // An idle enemy tank on the single-file deck does not give way.
-  const m = matchWith(narrowLevel, [{ side: 1, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }]);
+  const m = matchWith(narrowLevel, [{ side: 1, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }], { combat: false });
   const [enemy, mover] = m.tanks;
   assert.equal(orderMove(m, 0, [mover.id], 295, 141).ok, true);
   const events = [];

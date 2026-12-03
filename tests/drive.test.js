@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
+import { TANK_RADIUS, buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
 } from '../src/sim/drive.js';
@@ -384,9 +384,11 @@ test('the speed factor scales the ground speed', () => {
   assert.ok(Math.abs(top(0.8) - 0.8 * grass) < 1e-6);
 });
 
-test('a wreck on the line: the tank drives around it, never closer than the two radii', () => {
+test('a wreck on the line: the tank drives around it, never closer than its footprint clearance', () => {
+  // A wreck (a kind, no hp) keeps tanks at its radius plus TANK_RADIUS, the clearance of its
+  // footprint on the grid (see reach in drive.js), not at the two body radii.
   const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
-  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' }; // a circle of the heavy body radius
+  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' };
   orderMove(g, home.x + 50, home.z);
   let closest = Infinity;
   for (let i = 0; i < 30 * 60 && g.tank.path; i++) {
@@ -395,7 +397,8 @@ test('a wreck on the line: the tank drives around it, never closer than the two 
   }
   assert.equal(g.tank.path, null);
   assert.ok(Math.hypot(g.tank.x - home.x - 50, g.tank.z - home.z) < 0.3);
-  assert.ok(closest >= RULES.light.bodyRadius + RULES.heavy.bodyRadius, `closest ${closest} m`);
+  assert.ok(closest >= TANK_RADIUS + RULES.heavy.bodyRadius, `closest ${closest} m`);
+  assert.ok(closest < RULES.light.bodyRadius + RULES.heavy.bodyRadius, `it passes closer than two tanks would (${closest} m)`);
 });
 
 test('others may hold the tank itself: it is skipped', () => {
