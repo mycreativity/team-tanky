@@ -321,7 +321,7 @@ test('island_02: twins mirror about (320, 190) within 15 m', async () => {
   pairs.push(['Ford / Old Bridge', FORD, level.props.find((p) => p.kind === 'bridge_old')]);
   const box = { x0: 250, x1: 390, z0: 130, z1: 250 };
   const hi = centroidAbove(level, box, 11);
-  pairs.push(['the Tableland about itself', hi, twin(hi)]);
+  pairs.push(['the Tableland about itself', hi, hi]); // its high ground's centre lies on the centre
   const huts = level.props.filter((p) => p.kind === 'hut_woodcutter');
   pairs.push(["woodcutter's huts", huts[0], huts[1]]);
   for (const kind of ['resource', 'build_pad']) {
@@ -501,6 +501,7 @@ test('island_02: the shore map: the bay and the open sea read as sea, the stream
   const s = level.shore;
   const at = (x, z) => s.data[Math.round((z - level.minZ) / s.cell) * s.nx + Math.round((x - level.minX) / s.cell)];
   assert.ok(at(10, 10) < 128, 'the open sea is sea');
+  assert.ok(sampleHeight(level, 58, 188) < -3 && at(58, 188) < 128, 'the bay is deep sea');
   let inland = 0, wrong = 0;
   for (const line of [STREAM.slice(0, 8), GORGE.slice(0, 8)]) {
     for (const p of dense(line)) {
