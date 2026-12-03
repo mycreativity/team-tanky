@@ -15,6 +15,9 @@
 //                           every frame is drawn while a tank moves (these frames count for the
 //                           frame rate readout and the adaptive resolution); with every tank at
 //                           rest the page draws on demand again and the match does not step.
+//                           The tanks leave permanent tracks (render/wear_map.js, at the
+//                           `tracks` quality layer's resolution) and throw spray while they drive
+//                           (render/spray_view.js; the page keeps drawing until it has settled).
 //   ?level=<name>           which level folder (default DEFAULT_LEVEL); on failure the error is shown
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
@@ -73,6 +76,9 @@ import { createMatch, orderMove, stepMatch, drainEvents, groupSlots } from './si
 import { createClock } from './sim/drive.js';
 import { loadKitModel } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
+import { createWearMap } from './render/wear_map.js';
+import { WEAR_CELL } from './render/wear_stamp.js';
+import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 
@@ -120,7 +126,11 @@ async function main() {
   const stage = createStage(canvas, {
     sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
-  const terrain = createTerrainView(level, stage.renderer, quality, ground);
+  // ?sandbox: the wear map (permanent tracks and scorch, read by the ground and the decals) at
+  // the `tracks` layer's resolution; nothing is allocated without tanks.
+  const sandbox = params.has('sandbox');
+  const wear = sandbox ? createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas }) : null;
+  const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear });
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
   stage.scene.add(water.group);
@@ -128,7 +138,6 @@ async function main() {
   if (decals) stage.scene.add(decals.group);
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   // ?sandbox: the tank models load alongside the props (a missing one is drawn as boxes).
-  const sandbox = params.has('sandbox');
   const tankModels = sandbox ? loadTankModels() : null;
   const props = await createPropsView(level, quality, {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
@@ -138,7 +147,7 @@ async function main() {
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels) : null;
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear) : null;
 
   let size = stage.resize();
   const rig = createCameraRig(size.width / size.height, bounds, {
@@ -218,7 +227,7 @@ async function main() {
     stage.setHazeDistance(rig.distance());
     const viewRadius = shadowRadius(rig, size);
     stage.setShadowFocus(rig.focus, viewRadius);
-    if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius });
+    if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera);
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
@@ -256,6 +265,7 @@ async function main() {
     terrain.rebuildTextures();
     if (decals) decals.rebuildTextures();
     water.rebuildTextures();
+    if (play) play.restoreContext(); // the wear map draws the whole track log again
     stage.invalidateShadow(); // the cached shadow map is gone with the context
     requestRender();
   });
@@ -351,7 +361,7 @@ async function main() {
 
   if (debug) {
     window.tanky = {
-      renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
+      renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       // Test hook: n synthetic frame times through the same path as real continuous frames.
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
@@ -489,11 +499,13 @@ async function loadTankModels() {
  * fixed-step clock while a tank moves and draws the tanks; busy() says whether the page must
  * keep drawing.
  */
-function createSandbox(level, stage, terrain, models) {
+function createSandbox(level, stage, terrain, models, wear) {
   const nav = buildNavGrid(level);
   const match = createMatch(level, nav, { mode: 'sandbox' });
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
+  const spray = createSprayView(level, nav);
+  stage.scene.add(spray.points);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const clock = createClock(stepMatch);
   let side = 0;
@@ -521,7 +533,7 @@ function createSandbox(level, stage, terrain, models) {
   const wake = () => { awake = true; stillSince = match.time; };
 
   const play = {
-    match, nav, tanks, selection,
+    match, nav, tanks, selection, wear, spray,
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
     events: [],
     onEvents: null,
@@ -538,14 +550,21 @@ function createSandbox(level, stage, terrain, models) {
       const c = play.centroid(0);
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
-    busy() { return awake || tanks.animating; },
-    /** One drawn frame at rAF `time`: step the match (when awake) and draw the tanks; `view` {x, z, radius}. */
-    frame(time, view) {
-      if (awake) {
-        const dt = lastAt ? (time - lastAt) / 1000 : 0;
+    /** True while the page must keep drawing: a tank moves, an order's ring fades or spray is in the air. */
+    busy() { return awake || tanks.animating || spray.active; },
+    /**
+     * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
+     * into the wear map, throw and move the spray, and draw the tanks; `view` {x, z, radius}.
+     */
+    frame(time, view, camera) {
+      let dt = 0;
+      if (awake || spray.active) {
+        dt = lastAt ? (time - lastAt) / 1000 : 0;
         lastAt = time;
-        alpha = clock.advance(match, dt);
       }
+      if (awake) alpha = clock.advance(match, dt);
+      wear.stampNew(match.tracks, match.tanks);
+      spray.update(awake ? match.tanks : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps ('halted': the route and destination ring go with the
       // path, showRoutes), kept for the caller in play.events and passed to play.onEvents.
       play.events = drainEvents(match);
@@ -553,8 +572,11 @@ function createSandbox(level, stage, terrain, models) {
       const ids = new Set(selection.ids());
       tanks.showRoutes(match.tanks.filter((t) => ids.has(t.id)));
       tanks.update(match.tanks, alpha, view);
-      if (awake && !moving()) { awake = false; lastAt = 0; }
+      if (awake && !moving()) awake = false;
+      if (!awake && !spray.active) lastAt = 0;
     },
+    /** After a lost WebGL context: the wear map draws the whole track log again. */
+    restoreContext() { wear.restampAll(match.tracks); },
     /**
      * A tap at (x, y) CSS px at `now` ms. `project(p, radius) -> {x, y, r, onScreen} | null`
      * puts a world point on the screen (r: `radius` metres in px there); `ground` is the point
@@ -610,6 +632,8 @@ function createSandbox(level, stage, terrain, models) {
   };
   return play;
 }
+
+const _size = new THREE.Vector2();
 
 /**
  * A world point {x, y, z} on a w x h viewport (CSS px): {x, y, r, onScreen}, or null behind the

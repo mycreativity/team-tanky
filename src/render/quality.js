@@ -9,6 +9,7 @@ export const QUALITY_LAYERS = [
   { name: 'textures', levels: ['low', 'medium', 'high'], default: 'high' },
   { name: 'water', levels: ['low', 'high'], default: 'high' },
   { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
+  { name: 'tracks', levels: ['low', 'high'], default: 'high' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -28,10 +29,13 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   cheaper too), and the pixel ratio starts at 1.5. Effects, painted ground and the sea stay:
  *   they are the look. The next levers, in order, are effects:off and textures:low.
  * Water stays high everywhere: water:low measured no faster.
+ * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
+ * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
+ * apart, their edges softer).
  */
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
-  low: Object.freeze({ ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium' }),
+  low: Object.freeze({ ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low' }),
   medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
