@@ -37,7 +37,17 @@
 //   4. otherwise a draw, {winner: null, reason: 'draw'}.
 // When the result is set, the event {type: 'ended', winner, reason} is added once, and
 // stepMatch does nothing more (match.js): the clock, the tanks, the shells in flight and the
-// bar stay as they were, and matchBusy (combat.js) is false.
+// bar stay as they were, matchBusy (combat.js) is false, and orderMove and orderAttack refuse
+// with the reason 'ended'.
+// The result comes after combat in the same step, so the deciding step can still fire: its
+// events may read 'shot', 'destroyed', 'ended', and a shell fired in it (or earlier and not
+// yet landed) stays in match.shells, frozen half way, for good. The contract for the view and
+// the snapshot: once match.result is set, match.shells is ignored (no shell is drawn or sent).
+//
+// "Passes 0": the owner is cleared when progress reaches 0 as well as when it crosses it. A
+// bar drained to exactly 0 (the SNAP makes a full drain land on it, at step captureTime /
+// SIM_DT) holds nothing, so 'lost' fires at that step and a clock running out then decides on
+// health, not on the plateau.
 
 import { SIM_DT } from './drive.js';
 import { RULES } from './rules.js';

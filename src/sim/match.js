@@ -58,7 +58,8 @@
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
 // clock advances, and in a duel the capture bar moves and the result is evaluated
 // (capture.js). Once match.result is set a step does nothing at all: the clock, the tanks,
-// the shells in flight and the bar stay as they were.
+// the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
+// with the reason 'ended' (nothing changes).
 
 import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
@@ -130,11 +131,13 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
  * Orders the side's tanks `ids` to (x, z). Ids that are not live tanks of that side are
  * ignored (as are repeats). One tank goes to the point by planRoute's rules; a group gets
  * slots around it (see the header). Returns {ok: true, dests: {[id]: {x, z}}} with the tanks
- * that got a route, or {ok: false, reason}: 'no tanks' when no id is a live tank of the side,
- * 'blocked' for a point that is not a finite number, else the reason of the first tank
- * refused ('blocked' | 'unreachable').
+ * that got a route, or {ok: false, reason}: 'ended' once match.result is set (nothing
+ * changes, no route search), 'no tanks' when no id is a live tank of the side, 'blocked' for
+ * a point that is not a finite number, else the reason of the first tank refused ('blocked' |
+ * 'unreachable').
  */
 export function orderMove(match, side, ids, x, z) {
+  if (match.result) return { ok: false, reason: 'ended' };
   if (!Array.isArray(ids)) return { ok: false, reason: 'no tanks' };
   const tanks = [];
   for (const id of ids) {

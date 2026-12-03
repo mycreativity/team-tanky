@@ -127,11 +127,13 @@ const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 
 /**
  * Orders the side's tanks `ids` to attack the enemy tank `targetId`. Ids that are not live
- * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason:
- * 'invalid'} when no id is a live tank of the side or the target is not a live tank of
- * another side; nothing changes then. See the header for what the tanks do.
+ * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason}:
+ * 'ended' once match.result is set, 'invalid' when no id is a live tank of the side or the
+ * target is not a live tank of another side; nothing changes then. See the header for what
+ * the tanks do.
  */
 export function orderAttack(match, side, ids, targetId) {
+  if (match.result) return { ok: false, reason: 'ended' };
   const invalid = { ok: false, reason: 'invalid' };
   if (!Array.isArray(ids)) return invalid;
   const target = liveTank(match, targetId);

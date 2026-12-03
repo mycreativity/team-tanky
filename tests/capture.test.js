@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, matchBusy, orderMove, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, matchBusy, orderAttack, orderMove, stepMatch } from '../src/sim/match.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
@@ -200,6 +200,29 @@ test('eliminating all enemy tanks ends with eliminated', () => {
   assert.equal(ended[0].step, destroyed[0].step, 'it ends in the step of the last destruction');
   assert.ok(m.time < RULES.matchTime);
 
+  // The mirror: side 1 destroys side 0's last tank and wins.
+  const w = matchWith([
+    { side: 1, kind: 'heavy', x: 200, z: 141, heading: 0 },
+    { side: 0, kind: 'light', x: 215, z: 141, heading: Math.PI, hp: 1 },
+  ], { combat: true });
+  events = [];
+  for (let i = 1; i <= steps(20) && !w.result; i++) events.push(...run(w, 1));
+  assert.deepEqual(w.result, { winner: 1, reason: 'eliminated' });
+  assert.deepEqual(outcome(events), [{ type: 'ended', winner: 1, reason: 'eliminated' }]);
+
+  // Elimination comes before the clock: side 1 owns the plateau and loses its last tank in the
+  // step that reaches 600 s. Side 0 wins by elimination, not side 1 by the plateau.
+  const r = matchWith([
+    { side: 0, kind: 'light', ...WEST },
+    { side: 1, kind: 'light', x: SITE.x, z: SITE.z, hp: 0 },
+  ]);
+  r.capture = { owner: 1, progress: -1 };
+  r.time = RULES.matchTime - SIM_DT;
+  events = run(r, 1);
+  assert.ok(Math.abs(r.time - RULES.matchTime) < 1e-6, 'the deciding step reaches 600 s');
+  assert.deepEqual(r.result, { winner: 0, reason: 'eliminated' });
+  assert.deepEqual(outcome(events), [{ type: 'ended', winner: 0, reason: 'eliminated' }]);
+
   // Both sides destroyed in the same step (two shells in flight at once): a draw.
   const d = matchWith([
     { side: 0, kind: 'light', x: 200, z: 141, heading: 0, hp: 1 },
@@ -227,6 +250,57 @@ test('at 600 s the plateau owner wins', () => {
   assert.deepEqual(m.result, { winner: 0, reason: 'plateau' });
   assert.deepEqual(outcome(events), [{ type: 'ended', winner: 0, reason: 'plateau' }]);
   assert.ok(Math.abs(m.time - RULES.matchTime) < 1e-6, `the clock stops at 600 s (${m.time})`);
+
+  // The mirror: side 1 holds the ring with a light, side 0 has more health (a heavy). The
+  // owner wins on the plateau, not on health.
+  const n = matchWith([
+    { side: 1, kind: 'light', x: SITE.x, z: SITE.z },
+    { side: 0, kind: 'heavy', ...WEST },
+  ]);
+  assert.ok(n.tanks[1].hp > n.tanks[0].hp, 'the plateau owner is behind on health');
+  n.time = RULES.matchTime - 20;
+  events = run(n, steps(20));
+  assert.deepEqual(n.capture, { owner: 1, progress: -1 });
+  assert.deepEqual(n.result, { winner: 1, reason: 'plateau' });
+  assert.deepEqual(outcome(events), [{ type: 'captured', side: 1 }, { type: 'ended', winner: 1, reason: 'plateau' }]);
+});
+
+test('the bar filling in the step that reaches 600 s counts: capture before result', () => {
+  for (const side of [0, 1]) {
+    // The lone light enters an empty ring captureTime before the end; the other side has a heavy.
+    const m = matchWith([
+      { side, kind: 'light', x: SITE.x, z: SITE.z },
+      { side: 1 - side, kind: 'heavy', ...(side === 0 ? EAST : WEST) },
+    ]);
+    m.time = RULES.matchTime - RULES.captureTime;
+    let events = run(m, FILL - 1);
+    assert.equal(m.capture.owner, null, `side ${side}: not yet full one step before the end`);
+    assert.equal(m.result, null);
+    events = run(m, 1);
+    assert.equal(events.at(-1).step, 1);
+    assert.deepEqual(m.capture.owner, side);
+    assert.deepEqual(m.result, { winner: side, reason: 'plateau' }, `side ${side}: full in the last step wins`);
+    assert.deepEqual(outcome(events), [{ type: 'captured', side }, { type: 'ended', winner: side, reason: 'plateau' }]);
+  }
+});
+
+test('a bar drained to exactly 0 holds nothing when the clock runs out', () => {
+  // Side 0 owns the bar; side 1 drains it in exactly captureTime (the SNAP lands it on 0) and
+  // is gone just as the clock runs out. 'Passes 0' includes reaching it: no owner, health
+  // decides (side 1's heavy against side 0's light).
+  const m = matchWith([
+    { side: 0, kind: 'light', ...WEST },
+    { side: 1, kind: 'heavy', x: SITE.x, z: SITE.z },
+  ]);
+  m.capture = { owner: 0, progress: 1 };
+  m.time = RULES.matchTime - RULES.captureTime;
+  const events = run(m, FILL);
+  assert.deepEqual(m.capture, { owner: null, progress: 0 });
+  assert.deepEqual(m.result, { winner: 1, reason: 'health' });
+  assert.deepEqual(events.filter((e) => ['lost', 'ended'].includes(e.type)), [
+    { step: FILL, type: 'lost', side: 0 },
+    { step: FILL, type: 'ended', winner: 1, reason: 'health' },
+  ]);
 });
 
 test('no owner at 600 s: more total health wins', () => {
@@ -301,6 +375,13 @@ test('after the result, steps change nothing', () => {
     result: m.result, time: m.time, speed: m.nav.speed, region: m.nav.region, tracks: m.tracks.count, plans: m.plans,
   });
   const before = snapshot();
+  // Orders are refused once the match has ended, and change nothing.
+  const [heavy, light, enemy] = m.tanks;
+  assert.deepEqual(orderMove(m, 0, [light.id], 200, 160), { ok: false, reason: 'ended' });
+  assert.deepEqual(orderMove(m, 0, [heavy.id, light.id], 200, 160), { ok: false, reason: 'ended' });
+  assert.deepEqual(orderAttack(m, 0, [heavy.id], enemy.id), { ok: false, reason: 'ended' });
+  assert.deepEqual(orderAttack(m, 1, [enemy.id], heavy.id), { ok: false, reason: 'ended' });
+  assert.deepEqual(snapshot(), before, 'the refused orders changed nothing');
   const after = run(m, steps(10));
   assert.deepEqual(after, [], 'no events, no second ended');
   assert.deepEqual(snapshot(), before);

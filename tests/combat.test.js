@@ -780,7 +780,12 @@ test('same seed, same orders gives the same match', () => {
   const shots = a.events.filter((e) => e.type === 'shot').length;
   assert.ok(shots > 10, `the sides fought (${shots} shots)`);
   assert.ok(a.events.some((e) => e.type === 'miss') && a.events.some((e) => e.type === 'hit'));
-  console.log(`# seeded duel: ${shots} shots, ${a.m.wrecks.length} wrecks, ${a.m.craters.length} craters`);
+  // The duel is decided before the 70 s are up (side 1 eliminated); the steps after the
+  // result are no-ops, so the twins are compared up to and including the result.
+  console.log(`# seeded duel: ${shots} shots, ${a.m.wrecks.length} wrecks, ${a.m.craters.length} craters, result ${JSON.stringify(a.m.result)} at ${a.m.time.toFixed(1)} s`);
+  assert.deepEqual(a.m.result, { winner: 0, reason: 'eliminated' });
+  assert.deepEqual(a.m.result, b.m.result);
+  assert.deepEqual(a.m.capture, b.m.capture);
   assert.deepEqual(a.events, b.events);
   assert.deepEqual(a.m.tanks, b.m.tanks);
   assert.deepEqual(a.m.wrecks, b.m.wrecks);
