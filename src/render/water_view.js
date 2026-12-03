@@ -21,7 +21,9 @@
 //    BAND_SPACING apart out to BAND_REACH metres, moving towards the shore at BAND_SPEED,
 //    thinner and more broken further out; their distance is warped by a noise so they are
 //    not contour lines, and the breakup noise is keyed to each band, so the gaps travel with
-//    their crest. A wash hugs the waterline itself, from the exact depth (S2);
+//    their crest. A wash hugs the waterline itself, from the exact depth (S2). Only on the
+//    open sea: the shore map counts inland water (streams, a gorge's stream) as land, and
+//    water on the land side of the map is drawn calm, without foam or wave streaks;
 //  - sparkle: thresholded glints on the wave crests, in a broad envelope towards the sun
 //    (upper right) that grows with distance into the haze, where applyHaze washes it out
 //    (S5, L4). The sun's mirror highlight lies outside the default view, so a plain
@@ -150,6 +152,9 @@ const SEA_FRAGMENT = /* glsl */ `
   // Towards the land (the shore distance's gradient), for the foam lace that travels with its band.
   vec2 toLand = vec2(texture2D(uSeaShore, suv + vec2(1.0 / uSSize.x, 0.0)).r, texture2D(uSeaShore, suv + vec2(0.0, 1.0 / uSSize.y)).r) - shoreHere;
   toLand = dot(toLand, toLand) > 1e-6 ? normalize(toLand) : vec2(0.0, 1.0);
+  // Inland water (a stream, a gorge's stream): the shore map counts only the open sea as sea,
+  // so water lying on its land side is calm: no surf, no wash, no wave streaks.
+  float openSea = 1.0 - smoothstep(0.5, 2.0, shoreHere) * inside;
 
   // Colour by depth; the shallow/deep boundary wobbles (no contour line).
   float nBig = sNoise(p / 29.0), nMid = sNoise(p / 11.0 + 3.7);
@@ -173,7 +178,7 @@ const SEA_FRAGMENT = /* glsl */ `
   water *= 1.0 + 0.6 * dot(N.xz, sunH);
   // Light streaks on the crests (the sky in the wave faces), stronger at grazing angles.
   float crest = smoothstep(0.58, 0.9, w1.a * 0.6 + w2.a * 0.5);
-  water = mix(water, uSkyStreak, crest * mix(0.10, 0.32, grazing));
+  water = mix(water, uSkyStreak, crest * mix(0.10, 0.32, grazing) * openSea);
 
   // Sparkle (S5): glints on the crests, in an envelope towards the sun that grows with
   // distance (the haze then washes it out, L4).
@@ -232,7 +237,7 @@ const SEA_FRAGMENT = /* glsl */ `
   float washMask = (1.0 - smoothstep(0.2, 1.3, sea + (nMid - 0.5) * 0.8 + swash)) * smoothstep(0.0, 0.04, depth);
   washMask *= 0.7 * smoothstep(0.35, 0.7, sNoise(p / 4.1 + vec2(0.0, uTime * 0.04)));
   float wash = washMask > 0.001 ? foamCut(washMask, p, vec2(3.1, 8.7), pm) : 0.0;
-  float foam = clamp(max(bands, wash * 0.92), 0.0, 1.0);
+  float foam = clamp(max(bands, wash * 0.92), 0.0, 1.0) * openSea;
 
   // Foam is not flat white: a little darker and bluer in its thin and shaded parts.
   vec3 foamColour = uFoam * (0.84 + 0.16 * sNoise(p * 2.3 + 4.1)) * mix(vec3(0.86, 0.92, 0.97), vec3(1.0), smoothstep(0.4, 1.0, foam));

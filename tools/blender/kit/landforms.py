@@ -1342,12 +1342,14 @@ MASSIF_MODEL = "massif_a"  # the base massif: one authored kit model (rocks.py, 
 
 def massif(level, x, z, seed=0, kind=MASSIF_MODEL, scale=1.2):
     """The mountain faction's massif (the owner's rock_massif_2 sheet): ONE authored granite
-    massif model (`kind`, rocks.py: tall flat-topped slabs, clefts, fallen boulders) on a
+    massif model (`kind`, rocks.py: rounded granite masses, clefts, a boulder pile at the
+    foot) on a
     gentle grassy mound about 9 m high and 36 m in radius, with a lower grassy spur (about
     9 m) on its south side, the side a base would face (the level check's `massif` rule,
     ground 8 m above the base within 40 m, is met by the terrain alone). The model stands on
     the mound's top, sunk as its notes say (the sink is in the model), its front (the long
-    face) turned to the sun so it is lit. No steep textured faces:
+    face with the shoulders and the boulder pile, local +z) turned away from the sun, to the
+    camera's side, the lit tops behind it. No steep textured faces:
     the mound stays below tangent 0.6 everywhere. A few scan boulders, rubble and stones
     around its foot, a group of tall pines on the far side. Returns the landform result dict
     (props, decals, top, spur_dir, trees, model)."""
@@ -1376,12 +1378,13 @@ def massif(level, x, z, seed=0, kind=MASSIF_MODEL, scale=1.2):
     patch.paint("grass_dry", 0.45 * smoothstep(3.0, 7.0, up) * smoothstep(-0.1, 0.2, nT))
     patch.paint("earth", 0.4 * smoothstep(0.35, 0.6, slope) * smoothstep(0.1, 0.3, nE))
 
-    # The massif model on the top, its front (the long face, shoulders and fallen boulders)
-    # turned to the sun so it is lit. With the sun in the north-east that lays the massif's
-    # length from north-west to south-east: the camera (looking north) sees it wide, at an
-    # angle, its flat grassy tops lit and the back in shade, as the board's outcrops.
+    # The massif model on the top, its front (the long face, shoulders and the boulder pile,
+    # local +z) turned away from the sun, so it faces the camera's side (massif v3 is built
+    # for that turn). With the sun in the north-east that lays the massif's length from
+    # north-west to south-east: the camera (looking north) sees it wide, at an angle, its
+    # front and boulder skirt towards it and the lit tops behind.
     sx, sz = level.sun[0], level.sun[2]
-    rot = (math.atan2(sx, sz) + rand.uniform(-0.15, 0.15)) % TWO_PI
+    rot = (math.atan2(sx, sz) + math.pi + rand.uniform(-0.15, 0.15)) % TWO_PI
     model = None
     if _kit_kinds([kind]):
         # Level its footprint (the model's 1.5 m sink covers about that much fall, no more).
@@ -1420,7 +1423,8 @@ def massif(level, x, z, seed=0, kind=MASSIF_MODEL, scale=1.2):
 def massif_outcrop(level, x, z, kind="massif_b", rot=None, scale=1.0, seed=0):
     """A lone granite massif away from the base (massif_b, or massif_small as a satellite):
     the kit model on a low grassy rise (about 2.5 m, 26 m across at scale 1, lobed), its
-    front turned towards the sun (`rot` None) or by hand, the footprint levelled, earth at its
+    front turned away from the sun, to the camera's side (`rot` None), or by hand, the
+    footprint levelled, earth at its
     foot, scan boulders fallen at the front and stones around (K1, K3, K4). Smaller than
     massif() (no spur, no pine group): an outcrop in the middle of the island, the board's
     large overgrown rocks."""
@@ -1432,7 +1436,7 @@ def massif_outcrop(level, x, z, kind="massif_b", rot=None, scale=1.0, seed=0):
     rho = blob.rho(patch.X, patch.Z)
     patch.height(2.5 * scale * np.clip(1.0 - rho * rho, 0.0, None) ** 1.5)
     if rot is None:
-        rot = (math.atan2(level.sun[0], level.sun[2]) + rand.uniform(-0.35, 0.35)) % TWO_PI
+        rot = (math.atan2(level.sun[0], level.sun[2]) + math.pi + rand.uniform(-0.35, 0.35)) % TWO_PI
     model = None
     if _kit_kinds([kind]):
         half = {"massif_a": (13.0, 6.0), "massif_b": (10.0, 5.0), "massif_small": (6.5, 5.0)}[kind]
@@ -2205,7 +2209,8 @@ def _stream_cut(level, line, width, rand, fords, name, valley=True):
     at STREAM_BANK_TAN up to STREAM_VALLEY_FLOOR, from where low ground rises gently
     (STREAM_VALLEY_TAN) back to its own height, so the banks stay low (valley=False, or
     ground more than about 2 m above the banks, as a gorge's walls: the banks run straight up
-    to the ground); the width at the water
+    to the ground, and in a gorge (valley=False) they stop at its floor, never cutting back
+    its walls); the width at the water
     surface wanders +-20 % about `width` and the edges are ragged. Each ford (x, z, width)
     raises the bed to FORD_TOP over about `width` metres along the stream, its crest crossing
     a little askew with ragged edges. Paints the bed, the banks and the fords and places
@@ -2245,6 +2250,10 @@ def _stream_cut(level, line, width, rand, fords, name, valley=True):
     d0 = np.maximum(0.5, hw - (SEA_LEVEL - STREAM_BED) / STREAM_BANK_TAN)  # where the flat bed ends
     channel = bed + np.clip(de - d0, 0.0, None) * STREAM_BANK_TAN
     h = patch.h
+    if not valley:
+        # In a gorge the banks stop at its floor: the channel never cuts the walls back to
+        # STREAM_BANK_TAN (they keep their steep face and their cliff pieces).
+        channel = np.where(channel <= GORGE_FLOOR + 0.35, channel, 1e3)
     if valley:
         vt = STREAM_VALLEY_FLOOR + np.clip(de - hw - 0.5, 0.0, None) * STREAM_VALLEY_TAN
         # Only low ground leans down to the banks; hills and walls beside the stream are left.

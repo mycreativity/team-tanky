@@ -101,3 +101,25 @@ test('kit_showcase: one site of each kind, sorted, level and free of all but sma
     assert.deepEqual(inside.map((p) => `${p.kind} ${p.id}`), [], `${s.kind}: no props but small detail within r`);
   }
 });
+
+test('kit_showcase: the shore map counts only sea-connected water as sea (no surf in the stream or the gorge)', async () => {
+  const { level } = await showcase();
+  const s = level.shore;
+  // Every shore texel whose ground lies under the water inside the stream and gorge window
+  // must read as land (>= 128), so the sea's foam bands and waterline wash stay off it.
+  let wet = 0, sea = 0;
+  for (let z = 60; z <= 205; z += 1) for (let x = 920; x <= 1010; x += 1) { // the sea starts at z 220
+    if (sampleHeight(level, x, z) >= -0.05) continue;
+    wet++;
+    if (s.data[Math.round((z - level.minZ) / s.cell) * s.nx + Math.round((x - level.minX) / s.cell)] < 128) sea++;
+  }
+  assert.ok(wet > 200, `${wet} stream and gorge texels under the water`);
+  assert.equal(sea, 0, `${sea} of ${wet} inland water texels read as sea`);
+  // The open sea still reads as sea.
+  let open = 0, openSea = 0;
+  for (let i = 0; i < s.nx * s.nz; i += 97) {
+    const x = level.minX + (i % s.nx) * s.cell, z = level.minZ + Math.floor(i / s.nx) * s.cell;
+    if (sampleHeight(level, x, z) < -3) { open++; if (s.data[i] < 128) openSea++; }
+  }
+  assert.ok(open > 50 && openSea === open, `${openSea} of ${open} deep sea texels read as sea`);
+});

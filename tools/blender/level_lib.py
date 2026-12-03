@@ -124,6 +124,9 @@ change; levels built before the change keep the old circles in props.json until 
     pebbles_      0.2 m               no
     rubble_       0.5 m               no
     hut_          3.5 m               yes      the fisherman's hut (but see COLLIDERS)
+    ruin_         3.2 m               yes      the signal tower ruin (COLLIDERS)
+    bridge_       11 m (half length)  no       the old bridge: its deck is a raised strip of ground;
+                                               placed with lift so its deck draws above that strip
 
 Detail (fill_detail, Task 8): everything recognisable as a shape is placed by the level
 script; inside those shapes this pass adds the small things by fixed rules, in this order:
@@ -170,6 +173,7 @@ PATH_GRADE_RUN = 4.0
 PATH_DIR_CELL = 1.0  # path_dir.png
 PATH_DIR_BLUR = 1.5  # metres, half-width of each of the two box passes over the direction vectors
 SEA_LEVEL = 0.0  # the water surface; the shore map's waterline is where the ground crosses it
+OPEN_SEA_CORE = 6.0  # metres from land: water this far out, joined to the level's edge, is the open sea
 
 # Navigation's rule (src/world/navgrid.js), for the build-time checks (nav_rule).
 NAV_WATER_LEVEL = 0.3  # ground lower than this is water
@@ -214,6 +218,8 @@ PROP_FAMILIES = {
     "pebbles_": (0.2, False),
     "rubble_": (0.5, False),
     "hut_": (3.5, True),
+    "ruin_": (3.2, True),
+    "bridge_": (11.0, False),  # half its length: only the footprint keep_props_off and erode see
 }
 
 # kind -> [(dx, dz, r), ...] at scale 1; see "Multi-boulder kinds" in the header.
@@ -237,18 +243,20 @@ COLLIDERS = {
                     (5.5, -0.5, 3.4), (8.5, -0.5, 3.5), (11.0, 1.0, 3.1)],
     "cliff_big_b": [(-8.5, 0.6, 3.8), (-4.9, -0.2, 3.8), (-2.2, 2.4, 2.0), (-1.4, -0.6, 3.7), (2.3, 1.8, 2.4),
                     (3.8, -1.4, 3.4), (4.6, 0.9, 3.7), (9.1, 1.0, 3.5)],
-    "massif_a": [(-11.8, 5.9, 2.0), (-7.5, -0.2, 4.8), (-3.3, 4.2, 3.4), (-0.1, -2.2, 5.0), (1.8, 7.0, 2.9),
-                 (6.3, 4.1, 2.8), (7.1, 0.3, 4.5), (11.9, 2.2, 4.6)],
-    "massif_b": [(-6.9, 4.8, 4.1), (-6.6, 2.0, 3.2), (-5.8, -2.5, 2.9), (-2.0, 2.1, 3.3), (-1.5, -2.9, 3.8),
-                 (4.2, 6.2, 3.7), (4.4, -0.5, 4.1), (8.5, 0.0, 4.3)],
-    "massif_small": [(-3.8, 4.1, 2.1), (-3.3, -0.6, 3.8), (-0.3, 5.8, 0.8), (1.1, -0.4, 4.4), (3.2, 0.7, 3.1),
-                     (4.1, 4.9, 1.6)],
+    "massif_a": [(-9.2, 0.0, 3.3), (-6.4, 5.7, 3.9), (-5.5, -2.2, 3.3), (-2.5, -0.5, 5.1), (-0.6, -1.9, 3.9),
+                 (4.5, -1.5, 3.9), (6.4, 3.9, 4.9), (9.8, -0.2, 5.1)],
+    "massif_b": [(-7.8, 0.5, 4.4), (-5.1, -2.6, 3.0), (-4.1, 5.6, 3.6), (-0.8, -3.5, 2.3), (0.8, -0.1, 5.1),
+                 (1.3, -2.0, 4.8), (7.3, 1.0, 4.3), (11.7, 1.1, 2.2)],
+    "massif_small": [(-5.2, -0.1, 2.2), (-4.4, 4.1, 2.3), (-3.4, 1.2, 3.0), (-2.8, -3.2, 2.5), (-1.0, 5.5, 2.4),
+                     (1.7, 0.1, 3.2), (3.4, -2.4, 3.5), (4.2, 2.3, 2.5)],
     # The fisherman's hut (props.py): two circles over its 6 x 4.4 m walls, by hand (the loose
     # planks, the crate and the rope do not block).
     "hut_fisher": [(-1.5, 0.0, 2.0), (1.5, 0.0, 2.0)],
     # The woodcutter's hut (props.py): the log cabin (4.6 x 3.8 m, logs past the corners) and
     # the lean-to with the woodpile on its east end; the yard clutter does not block.
     "hut_woodcutter": [(-1.3, 0.0, 2.0), (1.0, 0.0, 2.0), (3.3, 0.0, 1.6)],
+    # The signal tower ruin (structures.py, ruin_tower.json): one circle over its 5 x 5 m walls.
+    "ruin_tower": [(0.0, 0.0, 3.2)],
 }
 
 # fill_detail (see "Detail" in the header).
@@ -635,11 +643,13 @@ class Level:
 
     # -- things on the ground ---------------------------------------------
 
-    def place(self, kind, x, z, rot=0.0, scale=1.0, tint=None, detail=False):
+    def place(self, kind, x, z, rot=0.0, scale=1.0, tint=None, detail=False, lift=0.0):
         """Places a prop; returns its dict (y is the ground now; export samples it again), or
         None when its footprint touches a keep_props_off node (a path's tread).
         detail=True marks a small rule-filled prop (fill_detail) that the game draws near the
-        camera only."""
+        camera only. lift raises the prop that many metres above the ground (export keeps it):
+        a bridge whose deck lies on a raised strip of ground draws its deck a little above
+        that ground, so the two do not z-fight."""
         radius, blocks = prop_family(kind)
         if not self.inside(x, z):
             raise ValueError(f"prop {kind} at ({x}, {z}) lies outside the level")
@@ -660,6 +670,9 @@ class Level:
             p["colliders"] = [list(c) for c in colliders]
         if detail:
             p["detail"] = True
+        if lift:
+            p["lift"] = float(lift)
+            p["y"] += p["lift"]
         if self.on_no_props(p):
             return None  # on a path's tread (keep_props_off)
         self._next_id += 1
@@ -817,11 +830,12 @@ class Level:
         return out
 
     def shore_bytes(self, metres):
-        """shore.png's R: signed distance to the waterline (where the ground crosses SEA_LEVEL)
-        on the 1 m grid, 128 + distance / 0.5 m, positive on land, clamped to 0..255.
+        """shore.png's R: signed distance to the waterline of the open sea (where the ground
+        crosses SEA_LEVEL; water not joined to the open sea, see open_sea, counts as land, so
+        the sea's surf is never drawn on a stream) on the 1 m grid, 128 + distance / 0.5 m, positive on land, clamped to 0..255.
         Distances come from an exact Euclidean distance on the 0.5 m height grid between land
         and sea nodes, less half a cell (the waterline lies between the two)."""
-        land = metres >= SEA_LEVEL
+        land = ~open_sea(metres < SEA_LEVEL)  # inland water (streams, a gorge's stream) reads as land
         cap = 130 * SHORE_UNIT  # beyond the 0..255 range
         to_sea = distance_to(~land, HEIGHT_CELL, cap)
         to_land = distance_to(land, HEIGHT_CELL, cap)
@@ -897,7 +911,7 @@ class Level:
             x, z = _num(p["x"]), _num(p["z"])
             props.append({
                 "id": p["id"], "kind": p["kind"], "x": x,
-                "y": _num(self.sample_height(x, z, metres)), "z": z,
+                "y": _num(self.sample_height(x, z, metres) + p.get("lift", 0.0)), "z": z,
                 "rot": _num(p["rot"], 5), "scale": _num(p["scale"]),
                 "tint": [_num(c) for c in p["tint"]], "radius": _num(p["radius"]),
                 "blocks": p["blocks"],
@@ -1450,6 +1464,48 @@ def distance_to(target, cell, cap):
         np.minimum(d2[dz:], g2[:-dz] + add, out=d2[dz:])
         np.minimum(d2[:-dz], g2[dz:] + add, out=d2[:-dz])
     return np.minimum(np.sqrt(d2) * cell, cap)
+
+
+def _fill_runs(mask, filled):
+    """Spreads `filled` along each row over the runs of `mask` it touches."""
+    nz, nx = mask.shape
+    m = np.zeros((nz, nx + 1), dtype=bool)
+    m[:, :nx] = mask
+    f = np.zeros((nz, nx + 1), dtype=bool)
+    f[:, :nx] = filled & mask
+    flat_m, flat_f = m.ravel(), f.ravel()
+    start = flat_m & ~np.concatenate([[False], flat_m[:-1]])
+    ids = np.cumsum(start)
+    hit = np.bincount(ids[flat_m], weights=flat_f[flat_m].astype(np.float64), minlength=int(ids[-1]) + 1) > 0
+    out = flat_m & hit[ids]
+    return out.reshape(nz, nx + 1)[:, :nx]
+
+
+def flood_fill(mask, seed):
+    """The nodes of `mask` joined (4-connected) to a node of `seed` through `mask`."""
+    filled = seed & mask
+    count = -1
+    while int(filled.sum()) != count:
+        count = int(filled.sum())
+        filled = _fill_runs(mask, filled)
+        filled = _fill_runs(mask.T, filled.T).T
+    return filled
+
+
+def open_sea(water):
+    """The water nodes that belong to the open sea: water more than OPEN_SEA_CORE metres from
+    land and joined to the level's edge through such water (a stream or a gorge's stream,
+    narrower than twice that, never is), grown back to the waterline within the water. A level
+    whose wide water never reaches its edge takes all its wide water as sea."""
+    core = water & (distance_to(~water, HEIGHT_CELL, OPEN_SEA_CORE + 2.0) > OPEN_SEA_CORE)
+    edge = np.zeros(water.shape, dtype=bool)
+    edge[0, :] = edge[-1, :] = True
+    edge[:, 0] = edge[:, -1] = True
+    sea_core = flood_fill(core, core & edge)
+    if not sea_core.any():
+        sea_core = core
+    near = water & (distance_to(sea_core, HEIGHT_CELL, OPEN_SEA_CORE + 2.0) <= OPEN_SEA_CORE + 0.5)
+    return flood_fill(near, sea_core)
 
 
 class _Shifter:
