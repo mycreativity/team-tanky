@@ -89,11 +89,11 @@ def twins(points):
 PLAIN = 2.2  # the plain under the swells and the rises; the water is at 0
 SEA = -6.0
 BAY_BASE = (104.0, 190.0)
-BAY = (60.0, 188.0)
-BAY_RADIUS = 30.0
+BAY = (64.0, 188.0)
+BAY_RADIUS = 31.0
 MASSIF_BASE = twin(BAY_BASE)  # (536, 190)
 MASSIF = (544.0, 134.0)
-MASSIF_SCALE = 0.9  # the massif model a little smaller than island 01's (1.2)
+MASSIF_SCALE = 1.0  # the massif model a little smaller than island 01's (1.2)
 
 # The island's outline, walking with the land on the left: the south coast eastwards, the
 # east coast northwards, the north coast westwards, the west coast southwards (a closed
@@ -170,7 +170,8 @@ BRIDGE_LIFT = 0.05
 MIRE = (292.0, 253.0)
 MIRE_RADII = (34.0, 13.0)
 MIRE_FLOOR = 0.9  # well above navigation's water (0.3); only the low's floor dips to it
-MUDS = [((314.0, 252.0), 0.15, 0.55, 2522)]
+MUDS = [((316.0, 253.0), 0.15, 0.65, 2522)]  # its floor dips just below the water: shallow standing water
+MIRE_MUD = 0.7  # the mire's mud share in its middle, above the 0.45 where the water field shows standing water
 
 # -- routes (every point by hand; the south route and the east halves are turned copies) --
 BAY_TRUNK = (122.0, 191.0)
@@ -250,7 +251,8 @@ FILL_SITE = 12.0
 FILL_BASE = 34.0
 FILL_STREAM = 9.0  # metres from the stream's line
 FILL_RAMP_FOOT = 22.0  # metres round each ramp's foot: open approaches
-FILL_SINGLES = 0.3
+FILL_SINGLES = 0.12
+FILL_MIRE = 1.6  # the mire's radii times this: kept open
 FILL_SINGLE_HEIGHT = (11.0, 16.0)
 FILL_RADIUS = (6.0, 9.0)
 FILL_COUNT_TALL, FILL_COUNT_DENSE = (6, 10), (8, 13)
@@ -308,7 +310,6 @@ def build(level):
     rho = rho + 0.12 * lf.fbm(X, Z, lf.Rand(2404, "mire").seed(), 20.0, 2) / 0.4
     floor = MIRE_FLOOR + 0.25 * lf.fbm(X, Z, lf.Rand(2405, "mire").seed(), 12.0, 2) / 0.4
     level.raise_grid(np.maximum(floor, 0.7) + 4.0 * smoothstep(0.7, 2.4, rho), "min")
-    level.paint_grid("mud", np.where(rho < 1.1, 0.35 * (1.0 - smoothstep(0.7, 1.1, rho)), np.nan))
     for (x, z), rot, sc, seed in MUDS:
         lf.mud_low(level, x, z, rot=rot, scale=sc, seed=seed)
 
@@ -319,6 +320,16 @@ def build(level):
 
     # The stream before the plateau: its spring lies under the south face.
     st = lf.stream(level, STREAM, width=STREAM_WIDTH, seed=2454, fords=[FORD])
+    # The mire's mud, after the stream so none of it lies on the stream's bed: wet in the
+    # middle (standing water shows), damp towards the rim, with grassy islands.
+    line = np.asarray(st["line"])
+    off_stream = np.full(X.shape, True)
+    for x, z in line[::2]:
+        off_stream &= np.hypot(X - x, Z - z) > STREAM_WIDTH / 2.0 + 3.5
+    isles = lf.fbm(X, Z, lf.Rand(2406, "mire").seed(), 7.0, 2) / 0.4
+    wet = MIRE_MUD * (1.0 - smoothstep(0.5, 1.05, rho + 0.18 * isles)) * smoothstep(-0.6, -0.1, -isles)
+    level.paint_grid("mud", np.where((rho < 1.2) & off_stream, np.maximum(wet, 0.3 * (1.0 - smoothstep(0.8, 1.2, rho))),
+                                     np.nan))
 
     spur = {"width": RAMP_WIDTH, "style": "spur"}
     table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, face_width(TABLELAND_TOP)),
@@ -463,6 +474,8 @@ def fill_woods(level, shore, stream_line):
             if np.hypot(stream[:, 0] - px, stream[:, 1] - pz).min() < FILL_STREAM:
                 continue
             if any(math.hypot(px - fx, pz - fz) < FILL_RAMP_FOOT for fx, fz in feet):
+                continue
+            if math.hypot((px - MIRE[0]) / MIRE_RADII[0], (pz - MIRE[1]) / MIRE_RADII[1]) < FILL_MIRE:
                 continue
             if any(math.hypot(px - st[1], pz - st[2]) < st[3] + FILL_SITE for st in SITES):
                 continue

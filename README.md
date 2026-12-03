@@ -22,7 +22,7 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 
 | Option | Effect |
 |---|---|
-| `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
+| `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. `?level=island_02` loads the small island (half the size, for faster matches and older phones; not the default until the owner approves it). If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. Without `?view` the page opens on the level's own opening view (`"view": [x, z, width]` in its `level.json`, set by its build script as `level.view`; island_01 opens on a scene composed after the board), or at the bay base when the level has none. |
 | `?preset=medium` | Quality preset: `high` (a MacBook or laptop; the look as designed), `medium` (a recent phone such as the iPhone 16) or `low` (an old phone such as the OnePlus 7). It sets every quality layer at once (levels in `src/render/quality.js` `PRESETS`) and is remembered on the device (localStorage), so later visits without `?preset` keep it. On a first visit without a remembered choice a phone (a coarse pointer and a screen whose shorter side is at most 600 CSS px) starts at `medium`, anything else at `high`. `?preset=auto` forgets the remembered choice. Also a row of buttons at the top of the debug panel (which reloads without `?q`). |

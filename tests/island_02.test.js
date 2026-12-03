@@ -198,7 +198,7 @@ function lowestNear(level, p, reach) {
   return lo;
 }
 
-test('island_02: the stream and the gorge stay deep from their first water to the sea; the mire\'s pools are shallow and stand apart', async () => {
+test('island_02: the stream and the gorge stay deep from their first water to the sea; the mire is shallow, slow and stands apart', async () => {
   const { level, nav } = await island();
   // The beds: from SPRING metres below the line's start (the stream's spring under the
   // Tableland's face, the gorge's head in the rim) to the sea, except at the crossings.
@@ -243,6 +243,18 @@ test('island_02: the stream and the gorge stay deep from their first water to th
     assert.ok(!pts.some((p) => nearStream(p.x, p.z, 3)), 'a mire pool joined to the stream');
   }
   console.log(`# ${pools} standing pools in the mire, the deepest to ${lowest.toFixed(2)} m`);
+  // The mire itself is drivable and slow (mud) on either grid.
+  const { navs } = await island();
+  for (const [name, g] of navs) {
+    const speeds = [];
+    for (let z = MIRE.z - MIRE.rz; z <= MIRE.z + MIRE.rz; z += 2) for (let x = MIRE.x - MIRE.rx; x <= MIRE.x + MIRE.rx; x += 2) {
+      if (Math.hypot((x - MIRE.x) / MIRE.rx, (z - MIRE.z) / MIRE.rz) < 0.6 && !nearStream(x, z, 6)) speeds.push(speedAt(g, x, z));
+    }
+    const open = speeds.filter((v) => v > 0);
+    console.log(`# ${name}: the mire ${open.length} of ${speeds.length} cells drivable, median ${median(open).toFixed(2)} m/s`);
+    assert.ok(open.length >= 0.8 * speeds.length, `${name}: ${open.length} of ${speeds.length} mire cells drivable`);
+    assert.ok(median(open) <= 5.5, `${name}: the mire is slow (median ${median(open).toFixed(2)} m/s)`);
+  }
 });
 
 test('island_02: the Tableland stands 14 m high and is reached only by its two ramps, each 16 % at most', async () => {
