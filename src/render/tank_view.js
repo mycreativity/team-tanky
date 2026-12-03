@@ -18,7 +18,9 @@
 // Light: the props' light model (props_view.js) with the tank's own family below:
 //   albedo * (sun * wrap(N.L) * min(lit, liveShadow) + mix(coolShadow, sky, N.y * 0.5 + 0.5) * sky)
 // where lit and sky come from the bake under the tank (bakeAt), per vertex by its height above
-// the ground as for a prop, so a tank in a hill's shade is in shade. Mud darkens the lower hull:
+// the ground as for a prop, so a tank in a hill's shade is in shade. albedo is the vertex colour
+// times a faction tint (FACTION_TINT: the mountain ochre toned towards board r6-A's rusty brown)
+// times the family's lift. Mud darkens the lower hull:
 // a band MUD_BAND metres high darkens towards the ground by up to MUD_DARK times min(mud, 1),
 // and the tracks (_part 1) darken as a whole. Every tank has its own material (one program), so
 // its bake and mud are uniforms.
@@ -32,7 +34,8 @@
 // Ground marks: one draped mesh, rebuilt each update, with every ring and line; its vertex
 // shader lays it on the drawn terrain (terrain_view.js terrainSurface), so it follows the
 // ground at every zoom. Widths are in screen pixels and rings have a smallest size in pixels,
-// so a selection still shows at overview. A soft dark contact blob under every tank (as under
+// so a selection still shows at overview. An attack tap gets a short amber ring on the target
+// tank (showTarget) until attack orders exist. A soft dark contact blob under every tank (as under
 // the props) keeps it on the ground when the live shadows fade at wide zoom.
 
 import * as THREE from 'three';
@@ -57,15 +60,21 @@ const SKY_FADE_HEIGHT = 6; // as props_view.js
 // Painted steel: a little wrap (the hull's soft rounding), the vertex colours lifted as the
 // props' are for the calibrated sun, the sky's blue mostly kept on the shade side.
 const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.75 };
+// Per faction, over the model's vertex colours (the GLBs stay as built): [r, g, b] multiplier
+// and how far towards grey first. The mountain models' ochre read as a clean, saturated orange
+// under the game's sun; board r6-A's plates are a darker, rusty, weathered brown.
+const FACTION_TINT = { fleet: [1, 1, 1, 0], mountain: [0.8, 0.67, 0.56, 0.45] };
 
-// Marks: colours (sRGB, written as they are), sizes in metres and screen pixels.
+// Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
 const MARK = '#f4efe2';
 const REFUSED = '#d9483b';
+const TARGET = '#e3a33f'; // an attack tap's ring on the enemy (amber: not the refused red)
 const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95 }; // radius = body radius + margin
 const DEST_RING = { radius: 1.6, minPx: 6, halfPx: 1.1, alpha: 0.85 };
 const ROUTE = { halfPx: 1.0, alpha: 0.55, step: 3 }; // resampled every `step` metres to follow the ground
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
+const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const RING_SEGMENTS = 40;
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
@@ -173,6 +182,7 @@ const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
+uniform vec4 uTint;   // faction: rgb multiplier, share towards grey first
 varying float vTankLit;
 varying float vTankSky;
 varying float vTankMud;
@@ -181,6 +191,7 @@ varying vec3 vTankN;
 
 const TANK_LIGHT = /* glsl */ `
   vec3 tankN = normalize(vTankN);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uTint.w) * uTint.rgb;
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   float liveShadow = 1.0;
   ${LIVE_SHADOW_GLSL}
@@ -193,9 +204,10 @@ const TANK_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
-/** One tank's material: vertex colours, the props' light, its own bake and mud uniforms, haze. */
-function createTankMaterial(shared) {
+/** One tank's material: vertex colours, the props' light, its faction tint, its own bake and mud uniforms, haze. */
+function createTankMaterial(shared, tint = FACTION_TINT.fleet) {
   const own = {
+    uTint: { value: new THREE.Vector4(...tint) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
@@ -321,7 +333,7 @@ function createMarks(terrainUniforms) {
     begin() { verts = 0; tris = 0; },
     ring(x, z, radius, minPx, halfPx, hex, alpha) {
       if (verts + 2 * (RING_SEGMENTS + 1) > MAX_MARK_VERTS) return;
-      const rgb = _c.set(hex);
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
       for (let k = 0; k <= RING_SEGMENTS; k++) {
         const a = (k / RING_SEGMENTS) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
@@ -331,21 +343,39 @@ function createMarks(terrainUniforms) {
         prev = inner;
       }
     },
-    /** A line through `points` ({x, z}), resampled every ROUTE.step metres. */
-    line(points, halfPx, hex, alpha) {
-      const rgb = _c.set(hex);
-      const pts = resample(points, ROUTE.step);
-      if (pts.length < 2 || verts + 2 * pts.length > MAX_MARK_VERTS) return;
+    /**
+     * A line from (x0, z0) through `path` ({x, z} points), with a vertex pair at least every
+     * ROUTE.step metres so it follows the ground; written straight into the buffers. Each
+     * pair is pushed out across its segment, at a corner across the mean of the two.
+     */
+    line(x0, z0, path, halfPx, hex, alpha) {
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace);
+      const n = path.length;
+      const px = (k) => (k < 0 ? x0 : path[k].x), pz = (k) => (k < 0 ? z0 : path[k].z); // k = -1: the start
       let prev = -1;
-      for (let k = 0; k < pts.length; k++) {
-        const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
-        const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-        const px = -(b.z - a.z) / l, pz = (b.x - a.x) / l;
-        const p = pts[k];
-        const inner = vertex(p.x, p.z, px, pz, 0, 0, halfPx, -1, rgb, alpha);
-        vertex(p.x, p.z, px, pz, 0, 0, halfPx, 1, rgb, alpha);
-        if (prev >= 0) quad(prev, prev + 1, inner, inner + 1);
-        prev = inner;
+      let ax = x0, az = z0; // start of the current segment
+      for (let k = 0; k < n; k++) {
+        const bx = px(k), bz = pz(k), len = Math.hypot(bx - ax, bz - az);
+        if (len < 1e-6) continue;
+        const dx = (bx - ax) / len, dz = (bz - az) / len;
+        // Direction of the next segment that has a length (for the corner at b), else this one.
+        let nx = dx, nz = dz;
+        for (let j = k + 1; j < n; j++) {
+          const l = Math.hypot(px(j) - bx, pz(j) - bz);
+          if (l >= 1e-6) { nx = (px(j) - bx) / l; nz = (pz(j) - bz) / l; break; }
+        }
+        const steps = Math.max(1, Math.ceil(len / ROUTE.step));
+        for (let i = prev < 0 ? 0 : 1; i <= steps; i++) {
+          if (verts + 2 > MAX_MARK_VERTS) return;
+          const t = i / steps;
+          let ux = dx, uz = dz;
+          if (i === steps) { ux = dx + nx; uz = dz + nz; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; }
+          const inner = vertex(ax + (bx - ax) * t, az + (bz - az) * t, -uz, ux, 0, 0, halfPx, -1, rgb, alpha);
+          vertex(ax + (bx - ax) * t, az + (bz - az) * t, -uz, ux, 0, 0, halfPx, 1, rgb, alpha);
+          if (prev >= 0) quad(prev, prev + 1, inner, inner + 1);
+          prev = inner;
+        }
+        ax = bx; az = bz;
       }
     },
     end() {
@@ -361,19 +391,6 @@ function createMarks(terrainUniforms) {
     },
   };
   return { mesh, builder };
-}
-
-/** The polyline through `points` with a point at least every `step` metres. */
-function resample(points, step) {
-  const out = [];
-  for (let k = 0; k < points.length; k++) {
-    const p = points[k];
-    if (k === 0) { out.push(p); continue; }
-    const a = points[k - 1], len = Math.hypot(p.x - a.x, p.z - a.z);
-    const n = Math.max(1, Math.ceil(len / step));
-    for (let j = 1; j <= n; j++) out.push({ x: a.x + ((p.x - a.x) * j) / n, z: a.z + ((p.z - a.z) * j) / n });
-  }
-  return out;
 }
 
 // Contact blobs: a soft dark ellipse under each tank, multiplied onto the ground.
@@ -449,7 +466,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setSelection(ids), showOrder({x, z, ok}),
- *   showRoutes(units), centreOf(id), animating: boolean, dispose()}}
+ *   showTarget(id), showRoutes(units), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
@@ -477,13 +494,14 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const tanks = new Map(); // id -> tank object (below)
   let selection = new Set();
-  let routes = [];
-  const orders = []; // {x, z, ok, t0}
+  const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
+  let routeCount = 0;
+  const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material. */
   function buildTank(unit) {
     const kit = kits.get(`${FACTIONS[unit.side] ?? 'fleet'}_${unit.kind}`) ?? kits.get('fleet_light');
-    const material = createTankMaterial(shared);
+    const material = createTankMaterial(shared, FACTION_TINT[FACTIONS[unit.side]] ?? FACTION_TINT.fleet);
     const lod = new THREE.LOD();
     lod.name = `tank ${unit.id}`;
     const pivots = [];
@@ -588,26 +606,33 @@ export function createTankView(stage, level, models, opts = {}) {
       blobs.size.needsUpdate = true;
       blobs.mesh.visible = i > 0;
     }
+    // Expire the order rings first, with or without marks, so `animating` always ends.
+    const now = performance.now() / 1000;
+    for (let i = orders.length - 1; i >= 0; i--) {
+      const o = orders[i];
+      if ((now - o.t0) / orderSpec(o).seconds >= 1 || (o.target !== undefined && !tanks.has(o.target))) orders.splice(i, 1);
+    }
     if (!marks) return;
     const m = marks.builder;
     m.begin();
-    for (const r of routes) {
-      const t = tanks.get(r.id);
+    for (let i = 0; i < routeCount; i++) {
+      const r = routes[i], t = tanks.get(r.id);
       if (!t || !selection.has(r.id)) continue;
-      m.line([{ x: t.drawn.x, z: t.drawn.z }, ...r.path], ROUTE.halfPx, MARK, ROUTE.alpha);
+      m.line(t.drawn.x, t.drawn.z, r.path, ROUTE.halfPx, MARK, ROUTE.alpha);
       if (r.dest) m.ring(r.dest.x, r.dest.z, DEST_RING.radius, DEST_RING.minPx, DEST_RING.halfPx, MARK, DEST_RING.alpha);
     }
     for (const id of selection) {
       const t = tanks.get(id);
       if (t) m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
-    const now = performance.now() / 1000;
-    for (let i = orders.length - 1; i >= 0; i--) {
-      const o = orders[i];
-      const spec = o.ok ? ORDER_RING : REFUSED_RING;
+    for (const o of orders) {
+      const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
-      if (k >= 1) { orders.splice(i, 1); continue; }
-      if (o.ok) {
+      if (o.target !== undefined) {
+        // On the enemy tank, following it: one pulse, then gone.
+        const t = tanks.get(o.target);
+        m.ring(t.drawn.x, t.drawn.z, t.radius + spec.margin, spec.minPx, spec.halfPx, TARGET, (1 - k) * (0.6 + 0.4 * Math.cos(k * Math.PI * 2)));
+      } else if (o.ok) {
         const e = 1 - (1 - k) * (1 - k); // eases out
         m.ring(o.x, o.z, spec.from + (spec.to - spec.from) * e, spec.minPx[0] + (spec.minPx[1] - spec.minPx[0]) * e, spec.halfPx, MARK, 0.9 * (1 - k));
       } else {
@@ -617,6 +642,11 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
     m.end();
+  }
+
+  /** The look of an order ring: a target ring on a tank, a confirmed or a refused order. */
+  function orderSpec(o) {
+    return o.target !== undefined ? TARGET_RING : o.ok ? ORDER_RING : REFUSED_RING;
   }
 
   return {
@@ -639,8 +669,23 @@ export function createTankView(stage, level, models, opts = {}) {
      * selected tanks show their route and destination ring.
      */
     showRoutes(units) {
-      routes = [];
-      for (const u of units) if (u.path && u.path.length) routes.push({ id: u.id, path: u.path, dest: u.dest ?? u.path[u.path.length - 1] });
+      routeCount = 0;
+      for (const u of units) {
+        if (!u.path || !u.path.length) continue;
+        const r = routes[routeCount] ?? (routes[routeCount] = { id: 0, path: null, dest: null });
+        r.id = u.id; r.path = u.path; r.dest = u.dest ?? u.path[u.path.length - 1];
+        routeCount++;
+      }
+    },
+    /** Feedback for an attack tap: a short amber ring on tank `id`, following it. */
+    showTarget(id) {
+      if (!tanks.has(id)) return;
+      orders.push({ target: id, t0: performance.now() / 1000 });
+      drawGround();
+    },
+    /** Tank `id`'s hull length in metres (its size on screen for the hit test), or 0. */
+    lengthOf(id) {
+      return tanks.get(id)?.size.length ?? 0;
     },
     /** Where tank `id` is drawn (its hull's foot), or null. */
     centreOf(id) {

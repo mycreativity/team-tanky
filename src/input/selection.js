@@ -3,13 +3,19 @@
 // units, where each unit is on screen (screenOf) and the ground point under the tap.
 //
 // Rules:
-// - A tap hits the live tank whose projected centre is nearest to it, within hitRadiusPx
-//   (a tap close beside a small tank still hits it; of two overlapping tanks the nearer wins).
-//   A tank beats the ground. With nothing selected only own tanks count, so an enemy on top
-//   of an own tank cannot block selecting it; with a selection enemies count too.
+// - A tank is a disc on screen: screenOf(unit) gives its projected centre {x, y} and radius r
+//   in px (half a hull length; 0 when left out). A tap hits a live tank when its distance to
+//   that disc, max(0, d - r), is at most hitRadiusPx: a tap on a big tank's rear deck close in
+//   hits it, and a tap close beside a small one at overview still does. Of several hit, the
+//   one with the smallest distance to its disc wins, and at equal distance (inside two
+//   overlapping discs) the one whose centre is nearer the tap. A tank beats the ground. With
+//   nothing selected only own tanks count, so an enemy on top of an own tank cannot block
+//   selecting it; with a selection enemies count too.
 // - Own tank: the second tap on the same tank within doubleTapMs selects every live own tank
-//   of its kind in visibleIds (the tanks on screen). Otherwise the tap selects only that tank,
-//   or clears the selection when it is the only one selected.
+//   of its kind in visibleIds (the tanks on screen); while such a second tap is possible, the
+//   tank of the first tap wins when it is hit at all (an enemy overlapping it cannot turn the
+//   double-tap into an attack). Otherwise the tap selects only that tank, or clears the
+//   selection when it is the only one selected.
 // - Enemy tank, with a selection: attack it with the selected tanks.
 // - Ground, with a selection: the selected tanks drive there. Without a selection, or without
 //   a ground point (above the horizon), nothing happens.
@@ -28,14 +34,21 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
     selected = selected.filter((id) => live.has(id));
   }
 
-  /** The live unit among `candidates` nearest to (x, y) on screen within the hit radius, or null. */
+  /** How far a tap at (x, y) is from unit `u`'s disc on screen: {gap, d}, or null when not hit. */
+  function reach(x, y, u, screenOf) {
+    const p = screenOf(u);
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null; // behind the camera
+    const d = Math.hypot(p.x - x, p.y - y);
+    const gap = Math.max(0, d - (p.r > 0 ? p.r : 0));
+    return gap <= hitRadiusPx ? { gap, d } : null;
+  }
+
+  /** The unit among `candidates` the tap at (x, y) hits (see the header), or null. */
   function hit(x, y, candidates, screenOf) {
-    let best = null, bestD = hitRadiusPx;
+    let best = null, bestGap = Infinity, bestD = Infinity;
     for (const u of candidates) {
-      const p = screenOf(u);
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue; // behind the camera
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d <= bestD) { best = u; bestD = d; }
+      const r = reach(x, y, u, screenOf);
+      if (r && (r.gap < bestGap || (r.gap === bestGap && r.d < bestD))) { best = u; bestGap = r.gap; bestD = r.d; }
     }
     return best;
   }
@@ -43,14 +56,19 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
   return {
     /**
      * A tap at (x, y) CSS px. `units` [{id, side, kind, hp, ...}], `side` the player's side,
-     * `screenOf(unit) -> {x, y}` (or null when not on screen), `visibleIds` the ids on
+     * `screenOf(unit) -> {x, y, r?}` (r: the tank's radius on screen in px; null when behind
+     * the camera), `visibleIds` the ids on
      * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms.
      * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} | null.
      */
     tap({ x, y, units, side, screenOf, visibleIds, ground, now }) {
       prune(units, side);
       const live = units.filter((u) => u.hp > 0);
-      const target = hit(x, y, selected.length ? live : live.filter((u) => u.side === side), screenOf);
+      let target = hit(x, y, selected.length ? live : live.filter((u) => u.side === side), screenOf);
+      if (lastTap && now - lastTap.now <= doubleTapMs && target?.id !== lastTap.id) {
+        const first = live.find((u) => u.id === lastTap.id && u.side === side);
+        if (first && reach(x, y, first, screenOf)) target = first; // the second tap of a double-tap
+      }
       if (target && target.side === side) {
         const double = lastTap && lastTap.id === target.id && now - lastTap.now <= doubleTapMs;
         if (double) {

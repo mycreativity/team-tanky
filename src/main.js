@@ -85,6 +85,7 @@ const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after 
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
 const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
+const STILL_SLEEP = 10; // seconds of match time without any tank's pose changing before ?sandbox stops stepping
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -147,7 +148,10 @@ async function main() {
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
   const effects = quality.effects === 'on'
-    ? createEffects(stage.renderer, stage.scene, rig.camera, quality, { focusDistance: () => rig.distance() }) : null;
+    ? createEffects(stage.renderer, stage.scene, rig.camera, quality, {
+      focusDistance: () => rig.distance(),
+      checkHide: play ? [play.tanks.group] : [], // the ?debug colour check: tank edges differ by MSAA alone
+    }) : null;
 
   const debug = params.has('debug');
   let grid = params.has('grid');
@@ -227,7 +231,7 @@ async function main() {
         devicePixelRatio: window.devicePixelRatio || 1,
       });
     }
-    if (drawnContinuously || play?.busy()) {
+    if (drawnContinuously) {
       requestRender(); // keep drawing every frame while rendering continuously
     } else if (!seaTimer && water.wantsFrames(rig.camera)) {
       // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
@@ -273,7 +277,7 @@ async function main() {
     },
     onTap(x, y) {
       if (!play) return;
-      play.tap(x, y, performance.now(), (p) => projectToScreen(rig.camera, p, size), groundPoint(x, y, false));
+      play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
     onHover() {},
@@ -496,17 +500,31 @@ function createSandbox(level, stage, terrain, models) {
   let awake = false; // the match steps: a tank moves
   let lastAt = 0; // rAF time of the previous stepped frame; 0 while asleep, so waking starts without a jump
   let alpha = 1;
+  let stillSince = 0; // match time since which no tank's pose has changed (the safety net below)
 
   // A tank moves while it has a route or speed, and for one step more after it stopped
   // (its previous pose still differs), so the last frame shows it where it came to rest.
-  const moving = () => match.tanks.some((t) => t.hp > 0 && (t.path || t.speed !== 0 || t.x !== t.prevX
-    || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret));
+  // Safety net: when no pose has changed for STILL_SLEEP seconds of match time the match
+  // sleeps even if routes remain, so a liveness bug in the rules cannot keep a phone drawing
+  // at full rate. It is longer than the rules' own waits (a tank held up gives up its order
+  // after 2.5 s near its destination and 8 s anywhere, drive.js), which must run out first.
+  const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret;
+  const moving = () => {
+    if (match.tanks.some((t) => t.hp > 0 && changed(t))) { stillSince = match.time; return true; }
+    if (match.time - stillSince > STILL_SLEEP) return false;
+    return match.tanks.some((t) => t.hp > 0 && (t.path || t.speed !== 0));
+  };
   const live = (s) => match.tanks.filter((t) => t.side === s && t.hp > 0);
   const showSelection = () => tanks.setSelection(selection.ids());
   tanks.update(match.tanks, 1);
 
+  const wake = () => { awake = true; stillSince = match.time; };
+
   const play = {
     match, nav, tanks, selection,
+    /** The match events drained in the last frame (oldest first), and an optional listener for them. */
+    events: [],
+    onEvents: null,
     get side() { return side; },
     get awake() { return awake; },
     /** Mean position of the side's live tanks, or null. */
@@ -528,22 +546,27 @@ function createSandbox(level, stage, terrain, models) {
         lastAt = time;
         alpha = clock.advance(match, dt);
       }
-      drainEvents(match); // 'halted': the route and destination ring go with the path (showRoutes)
+      // The events of this frame's steps ('halted': the route and destination ring go with the
+      // path, showRoutes), kept for the caller in play.events and passed to play.onEvents.
+      play.events = drainEvents(match);
+      if (play.events.length && play.onEvents) play.onEvents(play.events);
       const ids = new Set(selection.ids());
       tanks.showRoutes(match.tanks.filter((t) => ids.has(t.id)));
       tanks.update(match.tanks, alpha, view);
       if (awake && !moving()) { awake = false; lastAt = 0; }
     },
     /**
-     * A tap at (x, y) CSS px at `now` ms. `project(p) -> {x, y, onScreen} | null` puts a world
-     * point on the screen; `ground` is the point under the tap, or null.
+     * A tap at (x, y) CSS px at `now` ms. `project(p, radius) -> {x, y, r, onScreen} | null`
+     * puts a world point on the screen (r: `radius` metres in px there); `ground` is the point
+     * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
       const units = match.tanks;
       const screen = new Map();
       for (const u of units) {
         const p = tanks.centreOf(u.id);
-        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }) : null); // the hull's middle
+        // The hull's middle, and half its length as the tank's radius on screen.
+        screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
@@ -552,9 +575,11 @@ function createSandbox(level, stage, terrain, models) {
       if (r.move) {
         const result = orderMove(match, side, r.move.ids, r.move.x, r.move.z);
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: result.ok });
-        if (result.ok) awake = true;
+        if (result.ok) wake();
       }
-      // r.attack: attack orders come with combat (orderAttack, a later task); nothing yet.
+      // Attack orders come with combat (orderAttack, a later task); until then the tap gets its
+      // feedback, a short ring on the target, and changes nothing.
+      if (r.attack) tanks.showTarget(r.attack.target);
     },
     selectAll() {
       selection.all(match.tanks, side);
@@ -579,20 +604,29 @@ function createSandbox(level, stage, terrain, models) {
     /** Debug: orders the side's live tanks to (x, z) as a tap would. */
     order(s, x, z) {
       const result = orderMove(match, s, live(s).map((t) => t.id), x, z);
-      if (result.ok) awake = true;
+      if (result.ok) wake();
       return result;
     },
   };
   return play;
 }
 
-/** A world point {x, y, z} on a w x h viewport (CSS px): {x, y, onScreen}, or null behind the camera. */
+/**
+ * A world point {x, y, z} on a w x h viewport (CSS px): {x, y, r, onScreen}, or null behind the
+ * camera. `radius` (metres, optional): r is how many px that is at the point, measured
+ * sideways on screen (world +x: the camera looks along -z), else 0.
+ */
 const _proj = new THREE.Vector3();
-function projectToScreen(camera, p, size) {
+function projectToScreen(camera, p, size, radius = 0) {
   _proj.set(p.x, p.y, p.z).project(camera);
   if (_proj.z > 1 || _proj.z < -1) return null;
   const x = ((_proj.x + 1) / 2) * size.width, y = ((1 - _proj.y) / 2) * size.height;
-  return { x, y, onScreen: x >= 0 && x <= size.width && y >= 0 && y <= size.height };
+  let r = 0;
+  if (radius > 0) {
+    _proj.set(p.x + radius, p.y, p.z).project(camera);
+    r = Math.hypot(((_proj.x + 1) / 2) * size.width - x, ((1 - _proj.y) / 2) * size.height - y);
+  }
+  return { x, y, r, onScreen: x >= 0 && x <= size.width && y >= 0 && y <= size.height };
 }
 
 /** Furthest distance from the focus to where a screen corner meets the focus plane. */

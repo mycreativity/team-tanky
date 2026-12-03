@@ -154,3 +154,40 @@ test('switching side: clear() empties the selection; a dead tank leaves it at th
   assert.deepEqual(tapper(sel, units)(400, 250, 0), { move: { ids: [1, 3, 4], x: GROUND.x, z: GROUND.z } });
   assert.deepEqual(sel.ids(), [1, 3, 4]);
 });
+
+// Tanks with a size on screen: screenOf also gives the radius r in px.
+const sized = (id, side, kind, sx, sy, r) => ({ ...unit(id, side, kind, sx, sy), r });
+const screenOfSized = (u) => ({ x: u.sx, y: u.sy, r: u.r });
+
+test('a big tank on screen is hit on its body, far beyond 28 px from its centre', () => {
+  const sel = createSelection({ hitRadiusPx: 28, doubleTapMs: 350 });
+  const units = [sized(1, 0, 'heavy', 200, 200, 80)];
+  const tap = (x, y, now) => sel.tap({ x, y, units, side: 0, screenOf: screenOfSized, visibleIds: [1], ground: GROUND, now });
+  assert.deepEqual(tap(270, 200, 0), { select: [1] }, '70 px from the centre, inside its 80 px radius');
+  assert.deepEqual(tap(200 + 80 + 27, 200, 1000), { select: [] }, '27 px beyond its edge still hits (and clears)');
+  sel.clear();
+  assert.equal(tap(200 + 80 + 29, 200, 2000), null, '29 px beyond its edge misses');
+});
+
+test('a small tank beside a big one wins when the tap is nearer its centre', () => {
+  const sel = createSelection({ hitRadiusPx: 28, doubleTapMs: 350 });
+  // The small tank sits on the big one's disc; both discs contain the tap.
+  const units = [sized(1, 0, 'heavy', 200, 200, 80), sized(2, 0, 'light', 260, 200, 10)];
+  const tap = (x, y, now) => sel.tap({ x, y, units, side: 0, screenOf: screenOfSized, visibleIds: [1, 2], ground: GROUND, now });
+  assert.deepEqual(tap(255, 200, 0), { select: [2] });
+  assert.deepEqual(tap(230, 200, 1000), { select: [1] }, 'nearer the big one: it wins');
+  // Outside the small disc but inside the big one: the big one (distance 0 to its disc) wins.
+  sel.clear();
+  assert.deepEqual(tap(260, 220, 2000), { select: [1] });
+});
+
+test('the second tap of a double-tap goes to the first tank, not to an enemy overlapping it', () => {
+  const sel = createSelection({ hitRadiusPx: 28, doubleTapMs: 350 });
+  const units = [unit(1, 0, 'light', 200, 200), unit(2, 0, 'light', 400, 200), unit(5, 1, 'light', 212, 200)];
+  const tap = (x, y, now) => sel.tap({ x, y, units, side: 0, screenOf, visibleIds: [1, 2, 5], ground: GROUND, now });
+  assert.deepEqual(tap(203, 200, 0), { select: [1] });
+  // The enemy's centre is nearer this tap (2 px against 10 px), but it is the double-tap's second tap.
+  assert.deepEqual(tap(210, 200, 200), { select: [1, 2] });
+  // Later, the same tap is an attack on the enemy.
+  assert.deepEqual(tap(210, 200, 2000), { attack: { ids: [1, 2], target: 5 } });
+});
