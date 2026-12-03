@@ -98,7 +98,7 @@ RUST = hexc("#93522c")
 RUST_DARK = hexc("#5e3522")
 OLIVE = hexc("#73703f")
 OLIVE_DARK = hexc("#56532f")
-CANVAS = hexc("#6a6249")
+CANVAS = hexc("#746b4f")
 CANVAS_DARK = hexc("#4a4434")
 WOOD = hexc("#8d6a45")
 LANTERN_GLASS = hexc("#ffd27a")
@@ -118,7 +118,7 @@ def paint(tone, grime=0.22, ao_lo=0.42, noise=0.0, noise_to=None, seed=0):
     def sh(c):
         col = tone
         if noise > 0.0 and noise_to is not None:
-            n = vnoise(c.p, 1.1, seed)
+            n = vnoise(Vector((c.p.x * 1.8, c.p.y * 1.8, c.p.z * 0.55)), 1.0, seed)
             col = lerp3(col, noise_to, noise * smooth(0.45, 0.85, n))
         f = lerp(ao_lo, 1.04, smooth(0.08, 0.6, c.ao))
         if c.fn.z < -0.45:
@@ -216,6 +216,31 @@ def rivet(geo, p, n, size, part, shader):
     return 4
 
 
+def subdivided(src, levels):
+    """`src` with every triangle split in four, `levels` times (same winding, shaders, modes)."""
+    for _ in range(levels):
+        out = Geo()
+        out.v = [p.copy() for p in src.v]
+        out.part = list(src.part)
+        mids = {}
+
+        def mid(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in mids:
+                mids[key] = out.vert((src.v[a] + src.v[b]) * 0.5, src.part[a])
+            return mids[key]
+
+        for (a, b, c), sh, nm, cid in zip(src.f, src.shader, src.nmode, src.cid):
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            for f in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)):
+                out.f.append(f)
+                out.shader.append(sh)
+                out.nmode.append(nm)
+                out.cid.append(cid)
+        src = out
+    return src
+
+
 def prism_xz(geo, profile, y0, y1, part, shader, nmode="flat"):
     """A convex profile in the x-z plane extruded from y0 to y1."""
     pts = [Vector((x, y0, z)) for x, z in profile] + [Vector((x, y1, z)) for x, z in profile]
@@ -244,28 +269,28 @@ def strip(geo, rows, part, shader, centre, close=False, nmode="flat"):
 
 SPECS = {
     "tank_fleet_light": {
-        "faction": "fleet", "length": 5.9, "width": 3.2, "deck": 1.48,
-        "track_w": 0.62, "track_h": 1.02, "wheels": 5, "wheel_r": 0.36,
-        "turret_x": 0.0, "turret_r": 1.08, "turret_h": 0.92, "dome": 0.5,
-        "gun_x": 0.98, "gun_z": 0.45, "barrel": 2.45, "barrel_r": 0.085, "sleeve": 0.55, "brake": False,
-        "mast_h": 2.2, "pennant": (0.95, 0.42), "seed": 11,
+        "faction": "fleet", "length": 5.55, "width": 3.0, "deck": 1.46,
+        "track_w": 0.58, "track_h": 1.0, "wheels": 5, "wheel_r": 0.34,
+        "turret_x": 0.0, "turret_r": 0.98, "turret_h": 0.88, "dome": 0.5,
+        "gun_x": 0.9, "gun_z": 0.44, "barrel": 2.4, "barrel_r": 0.085, "sleeve": 0.55, "brake": False,
+        "mast_h": 2.1, "pennant": (0.9, 0.4), "seed": 11,
     },
     "tank_fleet_heavy": {
-        "faction": "fleet", "length": 7.5, "width": 3.7, "deck": 1.66,
-        "track_w": 0.72, "track_h": 1.12, "wheels": 6, "wheel_r": 0.4,
+        "faction": "fleet", "length": 7.9, "width": 3.7, "deck": 1.66,
+        "track_w": 0.72, "track_h": 1.12, "wheels": 6, "wheel_r": 0.42,
         "turret_x": -0.2, "turret_r": 1.32, "turret_h": 1.02, "dome": 0.45,
         "gun_x": 1.2, "gun_z": 0.5, "barrel": 5.05, "barrel_r": 0.125, "sleeve": 1.1, "brake": True,
         "mast_h": 2.5, "pennant": (1.1, 0.48), "seed": 12,
     },
     "tank_mountain_light": {
-        "faction": "mountain", "length": 6.0, "width": 3.3, "deck": 1.62,
-        "track_w": 0.6, "track_h": 0.98, "wheels": 5, "wheel_r": 0.38,
-        "turret_x": 0.0, "turret_len": 2.5, "turret_w": 2.2, "turret_h": 1.1,
-        "gun_x": 1.24, "gun_z": 0.52, "barrel": 2.25, "barrel_r": 0.115, "sleeve": 0.6,
+        "faction": "mountain", "length": 5.45, "width": 3.04, "deck": 1.58,
+        "track_w": 0.56, "track_h": 0.96, "wheels": 5, "wheel_r": 0.35,
+        "turret_x": 0.0, "turret_len": 2.25, "turret_w": 2.0, "turret_h": 1.05,
+        "gun_x": 1.12, "gun_z": 0.52, "barrel": 2.25, "barrel_r": 0.115, "sleeve": 0.6,
         "periscope": 0.0, "seed": 21,
     },
     "tank_mountain_heavy": {
-        "faction": "mountain", "length": 7.6, "width": 3.76, "deck": 1.8,
+        "faction": "mountain", "length": 7.65, "width": 3.76, "deck": 1.8,
         "track_w": 0.7, "track_h": 1.1, "wheels": 6, "wheel_r": 0.42,
         "turret_x": -0.4, "turret_len": 3.1, "turret_w": 2.6, "turret_h": 1.28,
         "gun_x": 1.48, "gun_z": 0.6, "barrel": 4.95, "barrel_r": 0.135, "sleeve": 1.2,
@@ -328,7 +353,7 @@ def running_gear(geo, s, far, angular):
         for i in range(n):
             x = -span / 2 + span * i / (n - 1)
             if angular:
-                cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.92, 8, P_TRACK, wheel_shader(WHEEL_HUB), "flat",
+                cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.92, 8, P_TRACK, wheel_shader(lerp3(RUST, OCHRE, 0.35)), "flat",
                     phase=TAU / 16)
             else:
                 cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.9, 10, P_TRACK, wheel_shader(STEEL_DARK), "round")
@@ -390,11 +415,13 @@ def fleet_hull(s, far):
     for side in (1, -1):
         y = side * (hw - tw * 0.45)
         cyl(g, (L - 0.4, y, gz + 0.08), (L - 0.15, y, gz + 0.12), 0.11, 0.1, 6, P_FIT, brass, "round")
-    # brass hand rails along the deck edges (the board's tanks are railed like ships)
+    # brass hand rails along the back deck's edges, clear of the turret (the board's tanks are
+    # railed like ships)
     rail_z = deck + 0.22
+    x_rear = s["turret_x"] - s["turret_r"] * 1.12 - 0.15
     for side in (1, -1):
-        y = side * (ws - 0.2)
-        xs = [-L + 0.55, -L + 0.55 + (2 * L - 2.2) / 2, L - 1.65]
+        y = side * (ws - 0.12)
+        xs = [-L + 0.45, (-L + 0.45 + x_rear) / 2, x_rear]
         for x in xs:
             board(g, (x, y, deck - 0.02), (x, y, rail_z), 0.045, 0.045, Vector((1, 0, 0)), P_FIT, brass)
         board(g, (xs[0] - 0.02, y, rail_z), (xs[-1] + 0.02, y, rail_z), 0.05, 0.05, UP, P_FIT, brass)
@@ -584,7 +611,9 @@ def mountain_hull(s, far):
         Vector((-L + 0.3, inner, 0.42)), Vector((-L + 0.3, -inner, 0.42)),
         Vector((L - 0.35, body_w, deck - 0.6)), Vector((L - 0.35, -body_w, deck - 0.6)),
     ]
-    add_hull(g, pts, P_HULL, plate(sd, 0, 0.2), "flat")
+    body = Geo()
+    add_hull(body, pts, P_HULL, plate(sd, 0, 0.2), "flat")
+    kit.merge(g, body if far else subdivided(body, 2))
     # the skirts: big sloped plates hanging over the tracks, in three sections with gaps, the
     # front one cut back at an angle
     secs = [(-L + 0.15, -L * 0.33), (-L * 0.33 + 0.08, L * 0.35), (L * 0.35 + 0.08, L - 0.35)]
@@ -602,7 +631,9 @@ def mountain_hull(s, far):
             if side < 0:
                 corners = [corners[1], corners[0], corners[3], corners[2]]
             # bottom face (the plate's inner side) then top face, each counter-clockwise
-            add_box(g, [p - t for p in corners] + [p for p in corners], P_HULL, plate(sd, 10 + k * 2 + (side > 0), 0.1))
+            sk = Geo()
+            add_box(sk, [p - t for p in corners] + [p for p in corners], P_HULL, plate(sd, 10 + k * 2 + (side > 0), 0.1))
+            kit.merge(g, sk if far else subdivided(sk, 1))
     hook = Vector((-L + 0.32, -(body_w - 0.45), deck + 0.02))
     lantern(g, hook, Vector((-0.42, 0.0, 0.0)), 0.9, far)
     if far:
@@ -681,7 +712,9 @@ def mountain_turret(s, far, ring_p):
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     # a short vertical collar, then the leaning faces
     collar = [p + Vector((0, 0, 0.3)) for p in base]
-    add_hull(g, base + collar + top, P_TURRET, plate(sd, 30, 0.35), "flat")
+    body = Geo()
+    add_hull(body, base + collar + top, P_TURRET, plate(sd, 30, 0.35), "flat")
+    kit.merge(g, body if far else subdivided(body, 1))
     _, gun_p, _ = pivots(s)
     # an angular mantlet block on the face
     mw, mh = (0.62, 0.5) if s["length"] < 7 else (0.78, 0.6)
@@ -987,7 +1020,7 @@ def render_checks(cam, kinds):
     objs = []
     for i, (kind, x, y, yaw) in enumerate(layout):
         objs += place(kind, (x, y, 0), yaw, far=True, prefix="gf%d_" % i)
-    for width in (130, 300):
+    for width in (130, 300, 1100):
         kit.game_camera(cam, (0.0, 0.0, 0.0), float(width), res=(1688, 780))
         kit.render(os.path.join(SHOT_DIR, "game_w%d_far.png" % width))
     remove_tank(objs)
