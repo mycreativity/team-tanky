@@ -24,7 +24,12 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
 import { buildDecalGrid, decalFamily } from './decal_grid.js';
 
-const MAX_LOD = 3; // atlas mip level at most: the gutters between cells are 8 px at ATLAS_SIZE (2048)
+// Atlas mip level at most: the gutters between cells are 8 px at 2048 (ATLAS_SIZE), so 3 there;
+// a smaller atlas (textures:medium, 1024) has 4 px gutters and stops one level earlier. The
+// limit is in texels per pixel, so it is the same footprint on screen at every atlas size.
+const MAX_LOD = 3;
+const MAX_LOD_ATLAS = 2048;
+const lodLimit = (atlasSize) => 2 ** MAX_LOD * Math.min(1, atlasSize / MAX_LOD_ATLAS);
 const STRIP_FADE = 1.0; // metres at both ends of a strip
 const MOSS_COLOR = '#5f6a35'; // G4: moss is dull olive
 
@@ -49,6 +54,7 @@ const VERTEX_MAIN = /* glsl */ `
 const FRAGMENT_PARS = /* glsl */ `
 uniform sampler2D uAtlas;
 uniform float uAtlasSize;
+uniform float uLodLimit; // texels per pixel at most (MAX_LOD)
 uniform vec3 uMoss;
 varying vec2 vLocal;
 varying vec4 vSize, vRect;
@@ -63,7 +69,7 @@ const ALBEDO = /* glsl */ `
   float along = q.x * vSize.z;
   // Derivatives before anything is discarded, of the unwrapped coordinate.
   vec2 gx = dFdx(vec2(along, q.y)) * vRect.zw, gy = dFdy(vec2(along, q.y)) * vRect.zw;
-  float texels = max(length(gx), length(gy)) * uAtlasSize, limit = ${(2 ** MAX_LOD).toFixed(1)};
+  float texels = max(length(gx), length(gy)) * uAtlasSize, limit = uLodLimit;
   if (texels > limit) { gx *= limit / texels; gy *= limit / texels; }
   if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) discard;
   vec2 cellUv = vec2(isStrip ? fract(along) : q.x, q.y);
@@ -91,7 +97,7 @@ const ALBEDO = /* glsl */ `
 /**
  * @param {object} level the Level (level.decals)
  * @param {{bitmap, kinds, size}} atlas textures.js loadDecalAtlas
- * @param {object} quality quality layers (decals are only made with textures:high)
+ * @param {object} quality quality layers (decals are made with textures:medium and high)
  * @param {{uniforms: object}} terrain the terrain view (its height texture and grid placement)
  * @returns {{group: THREE.Group, mesh: THREE.Mesh|null, rebuildTextures(): void}}
  */
@@ -114,6 +120,7 @@ export function createDecalsView(level, atlas, quality, terrain) {
   const uniforms = {
     uAtlas: { value: makeAtlasTexture(atlas) },
     uAtlasSize: { value: atlas.size },
+    uLodLimit: { value: lodLimit(atlas.size) },
     uMoss: { value: new THREE.Color(MOSS_COLOR) },
   };
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });

@@ -1,11 +1,12 @@
 // Quality layers: every effect that costs real frame time can be switched with ?q=layer:level,...
+// Presets (high, medium, low) set every layer at once; ?q= then overrides single layers.
 // No Three.js here, so Node tests can import it.
 
 export const QUALITY_LAYERS = [
   { name: 'shadows', levels: ['off', 'low', 'high'], default: 'high' },
   { name: 'detail', levels: ['off', 'low', 'high'], default: 'high' },
   { name: 'effects', levels: ['off', 'on'], default: 'on' },
-  { name: 'textures', levels: ['low', 'high'], default: 'high' },
+  { name: 'textures', levels: ['low', 'medium', 'high'], default: 'high' },
   { name: 'water', levels: ['low', 'high'], default: 'high' },
   { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
 ];
@@ -13,16 +14,46 @@ export const QUALITY_LAYERS = [
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
 export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 
-/** The ?q= text for `quality`: only the layers that differ from their default, in layer order. */
-export function formatQuality(quality) {
-  return QUALITY_LAYERS.filter((l) => quality[l.name] && quality[l.name] !== l.default)
+/**
+ * The presets, lowest first (the order of the debug panel's buttons). Reasons and measurements
+ * are in the phone-performance report and docs/cost-log.md; in short:
+ * - high (a MacBook or laptop): exactly the layer defaults, the look as designed.
+ * - medium (a recent phone, the iPhone 16): the painted ground at half size (textures:medium;
+ *   at a phone's pixels per metre no visible change, a quarter of the texture memory, which is
+ *   what Safari kills a tab for), half the small detail props (they are a few pixels on a
+ *   phone, and half the triangles of the frame), the rest as high; the pixel ratio starts at 2
+ *   and the adaptive resolution takes it down to 1 when 30 fps is missed.
+ * - low (an old phone, the OnePlus 7): as medium, without the detail props, with the 2048
+ *   shadow map (a quarter of the memory; only trees and rock piles cast, so a map redraw is
+ *   cheaper too), and the pixel ratio starts at 1.5. Effects, painted ground and the sea stay:
+ *   they are the look. The next levers, in order, are effects:off and textures:low.
+ * Water stays high everywhere: water:low measured no faster.
+ */
+const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
+export const PRESETS = Object.freeze({
+  low: Object.freeze({ ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium' }),
+  high: Object.freeze({ ...DEFAULTS }),
+});
+export const PRESET_NAMES = Object.keys(PRESETS);
+
+/**
+ * The ?q= text for `quality`: only the layers that differ from `base` (the active preset's
+ * levels; default high), in layer order. Comparing with the preset, not the layer defaults,
+ * keeps a level that equals the default but not the preset in the text.
+ */
+export function formatQuality(quality, base = PRESETS.high) {
+  return QUALITY_LAYERS.filter((l) => quality[l.name] && quality[l.name] !== base[l.name])
     .map((l) => `${l.name}:${quality[l.name]}`).join(',');
 }
 
-/** Parses "shadows:low,effects:off". Unknown layers or levels are ignored with a console note. */
-export function parseQuality(text) {
+/**
+ * Parses "shadows:low,effects:off" over `base` (a preset's levels; default high). Unknown
+ * layers or levels are ignored with a console note.
+ */
+export function parseQuality(text, base = PRESETS.high) {
   const result = {};
-  for (const l of QUALITY_LAYERS) result[l.name] = l.default;
+  for (const l of QUALITY_LAYERS) result[l.name] = base[l.name] ?? l.default;
   if (!text) return result;
   for (const item of String(text).split(',')) {
     if (item === '') continue;
@@ -33,6 +64,33 @@ export function parseQuality(text) {
     result[name] = level;
   }
   return result;
+}
+
+/** A screen's shorter side, in CSS pixels, at most this with a coarse pointer: a phone. */
+export const PHONE_MAX_SHORT_SIDE = 600;
+
+/**
+ * Phone test for the first visit: the primary pointer is coarse (a finger, `(pointer: coarse)`)
+ * and the screen's shorter side is at most PHONE_MAX_SHORT_SIDE CSS pixels. `screen` is used,
+ * not the window, so a small browser window on a laptop is no phone, and the shorter side, so
+ * the orientation does not matter. Phones are 360 to 440 wide; the smallest iPad is 744.
+ */
+export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
+  return !!coarsePointer && Math.min(screenWidth, screenHeight) <= PHONE_MAX_SHORT_SIDE;
+}
+
+/**
+ * Which preset to use: the URL's (?preset=), else the one stored on this device, else medium on
+ * a phone and high on anything else. `url` "auto" skips the stored choice. Returns {name, source}
+ * with source 'url', 'stored' or 'auto'.
+ */
+export function choosePreset({ url, stored, phone }) {
+  if (url && url !== 'auto') {
+    if (PRESETS[url]) return { name: url, source: 'url' };
+    console.warn(`?preset=: unknown preset "${url}" ignored`);
+  }
+  if (url !== 'auto' && stored && PRESETS[stored]) return { name: stored, source: 'stored' };
+  return { name: phone ? 'medium' : 'high', source: 'auto' };
 }
 
 const WINDOW = 60;

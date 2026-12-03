@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP } from '../src/render/quality.js';
+import {
+  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP,
+  PRESETS, PRESET_NAMES, choosePreset, isPhone,
+} from '../src/render/quality.js';
 
 test('quality defaults are the highest levels', () => {
   const q = parseQuality(null);
@@ -30,4 +33,61 @@ test('resolution layer caps the pixel ratio at 1, 1.5 or 2', () => {
   assert.equal(parseQuality(null).resolution, 'high');
   assert.deepEqual(PIXEL_RATIO_CAP, { low: 1, medium: 1.5, high: 2 });
   for (const l of QUALITY_LAYERS.find((x) => x.name === 'resolution').levels) assert.ok(PIXEL_RATIO_CAP[l] > 0);
+});
+
+test('three presets; high is exactly the layer defaults', () => {
+  assert.deepEqual(PRESET_NAMES, ['low', 'medium', 'high']);
+  assert.deepEqual(PRESETS.high, Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default])));
+  for (const name of PRESET_NAMES) {
+    for (const l of QUALITY_LAYERS) assert.ok(l.levels.includes(PRESETS[name][l.name]), `${name}.${l.name}`);
+    assert.equal(Object.keys(PRESETS[name]).length, QUALITY_LAYERS.length);
+    assert.ok(Object.isFrozen(PRESETS[name]));
+  }
+});
+
+test('a preset is the base of ?q, and ?q wins for its layer', () => {
+  const q = parseQuality('shadows:high', PRESETS.low);
+  assert.equal(q.shadows, 'high');
+  for (const l of QUALITY_LAYERS) if (l.name !== 'shadows') assert.equal(q[l.name], PRESETS.low[l.name]);
+  assert.deepEqual(parseQuality('', PRESETS.medium), { ...PRESETS.medium });
+  assert.notEqual(parseQuality(null, PRESETS.medium), PRESETS.medium); // a copy, never the frozen preset
+});
+
+test('every layer button round-trips through ?q under every preset', () => {
+  // The panel's layer buttons write formatQuality(...) into ?q and reload; parsing that over the
+  // same preset must give back exactly the chosen level, also when it equals the global default
+  // (the old formatQuality dropped those, so the button fell back to the preset and looked dead).
+  for (const name of PRESET_NAMES) {
+    const base = PRESETS[name];
+    assert.equal(formatQuality({ ...base }, base), '', `${name}: the preset itself needs no ?q`);
+    for (const l of QUALITY_LAYERS) {
+      for (const level of l.levels) {
+        const chosen = { ...base, [l.name]: level };
+        const text = formatQuality(chosen, base);
+        assert.deepEqual(parseQuality(text, base), chosen, `${name} ${l.name}:${level} via "${text}"`);
+        assert.equal(text === '', level === base[l.name]);
+      }
+    }
+  }
+});
+
+test('preset choice: URL, then stored, then by device', () => {
+  assert.deepEqual(choosePreset({ url: 'low', stored: 'high', phone: false }), { name: 'low', source: 'url' });
+  assert.deepEqual(choosePreset({ url: null, stored: 'low', phone: false }), { name: 'low', source: 'stored' });
+  assert.deepEqual(choosePreset({ url: null, stored: null, phone: true }), { name: 'medium', source: 'auto' });
+  assert.deepEqual(choosePreset({ url: null, stored: null, phone: false }), { name: 'high', source: 'auto' });
+  assert.deepEqual(choosePreset({ url: 'auto', stored: 'low', phone: false }), { name: 'high', source: 'auto' });
+  const warn = console.warn; console.warn = () => {};
+  try {
+    assert.deepEqual(choosePreset({ url: 'ultra', stored: 'medium', phone: false }), { name: 'medium', source: 'stored' });
+    assert.deepEqual(choosePreset({ url: null, stored: 'garbage', phone: true }), { name: 'medium', source: 'auto' });
+  } finally { console.warn = warn; }
+});
+
+test('a phone is a coarse pointer on a small screen', () => {
+  assert.equal(isPhone({ coarsePointer: true, screenWidth: 393, screenHeight: 852 }), true); // iPhone 16
+  assert.equal(isPhone({ coarsePointer: true, screenWidth: 869, screenHeight: 412 }), true); // OnePlus 7, landscape
+  assert.equal(isPhone({ coarsePointer: true, screenWidth: 820, screenHeight: 1180 }), false); // iPad Air
+  assert.equal(isPhone({ coarsePointer: false, screenWidth: 393, screenHeight: 852 }), false); // small desktop window
+  assert.equal(isPhone({ coarsePointer: false, screenWidth: 1512, screenHeight: 982 }), false); // MacBook
 });

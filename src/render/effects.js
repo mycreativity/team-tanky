@@ -265,9 +265,18 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     mapAspect = camera.aspect;
   }
 
-  /** After the renderer was resized: follows its drawing buffer (CSS size times pixel ratio). */
+  /**
+   * After the renderer was resized or its pixel ratio changed (the adaptive resolution, main.js):
+   * follows its drawing buffer (CSS size times pixel ratio), and the MSAA samples follow the
+   * pixel ratio as at creation, so a session that dropped from 2 to 1 draws like a fresh load at 1.
+   */
   function resize() {
     renderer.getDrawingBufferSize(size);
+    const samples = msaaSamples(renderer.getPixelRatio());
+    if (samples !== sceneTarget.samples) {
+      sceneTarget.samples = samples;
+      sceneTarget.dispose(); // the GPU buffers are made again, with the new samples, on next use
+    }
     sceneTarget.setSize(size.x, size.y);
     const [hw, hh] = half();
     aoTarget.setSize(hw, hh);
