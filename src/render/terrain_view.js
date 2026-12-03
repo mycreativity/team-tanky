@@ -46,6 +46,7 @@ import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
+import { RIB_PERIOD } from './wear_map.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
@@ -455,6 +456,7 @@ const TRACK_FADE = [0.25, 0.8], TRACK_FAR = 0.3;
 const RUT_SKY = '#8f9aa3'; // the sky in the ruts' water (the board's brightest water)
 const RIM_LIFT = 0.16; // the rim of pushed-up earth beside a deep band, up to this much lighter
 const RIB_SHARPEN = 0.6; // the tread's mip footprint times this (a sharper mip, about -0.7 levels)
+const RIB_PX = [2.4, 3.6]; // pixels per rib from which sharpening and contrast boost fade in
 // How soft each ground channel is (GROUND order): how deep a track presses into it, 0 a faint
 // print (hard path, dry grass), 1 a deep rut (mud). The owner: "sometimes deep, sometimes very light".
 const TRACK_SOFTNESS = [0.3, 0.2, 0.55, 0.1, 1.0, 0.75, 0.9, 0.0];
@@ -466,6 +468,7 @@ uniform vec2 uWearSize; // texels along x and z
 uniform vec2 uTreadLen; // metres of ground per repeat of the dry and the wet tread
 uniform vec3 uScorchCore, uScorchEdge, uRutSky;
 float gTrackWater; // water standing in the track's tread at this pixel (0 to 1)
+float gRibSharp; // the tread's mip footprint times this (RIB_SHARPEN with room, 1 when a rib is too few pixels)
 
 vec4 wearAt(vec2 xz) { return texture2D(uWear, (xz - uWearGrid.xy) / (uWearGrid.z * uWearSize)); }
 
@@ -476,9 +479,9 @@ vec3 treadOf(float c, float k, vec2 p, vec2 dpx, vec2 dpy, float v) {
   vec2 d = vec2(cos(a), sin(a));
   float len = k < 0.5 ? uTreadLen.x : uTreadLen.y;
   vec2 uv = vec2(dot(p, d) / len, (k + clamp(v, 0.03, 0.97)) * 0.5);
-  // A sharper mip than the footprint asks for (RIB_SHARPEN), so the ribs still read at the
+  // A sharper mip than the footprint asks for (gRibSharp), so the ribs still read at the
   // default view, where one rib is only a few pixels.
-  float g = ${RIB_SHARPEN.toFixed(2)} / len;
+  float g = gRibSharp / len;
   return textureGrad(uTread, uv, vec2(dot(dpx, d) * g, 0.0), vec2(dot(dpy, d) * g, 0.0)).rgb;
 }
 vec3 treadMix(float c, float wet, vec2 p, vec2 dpx, vec2 dpy, float v) {
@@ -499,6 +502,11 @@ const WEAR_ALBEDO = /* glsl */ `
     vec2 wp = vTerrain.xz;
     vec2 dpx = dFdx(wp), dpy = dFdy(wp); // outside the branches: derivatives need every pixel
     float mpp = max(length(dpx), length(dpy)); // metres per pixel
+    // Pixels per rib (in the worst direction). Sharpening and the contrast boost below need
+    // room: from RIB_PX[1] pixels a rib gets both in full, under RIB_PX[0] neither (the mip
+    // then averages the ribs instead of aliasing them into a crawling pattern).
+    float ribRoom = smoothstep(${RIB_PX[0].toFixed(1)}, ${RIB_PX[1].toFixed(1)}, ${RIB_PERIOD.toFixed(2)} / max(mpp, 1e-4));
+    gRibSharp = mix(1.0, ${RIB_SHARPEN.toFixed(2)}, ribRoom);
     vec2 wt = (wp - uWearGrid.xy) / uWearGrid.z;
     vec4 w = texture2D(uWear, wt / uWearSize);
     if (w.g > 0.004) {
@@ -523,8 +531,9 @@ const WEAR_ALBEDO = /* glsl */ `
       float ws[4] = float[4]((1.0 - f.x) * (1.0 - f.y) * t00.r, f.x * (1.0 - f.y) * t10.r, (1.0 - f.x) * f.y * t01.r, f.x * f.y * t11.r);
       float v = mix(0.06, 0.5, smoothstep(0.5, 0.95, w.r));
       vec3 tread = vec3(0.0);
-      float wsum = 0.0;
+      float wsum = 0.0, churn = 0.0;
       for (int k = 0; k < 4; k++) {
+        if (cs[k] > 254.5) churn += ws[k];
         if (cs[k] < 0.5 || ws[k] <= 0.0) continue;
         bool seen = false;
         for (int m = 0; m < k; m++) if (cs[m] == cs[k] && ws[m] > 0.0) seen = true;
@@ -544,7 +553,7 @@ const WEAR_ALBEDO = /* glsl */ `
       float depth = (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
       depth += (tNoise(wp / 8.0 + 31.0) - 0.5) * 0.5 + (tNoise(wp / 2.5 + 7.0) - 0.5) * 0.2;
       depth = max(depth, 0.9 * wet);
-      if (cs[0] > 254.5 || cs[3] > 254.5) depth = max(depth, 0.8);
+      depth = max(depth, 0.8 * smoothstep(0.0, 0.6, churn / max(ws[0] + ws[1] + ws[2] + ws[3], 1e-4)));
       depth = clamp(depth, 0.0, 1.0);
       // The ribs as light and dark against the tread's mean: a faint print is the ground's own
       // colour, flattened a little darker, with the ribs pressed into it; a deep rut is the
@@ -553,7 +562,7 @@ const WEAR_ALBEDO = /* glsl */ `
       vec3 mean = textureLod(uTread, vec2(0.5, 0.25), 6.0).rgb * ${TREAD_GAIN.toFixed(2)} * (1.0 - wet) + textureLod(uTread, vec2(0.5, 0.75), 6.0).rgb * wet;
       const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
       float ratio = dot(tread, LW) / max(dot(mean, LW), 1e-4);
-      float boost = mix(1.0, 2.0, smoothstep(0.02, 0.12, mpp));
+      float boost = mix(1.0, mix(1.0, 2.0, smoothstep(0.02, 0.12, mpp)), ribRoom);
       vec3 pressed = diffuseColor.rgb * (0.82 - 0.24 * depth) * clamp(pow(max(ratio, 1e-3), mix(0.55, 0.75, depth) * boost), 0.4, 1.5);
       vec3 rut = mean + (tread - mean) * boost;
       vec3 track = mix(pressed, max(rut, vec3(0.0)), smoothstep(0.4, 0.85, depth));

@@ -55,6 +55,7 @@ export const PIVOT_LOOKBACK = 48; // stamps searched back for one at the same sp
 export const PIVOT_WIDEN = 1.5;
 export const PIVOT_END_SOFT = 0.8; // metres over which a turning band's ends fade
 export const CHURN_CODE = 255; // B of ground churned by turning on the spot
+const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's noise
 export const ATTRIBUTE_REACH = 3; // metres from a stamp to the tank that made it
 
 // Per tank kind (tools/blender/kit/tanks.py running_gear: the band centre is the track's
@@ -188,6 +189,18 @@ function hash3(i, j, s) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/**
+ * Smooth deterministic noise in [0, 1) at texel (i, j) for stamp `s`: hash3 on a lattice of
+ * MESSY_CELL texels, blended bilinearly, so a turning stamp's ragged edge is lumpy rather
+ * than a staircase of single texels.
+ */
+function smoothNoise(i, j, s) {
+  const x = i / MESSY_CELL, z = j / MESSY_CELL, x0 = Math.floor(x), z0 = Math.floor(z);
+  const fx = x - x0, fz = z - z0;
+  const a = hash3(x0, z0, s), b = hash3(x0 + 1, z0, s), c = hash3(x0, z0 + 1, s), d = hash3(x0 + 1, z0 + 1, s);
+  return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+}
+
 /** The heading's bin + 1 (1 to HEADING_BINS): its fixed turn over 180 degrees. */
 export function headingCode(heading) {
   let a = heading % Math.PI;
@@ -226,7 +239,7 @@ function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, code, messy) {
       const cu = Math.min(1, (hl - Math.abs(u)) / (c + endSoft) + 0.5), cv = Math.min(1, (hw - Math.abs(v)) / c + 0.5);
       if (cu <= 0 || cv <= 0) continue;
       let cov = cu * cv;
-      if (messy) cov *= 0.6 + 0.55 * hash3(i, j, messy);
+      if (messy) cov *= 0.55 + 0.6 * smoothNoise(i, j, messy);
       const val = Math.min(255, Math.round(cov * 255));
       if (val === 0) continue;
       const tile = tileOf(grid, tz * L.tilesX + Math.floor(i / WEAR_TILE));
