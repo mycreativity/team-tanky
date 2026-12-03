@@ -8,7 +8,8 @@
 // Tableland's top is reached only by its ramps, the bases are equally far from the ramps,
 // the twins mirror about the centre, every wood is one tree family, the sites are where the
 // design wants them, nothing hides behind a plateau, the huts stand where they belong, and no
-// 20 x 20 m window of open land is empty (C4, scanned at a 1 m step).
+// 20 x 20 m window of open land is empty (C4, scanned at a 1 m step). The duel starts in front of
+// the bases facing the centre, and a group of eight crosses the Old Bridge single file.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/
 import { blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
-import { createMatch } from '../src/sim/match.js';
+import { createMatch, groupSlots, orderMove as orderGroup, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
@@ -531,6 +532,36 @@ test('island_01: the duel starts with 3 light + 2 heavy per side in front of the
   }
   for (const a of m.tanks) for (const b of m.tanks) {
     if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= RULES[a.kind].bodyRadius + RULES[b.kind].bodyRadius);
+  }
+});
+
+test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
+  const { level, nav } = await island();
+  const m = createMatch(level, nav, { mode: 'sandbox', seed: 1 });
+  const from = { x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, to = { x: BRIDGE.x + 46, z: BRIDGE.z };
+  const block = groupSlots(nav, regionAt(nav, from.x, from.z), from.x, from.z, 8, 0);
+  assert.equal(block.points.length, 8);
+  m.tanks = block.points.map((p, i) => createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'light' : 'heavy', x: p.x, z: p.z, heading: 0 }));
+  const r = orderGroup(m, 0, m.tanks.map((t) => t.id), to.x, to.z);
+  assert.equal(Object.keys(r.dests).length, 8);
+  const still = new Map(), onDeck = new Set();
+  for (let i = 0; i < 120 * 30; i++) {
+    stepMatch(m);
+    for (const a of m.tanks) {
+      assert.ok(speedAt(nav, a.x, a.z) > 0, `tank ${a.id} off drivable ground`);
+      if (Math.abs(a.x - BRIDGE.x) < BRIDGE.half && Math.abs(a.z - BRIDGE.z) < BRIDGE.across) onDeck.add(a.id);
+      const n = a.speed === 0 && a.path ? (still.get(a.id) ?? 0) + 1 : 0;
+      still.set(a.id, n);
+      assert.ok(n <= 10 * 30, `tank ${a.id} stands with a path for over 10 s`);
+      for (const b of m.tanks) {
+        if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= RULES[a.kind].bodyRadius + RULES[b.kind].bodyRadius - 1e-9, `tanks ${a.id} and ${b.id} overlap`);
+      }
+    }
+  }
+  assert.equal(onDeck.size, 8, 'every tank crossed on the deck');
+  for (const t of m.tanks) {
+    const d = Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z);
+    assert.ok((t.path === null && d < 0.3) || d <= 25, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
   }
 });
 

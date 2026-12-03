@@ -44,8 +44,11 @@
 //      Tanks are stepped one after another against the others' current positions, so from a
 //      start with no overlaps no two tanks ever overlap.
 //   A tank held below 0.5 m/s by others gives up its order (stops, path null) after 2.5 s
-//   within 15 m of its destination (its place is taken, it stands close by) and after 8 s
-//   anywhere, so no tank ever waits with a path for long, and a jam dissolves.
+//   within 15 m of its destination along its route (its place is taken, it stands close by)
+//   and after 8 s anywhere, stranded too (it then stays where it is until the next order).
+//   Once a tank is held, every step below 0.5 m/s counts, turning on the spot included,
+//   until it drives on. So no tank waits with a path for much over 8 s, and a jam dissolves.
+//   No event is raised when a tank gives up.
 // Why this way: it costs one pass over the others per tank per step for the cap and the
 // overlap test, and up to eleven passes while steering past something (16 tanks: a few
 // thousand distance tests a step), with no allocation beyond a few points. A shared flow

@@ -234,13 +234,14 @@ export function stepDrive(nav, tank, speedFactor, others, tracks) {
   if (moved > 0 && mudAt(nav, tank.x, tank.z) > WET_MUD) tank.mud = Math.min(1, tank.mud + MUD_RATE * SIM_DT);
   leaveTracks(nav, tank, tracks, moved, turn);
 
-  const d = tank.dest, toDest = Math.hypot(tank.x - d.x, tank.z - d.z);
-  if (toDest < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) { stop(tank); return; }
+  const d = tank.dest;
+  if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) { stop(tank); return; }
 
-  // Held up by others: give up the order after a while, sooner close to the destination.
-  if (!stranded && (heldBy || avoiding) && tank.speed < HELD_SPEED) tank.held += SIM_DT;
-  else tank.held = 0;
-  if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && toDest <= NEAR)) stop(tank);
+  // Held up by others: give up the order after a while, sooner close (along the route) to
+  // the destination. Once held, every slow step counts until the tank drives on.
+  if (tank.speed >= HELD_SPEED) tank.held = 0;
+  else if (heldBy || avoiding || tank.held > 0) tank.held += SIM_DT;
+  if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) stop(tank);
 }
 
 function stop(tank) {

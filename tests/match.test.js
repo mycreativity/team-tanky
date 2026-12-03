@@ -135,36 +135,50 @@ test('group slots are distinct', () => {
 });
 
 test('choke point does not deadlock', () => {
-  // Eight tanks in a block west of the bridge, ordered as one group to a point east of it.
-  const at = [];
-  for (let i = 0; i < 8; i++) at.push({ side: 0, kind: i % 2 ? 'light' : 'heavy', x: 190 + (i % 4) * 7, z: 108.5 + Math.floor(i / 4) * 7 });
-  const m = matchWith(bridgeLevel, at);
-  for (const t of m.tanks) assert.ok(speedAt(m.nav, t.x, t.z) > 0);
-  assertApart(m, 'start');
-  const r = orderMove(m, 0, m.tanks.map((t) => t.id), BRIDGE.x + 58, BRIDGE.z + 4);
-  assert.equal(r.ok, true);
-  assert.equal(Object.keys(r.dests).length, 8);
-  const still = new Map(m.tanks.map((t) => [t.id, 0])), longest = new Map(m.tanks.map((t) => [t.id, 0]));
-  let crossed = 0;
-  for (let i = 0; i < 120 * 30; i++) {
-    const west = m.tanks.filter((t) => t.x < BRIDGE.x).length;
-    stepMatch(m);
-    crossed += west - m.tanks.filter((t) => t.x < BRIDGE.x).length;
-    assertApart(m, `step ${i}`);
-    for (const t of m.tanks) {
-      assert.ok(speedAt(m.nav, t.x, t.z) > 0, `tank ${t.id} off drivable ground`);
-      const n = t.speed === 0 && t.path ? still.get(t.id) + 1 : 0;
-      still.set(t.id, n); longest.set(t.id, Math.max(longest.get(t.id), n));
+  // Eight tanks in a block west of a bridge, ordered as one group to a point east of it:
+  // over richLevel's bridge (14 m wide, two abreast) and over a bridge only 4 m wide on the
+  // drivable grid, where they must cross single file.
+  const narrowLevel = fixtureLevel({ channel: { x: 240, bridge: { z: 141, width: 6 } } });
+  const cases = [
+    { name: 'richLevel bridge', level: bridgeLevel, x0: 190, z0: 108.5, chokeX: BRIDGE.x, dest: { x: BRIDGE.x + 58, z: BRIDGE.z + 4 } },
+    { name: 'single-file bridge', level: narrowLevel, x0: 170, z0: 141, chokeX: 240, dest: { x: 310, z: 141 } },
+  ];
+  for (const c of cases) {
+    const at = [];
+    for (let i = 0; i < 8; i++) at.push({ side: 0, kind: i % 2 ? 'light' : 'heavy', x: c.x0 + (i % 4) * 7, z: c.z0 + Math.floor(i / 4) * 7 });
+    const m = matchWith(c.level, at);
+    for (const t of m.tanks) assert.ok(speedAt(m.nav, t.x, t.z) > 0);
+    assertApart(m, `${c.name}: start`);
+    if (c.level === narrowLevel) {
+      let wide = 0;
+      for (let z = 120; z <= 160; z += 0.5) if (speedAt(m.nav, c.chokeX, z) > 0) wide += 0.5;
+      assert.ok(wide <= 5, `${c.name}: ${wide} m drivable across`); // two tanks (3.4 m and more each) cannot pass
     }
+    const r = orderMove(m, 0, m.tanks.map((t) => t.id), c.dest.x, c.dest.z);
+    assert.equal(r.ok, true);
+    assert.equal(Object.keys(r.dests).length, 8);
+    const still = new Map(m.tanks.map((t) => [t.id, 0])), longest = new Map(m.tanks.map((t) => [t.id, 0]));
+    let crossed = 0;
+    for (let i = 0; i < 120 * 30; i++) {
+      const west = m.tanks.filter((t) => t.x < c.chokeX).length;
+      stepMatch(m);
+      crossed += west - m.tanks.filter((t) => t.x < c.chokeX).length;
+      assertApart(m, `${c.name}: step ${i}`);
+      for (const t of m.tanks) {
+        assert.ok(speedAt(m.nav, t.x, t.z) > 0, `${c.name}: tank ${t.id} off drivable ground`);
+        const n = t.speed === 0 && t.path ? still.get(t.id) + 1 : 0;
+        still.set(t.id, n); longest.set(t.id, Math.max(longest.get(t.id), n));
+      }
+    }
+    assert.equal(crossed, 8, `${c.name}: every tank crossed the bridge`);
+    for (const t of m.tanks) {
+      const dest = r.dests[t.id], d = Math.hypot(t.x - dest.x, t.z - dest.z);
+      const arrived = t.path === null && d < 0.3;
+      assert.ok(arrived || d <= 25, `${c.name}: tank ${t.id} ${d.toFixed(1)} m from its slot`);
+      assert.ok(longest.get(t.id) <= 10 * 30, `${c.name}: tank ${t.id} stood with a path for ${(longest.get(t.id) * SIM_DT).toFixed(1)} s`);
+    }
+    console.log(`# choke, ${c.name}: ${m.tanks.filter((t) => Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z) < 0.3).length} of 8 on their slots; longest stand with a path ${(Math.max(...longest.values()) * SIM_DT).toFixed(1)} s`);
   }
-  assert.equal(crossed, 8, 'every tank crossed the bridge');
-  for (const t of m.tanks) {
-    const dest = r.dests[t.id], d = Math.hypot(t.x - dest.x, t.z - dest.z);
-    const arrived = t.path === null && d < 0.3;
-    assert.ok(arrived || d <= 25, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
-    assert.ok(longest.get(t.id) <= 10 * 30, `tank ${t.id} stood with a path for ${(longest.get(t.id) * SIM_DT).toFixed(1)} s`);
-  }
-  console.log(`# choke: ${m.tanks.filter((t) => Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z) < 0.3).length} of 8 on their slots; longest stand with a path ${(Math.max(...longest.values()) * SIM_DT).toFixed(1)} s`);
 });
 
 test('two groups crossing the bridge in opposite directions: no overlap, no endless wait, most arrive', () => {
