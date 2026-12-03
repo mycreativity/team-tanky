@@ -35,6 +35,20 @@ test('lowers one step per window when 30 fps is missed, and never below 1', () =
   assert.equal(c.ratio, 1);
 });
 
+test('a single hitch does not step the ratio down, a real miss does', () => {
+  const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
+  assert.deepEqual(feed(c, 1000 / 30, 60), []);
+  assert.equal(c.frame(200), null); // a shader compile or a shadow-map redraw at 30 fps
+  assert.deepEqual(feed(c, 1000 / 30, 40), []); // the hitch leaves the window
+  for (let i = 0; i < 3; i++) assert.equal(c.frame(150), null); // three in one window neither
+  assert.deepEqual(feed(c, 1000 / 30, 60), []);
+  assert.equal(c.ratio, 2);
+  // Alternating 33 / 50 ms frames are 24 fps: that is a miss.
+  const changes = [];
+  for (let i = 0; i < 40; i++) { const r = c.frame(i % 2 ? 50 : 1000 / 30); if (r !== null) changes.push(r); }
+  assert.deepEqual(changes, [1.75]);
+});
+
 test('ignores stalls and nonsense frame times', () => {
   const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
   for (const ms of [0, -5, NaN, undefined, 5000]) for (let i = 0; i < WINDOW * 2; i++) assert.equal(c.frame(ms), null);

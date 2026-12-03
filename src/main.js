@@ -59,6 +59,7 @@ const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
 const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
+const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -131,9 +132,11 @@ async function main() {
   const continuous = () => panelOpen || pointersDown.size > 0 || performance.now() < wheelUntil;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
+  let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
   /** One frame time from continuous rendering: the readout, then the adaptive resolution. */
-  function frameTime(ms) {
+  function frameTime(ms, now = Infinity) {
     meter.frame(ms);
+    if (now < adaptFrom) return;
     const ratio = resolution.frame(ms);
     if (ratio !== null) setPixelRatio(ratio);
   }
@@ -163,8 +166,9 @@ async function main() {
 
   function render(time) {
     pending = false;
+    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     const drawnContinuously = continuous();
-    if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt);
+    if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
     rig.update();
     terrain.update(rig.camera, rig.focus);
