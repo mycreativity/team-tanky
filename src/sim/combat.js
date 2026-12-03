@@ -27,7 +27,7 @@
 // target will be when the shell arrives (its velocity over the last step); a miss lands on
 // the ground at a point drawn around that spot (two more draws: an angle, and a distance of
 // the target's body radius plus MISS_CLEAR plus up to MISS_SPREAD metres), or on the water
-// surface (height 0) where the ground there is below it.
+// surface (height 0) where the ground there is below WATER_LEVEL (a miss in the water).
 // Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage}:
 // t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
 // from + (to - from) * (time - t0) / flight. The shell lands in the first step that ends at
@@ -68,7 +68,9 @@
 //     out, never stand on the line a light tank drives in on (one tank: straight towards
 //     itself). A chase plan makes one route search: to the firing spot, or else to the target
 //     itself, whichever first snaps (as an order does) to drivable ground in the tank's region
-//     within its effective range of the target. Neither (the target is beyond water, or behind
+//     within its effective range of the target, less CHASE_END_SPARE (twice ARRIVE: a tank
+//     stops up to ARRIVE short of its destination, and the range changes a little with the
+//     ground height where it stops). Neither (the target is beyond water, or behind
 //     a closed bridge, with no ground in range on this side): it gives up the order, target
 //     cleared, a 'halted' event. So a tank never stands waiting out of range of a target it
 //     cannot reach. It plans again when it has no route or the target has moved over
@@ -101,7 +103,7 @@
 
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
-import { SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
+import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 
@@ -119,6 +121,7 @@ const CHASE_STOP = 0.85; // a chase ends with the tank at rest within this fract
 const CHASE_MOVED = 5; // metres the target moves before a chase is planned again ...
 const CHASE_MOVED_SHARE = 0.2; // ... or this share of the distance to it, whichever is more
 const CHASE_REPLAN = 1; // seconds between two chase plans of a tank at least
+const CHASE_END_SPARE = 2 * ARRIVE; // metres a chase's end lies inside the range at least
 const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 
 /**
@@ -211,7 +214,8 @@ function chase(match, t, target) {
     const p = snapOrder(nav, region, x, z);
     if (!p.ok) return null;
     const reach = rangeOver(range, sampleHeight(level, p.x, p.z) - hTarget);
-    return Math.hypot(p.x - target.x, p.z - target.z) <= reach ? p : null;
+    // A tank stops within ARRIVE of its destination, so the end needs that much to spare.
+    return Math.hypot(p.x - target.x, p.z - target.z) <= reach - CHASE_END_SPARE ? p : null;
   };
   const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
   const p = usable(target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range)
@@ -336,7 +340,8 @@ export function fireShell(match, shooter, target) {
   else {
     const angle = match.rng() * 2 * Math.PI, r = bodyRadius(target) + MISS_CLEAR + match.rng() * MISS_SPREAD;
     const x = ax + Math.cos(angle) * r, z = az + Math.sin(angle) * r;
-    to = { x, y: Math.max(0, sampleHeight(level, x, z)), z }; // in the water: on its surface
+    const g = sampleHeight(level, x, z);
+    to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
   const flight = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / rule.shellSpeed;
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage };
