@@ -42,8 +42,8 @@ const PINE_RIDGE = { x: 318, z: 214, top: { x0: 286, x1: 350, z0: 194, z1: 234 }
 const SHOULDER = { x: 798, z: 382, top: { x0: 766, x1: 830, z0: 362, z1: 402 }, ring: [85, 105] };
 // A point on each Tableland ramp where closing a 14 m circle cuts it (the middle leg of the
 // switchbacks, the gully's narrow part), and each ramp's foot.
-const RAMP_CUTS = [{ x: 462, z: 296 }, { x: 654, z: 300 }, { x: 596, z: 362 }];
-const RAMP_FEET = [{ x: 438, z: 250 }, { x: 678, z: 346 }, { x: 558, z: 416 }];
+const RAMP_CUTS = [{ x: 474, z: 296 }, { x: 642, z: 300 }, { x: 596, z: 362 }];
+const RAMP_FEET = [{ x: 450, z: 250 }, { x: 666, z: 346 }, { x: 558, z: 416 }];
 const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
 let cached = null;
 /** The level is large: read it once for all tests. */
@@ -118,7 +118,10 @@ test('island_01: three routes: north, centre and south each join the bases when 
       for (let dz = -GAP; dz <= GAP && !onPath; dz += 0.5) onPath = weight(level, 3, sec.x, sec[route] + dz) > 0.5;
       assert.ok(onPath, `the ${route} route crosses x ${sec.x} within ${GAP} m of z ${sec[route]}`);
     }
-    assert.ok(joined(variant(nav, (c) => onlyRoutes(c, [route])), level), `with only the ${route} route open the bases are cut off`);
+    const alone = variant(nav, (c) => onlyRoutes(c, [route]));
+    assert.ok(joined(alone, level), `with only the ${route} route open the bases are cut off`);
+    const [a, b] = level.bases;
+    console.log(`# ${route} route alone: ${findNavPath(alone, a, b).cost.toFixed(0)} s base to base (fastest)`);
   }
   assert.ok(!joined(variant(nav, (c) => onlyRoutes(c, [])), level), 'the sections close the island: no fourth way round');
 });
@@ -143,27 +146,49 @@ test('island_01: the north route crosses the gorge only at the Old Bridge', asyn
     'with the bridge closed the north route no longer joins the bases');
 });
 
-test('island_01: a tank drives the north route over the Old Bridge, base to base, on drivable ground', async () => {
+test('island_01: a tank drives the north route over the Old Bridge, base to base and back, on drivable ground', async () => {
   const { level, nav } = await island();
   const north = variant(nav, (c) => onlyRoutes(c, ['north']));
   const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
-  const g = createGame(level, north);
-  assert.equal(orderMove(g, b.x, b.z).ok, true);
-  let steps = 0, onBridge = 0, lowest = Infinity;
-  for (; steps < 30 * 900 && g.tank.path; steps++) {
-    stepGame(g);
-    assert.ok(speedAt(north, g.tank.x, g.tank.z) > 0, `off drivable ground at (${g.tank.x.toFixed(1)}, ${g.tank.z.toFixed(1)})`);
-    if (Math.abs(g.tank.x - BRIDGE.x) < BRIDGE.half && Math.abs(g.tank.z - BRIDGE.z) < 2.5) {
-      onBridge++;
-      lowest = Math.min(lowest, sampleHeight(level, g.tank.x, g.tank.z));
-    }
-  }
-  assert.equal(g.tank.path, null, 'the tank arrives');
-  assert.ok(Math.hypot(g.tank.x - b.x, g.tank.z - b.z) < 0.3);
-  assert.ok(onBridge > 30, `the tank crossed on the deck (${onBridge} steps on it)`);
   const deckY = level.props.find((p) => p.kind === 'bridge_old').y;
-  assert.ok(deckY - lowest < 0.15, `the tank never dipped below the deck (lowest ${lowest.toFixed(2)}, deck ${deckY.toFixed(2)})`);
-  console.log(`# north route to the massif base in ${(steps / 30).toFixed(0)} s, ${a.kind} to ${b.kind}`);
+  const g = createGame(level, north);
+  for (const goal of [b, a]) {
+    assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+    let steps = 0, onBridge = 0, lowest = Infinity;
+    for (; steps < 30 * 900 && g.tank.path; steps++) {
+      stepGame(g);
+      assert.ok(speedAt(north, g.tank.x, g.tank.z) > 0, `off drivable ground at (${g.tank.x.toFixed(1)}, ${g.tank.z.toFixed(1)})`);
+      if (Math.abs(g.tank.x - BRIDGE.x) < BRIDGE.half && Math.abs(g.tank.z - BRIDGE.z) < 2.5) {
+        onBridge++;
+        lowest = Math.min(lowest, sampleHeight(level, g.tank.x, g.tank.z));
+      }
+    }
+    assert.equal(g.tank.path, null, 'the tank arrives');
+    assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3);
+    assert.ok(onBridge > 30, `the tank crossed on the deck (${onBridge} steps on it)`);
+    assert.ok(deckY - lowest < 0.15, `the tank never dipped below the deck (lowest ${lowest.toFixed(2)}, deck ${deckY.toFixed(2)})`);
+    console.log(`# north route to the ${goal.kind} base in ${(steps / 30).toFixed(0)} s`);
+  }
+});
+
+test('island_01: the Ford is a shallow crossing at mud speed, the stream deep on either side', async () => {
+  const { level, nav } = await island();
+  const crest = [];
+  for (let dx = -3; dx <= 3; dx += 1) crest.push(sampleHeight(level, FORD.x + dx, FORD.z));
+  const mid = median(crest);
+  assert.ok(mid > 0.3 && mid < 0.7, `the ford's crest at ${mid.toFixed(2)} m, just above the water`);
+  const speeds = [];
+  for (let dz = -2; dz <= 2; dz += 2) for (let dx = -4; dx <= 4; dx += 2) { const v = speedAt(nav, FORD.x + dx, FORD.z + dz); if (v > 0) speeds.push(v); }
+  assert.ok(speeds.length >= 5, `${speeds.length} drivable cells on the ford`);
+  assert.ok(median(speeds) <= 4.5, `slow going on the ford (median ${median(speeds).toFixed(2)} m/s)`);
+  for (const dz of [-10, 10]) {
+    let water = false;
+    for (let dx = -6; dx <= 6 && !water; dx += 0.5) water = sampleHeight(level, FORD.x + dx, FORD.z + dz) < 0;
+    assert.ok(water, `the stream runs ${dz < 0 ? 'upstream' : 'downstream'} of the ford (z ${FORD.z + dz})`);
+  }
+  // The road ends on the banks: the ford's crest is stony mud, not road paint.
+  assert.ok(weight(level, 3, FORD.x, FORD.z) < 0.3 && weight(level, 4, FORD.x, FORD.z) > 0.4, 'mud on the crest, no road');
+  assert.ok(joined(variant(nav, (c) => onlyRoutes(c, ['south'])), level), 'the south route joins the bases');
 });
 
 /** Median of the ground in a box, and of the ring round a point. */

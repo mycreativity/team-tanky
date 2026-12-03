@@ -27,7 +27,8 @@ Where things are (x, z; the camera looks north, along -z):
     Old Bridge      (704, 146): the gorge runs from the Tableland's north rim to the north coast
                     through a raised spur; the north route crosses it only on the bridge
     The Ford        (412, 450): a stream from the mire to the south beach, a stony crossing
-    Mire Valley     (565, 440), mud and standing water, round-crowned woods by the coast
+    Mire Valley     (565, 440), mud and standing water, round-crowned woods by the coast; the
+                    south road through it is a muddy track (slow)
     Westwood        (290, 412) and Eastwood (826, 184): big round-crowned woods, each with a
                     woodcutter's hut in a clearing
 
@@ -38,7 +39,7 @@ Routes (paths, graded by lf.path):
     centre  bay -> Bay Fields -> west switchback -> over the Tableland -> east switchback ->
             East Fields -> massif                                     ROUTE_C_*
     south   the north route turned about CENTRE: bay -> through Westwood -> the Ford ->
-            Mire Valley -> Massif Shoulder's south foot -> massif     ROUTE_S
+            Mire Valley -> Massif Shoulder's south foot -> massif     ROUTE_S_*
     links   across Bay Fields (x 380 to 430) and East Fields (x 690 to 740): LINK_W, LINK_E;
             the south gully joins Mire Valley to the Tableland (an earth ramp, no path)
 
@@ -142,8 +143,8 @@ TABLELAND = _TABLE_HALF + twins(_TABLE_HALF)
 TABLELAND_TOP = 26.0  # metres above the sea (the spec's height column is absolute)
 # The west switchback: three legs up the west face (20 m and more apart, centre to centre, so
 # a path follows the hairpins), from its foot in Bay Fields to the top.
-RAMP_W = [(438, 250), (434, 292), (436, 332), (446, 347), (460, 340), (463, 296), (459, 258), (470, 243), (485, 252),
-          (489, 290), (490, 306)]
+RAMP_W = [(450, 250), (446, 292), (448, 332), (458, 347), (472, 340), (475, 296), (471, 258), (482, 243), (497, 252),
+          (501, 290), (502, 306)]  # leg 1 at the face's foot, leg 2 in the face, leg 3 on the top
 RAMP_E = twins(RAMP_W)
 # The south gully: from the mire (its foot on the symmetry axis, as far from both bases) east
 # along the south face, a hairpin, and back west cut into the face. An earth ramp, no path.
@@ -171,6 +172,9 @@ GORGE_WIDTH = 10.0
 SPUR = [(690, 196), (702, 150), (706, 112)]  # the spur's crest line
 SPUR_RISE = 4.5  # metres added to the plain within SPUR_FLAT of the crest line
 SPUR_FLAT, SPUR_FADE = 25.0, 85.0
+# The massif base stands at about 6 m (the spec's table): a broad rise under the base and the
+# massif, laid before the massif's mound (which adds to the ground it finds).
+MASSIF_RISE, MASSIF_RISE_FLAT, MASSIF_RISE_FADE = 3.6, 45.0, 120.0
 BRIDGE = (704.0, 146.0)  # the deck's middle; the deck runs along x (rot 0), 22 m long
 BRIDGE_HALF = 11.0
 BRIDGE_STRIP = 2.5  # half the raised strip's width: inside the model's 5 m clear width
@@ -191,9 +195,13 @@ ROUTE_N_WEST = [BAY_BASE, (172, 262), (210, 214), (252, 172), (300, 152), (346, 
                 (476, 156), (518, 166), (558, 170), (598, 166), (636, 158), (668, 150), (689, 146)]
 ROUTE_N_EAST = [(719, 146), (746, 150), (780, 160), (816, 168), (856, 182), (896, 214), (916, 250), (944, 284),
                 MASSIF_BASE]
-ROUTE_S = twins(list(reversed(ROUTE_N_WEST + ROUTE_N_EAST)))  # through the ford at twin(BRIDGE)
-ROUTE_C_WEST = [BAY_BASE, (186, 300), (240, 304), (300, 306), (352, 300), (396, 280), (424, 258)]  # to RAMP_W's foot
-ROUTE_C_TOP = [(490, 306), (520, 300), (558, 298), (596, 296), (630, 292)]  # RAMP_W's top to RAMP_E's top
+# The south route: the north route turned, in two paths that end on the stream's banks either
+# side of the ford (a path over the ford would grade its crest into a road and keep its stones off).
+_ROUTE_S = twins(list(reversed(ROUTE_N_WEST + ROUTE_N_EAST)))
+ROUTE_S_WEST = [p for p in _ROUTE_S if p[0] < 397] + [(403, 450)]
+ROUTE_S_EAST = [(421, 450)] + [p for p in _ROUTE_S if p[0] > 427]
+ROUTE_C_WEST = [BAY_BASE, (186, 300), (240, 304), (300, 306), (352, 300), (396, 280), (436, 258)]  # to RAMP_W's foot
+ROUTE_C_TOP = [(502, 306), (520, 300), (558, 298), (596, 296), (630, 292)]  # RAMP_W's top to RAMP_E's top
 ROUTE_C_EAST = twins(list(reversed(ROUTE_C_WEST)))  # from RAMP_E's foot
 LINK_W = [(436, 162), (432, 204), (424, 240), (406, 278), (396, 330), (390, 380), (378, 416), (370, 446)]  # laid before the roads
 LINK_E = twins(LINK_W)
@@ -386,6 +394,8 @@ def build(level):
         t = np.clip(((X - ax) * ux + (Z - az) * uz) / (ux * ux + uz * uz), 0.0, 1.0)
         spur_d = np.minimum(spur_d, np.hypot(X - ax - t * ux, Z - az - t * uz))
     level.raise_grid(SPUR_RISE * (1.0 - smoothstep(SPUR_FLAT, SPUR_FADE, spur_d)) * smoothstep(6.0, 30.0, s))
+    massif_d = np.hypot(X - MASSIF_BASE[0], (Z - MASSIF_BASE[1]) * 1.3)
+    level.raise_grid(MASSIF_RISE * (1.0 - smoothstep(MASSIF_RISE_FLAT, MASSIF_RISE_FADE, massif_d)) * smoothstep(6.0, 30.0, s))
     level.raise_grid(2.7 + 60.0 * smoothstep(175.0, 215.0, bay_d), "min")  # no swell above the bay's carve
     level.raise_grid(SEA - SEA * smoothstep(-28, -1, s) + 2.6 * smoothstep(-2, 14, s) + 60.0 * smoothstep(14, 40, s), "min")
 
@@ -452,12 +462,18 @@ def build(level):
     lf.path(level, LINK_E, 3.0, seed=1447)
     lf.path(level, ROUTE_N_WEST, 3.6, seed=1440)
     lf.path(level, ROUTE_N_EAST, 3.6, seed=1441)
-    lf.path(level, ROUTE_S, 3.6, seed=1442)
+    lf.path(level, ROUTE_S_WEST, 3.6, seed=1442)
+    lf.path(level, ROUTE_S_EAST, 3.6, seed=1448)
     lf.path(level, ROUTE_C_WEST + ramp_w[::2], 3.6, seed=1443)
     lf.path(level, ROUTE_C_TOP, 3.6, seed=1444)
     lf.path(level, ramp_e[::-2] + ROUTE_C_EAST, 3.6, seed=1445)
     for i, line in enumerate(ridge["ramps"] + shoulder["ramps"]):  # tracks up the home plateaus
         lf.path(level, line[::2], 3.0, seed=1460 + i)
+    # Through Mire Valley the south road is a muddy track: mud worked into its tread (below
+    # the 0.45 share where the water field shows standing water), so the south route is slow.
+    paint = np.clip(level.ground, 0.0, None)
+    road = paint[..., 3] / np.maximum(paint.sum(axis=2), 1e-12)
+    level.paint_grid("mud", np.where((rho < 0.95) & (road > 0.3), 0.42 * smoothstep(0.3, 0.6, road), np.nan))
 
     # The fisherman's hut on the bay's shore, the woodcutters' huts in the woods, the tower.
     place_hut(level)
