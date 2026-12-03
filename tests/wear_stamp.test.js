@@ -119,6 +119,26 @@ test('B says where across the band a texel lies, the same for either driving dir
   }
 });
 
+test('off a heading bin the offset is still the true one across the band (no sawtooth)', () => {
+  const heading = 5 * Math.PI / 180; // 5 degrees: between bin 0 (0) and bin 1 (11.25)
+  const g = grid();
+  stampNewTracks(g, log(straight(20, 30, 20, 0, heading)));
+  const L = g.layout, fx = Math.cos(heading), fz = Math.sin(heading);
+  let n = 0;
+  for (let j = 0; j < L.nz; j++) for (let i = 0; i < L.nx; i++) {
+    const t = texelAt(g, i, j);
+    if (t[0] < 250) continue;
+    const wx = L.minX + (i + 0.5) * L.cell - 20, wz = L.minZ + (j + 0.5) * L.cell - 30;
+    const v = -wx * fz + wz * fx; // across the true heading, from the stamp line
+    const side = v > 0 ? 1 : -1;
+    const expected = (v - side * GAUGE.unknown) / (BAND.unknown / 2);
+    const d = decodeTrack(t[2]);
+    assert.ok(Math.abs(d.q - expected) <= ACROSS_RANGE / 14 + 1e-6, `q ${d.q.toFixed(3)} against ${expected.toFixed(3)}`);
+    n++;
+  }
+  assert.ok(n > 100);
+});
+
 test('track codes round-trip and never collide with no-track or churn', () => {
   for (let bin = 0; bin < HEADING_BINS; bin++) {
     for (const q of [-2, -1, -0.4, 0, 0.55, 1, 2]) {

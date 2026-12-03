@@ -13,8 +13,9 @@
 //   G  scorch (stampCrater)
 //   B  the track's heading and where across its band the texel lies (trackCode):
 //      HEADING_BINS fixed turns over 180 degrees in the high four bits; in the low four the
-//      texel centre's offset from the band's middle along the bin's own cross direction, in
-//      band half-widths from -ACROSS_RANGE to +ACROSS_RANGE in ACROSS_LEVELS steps (codes 1
+//      texel centre's true offset from the band's middle across the heading, signed along the
+//      bin's own cross direction (so either driving direction means the same), in band
+//      half-widths from -ACROSS_RANGE to +ACROSS_RANGE in ACROSS_LEVELS steps (codes 1
 //      to 15). The shader rebuilds the exact offset per pixel from it (plus the pixel's own
 //      offset from the texel centre), so the whole tread painting shows across the band:
 //      rims, lit rib tops, lug holes. 0: no track; CHURN_CODE: ground torn up by turning.
@@ -261,8 +262,10 @@ export function bandRect(layout, cx, cz, fx, fz, hl, hw) {
 function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
   const endSoft = messy ? PIVOT_END_SOFT : 0;
   const L = grid.layout, c = L.cell;
-  // The bin's own cross direction, so a texel's offset means the same for either heading.
-  const ab = (Math.max(bin, 0) * Math.PI) / HEADING_BINS, px = -Math.sin(ab), pz = Math.cos(ab);
+  // The texel's true offset across the band (v), signed along the bin's own cross direction,
+  // so it means the same for either driving direction and has no sawtooth between bins.
+  const ab = (Math.max(bin, 0) * Math.PI) / HEADING_BINS;
+  const side = -fz * -Math.sin(ab) + fx * Math.cos(ab) < 0 ? -1 : 1;
   const reach = wet ? hl + WET_REACH : hl;
   const r = bandRect(L, cx, cz, fx, fz, reach, hw);
   if (!r) return;
@@ -285,7 +288,7 @@ function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
       const tile = tileOf(grid, tz * L.tilesX + Math.floor(i / WEAR_TILE));
       const o = (oz + (i % WEAR_TILE)) * 4;
       if (val > tile[o]) tile[o] = val;
-      if (val >= 128) tile[o + 2] = bin < 0 ? CHURN_CODE : trackCode(bin, (wx * px + wz * pz) / hw);
+      if (val >= 128) tile[o + 2] = bin < 0 ? CHURN_CODE : trackCode(bin, (side * v) / hw);
       if (wetVal > tile[o + 3]) tile[o + 3] = Math.min(255, wetVal);
       touched = true;
     }
