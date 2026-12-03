@@ -7,15 +7,28 @@
 // lookup goes through cellIndex() so the tank, the router and segmentClear always agree.
 // The nodes fall on nodes of the 0.5 m height and ground grids.
 //
+// A cell is water when the ground at its node is lower than WATER_LEVEL (0.3 m). Water cells
+// joined side to side form a body of water. A body is deep when it reaches the sea (any of
+// its nodes lies on sea in the level's shore map, which counts only water joined to the open
+// sea, so its wet beach just above the surface belongs to the sea too) or when the ground
+// under it dips below DEEP_WATER (-0.25 m) anywhere (on island_01 the stream and the gorge,
+// beds at -0.5 m). Every cell of a deep body is blocked: in the sea and deep water a tank is
+// stuck. Any other body is shallow standing water (the mire's pools, lowest node 0.00 m):
+// drivable as the ground there, but at no more than STANDING_WATER_SPEED (2 m/s, below mud's
+// 2.5), and it counts as full mud (mud weight 255), so a tank in it gets muddy and leaves wet
+// tracks (drive.js) and throws mud spray. A body is judged as a whole, so a shallow pocket
+// joined to a stream is part of the stream.
+//
 // A cell is blocked (speed 0) when
-//   - water: the ground at the node is lower than WATER_LEVEL (0.3 m);
+//   - deep water: it belongs to a deep body of water (above);
 //   - too steep: the slope of the height smoothed with a 4 m box (the mean over the square
 //     of +- 2 m around a point), by central differences 1 m either side of the node, is
 //     steeper than MAX_SLOPE_TAN;
 //   - rock: the rock weight of the ground texel at the node is above 127.
 // Otherwise its speed is the mean of GROUND_SPEED weighted by the other seven weights of that
-// texel (path 9, earth 8, grass 7, grass_dry 7, sand 5, sand_wet 5, mud 2.5 m/s). Path is the
-// fastest ground, so the router's estimate (9 m/s) never overestimates.
+// texel (path 9, earth 8, grass 7, grass_dry 7, sand 5, sand_wet 5, mud 2.5 m/s), at most
+// STANDING_WATER_SPEED in standing water. Path is the fastest ground, so the router's
+// estimate (9 m/s) never overestimates.
 //
 // Props: every prop with `blocks` set (trees and rock formations; see propBlocks in
 // level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it, or for a
@@ -33,7 +46,10 @@ export const TANK_RADIUS = 1.9; // metres, the tank as a circle for obstacles
 export const MAX_SLOPE_TAN = 0.95; // steepest drivable smoothed slope (about 43 degrees)
 
 export const WATER_LEVEL = 0.3; // ground lower than this is water
+export const DEEP_WATER = -0.25; // a body of water with ground below this anywhere is deep
+export const STANDING_WATER_SPEED = 2; // m/s, the most a tank does in shallow standing water
 const ROCK_LIMIT = 127; // rock weight above this blocks
+const SHORE_LINE = 128; // shore map bytes below this are sea (level.js)
 const SMOOTH_HALF = 2; // metres, half the width of the smoothing box
 const SLOPE_HALF = 1; // metres either side of the node for the central differences
 const SPEEDS = GROUND.map((k) => GROUND_SPEED[k]);
@@ -43,7 +59,7 @@ const EPS = 1e-6; // cells within this distance of a segment count as under it
 /**
  * Builds the navigation grid of a level, with its blocking props applied.
  * Returns {minX, minZ, cell, nx, nz, speed, mud, region}: speed in m/s (0 is blocked), mud
- * weight 0-255, region numbers of connected drivable areas from 1 (0 for blocked cells).
+ * weight 0-255 (255 in standing water), region numbers of connected drivable areas from 1 (0 for blocked cells).
  */
 export function buildNavGrid(level) {
   const h = level.height, g = level.ground;
@@ -56,13 +72,16 @@ export function buildNavGrid(level) {
     mud: new Uint8Array(n),
     region: new Int32Array(n),
   };
+  const water = new Uint8Array(n); // 0 dry, WET, DEEP (see standingWater)
+  const onSea = seaTest(level.shore);
   const box = boxMean(h, Math.round(SMOOTH_HALF / h.cell));
   const d = Math.round(SLOPE_HALF / h.cell);
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
     const o = iz * nx + ix;
     const x = ix * cell, z = iz * cell; // relative to (minX, minZ)
     const hi = Math.min(h.nx - 1, Math.round(x / h.cell)), hj = Math.min(h.nz - 1, Math.round(z / h.cell));
-    const water = h.data[hj * h.nx + hi] < WATER_LEVEL;
+    const ground = h.data[hj * h.nx + hi];
+    if (ground < WATER_LEVEL) water[o] = ground < DEEP_WATER || onSea(x, z) ? DEEP : WET;
     const i0 = Math.max(0, hi - d), i1 = Math.min(h.nx - 1, hi + d);
     const j0 = Math.max(0, hj - d), j1 = Math.min(h.nz - 1, hj + d);
     const gx = (box(i1, hj) - box(i0, hj)) / ((i1 - i0) * h.cell);
@@ -77,10 +96,54 @@ export function buildNavGrid(level) {
       rest += g.data[t + k];
     }
     nav.mud[o] = g.data[t + MUD];
-    nav.speed[o] = water || steep || g.data[t + ROCK] > ROCK_LIMIT || rest === 0 ? 0 : sum / rest;
+    nav.speed[o] = steep || g.data[t + ROCK] > ROCK_LIMIT || rest === 0 ? 0 : sum / rest;
   }
+  standingWater(nav, water);
   applyObstacles(nav, level.props);
   return nav;
+}
+
+const WET = 1, DEEP = 2; // water[] marks: a water cell, and one that makes its body deep
+
+/**
+ * True when the shore map puts (x, z) (relative to the level's origin) on the sea. Without a
+ * shore map nothing is sea.
+ */
+function seaTest(shore) {
+  if (!shore) return () => false;
+  return (x, z) => {
+    const i = Math.min(shore.nx - 1, Math.round(x / shore.cell)), j = Math.min(shore.nz - 1, Math.round(z / shore.cell));
+    return shore.data[j * shore.nx + i] < SHORE_LINE;
+  };
+}
+
+/**
+ * Judges each body of water (four-connected water cells, see the header): a body with a DEEP
+ * cell is blocked whole; in any other the speed is capped at STANDING_WATER_SPEED and the mud
+ * weight raised to 255. Steep or rocky cells stay blocked.
+ */
+function standingWater(nav, water) {
+  const { nx, nz, speed, mud } = nav;
+  const seen = new Uint8Array(nx * nz), body = new Int32Array(nx * nz);
+  for (let start = 0; start < nx * nz; start++) {
+    if (!water[start] || seen[start]) continue;
+    let n = 0, deep = false;
+    seen[start] = 1;
+    body[n++] = start;
+    for (let k = 0; k < n; k++) {
+      const o = body[k], ix = o % nx;
+      if (water[o] === DEEP) deep = true;
+      if (ix > 0 && water[o - 1] && !seen[o - 1]) { seen[o - 1] = 1; body[n++] = o - 1; }
+      if (ix < nx - 1 && water[o + 1] && !seen[o + 1]) { seen[o + 1] = 1; body[n++] = o + 1; }
+      if (o >= nx && water[o - nx] && !seen[o - nx]) { seen[o - nx] = 1; body[n++] = o - nx; }
+      if (o < nx * (nz - 1) && water[o + nx] && !seen[o + nx]) { seen[o + nx] = 1; body[n++] = o + nx; }
+    }
+    for (let k = 0; k < n; k++) {
+      const o = body[k];
+      if (deep) speed[o] = 0;
+      else { speed[o] = Math.min(speed[o], STANDING_WATER_SPEED); mud[o] = 255; }
+    }
+  }
 }
 
 /**
