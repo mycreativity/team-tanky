@@ -6,8 +6,9 @@
 // How a tank drives:
 //   - It steers towards a point LOOKAHEAD metres ahead on its path, and only towards a point
 //     it can reach in a straight line over drivable cells (segmentClear). When it has lost
-//     sight of its path (for example after the ground changed), it plans again from where it
-//     stands. The nose turns at most TURN_RATE rad/s.
+//     sight of its path (for example after the ground changed), or it is within LOOKAHEAD of
+//     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
+//     it plans again from where it stands. The nose turns at most TURN_RATE rad/s.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
 //     kind's, see rules.js), scaled down linearly as the heading error grows and zero above
 //     STOP_ERROR rad: the tank then turns on the spot.
@@ -59,8 +60,10 @@
 //      two radii is not taken; the tank stops and only turns that step, as at blocked ground.
 //      When tanks are stepped one after another against the others' current positions (the
 //      match does), no two tanks ever overlap from a start with no overlaps.
+//   A wreck (an `others` entry with a kind but no hp) counts with the wreck's radius plus
+//   TANK_RADIUS instead of the two radii (reach): the clearance of its footprint on the grid.
 //   A stranded tank's exit is the nearest drivable cell centre that no body covers (at least
-//   the two radii from every circle).
+//   that far from every circle).
 //   Held up: a tank below HELD_SPEED because of others is held. Once held, every step below
 //   HELD_SPEED counts, turning on the spot included, until it drives on. `held` is those
 //   seconds and `blocker` the id of the tank or wreck that held it last (null when not
@@ -74,13 +77,17 @@
 // and stepDrive returns true so the match can tell the view ('halted'). Arriving keeps dest.
 // The turret turns with the hull; combat (combat.js) turns it on top of that (turnTurret),
 // and ends orders smoothly with stopSoon (a new destination at the braking distance).
+// Route searches: the match passes `mayPlan` (its budget of one long search a step, see
+// src/sim/plans.js). A tank that must plan again but is refused waits its turn: it brakes
+// straight along its nose (it never enters blocked ground or another body doing so) and
+// asks again next step.
 // Why this way: it costs one pass over the others per tank per step for the cap and the
 // overlap test, and up to eleven passes while steering past something (16 tanks: a few
 // thousand distance tests a step). A shared flow field or reciprocal velocity obstacles
 // would be smoother in big crowds but cost more, and with at most 16 tanks the local rules
 // keep them apart and moving.
 
-import { cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
+import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
 import { findNavPath } from './navpath.js';
 import { RULES } from './rules.js';
 
@@ -151,6 +158,17 @@ export function bodyRadius(o) {
 }
 
 /**
+ * How close the centre of a tank of radius `r` may come to `o`: the two radii for another
+ * tank or a plain circle; for a wreck (an `o` with a kind but no hp) the wreck's radius plus
+ * the grid's TANK_RADIUS, the same clearance its footprint on the navigation grid keeps
+ * (combat.js), so the grid and the bodies agree on where a tank fits past a wreck. A hull
+ * passing alongside a wreck then clears it (TANK_RADIUS is about half a hull's width).
+ */
+export function reach(r, o) {
+  return (o.kind !== undefined && o.hp === undefined ? TANK_RADIUS : r) + bodyRadius(o);
+}
+
+/**
  * The point an order to (x, z) goes to for a tank in `region`: (x, z) itself when it is
  * drivable and in the region, else the nearest drivable point within `snap` metres in it.
  * {ok: true, x, z} or {ok: false, reason: 'blocked' | 'unreachable'}; region 0 (a tank with
@@ -200,17 +218,19 @@ export function planRoute(nav, tank, x, z) {
 /**
  * One step of SIM_DT for one tank. `speedFactor` scales the ground speed. `others` are the
  * other live tanks and the wrecks ({x, z} with `r` or a `kind`); the tank itself may be in
- * the list and is skipped. Track stamps go to `tracks` (createTrackLog). Returns true when
- * the tank gave up its order this step (path and dest cleared), false otherwise.
+ * the list and is skipped. Track stamps go to `tracks` (createTrackLog). `mayPlan(tank)`, when
+ * given, is asked before every route search (the match's budget, src/sim/plans.js): refused,
+ * the tank waits its turn, braking along its nose. Returns true when the tank gave up its
+ * order this step (path and dest cleared), false otherwise.
  */
-export function stepDrive(nav, tank, speedFactor, others, tracks) {
+export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null) {
   tank.prevX = tank.x; tank.prevZ = tank.z; tank.prevHeading = tank.heading; tank.prevTurret = tank.turret;
   if (!tank.path) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; }
 
   const r = bodyRadius(tank);
   const here = cellIndex(nav, tank.x, tank.z);
   const stranded = here < 0 || nav.speed[here] === 0;
-  let target;
+  let target, waiting = false;
   if (stranded) {
     // Head for the nearest drivable ground no body covers and keep that exit until out
     // (searching again only if it became blocked too); plan again once there.
@@ -223,22 +243,33 @@ export function stepDrive(nav, tank, speedFactor, others, tracks) {
     tank.speed = Math.min(tank.speed, CRAWL_SPEED);
   } else {
     if (tank.stranded) {
-      tank.stranded = null;
-      if (!replan(nav, tank)) return halt(tank);
+      // Out of blocked ground: plan again from here (when it is this tank's turn).
+      if (mayPlan && !mayPlan(tank)) waiting = true;
+      else {
+        tank.stranded = null;
+        if (!replan(nav, tank)) return halt(tank);
+      }
     }
-    dropPassedPoints(nav, tank);
-    target = pickTarget(nav, tank);
-    if (!target) {
-      // Lost sight of the path (the ground changed): plan again from here.
-      if (!replan(nav, tank)) return halt(tank);
-      target = pickTarget(nav, tank) ?? tank.path[0];
+    if (!waiting) {
+      dropPassedPoints(nav, tank);
+      target = pickTarget(nav, tank);
+      if (!target) {
+        // Lost sight of the path (the ground changed): plan again from here.
+        if (mayPlan && !mayPlan(tank)) waiting = true;
+        else {
+          if (!replan(nav, tank)) return halt(tank);
+          target = pickTarget(nav, tank) ?? tank.path[0];
+        }
+      }
     }
+    // Waiting for its turn to plan: straight on along the nose, braking.
+    if (waiting) target = { x: tank.x + Math.cos(tank.heading) * LOOKAHEAD, z: tank.z + Math.sin(tank.heading) * LOOKAHEAD };
   }
 
   const left = stranded ? 0 : remaining(tank);
   // Steer past others in the way (not while stranded: the exit is the only way out).
   let avoiding = false, holder = null;
-  if (!stranded && others.length) {
+  if (!stranded && !waiting && others.length) {
     const steer = steerPast(nav, tank, r, target, others, Math.min(PROBE, left), left <= PROBE);
     if (steer) { avoiding = steer !== target; target = steer; }
     else { avoiding = true; holder = inTheWay; } // nothing clear: keep the route heading and let the speed cap hold it
@@ -259,6 +290,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks) {
   const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor;
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * left));
+  if (waiting) wanted = 0;
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
   if (others.length) {
@@ -325,6 +357,22 @@ export function stopSoon(nav, tank) {
   if (!planRoute(nav, tank, x, z).ok) { stop(tank); tank.dest = null; }
 }
 
+/**
+ * Gives a tank without a route that stands on blocked ground (a wreck's footprint grew under
+ * it) an order to the nearest drivable cell centre within SNAP metres, so it drives out by
+ * the stranded rules (the exit no body covers, at a crawl) and stops there. Nothing happens
+ * to a tank with a route (stepDrive's stranded rules already apply) or on drivable ground, or
+ * without drivable ground near.
+ */
+export function leaveBlocked(nav, tank) {
+  if (tank.path || speedAt(nav, tank.x, tank.z) > 0) return;
+  const p = nearestDrivable(nav, tank.x, tank.z, SNAP);
+  if (!p) return;
+  tank.dest = { x: p.x, z: p.z };
+  tank.path = [{ x: p.x, z: p.z }];
+  tank.held = 0;
+}
+
 /** Metres a tank at `speed` m/s rolls while braking to a stop at ACCEL. */
 export function brakeDistance(speed) {
   return (speed * speed) / (2 * ACCEL);
@@ -361,7 +409,7 @@ function nearestExit(nav, tank, r, others, maxDist) {
     let covered = false;
     for (const o of others) {
       if (o === tank) continue;
-      const R = r + bodyRadius(o);
+      const R = reach(r, o);
       if ((cx - o.x) ** 2 + (cz - o.z) ** 2 < R * R) { covered = true; break; }
     }
     if (!covered) { best = { x: cx, z: cz }; bestD2 = d2; }
@@ -431,7 +479,7 @@ function blocker(tank, r, cx, cz, probe, others, base, atDest) {
     const t = dx * cx + dz * cz; // along the heading
     if (t <= 0) continue; // behind or beside: this heading moves away from it
     // No clearance needed from a circle nearest the destination itself: the tank stops there.
-    const R = r + bodyRadius(o) + (atDest && t >= probe ? 0 : CLEARANCE);
+    const R = reach(r, o) + (atDest && t >= probe ? 0 : CLEARANCE);
     const c = Math.min(t, probe);
     const ex = dx - cx * c, ez = dz - cz * c; // from the closest point of the segment
     if (ex * ex + ez * ez < R * R && t < bestT) { best = o; bestT = t; }
@@ -449,7 +497,7 @@ function freeAhead(tank, r, others) {
   aheadBody = null;
   for (const o of others) {
     if (o === tank) continue;
-    const R = r + bodyRadius(o);
+    const R = reach(r, o);
     const dx = o.x - tank.x, dz = o.z - tank.z;
     const t = dx * cx + dz * cz;
     if (t <= 0) continue;
@@ -465,7 +513,7 @@ function freeAhead(tank, r, others) {
 function bumps(tank, r, nx, nz, others) {
   for (const o of others) {
     if (o === tank) continue;
-    const R = r + bodyRadius(o);
+    const R = reach(r, o);
     const d2 = (nx - o.x) ** 2 + (nz - o.z) ** 2;
     if (d2 < R * R && d2 < (tank.x - o.x) ** 2 + (tank.z - o.z) ** 2) return o;
   }
@@ -500,9 +548,15 @@ function dropPassedPoints(nav, tank) {
   }
 }
 
-/** The point LOOKAHEAD metres ahead along the path, or the next waypoint; only if clear. Null otherwise. */
+/**
+ * The point LOOKAHEAD metres ahead along the path, or the next waypoint; only if clear. Null
+ * otherwise, and also when the tank is within LOOKAHEAD of the next waypoint while the leg
+ * after it is no longer clear (the ground changed there, a wreck): it would only circle that
+ * waypoint, so it plans again.
+ */
 function pickTarget(nav, tank) {
   const path = tank.path;
+  if (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < LOOKAHEAD && !segmentClear(nav, path[0], path[1])) return null;
   let rest = LOOKAHEAD, px = tank.x, pz = tank.z, ahead = null;
   for (const q of path) {
     const d = Math.hypot(q.x - px, q.z - pz);

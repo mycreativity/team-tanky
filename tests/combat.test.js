@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sampleHeight } from '../src/world/level.js';
-import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
+import { TANK_RADIUS, buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
+import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
 import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
@@ -50,6 +51,41 @@ function run(m, seconds, from = 0) {
 }
 
 const facing = (a, b) => Math.atan2(b.z - a.z, b.x - a.x);
+
+/** Seconds a tank may stand on blocked ground after a wreck's footprint grew under it. */
+const STRANDED_LIMIT = 5;
+
+/**
+ * Checks the driving rules after every step of a fight: no two live tanks overlap, no tank
+ * comes closer to a wreck than its footprint clearance (wreck radius + TANK_RADIUS), none enters blocked ground from drivable ground
+ * (it may find itself on blocked ground only in a step that made a wreck, and is then off it
+ * within STRANDED_LIMIT seconds), none stands still with a path for over 10 s. Returns
+ * check(events of the step).
+ */
+function watchRules(m, label) {
+  const onBlocked = new Map(), still = new Map();
+  const drivable = new Map(m.tanks.map((t) => [t.id, speedAt(m.nav, t.x, t.z) > 0]));
+  return (events) => {
+    const wrecked = events.some((e) => e.type === 'destroyed');
+    const live = m.tanks.filter((t) => t.hp > 0);
+    for (const t of live) {
+      const where = `${label}: tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
+      const ok = speedAt(m.nav, t.x, t.z) > 0;
+      if (!ok) {
+        assert.ok(drivable.get(t.id) === false || wrecked, `${where} entered blocked ground`);
+        const n = (onBlocked.get(t.id) ?? 0) + 1;
+        onBlocked.set(t.id, n);
+        assert.ok(n <= STRANDED_LIMIT * 30, `${where} on blocked ground for over ${STRANDED_LIMIT} s`);
+      } else onBlocked.set(t.id, 0);
+      drivable.set(t.id, ok);
+      for (const w of m.wrecks) assert.ok(Math.hypot(t.x - w.x, t.z - w.z) >= TANK_RADIUS + radius(w) - 1e-9, `${where} inside wreck ${w.id}`);
+      for (const o of live) if (o.id > t.id) assert.ok(Math.hypot(t.x - o.x, t.z - o.z) >= radius(t) + radius(o) - 1e-9, `${where} overlaps tank ${o.id}`);
+      const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
+      still.set(t.id, n);
+      assert.ok(n <= 10 * 30, `${where} stands with a path for over 10 s`);
+    }
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Firing
@@ -186,6 +222,14 @@ test('tree cover lowers the hit rate by 40%', () => {
   assert.equal(amongTrees(level, -500, 9999), false);
 });
 
+test('among trees: exactly 3 pines within 8 m', () => {
+  // Two pines 5 m off, the third at 7.9 m (in) or 8.1 m (out).
+  const two = [{ kind: 'pine_dense_a', x: 245, z: 141 }, { kind: 'pine_tall_a', x: 235, z: 141 }];
+  assert.equal(amongTrees(fixtureLevel({ props: [...two, { kind: 'pine_dense_a', x: 240, z: 141 + 7.9 }] }), 240, 141), true, '3 pines');
+  assert.equal(amongTrees(fixtureLevel({ props: [...two, { kind: 'pine_dense_a', x: 240, z: 141 + 8.1 }] }), 240, 141), false, 'the third just out');
+  assert.equal(amongTrees(fixtureLevel({ props: [...two, { kind: 'pine_dense_a', x: 240 - 7.9, z: 141 + 0.5 }] }), 240, 141), true, 'in another grid cell');
+});
+
 test('hit chance falls off with distance between 0.95 and 0.1', () => {
   const m = matchWith(flatLevel, [{ side: 0, kind: 'light', x: 100, z: 141 }, { side: 1, kind: 'light', x: 100, z: 141 }]);
   const [a, b] = m.tanks;
@@ -243,6 +287,44 @@ test('a shell flies at the shell speed and lands where it was aimed', () => {
   assert.ok(!m.shells.includes(s));
 });
 
+test('events carry what the view draws: the shot its end and flight, the hit at the shell end', () => {
+  // A moving target: the hit lands at the shell's end (the lead point), as drawn.
+  const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 200, z: 141 }, { side: 1, kind: 'light', x: 245, z: 141, hp: 1e9 }]);
+  m.rng = () => 0;
+  orderMove(m, 1, [m.tanks[1].id], 245, 180);
+  const events = run(m, 8);
+  const shots = events.filter((e) => e.type === 'shot');
+  assert.ok(shots.length >= 2);
+  for (const shot of shots) {
+    assert.ok(Number.isFinite(shot.to.x) && Number.isFinite(shot.to.y) && Number.isFinite(shot.to.z) && shot.flight > 0);
+    const hit = events.find((e) => e.type === 'hit' && e.shell === shot.shell);
+    if (hit) assert.deepEqual([hit.x, hit.y, hit.z], [shot.to.x, shot.to.y, shot.to.z]);
+  }
+  // A hit on a target destroyed meanwhile strikes its wreck.
+  const k = matchWith(flatLevel, [
+    { side: 0, kind: 'heavy', x: 200, z: 141 }, { side: 0, kind: 'heavy', x: 200, z: 150 },
+    { side: 1, kind: 'light', x: 240, z: 146, hp: 1 },
+  ]);
+  k.rng = () => 0;
+  const kills = run(k, 2);
+  const target = k.wrecks[0];
+  assert.ok(target);
+  const late = kills.filter((e) => e.type === 'hit' && e.damage === 0);
+  assert.equal(late.length, 1, 'the second shell finds a wreck');
+  assert.deepEqual([late[0].x, late[0].z], [target.x, target.z]);
+  // A miss in the water ends on the water surface.
+  const wet = fixtureLevel({ channel: { x: 240 } });
+  const w = matchWith(wet, [{ side: 0, kind: 'heavy', x: 200, z: 141 }, { side: 1, kind: 'light', x: 226, z: 141 }]);
+  w.rng = () => 0.999; // every shot misses, landing as far out as it can
+  let water = 0;
+  for (let i = 0; i < 40; i++) {
+    const shell = fireShell(w, w.tanks[0], w.tanks[1]);
+    assert.ok(shell.to.y >= 0, 'never below the surface');
+    if (sampleHeight(wet, shell.to.x, shell.to.z) < 0) { water++; assert.equal(shell.to.y, 0); }
+  }
+  assert.ok(water > 0, 'some misses fell in the water');
+});
+
 // ---------------------------------------------------------------------------
 // Wrecks
 
@@ -266,11 +348,12 @@ test('destroyed tank becomes a wreck that blocks the nav', () => {
   // The hit comes before the destruction.
   const hit = events.findIndex((k) => k.type === 'hit' && k.id === b.id);
   assert.ok(hit >= 0 && hit < events.indexOf(e));
-  // Its cells are blocked, those just beyond its radius are not; the regions are relabelled.
-  const r = RULES.light.bodyRadius;
+  // Its cells are blocked (its body radius plus the grid's TANK_RADIUS, as for props), those
+  // just beyond are not; the regions are relabelled.
+  const r = RULES.light.bodyRadius, R = r + TANK_RADIUS;
   assert.equal(speedAt(m.nav, 230, 141), 0);
-  assert.equal(speedAt(m.nav, 230 + r - 1, 141), 0);
-  assert.ok(speedAt(m.nav, 230 + r + 1.1, 141) > 0);
+  assert.equal(speedAt(m.nav, 230 + R - 1, 141), 0);
+  assert.ok(speedAt(m.nav, 230 + R + 1.1, 141) > 0);
   assert.equal(regionAt(m.nav, 230, 141), 0);
   assert.ok(region > 0);
   assert.equal(regionAt(m.nav, 200, 141), regionAt(m.nav, 260, 141), 'open ground stays one region');
@@ -283,7 +366,7 @@ test('destroyed tank becomes a wreck that blocks the nav', () => {
   assert.equal(o.ok, true);
   for (let i = 0; i < 30 * 30 && a.path; i++) {
     stepMatch(m);
-    assert.ok(Math.hypot(a.x - 230, a.z - 141) >= radius(a) + r - 1e-9, 'never into the wreck');
+    assert.ok(Math.hypot(a.x - 230, a.z - 141) >= TANK_RADIUS + r - 1e-9, 'never into the wreck (its footprint clearance)');
   }
   assert.equal(a.path, null);
   assert.ok(Math.hypot(a.x - 260, a.z - 141) < 0.3);
@@ -301,19 +384,12 @@ test('a wreck on the route makes the tanks behind it replan around it and arrive
   const ours = m.tanks.slice(0, 3), ids = ours.map((t) => t.id);
   const r = orderMove(m, 0, ids, 280, 141);
   assert.equal(r.ok, true);
-  const still = new Map();
-  let wreck = null;
+  const check = watchRules(m, 'open route');
   for (let i = 0; i < 90 * 30; i++) {
     stepMatch(m);
-    wreck ??= m.wrecks[0] ?? null;
-    for (const t of ours) {
-      assert.ok(speedAt(m.nav, t.x, t.z) > 0, `tank ${t.id} on blocked ground`);
-      if (wreck) assert.ok(Math.hypot(t.x - wreck.x, t.z - wreck.z) >= radius(t) + radius(wreck) - 1e-9, `tank ${t.id} into the wreck`);
-      const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
-      still.set(t.id, n);
-      assert.ok(n <= 10 * 30, `tank ${t.id} stands with a path for over 10 s`);
-    }
+    check(drainEvents(m));
   }
+  const wreck = m.wrecks[0];
   assert.ok(wreck, 'the enemy was destroyed');
   assert.ok(wreck.x > 190 && wreck.x < 260 && Math.abs(wreck.z - 141) < 10, 'on the route');
   for (const t of ours) {
@@ -323,9 +399,9 @@ test('a wreck on the route makes the tanks behind it replan around it and arrive
 });
 
 /**
- * Side 0 (three tanks) ordered across a bridge whose deck is held by a side-1 light tank
- * with 1 hp; side 0 destroys it there. Checks every step: no tank on blocked ground or inside
- * the wreck, none standing with a path for over 10 s. Returns {m, ours, wreck, dests, events}.
+ * Side 0 (three tanks) ordered across a bridge whose deck is held by a side-1 tank with 1 hp;
+ * side 0 destroys it there. Checks the driving rules every step (watchRules). Returns
+ * {m, ours, wreck, dests, events}.
  */
 function wreckOnBridge(level, deck, from, to, enemyKind = 'light') {
   const m = matchWith(level, [
@@ -339,20 +415,14 @@ function wreckOnBridge(level, deck, from, to, enemyKind = 'light') {
   const r = orderMove(m, 0, ours.map((t) => t.id), to.x, to.z);
   assert.equal(r.ok, true);
   assert.equal(Object.keys(r.dests).length, 3);
-  const still = new Map(), events = [];
-  let wreck = null;
+  const events = [], check = watchRules(m, `bridge at x ${deck.x}`);
   for (let i = 0; i < 120 * 30; i++) {
     stepMatch(m);
-    events.push(...drainEvents(m));
-    wreck ??= m.wrecks[0] ?? null;
-    for (const t of ours) {
-      assert.ok(speedAt(m.nav, t.x, t.z) > 0, `tank ${t.id} on blocked ground at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`);
-      if (wreck) assert.ok(Math.hypot(t.x - wreck.x, t.z - wreck.z) >= radius(t) + radius(wreck) - 1e-9, `tank ${t.id} into the wreck`);
-      const n = t.speed === 0 && t.path ? (still.get(t.id) ?? 0) + 1 : 0;
-      still.set(t.id, n);
-      assert.ok(n <= 10 * 30, `tank ${t.id} stands with a path for over 10 s`);
-    }
+    const now = drainEvents(m);
+    check(now);
+    events.push(...now);
   }
+  const wreck = m.wrecks[0];
   assert.ok(wreck, 'the enemy on the deck was destroyed');
   assert.ok(Math.hypot(wreck.x - deck.x, wreck.z - deck.z) < 1e-9, 'the wreck stands on the deck');
   return { m, ours, wreck, dests: r.dests, events };
@@ -373,14 +443,22 @@ test('a wreck closing a bridge', () => {
   assert.deepEqual(orderMove(m, 0, [ours[0].id], 310, 141), { ok: false, reason: 'unreachable' });
 });
 
-test('a heavy wreck on the 14 m bridge: no freeze, no blocked ground (logged: how many cross)', () => {
-  // The wreck's nav footprint is its body radius (the brief), so the grid keeps a strip open
-  // beside a heavy wreck that bodies cannot pass; the tanks then give up after their wait.
-  const { ours, dests, events } = wreckOnBridge(bridgeLevel, { x: 260, z: 100 }, { x: 205, z: 100 }, { x: 318, z: 104 }, 'heavy');
-  const crossed = ours.filter((t) => t.x > 260).length;
-  const arrived = ours.filter((t) => Math.hypot(t.x - dests[t.id].x, t.z - dests[t.id].z) < 0.3).length;
-  for (const t of ours) assert.equal(t.path, null, `tank ${t.id} stopped`);
-  console.log(`# heavy wreck mid-deck on the 14 m bridge: ${crossed} of 3 crossed, ${arrived} arrived, ${events.filter((e) => e.type === 'halted').length} halted`);
+test('a wreck on the 14 m bridge: the tanks cross, or the grid says closed', () => {
+  // The grid and the bodies agree: either every tank gets across past the wreck, or the
+  // wreck's footprint closes the bridge on the grid and an order across is unreachable.
+  // Never the old failure: the grid open beside a wreck the bodies cannot pass.
+  for (const kind of ['light', 'heavy']) for (const dz of [0, 3]) {
+    const { m, ours, dests, events } = wreckOnBridge(bridgeLevel, { x: 260, z: 100 + dz }, { x: 205, z: 100 }, { x: 318, z: 104 }, kind);
+    const arrived = ours.filter((t) => Math.hypot(t.x - dests[t.id].x, t.z - dests[t.id].z) < 0.3).length;
+    const closed = regionAt(m.nav, 240, 100) !== regionAt(m.nav, 280, 100);
+    const label = `${kind} wreck at z ${100 + dz}`;
+    console.log(`# ${label} on the 14 m bridge: ${arrived} of 3 arrived, closed ${closed}, ${events.filter((e) => e.type === 'halted').length} halted`);
+    for (const t of ours) assert.equal(t.path, null, `${label}: tank ${t.id} stopped`);
+    if (closed) {
+      assert.deepEqual(orderMove(m, 0, ours.map((t) => t.id), 318, 104), { ok: false, reason: 'unreachable' }, label);
+      assert.ok(ours.every((t) => t.x < 260), `${label}: nobody crossed a closed bridge`);
+    } else assert.equal(arrived, 3, `${label}: the grid says open, so every tank gets across`);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -452,6 +530,7 @@ test('an ordered target is preferred over a nearer enemy; the order ends when th
   assert.equal(shots[0].target, far.id);
   assert.ok(m.wrecks.some((w) => w.id === far.id));
   assert.equal(a.target, null, 'target gone: the order is over');
+  assert.equal(a.attackAngle, null);
   assert.equal(a.path, null);
   const after = run(m, 6, 45).filter((e) => e.type === 'shot' && e.id === a.id);
   assert.ok(after.length >= 1 && after.every((s) => s.target === near.id), 'then it fires at what is in range');
@@ -511,9 +590,29 @@ test('a chase that cannot get through gives up its order', () => {
   const m = matchWith(level, [{ side: 0, kind: 'light', x: 180, z: 141 }, { side: 1, kind: 'light', x: 320, z: 141 }]);
   const [a, b] = m.tanks;
   assert.deepEqual(orderAttack(m, 0, [a.id], b.id), { ok: true });
+  assert.deepEqual(m.events, [], 'the order itself plans nothing and gives up nothing');
   const events = run(m, 2);
   assert.deepEqual(events.filter((e) => e.id === a.id), [{ step: 0, type: 'halted', id: a.id }]);
-  assert.equal(a.target, null); assert.equal(a.path, null);
+  assert.equal(a.target, null); assert.equal(a.attackAngle, null); assert.equal(a.path, null);
+});
+
+test('an unreachable target across water: the attacker fires from the near bank or gives up, never waits forever', () => {
+  // A water band 28 m wide (x 228 to 256); a light attacker west of it, a sturdy light target
+  // on the far bank at several distances around the light's 30 m range from the near bank.
+  const level = fixtureLevel({ shape: (x, z, h) => (x > 228 && x < 256 ? -3 : h) });
+  for (let tx = 256.5; tx <= 262.5; tx += 0.5) {
+    const m = matchWith(level, [{ side: 0, kind: 'light', x: 180, z: 141, hp: 1e9 }, { side: 1, kind: 'light', x: tx, z: 141, hp: 1e9 }]);
+    const [a, b] = m.tanks;
+    assert.deepEqual(orderAttack(m, 0, [a.id], b.id), { ok: true });
+    const events = run(m, 60);
+    const fired = events.some((e) => e.type === 'shot' && e.id === a.id && e.target === b.id);
+    const gaveUp = events.some((e) => e.type === 'halted' && e.id === a.id);
+    const where = `target at x ${tx}: attacker at (${a.x.toFixed(1)}, ${a.z.toFixed(1)})`;
+    assert.ok(fired || gaveUp, `${where}: neither fired nor gave up`);
+    if (!fired) assert.equal(a.target, null, `${where}: gave up its order`);
+    assert.ok(a.target === null || Math.hypot(a.x - b.x, a.z - b.z) <= effectiveRange(m, a, b), `${where}: keeps an order it cannot carry out`);
+    assert.equal(a.path, null, `${where}: stands`);
+  }
 });
 
 test('a chase held up too long gives up the attack order; a tank with an attack order does not give way', () => {
@@ -547,6 +646,105 @@ test('a chase held up too long gives up the attack order; a tank with an attack 
   assert.equal(busy.target, enemy.id);
   assert.ok(later.some((e) => e.type === 'halted' && e.id === mover.id), 'the mover gave up');
   assert.ok(later.some((e) => e.type === 'shot' && e.id === busy.id && e.target === enemy.id));
+});
+
+test('a tank that gives up its route with the target in range keeps the attack order', () => {
+  // The heavy attacker is ordered at a target 70 m off; an idle friendly heavy on the
+  // single-file deck blocks it 50 m from the target, in range, so it gives up its route there.
+  const m = matchWith(narrowLevel, [
+    { side: 0, kind: 'heavy', x: 205, z: 141, hp: 1e9 },
+    { side: 0, kind: 'heavy', x: 240, z: 141, hp: 1e9 },
+    { side: 1, kind: 'light', x: 286, z: 141, hp: 1e9 },
+  ]);
+  const [a, blocker, target] = m.tanks;
+  orderAttack(m, 0, [blocker.id], target.id); // busy: it does not give way
+  orderAttack(m, 0, [a.id], target.id);
+  const events = run(m, 25);
+  const d = Math.hypot(a.x - target.x, a.z - target.z);
+  assert.ok(d <= effectiveRange(m, a, target), `in range (${d.toFixed(1)} m)`);
+  assert.equal(a.target, target.id, 'the order holds');
+  assert.ok(events.filter((e) => e.type === 'shot' && e.id === a.id).every((e) => e.target === target.id));
+});
+
+test('route searches: one a step over all tanks, served in turn', () => {
+  // The queue on its own: two tanks asking every step take turns, a head that stops asking
+  // leaves, ids of dead tanks are dropped.
+  const fake = { tanks: [{ id: 1, hp: 1 }, { id: 2, hp: 1 }, { id: 3, hp: 1 }], plans: createPlans() };
+  const served = [];
+  for (let step = 0; step < 6; step++) {
+    startPlans(fake);
+    for (const t of [fake.tanks[0], fake.tanks[1]]) if (askPlan(fake, t)) served.push(`${step}:${t.id}`);
+    endPlans(fake);
+  }
+  assert.deepEqual(served, ['0:1', '1:2', '2:1', '3:2', '4:1', '5:2']);
+  assert.deepEqual(fake.plans.queue, [1], 'tank 1 waits for step 6');
+  startPlans(fake);
+  assert.equal(askPlan(fake, fake.tanks[2]), false, 'tank 3 asks first but 1 is next');
+  assert.equal(askPlan(fake, fake.tanks[0]), true);
+  endPlans(fake);
+  assert.deepEqual(fake.plans.queue, [3]);
+  startPlans(fake); askPlan(fake, fake.tanks[1]); endPlans(fake); // 3 does not ask: it leaves, 2 waits
+  assert.deepEqual(fake.plans.queue, [2]);
+  fake.tanks[1].hp = 0;
+  startPlans(fake);
+  assert.deepEqual(fake.plans.queue, [], 'a dead tank leaves the queue');
+
+  // In a match: a group attack of eight starts one chase per step, and the attack orders of
+  // side 1 (higher ids) are not starved by side 0's.
+  const m = matchWith(flatLevel, [
+    ...Array.from({ length: 6 }, (_, i) => ({ side: 0, kind: 'light', x: 100 + (i % 3) * 8, z: 125 + Math.floor(i / 3) * 8, hp: 1e9 })),
+    ...Array.from({ length: 6 }, (_, i) => ({ side: 1, kind: 'light', x: 380 - (i % 3) * 8, z: 125 + Math.floor(i / 3) * 8, hp: 1e9 })),
+  ]);
+  const zero = m.tanks.filter((t) => t.side === 0), one = m.tanks.filter((t) => t.side === 1);
+  orderAttack(m, 0, zero.map((t) => t.id), one[0].id);
+  orderAttack(m, 1, one.map((t) => t.id), zero[0].id);
+  assert.ok(m.tanks.every((t) => t.chase === null), 'the orders plan nothing themselves');
+  const order = [];
+  for (let i = 0; i < 12; i++) {
+    const before = m.tanks.filter((t) => t.chase !== null).length;
+    stepMatch(m);
+    const planned = m.tanks.filter((t) => t.chase !== null);
+    assert.ok(planned.length - before <= 1, `step ${i}: ${planned.length - before} chases planned`);
+    for (const t of planned) if (!order.includes(t.id)) order.push(t.id);
+  }
+  assert.equal(order.length, 12, 'all twelve planned within twelve steps');
+});
+
+test('matchBusy with combat off ignores attack orders', () => {
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1, combat: false });
+  m.tanks = [createTank({ id: 1, side: 0, kind: 'heavy', x: 200, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 141 })];
+  m.tanks[0].target = 2;
+  assert.equal(matchBusy(m), false);
+});
+
+test('a crowd fight with combat on keeps the driving rules', () => {
+  // Two groups of eight with real hp ordered through each other, on open ground and over the
+  // 14 m bridge: wrecks appear inside moving crowds. Every step: no overlap, no tank within a
+  // wreck's clearance, never into blocked ground (only a growing footprint may catch one, and
+  // it is out within STRANDED_LIMIT s), never 10 s still with a path.
+  const cases = [
+    { level: flatLevel, a: { x: 150, z: 131 }, b: { x: 330, z: 141 }, destA: { x: 300, z: 141 }, destB: { x: 170, z: 141 } },
+    { level: bridgeLevel, a: { x: 190, z: 108.5 }, b: { x: 330, z: 96.5 }, destA: { x: 318, z: 104 }, destB: { x: 200, z: 112 } },
+  ];
+  for (const [k, c] of cases.entries()) for (const seed of [1, 2]) {
+    const at = [];
+    for (let i = 0; i < 8; i++) at.push({ side: 0, kind: i % 2 ? 'light' : 'heavy', x: c.a.x + (i % 4) * 8, z: c.a.z + Math.floor(i / 4) * 8 });
+    for (let i = 0; i < 8; i++) at.push({ side: 1, kind: i % 2 ? 'light' : 'heavy', x: c.b.x - (i % 4) * 8, z: c.b.z + Math.floor(i / 4) * 8 });
+    const m = matchWith(c.level, at, seed);
+    const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
+    assert.equal(orderMove(m, 0, ids(0), c.destA.x, c.destA.z).ok, true);
+    assert.equal(orderMove(m, 1, ids(1), c.destB.x, c.destB.z).ok, true);
+    const check = watchRules(m, `crowd ${k} seed ${seed}`);
+    let shots = 0;
+    for (let i = 0; i < 120 * 30; i++) {
+      stepMatch(m);
+      const events = drainEvents(m);
+      shots += events.filter((e) => e.type === 'shot').length;
+      check(events);
+    }
+    assert.ok(m.wrecks.length >= 2 && shots > 20, `crowd ${k} seed ${seed}: they fought (${shots} shots, ${m.wrecks.length} wrecks)`);
+    console.log(`# crowd ${k} seed ${seed}: ${shots} shots, ${m.wrecks.length} wrecks, ${m.tanks.length} left`);
+  }
 });
 
 // ---------------------------------------------------------------------------

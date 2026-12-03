@@ -26,14 +26,16 @@
 // flies in a straight line at shellSpeed. A hit is aimed HIT_HEIGHT above the ground where the
 // target will be when the shell arrives (its velocity over the last step); a miss lands on
 // the ground at a point drawn around that spot (two more draws: an angle, and a distance of
-// the target's body radius plus MISS_CLEAR plus up to MISS_SPREAD metres).
+// the target's body radius plus MISS_CLEAR plus up to MISS_SPREAD metres), or on the water
+// surface (height 0) where the ground there is below it.
 // Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage}:
 // t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
 // from + (to - from) * (time - t0) / flight. The shell lands in the first step that ends at
 // or after t0 + flight:
 //   - a hit takes RULES[kind].damage (the shooter's kind) off the target's hp, wherever the
-//     target is by then; a target already destroyed (by another shell) takes nothing, the
-//     shell strikes its wreck (a 'hit' with damage 0);
+//     target is by then; the 'hit' event is at the shell's end, where it was drawn landing.
+//     A target already destroyed (by another shell) takes nothing: the shell strikes its
+//     wreck (a 'hit' with damage 0 at the wreck);
 //   - a miss on land adds a crater {x, z, r: CRATER_RADIUS} to match.craters. A crater is a
 //     mark on the ground only: it does not change the navigation grid. A miss in the water
 //     (ground below WATER_LEVEL) leaves no crater.
@@ -41,47 +43,54 @@
 // Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
 // starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
 // sorted into a grid of COVER_RADIUS cells once per level (cached), so a shot looks at the
-// trees in 3 x 3 cells, not at all the props.
+// trees in 3 x 3 cells, not at all the props. Documented limits: a level changed in place
+// keeps its old cover grid, and a tree kind not starting with 'pine_' gives no cover.
 //
-// Destroyed: at hp <= 0 the tank leaves match.tanks and becomes a wreck {id, side, kind, x, z,
-// heading, turret} in match.wrecks (the turret angle is extra, for drawing). Its cells are
-// blocked with blockCircle(nav, x, z, bodyRadius) and the regions relabelled, so the match
-// changes match.nav: a match needs a navigation grid of its own. A wreck is a body the tanks
-// avoid (match.js passes the wrecks to stepDrive). Tanks whose route ran through it plan again
-// when they lose sight of their path, and stop ('halted') when their destination is cut off
-// (drive.js). The wreck's footprint on the grid is only its body radius (the plan's value),
-// while a tank body keeps the two radii from it, so beside a wreck the grid can keep a strip
-// open that no tank can pass; a tank routed there is held up and gives up after the wait of
-// drive.js ('halted').
+// Destroyed: at hp <= 0 the tank leaves match.tanks (the view drops it on 'destroyed') and
+// becomes a wreck {id, side, kind, x, z, heading, turret} in match.wrecks (the turret angle
+// is extra, for drawing). Its footprint on the grid follows the props' rule: every cell
+// within its body radius plus TANK_RADIUS is blocked (blockCircle), and the regions are
+// relabelled, so the match changes match.nav: a match needs a navigation grid of its own.
+// The tanks keep the same clearance from a wreck as bodies (reach in drive.js), so the grid
+// and the bodies agree on where a tank fits past it. A tank left standing on newly blocked
+// ground drives out by the stranded rules (leaveBlocked in drive.js; one with a route already
+// does). Tanks whose route ran through the wreck plan again when they lose sight of their
+// path (around it, or onto the nearest point of their region), and stop ('halted') when
+// their destination is cut off (drive.js); a wreck that closes a bridge splits the regions.
 //
 // Attack orders (orderAttack): the tanks' `target` is the enemy's id. A tank with a target:
-//   - out of range: it chases. It plans a route to its firing spot: ATTACK_RING of its
-//     level-ground range from the target, in the direction `attackAngle`. orderAttack gives
-//     the angles: one fan centred on the side of the target the group comes from (the line
-//     from the target to the group's centre), ATTACK_SPACING metres apart on the light
-//     tanks' ring (at most a full circle), handed out in the order the tanks stand around
-//     the target. So a group fans out instead of queuing for one spot, and the heavy tanks,
-//     whose ring lies farther out, never stand on the line a light tank drives in on (one
-//     tank: straight towards itself). A spot
-//     out of reach, or snapped farther than CHASE_STOP of the range, gives way to a route to
-//     the target itself. It plans again when it has no route or the target has moved
-//     over CHASE_MOVED metres or CHASE_MOVED_SHARE of the distance since (a far target moves
-//     a long way before the route changes much), at most once every CHASE_REPLAN seconds. A
-//     route search can cost milliseconds on a big island, so the match plans at most
-//     CHASE_PLANS chases a step; the others wait their turn (an order plans at once). With
-//     no route at all it gives up the order: target cleared, a 'halted' event.
+//   - out of range: it chases. Its firing spot lies ATTACK_RING of its level-ground range
+//     from the target, in the direction `attackAngle`. orderAttack gives the angles: one fan
+//     centred on the side of the target the group comes from (the line from the target to
+//     the group's centre), ATTACK_SPACING metres apart on the light tanks' ring (at most a
+//     full circle), handed out in the order the tanks stand around the target. So a group
+//     fans out instead of queuing for one spot, and the heavy tanks, whose ring lies farther
+//     out, never stand on the line a light tank drives in on (one tank: straight towards
+//     itself). A chase plan makes one route search: to the firing spot, or else to the target
+//     itself, whichever first snaps (as an order does) to drivable ground in the tank's region
+//     within its effective range of the target. Neither (the target is beyond water, or behind
+//     a closed bridge, with no ground in range on this side): it gives up the order, target
+//     cleared, a 'halted' event. So a tank never stands waiting out of range of a target it
+//     cannot reach. It plans again when it has no route or the target has moved over
+//     CHASE_MOVED metres or CHASE_MOVED_SHARE of the distance since (a far target moves a long
+//     way before the route changes much), at most once every CHASE_REPLAN seconds. Each plan
+//     takes its turn in the match's budget of one route search a step (src/sim/plans.js), so
+//     an order to a group starts one chase a step; orderAttack itself plans nothing (it never
+//     gives up an order in the same call).
 //   - in range: it drives on until braking now would bring it to rest within CHASE_STOP of
 //     the range, then brakes to a stop (stopSoon in drive.js) and fires. An attack order
-//     given to a tank that is already in range stops it the same way: the attack replaces a
-//     move order.
-//   - a move order (orderMove) ends the attack order; so does giving up the route (held up
-//     too long, drive.js), and the target's destruction: the target is cleared, and a tank
-//     still chasing brakes to a stop. It does not go back to an earlier move order.
+//     given to a tank that is already in range stops it the same way at once: the attack
+//     replaces a move order.
+//   - a move order (orderMove) ends the attack order; so does the target's destruction (the
+//     target and its angle cleared, a tank still chasing brakes to a stop; it does not go back
+//     to an earlier move order), and giving up the route (held up too long, drive.js) while
+//     the target is out of range. Giving up in range keeps the order: it stands and fires on.
 //   - a tank with a target is busy: it does not give way to its own side (match.js).
 //
 // Events (match.events, drained by drainEvents), small plain objects:
-//   {type: 'shot', id: shooter, shell, target, x, y, z}      the muzzle, at launch
-//   {type: 'hit', id: target, shell, x, y, z, damage, hp}     where the target is, on landing
+//   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
+//                                                    and flight as the shell's, at launch
+//   {type: 'hit', id: target, shell, x, y, z, damage, hp}     the shell's end (or the wreck)
 //   {type: 'miss', shell, x, y, z, water}                     where it lands
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
@@ -91,8 +100,9 @@
 // tells the page whether stepping would change anything.
 
 import { sampleHeight } from '../world/level.js';
-import { WATER_LEVEL, blockCircle, relabelRegions } from '../world/navgrid.js';
-import { SIM_DT, bodyRadius, brakeDistance, planRoute, stopSoon, turnTurret } from './drive.js';
+import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
+import { SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
+import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -109,7 +119,6 @@ const CHASE_STOP = 0.85; // a chase ends with the tank at rest within this fract
 const CHASE_MOVED = 5; // metres the target moves before a chase is planned again ...
 const CHASE_MOVED_SHARE = 0.2; // ... or this share of the distance to it, whichever is more
 const CHASE_REPLAN = 1; // seconds between two chase plans of a tank at least
-const CHASE_PLANS = 1; // chase plans per step at most, over all tanks (orders not counted)
 const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 
 /**
@@ -133,7 +142,10 @@ export function orderAttack(match, side, ids, targetId) {
   for (const t of tanks) {
     t.target = target.id;
     t.chase = null;
-    follow(match, t, true);
+    // In range: the attack replaces a move order at once. Out of range: the chase is planned
+    // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
+    const d = Math.hypot(target.x - t.x, target.z - t.z);
+    if (d <= effectiveRange(match, t, target)) stopSoon(match.nav, t);
   }
   return { ok: true };
 }
@@ -158,21 +170,17 @@ function wrapAngle(a) {
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-// Chase plans left in this step (see CHASE_PLANS).
-let plansLeft = 0;
-
 /** Before the tanks drive: every tank with an attack order chases or stops (see the header). */
 export function steerAttacks(match) {
-  plansLeft = CHASE_PLANS;
-  for (const t of match.tanks) if (t.hp > 0 && t.target !== null) follow(match, t, false);
+  for (const t of match.tanks) if (t.hp > 0 && t.target !== null) follow(match, t);
 }
 
-/** One tank's attack order; `fresh` when just given (plans at once, stops a move order). */
-function follow(match, t, fresh) {
+/** One tank's attack order (see the header). */
+function follow(match, t) {
   const target = liveTank(match, t.target);
   if (!target) {
     const chasing = t.chase !== null;
-    t.target = null; t.chase = null;
+    t.target = null; t.attackAngle = null; t.chase = null;
     if (chasing) stopSoon(match.nav, t);
     return;
   }
@@ -180,38 +188,51 @@ function follow(match, t, fresh) {
   if (d > range) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
-    if (fresh) chase(match, t, target);
-    else if (plansLeft > 0 && since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d))) {
-      plansLeft--;
+    if (since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
       chase(match, t, target);
     }
-  } else if (fresh || (t.chase && d - brakeDistance(t.speed) <= range * CHASE_STOP)) {
+  } else if (t.chase && d - brakeDistance(t.speed) <= range * CHASE_STOP) {
     t.chase = null;
     stopSoon(match.nav, t);
   }
 }
 
 /**
- * Plans the chase of `target`: a route to the tank's firing spot by it, or to the target
- * itself when the spot is out of reach or snaps out of range; gives up the order without
- * any route.
+ * Plans the chase of `target` with one route search (the caller has the budget): to the
+ * tank's firing spot, or to the target itself, whichever first snaps to drivable ground in
+ * the tank's region within effective range of the target. Neither: gives up the order.
  */
 function chase(match, t, target) {
-  const { nav } = match, range = RULES[t.kind].range;
+  const { nav, level } = match, range = RULES[t.kind].range;
+  const from = planStart(nav, t);
+  const region = from ? regionAt(nav, from.x, from.z) : 0;
+  const hTarget = sampleHeight(level, target.x, target.z);
+  const usable = (x, z) => {
+    const p = snapOrder(nav, region, x, z);
+    if (!p.ok) return null;
+    const reach = rangeOver(range, sampleHeight(level, p.x, p.z) - hTarget);
+    return Math.hypot(p.x - target.x, p.z - target.z) <= reach ? p : null;
+  };
   const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
-  const spot = planRoute(nav, t, target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range);
-  let ok = spot.ok;
-  if (!ok || Math.hypot(spot.dest.x - target.x, spot.dest.z - target.z) > CHASE_STOP * range) {
-    ok = planRoute(nav, t, target.x, target.z).ok || ok;
-  }
-  if (ok) {
+  const p = usable(target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range)
+    ?? usable(target.x, target.z);
+  if (p && planRoute(nav, t, p.x, p.z).ok) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }
-  t.target = null; t.chase = null;
-  stopSoon(match.nav, t);
+  t.target = null; t.attackAngle = null; t.chase = null;
+  stopSoon(nav, t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
+}
+
+/**
+ * True while `t` has an attack target that is alive and in its range. The match keeps the
+ * attack order of a tank that gives up its route in range (it stands and fires on).
+ */
+export function attackInRange(match, t) {
+  const target = t.target === null ? null : liveTank(match, t.target);
+  return !!target && Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target);
 }
 
 /** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
@@ -256,13 +277,15 @@ export function stepCombat(match) {
   if (dead.length) {
     for (const { tank: t, by } of dead) {
       match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret });
-      blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius);
+      blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
     }
     relabelRegions(match.nav);
     let keep = 0;
     for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
     match.tanks.length = keep;
+    // Tanks standing where the grid is blocked now drive out (stranded rules).
+    for (const t of match.tanks) leaveBlocked(match.nav, t);
   }
 }
 
@@ -273,15 +296,17 @@ function land(match, s, dead) {
     const t = liveTank(match, s.target);
     if (t) {
       t.hp -= s.damage;
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: t.x, y: sampleHeight(level, t.x, t.z) + HIT_HEIGHT, z: t.z, damage: s.damage, hp: Math.max(0, t.hp) });
+      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage: s.damage, hp: Math.max(0, t.hp) });
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
-      events.push({ type: 'hit', id: s.target, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage: 0, hp: 0 });
+      // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
+      const w = match.wrecks.find((k) => k.id === s.target) ?? match.tanks.find((k) => k.id === s.target) ?? s.to;
+      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0 });
     }
     return;
   }
   const { x, y, z } = s.to;
-  const water = y < WATER_LEVEL;
+  const water = sampleHeight(level, x, z) < WATER_LEVEL;
   events.push({ type: 'miss', shell: s.id, x, y, z, water });
   if (!water) {
     match.craters.push({ x, z, r: CRATER_RADIUS });
@@ -311,12 +336,12 @@ export function fireShell(match, shooter, target) {
   else {
     const angle = match.rng() * 2 * Math.PI, r = bodyRadius(target) + MISS_CLEAR + match.rng() * MISS_SPREAD;
     const x = ax + Math.cos(angle) * r, z = az + Math.sin(angle) * r;
-    to = { x, y: sampleHeight(level, x, z), z };
+    to = { x, y: Math.max(0, sampleHeight(level, x, z)), z }; // in the water: on its surface
   }
   const flight = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / rule.shellSpeed;
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage };
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight });
   shooter.reload = rule.reload;
   return shell;
 }
@@ -381,13 +406,15 @@ export function amongTrees(level, x, z) {
  * True while stepping the match would change something the page shows: a shell in flight, a
  * live tank with a path, speed, an attack order or a turret off its hull, or two enemies in
  * range of each other (computed from where they stand, so a match that was never stepped,
- * or restored, wakes too). False means the page may stop stepping until the next order.
+ * or restored, wakes too). With combat off (createMatch {combat: false}) only driving
+ * counts. False means the page may stop stepping until the next order.
  */
 export function matchBusy(match) {
   if (match.shells.length) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
-  for (const t of live) if (t.path || t.speed !== 0 || t.target !== null || t.turret !== t.heading) return true;
-  if (match.combat === false) return false;
+  const combat = match.combat !== false;
+  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
+  if (!combat) return false;
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.side === b.side) continue;

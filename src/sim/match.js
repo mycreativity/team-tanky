@@ -48,7 +48,9 @@
 //   - A tank with an attack order is busy and never gives way.
 // Tanks are stepped in the order of match.tanks (by id); that order is fixed, so the result
 // is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events;
-// giving up ends an attack order too.
+// giving up ends an attack order too, unless its target is in range (it stands and fires on).
+// Route searches made in the step (chases, routes planned again) share the match's budget of
+// one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
 //
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat).
@@ -57,7 +59,8 @@ import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgr
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
-import { steerAttacks, stepCombat } from './combat.js';
+import { attackInRange, steerAttacks, stepCombat } from './combat.js';
+import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 
@@ -91,6 +94,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
+    plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
@@ -196,20 +200,25 @@ function endAttack(t) {
  * order of match.tanks, then combat (combat.js; not with `combat: false`).
  */
 export function stepMatch(match) {
+  startPlans(match);
+  const mayPlan = (t) => askPlan(match, t);
   if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0) continue;
-    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor, bodies, match.tracks)) {
+    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor, bodies, match.tracks, mayPlan)) {
       t.haltedAt = match.time;
-      endAttack(t);
+      // Giving up the route ends an attack order too, unless the target is in range.
+      if (match.combat && attackInRange(match, t)) t.chase = null;
+      else endAttack(t);
       match.events.push({ type: 'halted', id: t.id });
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
   if (match.combat) stepCombat(match);
+  endPlans(match);
   match.time += SIM_DT;
 }
 
