@@ -6,7 +6,8 @@
 // child of `gun`, at the barrel's tip). Front is +X; the base is at y = 0.
 //
 // "Length" in the brief's table is the hull's length with its tracks (what the 7 m tank of
-// LOOK_AND_FEEL.md and the sim's body radii describe); the gun overhangs the nose on top of it.
+// LOOK_AND_FEEL.md describes; the sim's body radius is half of it); the gun overhangs the nose on
+// top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const FACTIONS = ['fleet', 'mountain'];
 const KINDS = {
   light: { length: [5.5, 6.5], maxWidth: 3.4, near: 3000, far: 600 },
-  heavy: { length: [7.0, 8.0], maxWidth: 3.8, near: 3000, far: 600 },
+  heavy: { length: [7.0, 7.5], maxWidth: 3.8, near: 3000, far: 600 },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -160,14 +161,17 @@ for (const faction of FACTIONS) {
     });
   }
 
-  test(`tanks: the ${faction} heavy is bigger than the light and has the long gun`, () => {
+  test(`tanks: the ${faction} heavy is bigger than the light and has the long gun, overhanging the nose by about 1.2 m`, () => {
     const light = model(`tank_${faction}_light`);
     const heavy = model(`tank_${faction}_heavy`);
     const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
     const overhang = (m) => m.nodes.muzzle.world[0] - m.nodes.hull.mesh.max[0];
     assert.ok(reach(heavy) >= 1.5 * reach(light), `gun reach heavy ${reach(heavy).toFixed(2)} vs light ${reach(light).toFixed(2)} m`);
-    assert.ok(overhang(heavy) >= 2.0, `the heavy's gun overhangs the nose by ${overhang(heavy).toFixed(2)} m`);
-    assert.ok(overhang(light) <= 1.2, `the light's gun overhangs the nose by ${overhang(light).toFixed(2)} m`);
+    assert.ok(overhang(heavy) >= 1.0 && overhang(heavy) <= 1.4, `the heavy's gun overhangs the nose by ${overhang(heavy).toFixed(2)} m`);
+    assert.ok(overhang(light) <= 0.8, `the light's gun overhangs the nose by ${overhang(light).toFixed(2)} m`);
+    const hullLength = (m) => m.nodes.hull.mesh.max[0] - m.nodes.hull.mesh.min[0];
+    assert.ok(hullLength(heavy) >= hullLength(light) + 1.2,
+      `hull length heavy ${hullLength(heavy).toFixed(2)} vs light ${hullLength(light).toFixed(2)} m`);
     const width = (m) => m.max[2] - m.min[2];
     assert.ok(width(heavy) >= width(light) + 0.3, `width heavy ${width(heavy).toFixed(2)} vs light ${width(light).toFixed(2)} m`);
   });
