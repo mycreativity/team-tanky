@@ -1,31 +1,40 @@
-// Debug panel, built when first opened (the gear button at the top left, or ?debug): frame rate,
-// draw calls, triangles, a row of buttons per quality layer (choosing another level calls
-// onQuality, which reloads with it) and a switch for the grid overlay (render/grid_overlay.js).
+// Debug panel, built when first opened (the gear button at the top left, or ?debug): draw calls,
+// triangles, the pixel ratio and the preset, a row of preset buttons (high, medium, low;
+// choosing one calls onPreset, which reloads with it), a row of buttons per quality layer
+// (choosing another level calls onQuality, which reloads with it) and a switch for the grid
+// overlay (render/grid_overlay.js). The frame rate is in the always-visible readout (main.js).
 
-import { QUALITY_LAYERS } from '../render/quality.js';
+import { QUALITY_LAYERS, PRESET_NAMES } from '../render/quality.js';
 
-export function createDebugPanel({ quality, grid = false, onGrid = () => {}, onQuality = () => {} }) {
+const SOURCE_TEXT = { url: 'from the URL', stored: 'remembered', auto: 'picked for this device' };
+
+export function createDebugPanel({
+  quality, preset, presetSource = 'auto', grid = false, onGrid = () => {}, onQuality = () => {}, onPreset = () => {},
+}) {
   const el = document.createElement('div');
   el.id = 'debug-panel';
   const stats = document.createElement('pre');
   const layers = document.createElement('div');
   layers.className = 'debug-layers';
-  for (const l of QUALITY_LAYERS) {
+  const addRow = (name, levels, active, onChoose) => {
     const row = document.createElement('div');
     row.className = 'debug-layer';
     const label = document.createElement('span');
-    label.textContent = l.name;
+    label.textContent = name;
     row.append(label);
-    for (const level of l.levels) {
+    for (const level of levels) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = level;
-      b.setAttribute('aria-pressed', String(level === quality[l.name]));
-      if (level !== quality[l.name]) b.addEventListener('click', () => onQuality(l.name, level));
+      b.setAttribute('aria-pressed', String(level === active));
+      if (level !== active) b.addEventListener('click', () => onChoose(level));
       row.append(b);
     }
     layers.append(row);
-  }
+    return row;
+  };
+  addRow('preset', PRESET_NAMES, preset, onPreset).classList.add('debug-preset');
+  for (const l of QUALITY_LAYERS) addRow(l.name, l.levels, quality[l.name], (level) => onQuality(l.name, level));
   const toggle = document.createElement('label');
   toggle.className = 'debug-toggle';
   const box = document.createElement('input');
@@ -38,9 +47,11 @@ export function createDebugPanel({ quality, grid = false, onGrid = () => {}, onQ
   return {
     element: el,
     setGrid(on) { box.checked = on; },
-    setStats({ fps, ms, drawCalls, triangles }) {
+    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio }) {
       stats.textContent =
-        `${fps.toFixed(0)} fps  ${ms.toFixed(1)} ms\ncalls     ${drawCalls}\ntriangles ${triangles}`;
+        `preset    ${preset} (${SOURCE_TEXT[presetSource] ?? presetSource})\n` +
+        `pixels    ${ratio.toFixed(2)}x of ${maxRatio.toFixed(2)}x (screen ${devicePixelRatio.toFixed(2)}x)\n` +
+        `calls     ${drawCalls}\ntriangles ${triangles}`;
     },
   };
 }

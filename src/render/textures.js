@@ -8,6 +8,14 @@
 // them by index. Layers are decoded at TEXTURE_SIZE (half the delivered 2048): at the
 // closest zoom (40 m wide on 1600 px) a 10 m tile covers about 400 px, so 1024 is still
 // above one texel per pixel at DPR 1, and the array stays at about 84 MB with mips.
+// textures:medium (the phone presets) decodes at half that again (TEXTURE_SIZES, ATLAS_SIZES):
+// a phone shows the default view at about 13 device pixels per metre, so a 16 m grass tile at
+// 512 (32 texels per metre) still minifies, and the array is about 21 MB, the atlas 5.6 MB.
+//
+// Decoding is limited to DECODE_PARALLEL images at a time (fetch, decode, resize and read-back):
+// a 2048 JPEG is decoded at full size before it is resized (16.8 MB each), the atlas at 4096
+// (67 MB), and decoding all of them at once could take several hundred MB at the peak, which
+// is what gets a Safari tab killed on a phone.
 //
 // The CPU copies (pixels and the atlas bitmap) are kept, so a lost WebGL context can make
 // the textures again (makeGroundTexture / makeAtlasTexture).
@@ -17,6 +25,9 @@ import { GROUND } from '../world/level.js';
 
 export const TEXTURE_SIZE = 1024;
 export const ATLAS_SIZE = 2048; // the delivered 4096 atlas, halved: a 1.5 m strip keeps 210 px across
+/** Ground layer and atlas size per `textures` level (low draws flat colours and loads neither). */
+export const TEXTURE_SIZES = { medium: TEXTURE_SIZE / 2, high: TEXTURE_SIZE };
+export const ATLAS_SIZES = { medium: ATLAS_SIZE / 2, high: ATLAS_SIZE };
 
 /**
  * Metres covered by one tile of each channel. The textures were painted as ~8 m patches,
@@ -47,25 +58,32 @@ for (let i = 0; i < 256; i++) {
 const FETCH_ATTEMPTS = 4;
 const FETCH_TIMEOUT_MS = 120000; // generous: jarvis serves over WiFi at a few hundred KB/s
 const FETCH_PARALLEL = 4; // at most this many art files in flight: a simple dev server drops connections beyond that
+const DECODE_PARALLEL = 2; // at most this many images decoded at a time (memory peak, see the header)
 
-let inFlight = 0;
-const waiting = [];
-async function slot() {
-  if (inFlight >= FETCH_PARALLEL) await new Promise((r) => waiting.push(r));
-  inFlight++;
+/** A counting semaphore: `await take()` before the work, `give()` after it. A freed slot goes straight to the next waiter. */
+function limiter(max) {
+  let busy = 0;
+  const waiting = [];
+  return {
+    async take() {
+      if (busy < max) { busy++; return; }
+      await new Promise((r) => waiting.push(r)); // the slot is handed over by give()
+    },
+    give() {
+      const next = waiting.shift();
+      if (next) next(); else busy--;
+    },
+  };
 }
-function release() {
-  inFlight--;
-  const next = waiting.shift();
-  if (next) next();
-}
+const fetchSlots = limiter(FETCH_PARALLEL);
+const decodeSlots = limiter(DECODE_PARALLEL);
 
 /**
  * A file as a Blob. A network error or a stalled request (FETCH_TIMEOUT_MS) is tried again
  * (FETCH_ATTEMPTS in all, waiting a little longer each time); an HTTP error is final.
  */
 async function fetchBlob(url) {
-  await slot();
+  await fetchSlots.take();
   try {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -81,17 +99,35 @@ async function fetchBlob(url) {
       }
     }
   } finally {
-    release();
+    fetchSlots.give();
   }
 }
 
-/** A JPEG or PNG at size x size, its sRGB bytes untouched (no colour management, no premultiply). */
-async function decode(url, size) {
-  const bitmap = await createImageBitmap(await fetchBlob(url), {
-    colorSpaceConversion: 'none', premultiplyAlpha: 'none',
-    resizeWidth: size, resizeHeight: size, resizeQuality: 'high',
+/**
+ * A JPEG or PNG at size x size, its sRGB bytes untouched (no colour management, no premultiply),
+ * passed through `then(bitmap)`. The fetch runs freely (FETCH_PARALLEL); the decode and `then`
+ * hold one of the DECODE_PARALLEL slots.
+ */
+async function decoded(url, size, then = (bitmap) => bitmap) {
+  const blob = await fetchBlob(url);
+  await decodeSlots.take();
+  try {
+    return then(await createImageBitmap(blob, {
+      colorSpaceConversion: 'none', premultiplyAlpha: 'none',
+      resizeWidth: size, resizeHeight: size, resizeQuality: 'high',
+    }));
+  } finally {
+    decodeSlots.give();
+  }
+}
+
+/** The RGBA bytes of an image at size x size; the bitmap is closed after the read-back. */
+function decodedPixels(url, size) {
+  return decoded(url, size, (bitmap) => {
+    const data = pixels(bitmap);
+    bitmap.close();
+    return data;
   });
-  return bitmap;
 }
 
 function pixels(bitmap) {
@@ -124,25 +160,24 @@ function linearMean(rgba) {
 }
 
 /**
- * Loads the ground layers. Returns {size, layers, data: Uint8Array (layers * size * size * 4),
+ * Loads the ground layers at `size` x `size` (TEXTURE_SIZES). Returns {size, layers, data: Uint8Array (layers * size * size * 4),
  * variant: layer index of each channel's variant (its own layer when it has none),
  * means: linear mean colour per layer}.
  */
-export async function loadGroundTextures(base = 'assets/textures/') {
-  const size = TEXTURE_SIZE;
+export async function loadGroundTextures(base = 'assets/textures/', size = TEXTURE_SIZE) {
   const files = [
     ...GROUND.map((c) => [`${c}.jpg`, `${c}_height.jpg`]),
     ...VARIANTS.map((c) => [`${c}_2.jpg`, null]),
   ];
-  const decoded = await Promise.all(files.map(async ([albedo, height]) => [
-    pixels(await decode(base + albedo, size)),
-    height ? pixels(await decode(base + height, size)) : null,
-  ]));
+  const images = await Promise.all(files.map(async ([albedo, height]) => Promise.all([
+    decodedPixels(base + albedo, size),
+    height ? decodedPixels(base + height, size) : null,
+  ])));
   const layers = files.length, texels = size * size;
   const data = new Uint8Array(layers * texels * 4);
   const means = [];
   const ranges = []; // 2..98 % range of each main layer's painted height
-  decoded.forEach(([rgba, height], layer) => {
+  images.forEach(([rgba, height], layer) => {
     const out = data.subarray(layer * texels * 4, (layer + 1) * texels * 4);
     out.set(rgba);
     if (height) {
@@ -184,12 +219,12 @@ export function makeGroundTexture(set) {
 }
 
 /**
- * Loads the decal atlas: {bitmap (ATLAS_SIZE square, straight alpha), kinds: atlas.json
+ * Loads the decal atlas: {bitmap (`size` square, straight alpha), kinds: atlas.json
  * scaled to 0..1 ({x, y, w, h, strip, aspect}, y from the top, aspect = pixel w / h)}.
  */
-export async function loadDecalAtlas(base = 'assets/decals/') {
+export async function loadDecalAtlas(base = 'assets/decals/', size = ATLAS_SIZE) {
   const [bitmap, json] = await Promise.all([
-    decode(base + 'atlas.png', ATLAS_SIZE),
+    decoded(base + 'atlas.png', size),
     fetchBlob(base + 'atlas.json').then((b) => b.text()).then((t) => JSON.parse(t)),
   ]);
   const full = 4096;
@@ -197,7 +232,7 @@ export async function loadDecalAtlas(base = 'assets/decals/') {
   for (const [kind, r] of Object.entries(json)) {
     kinds[kind] = { x: r.x / full, y: r.y / full, w: r.w / full, h: r.h / full, strip: !!r.strip, aspect: r.w / r.h };
   }
-  return { bitmap, kinds, size: ATLAS_SIZE };
+  return { bitmap, kinds, size };
 }
 
 /** The GPU texture of the atlas (sRGB, straight alpha, top row first: v = 0 is the image's top). */

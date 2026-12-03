@@ -58,9 +58,9 @@ export const SEA_SURFACE_Y = 0;
 export const SEA_SHADE_MARGIN = 0.05; // metres
 
 /**
- * MSAA samples of the effects path's scene target by pixel ratio: 4x like the canvas at
- * DPR 1 (so with every effect at zero it matches the plain path pixel for pixel), 2x from
- * 1.5, none from 2 (controller ruling after the sea merge: a DPR 2 pixel is a quarter of a
+ * MSAA samples of the effects path's scene target by pixel ratio: 4x at DPR 1 (as the canvas
+ * had before it lost its own MSAA under effects:on, stage.js `antialias`), 2x from 1.5, none
+ * from 2 (controller ruling after the sea merge: a DPR 2 pixel is a quarter of a
  * CSS pixel and edges stay fine, while MSAA with the depth resolve and the large blended sea
  * cost about 1.9 ms per frame at 3200 x 1800; cost log).
  */
