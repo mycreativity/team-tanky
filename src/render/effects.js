@@ -3,8 +3,8 @@
 // EffectComposer: one multisampled render target with a depth texture, two half-resolution
 // passes for the contact shadows and one full-resolution composite to the canvas.
 //
-//   1. scene  -> sceneTarget (full size, colour + depth texture; 4x MSAA like the canvas,
-//              2x from a pixel ratio of 1.5 up, none from 2 up: effects_maps.js msaaSamples)
+//   1. scene  -> sceneTarget (full size, colour + depth texture; 4x MSAA, 2x from a pixel
+//              ratio of 1.5 up, none from 2 up: effects_maps.js msaaSamples)
 //   2. ao     -> aoTarget (half size): soft contact shadows, a light screen-space ambient
 //              occlusion from the depth alone (normals from neighbouring depths)
 //   3. aoBlur -> aoBlurTarget (half size): depth-aware 4 x 4 blur, removes the 4 x 4 noise
@@ -21,9 +21,11 @@
 // space, as for the canvas. So the scene target is flagged, its texture is sRGB, and its
 // storage is plain RGBA8 (internalFormat), so nothing decodes or encodes it again: the
 // target holds exactly the bytes the canvas would have held, and with every effect at zero
-// the composite reproduces the plain path pixel for pixel below a pixel ratio of 1.5 (where
-// both use 4x MSAA; checked in the Task 15 report). Above it only the edges differ (2x, or
-// no MSAA from a pixel ratio of 2).
+// the composite reproduces the plain path's colours: the 8 x 8 probe blocks of checkColour
+// agree within CHECK_TOLERANCE. It is no longer pixel for pixel anywhere: with effects:on the
+// canvas has no MSAA of its own (stage.js `antialias`, it only receives the composite quad),
+// so the plain path drawn for the check has hard edges while the scene target has 4x / 2x /
+// no MSAA by pixel ratio; only the edges differ and they average out in the probe blocks.
 // This leans on three.js r160 internals (WebGLPrograms and WebGLRenderer pick the output
 // colour space by isXRRenderTarget; WebGLTextures honours texture.internalFormat for render
 // targets). Pinned with the vendored three (README, "Three.js version"): a different

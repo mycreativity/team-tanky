@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ratioSteps, createResolutionController, WINDOW, SETTLE, HOLD_MS, FLAP_MS, LOWER_MS,
 } from '../src/render/adaptive_resolution.js';
+import { msaaSamples } from '../src/render/effects_maps.js';
 
 const feed = (c, ms, n) => { const changes = []; for (let i = 0; i < n; i++) { const r = c.frame(ms); if (r !== null) changes.push(r); } return changes; };
 
@@ -17,11 +18,21 @@ test('ratio steps run from min(dpr, cap) down to 1 in quarter steps', () => {
   assert.deepEqual(ratioSteps(undefined, 2), [1]);
 });
 
+test('steps that only turn MSAA on are skipped (effects target samples by ratio)', () => {
+  assert.deepEqual(ratioSteps(3, 2, msaaSamples), [2, 1.5, 1.25, 1]); // 1.75 would add 2x MSAA to no MSAA
+  assert.deepEqual(ratioSteps(3, 1.5, msaaSamples), [1.5, 1.25, 1]); // 2x to 4x measured cheaper: kept
+  assert.deepEqual(ratioSteps(2.625, 3, msaaSamples), [2.625, 2.5, 2.25, 2, 1.5, 1.25, 1]);
+  assert.deepEqual(ratioSteps(1.6, 2, msaaSamples), [1.6, 1.5, 1.25, 1]);
+  assert.deepEqual(ratioSteps(3, 2, () => 0), [2, 1.75, 1.5, 1.25, 1]); // effects off: canvas MSAA is fixed
+  const c = createResolutionController({ devicePixelRatio: 3, cap: 2, samplesAt: msaaSamples });
+  assert.deepEqual(feed(c, 50, WINDOW), [1.5]);
+});
+
 test('starts at the cap and holds while the frames make 30 fps', () => {
   const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
   assert.equal(c.ratio, 2);
   assert.deepEqual(feed(c, 1000 / 30, 500), []); // vsync-quantised 30 fps is not a miss
-  assert.deepEqual(feed(c, 36, 500), []); // jitter around it neither
+  assert.deepEqual(feed(c, 34.5, 500), []); // jitter around it neither
   assert.equal(c.ratio, 2);
 });
 
@@ -63,28 +74,32 @@ test('raises again with headroom, after the hold, one step at a time', () => {
   while (c.ratio > 1) c.frame(50); // stop right at the last lowering
   // Fast frames: no raise until HOLD_MS of sampled time has passed since the last lowering.
   let t = 0, first = null;
-  while (first === null && t < HOLD_MS * 3) { first = c.frame(12); t += 12; }
+  while (first === null && t < HOLD_MS * 3) { first = c.frame(10); t += 10; } // 10 ms: a 90 or 120 Hz screen
   assert.equal(first, 1.25);
-  assert.ok(t >= HOLD_MS - WINDOW * 12, `raised after ${t} ms`);
-  assert.deepEqual(feed(c, 12, 2000), [1.5, 1.75, 2]);
+  assert.ok(t >= HOLD_MS - WINDOW * 10, `raised after ${t} ms`);
+  assert.deepEqual(feed(c, 10, 2000), [1.5, 1.75, 2]);
   assert.equal(c.ratio, 2);
 });
 
-test('does not raise when the next step would likely miss the target', () => {
+test('raises only when the next step predicts about 60 fps; between the thresholds it holds', () => {
   const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
   feed(c, 50, 40); // 2 -> 1.75
   feed(c, 50, 40); // -> 1.5
   assert.equal(c.ratio, 1.5);
-  // 19 ms at 1.5 predicts 19 * (1.75 / 1.5)^2 = 25.9 ms: raise. 22 ms is above RAISE_MS: hold.
-  assert.deepEqual(feed(c, 22, 5000), []);
+  // A 60 Hz phone at 60 fps (16.7 ms) predicts 16.7 * (1.75 / 1.5)^2 = 22.7 ms at 1.75: it is
+  // never pushed towards 30 fps for sharpness.
+  assert.deepEqual(feed(c, 1000 / 60, 5000), []);
+  assert.deepEqual(feed(c, 25, 5000), []); // 40 fps: no miss, no headroom, hold
   assert.equal(c.ratio, 1.5);
+  // 12 ms (a faster screen) predicts 16.3 ms: raise.
+  assert.deepEqual(feed(c, 12, WINDOW), [1.75]);
 });
 
 test('a raise undone quickly doubles the hold (no flapping)', () => {
   const c = createResolutionController({ devicePixelRatio: 3, cap: 2 });
   feed(c, 50, 40);
   assert.equal(c.ratio, 1.75);
-  const timeToRaise = () => { let t = 0; while (c.frame(12) === null) { t += 12; if (t > 1e6) throw new Error('never raised'); } return t; };
+  const timeToRaise = () => { let t = 0; while (c.frame(10) === null) { t += 10; if (t > 1e6) throw new Error('never raised'); } return t; };
   const first = timeToRaise();
   assert.equal(c.ratio, 2);
   feed(c, 50, SETTLE + WINDOW); // the raise was too much: back down within FLAP_MS

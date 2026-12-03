@@ -79,6 +79,11 @@ export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
   return !!coarsePointer && Math.min(screenWidth, screenHeight) <= PHONE_MAX_SHORT_SIDE;
 }
 
+/** A preset's own name (not an inherited key such as "constructor" or "__proto__"). */
+export function isPreset(name) {
+  return typeof name === 'string' && Object.hasOwn(PRESETS, name);
+}
+
 /**
  * Which preset to use: the URL's (?preset=), else the one stored on this device, else medium on
  * a phone and high on anything else. `url` "auto" skips the stored choice. Returns {name, source}
@@ -86,10 +91,10 @@ export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
  */
 export function choosePreset({ url, stored, phone }) {
   if (url && url !== 'auto') {
-    if (PRESETS[url]) return { name: url, source: 'url' };
+    if (isPreset(url)) return { name: url, source: 'url' };
     console.warn(`?preset=: unknown preset "${url}" ignored`);
   }
-  if (url !== 'auto' && stored && PRESETS[stored]) return { name: stored, source: 'stored' };
+  if (url !== 'auto' && isPreset(stored)) return { name: stored, source: 'stored' };
   return { name: phone ? 'medium' : 'high', source: 'auto' };
 }
 

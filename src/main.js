@@ -50,6 +50,7 @@ import {
   parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
+import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
@@ -85,7 +86,12 @@ async function main() {
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const resolution = createResolutionController({ devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution] });
+  // With effects:on the MSAA of the effects target follows the ratio (effects.js resize), so the
+  // controller skips a step that would only turn it on; with effects off the canvas MSAA is fixed.
+  const resolution = createResolutionController({
+    devicePixelRatio: window.devicePixelRatio || 1, cap: PIXEL_RATIO_CAP[quality.resolution],
+    samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
+  });
   const stage = createStage(canvas, {
     sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
@@ -168,6 +174,7 @@ async function main() {
     pending = false;
     if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     const drawnContinuously = continuous();
+    if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
     if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
     rig.update();

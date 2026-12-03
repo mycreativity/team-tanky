@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP,
-  PRESETS, PRESET_NAMES, choosePreset, isPhone,
+  PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset,
 } from '../src/render/quality.js';
 
 test('quality defaults are the highest levels', () => {
@@ -82,6 +82,19 @@ test('preset choice: URL, then stored, then by device', () => {
     assert.deepEqual(choosePreset({ url: 'ultra', stored: 'medium', phone: false }), { name: 'medium', source: 'stored' });
     assert.deepEqual(choosePreset({ url: null, stored: 'garbage', phone: true }), { name: 'medium', source: 'auto' });
   } finally { console.warn = warn; }
+});
+
+test('inherited object keys are not presets, from the URL or from storage', () => {
+  const warn = console.warn; console.warn = () => {};
+  try {
+    for (const bad of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+      assert.equal(isPreset(bad), false, bad);
+      assert.deepEqual(choosePreset({ url: bad, stored: null, phone: false }), { name: 'high', source: 'auto' }, `url ${bad}`);
+      assert.deepEqual(choosePreset({ url: bad, stored: 'low', phone: false }), { name: 'low', source: 'stored' }, `url ${bad} over stored`);
+      assert.deepEqual(choosePreset({ url: null, stored: bad, phone: true }), { name: 'medium', source: 'auto' }, `stored ${bad}`);
+    }
+  } finally { console.warn = warn; }
+  for (const name of PRESET_NAMES) assert.equal(isPreset(name), true);
 });
 
 test('a phone is a coarse pointer on a small screen', () => {
