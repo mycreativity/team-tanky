@@ -12,7 +12,8 @@ Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.
 The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/structures.py (with
 their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
-Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
+Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py and the
+tanks of tanks.py):
     near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
@@ -2079,7 +2080,8 @@ def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
     import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES)
+    import tanks  # noqa: E402  (the faction tanks: tanks.py builds, checks and exports them; kept here)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2494,7 +2496,9 @@ def main():
     names = []
     jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
-    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES + structures.NAMES])
+    import tanks  # noqa: E402  (the faction tanks, built by tanks.py: kept, not built here)
+    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs]
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES])
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [(k, far) for k, far in jobs if k in ONLY]

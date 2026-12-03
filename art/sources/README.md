@@ -29,3 +29,10 @@ resolution, UVs, materials or textures reach the exported GLBs.
 Files per asset (exact URLs and hashes in `fetch_scans.py`): the 1k `.gltf`, the mesh `.bin`,
 `*_diff_1k.jpg` (albedo) and, where the asset has one, `*_arm_1k.jpg` (AO in red). Downloaded
 2 December 2026 from `https://dl.polyhaven.org/file/ph-assets/Models/`.
+
+## Faction tanks (nothing downloaded)
+
+The four tank models (`assets/models/tank_{fleet,mountain}_{light,heavy}.glb` and their `_far`
+models) are scripted from scratch by `tools/blender/kit/tanks.py`, in the style of the boards
+`art/boards/r4-B-tanks-vloot.jpeg` and `art/boards/r6-A-tanks-berg-eigen-vormen.jpeg`. No
+third-party geometry, texture or scan goes into them.
