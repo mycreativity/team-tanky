@@ -188,7 +188,7 @@ export function orderMove(match, side, ids, x, z) {
 
 /** A move order ends an attack order. */
 function endAttack(t) {
-  t.target = null; t.chase = null;
+  t.target = null; t.attackAngle = null; t.chase = null;
 }
 
 /**

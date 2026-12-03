@@ -55,17 +55,25 @@
 // drive.js ('halted').
 //
 // Attack orders (orderAttack): the tanks' `target` is the enemy's id. A tank with a target:
-//   - out of range: it chases. It plans a route to the point on the line from the target to
-//     itself CHASE_STOP of its level-ground range from the target (or, without a route there,
-//     to the target itself), and plans again when it has no route or the target has moved
+//   - out of range: it chases. It plans a route to its firing spot: ATTACK_RING of its
+//     level-ground range from the target, in the direction `attackAngle`. orderAttack gives
+//     the angles: one fan centred on the side of the target the group comes from (the line
+//     from the target to the group's centre), ATTACK_SPACING metres apart on the light
+//     tanks' ring (at most a full circle), handed out in the order the tanks stand around
+//     the target. So a group fans out instead of queuing for one spot, and the heavy tanks,
+//     whose ring lies farther out, never stand on the line a light tank drives in on (one
+//     tank: straight towards itself). A spot
+//     out of reach, or snapped farther than CHASE_STOP of the range, gives way to a route to
+//     the target itself. It plans again when it has no route or the target has moved
 //     over CHASE_MOVED metres or CHASE_MOVED_SHARE of the distance since (a far target moves
 //     a long way before the route changes much), at most once every CHASE_REPLAN seconds. A
 //     route search can cost milliseconds on a big island, so the match plans at most
 //     CHASE_PLANS chases a step; the others wait their turn (an order plans at once). With
 //     no route at all it gives up the order: target cleared, a 'halted' event.
-//   - in range: it drives on to its chase point until within CHASE_STOP of the range, then
-//     brakes to a stop (stopSoon in drive.js) and fires. An attack order given to a tank that
-//     is already in range stops it the same way: the attack replaces a move order.
+//   - in range: it drives on until braking now would bring it to rest within CHASE_STOP of
+//     the range, then brakes to a stop (stopSoon in drive.js) and fires. An attack order
+//     given to a tank that is already in range stops it the same way: the attack replaces a
+//     move order.
 //   - a move order (orderMove) ends the attack order; so does giving up the route (held up
 //     too long, drive.js), and the target's destruction: the target is cleared, and a tank
 //     still chasing brakes to a stop. It does not go back to an earlier move order.
@@ -84,7 +92,7 @@
 
 import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL, blockCircle, relabelRegions } from '../world/navgrid.js';
-import { SIM_DT, bodyRadius, planRoute, stopSoon, turnTurret } from './drive.js';
+import { SIM_DT, bodyRadius, brakeDistance, planRoute, stopSoon, turnTurret } from './drive.js';
 import { RULES } from './rules.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -95,7 +103,9 @@ const CRATER_RADIUS = 2.5; // metres
 const COVER_RADIUS = 8; // metres around the target ...
 const COVER_TREES = 3; // ... with at least this many pines: among trees
 const TREE_PREFIX = 'pine_'; // the tree kinds
-const CHASE_STOP = 0.85; // a chase ends this fraction of the range from the target
+const ATTACK_RING = 0.8; // a firing spot is this fraction of the level-ground range from the target
+const ATTACK_SPACING = 9; // metres between neighbouring firing spots of a group's light tanks
+const CHASE_STOP = 0.85; // a chase ends with the tank at rest within this fraction of the range
 const CHASE_MOVED = 5; // metres the target moves before a chase is planned again ...
 const CHASE_MOVED_SHARE = 0.2; // ... or this share of the distance to it, whichever is more
 const CHASE_REPLAN = 1; // seconds between two chase plans of a tank at least
@@ -119,12 +129,33 @@ export function orderAttack(match, side, ids, targetId) {
     if (t && t.side === side && !tanks.includes(t)) tanks.push(t);
   }
   if (!tanks.length) return invalid;
+  attackAngles(target, tanks);
   for (const t of tanks) {
     t.target = target.id;
     t.chase = null;
     follow(match, t, true);
   }
   return { ok: true };
+}
+
+/**
+ * The directions of the firing spots of the tanks attacking `target` (see the header): one
+ * fan of angles centred on the side of the target the group comes from, ATTACK_SPACING
+ * metres apart on the light tanks' ring (at most a full circle), given out in the order the
+ * tanks stand around the target.
+ */
+function attackAngles(target, tanks) {
+  let cx = 0, cz = 0;
+  for (const t of tanks) { cx += t.x / tanks.length; cz += t.z / tanks.length; }
+  const base = Math.atan2(cz - target.z, cx - target.x);
+  const around = (t) => wrapAngle(Math.atan2(t.z - target.z, t.x - target.x) - base);
+  const fan = [...tanks].sort((a, b) => around(a) - around(b) || a.id - b.id);
+  const step = Math.min(ATTACK_SPACING / (ATTACK_RING * RULES.light.range), (2 * Math.PI) / fan.length);
+  fan.forEach((t, i) => { t.attackAngle = wrapAngle(base + (i - (fan.length - 1) / 2) * step); });
+}
+
+function wrapAngle(a) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
 // Chase plans left in this step (see CHASE_PLANS).
@@ -149,22 +180,31 @@ function follow(match, t, fresh) {
   if (d > range) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
-    if (fresh) chase(match, t, target, d);
+    if (fresh) chase(match, t, target);
     else if (plansLeft > 0 && since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d))) {
       plansLeft--;
-      chase(match, t, target, d);
+      chase(match, t, target);
     }
-  } else if (fresh || (t.chase && d <= range * CHASE_STOP)) {
+  } else if (fresh || (t.chase && d - brakeDistance(t.speed) <= range * CHASE_STOP)) {
     t.chase = null;
     stopSoon(match.nav, t);
   }
 }
 
-/** Plans the chase of `target` (d metres away); gives up the order without a route. */
-function chase(match, t, target, d) {
-  const k = Math.min(d, CHASE_STOP * RULES[t.kind].range) / d;
-  const x = target.x + (t.x - target.x) * k, z = target.z + (t.z - target.z) * k;
-  if (planRoute(match.nav, t, x, z).ok || planRoute(match.nav, t, target.x, target.z).ok) {
+/**
+ * Plans the chase of `target`: a route to the tank's firing spot by it, or to the target
+ * itself when the spot is out of reach or snaps out of range; gives up the order without
+ * any route.
+ */
+function chase(match, t, target) {
+  const { nav } = match, range = RULES[t.kind].range;
+  const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
+  const spot = planRoute(nav, t, target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range);
+  let ok = spot.ok;
+  if (!ok || Math.hypot(spot.dest.x - target.x, spot.dest.z - target.z) > CHASE_STOP * range) {
+    ok = planRoute(nav, t, target.x, target.z).ok || ok;
+  }
+  if (ok) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }

@@ -122,8 +122,9 @@ const NEAR = 15; // metres
  * (`odometer`, `turnOdometer`), the seconds it has been held up by others (`held`) and the
  * id of the tank that held it (`blocker`), and when it last gave up an order (`haltedAt`,
  * match time, kept by the match). Combat (src/sim/combat.js) keeps the id of an ordered
- * target (`target`), the seconds until the gun is loaded (`reload`, 0 = loaded) and where the
- * target stood when the chase was last planned (`chase`, {x, z, time} or null).
+ * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
+ * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
+ * chase was last planned (`chase`, {x, z, time} or null).
  */
 export function createTank({ id, side, kind, x, z, heading = 0 }) {
   return {
@@ -135,7 +136,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null,
     haltedAt: null, // match time of the last order given up (set by the match)
-    target: null, reload: 0, chase: null, // combat (combat.js)
+    target: null, attackAngle: null, reload: 0, chase: null, // combat (combat.js)
   };
 }
 
@@ -319,9 +320,14 @@ export function turnTurret(tank, want, rate) {
 export function stopSoon(nav, tank) {
   if (!tank.path) return;
   if (tank.speed < HELD_SPEED) { stop(tank); tank.dest = null; return; }
-  const brake = (tank.speed * tank.speed) / (2 * ACCEL) + ARRIVE;
+  const brake = brakeDistance(tank.speed) + ARRIVE;
   const x = tank.x + Math.cos(tank.heading) * brake, z = tank.z + Math.sin(tank.heading) * brake;
   if (!planRoute(nav, tank, x, z).ok) { stop(tank); tank.dest = null; }
+}
+
+/** Metres a tank at `speed` m/s rolls while braking to a stop at ACCEL. */
+export function brakeDistance(speed) {
+  return (speed * speed) / (2 * ACCEL);
 }
 
 /** Arrived, or the order is over: no path, standing still. */

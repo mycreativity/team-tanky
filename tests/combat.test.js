@@ -412,6 +412,32 @@ test('an ordered target is chased into range', () => {
   assert.equal(a.target, b.id, 'the order holds while the target lives');
 });
 
+test('a group attack: every tank gets into range of the one target and fires at it', () => {
+  // A block of tanks and one sturdy enemy that stands still, far off: three light and two
+  // heavy tanks straight ahead of the target, and six light and two heavy at an angle.
+  const cases = [
+    { block: [[110, 133, 'light'], [110, 141, 'light'], [110, 149, 'light'], [100, 137, 'heavy'], [100, 145, 'heavy']], at: { x: 260, z: 141 } },
+    { block: [[100, 125, 'light'], [108, 125, 'light'], [116, 125, 'light'], [124, 125, 'light'], [100, 133, 'light'], [108, 133, 'light'], [116, 133, 'heavy'], [124, 133, 'heavy']], at: { x: 250, z: 210 } },
+  ];
+  for (const { block, at } of cases) {
+    const m = matchWith(flatLevel, [
+      ...block.map(([x, z, kind]) => ({ side: 0, kind, x, z, hp: 1e9 })),
+      { side: 1, kind: 'heavy', x: at.x, z: at.z, heading: Math.PI, hp: 1e9 },
+    ]);
+    const ours = m.tanks.slice(0, block.length), target = m.tanks[block.length];
+    assert.deepEqual(orderAttack(m, 0, ours.map((t) => t.id), target.id), { ok: true });
+    const events = run(m, 50);
+    assert.deepEqual(events.filter((e) => e.type === 'halted'), [], `${block.length} tanks: nobody gave up`);
+    for (const t of ours) {
+      const d = Math.hypot(t.x - target.x, t.z - target.z), where = `${block.length} tanks: tank ${t.id} (${t.kind})`;
+      assert.equal(t.target, target.id, `${where} keeps its order`);
+      assert.ok(d <= RULES[t.kind].range, `${where} ${d.toFixed(1)} m from the target`);
+      assert.ok(events.some((e) => e.type === 'shot' && e.id === t.id && e.target === target.id), `${where} fired at it`);
+      assert.equal(t.path, null, `${where} stands`);
+    }
+  }
+});
+
 test('an ordered target is preferred over a nearer enemy; the order ends when the target dies', () => {
   const m = matchWith(flatLevel, [
     { side: 0, kind: 'heavy', x: 200, z: 141 },
