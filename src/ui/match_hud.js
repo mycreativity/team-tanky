@@ -133,7 +133,7 @@ export function createMatchHud({ onRematch } = {}) {
   document.body.appendChild(element);
   document.body.appendChild(end);
 
-  const shown = { result: null, resultSide: -1 }; // the values on screen, so only changes touch the DOM
+  const shown = { hasResult: false, winner: null, reason: null, resultSide: -1 }; // the values on screen, so only changes touch the DOM
   const _bar = { yours: 0, theirs: 0, holder: null };
   const set = (key, value, write) => { if (shown[key] !== value) { shown[key] = value; write(value); } };
 
@@ -156,9 +156,11 @@ export function createMatchHud({ onRematch } = {}) {
         labelYou.classList.toggle('plateau-held', v === 'you');
         labelEnemy.classList.toggle('plateau-held', v === 'enemy');
       });
-      // The result (its time stops with it, so the result and the side say what is shown).
-      if (result !== shown.result || side !== shown.resultSide) {
-        shown.result = result; shown.resultSide = side;
+      // The result by its fields, not its identity (an online client gets a new object with every
+      // snapshot); its time stops with it, so winner, reason and side say what is shown.
+      const has = !!result, winner = has ? result.winner : null, why = has ? result.reason : null;
+      if (has !== shown.hasResult || winner !== shown.winner || why !== shown.reason || side !== shown.resultSide) {
+        shown.hasResult = has; shown.winner = winner; shown.reason = why; shown.resultSide = side;
         if (result && end.hidden) shownAt = performance.now(); // armed later; a side switch does not re-arm
         if (!result) shownAt = null;
         end.hidden = !result;

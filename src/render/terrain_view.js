@@ -577,6 +577,9 @@ function wearAlbedo(painted) {
       // a threshold reads as square specks).
       vec2 cp = mat2(0.8, -0.6, 0.6, 0.8) * wp;
       float lump = tNoise(wp * 1.7 + 17.0) * 0.65 + tNoise(cp * 4.3 - 5.0) * 0.35;
+      // Whole arcs of the rim (a 3-4 m noise, about a crater's size) throw out more earth or
+      // almost none, so seen from afar no crater wears an even light ring.
+      float arcs = smoothstep(0.3, 0.7, tNoise(wp * 0.28 + 41.0));
       vec3 ground = diffuseColor.rgb;
       // Thrown clods (about 0.3 m) on the rim and, sparser, spilled past it to the profile's
       // end; faded out before they would shrink to specks.
@@ -586,7 +589,7 @@ function wearAlbedo(painted) {
       float clod = smoothstep(thr, thr + 0.12, cn) * clodFade * smoothstep(0.72, 0.92, cd) * (1.0 - smoothstep(1.4, 1.53, cd));
       // The rim: earth thrown out of the hole, in patches a little towards turned-over earth,
       // broken up (never an even light ring).
-      vec3 rimCol = mix(ground, uChurnEarth, ${CRATER_RIM_EARTH.toFixed(2)} * (0.3 + 1.4 * lump)) * (0.7 + 0.5 * lump);
+      vec3 rimCol = mix(ground, uChurnEarth, ${CRATER_RIM_EARTH.toFixed(2)} * (0.3 + 1.4 * lump) * (0.15 + 1.25 * arcs)) * (0.7 + 0.5 * lump);
       // The bowl: brown burnt earth, darkest only in its deepest part.
       vec3 burnt = mix(uScorchCore, uScorchEdge, smoothstep(0.1, 0.75, cd + (lump - 0.5) * 0.3)) * (0.85 + 0.3 * lump);
       vec3 col = mix(burnt, rimCol, smoothstep(0.72, 0.98, cd + (lump - 0.5) * 0.22));
@@ -601,7 +604,7 @@ function wearAlbedo(painted) {
       float ol = length(out2);
       if (ol > 1e-4) {
         float dh = (craterHeight(cd + 0.03) - craterHeight(cd - 0.03)) / 0.06;
-        dh *= mix(1.0, 0.35 + 1.1 * lump, smoothstep(0.8, 0.95, cd)); // a lumpy rim, not an even bead
+        dh *= mix(1.0, (0.35 + 1.1 * lump) * (0.2 + arcs), smoothstep(0.8, 0.95, cd)); // a lumpy, broken rim, not an even bead
         vec2 grad = out2 / ol * dh * ${CRATER_RELIEF.toFixed(2)} * (1.0 - smoothstep(0.25, 0.6, mpp));
         terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
       }
