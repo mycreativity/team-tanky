@@ -35,7 +35,7 @@ test('shortest-angle heading interpolation across ±π', () => {
   near(Math.abs(wrapAngle(u.heading - Math.PI)), 0, 1e-9);
   near(Math.abs(wrapAngle(u.turret - Math.PI)), 0, 1e-9);
   assert.ok(u.heading <= Math.PI && u.heading > -Math.PI, 'wrapped into (-pi, pi]');
-  // a quarter of the way: 3.0 + 0.0708
+  // three quarters of the way: 3.0 + 0.212
   const q = byId(buf.sample(1.175), 1);
   near(wrapAngle(q.heading - (3.0 + 0.75 * (2 * Math.PI - 6) * 1)), 0, 1e-9);
 });
@@ -87,6 +87,10 @@ test('after a gap jumps to the newest snap', () => {
   stall.push(snap(1.0, [tank(1, { x: 0 })]), 1.0);
   stall.push(snap(3.0, [tank(1, { x: 20 })]), 3.0);
   near(byId(stall.sample(3.05), 1).x, 20);
+  // past the newest after a stall: held, not extrapolated along the stall's 2 s of motion
+  const held = byId(stall.sample(3.2), 1); // render time 3.1
+  near(held.x, 20);
+  assert.equal(held.speed, 0);
 
   // The page itself paused (no frames for a long while): the next sample is at the newest.
   const pause = createSnapshotBuffer({ delay: 0.1 });
@@ -100,4 +104,35 @@ test('after a gap jumps to the newest snap', () => {
   assert.equal(pause.push(snap(0, [tank(1, { x: -5 })]), 11), true);
   assert.equal(pause.size, 1);
   near(byId(pause.sample(11.1), 1).x, -5);
+});
+
+test('render clock: a late snapshot does not hold the picture back; render time never goes back', () => {
+  const step = 1 / 15;
+  const at = (t) => tank(1, { x: 10 * t }); // 10 m/s along +x
+  // on time until t 1.0, then one snapshot (t 1.1) 0.3 s late
+  const late = createSnapshotBuffer({ delay: 0.1 });
+  for (let k = 0; k <= 10; k++) late.push(snap(k / 10, [at(k / 10)]), k / 10);
+  near(byId(late.sample(1.05), 1).x, 9.5, 1e-9);
+  late.push(snap(1.1, [at(1.1)]), 1.4);
+  // the smallest offset (0) still counts: render time 1.3, 0.2 s past t 1.1 → x 13
+  near(late.renderTime(1.4), 1.3, 1e-9);
+  near(byId(late.sample(1.4), 1).x, 13, 1e-9);
+
+  // latency rises from 0 to 0.3 s for longer than the offset window (45 snapshots): when the
+  // last on-time offset rolls out, render time waits instead of stepping back
+  const rise = createSnapshotBuffer({ delay: 0.1 });
+  let lastRt = -Infinity, lastX = -Infinity;
+  for (let k = 0; k <= 150; k++) {
+    const t = k * step;
+    const arrival = k < 45 ? t : t + 0.3;
+    rise.push(snap(t, [at(t)]), arrival);
+    const x = byId(rise.sample(arrival), 1).x;
+    const rt = rise.renderTime(arrival);
+    assert.ok(rt >= lastRt - 1e-12, `render time went back at snapshot ${k}: ${rt} < ${lastRt}`);
+    assert.ok(x >= lastX - 1e-9, `tank stepped back at snapshot ${k}: ${x} < ${lastX}`);
+    lastRt = rt;
+    lastX = x;
+  }
+  // and it catches up with the new latency: 0.4 s behind the last arrival
+  near(lastRt, 150 * step + 0.3 - 0.3 - 0.1, 1e-9);
 });

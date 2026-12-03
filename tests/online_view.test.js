@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOnlineView, createTrackLog } from '../src/net/online_view.js';
+import { createOnlineView, createTrackLog, MAX_PENDING } from '../src/net/online_view.js';
 import { STAMP_FLOATS } from '../src/sim/drive.js';
 
 // Messages in the wire format of src/net/protocol.js.
@@ -81,7 +81,10 @@ test('snap stamps and events wait until their time is drawn', () => {
   assert.deepEqual(late.craters.at(-1), { x: 1, z: 2, r: 3 });
   assert.ok(!late.units.some((u) => u.id === 6), 'tank 6 gone as its wreck appears');
   assert.equal(v.frame(100.3).events.length, 0, 'events once');
-  // a snap's routes replace the older ones; capture is the newest
+  // a snap's routes replace the older ones (tank 1 arrived: no route any more); capture is the newest
+  const own = late.units.find((u) => u.id === 1);
+  assert.equal(own.path, undefined);
+  assert.equal(own.dest, undefined);
   assert.deepEqual(late.capture, { owner: 0, progress: 0.5 });
 });
 
@@ -116,6 +119,10 @@ test('a rematch full is a new match; a reconnect full is not; clear() empties', 
   assert.equal(m.newMatch, true);
   assert.equal(m.tracks.count, 0);
   assert.deepEqual(m.wrecks, []);
+  // a full at the same time but with fewer stamps than the log is a new match too
+  v.applySnap(snap(0.1, { stamps: stamps(0, 4) }), 110.1);
+  v.frame(110.3);
+  assert.deepEqual(v.applyFull(full({ t: 0.1, wrecks: [], craters: [], stamps: stamps(0, 1) }), 111), { newMatch: true });
   v.clear();
   const c = v.frame(111);
   assert.deepEqual(c.units, []);
@@ -124,4 +131,32 @@ test('a rematch full is a new match; a reconnect full is not; clear() empties', 
   assert.equal(v.hasMatch, false);
   v.applySnap(snap(5.3), 111.1);
   assert.deepEqual(v.frame(111.5).units, [], 'snaps before a full state are ignored');
+});
+
+test('back after snapshots kept coming with no frames: state applied, only the last 0.5 s of effects handed out', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100); // t 5 arrives at 100: the clock offset is 95
+  v.frame(100);
+  // 30 s of on-time snapshots (15 a second) while the page draws nothing (an app switch)
+  const n = 450;
+  for (let k = 1; k <= n; k++) {
+    const t = 5 + k / 15;
+    const events = [{ type: 'shot', id: 1, shell: k, target: 6, x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 1 }, flight: 0.5 }];
+    if (k === 75) {
+      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 });
+    }
+    if (k === n - 20) events.push({ type: 'ended', winner: 0, reason: 'eliminated' });
+    v.applySnap(snap(t, { tanks: [T(1, 0, 10, 10)], stamps: stamps(3 + k - 1, 1), events }), 95 + t);
+  }
+  const f = v.frame(130.05); // render time 34.95; the newest snapshot is t 35
+  const shots = f.events.filter((e) => e.type === 'shot').map((e) => e.shell);
+  assert.ok(shots.length > 0 && shots.length <= 8, `only the recent shots (${shots.length})`);
+  for (const k of shots) assert.ok(5 + k / 15 >= 34.95 - 0.5 - 1e-9, `shot of snapshot ${k} is recent`);
+  assert.ok(!f.events.some((e) => e.type === 'destroyed'), 'no plume for a tank destroyed 25 s ago');
+  assert.ok(f.events.some((e) => e.type === 'ended'), 'a stale ended still goes out (not an effect)');
+  assert.equal(f.wrecks.at(-1).id, 6, 'the wreck is there');
+  assert.deepEqual(f.craters.at(-1), { x: 7, z: 8, r: 2 }, 'the crater is there');
+  assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });
+  assert.equal(f.tracks.count, 3 + n - 1, 'every stamp up to render time');
+  assert.ok(n > MAX_PENDING, 'the backlog was longer than the pending cap');
 });

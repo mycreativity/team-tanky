@@ -13,8 +13,9 @@
 //   setWrecks), the wear map (stampNew; restampAll after a full state, which also follows a
 //   reconnect) and, when they exist, Task 7's combat view, match HUD and health bars.
 // - Orders: a tap with a selection sends move or attack at once and the ring shows at once
-//   (white for a move, amber on an attacked tank; red at once when the order could not be
-//   sent); a 'refused' answer draws the red ring at the refused point.
+//   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
+//   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
+//   refused point.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
 //   camera stays where ?view put it until the first match state has come (so the debug
@@ -125,7 +126,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
 
   const overlay = createPlayOverlay({
     onPlay() {
-      if (client.send({ type: 'play' })) { joining = true; showLobby(); }
+      if (client.send({ type: 'play' })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
   });
@@ -287,8 +288,12 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
         const sent = client.send({ type: 'move', ids: r.move.ids, x: r.move.x, z: r.move.z });
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: sent }); // before any answer; 'refused' adds the red ring
       }
-      if (r.attack && client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
-        tanks.showTarget(r.attack.target);
+      if (r.attack) {
+        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) tanks.showTarget(r.attack.target);
+        else { // not sent (connection lost): the red ring on the target, as for a move
+          const t = units.find((u) => u.id === r.attack.target);
+          if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
+        }
       }
     },
     selectAll() {

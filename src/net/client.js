@@ -24,9 +24,11 @@
 //   a new connection is welcomed, onRestart is called (the page reloads: its files may have
 //   changed, and the match is gone anyway).
 // - Orders are not queued while disconnected: send() returns false and the order is lost.
-// - A screen wake lock (navigator.wakeLock, where the browser has it) is held while the lobby
-//   state is 'playing', and asked for again when the page becomes visible (the browser
-//   releases it when the page is hidden).
+// - A screen wake lock (navigator.wakeLock, where the browser has it) is held while this page
+//   has a seat (the welcome's side is 0 or 1) and the lobby state is 'waiting', 'playing' or
+//   'ended', so a phone does not lock while it waits for the other player or for a rematch;
+//   keepAwake() asks for it straight from the [Play] tap (a user gesture). It is asked for
+//   again when the page becomes visible (the browser releases it when the page is hidden).
 // The browser APIs are injectable, so the logic has Node tests (tests/client.test.js).
 
 export const TOKEN_KEY = 'tanky.token';
@@ -134,7 +136,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
  * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
  * window (for 'pageshow' and 'online'), wakeLock; and hiddenMs, staleMs, watchdogMs.
- * @returns {{send(msg): boolean, close(): void, resume(): void, readonly state: string|null,
+ * @returns {{send(msg): boolean, close(): void, resume(): void, keepAwake(): void, readonly state: string|null,
  *   readonly connected: boolean, readonly attempt: number}}
  */
 export function connectGame({
@@ -201,7 +203,7 @@ export function connectGame({
         attempt = 0;
         writeToken(storage, msg.token);
         state = msg.state ?? null;
-        wakeLock.set(state === 'playing');
+        wakeLock.set((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
         if (restarted) { restarted = false; onRestart?.(); }
         onWelcome?.(msg);
         onState?.(state, msg);
@@ -281,6 +283,8 @@ export function connectGame({
       }
     },
     resume,
+    /** Asks for the wake lock now (the [Play] tap); the next welcome decides whether it stays. */
+    keepAwake() { if (!closed) wakeLock.set(true); },
     close() {
       closed = true;
       if (timer !== null) { cancel(timer); timer = null; }

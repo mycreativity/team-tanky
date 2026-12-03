@@ -16,7 +16,12 @@
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   result    null | {winner, reason}
-//   events    the match events that became due this frame (their snapshot's time passed)
+//   events    the match events that became due this frame (their snapshot's time passed),
+//             without the effects (shot, hit, miss, destroyed) of snapshots more than
+//             STALE_EFFECTS (0.5 s) behind render time: after the page was hidden while
+//             snapshots kept coming (an app switch, a background tab), the first frame back
+//             jumps to the newest snapshot and must not set off every shot it missed at once.
+//             Their wrecks, craters, result and stamps are applied all the same.
 //   tracks    {count, data}: the track log up to the stamps that are due, for
 //             wear_map.stampNew / restampAll (the stamps of a snapshot appear when its time is
 //             drawn, so a track never runs ahead of its tank)
@@ -26,11 +31,17 @@
 //             wear map first
 //   side      the player's side from the last full state (null before one)
 // Events, wrecks, craters and stamps are applied when their snapshot's time is drawn, so a wreck
-// replaces its tank the moment the tank vanishes, not 100 ms before.
+// replaces its tank the moment the tank vanishes, not 100 ms before. While no frames are drawn,
+// at most MAX_PENDING snapshots wait; older ones are applied as they are pushed out (their
+// events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
+
+export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
+export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
+const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed']);
 
 /**
  * A growable track log {count, data: Float32Array} in the sim's layout (STAMP_FLOATS numbers
@@ -113,6 +124,15 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     newMatch = true;
   }
 
+  /** Applies a due snapshot's events and stamps; its events go to `out` (effects only when `effects`). */
+  function release(p, out, effects) {
+    for (const e of p.events) {
+      applyEvent(e);
+      if (out && (effects || !EFFECTS.has(e.type))) out.push(e);
+    }
+    due.count = Math.max(due.count, p.stampEnd);
+  }
+
   function applyEvent(e) {
     if (e.type === 'destroyed') {
       if (wrecks.some((w) => w.id === e.id)) return;
@@ -166,6 +186,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count });
+      if (pending.length > MAX_PENDING) release(pending.shift(), null, false); // no frames for a while
     },
 
     /** Empties everything (the lobby went back to idle: the match is gone). */
@@ -178,8 +199,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       const events = [];
       while (pending.length && pending[0].t <= rt) {
         const p = pending.shift();
-        for (const e of p.events) { applyEvent(e); events.push(e); }
-        due.count = Math.max(due.count, p.stampEnd);
+        release(p, events, p.t >= rt - STALE_EFFECTS);
       }
       due.data = log.data;
       for (const u of units) {

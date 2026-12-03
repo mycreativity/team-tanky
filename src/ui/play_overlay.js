@@ -11,6 +11,9 @@
 //                        once this player asked for the rematch; without it a card of its own:
 //                        "You win" / "You lose" / "Draw", the reason, [Rematch].
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
+// It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
+// hides the [All] button unless it is 'playing', which only a seated player gets (a third
+// visitor's state is 'full').
 
 const TITLE = 'Team Tanky';
 const REASONS = {
@@ -105,6 +108,9 @@ export function createPlayOverlay({ onPlay, onRematch }) {
     get model() { return model; },
     set(s) {
       model = overlayModel(s);
+      // for style.css (the [All] button only while playing), screenshots and checks; before the
+      // early return: 'playing' and 'ended' under Task 7's HUD can give the same model
+      document.documentElement.dataset.lobby = s.state ?? 'connecting';
       const k = JSON.stringify(model);
       if (k === key) return;
       key = k;
@@ -125,7 +131,6 @@ export function createPlayOverlay({ onPlay, onRematch }) {
       }
       banner.hidden = !model.banner;
       banner.textContent = model.banner ?? '';
-      document.documentElement.dataset.lobby = s.state ?? 'connecting'; // for screenshots and checks
     },
   };
 }

@@ -157,6 +157,7 @@ test('reconnects with backoff 0.5, 1, 2, 4, 5, 5 s; a welcome resets it; orders 
   assert.deepEqual(gaps, [0.5, 1, 2, 4, 5, 5]);
   assert.equal(c.send({ type: 'move', ids: [1], x: 0, z: 0 }), false, 'not open: dropped, not queued');
   w.last.open();
+  assert.deepEqual(w.last.sent, [{ type: 'hello' }], 'the dropped order is not sent once open');
   assert.equal(c.attempt, 6, 'opening alone does not reset the backoff');
   w.last.receive(welcome('playing'));
   assert.equal(c.attempt, 0);
@@ -165,7 +166,8 @@ test('reconnects with backoff 0.5, 1, 2, 4, 5, 5 s; a welcome resets it; orders 
   const n = w.sockets.length;
   w.advance(1);
   assert.equal(w.sockets.length, n + 1, 'back to 0.5 s after a welcome');
-  assert.equal(w.last.sent.length, 0, 'nothing queued from before');
+  w.last.open();
+  assert.deepEqual(w.last.sent, [{ type: 'hello', token: 'tok_abcdefgh12' }], 'nothing queued from before');
   c.close();
   const after = w.sockets.length;
   w.advance(20000);
@@ -227,6 +229,40 @@ test('back from a locked screen: reconnects at once; a short hide keeps the sock
   c.close();
 });
 
+test('back after more than 2 s hidden reconnects in any state; a 1.5 s hide keeps the socket', () => {
+  // 'waiting': the stale check and the watchdog only run while playing, so the hidden time is
+  // the only way back to a live socket after a lock (iOS may leave one that still says OPEN).
+  const w = fakeWorld();
+  const c = connectGame(w.options());
+  w.last.open();
+  w.last.receive(welcome('waiting'));
+  w.setVisible(false);
+  w.advance(1500);
+  w.setVisible(true);
+  assert.equal(w.sockets.length, 1, '1.5 s hidden: kept');
+  w.setVisible(false);
+  w.advance(3000);
+  w.setVisible(true);
+  assert.equal(w.sockets.length, 2, '3 s hidden: replaced');
+  c.close();
+  // 'ended' too, and 'playing' with the stale check out of the way
+  for (const [state, extra] of [['ended', {}], ['playing', { staleMs: 1e9, watchdogMs: 1e9 }]]) {
+    const v = fakeWorld();
+    const d = connectGame(v.options(extra));
+    v.last.open();
+    v.last.receive(welcome(state));
+    v.setVisible(false);
+    v.advance(1500);
+    v.setVisible(true);
+    assert.equal(v.sockets.length, 1, `${state}: 1.5 s hidden kept`);
+    v.setVisible(false);
+    v.advance(3000);
+    v.setVisible(true);
+    assert.equal(v.sockets.length, 2, `${state}: 3 s hidden replaced`);
+    d.close();
+  }
+});
+
 test('watchdog: a silent playing connection is replaced; idle silence is fine', () => {
   const w = fakeWorld();
   const c = connectGame(w.options({ watchdogMs: 4000 }));
@@ -244,16 +280,23 @@ test('watchdog: a silent playing connection is replaced; idle silence is fine', 
   c.close();
 });
 
-test('wake lock while playing, released otherwise, asked again when visible', async () => {
+test('wake lock for a seated player while waiting, playing or ended; released otherwise; asked again when visible', async () => {
   const w = fakeWorld();
   const c = connectGame(w.options());
   w.last.open();
-  w.last.receive(welcome('waiting'));
+  w.last.receive(welcome('idle', { side: null }));
   await flush();
-  assert.equal(w.locks.requests, 0);
-  w.last.receive(welcome('playing'));
+  assert.equal(w.locks.requests, 0, 'idle: no lock');
+  c.keepAwake(); // the [Play] tap asks at once (a user gesture)
   await flush();
   assert.equal(w.locks.requests, 1);
+  assert.ok(w.locks.held);
+  w.last.receive(welcome('waiting')); // seated: the phone must not lock while waiting
+  await flush();
+  assert.equal(w.locks.requests, 1, 'still the same lock');
+  assert.ok(w.locks.held);
+  w.last.receive(welcome('playing'));
+  await flush();
   assert.ok(w.locks.held);
   // the browser releases it when the page is hidden; visible again asks again
   w.locks.held.systemRelease();
@@ -262,10 +305,19 @@ test('wake lock while playing, released otherwise, asked again when visible', as
   w.setVisible(true);
   await flush();
   assert.equal(w.locks.requests, 2);
-  w.last.receive(welcome('ended'));
+  w.last.receive(welcome('ended')); // the end screen: still held, a rematch may follow
+  await flush();
+  assert.ok(w.locks.held);
+  assert.equal(w.locks.released, 0);
+  w.last.receive(welcome('idle', { side: null })); // the seat is gone
   await flush();
   assert.equal(w.locks.released, 1);
   assert.equal(w.locks.held, null);
+  // a third visitor (no seat) gets none
+  w.last.receive(welcome('full', { side: null }));
+  await flush();
+  assert.equal(w.locks.held, null);
+  assert.equal(w.locks.requests, 2);
   c.close();
   // no wake lock API: nothing breaks
   const plain = createWakeLock({ navigator: {}, document: { visibilityState: 'visible' } });

@@ -185,6 +185,9 @@ body {
   left: max(12px, env(safe-area-inset-left));
   bottom: max(12px, env(safe-area-inset-bottom));
 }
+/* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): [All] only while this
+   player's match is playing, not behind the lobby card or for a third visitor. */
+html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #side-switch {
   position: absolute;
   right: max(12px, env(safe-area-inset-right));
