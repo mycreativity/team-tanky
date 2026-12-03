@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatClock, timeLeft, plateauBar, plateauBarInto, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
-import { healthBar, healthBarInto, barUnder, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
+import { healthBar, healthBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
 test('the clock counts down from 10:00 in whole seconds, rounded up', () => {
@@ -85,4 +85,32 @@ test('[Rematch] takes a tap only REMATCH_ARM_MS after the end card appeared', ()
   assert.equal(rematchArmed(1000, 1000 + REMATCH_ARM_MS - 1), false);
   assert.equal(rematchArmed(1000, 1000 + REMATCH_ARM_MS), true);
   assert.ok(REMATCH_ARM_MS >= 500 && REMATCH_ARM_MS <= 1000);
+});
+
+test('health bars avoid a HUD that was hidden when they were first drawn (the online lobby)', () => {
+  // A minimal DOM: elements with hidden, style, dataset and children.
+  const el = () => ({ hidden: false, style: {}, dataset: {}, children: [], className: '', setAttribute() {}, appendChild(c) { this.children.push(c); } });
+  const saved = { document: globalThis.document, addEventListener: globalThis.addEventListener };
+  globalThis.document = { createElement: el };
+  globalThis.addEventListener = () => {};
+  try {
+    let rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; // display: none
+    let reads = 0;
+    const hud = { getBoundingClientRect() { reads++; return rect; } };
+    const bars = createHealthBars(el(), { avoid: hud });
+    const shown = () => bars.element.children.filter((b) => !b.hidden).length;
+    const under = [{ x: 422, y: 40, fill: 0.5, tone: 'low' }];
+    bars.update(under, 0); // the lobby: no tanks, the HUD hidden
+    bars.update(under, 1);
+    assert.equal(shown(), 1, 'nothing to avoid while the HUD is hidden');
+    rect = { left: 340, top: 8, right: 504, bottom: 62, width: 164, height: 54 }; // the match is on
+    bars.update(under, 1);
+    assert.equal(shown(), 0, 'the shown HUD is avoided without a resize');
+    const n = reads;
+    bars.update(under, 1);
+    assert.equal(reads, n, 'a shown HUD is read once, not every frame');
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.addEventListener = saved.addEventListener;
+  }
 });

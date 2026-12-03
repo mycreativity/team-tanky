@@ -118,3 +118,13 @@ test('full carries wrecks, craters, shells, stamps, capture and result', () => {
   assert.equal(full.stamps.data.length, match.tracks.count * STAMP_FLOATS);
   assert.ok(Object.keys(full.routes).length > 0);
 });
+
+test('a crater reads the same in its event and in a later full state (the page matches them by position)', () => {
+  const match = freshMatch();
+  const crater = { type: 'crater', x: 210.0049, z: 133.0031, r: 1.2 };
+  match.craters.push({ x: crater.x, z: crater.z, r: crater.r });
+  const snap = wire(encodeSnap(match, [crater], 0, 0));
+  const full = decodeFull(wire(encodeFull(match, 0)));
+  const e = snap.events[0];
+  assert.deepEqual(full.craters, [{ x: e.x, z: e.z, r: e.r }]);
+});

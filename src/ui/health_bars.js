@@ -6,8 +6,8 @@
 // Driven by plain data each drawn frame: update(items) with {id, x, y, fill, tone} in CSS
 // pixels (healthBarInto gives fill and tone). A fixed pool of BAR_MAX elements is made once;
 // an element's transform and fill are written only when they change. A bar that would lie
-// under the match HUD (opts.avoid, its rect read once per resize) is hidden, so it never
-// crosses the plateau labels; the bars stay under the HUD.
+// under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
+// hidden) is hidden, so it never crosses the plateau labels; the bars stay under the HUD.
 
 import { RULES } from '../sim/rules.js';
 
@@ -70,7 +70,9 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     bars.push({ bar, fill, x: NaN, y: NaN, f: -1, tone: '', shown: false });
   }
   parent.appendChild(element);
-  let avoidRect = null; // read once per resize, not every frame
+  // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
+  // online lobby hides it until a match is on), so a HUD shown later is still avoided.
+  let avoidRect = null;
   const forget = () => { avoidRect = null; };
   addEventListener('resize', forget);
   addEventListener('orientationchange', forget);
@@ -79,7 +81,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     /** Shows the first `count` of `items` (all of them by default) and hides the rest. */
     update(items, count = items.length) {
       const n = Math.min(count, BAR_MAX);
-      if (avoid && !avoidRect) avoidRect = avoid.getBoundingClientRect();
+      if (avoid && !(avoidRect?.right > avoidRect?.left)) avoidRect = avoid.getBoundingClientRect();
       for (let i = 0; i < BAR_MAX; i++) {
         const b = bars[i];
         const it = i < n ? items[i] : null;

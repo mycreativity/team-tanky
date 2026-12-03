@@ -45,7 +45,8 @@
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
-//   craters  [x, z, r] per crater
+//   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
+//            tell a crater it got as an event from the same one in a later full state
 //   capture  {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   events   the match's events (match.js, combat.js) as they are, numbers rounded
@@ -178,7 +179,7 @@ export function encodeFull(match, side = null, state = null) {
     routes: routesOf(match, side),
     wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
     shells: match.shells.map(shellTuple),
-    craters: match.craters.map((c) => [r2(c.x), r2(c.z), r3(c.r)]),
+    craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
     capture: captureOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stamps: stampsFrom(match, 0),
