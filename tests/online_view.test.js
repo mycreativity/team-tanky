@@ -143,7 +143,7 @@ test('back after snapshots kept coming with no frames: state applied, only the l
     const t = 5 + k / 15;
     const events = [{ type: 'shot', id: 1, shell: k, target: 6, x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 1 }, flight: 0.5 }];
     if (k === 75) {
-      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 });
+      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 }, { type: 'captured', side: 0 });
     }
     if (k === n - 20) events.push({ type: 'ended', winner: 0, reason: 'eliminated' });
     v.applySnap(snap(t, { tanks: [T(1, 0, 10, 10)], stamps: stamps(3 + k - 1, 1), events }), 95 + t);
@@ -158,5 +158,7 @@ test('back after snapshots kept coming with no frames: state applied, only the l
   assert.deepEqual(f.craters.at(-1), { x: 7, z: 8, r: 2 }, 'the crater is there');
   assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });
   assert.equal(f.tracks.count, 3 + n - 1, 'every stamp up to render time');
-  assert.ok(n > MAX_PENDING, 'the backlog was longer than the pending cap');
+  // snapshot 75 was pushed out of the pending cap long before the frame: applied, events not handed out
+  assert.ok(n - 75 > MAX_PENDING);
+  assert.ok(!f.events.some((e) => e.type === 'captured'), 'events of snapshots pushed out of the pending cap are not handed out');
 });
