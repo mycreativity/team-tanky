@@ -1,8 +1,11 @@
 // The match: many tanks on one level, the orders they take and one step of SIM_DT for all of
 // them. Pure JavaScript (no DOM, no Three.js), so the Node server and the page run the same
-// rules. The state changes only through orderMove and stepMatch, and all randomness comes from
-// `match.rng` (seeded), so the same seed, orders and steps always give the same match.
-// Each tank drives by the rules in drive.js; combat, capture and the result come later.
+// rules. The state changes only through orderMove, orderAttack and stepMatch, and all
+// randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
+// the same match. Each tank drives by the rules in drive.js and fights by those in combat.js
+// (attack orders, turrets, shells, wrecks, craters); capture and the result come later.
+// Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
+// of its own.
 //
 // The start: each side gets RULES.duelStart tanks in a loose block in front of its base
 // (side 0 the bay base, side 1 the massif base), START_AHEAD metres towards the centre of
@@ -42,13 +45,21 @@
 //     with bodies of 2.9 and 3.6 m radius a 14 m bridge holds one stream, and the tanks in
 //     the jam give up their orders after 8 s (combat settles it between enemies; a new order
 //     between friends). On open ground two groups pass each other.
+//   - A tank with an attack order is busy and never gives way.
 // Tanks are stepped in the order of match.tanks (by id); that order is fixed, so the result
-// is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events.
+// is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events;
+// giving up ends an attack order too.
+//
+// One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
+// then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat).
 
 import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
+import { steerAttacks, stepCombat } from './combat.js';
+
+export { orderAttack, matchBusy } from './combat.js';
 
 const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group
@@ -65,13 +76,14 @@ const YIELD_AROUND = 24; // metres around the idle tank searched when the route 
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
 
 /**
- * A new match on a level and its navigation grid (buildNavGrid(level)). `mode` is 'sandbox'
- * or 'duel'; both start with RULES.duelStart tanks per side in front of their bases.
- * `seed` seeds match.rng.
+ * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
+ * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart tanks per side in front
+ * of their bases. `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
+ * tests of driving alone); the game always fights.
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true } = {}) {
   const match = {
-    level, nav, mode, time: 0,
+    level, nav, mode, combat, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [],
     capture: { owner: null, progress: 0 },
     result: null,
@@ -124,6 +136,7 @@ export function orderMove(match, side, ids, x, z) {
   const { nav } = match;
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
+    if (r.ok) endAttack(tanks[0]);
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
 
@@ -168,13 +181,22 @@ export function orderMove(match, side, ids, x, z) {
   for (const t of tanks) {
     const p = slotOf.get(t);
     const r = planRoute(nav, t, p.x, p.z);
-    if (r.ok) { dests[t.id] = r.dest; any = true; } else refused ??= r.reason;
+    if (r.ok) { dests[t.id] = r.dest; any = true; endAttack(t); } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
 
-/** One step of SIM_DT: every live tank drives (drive.js), in the order of match.tanks. */
+/** A move order ends an attack order. */
+function endAttack(t) {
+  t.target = null; t.chase = null;
+}
+
+/**
+ * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
+ * order of match.tanks, then combat (combat.js; not with `combat: false`).
+ */
 export function stepMatch(match) {
+  if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
   for (const w of match.wrecks) bodies.push(w);
@@ -182,21 +204,23 @@ export function stepMatch(match) {
     if (t.hp <= 0) continue;
     if (stepDrive(match.nav, t, RULES[t.kind].speedFactor, bodies, match.tracks)) {
       t.haltedAt = match.time;
+      endAttack(t);
       match.events.push({ type: 'halted', id: t.id });
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
+  if (match.combat) stepCombat(match);
   match.time += SIM_DT;
 }
 
 /**
- * The tank holding up `mover` gives way when it is an idle live tank of the same side, not
- * near the mover's destination: it gets a short order to a point clear of the mover's route
- * (see the header). Nothing happens when there is no such point.
+ * The tank holding up `mover` gives way when it is an idle live tank of the same side without
+ * an attack order, not near the mover's destination: it gets a short order to a point clear
+ * of the mover's route (see the header). Nothing happens when there is no such point.
  */
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
-  if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.path) return;
+  if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.path || idle.target !== null) return;
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) return;
   const p = yieldPoint(match.nav, mover, idle, bodies);

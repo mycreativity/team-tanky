@@ -63,14 +63,17 @@
 //   the two radii from every circle).
 //   Held up: a tank below HELD_SPEED because of others is held. Once held, every step below
 //   HELD_SPEED counts, turning on the spot included, until it drives on. `held` is those
-//   seconds and `blocker` the id of the tank that held it last (null when not held or held
-//   by a wreck). After GIVE_UP_NEAR seconds within NEAR metres of its destination along its
-//   route (its place is taken, it stands close by), and after GIVE_UP_FAR seconds anywhere
+//   seconds and `blocker` the id of the tank or wreck that held it last (null when not
+//   held; a wreck keeps the id of its tank, which is no live tank any more). After
+//   GIVE_UP_NEAR seconds within NEAR metres of its destination along its route (its place
+//   is taken, it stands close by), and after GIVE_UP_FAR seconds anywhere
 //   (stranded too: it then stays where it is until its next order), it gives up its order.
 //   So no tank waits with a path for much over GIVE_UP_FAR seconds, and a jam dissolves.
 //   The match makes an idle tank of the same side give way to a held one (match.js).
 // Giving up an order (held up too long, no exit, no route any more) clears path and dest,
 // and stepDrive returns true so the match can tell the view ('halted'). Arriving keeps dest.
+// The turret turns with the hull; combat (combat.js) turns it on top of that (turnTurret),
+// and ends orders smoothly with stopSoon (a new destination at the braking distance).
 // Why this way: it costs one pass over the others per tank per step for the cap and the
 // overlap test, and up to eleven passes while steering past something (16 tanks: a few
 // thousand distance tests a step). A shared flow field or reciprocal velocity obstacles
@@ -118,7 +121,9 @@ const NEAR = 15; // metres
  * Besides the documented fields the tank keeps its own odometer for track stamps
  * (`odometer`, `turnOdometer`), the seconds it has been held up by others (`held`) and the
  * id of the tank that held it (`blocker`), and when it last gave up an order (`haltedAt`,
- * match time, kept by the match).
+ * match time, kept by the match). Combat (src/sim/combat.js) keeps the id of an ordered
+ * target (`target`), the seconds until the gun is loaded (`reload`, 0 = loaded) and where the
+ * target stood when the chase was last planned (`chase`, {x, z, time} or null).
  */
 export function createTank({ id, side, kind, x, z, heading = 0 }) {
   return {
@@ -130,6 +135,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null,
     haltedAt: null, // match time of the last order given up (set by the match)
+    target: null, reload: 0, chase: null, // combat (combat.js)
   };
 }
 
@@ -289,6 +295,33 @@ export function stepDrive(nav, tank, speedFactor, others, tracks) {
   }
   if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) return halt(tank);
   return false;
+}
+
+/**
+ * Turns the turret towards the world angle `want` (in -PI..PI, as atan2 gives) by at most
+ * `rate` * SIM_DT, landing on it exactly once within reach. The hull's turn is already in
+ * the turret (stepDrive turns both), so this is the turret's own turn on top. Returns the
+ * angle left to turn (radians, >= 0).
+ */
+export function turnTurret(tank, want, rate) {
+  const diff = wrapAngle(want - tank.turret);
+  const max = rate * SIM_DT;
+  if (Math.abs(diff) <= max) { tank.turret = want; return 0; }
+  tank.turret = wrapAngle(tank.turret + Math.sign(diff) * max);
+  return Math.abs(diff) - max;
+}
+
+/**
+ * Ends the tank's order smoothly: a standing (or nearly standing) tank just loses its path; a
+ * moving one gets a new destination along its nose at its braking distance, so it brakes at
+ * ACCEL as on arriving. Without a route there it stops at once.
+ */
+export function stopSoon(nav, tank) {
+  if (!tank.path) return;
+  if (tank.speed < HELD_SPEED) { stop(tank); tank.dest = null; return; }
+  const brake = (tank.speed * tank.speed) / (2 * ACCEL) + ARRIVE;
+  const x = tank.x + Math.cos(tank.heading) * brake, z = tank.z + Math.sin(tank.heading) * brake;
+  if (!planRoute(nav, tank, x, z).ok) { stop(tank); tank.dest = null; }
 }
 
 /** Arrived, or the order is over: no path, standing still. */

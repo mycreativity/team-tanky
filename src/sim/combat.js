@@ -1,0 +1,364 @@
+// Combat: attack orders, turrets, shells, hits and misses, craters and wrecks. Pure JavaScript
+// (no DOM, no Three.js), part of the match's step (src/sim/match.js), so the page and the
+// Node server fight the same fight. All randomness comes from `match.rng`, drawn in a fixed
+// order (tanks by their order in match.tanks), so the same seed and orders give the same
+// match. The values come from RULES (src/sim/rules.js); the constants below are the builder's.
+//
+// Range: a tank's range on level ground is RULES[kind].range. Standing higher than its target
+// adds heightBonusPerMetre of it per metre of ground height (sampleHeight) between the two,
+// at most heightBonusMax; standing lower takes nothing off. Distances are on the ground plane.
+// There is no line of sight: hills and trees do not stop a shell (trees give cover, below).
+//
+// Aiming and firing, every step, for every live tank (match.tanks order):
+//   - Its gun reloads: `reload` counts down to 0 (loaded).
+//   - What it aims at: its ordered target when that is in range; else the nearest enemy in
+//     range; else (an ordered target out of range) it keeps its turret on the ordered target;
+//     else the turret turns back along the hull.
+//   - The turret turns at RULES[kind].turretRate rad/s (turnTurret in drive.js). It fires
+//     when loaded, the target is in range and the turret points within AIM_TOLERANCE of it.
+//     So in range and aimed, a tank fires every `reload` seconds, standing or driving.
+//
+// A shot (fireShell): the outcome is decided at launch with match.rng: one draw, a hit when
+// below the hit chance
+//     clamp(0.95 - 0.5 * d / range, 0.1, 0.95), times (1 - treeCover) among trees,
+// d the distance and `range` the effective range (with the height bonus). The shell leaves
+// from the muzzle (RULES muzzleForward along the turret, muzzleHeight above the ground) and
+// flies in a straight line at shellSpeed. A hit is aimed HIT_HEIGHT above the ground where the
+// target will be when the shell arrives (its velocity over the last step); a miss lands on
+// the ground at a point drawn around that spot (two more draws: an angle, and a distance of
+// the target's body radius plus MISS_CLEAR plus up to MISS_SPREAD metres).
+// Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage}:
+// t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
+// from + (to - from) * (time - t0) / flight. The shell lands in the first step that ends at
+// or after t0 + flight:
+//   - a hit takes RULES[kind].damage (the shooter's kind) off the target's hp, wherever the
+//     target is by then; a target already destroyed (by another shell) takes nothing, the
+//     shell strikes its wreck (a 'hit' with damage 0);
+//   - a miss on land adds a crater {x, z, r: CRATER_RADIUS} to match.craters. A crater is a
+//     mark on the ground only: it does not change the navigation grid. A miss in the water
+//     (ground below WATER_LEVEL) leaves no crater.
+//
+// Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
+// starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
+// sorted into a grid of COVER_RADIUS cells once per level (cached), so a shot looks at the
+// trees in 3 x 3 cells, not at all the props.
+//
+// Destroyed: at hp <= 0 the tank leaves match.tanks and becomes a wreck {id, side, kind, x, z,
+// heading, turret} in match.wrecks (the turret angle is extra, for drawing). Its cells are
+// blocked with blockCircle(nav, x, z, bodyRadius) and the regions relabelled, so the match
+// changes match.nav: a match needs a navigation grid of its own. A wreck is a body the tanks
+// avoid (match.js passes the wrecks to stepDrive). Tanks whose route ran through it plan again
+// when they lose sight of their path, and stop ('halted') when their destination is cut off
+// (drive.js). The wreck's footprint on the grid is only its body radius (the plan's value),
+// while a tank body keeps the two radii from it, so beside a wreck the grid can keep a strip
+// open that no tank can pass; a tank routed there is held up and gives up after the wait of
+// drive.js ('halted').
+//
+// Attack orders (orderAttack): the tanks' `target` is the enemy's id. A tank with a target:
+//   - out of range: it chases. It plans a route to the point on the line from the target to
+//     itself CHASE_STOP of its level-ground range from the target (or, without a route there,
+//     to the target itself), and plans again when it has no route or the target has moved
+//     over CHASE_MOVED metres or CHASE_MOVED_SHARE of the distance since (a far target moves
+//     a long way before the route changes much), at most once every CHASE_REPLAN seconds. A
+//     route search can cost milliseconds on a big island, so the match plans at most
+//     CHASE_PLANS chases a step; the others wait their turn (an order plans at once). With
+//     no route at all it gives up the order: target cleared, a 'halted' event.
+//   - in range: it drives on to its chase point until within CHASE_STOP of the range, then
+//     brakes to a stop (stopSoon in drive.js) and fires. An attack order given to a tank that
+//     is already in range stops it the same way: the attack replaces a move order.
+//   - a move order (orderMove) ends the attack order; so does giving up the route (held up
+//     too long, drive.js), and the target's destruction: the target is cleared, and a tank
+//     still chasing brakes to a stop. It does not go back to an earlier move order.
+//   - a tank with a target is busy: it does not give way to its own side (match.js).
+//
+// Events (match.events, drained by drainEvents), small plain objects:
+//   {type: 'shot', id: shooter, shell, target, x, y, z}      the muzzle, at launch
+//   {type: 'hit', id: target, shell, x, y, z, damage, hp}     where the target is, on landing
+//   {type: 'miss', shell, x, y, z, water}                     where it lands
+//   {type: 'crater', x, z, r}                                 right after its miss
+//   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
+//
+// The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
+// first, then every tank aims and fires, then the destroyed tanks become wrecks. matchBusy
+// tells the page whether stepping would change anything.
+
+import { sampleHeight } from '../world/level.js';
+import { WATER_LEVEL, blockCircle, relabelRegions } from '../world/navgrid.js';
+import { SIM_DT, bodyRadius, planRoute, stopSoon, turnTurret } from './drive.js';
+import { RULES } from './rules.js';
+
+const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
+const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
+const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
+const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
+const CRATER_RADIUS = 2.5; // metres
+const COVER_RADIUS = 8; // metres around the target ...
+const COVER_TREES = 3; // ... with at least this many pines: among trees
+const TREE_PREFIX = 'pine_'; // the tree kinds
+const CHASE_STOP = 0.85; // a chase ends this fraction of the range from the target
+const CHASE_MOVED = 5; // metres the target moves before a chase is planned again ...
+const CHASE_MOVED_SHARE = 0.2; // ... or this share of the distance to it, whichever is more
+const CHASE_REPLAN = 1; // seconds between two chase plans of a tank at least
+const CHASE_PLANS = 1; // chase plans per step at most, over all tanks (orders not counted)
+const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
+
+/**
+ * Orders the side's tanks `ids` to attack the enemy tank `targetId`. Ids that are not live
+ * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason:
+ * 'invalid'} when no id is a live tank of the side or the target is not a live tank of
+ * another side; nothing changes then. See the header for what the tanks do.
+ */
+export function orderAttack(match, side, ids, targetId) {
+  const invalid = { ok: false, reason: 'invalid' };
+  if (!Array.isArray(ids)) return invalid;
+  const target = liveTank(match, targetId);
+  if (!target || target.side === side) return invalid;
+  const tanks = [];
+  for (const id of ids) {
+    const t = liveTank(match, id);
+    if (t && t.side === side && !tanks.includes(t)) tanks.push(t);
+  }
+  if (!tanks.length) return invalid;
+  for (const t of tanks) {
+    t.target = target.id;
+    t.chase = null;
+    follow(match, t, true);
+  }
+  return { ok: true };
+}
+
+// Chase plans left in this step (see CHASE_PLANS).
+let plansLeft = 0;
+
+/** Before the tanks drive: every tank with an attack order chases or stops (see the header). */
+export function steerAttacks(match) {
+  plansLeft = CHASE_PLANS;
+  for (const t of match.tanks) if (t.hp > 0 && t.target !== null) follow(match, t, false);
+}
+
+/** One tank's attack order; `fresh` when just given (plans at once, stops a move order). */
+function follow(match, t, fresh) {
+  const target = liveTank(match, t.target);
+  if (!target) {
+    const chasing = t.chase !== null;
+    t.target = null; t.chase = null;
+    if (chasing) stopSoon(match.nav, t);
+    return;
+  }
+  const d = Math.hypot(target.x - t.x, target.z - t.z), range = effectiveRange(match, t, target);
+  if (d > range) {
+    const since = t.chase ? match.time - t.chase.time : Infinity;
+    const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
+    if (fresh) chase(match, t, target, d);
+    else if (plansLeft > 0 && since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d))) {
+      plansLeft--;
+      chase(match, t, target, d);
+    }
+  } else if (fresh || (t.chase && d <= range * CHASE_STOP)) {
+    t.chase = null;
+    stopSoon(match.nav, t);
+  }
+}
+
+/** Plans the chase of `target` (d metres away); gives up the order without a route. */
+function chase(match, t, target, d) {
+  const k = Math.min(d, CHASE_STOP * RULES[t.kind].range) / d;
+  const x = target.x + (t.x - target.x) * k, z = target.z + (t.z - target.z) * k;
+  if (planRoute(match.nav, t, x, z).ok || planRoute(match.nav, t, target.x, target.z).ok) {
+    t.chase = { x: target.x, z: target.z, time: match.time };
+    return;
+  }
+  t.target = null; t.chase = null;
+  stopSoon(match.nav, t);
+  t.haltedAt = match.time;
+  match.events.push({ type: 'halted', id: t.id });
+}
+
+/** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
+export function stepCombat(match) {
+  const { level, events } = match;
+  const now = match.time + SIM_DT;
+  const dead = [];
+
+  // Shells whose flight ends in this step land.
+  if (match.shells.length) {
+    let keep = 0;
+    for (const s of match.shells) {
+      if (now < s.t0 + s.flight - EPS) match.shells[keep++] = s;
+      else land(match, s, dead);
+    }
+    match.shells.length = keep;
+  }
+
+  // Every live tank reloads, aims and fires.
+  const live = match.tanks.filter((t) => t.hp > 0);
+  const ground = live.map((t) => sampleHeight(level, t.x, t.z));
+  for (let i = 0; i < live.length; i++) {
+    const t = live[i], rule = RULES[t.kind];
+    t.reload = Math.max(0, t.reload - SIM_DT);
+    let aim = null, ordered = null, best = Infinity;
+    for (let j = 0; j < live.length; j++) {
+      const o = live[j];
+      if (o.side === t.side) continue;
+      const d = Math.hypot(o.x - t.x, o.z - t.z);
+      if (o.id === t.target) ordered = o;
+      if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
+      if (d > rangeOver(rule.range, ground[i] - ground[j])) continue;
+      if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
+      else if (d < best) { aim = o; best = d; }
+    }
+    const at = aim ?? ordered;
+    const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
+    if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
+  }
+
+  // The destroyed become wrecks and block the grid.
+  if (dead.length) {
+    for (const { tank: t, by } of dead) {
+      match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret });
+      blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius);
+      events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
+    }
+    relabelRegions(match.nav);
+    let keep = 0;
+    for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
+    match.tanks.length = keep;
+  }
+}
+
+/** A shell lands (see the header); a target it destroys goes on `dead`. */
+function land(match, s, dead) {
+  const { level, events } = match;
+  if (s.hit) {
+    const t = liveTank(match, s.target);
+    if (t) {
+      t.hp -= s.damage;
+      events.push({ type: 'hit', id: t.id, shell: s.id, x: t.x, y: sampleHeight(level, t.x, t.z) + HIT_HEIGHT, z: t.z, damage: s.damage, hp: Math.max(0, t.hp) });
+      if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
+    } else {
+      events.push({ type: 'hit', id: s.target, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage: 0, hp: 0 });
+    }
+    return;
+  }
+  const { x, y, z } = s.to;
+  const water = y < WATER_LEVEL;
+  events.push({ type: 'miss', shell: s.id, x, y, z, water });
+  if (!water) {
+    match.craters.push({ x, z, r: CRATER_RADIUS });
+    events.push({ type: 'crater', x, z, r: CRATER_RADIUS });
+  }
+}
+
+/**
+ * Fires one shell from `shooter` at `target` now, whatever the range, aim or reload (the
+ * step checks those): the outcome drawn from match.rng, the shell added to match.shells, a
+ * 'shot' event, the gun reloading. Returns the shell.
+ */
+export function fireShell(match, shooter, target) {
+  const { level } = match;
+  const rule = RULES[shooter.kind];
+  const hit = match.rng() < hitChance(match, shooter, target);
+  const from = {
+    x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
+    y: sampleHeight(level, shooter.x, shooter.z) + rule.muzzleHeight,
+    z: shooter.z + Math.sin(shooter.turret) * rule.muzzleForward,
+  };
+  // Where the target will be when the shell gets there, at its speed over the last step.
+  const lead = Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
+  const ax = target.x + (target.x - target.prevX) * lead, az = target.z + (target.z - target.prevZ) * lead;
+  let to;
+  if (hit) to = { x: ax, y: sampleHeight(level, ax, az) + HIT_HEIGHT, z: az };
+  else {
+    const angle = match.rng() * 2 * Math.PI, r = bodyRadius(target) + MISS_CLEAR + match.rng() * MISS_SPREAD;
+    const x = ax + Math.cos(angle) * r, z = az + Math.sin(angle) * r;
+    to = { x, y: sampleHeight(level, x, z), z };
+  }
+  const flight = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / rule.shellSpeed;
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage };
+  match.shells.push(shell);
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z });
+  shooter.reload = rule.reload;
+  return shell;
+}
+
+/** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */
+export function hitChance(match, shooter, target) {
+  const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
+  const p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / effectiveRange(match, shooter, target)));
+  return amongTrees(match.level, target.x, target.z) ? p * (1 - RULES.treeCover) : p;
+}
+
+/** The range of `shooter` at `target`: its level-ground range plus the height bonus. */
+export function effectiveRange(match, shooter, target) {
+  const dh = sampleHeight(match.level, shooter.x, shooter.z) - sampleHeight(match.level, target.x, target.z);
+  return rangeOver(RULES[shooter.kind].range, dh);
+}
+
+function rangeOver(range, dh) {
+  return range * (1 + Math.min(RULES.heightBonusMax, RULES.heightBonusPerMetre * Math.max(0, dh)));
+}
+
+// The pines of each level in a grid of COVER_RADIUS cells (see the header), built on first use.
+const coverGrids = new WeakMap();
+
+function coverGrid(level) {
+  let g = coverGrids.get(level);
+  if (g) return g;
+  const trees = level.props.filter((p) => p.blocks && p.kind.startsWith(TREE_PREFIX));
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const p of trees) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+  const nx = trees.length ? Math.floor((maxX - minX) / COVER_RADIUS) + 1 : 0;
+  const nz = trees.length ? Math.floor((maxZ - minZ) / COVER_RADIUS) + 1 : 0;
+  const cellOf = (p) => Math.floor((p.z - minZ) / COVER_RADIUS) * nx + Math.floor((p.x - minX) / COVER_RADIUS);
+  // Trees sorted by cell: those of cell c are start[c] .. start[c + 1] - 1.
+  const start = new Int32Array(nx * nz + 1);
+  for (const p of trees) start[cellOf(p) + 1]++;
+  for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, -1), xs = new Float64Array(trees.length), zs = new Float64Array(trees.length);
+  for (const p of trees) { const k = fill[cellOf(p)]++; xs[k] = p.x; zs[k] = p.z; }
+  g = { minX, minZ, nx, nz, start, xs, zs };
+  coverGrids.set(level, g);
+  return g;
+}
+
+/** True when at least COVER_TREES blocking pines stand within COVER_RADIUS of (x, z). */
+export function amongTrees(level, x, z) {
+  const g = coverGrid(level);
+  const cx = Math.floor((x - g.minX) / COVER_RADIUS), cz = Math.floor((z - g.minZ) / COVER_RADIUS);
+  let n = 0;
+  for (let iz = Math.max(0, cz - 1); iz <= Math.min(g.nz - 1, cz + 1); iz++) {
+    for (let ix = Math.max(0, cx - 1); ix <= Math.min(g.nx - 1, cx + 1); ix++) {
+      const c = iz * g.nx + ix;
+      for (let k = g.start[c]; k < g.start[c + 1]; k++) {
+        if ((g.xs[k] - x) ** 2 + (g.zs[k] - z) ** 2 <= COVER_RADIUS * COVER_RADIUS && ++n >= COVER_TREES) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * True while stepping the match would change something the page shows: a shell in flight, a
+ * live tank with a path, speed, an attack order or a turret off its hull, or two enemies in
+ * range of each other (computed from where they stand, so a match that was never stepped,
+ * or restored, wakes too). False means the page may stop stepping until the next order.
+ */
+export function matchBusy(match) {
+  if (match.shells.length) return true;
+  const live = match.tanks.filter((t) => t.hp > 0);
+  for (const t of live) if (t.path || t.speed !== 0 || t.target !== null || t.turret !== t.heading) return true;
+  if (match.combat === false) return false;
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    if (a.side === b.side) continue;
+    const d = Math.hypot(a.x - b.x, a.z - b.z);
+    if (d <= effectiveRange(match, a, b) || d <= effectiveRange(match, b, a)) return true;
+  }
+  return false;
+}
+
+/** The live tank with this id, or null. */
+function liveTank(match, id) {
+  for (const t of match.tanks) if (t.id === id) return t.hp > 0 ? t : null;
+  return null;
+}
