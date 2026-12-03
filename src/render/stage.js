@@ -13,6 +13,8 @@
 // Zooming out, the live shadows fade to nothing between 70 % and 100 % of a view radius of
 // 1000 m (shadow_window.js liveShadowFade, uniform uLiveShadowFade), and only then is the map
 // switched off, so they never pop; the baked ground shadows stay at every zoom.
+// The props cast with their far models where the camera is well beyond their near range
+// (props_view.js, props_cull.js casterFar), which keeps a zoomed-out redraw cheap.
 //
 // Haze (target L4) is not three.js Fog. Every material that should fade into the
 // distance calls applyHaze(material): its fragment shader then mixes towards a haze
@@ -235,15 +237,17 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high'}} [opts] `sun`: direction towards the
- *   sun, from the level; `shadows`: the quality layer (default high)
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', maxPixelRatio?: number}} [opts] `sun`:
+ *   direction towards the sun, from the level; `shadows`: the quality layer (default high);
+ *   `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer; default 2)
  */
 export function createStage(canvas, opts = {}) {
   if (opts.sun) setSunDirection(opts.sun);
   const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
   const mapSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)));
+  const maxRatio = opts.maxPixelRatio > 0 ? opts.maxPixelRatio : MAX_PIXEL_RATIO;
+  renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, maxRatio)));
   renderer.shadowMap.enabled = shadows !== 'off';
   // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
   // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
@@ -346,15 +350,28 @@ export function createStage(canvas, opts = {}) {
 
   /**
    * A static caster: drawn into the sun's cached map with `shadowCount` instances (an
-   * InstancedMesh may draw fewer in the main pass, e.g. far LOD sectors), never into the
-   * movers' map.
+   * InstancedMesh may draw fewer in the main pass, e.g. culled props, or none: shadow-only
+   * copies), never into the movers' map. On frames that do not redraw the sun's map, a caster
+   * that draws no instances in the main pass is hidden (scene.onBeforeRender), so three.js
+   * does not set up hundreds of empty draws. A caster drawn into the sun's map with instances
+   * gets userData.shadowPass = the number of that drawing (stage.shadowPass), so its owner can
+   * tell what the cached map holds (props_view.js: a sector's far-model shadows).
    */
+  const staticCasters = new Set();
+  let shadowPass = 0;
+  scene.onBeforeRender = () => {
+    const redraw = renderer.shadowMap.enabled && sun.castShadow && sun.shadow.needsUpdate;
+    if (redraw) shadowPass++;
+    for (const m of staticCasters) m.visible = redraw || !m.isInstancedMesh || m.count > 0;
+  };
   function staticCaster(mesh) {
+    staticCasters.add(mesh);
     let mainCount = 0;
     mesh.onBeforeShadow = (r, object, camera, shadowCamera) => {
       if (!object.isInstancedMesh) return;
       mainCount = object.count;
       object.count = shadowCamera === mover.shadow.camera ? 0 : (object.userData.shadowCount ?? object.count);
+      if (shadowCamera === sun.shadow.camera && object.count > 0) object.userData.shadowPass = shadowPass;
     };
     mesh.onAfterShadow = (r, object) => {
       if (object.isInstancedMesh) object.count = mainCount;
@@ -421,6 +438,8 @@ export function createStage(canvas, opts = {}) {
     setHazeDistance, resize,
     /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
     get shadowRedraws() { return shadowRedraws; },
+    /** Number of the latest drawing of the sun's map (staticCaster: userData.shadowPass). */
+    get shadowPass() { return shadowPass; },
     get shadowWindow() { return window_; },
   };
 }

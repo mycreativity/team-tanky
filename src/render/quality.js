@@ -7,7 +7,17 @@ export const QUALITY_LAYERS = [
   { name: 'effects', levels: ['off', 'on'], default: 'on' },
   { name: 'textures', levels: ['low', 'high'], default: 'high' },
   { name: 'water', levels: ['low', 'high'], default: 'high' },
+  { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
 ];
+
+/** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
+export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
+
+/** The ?q= text for `quality`: only the layers that differ from their default, in layer order. */
+export function formatQuality(quality) {
+  return QUALITY_LAYERS.filter((l) => quality[l.name] && quality[l.name] !== l.default)
+    .map((l) => `${l.name}:${quality[l.name]}`).join(',');
+}
 
 /** Parses "shadows:low,effects:off". Unknown layers or levels are ignored with a console note. */
 export function parseQuality(text) {

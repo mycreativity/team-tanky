@@ -25,8 +25,8 @@ Controls: drag to pan, pinch or use the mouse wheel to zoom.
 | `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out. |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. Without `?view` the page opens on the level's own opening view (`"view": [x, z, width]` in its `level.json`, set by its build script as `level.view`; island_01 opens on a scene composed after the board), or at the bay base when the level has none. |
-| `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals), `detail` (`high`, `low`, `off`: the ground grid's density and the small detail props: all tufts, pebbles and stones out to 380 m from the camera, a fixed half out to 240 m, or none) `shadows` (`high`: cached 4096 shadow map, every prop casts; `low`: 2048, only trees and rock piles cast; `off`: no shadows) and `effects` (`on`: the screen effects below; `off`: the scene is drawn straight to the canvas). `water` is parsed but not used yet. Unknown layers or levels are ignored with a console note. |
-| `?debug` | Show the debug panel (frame time, draw calls, triangles, quality layers, and a "grid" toggle). |
+| `?q=textures:low,detail:low` | Quality layers. Wired so far: `textures` (`high` painted ground and decals, `low` flat colours, no decals), `detail` (`high`, `low`, `off`: the ground grid's density and the small detail props: all tufts, pebbles and stones out to 380 m from the camera, a fixed half out to 240 m, or none) `shadows` (`high`: cached 4096 shadow map, every prop casts; `low`: 2048, only trees and rock piles cast; `off`: no shadows) and `effects` (`on`: the screen effects below; `off`: the scene is drawn straight to the canvas). `resolution` (`high`, `medium`, `low`: the device pixel ratio drawn is at most 2, 1.5 or 1; a phone's 3 is never drawn). `water` is parsed but not used yet. Unknown layers or levels are ignored with a console note. |
+| `?debug` | Open the debug panel at load (frame time, draw calls, triangles, a button per quality level, and a "grid" toggle). The gear button at the top left opens and closes it at any time; choosing another quality level reloads the page with it, at the same camera view. |
 | `?grid` | Debug overlay, a design and checking aid that is never part of the look: a honeycomb (10 m across the flats) draped on the ground by the terrain shader, so it follows slopes and cliffs, its lines coloured by the share of blocked 2 m nav cells in each hex (green open, amber partly, red mostly blocked), and a red tint on every cell a tank cannot enter (water, slopes steeper than `MAX_SLOPE_TAN`, rock, trees and rock formations; mud in faint orange), from `buildNavGrid`. Also a checkbox in the `?debug` panel. Off, it costs nothing (the shader branch is a define). The sea is no-go by definition: its shallows show the red of the ground below, the deep sea hides it. Code: `src/render/grid_overlay.js`, `src/world/hexgrid.js`. |
 
 Options combine, for example `?level=vignette&view=overview`.
@@ -52,9 +52,13 @@ The output is byte-identical on every run. The file format is described at the t
 npm test
 ```
 
-Uses the test runner built into Node (`node --test`), no packages to install.
+Uses the test runner built into Node (`node --test`), no packages to install. Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
 
 `tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "level=test_patch&view=overview" overview.png`. `tools/compare.py` places a screenshot next to a crop of the reference board.
+
+## Deploy
+
+`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs the tests, and only when they pass asks Coolify to build the `Dockerfile` (nginx with `deploy/nginx.conf`) and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
 ## Where things are
 

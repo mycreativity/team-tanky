@@ -6,13 +6,15 @@
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
-//   ?debug                  show the debug panel (fps, draw calls, triangles, quality layers);
+//   ?debug                  open the debug panel at load (fps, draw calls, triangles, quality layers;
+//                           the gear button at the top left opens and closes it at any time);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render} for the console
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
-//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off
+//   ?q=<layer>:<level>,...  quality layers, e.g. ?q=textures:low,detail:low,shadows:low,water:low,effects:off,
+//                           resolution:medium (pixel ratio at most 1 / 1.5 / 2); also buttons in the debug panel
 
 import { loadLevel } from './level/load_level.js';
 import { raycastLevel } from './world/level.js';
@@ -26,7 +28,7 @@ import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
-import { parseQuality, createFpsMeter } from './render/quality.js';
+import { parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP } from './render/quality.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { createEffects } from './render/effects.js';
 
@@ -56,7 +58,7 @@ async function main() {
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
-  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows });
+  const stage = createStage(canvas, { sun: level.sun, shadows: quality.shadows, maxPixelRatio: PIXEL_RATIO_CAP[quality.resolution] });
   const terrain = createTerrainView(level, stage.renderer, quality, ground);
   stage.scene.add(terrain.group);
   const water = createWaterView(level, quality);
@@ -66,6 +68,7 @@ async function main() {
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   const props = await createPropsView(level, quality, {
     terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
+    shadowPass: () => stage.shadowPass,
   });
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
@@ -84,8 +87,9 @@ async function main() {
   const debug = params.has('debug');
   let grid = params.has('grid');
   terrain.setGrid(grid);
+  let panel = null; // built on first open (the debug button, or ?debug)
+  let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
-  const panel = debug ? createDebugPanel({ quality, grid, onGrid: setGrid }) : null;
   const meter = createFpsMeter();
   let lastFrame = 0;
 
@@ -109,7 +113,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
-    if (panel) {
+    if (panelOpen) {
       const now = performance.now();
       if (lastFrame) meter.frame(now - lastFrame);
       lastFrame = now;
@@ -162,13 +166,52 @@ async function main() {
   });
   bindPointerEvents(canvas, gestures);
 
+  // The debug button (top left) opens and closes the panel; ?debug opens it at load.
+  // While the panel is open every frame is drawn, so its frame rate is real; closed, the
+  // game draws only when something asks for a frame again.
+  const setPanel = (on) => {
+    if (on && !panel) panel = createDebugPanel({ quality, grid, onGrid: setGrid, onQuality: reloadWithQuality });
+    panelOpen = on;
+    if (panel) panel.element.hidden = !on;
+    lastFrame = 0;
+    debugButton.setAttribute('aria-pressed', String(on));
+    requestRender();
+  };
+  const debugButton = addDebugButton(() => setPanel(!panelOpen));
+  // A quality layer is read once, when the scene is built, so changing one reloads the page:
+  // same level and grid, the camera where it is now, the panel open. The browser revalidates
+  // its cached files, so the reload costs little.
+  function reloadWithQuality(name, value) {
+    const next = new URLSearchParams(location.search);
+    const q = formatQuality({ ...quality, [name]: value });
+    if (q) next.set('q', q); else next.delete('q');
+    next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
+    next.set('debug', '');
+    location.search = next.toString().replace(/=(?=&|$)/g, '');
+  }
+  if (debug) setPanel(true);
+
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water,
-      effects, render: requestRender, setGrid,
+      effects, render: requestRender, setGrid, setPanel,
     };
   }
   requestRender();
+}
+
+/** The round button at the top left that opens and closes the debug panel. */
+function addDebugButton(onClick) {
+  const button = document.createElement('button');
+  button.id = 'debug-button';
+  button.type = 'button';
+  button.title = 'Debug panel';
+  button.setAttribute('aria-label', 'Debug panel');
+  button.setAttribute('aria-pressed', 'false');
+  button.textContent = '\u2699'; // gear
+  button.addEventListener('click', onClick);
+  document.body.appendChild(button);
+  return button;
 }
 
 /** The painted ground layers and the decal atlas; {ground: null, atlas: null} when they fail to load. */

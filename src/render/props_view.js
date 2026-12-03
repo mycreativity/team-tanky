@@ -23,11 +23,14 @@
 // beyond, decided per instance (the instance's foot to the camera). Task 6 fitted the far
 // models to the near ones' boxes and shares the break point; over the LOD_BAND (20 m) beyond
 // 300 m the two cross-fade with a screen-door dither (complementary per pixel, so no holes),
-// so even where a far silhouette differs (the dense pines) nothing pops. A sector draws its near meshes only while some of it lies within
-// 300 m, its far meshes only while some lies beyond. Shadows always come from the near
-// models (the cached shadow map is not redrawn as the camera moves), drawn at full count in
-// the shadow pass (stage.staticCaster). The `shadows` layer decides who casts: low only
-// trees and rock piles, high every prop here.
+// so even where a far silhouette differs (the dense pines) nothing pops. Each sector mesh
+// draws only its instances in its LOD range and in the view (props_cull.js: the instances are
+// reordered so those come first, whenever the camera has moved a few metres). Shadows come
+// from every instance in the shadow pass (stage.staticCaster): from the near models while a
+// sector is within reach of the near range, from the far models well beyond it (props_cull.js
+// casterFar; switching back to near asks the stage for a redraw). The `shadows` layer decides
+// who casts (low only trees and rock piles, high every prop here) and how soon a sector casts
+// from its far models (CASTER_MARGINS: low sooner).
 //
 // Contact darkening (L5): a soft dark blob on the ground under every prop (one per collider
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
@@ -58,6 +61,7 @@ import { groundingOf } from './grounding.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
 } from './props_layout.js';
+import { CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
 const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
@@ -352,6 +356,17 @@ export function modelSize(model) {
   return { height: Math.max(0.01, box.max.y), halfWidth: Math.max(0.05, (box.max.x - box.min.x + box.max.z - box.min.z) / 4) };
 }
 
+/** A model's bounding sphere at scale 1 (all parts, their node transforms included): {center, radius}. */
+function modelSphere(model) {
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  for (const part of model?.parts ?? []) {
+    if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+    box.union(b.copy(part.geometry.boundingBox).applyMatrix4(part.matrix));
+  }
+  if (box.isEmpty()) return new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1);
+  return box.getBoundingSphere(new THREE.Sphere());
+}
+
 /** Per-prop instance data that every part and level of detail shares (grounding.js decides the place). */
 export function instanceData(level, p, model) {
   const b = bakeAt(level, p.x, p.z);
@@ -392,6 +407,9 @@ export function buildInstances(part, props, data, material, { foam = false } = {
   geometry.setAttribute('aPartMask', new THREE.InstancedBufferAttribute(mask, 1));
   geometry.setAttribute('aGround', new THREE.InstancedBufferAttribute(ground, 2));
   mesh.boundingSphere = _box.getBoundingSphere(new THREE.Sphere());
+  // The instance arrays in prop order: props_view reorders the drawn arrays from these (culling).
+  mesh.userData.arrays = [mesh.instanceMatrix, mesh.instanceColor, ...['aBase', 'aProp', 'aPartMask', 'aGround'].map((a) => geometry.getAttribute(a))]
+    .map((attr) => [attr, attr.array.slice()]);
   mesh.matrixAutoUpdate = false;
   mesh.receiveShadow = true;
   mesh.userData.shadowCount = n;
@@ -516,10 +534,11 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
 /**
  * @param {object} level the Level (level.props; detail props are left to detail_view.js)
  * @param {{shadows?: string, water?: string}} quality quality layers (quality.js)
- * @param {{terrain?: object, models?: Map, onChange?: () => void, staticCaster?: (mesh) => void}} [opts]
+ * @param {{terrain?: object, models?: Map, onChange?: () => void, staticCaster?: (mesh) => void, shadowPass?: () => number}} [opts]
  *   terrain: the terrain view (its grid uniforms, for the contact blobs); models: from
  *   loadKitModels (loaded here when left out); onChange: called when a prop's look changed
- *   (setHidden), so the stage draws the cached shadows again; staticCaster: stage.staticCaster
+ *   (setHidden), so the stage draws the cached shadows again; staticCaster: stage.staticCaster;
+ *   shadowPass: () => stage.shadowPass (which drawing of the sun's map is cached)
  * @returns {Promise<{group, models, setHidden(id, hidden): void, update(camera): void,
  *   setLodDistance(d): void, stats: object}>}
  */
@@ -527,6 +546,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const models = opts.models ?? await loadKitModels(level);
   const shared = lightUniforms(level);
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
+  const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
   const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
   const depthMaterial = createPropDepthMaterial();
   const materials = {};
@@ -540,12 +560,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   group.name = 'props';
   const props = level.props.filter((p) => !isDetail(p));
   const data = new Map(props.map((p) => [p.id, instanceData(level, p, models.get(p.kind))]));
-  const where = new Map(); // id -> [{mesh, index}]
+  const where = new Map(); // id -> [{batch, i}]: the prop is instance i of every mesh of batch
   const sectors = [];
-  const stats = { meshes: 0, instances: 0, triangles: 0 };
+  const stats = { meshes: 0, instances: 0, triangles: 0, drawn: 0, refills: 0 };
+  const spheres = new Map(); // model -> its bounding sphere at scale 1
 
   for (const s of groupBySector(level, props)) {
-    const sector = { ...s, minY: Infinity, maxY: -Infinity, near: [], far: [], always: [] };
+    const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [] };
+    const reach = { center: new THREE.Vector3(), radius: 0, spheres: [] };
     for (const [kind, list] of s.kinds) {
       for (const p of list) { sector.minY = Math.min(sector.minY, p.y); sector.maxY = Math.max(sector.maxY, p.y); }
       const near = models.get(kind);
@@ -553,30 +575,56 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const far = hasFarModel(kind) ? models.get(`${kind}_far`) : null;
       const family = propFamily(kind);
       const casts = casters.some((c) => kind.startsWith(c));
+      const n = list.length;
+      // Per instance: foot (as the shader measures the LOD distance) and bounding sphere.
+      const batch = { n, foot: new Float32Array(n * 3), sphere: new Float32Array(n * 4), dist: new Float32Array(n), inView: new Uint8Array(n), lods: [] };
+      for (const m of [near, far]) if (m && !spheres.has(m)) spheres.set(m, modelSphere(m));
+      const ms = spheres.get(near), fs = far ? spheres.get(far) : ms;
+      const r0 = Math.max(ms.radius, fs.radius);
+      list.forEach((p, i) => {
+        const d = data.get(p.id);
+        batch.foot.set([d.base[0], d.prop[0], d.base[1]], i * 3);
+        _v.copy(ms.center).applyMatrix4(propMatrix(p, d.y ?? p.y, _m, d.normal));
+        batch.sphere.set([_v.x, _v.y, _v.z, r0 * p.scale], i * 4);
+        reach.spheres.push(_v.x, _v.y, _v.z, r0 * p.scale);
+      });
       const lods = far ? [[near, 1], [far, -1]] : [[near, 0]];
       for (const [model, side] of lods) {
+        const lod = { side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
         for (const part of model.parts) {
           const foam = part.name === 'foam';
           if (foam && !modelFoam) continue;
           const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, side), { foam });
           mesh.name = `${kind}${side < 0 ? '_far' : ''}/${part.name} ${s.key}`;
-          mesh.castShadow = casts && side >= 0 && !foam;
+          mesh.castShadow = casts && !foam;
           if (mesh.castShadow) {
             mesh.customDepthMaterial = depthMaterial;
             opts.staticCaster?.(mesh);
+            // Far models cast only once the sector casts far (casterFar), near ones until then.
+            if (side < 0) { mesh.userData.shadowCount = 0; sector.farCasters.push(mesh); }
+            if (side > 0) sector.nearCasters.push(mesh);
           }
-          list.forEach((p, i) => {
-            if (!where.has(p.id)) where.set(p.id, []);
-            where.get(p.id).push({ mesh, index: i });
-          });
-          (side > 0 ? sector.near : side < 0 ? sector.far : sector.always).push(mesh);
+          lod.meshes.push(mesh);
           group.add(mesh);
           stats.meshes++;
-          stats.instances += list.length;
-          if (side >= 0) stats.triangles += list.length * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
+          stats.instances += n;
+          if (side >= 0) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
         }
+        if (lod.meshes.length) batch.lods.push(lod);
       }
+      list.forEach((p, i) => {
+        if (!where.has(p.id)) where.set(p.id, []);
+        where.get(p.id).push({ batch, i });
+      });
+      sector.batches.push(batch);
     }
+    // The sector's reach: a sphere around all its instance spheres (quick frustum test).
+    const sp = reach.spheres;
+    reach.center.set((s.minX + s.maxX) / 2, (sector.minY + sector.maxY) / 2, (s.minZ + s.maxZ) / 2);
+    for (let i = 0; i < sp.length; i += 4) {
+      reach.radius = Math.max(reach.radius, Math.hypot(sp[i] - reach.center.x, sp[i + 1] - reach.center.y, sp[i + 2] - reach.center.z) + sp[i + 3]);
+    }
+    sector.reach = [reach.center.x, reach.center.y, reach.center.z, reach.radius];
     sectors.push(sector);
   }
 
@@ -586,41 +634,142 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   if (rockFoam.mesh) group.add(rockFoam.mesh);
 
   let lodDistance = LOD_DISTANCE;
+  let listsDirty = true;
   const setLod = (d) => {
     lodDistance = d;
     for (const m of Object.values(materials)) m.userData.lod.x = d;
+    listsDirty = true;
   };
 
   /** Hides (or shows again) every part of prop `id`, its shadow, its contact blob and its foam. */
   function setHidden(id, hidden) {
     const at = where.get(id);
     if (!at) return;
-    for (const { mesh, index } of at) {
-      const a = mesh.geometry.getAttribute('aPartMask');
-      a.array[index] = hidden ? 0 : PART_MASK_ALL;
-      a.needsUpdate = true;
+    const v = hidden ? 0 : PART_MASK_ALL;
+    for (const { batch, i } of at) {
+      for (const lod of batch.lods) {
+        for (const mesh of lod.meshes) {
+          const a = mesh.geometry.getAttribute('aPartMask');
+          mesh.userData.arrays.find(([attr]) => attr === a)[1][i] = v; // prop order
+          a.array[lod.slotOf[i]] = v; // drawn order
+          a.needsUpdate = true;
+        }
+      }
     }
     blobs.hide(id, hidden);
     rockFoam.hide(id, hidden);
     opts.onChange?.();
   }
 
-  /** Per frame: which sectors draw their near and far meshes. */
+  /** Reorders every mesh of `lod` to its new order (slot -> instance) from the prop-order arrays. */
+  function applyOrder(lod, order, n) {
+    for (const mesh of lod.meshes) {
+      for (const [attr, master] of mesh.userData.arrays) {
+        const k = attr.itemSize, a = attr.array;
+        for (let s = 0; s < n; s++) {
+          const src = order[s] * k, dst = s * k;
+          for (let j = 0; j < k; j++) a[dst + j] = master[src + j];
+        }
+        attr.needsUpdate = true;
+      }
+    }
+  }
+
+  const frustum = new THREE.Frustum(), planes = new Float64Array(24), _pm = new THREE.Matrix4();
+  const last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let lastProj = '';
+  let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0);
+
+  /** Makes every mesh draw just its instances in LOD range and in view (props_cull.js). */
+  function refill(camera, margin) {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.planes.forEach((pl, i) => { planes[i * 4] = pl.normal.x; planes[i * 4 + 1] = pl.normal.y; planes[i * 4 + 2] = pl.normal.z; planes[i * 4 + 3] = pl.constant; });
+    const c = camera.position;
+    let drawn = 0;
+    for (const s of sectors) {
+      const r = s.reach;
+      const seen = sphereInFrustum(planes, r[0], r[1], r[2], r[3], margin);
+      for (const b of s.batches) {
+        const n = b.n;
+        if (scratchOrder.length < n) { scratchOrder = new Int32Array(n); scratchSlot = new Int32Array(n); }
+        if (seen) {
+          for (let i = 0; i < n; i++) {
+            b.dist[i] = Math.hypot(b.foot[i * 3] - c.x, b.foot[i * 3 + 1] - c.y, b.foot[i * 3 + 2] - c.z);
+            b.inView[i] = sphereInFrustum(planes, b.sphere[i * 4], b.sphere[i * 4 + 1], b.sphere[i * 4 + 2], b.sphere[i * 4 + 3], margin) ? 1 : 0;
+          }
+        }
+        for (const lod of b.lods) {
+          const side = lod.side;
+          const out = !seen || (side > 0 && s.nearest > lodDistance + LOD_BAND + margin) || (side < 0 && s.furthest < lodDistance - margin);
+          let count = 0;
+          if (!out) {
+            count = partition(n, (i) => b.inView[i] === 1 && lodKeep(side, b.dist[i], lodDistance, LOD_BAND, margin), scratchOrder, scratchSlot);
+            let same = count === lod.kept;
+            for (let j = 0; same && j < count; j++) same = scratchOrder[j] === lod.order[j];
+            if (!same) {
+              lod.order.set(scratchOrder.subarray(0, n));
+              lod.slotOf.set(scratchSlot.subarray(0, n));
+              lod.kept = count;
+              applyOrder(lod, lod.order, n);
+            }
+          }
+          for (const mesh of lod.meshes) {
+            mesh.count = count;
+            if (!mesh.castShadow) mesh.visible = count > 0; // casters: stage.staticCaster decides
+          }
+          if (lod.meshes.length) drawn += count;
+        }
+      }
+    }
+    stats.drawn = drawn;
+    stats.refills++;
+  }
+
+  /** Per frame: which sectors cast with which models, and (after a camera move) the drawn instance lists. */
   function update(camera) {
     const c = camera.position;
     shared.uViewPos.value.copy(c);
     for (const s of sectors) {
       const dx = Math.max(s.minX - c.x, 0, c.x - s.maxX), dz = Math.max(s.minZ - c.z, 0, c.z - s.maxZ);
       const dy = Math.max(s.minY - c.y, 0, c.y - s.maxY);
-      const nearest = Math.hypot(dx, dy, dz);
+      s.nearest = Math.hypot(dx, dy, dz);
       const fx = Math.max(Math.abs(c.x - s.minX), Math.abs(c.x - s.maxX));
       const fz = Math.max(Math.abs(c.z - s.minZ), Math.abs(c.z - s.maxZ));
       const fy = Math.max(Math.abs(c.y - s.minY), Math.abs(c.y - s.maxY));
-      const furthest = Math.hypot(fx, fy, fz);
-      for (const m of s.near) m.count = nearest <= lodDistance + LOD_BAND ? m.userData.shadowCount : 0;
-      for (const m of s.far) m.count = furthest >= lodDistance ? m.userData.shadowCount : 0;
+      s.furthest = Math.hypot(fx, fy, fz);
+    }
+    // Shadow casters: a switch back to near models draws the cached map again if it holds
+    // the sector's far-model shadows (without opts.shadowPass, to be safe, always); then
+    // every sector close to switching back does so in the same redraw (eager).
+    const switchCasters = (eager) => {
+      let redraw = false;
+      for (const s of sectors) {
+        if (s.farCasters.length === 0) continue;
+        const far = casterFar(s.castFar, s.nearest, lodDistance, LOD_BAND, eager, casterMargins);
+        if (far === s.castFar) continue;
+        if (!far && (!opts.shadowPass || s.farCasters.some((m) => m.userData.shadowPass === opts.shadowPass()))) redraw = true;
+        s.castFar = far;
+        for (const m of s.nearCasters) m.userData.shadowCount = far ? 0 : m.userData.props.length;
+        for (const m of s.farCasters) m.userData.shadowCount = far ? m.userData.props.length : 0;
+      }
+      return redraw;
+    };
+    if (switchCasters(false)) {
+      switchCasters(true);
+      opts.onChange?.();
+    }
+    const height = Math.max(1, c.y - minPropY);
+    const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
+    if (listsDirty || proj !== lastProj || last.distanceTo(c) > refillStep(height)) {
+      listsDirty = false;
+      lastProj = proj;
+      last.copy(c);
+      refill(camera, refillMargin(height));
     }
   }
+  let minPropY = Infinity;
+  for (const s of sectors) minPropY = Math.min(minPropY, s.minY);
 
   return {
     group, models, setHidden, update, stats,
