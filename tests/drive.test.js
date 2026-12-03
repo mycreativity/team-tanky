@@ -5,6 +5,7 @@ import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createTank, planRoute, stepDrive, createTrackLog, createClock,
 } from '../src/sim/drive.js';
 import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
+import { RULES } from '../src/sim/rules.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -381,7 +382,7 @@ test('the speed factor scales the ground speed', () => {
 
 test('a wreck on the line: the tank drives around it, never closer than the two radii', () => {
   const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
-  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' }; // a circle of 2 m
+  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' }; // a circle of the heavy body radius
   orderMove(g, home.x + 50, home.z);
   let closest = Infinity;
   for (let i = 0; i < 30 * 60 && g.tank.path; i++) {
@@ -390,7 +391,7 @@ test('a wreck on the line: the tank drives around it, never closer than the two 
   }
   assert.equal(g.tank.path, null);
   assert.ok(Math.hypot(g.tank.x - home.x - 50, g.tank.z - home.z) < 0.3);
-  assert.ok(closest >= 1.7 + 2.0, `closest ${closest} m`);
+  assert.ok(closest >= RULES.light.bodyRadius + RULES.heavy.bodyRadius, `closest ${closest} m`);
 });
 
 test('others may hold the tank itself: it is skipped', () => {
@@ -398,4 +399,41 @@ test('others may hold the tank itself: it is skipped', () => {
   orderMove(a, a.tank.x + 40, a.tank.z); orderMove(b, b.tank.x + 40, b.tank.z);
   for (let i = 0; i < 30 * 20; i++) { stepDrive(a.nav, a.tank, 1, [a.tank], a.tracks); stepDrive(b.nav, b.tank, 1, [], b.tracks); }
   assert.deepEqual(a.tank, b.tank);
+});
+
+test('stranded beside a wreck: the exit is a cell no body covers, and the tank gets out', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  blockCircle(g.nav, home.x, home.z, 3); relabelRegions(g.nav);
+  const usual = nearestDrivable(g.nav, home.x, home.z, 8); // the exit with nothing in the way
+  const away = Math.hypot(usual.x - home.x, usual.z - home.z);
+  // A wreck 2 m beyond that exit covers it (the tank's body would overlap the wreck there).
+  const wreck = { x: usual.x + ((usual.x - home.x) / away) * 2, z: usual.z + ((usual.z - home.z) / away) * 2, r: 1.5 };
+  const R = RULES.light.bodyRadius + wreck.r;
+  assert.ok(Math.hypot(usual.x - wreck.x, usual.z - wreck.z) < R);
+  assert.ok(Math.hypot(home.x - wreck.x, home.z - wreck.z) >= R, 'no overlap at the start');
+  const goal = { x: home.x + 30, z: home.z + 20 };
+  assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+  let halted = false, exitAt = null;
+  for (let i = 0; i < 30 * 40 && g.tank.path; i++) {
+    halted ||= stepDrive(g.nav, g.tank, 1, [wreck], g.tracks);
+    if (g.tank.stranded && !exitAt) exitAt = { ...g.tank.stranded };
+    assert.ok(Math.hypot(g.tank.x - wreck.x, g.tank.z - wreck.z) >= R - 1e-9, 'never overlaps the wreck');
+  }
+  assert.ok(exitAt && Math.hypot(exitAt.x - wreck.x, exitAt.z - wreck.z) >= R, 'the exit is clear of the wreck');
+  assert.equal(halted, false);
+  assert.equal(g.tank.stranded, null);
+  assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3, 'it drives out and on to its order');
+});
+
+test('giving up an order: stepDrive returns true and the tank forgets its destination', () => {
+  const g = flat(); orderMove(g, g.tank.x + 70, g.tank.z); run(g, 3);
+  blockCircle(g.nav, g.tank.x, g.tank.z, 12); relabelRegions(g.nav); // buried, no exit within 8 m
+  assert.equal(stepDrive(g.nav, g.tank, 1, [], g.tracks), true);
+  assert.equal(g.tank.path, null); assert.equal(g.tank.dest, null); assert.equal(g.tank.stranded, null);
+  // Arriving is not giving up: the destination stays.
+  const h = flat(); const goal = { x: h.tank.x + 20, z: h.tank.z };
+  orderMove(h, goal.x, goal.z);
+  let gaveUp = false;
+  for (let i = 0; i < 30 * 20; i++) gaveUp ||= stepDrive(h.nav, h.tank, 1, [], h.tracks);
+  assert.equal(gaveUp, false); assert.equal(h.tank.path, null); assert.deepEqual(h.tank.dest, goal);
 });

@@ -9,11 +9,13 @@
 //   damage      per hit
 //   reload      seconds between shots
 //   shellSpeed  m/s, shells fly visibly
-//   bodyRadius  metres, the tank as a circle for other tanks and wrecks
+//   bodyRadius  metres, the tank as a circle for other tanks and wrecks: half the hull length,
+//               so hulls do not overlap nose to tail (the navigation grid keeps its own
+//               TANK_RADIUS for obstacles)
 
 export const RULES = {
-  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 1.7 },
-  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 2.0 },
+  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9 },
+  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6 },
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees

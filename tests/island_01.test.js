@@ -9,7 +9,8 @@
 // the twins mirror about the centre, every wood is one tree family, the sites are where the
 // design wants them, nothing hides behind a plateau, the huts stand where they belong, and no
 // 20 x 20 m window of open land is empty (C4, scanned at a 1 m step). The duel starts in front of
-// the bases facing the centre, and a group of eight crosses the Old Bridge single file.
+// the bases facing the centre, and a group of eight crosses the Old Bridge single file and
+// drives up the Tableland's gully ramp.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -535,21 +536,27 @@ test('island_01: the duel starts with 3 light + 2 heavy per side in front of the
   }
 });
 
-test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
+/**
+ * A group of 8 (light and heavy, in a block of group slots around `from`, two heavy bodies
+ * apart) ordered to `to`. Steps 120 s, checking every step that no two overlap, all stay on
+ * drivable ground and none stands with a path for over 10 s; `passes(tank)` marks a tank
+ * that went through the choke. Every tank must pass and arrive on its slot.
+ */
+async function groupThrough(from, to, passes) {
   const { level, nav } = await island();
   const m = createMatch(level, nav, { mode: 'sandbox', seed: 1 });
-  const from = { x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, to = { x: BRIDGE.x + 46, z: BRIDGE.z };
-  const block = groupSlots(nav, regionAt(nav, from.x, from.z), from.x, from.z, 8, 0);
+  const home = level.bases[0];
+  const block = groupSlots(nav, regionAt(nav, home.x, home.z), from.x, from.z, 8, 0, 2 * RULES.heavy.bodyRadius + 0.4);
   assert.equal(block.points.length, 8);
   m.tanks = block.points.map((p, i) => createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'light' : 'heavy', x: p.x, z: p.z, heading: 0 }));
   const r = orderGroup(m, 0, m.tanks.map((t) => t.id), to.x, to.z);
   assert.equal(Object.keys(r.dests).length, 8);
-  const still = new Map(), onDeck = new Set();
+  const still = new Map(), through = new Set();
   for (let i = 0; i < 120 * 30; i++) {
     stepMatch(m);
     for (const a of m.tanks) {
       assert.ok(speedAt(nav, a.x, a.z) > 0, `tank ${a.id} off drivable ground`);
-      if (Math.abs(a.x - BRIDGE.x) < BRIDGE.half && Math.abs(a.z - BRIDGE.z) < BRIDGE.across) onDeck.add(a.id);
+      if (passes(a)) through.add(a.id);
       const n = a.speed === 0 && a.path ? (still.get(a.id) ?? 0) + 1 : 0;
       still.set(a.id, n);
       assert.ok(n <= 10 * 30, `tank ${a.id} stands with a path for over 10 s`);
@@ -558,11 +565,21 @@ test('island_01: a group of 8 crosses the Old Bridge single file, without overla
       }
     }
   }
-  assert.equal(onDeck.size, 8, 'every tank crossed on the deck');
+  assert.equal(through.size, 8, 'every tank went through the choke');
   for (const t of m.tanks) {
     const d = Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z);
-    assert.ok((t.path === null && d < 0.3) || d <= 25, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+    assert.ok(t.path === null && d < 0.3, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
   }
+}
+
+test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
+  await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
+    (t) => Math.abs(t.x - BRIDGE.x) < BRIDGE.half && Math.abs(t.z - BRIDGE.z) < BRIDGE.across);
+});
+
+test('island_01: a group of 8 drives up the gully ramp of the Tableland, without overlap or a long wait', async () => {
+  const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
+  await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
 });
 
 test('island_01: no pine stands at the waterline, in mud, on a face or inside a rock or the hut', async () => {
