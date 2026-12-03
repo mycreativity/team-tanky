@@ -33,9 +33,10 @@ _PART (TANK_PARTS): 0 hull body, 1 tracks and wheels (mud goes there first), 2 t
 4 fittings (mast, pennant, rails, lanterns, canvas, rope, wood, crates).
 
 Sizes ("length" is the hull with its tracks; the gun overhangs the nose on top of it):
-    light  about 6 m long and 3.2-3.3 m wide (the sim's body radius is 1.7 m); a short gun
-    heavy  about 7.5 m long and 3.7-3.8 m wide (body radius 2.0 m); the long gun overhangs the
-           nose by more than 2 m
+    light  about 5.6 m long and 3.0 m wide; a short gun
+    heavy  about 7.2 m long and 3.7-3.8 m wide, a bigger turret set further back; the long gun
+           overhangs the nose by about 1.2 m (it runs over the front deck), so neighbours' guns
+           stay out of each other in 8 m formation slots
 
 Shape language (art/LOOK_AND_FEEL.md, boards r4-B and r6-A):
     fleet     low and round: a rounded superstructure between rounded track guards over
@@ -269,31 +270,31 @@ def strip(geo, rows, part, shader, centre, close=False, nmode="flat"):
 
 SPECS = {
     "tank_fleet_light": {
-        "faction": "fleet", "length": 5.55, "width": 3.0, "deck": 1.46,
+        "heavy": False, "faction": "fleet", "length": 5.55, "width": 3.0, "deck": 1.46,
         "track_w": 0.58, "track_h": 1.0, "wheels": 5, "wheel_r": 0.34,
         "turret_x": 0.0, "turret_r": 0.98, "turret_h": 0.88, "dome": 0.5,
         "gun_x": 0.9, "gun_z": 0.44, "barrel": 2.4, "barrel_r": 0.085, "sleeve": 0.55, "brake": False,
         "mast_h": 2.1, "pennant": (0.9, 0.4), "seed": 11,
     },
     "tank_fleet_heavy": {
-        "faction": "fleet", "length": 7.9, "width": 3.7, "deck": 1.66,
-        "track_w": 0.72, "track_h": 1.12, "wheels": 6, "wheel_r": 0.42,
-        "turret_x": -0.2, "turret_r": 1.32, "turret_h": 1.02, "dome": 0.45,
-        "gun_x": 1.2, "gun_z": 0.5, "barrel": 5.05, "barrel_r": 0.125, "sleeve": 1.1, "brake": True,
+        "heavy": True, "faction": "fleet", "length": 7.12, "width": 3.7, "deck": 1.66,
+        "track_w": 0.72, "track_h": 1.12, "wheels": 6, "wheel_r": 0.42, "wheel_n": 8,
+        "turret_x": -0.4, "turret_r": 1.32, "turret_h": 1.02, "dome": 0.45,
+        "gun_x": 1.2, "gun_z": 0.5, "barrel": 4.04, "barrel_r": 0.125, "sleeve": 1.1, "brake": True,
         "mast_h": 2.5, "pennant": (1.1, 0.48), "seed": 12,
     },
     "tank_mountain_light": {
-        "faction": "mountain", "length": 5.45, "width": 3.04, "deck": 1.58,
+        "heavy": False, "faction": "mountain", "length": 5.45, "width": 3.04, "deck": 1.58,
         "track_w": 0.56, "track_h": 0.96, "wheels": 5, "wheel_r": 0.35,
         "turret_x": 0.0, "turret_len": 2.25, "turret_w": 2.0, "turret_h": 1.05,
         "gun_x": 1.12, "gun_z": 0.52, "barrel": 2.25, "barrel_r": 0.115, "sleeve": 0.6,
         "periscope": 0.0, "seed": 21,
     },
     "tank_mountain_heavy": {
-        "faction": "mountain", "length": 7.65, "width": 3.76, "deck": 1.8,
+        "heavy": True, "faction": "mountain", "length": 6.95, "width": 3.76, "deck": 1.8,
         "track_w": 0.7, "track_h": 1.1, "wheels": 6, "wheel_r": 0.42,
-        "turret_x": -0.4, "turret_len": 3.1, "turret_w": 2.6, "turret_h": 1.28,
-        "gun_x": 1.48, "gun_z": 0.6, "barrel": 4.95, "barrel_r": 0.135, "sleeve": 1.2,
+        "turret_x": -0.55, "turret_len": 3.1, "turret_w": 2.6, "turret_h": 1.28,
+        "gun_x": 1.48, "gun_z": 0.6, "barrel": 3.75, "barrel_r": 0.135, "sleeve": 1.2,
         "periscope": 1.15, "seed": 22,
     },
 }
@@ -356,8 +357,9 @@ def running_gear(geo, s, far, angular):
                 cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.92, 8, P_TRACK, wheel_shader(lerp3(RUST, OCHRE, 0.35)), "flat",
                     phase=TAU / 16)
             else:
-                cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.9, 10, P_TRACK, wheel_shader(STEEL_DARK), "round")
-                cyl(geo, (x, y, r + 0.02), (x, y + side * 0.05, r + 0.02), r * 0.35, r * 0.3, 5, P_TRACK, metal(BRASS))
+                cyl(geo, (x, y - side * 0.07, r + 0.02), (x, y, r + 0.02), r, r * 0.9, s.get("wheel_n", 10), P_TRACK, wheel_shader(STEEL_DARK), "round")
+                cyl(geo, (x, y, r + 0.02), (x, y + side * 0.05, r + 0.02), r * 0.35, r * 0.3, 5 if s.get("wheel_n", 10) > 8 else 4,
+                    P_TRACK, metal(BRASS))
 
 
 # ---------------------------------------------------------------------------
@@ -372,7 +374,7 @@ def fleet_hull(s, far):
     running_gear(g, s, far, angular=False)
     steel = paint(STEEL, grime=0.4)
     nc = 3 if far else 6
-    big = s["length"] > 7
+    big = s["heavy"]
     y_out = hw - 0.11
     # the track guards: rounded plates over the tracks, their front ends curving down
     gz = th + 0.04
@@ -403,10 +405,11 @@ def fleet_hull(s, far):
     if far:
         return g
     brass = metal(BRASS)
-    # engine grille slats on the back deck
+    # engine grille slats on the back deck, behind the turret's bustle
+    t_back = s["turret_x"] - s["turret_r"] * 1.12
     for i in range(5):
-        x = -L + 0.6 + i * 0.2
-        board(g, (x, -ws * 0.5, deck + 0.01), (x, ws * 0.5, deck + 0.01), 0.1, 0.06, UP, P_HULL, metal(GRILLE))
+        x = t_back - 0.25 - i * 0.2
+        board(g, (x, -ws * 0.42, deck + 0.01), (x, ws * 0.42, deck + 0.01), 0.1, 0.06, UP, P_HULL, metal(GRILLE))
     # a brass-rimmed driver's hatch on the glacis
     hx, hy = L - 1.3, ws * 0.45
     cyl(g, (hx, hy, deck - 0.06), (hx, hy, deck + 0.07), 0.3, 0.29, 12, P_HULL, brass, "round")
@@ -434,7 +437,7 @@ def fleet_hull(s, far):
     if big:
         # mesh crates on the back deck (the board's long-range tank carries them)
         for side in (1, -1):
-            box_at(g, (-L + 1.65, side * (ws - 0.55), deck + 0.2), (0.75, 0.62, 0.42), P_FIT, paint(CRATE, grime=0.0))
+            box_at(g, (-L + 0.5, side * (ws - 0.5), deck + 0.2), (0.6, 0.5, 0.4), P_FIT, paint(CRATE, grime=0.0))
     # rivets: along the superstructure's sides and guards, across the nose
     rv = paint(STEEL, grime=0.1)
     n_side = 13 if not big else 16
@@ -482,7 +485,7 @@ def fleet_turret(s, far, ring_p):
     add_hull(g, pts, P_TURRET, steel, "round")
     _, gun_p, _ = pivots(s)
     # the mantlet: a rounded collar across the turret's face, the gun's root
-    mr = 0.24 if s["length"] < 7 else 0.3
+    mr = 0.24 if not s["heavy"] else 0.3
     cyl(g, (gun_p.x - 0.32, 0, gun_p.z), (gun_p.x + 0.02, 0, gun_p.z), mr * 1.15, mr, 6 if far else 12, P_TURRET, steel, "round",
         phase=TAU / 24)
     # the mast with its pennant on the turret's back, oversized so it reads from overview
@@ -491,7 +494,7 @@ def fleet_turret(s, far, ring_p):
     mast_w = 0.11
     box_at(g, (mx, 0.0, (deck + h * 0.4 + top) / 2), (mast_w, mast_w, top - deck - h * 0.4), P_FIT, metal(STEEL_DARK))
     if not far:
-        box_at(g, (mx, 0.0, top - 0.55), (0.07, 0.9 if s["length"] < 7 else 1.05, 0.07), P_FIT, metal(STEEL_DARK))
+        box_at(g, (mx, 0.0, top - 0.55), (0.07, 0.9 if not s["heavy"] else 1.05, 0.07), P_FIT, metal(STEEL_DARK))
     pl, ph = s["pennant"]
     # a swallow-tailed pennant flying backwards, thick enough to stay closed
     pen = paint(PENNANT, grime=0.0, ao_lo=0.8)
@@ -511,7 +514,7 @@ def fleet_turret(s, far, ring_p):
     band_hi = [p + Vector((0, 0, 0.12)) for p in band_lo]
     add_hull(g, band_lo + band_hi, P_TURRET, brass, "round")
     # the cupola: a small dome with a brass rim, back and to the left
-    cr = 0.3 if s["length"] < 7 else 0.36
+    cr = 0.3 if not s["heavy"] else 0.36
     cx, cy = tx - r * 0.3, r * 0.32
     cz = deck + h * 0.88
     cyl(g, (cx, cy, cz - 0.1), (cx, cy, cz + 0.06), cr * 1.08, cr * 1.05, 12, P_TURRET, brass, "round")
@@ -537,7 +540,7 @@ def fleet_turret(s, far, ring_p):
     # stays from the mast to the turret's back corners
     for side in (1, -1):
         board(g, (mx, 0, top - 0.25), (tx - r * 0.6, side * r * 0.75, deck + h * 0.55), 0.035, 0.035, UP, P_FIT, metal(GRILLE))
-    if s["length"] > 7:
+    if s["heavy"]:
         # a brass rail round the turret's back (the board's turrets carry rails)
         rr = r * 1.22
         prev = None
@@ -717,7 +720,7 @@ def mountain_turret(s, far, ring_p):
     kit.merge(g, body if far else subdivided(body, 1))
     _, gun_p, _ = pivots(s)
     # an angular mantlet block on the face
-    mw, mh = (0.62, 0.5) if s["length"] < 7 else (0.78, 0.6)
+    mw, mh = (0.62, 0.5) if not s["heavy"] else (0.78, 0.6)
     mx0 = gun_p.x - 0.45
     pts = [Vector((mx0, sy * mw / 2, gun_p.z + sz * mh / 2)) for sy in (1, -1) for sz in (1, -1)]
     pts += [Vector((gun_p.x + 0.05, sy * mw * 0.36, gun_p.z + sz * mh * 0.36)) for sy in (1, -1) for sz in (1, -1)]
@@ -736,7 +739,7 @@ def mountain_turret(s, far, ring_p):
         if not far:
             box_at(g, (px + 0.3, 0, z0 + ph + 0.17), (0.04, 0.22, 0.14), P_FIT, metal(GRILLE))
     # lanterns hang from the turret's back corners (the heavy carries two)
-    sides = (1, -1) if s["length"] > 7 else (1,)
+    sides = (1, -1) if s["heavy"] else (1,)
     for side in sides:
         hook = Vector((tx - s["turret_len"] * 0.48 + 0.1, side * s["turret_w"] * 0.42, deck + h * 0.75))
         lantern(g, hook, Vector((-0.25, side * 0.05, 0.0)), 1.0, far)
