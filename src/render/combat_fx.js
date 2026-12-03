@@ -51,8 +51,8 @@ export const SPEC = {
   plume: { pool: 'matte', lane: 'plume', life: [5, 7.5], size: [1.1, 1.6], grow: 0.8, drag: 0.6, falls: false, lift: 0.15, alpha: 0.62 },
   dirt: { pool: 'matte', lane: 'debris', life: [1.6, 2.4], size: [0.16, 0.34], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
   metal: { pool: 'matte', lane: 'debris', life: [1.6, 2.4], size: [0.12, 0.26], grow: 0, drag: 0.2, falls: true, lift: 0, alpha: 1 },
-  drop: { pool: 'matte', lane: 'water', life: [1.2, 2.0], size: [0.18, 0.32], grow: 0.2, drag: 0.5, falls: true, lift: 0, alpha: 0.8 },
-  mist: { pool: 'matte', lane: 'water', life: [1.0, 1.6], size: [1.2, 1.8], grow: 2.0, drag: 2.0, falls: false, lift: 0.2, alpha: 0.35 },
+  drop: { pool: 'matte', lane: 'water', life: [1.2, 2.0], size: [0.26, 0.44], grow: 0.3, drag: 0.5, falls: true, lift: 0, alpha: 0.85 },
+  mist: { pool: 'matte', lane: 'water', life: [1.2, 2.0], size: [1.6, 2.4], grow: 2.2, drag: 2.0, falls: false, lift: 0.4, alpha: 0.42 },
 };
 
 const SPEC_BY_K = KINDS.map((k) => SPEC[k]);
@@ -145,7 +145,7 @@ export const BLASTS = {
   tank: [['fire', 3, 0.9, 1.2, 1.2], ['smoke', 5, 0.9, 1.2, 1.2], ['metal', 7, 1, 4, 5.5], ['dirt', 4, 0.9, 3, 4]],
   wreck: [['fire', 2, 0.7, 1, 1], ['smoke', 3, 0.8, 1, 1], ['metal', 3, 1, 3, 4]],
   destroyed: [['fire', 5, 1.5, 2.2, 2.5], ['smoke', 10, 1.4, 2, 1.6], ['metal', 12, 1.1, 5, 8], ['dirt', 8, 1, 4, 6], ['dust', 3, 1.3, 3, 0.4]],
-  water: [['drop', 18, 1, 1.6, 8], ['mist', 5, 1, 1.5, 1.2]],
+  water: [['drop', 22, 1, 1.8, 9], ['mist', 6, 1, 1.5, 1.6]],
 };
 
 /**

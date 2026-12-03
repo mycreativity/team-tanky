@@ -36,7 +36,7 @@ import { captureSite } from '../sim/capture.js';
 import { createGroundMarks } from './tank_view.js';
 import { SIDE_COLOR } from '../ui/sides.js';
 import {
-  KINDS, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, captureArc,
+  KINDS, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
 } from './combat_fx.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
@@ -204,9 +204,12 @@ export function createCombatView(stage, level, opts = {}) {
     obj.name = name;
     obj.frustumCulled = false;
     obj.visible = false;
-    obj.renderOrder = glow ? 3 : 2;
+    // After the sea (5), its foam (6) and the ground marks (7): drawn without depth writes, an
+    // effect over the water would otherwise be painted over by the sea.
+    obj.renderOrder = glow ? 9 : 8;
     group.add(obj);
-    return { pool, obj, positions, params, extra, light, pos, par, ext, material, marks: new Int32Array(Object.keys(pool.lanes).length) };
+    const lanes = Object.values(pool.lanes); // fixed: walked without for-in
+    return { pool, obj, positions, params, extra, light, pos, par, ext, material, lanes, marks: new Int32Array(lanes.length) };
   }
   const matte = points(fx.matte, 'combat smoke', false);
   const glow = points(fx.glow, 'combat glow', true);
@@ -224,18 +227,18 @@ export function createCombatView(stage, level, opts = {}) {
 
   /** Remembers where each lane's ring stands, so lightNew can find what was born since. */
   function markLanes() {
-    for (const c of clouds) {
-      let k = 0;
-      for (const name in c.pool.lanes) c.marks[k++] = c.pool.lanes[name].next;
+    for (let j = 0; j < clouds.length; j++) {
+      const c = clouds[j];
+      for (let k = 0; k < c.lanes.length; k++) c.marks[k] = c.lanes[k].next;
     }
   }
   /** The baked light for every particle born since markLanes. */
   function lightNew() {
-    for (const c of clouds) {
-      let k = 0;
-      for (const name in c.pool.lanes) {
-        const lane = c.pool.lanes[name];
-        for (let n = c.marks[k++]; n !== lane.next; n = (n + 1) % lane.size) {
+    for (let j = 0; j < clouds.length; j++) {
+      const c = clouds[j];
+      for (let k = 0; k < c.lanes.length; k++) {
+        const lane = c.lanes[k];
+        for (let n = c.marks[k]; n !== lane.next; n = (n + 1) % lane.size) {
           const i = lane.start + n;
           c.light[i] = SHADE_DIM + (1 - SHADE_DIM) * sunAt(c.pool.x[i], c.pool.z[i]);
         }
@@ -271,7 +274,7 @@ export function createCombatView(stage, level, opts = {}) {
   tracers.name = 'shells';
   tracers.frustumCulled = false;
   tracers.visible = false;
-  tracers.renderOrder = 3;
+  tracers.renderOrder = 9;
   group.add(tracers);
   const headRgb = new THREE.Color(TRACER.head.color), trailRgb = new THREE.Color(TRACER.trail.color);
 
@@ -310,7 +313,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
     tracers.visible = n > 0;
     if (!n) return;
-    for (const a of tAttrs) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 8 * a.itemSize); a.needsUpdate = true; }
+    for (let k = 0; k < tAttrs.length; k++) tAttrs[k].needsUpdate = true; // small buffers: sent whole (no update-range objects)
     tGeometry.setDrawRange(0, n * 12);
   }
 
@@ -318,19 +321,23 @@ export function createCombatView(stage, level, opts = {}) {
   const site = captureSite(level);
   const marks = site && opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
-  let ringKey = '';
+  let ringOwner = -2, ringSide = -2, ringStep = -1; // what the ring shows now (-2: nothing built yet)
   function setCapture(capture) {
     if (!marks) return;
-    const c = captureArc(capture);
-    const key = `${c.owner}|${c.side}|${Math.round(c.fraction * RING.steps)}`;
-    if (key === ringKey) return;
-    ringKey = key;
+    // As captureArc, without building an object: this runs every frame.
+    const raw = capture?.progress;
+    const p = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0;
+    const owner = capture?.owner === 0 || capture?.owner === 1 ? capture.owner : -1;
+    const side = p > 0 ? 0 : p < 0 ? 1 : -1;
+    const step = Math.round(Math.abs(p) * RING.steps);
+    if (owner === ringOwner && side === ringSide && step === ringStep) return;
+    ringOwner = owner; ringSide = side; ringStep = step;
     const m = marks.builder;
     m.begin();
-    const owned = c.owner !== null;
-    m.ring(site.x, site.z, site.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[c.owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
-    if (c.side !== null && c.fraction > 0) {
-      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[c.side], RING.arc.alpha, RING.start, RING.start + c.fraction * Math.PI * 2);
+    const owned = owner >= 0;
+    m.ring(site.x, site.z, site.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
+    if (side >= 0 && step > 0) {
+      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, RING.start + Math.abs(p) * Math.PI * 2);
     }
     m.end();
   }
@@ -402,8 +409,8 @@ export function createCombatView(stage, level, opts = {}) {
       stepFx(fx, dt, Math.random);
       lightNew();
     }
-    for (const c of clouds) {
-      const pool = c.pool;
+    for (let j = 0; j < clouds.length; j++) {
+      const c = clouds[j], pool = c.pool;
       let alive = 0;
       for (let i = 0; i < pool.max; i++) {
         const k = pool.kind[i];
@@ -441,7 +448,7 @@ export function createCombatView(stage, level, opts = {}) {
     reset() {
       clearFx(fx);
       cratersStamped = 0;
-      ringKey = '';
+      ringOwner = -2;
       setCapture(null);
       tracers.visible = false;
       for (const c of clouds) c.obj.visible = false;

@@ -110,7 +110,7 @@ test('water: drops thrown up from the surface, no fire', () => {
   const fx = createFx(), rand = mulberry32(7);
   emitBlast(fx, 'water', 0, 0, 0, 0, rand);
   assert.equal(poolAlive(fx.glow), 0);
-  assert.equal(laneCount(fx.matte, 'water'), 23);
+  assert.equal(laneCount(fx.matte, 'water'), 28);
 });
 
 test('clearFx empties everything', () => {

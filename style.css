@@ -249,10 +249,11 @@ body {
   align-items: center;
   justify-content: center;
   background: rgba(20, 16, 12, 0.35);
-  pointer-events: auto;
+  pointer-events: none; /* the field stays live: pan, the side switch, a refused order's red ring */
 }
 #match-end[hidden] { display: none; }
 #match-end .match-end-card {
+  pointer-events: auto;
   max-width: min(80vw, 420px);
   padding: 18px 26px 20px;
   border-radius: 12px;
