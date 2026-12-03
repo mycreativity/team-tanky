@@ -1,0 +1,302 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  backoffDelay, socketUrl, readToken, writeToken, createWakeLock, connectGame, TOKEN_KEY,
+} from '../src/net/client.js';
+
+// A fake browser: a manual clock with timers, WebSockets the test opens and closes, storage,
+// document visibility and a wake lock.
+function fakeWorld({ storage = new Map(), wakeLockApi = true } = {}) {
+  let t = 0;
+  let nextId = 1;
+  const timers = new Map(); // id -> {at, fn, every}
+  const sockets = [];
+  class FakeSocket {
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); }
+    send(s) { this.sent.push(JSON.parse(s)); }
+    close() { this.readyState = 3; this.closedByClient = true; }
+    // test side
+    open() { this.readyState = 1; this.onopen?.(); }
+    receive(msg) { this.onmessage?.({ data: JSON.stringify(msg) }); }
+    lose(code = 1006) { this.readyState = 3; this.onclose?.({ code }); }
+  }
+  const docListeners = {};
+  const winListeners = {};
+  const document = {
+    visibilityState: 'visible',
+    addEventListener(type, fn) { (docListeners[type] ??= []).push(fn); },
+    removeEventListener(type, fn) { docListeners[type] = (docListeners[type] ?? []).filter((f) => f !== fn); },
+  };
+  const window = {
+    addEventListener(type, fn) { (winListeners[type] ??= []).push(fn); },
+    removeEventListener(type, fn) { winListeners[type] = (winListeners[type] ?? []).filter((f) => f !== fn); },
+  };
+  const locks = { requests: 0, released: 0, held: null };
+  const navigator = wakeLockApi ? {
+    wakeLock: {
+      request(kind) {
+        assert.equal(kind, 'screen');
+        locks.requests++;
+        const listeners = [];
+        const s = {
+          release() { locks.released++; locks.held = null; return Promise.resolve(); },
+          addEventListener(type, fn) { if (type === 'release') listeners.push(fn); },
+          systemRelease() { locks.held = null; listeners.forEach((f) => f()); },
+        };
+        locks.held = s;
+        return Promise.resolve(s);
+      },
+    },
+  } : {};
+  const store = {
+    getItem: (k) => (storage instanceof Map ? storage.get(k) ?? null : storage.getItem(k)),
+    setItem: (k, v) => (storage instanceof Map ? storage.set(k, v) : storage.setItem(k, v)),
+  };
+  const world = {
+    sockets, locks, document, window, navigator, storage: store,
+    get now() { return t; },
+    /** Advances the clock by ms, firing due timers in order. */
+    advance(ms) {
+      const end = t + ms;
+      for (;;) {
+        let best = null;
+        for (const [id, tm] of timers) if (tm.at <= end && (!best || tm.at < best[1].at)) best = [id, tm];
+        if (!best) break;
+        const [id, tm] = best;
+        t = tm.at;
+        if (tm.every) tm.at += tm.every; else timers.delete(id);
+        tm.fn();
+      }
+      t = end;
+    },
+    setVisible(v) {
+      document.visibilityState = v ? 'visible' : 'hidden';
+      document.hidden = !v;
+      (docListeners.visibilitychange ?? []).forEach((f) => f());
+    },
+    fire(type) { (winListeners[type] ?? []).forEach((f) => f()); },
+    get last() { return sockets[sockets.length - 1]; },
+    options(extra = {}) {
+      return {
+        url: 'ws://host/ws', WebSocket: FakeSocket, storage: store, document, window, navigator,
+        now: () => t,
+        setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { at: t + ms, fn }); return id; },
+        clearTimeout: (id) => timers.delete(id),
+        setInterval: (fn, ms) => { const id = nextId++; timers.set(id, { at: t + ms, fn, every: ms }); return id; },
+        clearInterval: (id) => timers.delete(id),
+        ...extra,
+      };
+    },
+  };
+  return world;
+}
+
+const flush = () => new Promise((r) => setImmediate(r));
+const welcome = (state, o = {}) => ({ type: 'welcome', token: 'tok_abcdefgh12', side: 0, state, ...o });
+
+test('backoff is 0.5 s doubling to 5 s; the socket URL follows the page', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(backoffDelay), [0.5, 1, 2, 4, 5, 5, 5]);
+  assert.equal(socketUrl({ protocol: 'https:', host: 'team-tanky.example' }), 'wss://team-tanky.example/ws');
+  assert.equal(socketUrl({ protocol: 'http:', host: 'localhost:8123' }), 'ws://localhost:8123/ws');
+});
+
+test('token: read and written in try/catch, malformed ones ignored', () => {
+  const m = new Map();
+  const s = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  assert.equal(readToken(s), null);
+  assert.equal(writeToken(s, 'good_token-123'), true);
+  assert.equal(m.get(TOKEN_KEY), 'good_token-123');
+  assert.equal(readToken(s), 'good_token-123');
+  m.set(TOKEN_KEY, 'bad token!');
+  assert.equal(readToken(s), null);
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.equal(readToken(throwing), null);
+  assert.equal(writeToken(throwing, 'good_token-123'), false);
+  assert.equal(readToken(null), null);
+});
+
+test('hello carries the stored token; a welcome stores the new one', () => {
+  const w = fakeWorld({ storage: new Map([[TOKEN_KEY, 'stored_token_1']]) });
+  const states = [];
+  const c = connectGame(w.options({ onState: (s) => states.push(s) }));
+  w.last.open();
+  assert.deepEqual(w.last.sent[0], { type: 'hello', token: 'stored_token_1' });
+  w.last.receive(welcome('idle', { token: 'server_token_2', side: null }));
+  assert.equal(w.storage.getItem(TOKEN_KEY), 'server_token_2');
+  assert.deepEqual(states, ['idle']);
+  assert.equal(c.send({ type: 'play' }), true);
+  assert.deepEqual(w.last.sent[1], { type: 'play' });
+  c.close();
+  // first visit: no token
+  const w2 = fakeWorld();
+  connectGame(w2.options()).close;
+  w2.last.open();
+  assert.deepEqual(w2.last.sent[0], { type: 'hello' });
+  // storage that throws on every call still connects
+  const w3 = fakeWorld({ storage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } } });
+  connectGame(w3.options());
+  w3.last.open();
+  assert.deepEqual(w3.last.sent[0], { type: 'hello' });
+  w3.last.receive(welcome('idle'));
+});
+
+test('reconnects with backoff 0.5, 1, 2, 4, 5, 5 s; a welcome resets it; orders are not queued', () => {
+  const w = fakeWorld();
+  const conn = [];
+  const c = connectGame(w.options({ onConnection: (o) => conn.push(o) }));
+  assert.equal(w.sockets.length, 1);
+  const gaps = [];
+  for (let i = 0; i < 6; i++) {
+    const n = w.sockets.length;
+    const before = w.now;
+    w.last.lose();
+    let waited = 0;
+    while (w.sockets.length === n) { w.advance(50); waited += 50; assert.ok(waited < 10000); }
+    gaps.push((w.now - before) / 1000);
+  }
+  assert.deepEqual(gaps, [0.5, 1, 2, 4, 5, 5]);
+  assert.equal(c.send({ type: 'move', ids: [1], x: 0, z: 0 }), false, 'not open: dropped, not queued');
+  w.last.open();
+  assert.equal(c.attempt, 6, 'opening alone does not reset the backoff');
+  w.last.receive(welcome('playing'));
+  assert.equal(c.attempt, 0);
+  w.last.lose();
+  w.advance(499);
+  const n = w.sockets.length;
+  w.advance(1);
+  assert.equal(w.sockets.length, n + 1, 'back to 0.5 s after a welcome');
+  assert.equal(w.last.sent.length, 0, 'nothing queued from before');
+  c.close();
+  const after = w.sockets.length;
+  w.advance(20000);
+  assert.equal(w.sockets.length, after, 'no reconnect after close()');
+});
+
+test('a dropped socket\'s late messages and close are ignored', () => {
+  const w = fakeWorld();
+  const snaps = [];
+  const c = connectGame(w.options({ onSnap: (m) => snaps.push(m.t) }));
+  const first = w.last;
+  first.open();
+  first.receive(welcome('playing'));
+  w.setVisible(false);
+  w.advance(5000);
+  w.setVisible(true); // hidden 5 s: a fresh socket at once
+  assert.equal(w.sockets.length, 2);
+  assert.ok(first.closedByClient);
+  first.receive({ type: 'snap', t: 1 });
+  first.lose();
+  w.advance(10000);
+  assert.equal(w.sockets.length, 2, 'the stale close scheduled nothing');
+  assert.deepEqual(snaps, []);
+  w.last.open();
+  w.last.receive({ type: 'snap', t: 2 });
+  assert.deepEqual(snaps, [2]);
+  c.close();
+});
+
+test('back from a locked screen: reconnects at once; a short hide keeps the socket', () => {
+  const w = fakeWorld();
+  const c = connectGame(w.options());
+  w.last.open();
+  w.last.receive(welcome('playing'));
+  // a short hide (notification shade): same socket
+  w.setVisible(false);
+  w.advance(500);
+  w.setVisible(true);
+  assert.equal(w.sockets.length, 1);
+  // iOS: the socket died while locked, its close comes late; returning reconnects at once
+  w.setVisible(false);
+  w.advance(30000);
+  w.last.lose(); // the close arrives on return: a backoff timer starts...
+  w.setVisible(true); // ...but visibility reconnects without waiting
+  assert.equal(w.sockets.length, 2);
+  w.advance(10000);
+  assert.equal(w.sockets.length, 2, 'the backoff timer was cancelled');
+  // a socket that still says OPEN after a long lock is replaced too
+  w.last.open();
+  w.last.receive(welcome('playing'));
+  w.setVisible(false);
+  w.advance(3000);
+  w.setVisible(true);
+  assert.equal(w.sockets.length, 3);
+  // pageshow (back-forward cache) with a dead socket
+  w.last.lose();
+  w.fire('pageshow');
+  assert.equal(w.sockets.length, 4);
+  c.close();
+});
+
+test('watchdog: a silent playing connection is replaced; idle silence is fine', () => {
+  const w = fakeWorld();
+  const c = connectGame(w.options({ watchdogMs: 4000 }));
+  w.last.open();
+  w.last.receive(welcome('waiting'));
+  w.advance(20000);
+  assert.equal(w.sockets.length, 1, 'no traffic expected while waiting');
+  w.last.receive(welcome('playing'));
+  w.advance(3000);
+  w.last.receive({ type: 'snap', t: 1 });
+  w.advance(3500);
+  assert.equal(w.sockets.length, 1);
+  w.advance(1500);
+  assert.equal(w.sockets.length, 2, 'more than 4 s without a message while playing');
+  c.close();
+});
+
+test('wake lock while playing, released otherwise, asked again when visible', async () => {
+  const w = fakeWorld();
+  const c = connectGame(w.options());
+  w.last.open();
+  w.last.receive(welcome('waiting'));
+  await flush();
+  assert.equal(w.locks.requests, 0);
+  w.last.receive(welcome('playing'));
+  await flush();
+  assert.equal(w.locks.requests, 1);
+  assert.ok(w.locks.held);
+  // the browser releases it when the page is hidden; visible again asks again
+  w.locks.held.systemRelease();
+  w.setVisible(false);
+  w.advance(100);
+  w.setVisible(true);
+  await flush();
+  assert.equal(w.locks.requests, 2);
+  w.last.receive(welcome('ended'));
+  await flush();
+  assert.equal(w.locks.released, 1);
+  assert.equal(w.locks.held, null);
+  c.close();
+  // no wake lock API: nothing breaks
+  const plain = createWakeLock({ navigator: {}, document: { visibilityState: 'visible' } });
+  plain.set(true);
+  plain.refresh();
+  plain.set(false);
+  // a request that rejects
+  const refusing = createWakeLock({ navigator: { wakeLock: { request: () => Promise.reject(new Error('no')) } }, document: { visibilityState: 'visible' } });
+  refusing.set(true);
+  await flush();
+  assert.equal(refusing.held, false);
+});
+
+test('after the server went away for a redeploy (1001), the next welcome calls onRestart', () => {
+  const w = fakeWorld();
+  let restarts = 0;
+  const c = connectGame(w.options({ onRestart: () => restarts++ }));
+  w.last.open();
+  w.last.receive(welcome('playing'));
+  w.last.lose(1006);
+  w.advance(500);
+  w.last.open();
+  w.last.receive(welcome('playing'));
+  assert.equal(restarts, 0, 'a network loss is not a restart');
+  w.last.lose(1001);
+  w.advance(500);
+  w.last.lose(1006); // server still down
+  w.advance(1000);
+  assert.equal(restarts, 0);
+  w.last.open();
+  w.last.receive(welcome('idle'));
+  assert.equal(restarts, 1);
+  c.close();
+});

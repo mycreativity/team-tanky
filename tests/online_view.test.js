@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createOnlineView, createTrackLog } from '../src/net/online_view.js';
+import { STAMP_FLOATS } from '../src/sim/drive.js';
+
+// Messages in the wire format of src/net/protocol.js.
+const T = (id, side, x, z, o = {}) => [id, side, o.kind ?? 'light', x, z, o.heading ?? 0, o.turret ?? 0, o.hp ?? 100, o.mud ?? 0];
+const stamps = (from, n, v = 1) => ({ from, stride: STAMP_FLOATS, data: Array.from({ length: n * STAMP_FLOATS }, (_, i) => v + i) });
+const full = (o = {}) => ({
+  type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
+  tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50)],
+  routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: null } },
+  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]],
+  capture: { owner: null, progress: 0.25 }, result: null, stamps: stamps(0, 3), ...o,
+});
+const snap = (t, o = {}) => ({
+  type: 'snap', t, time: 600 - t, tanks: [T(1, 0, 10 + (t - 5) * 10, 10), T(6, 1, 50, 50)],
+  routes: {}, shells: [], capture: { owner: 0, progress: 0.5 }, events: [], stamps: stamps(3, 0), ...o,
+});
+
+test('track log appends contiguous stamps, skips an overlap, refuses a gap or a wrong stride', () => {
+  const log = createTrackLog();
+  assert.equal(log.append(stamps(0, 2, 0)), true);
+  assert.equal(log.count, 2);
+  assert.equal(log.append(stamps(1, 3, 100)), true, 'overlap of one stamp');
+  assert.equal(log.count, 4);
+  assert.equal(log.data[2 * STAMP_FLOATS], 100 + STAMP_FLOATS, 'stamp 2 is the second of the overlapping message');
+  assert.equal(log.append(stamps(9, 1)), false, 'gap');
+  assert.equal(log.append({ from: 4, stride: STAMP_FLOATS + 1, data: [1, 2, 3, 4, 5, 6] }), false, 'stride');
+  assert.equal(log.count, 4);
+  log.append(stamps(4, 3000)); // grows past the first buffer
+  assert.equal(log.count, 3004);
+  assert.equal(log.data[3003 * STAMP_FLOATS], 1 + 2999 * STAMP_FLOATS);
+});
+
+test('a full state gives units with own routes, wrecks, craters, capture and the match clock for the HUD', () => {
+  const v = createOnlineView();
+  assert.deepEqual(v.applyFull(full(), 100), { newMatch: true });
+  const f = v.frame(100.2);
+  assert.deepEqual(f.units.map((u) => u.id), [1, 6]);
+  const own = f.units[0];
+  assert.deepEqual(own.dest, { x: 20, z: 10 });
+  assert.equal(own.path.length, 2);
+  assert.equal(f.units[1].path, undefined, 'the enemy has no route');
+  assert.deepEqual(f.wrecks, [{ id: 3, side: 0, kind: 'heavy', x: 30, z: 30, heading: 1, turret: 1.5 }]);
+  assert.deepEqual(f.craters, [{ x: 40, z: 40, r: 2.5 }]);
+  assert.equal(f.tracks.count, 3);
+  assert.equal(f.rebuild, true);
+  assert.equal(f.newMatch, true);
+  assert.equal(f.side, 0);
+  // The match HUD's clock reads elapsed match time (match_hud timeLeft(time)), not the
+  // protocol's seconds left: `t` is match time, `time` the seconds left.
+  assert.ok(f.t >= 5 && f.t < 6, `t ${f.t}`);
+  assert.equal(f.time, 595);
+  assert.deepEqual(f.capture, { owner: null, progress: 0.25 });
+  const g = v.frame(100.3);
+  assert.equal(g.rebuild, false, 'rebuild only once');
+});
+
+test('snap stamps and events wait until their time is drawn', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  v.frame(100);
+  v.applySnap(snap(5.1, {
+    stamps: stamps(3, 2, 50),
+    events: [{ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5, by: 1 }, { type: 'crater', x: 1, z: 2, r: 3 }],
+    tanks: [T(1, 0, 11, 10)],
+  }), 100.1);
+  const early = v.frame(100.15); // render time 5.05: before the snap
+  assert.equal(early.tracks.count, 3);
+  assert.equal(early.events.length, 0);
+  assert.equal(early.wrecks.length, 1);
+  assert.ok(early.units.some((u) => u.id === 6), 'tank 6 still drawn');
+  const late = v.frame(100.21); // render time 5.11: past it
+  assert.equal(late.tracks.count, 5);
+  assert.equal(late.tracks.data[3 * STAMP_FLOATS], 50);
+  assert.deepEqual(late.events.map((e) => e.type), ['destroyed', 'crater']);
+  assert.equal(late.wrecks.length, 2);
+  assert.equal(late.wrecks[1].id, 6);
+  assert.equal(late.wrecks[1].turret, 0, 'the last drawn turret of tank 6');
+  assert.deepEqual(late.craters.at(-1), { x: 1, z: 2, r: 3 });
+  assert.ok(!late.units.some((u) => u.id === 6), 'tank 6 gone as its wreck appears');
+  assert.equal(v.frame(100.3).events.length, 0, 'events once');
+  // a snap's routes replace the older ones; capture is the newest
+  assert.deepEqual(late.capture, { owner: 0, progress: 0.5 });
+});
+
+test('the ended event sets the result; shells fly until render time passes their landing', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  const shell = [9, 10, 2, 10, 50, 1, 50, 5.05, 0.5]; // t0 5.05, lands at 5.55
+  v.applySnap(snap(5.1, { shells: [shell] }), 100.1);
+  v.applySnap(snap(5.2, { shells: [], events: [{ type: 'ended', winner: 1, reason: 'eliminated' }] }), 100.2);
+  assert.equal(v.frame(100.16).shells.length, 1, 'render time 5.06: in flight');
+  const f = v.frame(100.31);
+  assert.deepEqual(f.result, { winner: 1, reason: 'eliminated' });
+  assert.equal(f.shells.length, 1, 'kept though the newest snap dropped it');
+  assert.equal(f.shells[0].from.x, 10);
+  assert.equal(v.frame(100.8).shells.length, 0, 'landed');
+});
+
+test('a rematch full is a new match; a reconnect full is not; clear() empties', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  v.applySnap(snap(5.1, { stamps: stamps(3, 2) }), 100.1);
+  v.frame(100.3);
+  // reconnect in the same match: later time, more stamps
+  assert.deepEqual(v.applyFull(full({ t: 8, stamps: stamps(0, 9) }), 103), { newMatch: false });
+  const r = v.frame(103.1);
+  assert.equal(r.rebuild, true);
+  assert.equal(r.newMatch, false);
+  assert.equal(r.tracks.count, 9);
+  // rematch: time back to 0, no stamps, no wrecks
+  assert.deepEqual(v.applyFull(full({ t: 0, wrecks: [], craters: [], stamps: stamps(0, 0) }), 110), { newMatch: true });
+  const m = v.frame(110.1);
+  assert.equal(m.newMatch, true);
+  assert.equal(m.tracks.count, 0);
+  assert.deepEqual(m.wrecks, []);
+  v.clear();
+  const c = v.frame(111);
+  assert.deepEqual(c.units, []);
+  assert.equal(c.rebuild, true);
+  assert.equal(c.tracks.count, 0);
+  assert.equal(v.hasMatch, false);
+  v.applySnap(snap(5.3), 111.1);
+  assert.deepEqual(v.frame(111.5).units, [], 'snaps before a full state are ignored');
+});

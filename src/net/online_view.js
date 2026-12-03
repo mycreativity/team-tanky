@@ -1,0 +1,204 @@
+// The online page's picture of the match, from the server's messages (src/net/protocol.js
+// 'full' and 'snap'): the same plain data the sandbox reads from its own match, so the tank,
+// wear and combat views and the match HUD draw both alike. Pure: no DOM, no Three.js.
+//
+// frame(now) gives, at the interpolation buffer's render time (src/net/interp.js, 100 ms behind
+// the newest snapshot):
+//   units     the live tanks, interpolated ({id, side, kind, x, z, heading, turret, hp, mud,
+//             speed, prev*}); the player's own carry `path`, `dest` and `target` from the
+//             newest snapshot's routes
+//   t         render time in match seconds (what the match HUD's clock and the shells read)
+//   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
+//   capture   {owner, progress}, the newest snapshot's
+//   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
+//             kept until render time passes its landing, even after the server dropped it
+//   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
+//             drawn one: the 'destroyed' event does not carry it)
+//   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
+//   result    null | {winner, reason}
+//   events    the match events that became due this frame (their snapshot's time passed)
+//   tracks    {count, data}: the track log up to the stamps that are due, for
+//             wear_map.stampNew / restampAll (the stamps of a snapshot appear when its time is
+//             drawn, so a track never runs ahead of its tank)
+//   rebuild   true on the first frame after a full state: draw the wear map again from
+//             `tracks` and `craters` (restampAll), and set the wrecks again
+//   newMatch  true with rebuild when that full state began a new match (rematch): clear the
+//             wear map first
+//   side      the player's side from the last full state (null before one)
+// Events, wrecks, craters and stamps are applied when their snapshot's time is drawn, so a wreck
+// replaces its tank the moment the tank vanishes, not 100 ms before.
+
+import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
+import { decodeFull, decodeSnap } from './protocol.js';
+import { STAMP_FLOATS } from '../sim/drive.js';
+
+/**
+ * A growable track log {count, data: Float32Array} in the sim's layout (STAMP_FLOATS numbers
+ * per stamp), filled from the protocol's {from, stride, data}.
+ */
+export function createTrackLog(stride = STAMP_FLOATS) {
+  const log = {
+    count: 0,
+    data: new Float32Array(stride * 1024),
+    /** Empties the log and fills it with `stamps` (a full state's, from 0). */
+    reset(stamps) {
+      log.count = 0;
+      if (stamps) log.append(stamps);
+    },
+    /**
+     * Appends the stamps of `stamps` the log does not have yet (an overlap is skipped). Returns
+     * false and changes nothing for a wrong stride or a gap (stamps missing before `from`).
+     */
+    append(stamps) {
+      if (!stamps || stamps.stride !== stride || !Array.isArray(stamps.data)) return false;
+      const from = stamps.from ?? 0;
+      if (from > log.count) return false;
+      const n = Math.floor(stamps.data.length / stride);
+      const skip = log.count - from;
+      if (n <= skip) return true;
+      const need = (from + n) * stride;
+      if (need > log.data.length) {
+        const grown = new Float32Array(Math.max(need, log.data.length * 2));
+        grown.set(log.data.subarray(0, log.count * stride));
+        log.data = grown;
+      }
+      log.data.set(stamps.data.slice(skip * stride, n * stride), log.count * stride);
+      log.count = from + n;
+      return true;
+    },
+  };
+  return log;
+}
+
+/**
+ * @param {{delay?: number}} [opts]
+ * @returns {{applyFull(msg, arrival): {newMatch: boolean}, applySnap(msg, arrival): void,
+ *   clear(): void, frame(now): object, readonly log: object, readonly hasMatch: boolean}}
+ */
+export function createOnlineView({ delay = INTERP_DELAY } = {}) {
+  const buffer = createSnapshotBuffer({ delay });
+  const log = createTrackLog();
+  const due = { count: 0, data: log.data }; // the log up to the due stamps (what frame() hands out)
+  let pending = []; // {t, events, stampEnd} per snapshot, oldest first, not yet drawn
+  let shells = new Map(); // id -> shell
+  let wrecks = [];
+  let craters = [];
+  let routes = {};
+  let capture = { owner: null, progress: 0 };
+  let time = null;
+  let lastT = null; // the newest match time received
+  let result = null;
+  let side = null;
+  let rebuild = false;
+  let newMatch = false;
+  let hasMatch = false;
+  const lastDrawn = new Map(); // id -> the last drawn unit (a wreck's turret)
+
+  function clear() {
+    buffer.reset();
+    log.reset();
+    due.count = 0;
+    pending = [];
+    shells = new Map();
+    wrecks = [];
+    craters = [];
+    routes = {};
+    capture = { owner: null, progress: 0 };
+    time = null;
+    lastT = null;
+    result = null;
+    lastDrawn.clear();
+    hasMatch = false;
+    rebuild = true;
+    newMatch = true;
+  }
+
+  function applyEvent(e) {
+    if (e.type === 'destroyed') {
+      if (wrecks.some((w) => w.id === e.id)) return;
+      const last = lastDrawn.get(e.id);
+      wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
+    } else if (e.type === 'crater') {
+      craters.push({ x: e.x, z: e.z, r: e.r });
+    } else if (e.type === 'ended') {
+      result = { winner: e.winner ?? null, reason: e.reason };
+    }
+  }
+
+  return {
+    get log() { return log; },
+    get hasMatch() { return hasMatch; },
+
+    /** A full state arrived at `arrival` seconds. Returns {newMatch}: it began a new match. */
+    applyFull(msg, arrival) {
+      const f = decodeFull(msg);
+      const fresh = !hasMatch || lastT === null || f.t < lastT || (msg.stamps?.data?.length ?? 0) / STAMP_FLOATS < log.count;
+      buffer.reset();
+      buffer.push(f, arrival);
+      log.reset(msg.stamps);
+      due.count = log.count;
+      pending = [];
+      shells = new Map(f.shells.map((s) => [s.id, s]));
+      wrecks = f.wrecks.map((w) => ({ ...w }));
+      craters = f.craters.map((c) => ({ ...c }));
+      routes = f.routes ?? {};
+      capture = f.capture ?? capture;
+      time = f.time ?? null;
+      lastT = f.t;
+      result = f.result ?? null;
+      side = f.side ?? side;
+      if (fresh) lastDrawn.clear();
+      hasMatch = true;
+      rebuild = true;
+      newMatch = newMatch || fresh;
+      return { newMatch: fresh };
+    },
+
+    /** A snapshot arrived at `arrival` seconds. Ignored before the first full state. */
+    applySnap(msg, arrival) {
+      if (!hasMatch) return;
+      const s = decodeSnap(msg);
+      if (!buffer.push(s, arrival)) return;
+      log.append(msg.stamps);
+      for (const sh of s.shells) shells.set(sh.id, sh);
+      routes = s.routes ?? {};
+      capture = s.capture ?? capture;
+      time = s.time ?? null;
+      lastT = s.t;
+      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count });
+    },
+
+    /** Empties everything (the lobby went back to idle: the match is gone). */
+    clear,
+
+    /** The picture at wall time `now` seconds (see the header). */
+    frame(now) {
+      const units = buffer.sample(now);
+      const rt = buffer.renderTime(now) ?? lastT ?? 0;
+      const events = [];
+      while (pending.length && pending[0].t <= rt) {
+        const p = pending.shift();
+        for (const e of p.events) { applyEvent(e); events.push(e); }
+        due.count = Math.max(due.count, p.stampEnd);
+      }
+      due.data = log.data;
+      for (const u of units) {
+        const r = routes[u.id];
+        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; }
+        lastDrawn.set(u.id, u);
+      }
+      const flying = [];
+      for (const [id, sh] of shells) {
+        if (rt > sh.t0 + sh.flight) shells.delete(id);
+        else if (rt >= sh.t0) flying.push(sh);
+      }
+      const view = {
+        units, t: Math.max(0, rt), time, capture, shells: flying, wrecks, craters, result, events,
+        tracks: due, rebuild, newMatch, side,
+      };
+      rebuild = false;
+      newMatch = false;
+      return view;
+    },
+  };
+}
