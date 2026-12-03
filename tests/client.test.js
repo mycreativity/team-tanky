@@ -300,3 +300,44 @@ test('after the server went away for a redeploy (1001), the next welcome calls o
   assert.equal(restarts, 1);
   c.close();
 });
+
+test('the default clock is Date.now (it runs on while a phone sleeps)', () => {
+  const w = fakeWorld();
+  const opts = w.options();
+  delete opts.now;
+  const realNow = Date.now;
+  let fake = 1e12;
+  Date.now = () => fake;
+  try {
+    const c = connectGame(opts);
+    w.last.open();
+    w.last.receive(welcome('playing'));
+    w.setVisible(false);
+    fake += 5 * 60 * 1000; // five minutes asleep: only Date.now moved, not the fake timers
+    w.setVisible(true);
+    assert.equal(w.sockets.length, 2, 'reconnected at once');
+    c.close();
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('coming back while playing with nothing received for 1.5 s reconnects, even without a hidden event', () => {
+  const w = fakeWorld();
+  const c = connectGame(w.options());
+  w.last.open();
+  w.last.receive(welcome('playing'));
+  w.advance(1000);
+  w.fire('pageshow');
+  assert.equal(w.sockets.length, 1, 'recent traffic: kept');
+  w.advance(1000); // 2 s since the last message, no visibilitychange seen
+  w.fire('pageshow');
+  assert.equal(w.sockets.length, 2);
+  // waiting: no traffic expected, an open socket is kept
+  w.last.open();
+  w.last.receive(welcome('waiting'));
+  w.advance(10000);
+  w.fire('online');
+  assert.equal(w.sockets.length, 2);
+  c.close();
+});

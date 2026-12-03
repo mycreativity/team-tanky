@@ -10,9 +10,12 @@
 //   once is not hammered.
 // - Phones: iOS Safari kills the WebSocket while the screen is locked, and may leave a socket
 //   that still says OPEN but is dead. When the page becomes visible again after being hidden
-//   longer than `hiddenMs` (2 s), or the 'pageshow' / 'online' events fire, the socket is
-//   dropped and a new one opened at once (no backoff wait), so play resumes within a second
-//   or two: the server sends a seated player the full state again. A watchdog does the same
+//   longer than `hiddenMs` (2 s), or when it comes back (visible, 'pageshow', 'online') while
+//   playing with nothing received for `staleMs` (1.5 s), or with a socket that is not open,
+//   the socket is dropped and a new one opened at once (no backoff wait), so play resumes
+//   within a second or two: the server sends a seated player the full state again. Times
+//   come from Date.now(), which keeps running while a phone sleeps (performance.now() may
+//   not). A watchdog does the same
 //   when a playing connection has received nothing for `watchdogMs` (snapshots come about 15
 //   times a second while the match runs; no traffic is expected in the other states).
 // - Every socket's handlers check a generation number, so a dropped socket's late close or
@@ -129,8 +132,8 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {(open: boolean) => void} [opts.onConnection]  the socket opened or was lost
  * @param {() => void} [opts.onRestart]  welcomed again after the server went away for a redeploy (1001)
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
- * setTimeout, clearTimeout, setInterval, clearInterval, now (ms), document, navigator,
- * window (for 'pageshow' and 'online'), wakeLock; and hiddenMs, watchdogMs.
+ * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
+ * window (for 'pageshow' and 'online'), wakeLock; and hiddenMs, staleMs, watchdogMs.
  * @returns {{send(msg): boolean, close(): void, resume(): void, readonly state: string|null,
  *   readonly connected: boolean, readonly attempt: number}}
  */
@@ -139,9 +142,9 @@ export function connectGame({
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
-  now = () => performance.now(), document = globalThis.document, navigator = globalThis.navigator,
+  now = () => Date.now(), document = globalThis.document, navigator = globalThis.navigator,
   window: win = globalThis.window, wakeLock = createWakeLock({ navigator, document }),
-  hiddenMs = 2000, watchdogMs = 4000,
+  hiddenMs = 2000, staleMs = 1500, watchdogMs = 4000,
 }) {
   let ws = null;
   let gen = 0;
@@ -242,7 +245,8 @@ export function connectGame({
     wakeLock.refresh();
     if (!ws) { reconnectNow(); return; }
     if (ws.readyState === CONNECTING) return;
-    if (ws.readyState !== OPEN || hiddenFor > hiddenMs) reconnectNow();
+    const stale = state === 'playing' && now() - lastMessage > staleMs; // a missed 'hidden', or a dead OPEN socket
+    if (ws.readyState !== OPEN || hiddenFor > hiddenMs || stale) reconnectNow();
   }
 
   const onVisibility = () => {

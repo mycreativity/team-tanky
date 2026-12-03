@@ -58,7 +58,7 @@ export function overlayModel(s) {
       const reason = REASONS[result?.reason] ?? '';
       return {
         card: {
-          title: resultTitle(result, side),
+          title: result ? resultTitle(result, side) : '', // no title until the result is drawn
           text: asked ? 'Waiting for the other player…' : reason,
           button: { label: 'Rematch', action: 'rematch', disabled: asked || !connected },
         },
@@ -112,6 +112,7 @@ export function createPlayOverlay({ onPlay, onRematch }) {
       card.hidden = !c;
       if (c) {
         title.textContent = c.title;
+        title.hidden = !c.title;
         text.textContent = c.text;
         text.hidden = !c.text;
         button.hidden = !c.button;

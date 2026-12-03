@@ -27,6 +27,7 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   assert.deepEqual(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], endHud: true }), { card: null, banner: null });
   assert.match(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [true, false], endHud: true }).banner, /Waiting/);
 
+  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: null }).card.title, '', 'no "Draw" before the result is known');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Draw');
   assert.equal(resultTitle(null, 0), 'Draw');
 });
