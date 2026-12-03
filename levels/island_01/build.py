@@ -195,7 +195,7 @@ ROUTE_S = twins(list(reversed(ROUTE_N_WEST + ROUTE_N_EAST)))  # through the ford
 ROUTE_C_WEST = [BAY_BASE, (186, 300), (240, 304), (300, 306), (352, 300), (396, 280), (424, 258)]  # to RAMP_W's foot
 ROUTE_C_TOP = [(490, 306), (520, 300), (558, 298), (596, 296), (630, 292)]  # RAMP_W's top to RAMP_E's top
 ROUTE_C_EAST = twins(list(reversed(ROUTE_C_WEST)))  # from RAMP_E's foot
-LINK_W = [(434, 172), (432, 204), (424, 240), (406, 278), (396, 330), (390, 380), (378, 416), (373, 436)]  # stop short of the roads they join
+LINK_W = [(436, 162), (432, 204), (424, 240), (406, 278), (396, 330), (390, 380), (378, 416), (370, 446)]  # laid before the roads
 LINK_E = twins(LINK_W)
 
 # -- sites --
@@ -208,26 +208,46 @@ SITES_WEST = [
 SITES = SITES_WEST + [(k, *twin((x, z)), r) for k, x, z, r in SITES_WEST] + [("capture", 558.0, 300.0, 12.5)]
 TOWER = (558.0, 280.0)  # the signal tower ruin, just north of the capture ring
 
-# -- woods: (x, z, radius, family, count); one family per wood --
-WESTWOOD = [(262, 392, 16.0, "dense", 26), (292, 386, 14.0, "dense", 22), (322, 404, 14.0, "dense", 22),
-            (248, 420, 14.0, "dense", 20), (280, 440, 14.0, "dense", 20), (316, 438, 13.0, "dense", 18),
-            (232, 398, 12.0, "dense", 16), (350, 424, 11.0, "dense", 14)]
+# -- woods: (x, z, radius, family, count); one family per wood, every group by hand --
+# Westwood: a big round-crowned wood the south route runs through (the hut's clearing at
+# WOODCUTTER_HUTS[0] is cut out of it later); Eastwood is its twin.
+WESTWOOD = [(236, 378, 15.0, "dense", 26), (262, 372, 16.0, "dense", 28), (288, 376, 15.0, "dense", 26),
+            (314, 380, 14.0, "dense", 24), (222, 402, 15.0, "dense", 24), (248, 400, 16.0, "dense", 28),
+            (274, 404, 14.0, "dense", 24), (328, 408, 14.0, "dense", 24), (236, 426, 15.0, "dense", 26),
+            (262, 428, 16.0, "dense", 28), (318, 432, 14.0, "dense", 24), (344, 428, 13.0, "dense", 20),
+            (252, 450, 13.0, "dense", 20), (280, 452, 14.0, "dense", 22), (308, 452, 13.0, "dense", 20),
+            (336, 452, 12.0, "dense", 18), (192, 398, 13.0, "dense", 20), (200, 424, 12.0, "dense", 18)]
 WOODS = [
     ("Westwood", WESTWOOD),
     ("Eastwood", [(*twin((x, z)), r, f, n) for x, z, r, f, n in WESTWOOD]),
-    ("the mire's wood, by the coast", [(500, 460, 13.0, "dense", 18), (538, 466, 12.0, "dense", 16),
-                                       (618, 462, 13.0, "dense", 18), (656, 458, 11.0, "dense", 14)]),
-    ("the mire's wood, under the Tableland", [(506, 402, 11.0, "dense", 14), (664, 408, 10.0, "dense", 12)]),
-    ("tall pines on Pine Ridge's rim", [(262, 208, 9.0, "tall", 10), (300, 184, 8.0, "tall", 8),
-                                         (372, 210, 8.0, "tall", 8), (346, 246, 7.0, "tall", 7)]),
-    ("tall pines on the Tableland's rim", [(492, 352, 8.0, "tall", 8), (612, 240, 7.0, "tall", 7),
-                                           (644, 330, 7.0, "tall", 7)]),
-    ("tall pines on the coasts", [(140, 160, 11.0, "tall", 14), (112, 214, 11.0, "tall", 14),
-                                  (100, 368, 11.0, "tall", 14), (180, 440, 10.0, "tall", 12),
-                                  (1010, 252, 9.0, "tall", 12), (1040, 334, 8.0, "tall", 10),
-                                  (930, 140, 9.0, "tall", 11), (480, 120, 8.0, "tall", 9),
-                                  (600, 150, 8.0, "tall", 8), (870, 460, 9.0, "tall", 10)]),
-    ("round-crowned groups by the massif base", [(1010, 300, 11.0, "dense", 16), (1004, 368, 11.0, "dense", 14)]),
+    ("the mire's wood, by the coast", [(452, 470, 13.0, "dense", 20), (486, 468, 14.0, "dense", 22),
+                                       (520, 470, 14.0, "dense", 22), (556, 466, 13.0, "dense", 20),
+                                       (592, 462, 14.0, "dense", 22), (628, 460, 13.0, "dense", 20),
+                                       (662, 458, 13.0, "dense", 20), (698, 466, 12.0, "dense", 16)]),
+    ("the mire's wood, under the Tableland", [(492, 404, 13.0, "dense", 20), (524, 400, 12.0, "dense", 18),
+                                              (662, 410, 12.0, "dense", 16)]),
+    ("tall pines on Pine Ridge's rim", [(262, 208, 9.0, "tall", 11), (300, 184, 9.0, "tall", 10),
+                                         (372, 210, 8.0, "tall", 9), (346, 246, 8.0, "tall", 8),
+                                         (336, 182, 8.0, "tall", 8), (274, 242, 8.0, "tall", 8)]),
+    ("tall pines on the Tableland's rim", [(492, 352, 8.0, "tall", 9), (612, 240, 7.0, "tall", 7),
+                                           (644, 330, 7.0, "tall", 7), (506, 240, 7.0, "tall", 7),
+                                           (616, 358, 7.0, "tall", 7)]),
+    ("tall pines on the spur's cliff tops", [(668, 126, 8.0, "tall", 9), (736, 122, 8.0, "tall", 8),
+                                             (650, 176, 7.0, "tall", 6)]),
+    ("tall pines on the north coast", [(150, 152, 12.0, "tall", 18), (184, 166, 11.0, "tall", 14),
+                                       (198, 136, 10.0, "tall", 14), (236, 138, 9.0, "tall", 11),
+                                       (282, 138, 9.0, "tall", 10), (340, 132, 9.0, "tall", 11),
+                                       (480, 118, 10.0, "tall", 13), (456, 136, 8.0, "tall", 9),
+                                       (540, 146, 8.0, "tall", 9), (604, 146, 9.0, "tall", 10)]),
+    ("tall pines on the west and south-west coast", [(112, 214, 11.0, "tall", 14), (100, 368, 11.0, "tall", 14),
+                                                     (124, 410, 10.0, "tall", 12), (150, 446, 9.0, "tall", 10)]),
+    ("tall pines on the south and east coasts", [(744, 474, 10.0, "tall", 13), (786, 476, 10.0, "tall", 13),
+                                                 (850, 466, 10.0, "tall", 13), (902, 446, 9.0, "tall", 10),
+                                                 (1010, 252, 11.0, "tall", 15), (1040, 334, 9.0, "tall", 12),
+                                                 (1032, 206, 9.0, "tall", 11), (930, 140, 10.0, "tall", 13),
+                                                 (968, 150, 9.0, "tall", 10), (1000, 404, 9.0, "tall", 11),
+                                                 (954, 424, 9.0, "tall", 10)]),
+    ("round-crowned groups by the massif base", [(1012, 300, 11.0, "dense", 16), (1004, 368, 11.0, "dense", 14)]),
 ]
 WOODCUTTER_HUTS = [((302.0, 398.0), 0.0), (twin((302.0, 398.0)), math.pi)]  # door (local +z) to the road
 WOODCUTTER_SCALE = 1.4
@@ -427,14 +447,15 @@ def build(level):
     # Routes before the groups: the groups placed after them keep off the treads. The ramps'
     # paths follow the centre lines plateau() returns.
     ramp_w, ramp_e = table["ramps"][0], table["ramps"][1]
+    # The links first, from road to road: the roads laid after them grade the junctions.
+    lf.path(level, LINK_W, 3.0, seed=1446)
+    lf.path(level, LINK_E, 3.0, seed=1447)
     lf.path(level, ROUTE_N_WEST, 3.6, seed=1440)
     lf.path(level, ROUTE_N_EAST, 3.6, seed=1441)
     lf.path(level, ROUTE_S, 3.6, seed=1442)
     lf.path(level, ROUTE_C_WEST + ramp_w[::2], 3.6, seed=1443)
     lf.path(level, ROUTE_C_TOP, 3.6, seed=1444)
     lf.path(level, ramp_e[::-2] + ROUTE_C_EAST, 3.6, seed=1445)
-    lf.path(level, LINK_W, 3.0, seed=1446)
-    lf.path(level, LINK_E, 3.0, seed=1447)
     for i, line in enumerate(ridge["ramps"] + shoulder["ramps"]):  # tracks up the home plateaus
         lf.path(level, line[::2], 3.0, seed=1460 + i)
 
