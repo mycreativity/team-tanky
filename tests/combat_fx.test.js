@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createFx, emitShot, emitBlast, startPlume, stepFx, fxActive, fxAlpha, poolAlive, clearFx, tracerAt,
-  captureArc, plumeStrength, LANES, PLUME, PLUME_MAX, K, spawn,
+  captureArcInto, createCraterLedger, plumeStrength, LANES, PLUME, PLUME_MAX, K, WIND, FLASH_JITTER, spawn,
 } from '../src/render/combat_fx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 
@@ -27,9 +27,14 @@ test('a shot makes a flash along the gun and a smoke puff, both gone within two 
   emitShot(fx, 10, 2, 20, 1, 0, false, 0, rand);
   assert.equal(laneCount(fx.glow, 'flash'), 3);
   assert.equal(laneCount(fx.matte, 'muzzle'), 3);
-  // The flash lies ahead of the muzzle along +x.
+  // The flash lies ahead of the muzzle along +x, each disc at most FLASH_JITTER.side off the line.
   const l = fx.glow.lanes.flash;
-  for (let i = l.start; i < l.start + 3; i++) { assert.ok(fx.glow.x[i] > 10); assert.equal(fx.glow.z[i], 20); }
+  for (let i = l.start; i < l.start + 3; i++) { assert.ok(fx.glow.x[i] > 10); assert.ok(Math.abs(fx.glow.z[i] - 20) <= FLASH_JITTER.side + 1e-6); }
+  // Overlapping discs (one tapered flash, not a row of beads): each next disc starts inside the one before.
+  for (let i = l.start + 1; i < l.start + 3; i++) {
+    const gap = Math.hypot(fx.glow.x[i] - fx.glow.x[i - 1], fx.glow.z[i] - fx.glow.z[i - 1]);
+    assert.ok(gap < (fx.glow.size[i] + fx.glow.size[i - 1]) / 2, `discs ${i - 1} and ${i} overlap`);
+  }
   stepFx(fx, 0.15, rand);
   assert.equal(laneCount(fx.glow, 'flash'), 0, 'the flash is short');
   for (let t = 0; t < 2; t += 0.1) stepFx(fx, 0.1, rand);
@@ -83,15 +88,32 @@ test('a wreck smokes thinner and thinner and stops after PLUME.life', () => {
   assert.equal(fxActive(fx), false, 'then the wreck stands cold and the page may sleep');
 });
 
-test('plume smoke rises and drifts with the wind; at most PLUME_MAX wrecks smoke', () => {
+test('plume smoke rises and drifts with the wind', () => {
   const fx = createFx(), rand = mulberry32(5);
-  for (let k = 0; k < PLUME_MAX + 3; k++) startPlume(fx, k * 10, 0, 0, 0);
-  assert.equal(fx.plumes.live.reduce((a, b) => a + b, 0), PLUME_MAX);
+  const e = startPlume(fx, 40, 0, 60, 0);
+  const ex = fx.plumes.x[e], ez = fx.plumes.z[e];
   for (let s = 0; s < 90; s++) stepFx(fx, 1 / 30, rand);
   const pool = fx.matte, l = pool.lanes.plume;
-  let n = 0, y = 0;
-  for (let i = l.start; i < l.start + l.size; i++) if (pool.kind[i] === K.plume) { n++; y += pool.y[i]; }
+  let n = 0, x = 0, y = 0, z = 0;
+  for (let i = l.start; i < l.start + l.size; i++) if (pool.kind[i] === K.plume) { n++; x += pool.x[i]; y += pool.y[i]; z += pool.z[i]; }
   assert.ok(n > 0 && y / n > PLUME.height + 0.5, 'risen above the deck');
+  // Drifted downwind, along WIND (the puffs' own sideways push averages out): over 3 s a puff
+  // of mean age about 1.5 s has drifted about a third of a metre per 0.7 m/s of wind.
+  const dx = x / n - ex, dz = z / n - ez;
+  assert.ok(dx * Math.sign(WIND.x) > 0.15, `drifted along x: ${dx.toFixed(3)}`);
+  assert.ok(dz * Math.sign(WIND.z) > 0.07, `drifted along z: ${dz.toFixed(3)}`);
+  assert.ok(Math.abs(dz / dx - WIND.z / WIND.x) < 0.25, `in the wind's direction: ${(dz / dx).toFixed(2)}`);
+});
+
+test('at most PLUME_MAX wrecks smoke, and wrecks dying together never fill the plume lane', () => {
+  const fx = createFx(), rand = mulberry32(9);
+  for (let k = 0; k < PLUME_MAX + 3; k++) startPlume(fx, k * 10, 0, 0, 0);
+  assert.equal(fx.plumes.live.reduce((a, b) => a + b, 0), PLUME_MAX);
+  // PLUME_MAX fresh plumes at once, then the busiest moment (the lane's fullest) over their life.
+  const [, size] = LANES.matte.find(([name]) => name === 'plume');
+  let most = 0;
+  for (let s = 0; s < 30 * 12; s++) { stepFx(fx, 1 / 30, rand); most = Math.max(most, laneCount(fx.matte, 'plume')); }
+  assert.ok(most < size, `the lane never full: at most ${most} of ${size}`);
 });
 
 test('opacity fades in and out and is 0 for a free slot', () => {
@@ -137,12 +159,32 @@ test('a shell is drawn along its line, with a trail that never reaches behind th
   assert.equal(tracerAt(shell, 10.5, 6, out), false, 'landed');
 });
 
-test('captureArc: base ring by owner, arc by the side the bar leans to', () => {
-  assert.deepEqual(captureArc({ owner: null, progress: 0 }), { owner: null, side: null, fraction: 0 });
-  assert.deepEqual(captureArc({ owner: null, progress: 0.25 }), { owner: null, side: 0, fraction: 0.25 });
-  assert.deepEqual(captureArc({ owner: null, progress: -0.5 }), { owner: null, side: 1, fraction: 0.5 });
-  assert.deepEqual(captureArc({ owner: 1, progress: -1 }), { owner: 1, side: 1, fraction: 1 });
-  assert.deepEqual(captureArc({ owner: 0, progress: 0.4 }), { owner: 0, side: 0, fraction: 0.4 }, 'draining, still held');
-  assert.deepEqual(captureArc(null), { owner: null, side: null, fraction: 0 });
-  assert.deepEqual(captureArc({ owner: 3, progress: 7 }), { owner: null, side: 0, fraction: 1 });
+test('captureArcInto (what combat_view.js draws): base ring by owner, arc by the side the bar leans to', () => {
+  const out = { owner: 9, side: 9, fraction: 9 };
+  const arc = (c) => ({ ...captureArcInto(c, out) });
+  assert.equal(captureArcInto(null, out), out, 'written into out, nothing allocated');
+  assert.deepEqual(arc({ owner: null, progress: 0 }), { owner: -1, side: -1, fraction: 0 });
+  assert.deepEqual(arc({ owner: null, progress: 0.25 }), { owner: -1, side: 0, fraction: 0.25 });
+  assert.deepEqual(arc({ owner: null, progress: -0.5 }), { owner: -1, side: 1, fraction: 0.5 });
+  assert.deepEqual(arc({ owner: 1, progress: -1 }), { owner: 1, side: 1, fraction: 1 });
+  assert.deepEqual(arc({ owner: 0, progress: 0.4 }), { owner: 0, side: 0, fraction: 0.4 }, 'draining, still held');
+  assert.deepEqual(arc({ owner: 1, progress: 0.3 }), { owner: 1, side: 0, fraction: 0.3 }, 'held by 1, the other side taking it');
+  assert.deepEqual(arc(null), { owner: -1, side: -1, fraction: 0 });
+  assert.deepEqual(arc({ owner: 3, progress: 7 }), { owner: -1, side: 0, fraction: 1 });
+});
+
+test('the crater ledger stamps each crater once, whatever the order of events and snapshot', () => {
+  // A client joining late: two crater events (the 9th and 10th) before its first snapshot of 8.
+  const all = Array.from({ length: 10 }, (_, k) => ({ x: 500 + k * 3.25, z: -20 + k * 1.5 }));
+  const ledger = createCraterLedger();
+  const stamped = [];
+  const stamp = (c) => { if (ledger.add(c.x, c.z)) stamped.push(c); };
+  stamp(all[8]); stamp(all[9]); // events
+  for (const c of all.slice(0, 8)) stamp(c); // the snapshot
+  for (const c of all) stamp(c); // a later full snapshot: nothing twice
+  assert.equal(stamped.length, 10);
+  assert.deepEqual(new Set(stamped), new Set(all));
+  ledger.clear();
+  assert.equal(ledger.add(all[0].x, all[0].z), true, 'cleared for a new match');
+  assert.equal(ledger.add(all[0].x + 0.01, all[0].z), false, 'the same crater within 1/32 m');
 });

@@ -41,7 +41,7 @@
 //
 // Wrecks (setWrecks, from match.wrecks or a snapshot): a tank that is destroyed leaves the
 // units (update drops it) and its wreck appears in the same place: the same model with the
-// char on (uChar: soot black, burnt-off rusty patches, a little old paint), sunk WRECK.sink
+// char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
 // into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
 // It is posed once and stays for the whole match; it casts into the movers' map like a tank
 // when in view. Its smoke is combat_view.js's.
@@ -75,7 +75,8 @@ const FACTION_TINT = { fleet: [1, 1, 1, 0], mountain: [0.8, 0.67, 0.56, 0.45] };
 // Wrecks: soot and burnt-off rust colours (linear albedo, over the vertex colours), how far the
 // hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
 // id), the turret knocked askew (rad), the contact blob's darkness.
-const WRECK = { soot: ['0.045', '0.042', '0.04'], rust: ['0.17', '0.095', '0.055'], sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
+// Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
+const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35', sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
 const MARK = '#f4efe2';
@@ -203,6 +204,18 @@ varying vec3 vTankP;
 varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
+float wHash(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+// Smooth value noise in world space (the char's patches: soft, never camouflage blocks).
+float wNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(wHash(i), wHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(wHash(i + vec3(0.0, 1.0, 0.0)), wHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(wHash(i + vec3(0.0, 0.0, 1.0)), wHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(wHash(i + vec3(0.0, 1.0, 1.0)), wHash(i + 1.0), f.x), f.y), f.z);
+}
 `;
 
 const TANK_LIGHT = /* glsl */ `
@@ -210,16 +223,17 @@ const TANK_LIGHT = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uTint.w) * uTint.rgb;
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   if (uChar > 0.0) {
-    // Burnt out (board r6-B): soot black over the paint, patches of rusty brown where the
-    // paint burnt off, a little of the old colour left in places; blocky noise in world space.
-    vec3 cell = floor(vTankP * 1.6);
-    float n1 = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    float n2 = fract(sin(dot(floor(vTankP * 0.7), vec3(39.346, 11.135, 83.155))) * 24634.6345);
+    // Burnt out (board r6-B): cool soot black over the paint, ash grey streaks on the faces
+    // turned up, small rusty spots where the paint burnt off, a little of the old colour left
+    // in places; smooth noise in world space (about 2.5 per metre).
+    float n1 = wNoise(vTankP * 2.5);
+    float n2 = wNoise(vTankP * 0.9 + 7.0);
     float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     vec3 soot = vec3(${WRECK.soot.join(', ')}) * (0.75 + 0.5 * n1);
     vec3 rust = vec3(${WRECK.rust.join(', ')}) * (0.8 + 0.4 * n1);
-    vec3 burnt = mix(soot, rust, smoothstep(0.7, 0.85, n2) * 0.55);
-    burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.88, 0.98, n1) * 0.5) + grey * 0.03;
+    vec3 burnt = mix(soot, rust, smoothstep(0.62, 0.8, n2) * ${WRECK.rustShare});
+    burnt = mix(burnt, vec3(${WRECK.ash.join(', ')}) * (0.8 + 0.4 * n2), smoothstep(0.5, 0.9, tankN.y) * ${WRECK.ashShare} * (0.5 + n1));
+    burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.72, 0.86, n1) * 0.4) + grey * 0.03;
     diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
   }
   float liveShadow = 1.0;
@@ -303,13 +317,14 @@ void main() {
 
 /**
  * The dynamic mark mesh, draped on the drawn terrain: a list of quads filled by the builder
- * below (begin, ring, arc, line, end). Also used for the capture ring (combat_view.js).
+ * below (begin, ring, arc, line, end), with room for `capacity` vertices (what does not fit
+ * is left out). Also used for the capture ring (combat_view.js), with a small capacity.
  */
-export function createGroundMarks(terrainUniforms) {
+export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
   const geometry = new THREE.BufferGeometry();
-  const centreDir = new Float32Array(MAX_MARK_VERTS * 4);
-  const params = new Float32Array(MAX_MARK_VERTS * 4);
-  const color = new Float32Array(MAX_MARK_VERTS * 4);
+  const centreDir = new Float32Array(capacity * 4);
+  const params = new Float32Array(capacity * 4);
+  const color = new Float32Array(capacity * 4);
   const attrs = [
     ['aCentreDir', centreDir], ['aParams', params], ['aColor', color],
   ].map(([name, array]) => {
@@ -317,8 +332,8 @@ export function createGroundMarks(terrainUniforms) {
     geometry.setAttribute(name, a);
     return a;
   });
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_MARK_VERTS * 3), 3)); // unused, three.js wants one
-  const index = new Uint32Array(MAX_MARK_VERTS * 3);
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * 3), 3)); // unused, three.js wants one
+  const index = new Uint32Array(capacity * 3);
   const indexAttr = new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage);
   geometry.setIndex(indexAttr);
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
@@ -374,7 +389,7 @@ export function createGroundMarks(terrainUniforms) {
      */
     arc(x, z, radius, minPx, halfPx, hex, alpha, a0, a1) {
       const n = Math.max(1, Math.ceil((RING_SEGMENTS * Math.abs(a1 - a0)) / (Math.PI * 2)));
-      if (verts + 2 * (n + 1) > MAX_MARK_VERTS) return;
+      if (verts + 2 * (n + 1) > capacity) return;
       const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace); // the hex's own components: written as they are
       let prev = -1;
       for (let k = 0; k <= n; k++) {
@@ -408,7 +423,7 @@ export function createGroundMarks(terrainUniforms) {
         }
         const steps = Math.max(1, Math.ceil(len / ROUTE.step));
         for (let i = prev < 0 ? 0 : 1; i <= steps; i++) {
-          if (verts + 2 > MAX_MARK_VERTS) return;
+          if (verts + 2 > capacity) return;
           const t = i / steps;
           let ux = dx, uz = dz;
           if (i === steps) { ux = dx + nx; uz = dz + nz; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l; }
@@ -421,7 +436,7 @@ export function createGroundMarks(terrainUniforms) {
       }
     },
     end() {
-      // Upload only what was written (the buffers hold MAX_MARK_VERTS), nothing without marks.
+      // Upload only what was written (the buffers hold `capacity` vertices), nothing without marks.
       if (verts > 0) {
         for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, verts * 4); a.needsUpdate = true; }
         indexAttr.clearUpdateRanges();

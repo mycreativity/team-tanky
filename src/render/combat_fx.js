@@ -37,7 +37,9 @@ export const WIND = { x: 0.7, z: 0.35 }; // m/s the smoke drifts (one wind for t
 // Lanes per pool: [name, size]. The fixed caps per effect type.
 export const LANES = {
   glow: [['flash', 24], ['fire', 48]],
-  matte: [['smoke', 256], ['muzzle', 64], ['dust', 64], ['plume', 224], ['debris', 192], ['water', 64]],
+  // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
+  // together never reach the cap (a full lane would drop the columns' tops).
+  matte: [['smoke', 256], ['muzzle', 64], ['dust', 64], ['plume', 384], ['debris', 192], ['water', 64]],
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s), drag (1/s), gravity (falls), buoyancy
@@ -120,7 +122,9 @@ export function spawn(fx, kind, x, y, z, vx, vy, vz, floor, rand, sizeScale = 1,
   return i;
 }
 
-const FLASHES = [[0.5, 1.5], [1.4, 1.05], [2.2, 0.65]]; // [metres ahead of the muzzle, size factor]
+// [metres ahead of the muzzle, size factor]: overlapping discs that taper into one flash.
+const FLASHES = [[0.25, 1.4], [0.8, 0.9], [1.3, 0.45]];
+export const FLASH_JITTER = { side: 0.15, size: 0.2 }; // metres sideways, share of the size (either way)
 
 /**
  * The muzzle flash and smoke puff of a shot from the muzzle (x, y, z), firing along the unit
@@ -128,10 +132,12 @@ const FLASHES = [[0.5, 1.5], [1.4, 1.05], [2.2, 0.65]]; // [metres ahead of the 
  */
 export function emitShot(fx, x, y, z, dx, dz, heavy, floor, rand) {
   const s = heavy ? 1.3 : 1;
-  // Three soft discs along the gun, the biggest just ahead of the muzzle: a short, warm flash.
+  // Three soft overlapping discs along the gun, the biggest at the muzzle, each a little off
+  // the line and of its own size, so they read as one short tapered flash, not a row of beads.
   for (let f = 0; f < FLASHES.length; f++) {
-    const ahead = FLASHES[f][0] * s;
-    spawn(fx, 'flash', x + dx * ahead, y, z + dz * ahead, dx * 2, 0, dz * 2, floor, rand, FLASHES[f][1] * s);
+    const ahead = FLASHES[f][0] * s, side = (rand() * 2 - 1) * FLASH_JITTER.side;
+    const size = FLASHES[f][1] * s * (1 + (rand() * 2 - 1) * FLASH_JITTER.size);
+    spawn(fx, 'flash', x + dx * ahead - dz * side, y, z + dz * ahead + dx * side, dx * 2, 0, dz * 2, floor, rand, size);
   }
   for (let k = 0; k < 3; k++) {
     const v = lerp(rand(), 2.5, 5) * s, side = (rand() - 0.5) * 1.6;
@@ -294,12 +300,38 @@ export function tracerAt(shell, now, trail, out) {
 
 /**
  * What the ring at the capture site shows for match.capture {owner, progress} (progress +1
- * all side 0, -1 all side 1): {owner, side, fraction}: the owner (0, 1 or null) draws the
- * base ring in its colour; the arc is `fraction` (0 to 1) of the circle in the colour of
- * `side`, the side the bar leans to (null at 0).
+ * all side 0, -1 all side 1), written into `out` {owner, side, fraction} (nothing allocated:
+ * combat_view.js calls it every frame) and returned: the owner (0, 1, or -1 for nobody) draws
+ * the base ring in its colour; the arc is `fraction` (0 to 1) of the circle in the colour of
+ * `side`, the side the bar leans to (-1 at 0).
  */
-export function captureArc(capture) {
-  const p = Number.isFinite(capture?.progress) ? Math.max(-1, Math.min(1, capture.progress)) : 0;
-  const owner = capture?.owner === 0 || capture?.owner === 1 ? capture.owner : null;
-  return { owner, side: p > 0 ? 0 : p < 0 ? 1 : null, fraction: Math.abs(p) };
+export function captureArcInto(capture, out) {
+  const raw = capture?.progress;
+  const p = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0;
+  out.owner = capture?.owner === 0 || capture?.owner === 1 ? capture.owner : -1;
+  out.side = p > 0 ? 0 : p < 0 ? 1 : -1;
+  out.fraction = Math.abs(p);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Craters stamped
+
+/**
+ * Which craters are already in the ground, by identity (position), so a crater that comes
+ * both as an event and in a snapshot (a client joining late, Task 9) is stamped once whatever
+ * the order: add(x, z) is true for a crater not seen before. Keys are numbers (1/16 m).
+ */
+export function createCraterLedger() {
+  const seen = new Set();
+  return {
+    add(x, z) {
+      const key = Math.round(x * 16) * 1048576 + Math.round(z * 16);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    },
+    clear() { seen.clear(); },
+    get size() { return seen.size; },
+  };
 }

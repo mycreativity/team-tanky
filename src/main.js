@@ -91,7 +91,8 @@ import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { createMatchHud } from './ui/match_hud.js';
-import { createHealthBars, healthBar, BAR_MAX } from './ui/health_bars.js';
+import { createHealthBars, healthBarInto, BAR_MAX } from './ui/health_bars.js';
+import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 
 const DEFAULT_LEVEL = 'island_01';
@@ -103,7 +104,6 @@ const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after 
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
 const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
-const STILL_SLEEP = 10; // seconds of match time without any tank's pose changing before ?sandbox stops stepping
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
@@ -322,13 +322,17 @@ async function main() {
     });
     controls.setSide(play.side);
     // The match HUD (clock, plateau bar, end screen with [Rematch]) and the health bars.
+    // [Rematch] also brings the camera back to your side's tanks (at their bases again), as
+    // the side switch does, since the new duel's clock runs at once.
     play.hud = createMatchHud({
       onRematch() {
         play.rematch();
+        const c = play.centroid(play.side);
+        if (c) { rig.focus.x = c.x; rig.focus.z = c.z; rig.update(); }
         requestRender();
       },
     });
-    play.bars = createHealthBars();
+    play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
@@ -541,28 +545,19 @@ function createSandbox(level, stage, terrain, models, wear) {
   let awake = false; // the match steps
   let lastAt = 0; // rAF time of the previous ticking frame; 0 while nothing ticks, so waking starts without a jump
   let alpha = 1;
-  let stillSince = 0; // match time since which no tank's pose has changed (the safety net below)
+  const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const NO_SHELLS = [];
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
+  const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
+  const hudArgs = { time: 0, capture: null, side: 0, result: null }; // reused every frame
 
-  // A duel steps for as long as matchBusy says (its clock runs until the result). A match in
-  // mode 'sandbox' (not what ?sandbox starts any more, kept for tests through tanky) steps while
-  // a tank moves, with the safety net: when no pose has changed for STILL_SLEEP seconds of
-  // match time it sleeps even if routes remain, so a liveness bug in the rules cannot keep a
-  // phone drawing at full rate. It is longer than the rules' own waits (a tank held up gives
-  // up its order after 2.5 s near its destination and 8 s anywhere, drive.js).
-  const changed = (t) => t.x !== t.prevX || t.z !== t.prevZ || t.heading !== t.prevHeading || t.turret !== t.prevTurret;
-  const moving = () => {
-    if (match.tanks.some((t) => t.hp > 0 && changed(t))) { stillSince = match.time; return true; }
-    if (match.time - stillSince > STILL_SLEEP) return false;
-    return match.tanks.some((t) => t.hp > 0 && (t.path || t.speed !== 0)) || match.shells.length > 0;
-  };
-  const keepStepping = () => (match.mode === 'duel' ? matchBusy(match) : matchBusy(match) && moving());
+  // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
+  // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
   const showSelection = () => tanks.setSelection(selection.ids());
   tanks.update(match.tanks, 1);
 
-  const wake = () => { awake = true; stillSince = match.time; };
+  const wake = () => { awake = true; stillAt(match, still); };
   if (matchBusy(match)) wake(); // a duel's clock runs from the start
 
   const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false };
@@ -570,17 +565,16 @@ function createSandbox(level, stage, terrain, models, wear) {
   function drawBars(camera, size) {
     if (!play.bars) return;
     let n = 0;
-    const ids = selection.ids();
     for (const u of match.tanks) {
       if (n >= BAR_MAX) break;
-      const bar = healthBar(u, ids.includes(u.id));
-      if (!bar) continue;
+      const it = barItems[n];
+      if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
       _p.x = c.x; _p.y = c.y + (u.kind === 'heavy' ? BAR_ABOVE.heavy : BAR_ABOVE.light); _p.z = c.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
-      const it = barItems[n++];
-      it.x = _s.x; it.y = _s.y; it.fill = bar.fill; it.tone = bar.tone;
+      it.x = _s.x; it.y = _s.y;
+      n++;
     }
     play.bars.update(barItems, n);
   }
@@ -632,17 +626,21 @@ function createSandbox(level, stage, terrain, models, wear) {
         combat.onEvents(play.events);
         if (play.onEvents) play.onEvents(play.events);
       }
-      const ids = new Set(selection.ids());
-      tanks.showRoutes(match.tanks.filter((t) => ids.has(t.id)));
+      routeUnits.length = 0;
+      for (const t of match.tanks) if (selection.has(t.id)) routeUnits.push(t);
+      tanks.showRoutes(routeUnits);
       tanks.update(match.tanks, alpha, view);
       tanks.setWrecks(match.wrecks);
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
       combat.setCapture(match.capture);
-      if (play.hud) play.hud.update({ time: match.time, capture: match.capture, side, result: match.result });
+      if (play.hud) {
+        hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result;
+        play.hud.update(hudArgs);
+      }
       if (size) drawBars(camera, size);
-      if (awake && !keepStepping()) awake = false;
+      if (awake && !keepStepping(match, still)) awake = false;
       if (!awake && !spray.active && !combat.active) lastAt = 0;
     },
     /** After a lost WebGL context: the wear map draws the whole track log again (and the craters). */

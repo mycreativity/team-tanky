@@ -99,6 +99,11 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       return selected.slice();
     },
 
+    /** Whether tank `id` is selected (nothing allocated: asked per tank every frame). */
+    has(id) {
+      return selected.includes(id);
+    },
+
     /** Clears the selection (the sandbox's side switch). */
     clear() {
       selected = [];

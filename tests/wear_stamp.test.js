@@ -4,6 +4,7 @@ import {
   WEAR_TILE, WEAR_MARGIN, HEADING_BINS, ACROSS_RANGE, GAUGE, BAND, LENGTH, CHURN_CODE, WET_REACH,
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
   trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
+  CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
 
@@ -302,7 +303,7 @@ test('a crater scorches, wipes the tracks inside it, and later tracks cross it a
   assert.equal(centre[1], 255, 'scorched');
   assert.equal(centre[0], 0, 'track wiped');
   assert.equal(centre[3], 0, 'wet wiped');
-  assert.equal(at(g, 30, 30 + GAUGE.unknown + 6)[1], 0, 'no scorch beyond the crater');
+  assert.equal(at(g, 30, 30 + GAUGE.unknown + 7)[1], 0, 'no scorch beyond the crater');
   assert.equal(at(g, 22, 30 + GAUGE.unknown)[0], 255, 'track kept outside');
   tracks.count = 82; // the second drive, after the crater
   stampNewTracks(g, tracks);
@@ -319,7 +320,7 @@ test('a crater writes G falling with the distance: the shader reads the profile 
   stampCraterNow(g, 50, 30, r);
   const G = (d, a = 0) => at(g, 50 + Math.cos(a) * d * r, 30 + Math.sin(a) * d * r)[1];
   assert.equal(G(0), 255);
-  assert.equal(G(1.6), 0, 'nothing past the rim');
+  assert.equal(G(1.75), 0, 'nothing past the spilled clods');
   // Falling with the distance in every direction, about linearly between core and outer.
   for (let a = 0; a < 6.28; a += 0.7) {
     let prev = 256;
@@ -335,6 +336,37 @@ test('a crater writes G falling with the distance: the shader reads the profile 
   const ring = [];
   for (let a = 0; a < 6.28; a += 0.2) ring.push(G(1.0, a));
   assert.ok(Math.max(...ring) - Math.min(...ring) >= 4, 'a wobbly outline');
+});
+
+test('no half-wiped track lies under a drawn crater: the wipe covers the shader\'s cover', () => {
+  // The shader's cover at the drawn distance d with the lump jitter at its worst (towards the centre).
+  const smooth = (a, b, t) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
+  const worstCover = (d) => 1 - smooth(CRATER_COVER[0], CRATER_COVER[1], d - CRATER_COVER_JITTER);
+  assert.ok(worstCover(CRATER_WIPE[0]) <= 0.12, `the wipe starts where the cover is about gone: ${worstCover(CRATER_WIPE[0]).toFixed(3)}`);
+  assert.ok(CRATER_WIPE[1] <= CRATER_PROFILE.outer, 'the wipe ends inside the written profile');
+  // A wide wet band of tracks with a crater on it: every texel the crater still covers by
+  // more than 12 % (read back from G as the shader does) has no track and no wetness left.
+  const g = grid();
+  const rows = [];
+  for (const dz of [-1.2, 0, 1.2, 2.4]) rows.push(...straight(10, 28 + dz, 40, 1));
+  stampNewTracks(g, log(rows));
+  const r = 2.5;
+  stampCraterNow(g, 30, 30, r);
+  const { core, outer } = CRATER_PROFILE;
+  let checked = 0;
+  for (let x = 30 - 2 * r; x <= 30 + 2 * r; x += CELL) {
+    for (let z = 30 - 2 * r; z <= 30 + 2 * r; z += CELL) {
+      const t = at(g, x, z);
+      if (t[1] === 0) continue;
+      const d = outer - (t[1] / 255) * (outer - core);
+      if (worstCover(d) <= 0.12) continue;
+      checked++;
+      assert.equal(t[0], 0, `track wiped at d=${d.toFixed(2)}`);
+      assert.equal(t[3], 0, `wetness wiped at d=${d.toFixed(2)}`);
+    }
+  }
+  assert.ok(checked > 300, `texels checked: ${checked}`);
+  assert.ok(at(g, 30 + 1.8 * r, 30)[0] > 0, 'the tracks come back past the crater');
 });
 
 test('clearWear empties the map for a new match and marks only the written tiles', () => {

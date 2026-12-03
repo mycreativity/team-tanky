@@ -17,11 +17,14 @@
 //     bigger, and its wreck then smokes for about 26 s (combat_fx.js PLUME).
 //   - A crater event stamps the crater into the wear map (wear_map.js stampCrater; the
 //     terrain draws the burnt bowl and the raised rim). syncCraters(craters) stamps the
-//     craters of a list that the events have not brought (a snapshot after joining late).
+//     craters of a list that are not in the ground yet (a snapshot after joining late).
+//     Both go through one ledger by position (combat_fx.js createCraterLedger), so events
+//     and snapshots may come in any order and each crater is stamped once.
 //   - The capture ring (setCapture): at the level's 'capture' site, draped on the ground
 //     like the selection rings (tank_view.js createGroundMarks): a thin ring in the
-//     holder's colour (pale when nobody holds it), and an arc from the top of the ring
-//     clockwise, as long as the bar's progress, in the colour of the side it leans to.
+//     holder's colour (a warm grey when nobody holds it, unlike the cream order marks), and
+//     an arc from the top of the ring clockwise, as long as the bar's progress, in the
+//     colour of the side it leans to, over a dark edge.
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, dirt, water;
 // additive flash and fire) of fixed size, one tracer mesh of TRACER_MAX shells, one mark mesh
@@ -37,6 +40,7 @@ import { createGroundMarks } from './tank_view.js';
 import { SIDE_COLOR } from '../ui/sides.js';
 import {
   KINDS, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
+  captureArcInto, createCraterLedger,
 } from './combat_fx.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
@@ -60,8 +64,11 @@ const COLORS = {
 };
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
 const RING = {
-  base: { halfPx: 1.1, alpha: 0.85, neutral: '#f4efe2', neutralAlpha: 0.5, minPx: 18 },
+  // Nobody holding it: a warm grey, never the cream of the selection and order marks.
+  base: { halfPx: 1.1, alpha: 0.85, neutral: '#b8ad95', neutralAlpha: 0.45, minPx: 18 },
   arc: { halfPx: 2.4, alpha: 0.95, minPx: 18 },
+  edge: { halfPx: 3.4, color: '#1e1914', alpha: 0.45 }, // a dark edge under the arc, so its colour stands out on the base ring
+  verts: 1024, // the mark mesh's room: base ring, edge and arc of RING_SEGMENTS each
   start: -Math.PI / 2, // the top of the ring on screen (the camera looks along -z)
   steps: 240, // the ring is rebuilt when the progress moves by 1/steps
 };
@@ -319,17 +326,14 @@ export function createCombatView(stage, level, opts = {}) {
 
   // ---- The capture ring
   const site = captureSite(level);
-  const marks = site && opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
+  const marks = site && opts.terrain ? createGroundMarks(opts.terrain.uniforms, RING.verts) : null;
   if (marks) group.add(marks.mesh);
   let ringOwner = -2, ringSide = -2, ringStep = -1; // what the ring shows now (-2: nothing built yet)
+  const arc = { owner: -1, side: -1, fraction: 0 };
   function setCapture(capture) {
     if (!marks) return;
-    // As captureArc, without building an object: this runs every frame.
-    const raw = capture?.progress;
-    const p = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0;
-    const owner = capture?.owner === 0 || capture?.owner === 1 ? capture.owner : -1;
-    const side = p > 0 ? 0 : p < 0 ? 1 : -1;
-    const step = Math.round(Math.abs(p) * RING.steps);
+    const { owner, side, fraction } = captureArcInto(capture, arc); // nothing allocated: this runs every frame
+    const step = Math.round(fraction * RING.steps);
     if (owner === ringOwner && side === ringSide && step === ringStep) return;
     ringOwner = owner; ringSide = side; ringStep = step;
     const m = marks.builder;
@@ -337,14 +341,17 @@ export function createCombatView(stage, level, opts = {}) {
     const owned = owner >= 0;
     m.ring(site.x, site.z, site.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
     if (side >= 0 && step > 0) {
-      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, RING.start + Math.abs(p) * Math.PI * 2);
+      const a1 = RING.start + fraction * Math.PI * 2;
+      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.edge.halfPx, RING.edge.color, RING.edge.alpha, RING.start, a1);
+      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, a1);
     }
     m.end();
   }
   setCapture(null);
 
   // ---- Events
-  let cratersStamped = 0;
+  const stamped = createCraterLedger();
+  const stampCrater = (x, z, r) => { if (stamped.add(x, z) && wear) wear.stampCrater(x, z, r); };
   function onEvents(events) {
     markLanes();
     for (let k = 0; k < events.length; k++) {
@@ -365,8 +372,7 @@ export function createCombatView(stage, level, opts = {}) {
           else emitBlast(fx, 'ground', e.x, e.y + 0.3, e.z, e.y, Math.random);
           break;
         case 'crater':
-          if (wear) wear.stampCrater(e.x, e.z, e.r);
-          cratersStamped++;
+          stampCrater(e.x, e.z, e.r);
           break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
@@ -437,17 +443,14 @@ export function createCombatView(stage, level, opts = {}) {
     update,
     onEvents,
     setCapture,
-    /** Stamps the craters of `craters` ({x, z, r}) beyond those the events already stamped. */
+    /** Stamps the craters of `craters` ({x, z, r}) not in the ground yet (any order with the events). */
     syncCraters(craters) {
-      for (; cratersStamped < craters.length; cratersStamped++) {
-        const c = craters[cratersStamped];
-        if (wear) wear.stampCrater(c.x, c.z, c.r);
-      }
+      for (let k = 0; k < craters.length; k++) stampCrater(craters[k].x, craters[k].z, craters[k].r);
     },
     /** A new match: no particles, no smoke, no shells, the ring empty (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
-      cratersStamped = 0;
+      stamped.clear();
       ringOwner = -2;
       setCapture(null);
       tracers.visible = false;

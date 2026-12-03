@@ -48,7 +48,8 @@
 // it marked CHURN_CODE, so turning tears up a wide, broken patch.
 //
 // A crater (stampCrater) writes G from the centre outwards (the maximum with what is there,
-// so of two overlapping craters the nearer centre wins) and wipes R and A inside it. Its
+// so of two overlapping craters the nearer centre wins) and wipes R and A wherever the
+// shader draws it (CRATER_WIPE, past CRATER_COVER), fading back over a short band. Its
 // outline is not a perfect circle: the distance is stretched by a smooth wobble around the
 // centre (CRATER_WOBBLE, phases from the crater's position), so the profile stays smooth
 // enough for the shader's relief while no two craters have the same shape.
@@ -79,9 +80,19 @@ export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39 }; // metres, sta
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71 }; // metres, band width
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0 }; // metres, a track's length on the ground
 
-const CRATER_WIPE = [1.08, 1.16]; // tracks are gone inside the rim's crest and back past it (a short fade: a half-wiped band breaks into specks)
-// G = 255 inside `core` radii, falling linearly to 0 at `outer` (the rim's outer foot).
-export const CRATER_PROFILE = { core: 0.2, outer: 1.4 };
+// G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim's outer foot, so
+// the shader can scatter a few thrown clods beyond it).
+export const CRATER_PROFILE = { core: 0.2, outer: 1.55 };
+// The shader's cover: the crater's colour (bowl, then rim) fades into the ground from
+// CRATER_COVER[0] to [1] radii, shifted by up to CRATER_COVER_JITTER either way by a lumpy
+// noise (terrain_view.js).
+export const CRATER_COVER = [1.08, 1.36];
+export const CRATER_COVER_JITTER = 0.08;
+// Tracks are wiped wherever the crater still covers the ground (keep 0 inside [0], back in
+// full at [1]): [0] lies just past the cover's far edge, where the cover is at most about
+// 0.1 even with the jitter at its worst, so no half-wiped band (which the shader's
+// half-cover cut breaks into texel-sized specks) lies under the drawn rim.
+export const CRATER_WIPE = [1.38, 1.5];
 const CRATER_WOBBLE = [[5, 0.035], [9, 0.02]]; // [lobes around the crater, share of the distance]
 
 /** Land rectangle of a level: every height node above WATER_LEVEL. */
@@ -348,7 +359,7 @@ export function drawCrater(grid, x, z, r) {
       const a = Math.atan2(wz, wx);
       const ragged = d * (1 + CRATER_WOBBLE[0][1] * Math.sin(CRATER_WOBBLE[0][0] * a + p0) + CRATER_WOBBLE[1][1] * Math.sin(CRATER_WOBBLE[1][0] * a + p1));
       const g = Math.round(255 * Math.min(1, Math.max(0, (outer - ragged) / (outer - core))));
-      const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], d);
+      const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], ragged); // the drawn (wobbled) distance
       if (g <= 0 && keep >= 1) continue;
       const t = Math.floor(j / WEAR_TILE) * L.tilesX + Math.floor(i / WEAR_TILE);
       const tile = tileOf(grid, t);

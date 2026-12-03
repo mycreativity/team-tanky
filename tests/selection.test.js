@@ -191,3 +191,12 @@ test('the second tap of a double-tap goes to the first tank, not to an enemy ove
   // Later, the same tap is an attack on the enemy.
   assert.deepEqual(tap(210, 200, 2000), { attack: { ids: [1, 2], target: 5 } });
 });
+
+test('has(id) agrees with ids() without copying them', () => {
+  const sel = createSelection();
+  const units = scene();
+  sel.all(units, 0);
+  for (const u of units) assert.equal(sel.has(u.id), sel.ids().includes(u.id), `tank ${u.id}`);
+  sel.clear();
+  assert.equal(sel.has(1), false);
+});
