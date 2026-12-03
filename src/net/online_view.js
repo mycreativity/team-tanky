@@ -7,7 +7,10 @@
 //   units     the live tanks, interpolated ({id, side, kind, x, z, heading, turret, hp, mud,
 //             speed, prev*}); the player's own carry `path`, `dest` and `target` from the
 //             newest snapshot's routes
-//   t         render time in match seconds (what the match HUD's clock and the shells read)
+//   t         render time in match seconds (what the match HUD's clock and the shells read);
+//             once there is a result, never past the newest snapshot's time: the server stops
+//             sending at the end, and the clock must stop with it instead of running on while
+//             the smoke is drawn (during play a late snapshot must not hold the shells)
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   capture   {owner, progress}, the newest snapshot's
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
@@ -219,7 +222,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, rt), time, capture, shells: flying, wrecks, craters, result, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, capture, shells: flying, wrecks, craters, result, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;

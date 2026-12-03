@@ -259,3 +259,24 @@ test('scene sync: craters once from events and lists, kept on a reconnect, clear
   assert.deepEqual(wear.craters, [{ x: 40, z: 40, r: 2.5 }]);
   assert.ok(log.length >= 4);
 });
+
+test('the clock stops with the last snapshot: after the end it does not run on while frames are drawn', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  v.applySnap(snap(5.1), 100.1);
+  v.applySnap(snap(5.2, { events: [{ type: 'ended', winner: 0, reason: 'eliminated' }] }), 100.2);
+  const f = v.frame(100.4);
+  assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });
+  assert.equal(f.t, 5.2, 'at the last snapshot');
+  assert.equal(v.frame(126).t, 5.2, '26 s later (wreck smoke still drawn): the same');
+  // During play render time stays behind the newest snapshot, so nothing changes there.
+  const w = createOnlineView();
+  w.applyFull(full(), 100);
+  w.applySnap(snap(5.1), 100.1);
+  const g = w.frame(100.15);
+  assert.ok(g.t > 5 && g.t < 5.1, `t ${g.t}`);
+  // A late snapshot during play (jitter): render time runs past the newest one and t follows,
+  // so the shells keep flying.
+  const late = w.frame(100.3);
+  assert.ok(late.t > 5.1, `t ${late.t} runs on past the newest snapshot while playing`);
+});
