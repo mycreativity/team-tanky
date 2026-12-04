@@ -162,7 +162,7 @@ Branch `feat/level-select` (from d482d21), worktree `/Users/jasper.steenweg/team
 
 ## Round 2: change island at the rematch (controller ruling)
 
-Commits: `<merge>` merge of main 8be94ee (camera fix) into feat/level-select; it merged without conflicts (the camera agent's main.js edits and mine touch different lines; `levelName`/`pageLevel` lines intact), then `<feat>` (below).
+Commits: `292a3e5` merge of main 8be94ee (camera fix) into feat/level-select; it merged without conflicts (the camera agent's main.js edits and mine touch different lines; `levelName`/`pageLevel` lines intact), then `bc2f304` (below).
 
 - **Protocol:** `rematch` takes an optional `level` (one of LEVELS; otherwise dropped = the same level). The `ended` welcome now also carries `nextLevel` (null until somebody asked).
 - **Lobby:** the first rematch ask on the end screen sets `nextLevel` (its level, or the current one); the other player's ask joins it (its level ignored). `startMatch` switches `level` to `nextLevel`, so the rematch's welcome and full name the new level and a page on the old island moves there with the existing client rule (reload with `?level=`, seated again by its token). The ended match keeps its level until then, so nobody's page moves while the end screen is up. Against the computer the human's ask starts the next match at once on the level it names. Cleared on reset.
