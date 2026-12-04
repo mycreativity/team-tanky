@@ -366,16 +366,19 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   touch-action: manipulation;
 }
 #play-overlay button:disabled { opacity: 0.45; cursor: default; }
-/* The level choice under [Play] (src/ui/play_overlay.js): three thumb-sized buttons, the
-   chosen one filled; shown only while the match's level is still open. */
-#play-overlay .level-choice {
+/* The level choice under [Play] and under [Rematch] on the end screen (src/ui/play_overlay.js):
+   three thumb-sized buttons, the chosen one filled; on the Play card only while the match's
+   level is still open. */
+#play-overlay .level-choice,
+#match-end .level-choice {
   display: flex;
   gap: 8px;
   justify-content: center;
   min-width: 252px;
   margin-top: 12px;
 }
-#play-overlay .level-choice button {
+#play-overlay .level-choice button,
+#match-end .level-choice button {
   flex: 1 1 0;
   height: 44px;
   min-width: 0;
@@ -385,9 +388,15 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   background: rgba(244, 239, 226, 0.12);
   color: #f4efe2;
   font: 600 16px/42px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-#play-overlay .level-choice[hidden] { display: none; }
-#play-overlay .level-choice button[aria-pressed="true"] {
+#match-end .level-choice button:disabled { opacity: 0.45; cursor: default; }
+#play-overlay .level-choice[hidden],
+#match-end .level-choice[hidden] { display: none; }
+#play-overlay .level-choice button[aria-pressed="true"],
+#match-end .level-choice button[aria-pressed="true"] {
   background: rgba(244, 239, 226, 0.92);
   color: #2c2a24;
 }

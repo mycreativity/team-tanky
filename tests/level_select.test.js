@@ -75,7 +75,8 @@ test('protocol: Play and playBot carry a level of the list (another is dropped);
   for (const bad of ['"test_patch"', '"../island_01"', '7', 'null', '{"x":1}', '"__proto__"']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":${bad}}`), { type: 'play' }, `level ${bad}: Play without a level`);
   }
-  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"island_03"}'), { type: 'rematch' }, 'a rematch keeps the level');
+  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"island_03"}'), { type: 'rematch', level: 'island_03' }, 'a rematch may name the next level');
+  assert.deepEqual(parseClientMessage('{"type":"rematch","level":"vignette"}'), { type: 'rematch' }, 'another is dropped: the same level');
   const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
   assert.equal(encodeFull(match, 0, 'playing', 'island_03').level, 'island_03');
   assert.equal(encodeFull(match, 0, 'playing').level, null);
@@ -227,6 +228,69 @@ test('once the lobby is cleared (both gone 120 s) the level is open again and th
   assert.equal(e2.lobby.level, null);
 });
 
+test('rematch on the same level: the first ask names it (no level: the same), the other joins', () => {
+  const env = setup();
+  const a = env.join(), b = env.join();
+  env.say(a, { type: 'play', level: 'island_03' });
+  env.say(b, { type: 'play' });
+  end(env.lobby);
+  assert.equal(env.last(b).nextLevel, null, 'nobody asked yet');
+  env.say(b, { type: 'rematch', level: 'island_03' });
+  assert.deepEqual([env.last(a).state, env.last(a).nextLevel, env.last(a).level], ['ended', 'island_03', 'island_03']);
+  env.say(a, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'playing');
+  assert.deepEqual(env.made, ['island_03', 'island_03']);
+  assert.equal(env.lobby.nextLevel, null);
+  // with no level at all: the same level again
+  end(env.lobby);
+  env.say(a, { type: 'rematch' });
+  env.say(b, { type: 'rematch' });
+  assert.deepEqual(env.made, ['island_03', 'island_03', 'island_03']);
+});
+
+test("rematch with a new level: the first to ask decides, the other's ask joins it; welcome and full name the new level", () => {
+  const env = setup();
+  const a = env.join(), b = env.join(), v = env.join();
+  env.say(a, { type: 'play', level: 'island_02' });
+  env.say(b, { type: 'play' });
+  end(env.lobby);
+  env.say(b, { type: 'rematch', level: 'island_03' }); // B (side 1) asks first, for Tiny
+  assert.equal(env.lobby.level, 'island_02', 'the ended match is still on its level ...');
+  assert.equal(env.lobby.nextLevel, 'island_03', '... the next one will be on Tiny');
+  assert.deepEqual([env.last(a).rematch, env.last(a).nextLevel, env.last(a).level], [[false, true], 'island_03', 'island_02'],
+    "A's end screen shows B's choice; its page stays on the old island until the rematch starts");
+  env.say(a, { type: 'rematch', level: 'island_01' }); // A's choice is ignored: it joins
+  assert.equal(env.lobby.state, 'playing');
+  assert.deepEqual(env.made, ['island_02', 'island_03']);
+  for (const c of [a, b]) {
+    assert.deepEqual([env.last(c).state, env.last(c).level], ['playing', 'island_03']);
+    assert.equal(env.last(c, 'full').level, 'island_03', 'so a page on the old island moves');
+  }
+  assert.equal(env.last(v).level, 'island_03', 'a visitor too');
+  // a phone that reloads onto the new island comes back seated in the new match
+  const tokenA = env.token(a);
+  env.lobby.close(a);
+  const a2 = env.join(tokenA);
+  assert.deepEqual([env.last(a2).side, env.last(a2).state, env.last(a2).level, env.last(a2, 'full').level], [0, 'playing', 'island_03', 'island_03']);
+});
+
+test('against the computer: Rematch with another level starts the next match on it at once', () => {
+  const env = setup();
+  const a = env.join();
+  env.say(a, { type: 'play', level: 'island_02' });
+  env.at(WAIT);
+  assert.notEqual(env.lobby.botSide, null);
+  end(env.lobby);
+  env.say(a, { type: 'rematch', level: 'island_01' });
+  assert.equal(env.lobby.state, 'playing');
+  assert.notEqual(env.lobby.botSide, null, 'still against the computer');
+  assert.deepEqual(env.made, ['island_02', 'island_01']);
+  assert.deepEqual([env.last(a).level, env.last(a, 'full').level], ['island_01', 'island_01']);
+  end(env.lobby);
+  env.say(a, { type: 'rematch' });
+  assert.deepEqual(env.made, ['island_02', 'island_01', 'island_01'], 'no level: the same again');
+});
+
 // ---- on a real server ----
 
 const levels = new Map(LEVELS.map((l) => [l.name, fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] })]));
@@ -320,4 +384,31 @@ test('server: LEVEL is only the default: a Play naming no level plays it; an unk
     a.client.close();
   });
   await assert.rejects(startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
+});
+
+test('server: a rematch on another level moves both pages there; reloaded with their tokens they play on it', async () => {
+  await withServer({}, async (server) => {
+    const a = page(server.port, 'island_02'), b = page(server.port, 'island_02');
+    await until(() => a.welcome() && b.welcome(), 'welcomed');
+    a.client.send({ type: 'play', level: 'island_02' });
+    await until(() => a.welcome().state === 'waiting', 'waiting');
+    b.client.send({ type: 'play' });
+    await until(() => server.lobby.state === 'playing', 'playing');
+    server.lobby.match.result = { winner: 1, reason: 'eliminated' };
+    await until(() => a.welcome()?.state === 'ended' && b.welcome()?.state === 'ended', 'ended');
+    a.client.send({ type: 'rematch', level: 'island_03' });
+    await until(() => b.welcome().nextLevel === 'island_03', "B sees A's choice");
+    assert.deepEqual([a.moved, b.moved], [[], []], 'nobody moves before the rematch starts');
+    b.client.send({ type: 'rematch', level: 'island_02' });
+    await until(() => a.moved.length && b.moved.length, 'both moved');
+    assert.deepEqual([a.moved, b.moved], [['island_03'], ['island_03']]);
+    assert.ok(server.lobby.match.level === levels.get('island_03'), 'the rematch runs on island_03');
+    const tokens = [a, b].map((p) => p.storage.get('tanky.token'));
+    a.client.close(); b.client.close();
+    const pages = tokens.map((t) => { const p = page(server.port, 'island_03'); p.storage.set('tanky.token', t); return p; });
+    await until(() => pages.every((p) => p.msgs.some((m) => m.type === 'full')), 'fulls on the new island');
+    assert.deepEqual(pages.map((p) => [p.welcome().side, p.welcome().state, p.welcome().level]), [[0, 'playing', 'island_03'], [1, 'playing', 'island_03']]);
+    assert.deepEqual(pages.map((p) => p.moved), [[], []]);
+    for (const p of pages) p.client.close();
+  });
 });

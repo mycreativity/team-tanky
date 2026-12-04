@@ -25,6 +25,12 @@
 // to a connection without a seat, so a page showing another island moves to it before Play
 // (client.js). It is cleared only with the seats (both players gone RULES.abandonTime); the
 // next first Play chooses again. `createMatch(level)` builds each match on it.
+// On the end screen the first rematch ask names the next match's level (`nextLevel`, sent in
+// the 'ended' welcome so the other player's page shows it; absent or unknown: the same level);
+// the other player's ask joins it. The rematch then starts on that level, and its welcome and
+// full name it, so a page still on the old island moves there (and is seated again by its
+// token). Against the computer the human's ask starts the next match at once, on the level
+// it names.
 //
 // Orders: queued per connection (at most QUEUE_MAX waiting, more are dropped) and carried out
 // at the start of a step while the side has credit: each side earns one order every
@@ -113,6 +119,7 @@ export function createLobby({
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
   let level = null; // the match's level folder, from the first Play until the seats are cleared
+  let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
   let match = null;
   let steps = 0;
   let events = []; // match events since the last snap
@@ -135,7 +142,7 @@ export function createLobby({
   function welcome(conn) {
     const c = conns.get(conn);
     const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level };
-    if (msg.state === 'ended') msg.rematch = [...rematch];
+    if (msg.state === 'ended') { msg.rematch = [...rematch]; msg.nextLevel = nextLevel; }
     send(conn, msg);
   }
 
@@ -167,6 +174,8 @@ export function createLobby({
   }
 
   function startMatch() {
+    if (nextLevel !== null) level = nextLevel;
+    nextLevel = null;
     match = createMatch(level);
     drainEvents(match);
     state = 'playing';
@@ -278,6 +287,9 @@ export function createLobby({
       if (msg.type === 'rematch') {
         if (state === 'ended' && c.side === null && botSide !== null) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
+        if (!rematch[0] && !rematch[1] && nextLevel === null) { // the first to ask names the level
+          nextLevel = msg.level !== undefined && msg.level !== null && hasLevel(msg.level) ? msg.level : level;
+        }
         rematch[c.side] = true;
         if (botSide !== null) rematch[botSide] = true; // the bot is always ready
         if (rematch[0] && rematch[1]) startMatch();
@@ -348,6 +360,7 @@ export function createLobby({
       if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
       seats = [null, null];
       level = null; // the next first Play chooses again
+      nextLevel = null;
       match = null;
       botSide = null;
       driver = null;
@@ -362,6 +375,8 @@ export function createLobby({
     get state() { return state; },
     /** The match's level folder (null while nobody has tapped Play). */
     get level() { return level; },
+    /** On the end screen: the rematch's level once somebody asked, else null. */
+    get nextLevel() { return nextLevel; },
     get match() { return match; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
     /** The bot's side while it plays (null in a match of two players or none). */

@@ -15,12 +15,14 @@
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
-//   {type: 'rematch'}              on the end screen; a new match starts when both players ask
+//   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
+//                                  The first to ask names the next match's level (absent or
+//                                  unknown: the same level again); the other's is ignored
 // `ids` is an array of 1 to MAX_IDS tank ids (safe integers). The side always comes from the
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, rematch?}
+//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?}
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
 //       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
 //       first Play, kept through rematches) or null while nobody has tapped Play, also for a
@@ -29,7 +31,9 @@
 //         'waiting'  has a side, waiting for the other player
 //         'playing'  has a side, the match runs
 //         'ended'    has a side, the match has a result (end screen); `rematch` is then
-//                    [side 0 asked, side 1 asked]
+//                    [side 0 asked, side 1 asked] and `nextLevel` the level the first to
+//                    ask for the rematch chose (null until somebody asked); the welcome and
+//                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
 //    capture, result, stamps}
@@ -95,9 +99,8 @@ export function parseClientMessage(text) {
       return typeof m.token === 'string' && TOKEN.test(m.token) ? { type: 'hello', token: m.token } : null;
     case 'play':
     case 'playBot':
-      return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default
     case 'rematch':
-      return { type: m.type };
+      return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default (rematch: the same)
     case 'move':
       return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'attack':

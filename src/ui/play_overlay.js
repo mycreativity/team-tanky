@@ -13,7 +13,11 @@
 //   ended                the end screen. With Task 7's match HUD (src/ui/match_hud.js, its own end
 //                        screen and [Rematch]) only a banner "Waiting for the other player…"
 //                        once this player asked for the rematch; without it a card of its own:
-//                        "You win" / "You lose" / "Draw", the reason, [Rematch].
+//                        "You win" / "You lose" / "Draw", the reason, [Rematch]. Either way the
+//                        level choice sits under [Rematch] (endChoices; syncEndChoice puts it on
+//                        Task 7's card): the current level pressed at first; the first to tap
+//                        Rematch names the next match's level, and once somebody asked the
+//                        buttons show that level and are greyed (`endLocked`).
 // syncMatchHud keeps Task 7's match HUD in step with the lobby (see there).
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
 // It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
@@ -47,7 +51,7 @@ export function resultTitle(result, side) {
 export function overlayModel(s) {
   const {
     connected = false, state = null, joining = false, side = null, rematch = null, result = null, endHud = false,
-    levels = [], choice = null, locked = false, loading = false,
+    levels = [], choice = null, locked = false, loading = false, endChoice = null, endLocked = false,
   } = s;
   const lost = state !== null && !connected;
   const banner = (text) => ({ card: null, banner: lost ? 'Reconnecting…' : text });
@@ -80,6 +84,7 @@ export function overlayModel(s) {
           title: result ? resultTitle(result, side) : '', // no title until the result is drawn
           text: asked ? 'Waiting for the other player…' : reason,
           button: { label: 'Rematch', action: 'rematch', disabled: asked || !connected },
+          choices: endChoices({ levels, endChoice, endLocked, asked, connected }),
         },
         banner: lost ? 'Reconnecting…' : null,
       };
@@ -87,6 +92,58 @@ export function overlayModel(s) {
     default:
       return banner(null);
   }
+}
+
+/**
+ * The level choice of the end screen: every level, `endChoice` pressed, greyed once this player
+ * asked, once somebody asked (`endLocked`: the level is decided) or while offline; null with no
+ * levels.
+ */
+export function endChoices({ levels = [], endChoice = null, endLocked = false, asked = false, connected = false } = {}) {
+  if (!levels.length) return null;
+  const disabled = asked || endLocked || !connected;
+  return levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === endChoice, disabled }));
+}
+
+/** Writes `choices` ([{name, label, selected, disabled}] or null to hide) into the button row `row`. */
+function fillChoices(row, choices) {
+  row.hidden = !choices;
+  if (!choices) return;
+  while (row.children.length > choices.length) row.lastChild.remove();
+  choices.forEach((ch, i) => {
+    let b = row.children[i];
+    if (!b) { b = document.createElement('button'); b.type = 'button'; row.appendChild(b); }
+    if (b.textContent !== ch.label) b.textContent = ch.label;
+    b.dataset.level = ch.name;
+    b.setAttribute('aria-pressed', String(ch.selected));
+    b.disabled = ch.disabled;
+  });
+}
+
+/** A level choice row (.level-choice) whose taps call onChoose(name). */
+function choiceRowElement(onChoose) {
+  const row = document.createElement('div');
+  row.className = 'level-choice';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Island size');
+  row.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (!b || b.disabled || !b.dataset.level) return;
+    onChoose(b.dataset.level);
+  });
+  return row;
+}
+
+/**
+ * The end screen's level choice on Task 7's end card (hud.endElement's .match-end-card), under
+ * its [Rematch]: made once, then kept in step with `choices` (endChoices; null hides it). DOM only.
+ */
+export function syncEndChoice(hud, choices, onChoose) {
+  const card = hud?.endElement?.querySelector?.('.match-end-card');
+  if (!card || typeof document === 'undefined') return;
+  let row = card.querySelector('.level-choice');
+  if (!row) { row = choiceRowElement(onChoose); card.appendChild(row); }
+  fillChoices(row, choices);
 }
 
 const REMATCH = 'Rematch';
@@ -124,7 +181,7 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
 
 /**
  * @param {{onPlay: () => void, onRematch: () => void, onChoose?: (name: string) => void}} handlers
- *   onChoose: a level button was tapped
+ *   onChoose: a level button was tapped (on the Play card or the overlay's own end card)
  * @returns {{element: HTMLElement, set(s): void, readonly model: object}}
  */
 export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
@@ -137,10 +194,7 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
   const text = document.createElement('p');
   const button = document.createElement('button');
   button.type = 'button';
-  const choiceRow = document.createElement('div');
-  choiceRow.className = 'level-choice';
-  choiceRow.setAttribute('role', 'group');
-  choiceRow.setAttribute('aria-label', 'Island size');
+  const choiceRow = choiceRowElement((name) => onChoose(name));
   card.append(title, text, button, choiceRow);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
@@ -153,12 +207,6 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
     if (button.disabled) return;
     if (action === 'play') onPlay();
     else if (action === 'rematch') onRematch();
-  });
-
-  choiceRow.addEventListener('click', (e) => {
-    const b = e.target.closest?.('button');
-    if (!b || b.disabled || !b.dataset.level) return;
-    onChoose(b.dataset.level);
   });
 
   let key = '';
@@ -188,18 +236,7 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
           action = c.button.action;
           button.id = `${c.button.action}-button`;
         }
-        choiceRow.hidden = !c.choices;
-        if (c.choices) {
-          while (choiceRow.children.length > c.choices.length) choiceRow.lastChild.remove();
-          c.choices.forEach((ch, i) => {
-            let b = choiceRow.children[i];
-            if (!b) { b = document.createElement('button'); b.type = 'button'; choiceRow.appendChild(b); }
-            b.textContent = ch.label;
-            b.dataset.level = ch.name;
-            b.setAttribute('aria-pressed', String(ch.selected));
-            b.disabled = ch.disabled;
-          });
-        }
+        fillChoices(choiceRow, c.choices ?? null);
       }
       banner.hidden = !model.banner;
       banner.textContent = model.banner ?? '';

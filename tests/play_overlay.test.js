@@ -1,7 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
+import { endChoices, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
 import { LEVELS } from '../src/net/levels.js';
+
+test('the end screen\'s level choice: the current level pressed; greyed once asked, once decided, or offline', () => {
+  const open = endChoices({ levels: LEVELS, endChoice: 'island_02', connected: true });
+  assert.deepEqual(open.map((c) => [c.label, c.selected, c.disabled]), [['Large', false, false], ['Small', true, false], ['Tiny', false, false]]);
+  assert.ok(endChoices({ levels: LEVELS, endChoice: 'island_03', endLocked: true, connected: true }).every((c) => c.disabled), 'decided by the other player');
+  assert.ok(endChoices({ levels: LEVELS, endChoice: 'island_03', asked: true, connected: true }).every((c) => c.disabled), 'asked');
+  assert.ok(endChoices({ levels: LEVELS, endChoice: 'island_03', connected: false }).every((c) => c.disabled), 'offline');
+  assert.equal(endChoices({ levels: [] }), null);
+  // the overlay's own end card (no Task 7 HUD) carries it under [Rematch]
+  const card = overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, true], result: { winner: 0, reason: 'eliminated' }, levels: LEVELS, endChoice: 'island_03', endLocked: true }).card;
+  assert.equal(card.button.label, 'Rematch');
+  assert.deepEqual(card.choices.map((c) => [c.name, c.selected, c.disabled]), [['island_01', false, true], ['island_02', false, true], ['island_03', true, true]]);
+});
 
 test('the lobby overlay: Play, waiting, match in progress, hidden while playing, the end screen', () => {
   const connecting = overlayModel({ connected: false, state: null });

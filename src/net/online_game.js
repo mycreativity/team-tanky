@@ -18,6 +18,11 @@
 //   the address kept but ?view; the token stays in localStorage, so a seated player is seated
 //   again). Loading the island in place would mean rebuilding every view main.js makes from the
 //   level; the reload is a few seconds on a phone and keeps main.js as it is.
+//   On the end screen the same choice sits under [Rematch] (on Task 7's end card, or the
+//   overlay's own), the current level pressed; [Rematch] sends {type: 'rematch', level}. The
+//   first to ask decides: the 'ended' welcome's `nextLevel` then shows that level, greyed. When
+//   the rematch starts on another level its welcome names it and the page moves as above (it
+//   reloads while the new match runs, and is seated again by its token).
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
 //   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
@@ -67,7 +72,7 @@ import { createSelection } from '../input/selection.js';
 import { baseOf } from '../sim/match.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
-import { createPlayOverlay, syncMatchHud } from '../ui/play_overlay.js';
+import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
 import { LEVELS, DEFAULT_LEVEL, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
@@ -117,6 +122,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   let choice = isLevel(levelName) ? levelName : readLevelChoice(storage) ?? DEFAULT_LEVEL; // the level [Play] asks for
   let matchLevel = null; // the welcome's level: the match's, once somebody tapped Play
   let loading = false; // on the way to the match's level
+  let endChoice = null; // the end screen's level choice (the next match's level this player asks for)
+  let nextLevel = null; // the 'ended' welcome's nextLevel: decided by the first rematch ask
 
   const overlay = createPlayOverlay({
     onPlay() {
@@ -124,16 +131,22 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (client.send({ type: playBot ? 'playBot' : 'play', level: choice })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
-    onChoose(name) {
-      if (!isLevel(name)) return;
-      choice = name;
-      writeLevelChoice(storage, name);
-      showLobby();
-    },
+    onChoose: chooseLevel,
   });
 
+  /** A level button: on the Play card (idle) or the end screen (ended). */
+  function chooseLevel(name) {
+    if (!isLevel(name)) return;
+    if (state === 'ended') endChoice = name;
+    else choice = name;
+    writeLevelChoice(storage, name);
+    showLobby();
+  }
+
   function askRematch() {
-    if (!client.send({ type: 'rematch' })) return;
+    const level = nextLevel ?? endChoice;
+    if (!client.send(isLevel(level) ? { type: 'rematch', level } : { type: 'rematch' })) return;
+    if (isLevel(level)) writeLevelChoice(storage, level);
     client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen
     if (side === 0 || side === 1) { rematch = rematch ? [...rematch] : [false, false]; rematch[side] = true; }
     showLobby();
@@ -142,8 +155,15 @@ export function createOnline(level, stage, terrain, models, wear, {
   const seated = () => side === 0 || side === 1;
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
-    overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, loading });
+    const endLocked = nextLevel !== null;
+    const shownEnd = endLocked ? nextLevel : endChoice;
+    overlay.set({
+      connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, loading,
+      endChoice: shownEnd, endLocked,
+    });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    const asked = seated() && !!rematch?.[side];
+    syncEndChoice(hud, state === 'ended' && seated() ? endChoices({ levels: LEVELS, endChoice: shownEnd, endLocked, asked, connected }) : null, chooseLevel);
     requestRender();
   }
 
@@ -175,7 +195,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onWelcome(msg) {
       side = msg.side ?? null;
+      if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
+      nextLevel = state === 'ended' && isLevel(msg.nextLevel) ? msg.nextLevel : null;
       rematch = msg.rematch ?? null;
       matchLevel = msg.level ?? null;
       joining = false;

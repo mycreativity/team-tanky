@@ -207,7 +207,7 @@ test('takeover after a bot match ended: Play (or Rematch) replaces the bot, then
     env.lobby.message(b, { type: how });
     assert.equal(env.lobby.botSide, null);
     assert.equal(env.lobby.state, 'ended');
-    assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'ended', rematch: [false, false], level: 'fixture' });
+    assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'ended', rematch: [false, false], level: 'fixture', nextLevel: null });
     assert.ok(env.last(b, 'full').result, 'the full state with the result');
     const m = env.lobby.match;
     env.lobby.message(a, { type: 'rematch' });
