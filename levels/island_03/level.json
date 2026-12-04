@@ -1,0 +1,130 @@
+{
+  "format": "team-tanky-level",
+  "version": 1,
+  "name": "island_03",
+  "origin": [
+    0,
+    0
+  ],
+  "size": [
+    450,
+    280
+  ],
+  "sun": [
+    0.622087,
+    0.401347,
+    -0.672256
+  ],
+  "height": {
+    "file": "height.u16",
+    "cell": 0.5,
+    "nx": 901,
+    "nz": 561,
+    "min": -6.0,
+    "step": 0.01
+  },
+  "ground": {
+    "files": [
+      "ground_a.png",
+      "ground_b.png"
+    ],
+    "cell": 0.5,
+    "nx": 901,
+    "nz": 561,
+    "channels": [
+      "grass",
+      "grass_dry",
+      "earth",
+      "path",
+      "mud",
+      "sand",
+      "sand_wet",
+      "rock"
+    ]
+  },
+  "bake": {
+    "file": "bake.png",
+    "cell": 0.5,
+    "nx": 901,
+    "nz": 561,
+    "clearStep": 0.1
+  },
+  "shore": {
+    "file": "shore.png",
+    "cell": 1,
+    "nx": 451,
+    "nz": 281,
+    "unit": 0.5
+  },
+  "pathDir": {
+    "file": "path_dir.png",
+    "cell": 1,
+    "nx": 451,
+    "nz": 281
+  },
+  "props": "props.json",
+  "decals": "decals.json",
+  "bases": [
+    {
+      "kind": "bay",
+      "x": 94,
+      "z": 140,
+      "startRadius": 12
+    },
+    {
+      "kind": "massif",
+      "x": 356,
+      "z": 140,
+      "startRadius": 12
+    }
+  ],
+  "view": [
+    258,
+    96,
+    130
+  ],
+  "sites": [
+    {
+      "kind": "build_pad",
+      "x": 100,
+      "z": 168,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 118,
+      "z": 126,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 332,
+      "z": 154,
+      "r": 8
+    },
+    {
+      "kind": "build_pad",
+      "x": 350,
+      "z": 112,
+      "r": 8
+    },
+    {
+      "kind": "capture",
+      "x": 225,
+      "z": 140,
+      "r": 12.5
+    },
+    {
+      "kind": "resource",
+      "x": 150,
+      "z": 210,
+      "r": 6
+    },
+    {
+      "kind": "resource",
+      "x": 300,
+      "z": 70,
+      "r": 6
+    }
+  ]
+}
