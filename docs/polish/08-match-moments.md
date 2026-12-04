@@ -8,7 +8,7 @@
 
 ## Today
 
-- A match starts the moment the second player joins. Nothing says which side or faction you are; the camera is simply at your base.
+- A match starts the moment the second player joins. The plateau bar's labels show which colour is yours, but nothing names your faction or your side of the island; the camera is simply at your base.
 - The end card says "You win", "You lose" or "Draw", one line with the reason, and [Rematch] with the island choice.
 
 ## Scope
@@ -34,4 +34,4 @@
 - [ ] The end card fits a 844 x 390 screen with the island choice, without scrolling.
 - [ ] Screenshots: the opening banner for each side, each turn line, and the end card for win, lose and draw.
 
-**Depends on:** 01 (tokens). Task 05 adds the sounds for these moments.
+**Depends on:** 01 (tokens) and 07, which changes the same match HUD (`src/ui/match_hud.js`) and must land first. Task 05 adds the sounds for these moments.

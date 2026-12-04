@@ -33,7 +33,7 @@ This task ends with a choice by the owner. It builds nothing in the game.
 - The interface must stay quiet next to the island: it frames the battle and does not compete with it.
 - Everything must read on a 6 inch phone in sunlight, over both bright sand and dark forest.
 - No generated raster art is needed for this task. If a direction would gain from key art, write the image prompt in the style of `art/prompts/` for the owner to generate, and do not block on it.
-- The owner writes in Dutch and the game is in English: present the page in Dutch, with all names and game strings in English.
+- The page, like everything on disk, is in English. Talk with the owner in Dutch.
 
 ## Acceptance criteria
 

@@ -4,7 +4,7 @@
 
 **Story:** As a player, I want to hear the battle where it happens on my screen, so that the island feels alive and I notice fighting I am not looking at.
 
-**Read first:** `docs/polish/README.md`, `src/net/online_game.js` (where `combat.onEvents(f.events)` is called), `src/net/online_view.js` (events are handed out when their snapshot is drawn; stale effects are dropped), `src/sim/combat.js` (the event list near line 95), `src/render/camera_rig.js` (the focus point and the view width), `src/render/combat_fx.js` as an example of a pure, tested core under a view.
+**Read first:** `docs/polish/README.md`, `src/net/online_view.js` (events are handed out when their snapshot is drawn, stale effects are dropped, and `combat.onEvents(f.events)` is called near line 267), `src/main.js` (the sandbox's `combat.onEvents(play.events)` near line 683), `src/net/online_game.js`, `src/sim/combat.js` (the event list near line 95), `src/render/camera_rig.js` (the focus point and the view width), `src/render/combat_fx.js` as an example of a pure, tested core under a view.
 
 ## Today
 
@@ -26,7 +26,7 @@ This task builds the engine and proves it with one placeholder sound. Task 03 br
    - the context is suspended when the page is hidden and resumed when it returns, and nothing queued while hidden plays on return;
    - sounds are loaded from a manifest `assets/audio/manifest.json` (name, files, bus, base gain, variants, loop), decoded once, in the background after the level is on screen. A sound that is not loaded yet is skipped without an error.
 3. **API for the page:** `audio.play(name, {x, z})` for a sound in the world, `audio.play(name)` for an interface sound, `audio.loop(name)` returning a handle with `setGain` and `stop`, and `audio.setListener(focusX, focusZ, viewWidth)` called when the camera moves.
-4. **Wiring.** The online game and the sandbox hand the same event lists to `audio.onEvents(events)` that they hand to the combat view. This task maps only `shot` to one placeholder sound to prove the path end to end.
+4. **Wiring.** The online game (`online_view.js`) and the sandbox (`main.js`) hand the same event lists to `audio.onEvents(events)` that they hand to the combat view. This task maps only `shot` to one placeholder sound to prove the path end to end.
 5. **Debug.** With `?debug`, `tanky.audio` exposes the number of playing voices and a function to play any sound by name.
 
 ## Constraints

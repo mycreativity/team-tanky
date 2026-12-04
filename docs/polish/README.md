@@ -21,18 +21,18 @@ Written on 4 December 2026. Fourteen tasks that take the game from a working tes
 | 05 | [Interface sounds and haptics](05-interface-sounds-and-haptics.md) | Sound | 03 | Sonnet 5.5 |
 | 06 | [First-match hints and How to play](06-first-match-hints.md) | UX | 01 | Sonnet 5.5 |
 | 07 | [Battle awareness](07-battle-awareness.md) | UX | 01 | Opus 5.5 |
-| 08 | [Match start and end moments](08-match-moments.md) | UX | 01 | Opus 5.5 |
+| 08 | [Match start and end moments](08-match-moments.md) | UX | 01, 07 | Opus 5.5 |
 | 09 | [Loading progress](09-loading-progress.md) | UX | 01 | Sonnet 5.5 |
 | 10 | [Brand directions](10-brand-directions.md) | Branding | none; ends with an owner decision | Fable 5.2 |
 | 11 | [Interface kit and reskin](11-interface-kit.md) | Branding | 10, and best after 06 to 09 | Fable 5.2 |
-| 12 | [App identity](12-app-identity.md) | Branding | 10 | Haiku 5.5 |
+| 12 | [App identity](12-app-identity.md) | Branding | 10 | Sonnet 5.5 |
 | 13 | [Start screen and island choice](13-start-screen.md) | Navigation | 09, 11 | Opus 5.5 |
 | 14 | [Phone pass and consistency review](14-phone-pass.md) | All | all others | Fable 5.2 |
 
 ### Order
 
 1. Start 01 and 10 together. Task 10 stops for the owner's choice, so it should run early.
-2. After 01: the sound chain (02, then 03, then 04 and 05 together) and the UX tasks (06, 07, 08, 09) can run side by side. 06 to 09 touch different files, apart from `style.css` and the wiring in `src/main.js` and `src/net/online_game.js`; merge them one at a time.
+2. After 01: the sound chain (02, then 03, then 04 and 05 together) and the UX tasks can run side by side. Among the UX tasks, 06, 07 and 09 can run together; 08 comes after 07, because both change `src/ui/match_hud.js`. All of them also meet in `style.css`, `src/ui/play_overlay.js` (06, 08, 09) and the wiring in `src/main.js`, `src/net/online_game.js` and `src/net/online_view.js`, so merge them one at a time.
 3. After the owner chose in task 10: 11 and 12.
 4. Then 13, and 14 last.
 
@@ -43,7 +43,7 @@ The model column is a judgement by the kind of work, not a measurement.
 - **Fable 5.2** for tasks where taste and judgement decide the result and the brief cannot spell it out: the brand directions, the reskin of every screen, and the final review across everything.
 - **Opus 5.5** for tasks that cross several layers (rules, protocol, page) or need new architecture with phone constraints: the audio engine, sourcing and judging sounds, battle awareness, the match moments, the start screen.
 - **Sonnet 5.5** for well-bounded work in one layer with a clear specification.
-- **Haiku 5.5** for the one mechanical task (icons, manifest, meta tags).
+- **Haiku 5.5** fits none of these as a whole: even the smallest (task 12) has to render icons without a build tool. It is a good choice for mechanical follow-ups inside a task, such as replacing literal colours with tokens.
 
 ## Constraints for every task
 
@@ -55,7 +55,10 @@ The model column is a judgement by the kind of work, not a measurement.
 - **Decisions that stay as they are.** The computer opponent is not announced to the player. The first player to tap Play or Rematch chooses the island. The zoom limits per device. The match rules in `src/sim/rules.js`.
 - **Served files.** The server serves only `index.html`, `style.css`, `version.txt` and the folders `src/`, `vendor/`, `assets/` and `levels/` (`server/static.js`). New files the browser needs go in `assets/` or `src/`, or the task extends that list and its tests.
 - **Third-party material** (sounds, fonts): CC0 or an open licence that allows redistribution without attribution on screen. Record each file with its source URL, author and licence in `art/sources/README.md`. The owner approved CC0 sources for models; for sound and fonts this is the builder's proposal, and the owner confirms it when reviewing the task.
-- **Tests and checks.** `npm test` must pass. A task that changes what is on screen adds screenshots (`tools/screenshot.sh`, which the README describes) at a phone size in landscape (for example 844 x 390) and at a laptop size. Check the picture; if it is empty or black, ask the owner for a screenshot instead of guessing.
+- **Levels are not rebuilt.** Do not run the Blender level builds (`levels/*/build.py`) and do not change the exported level files: the owner adjusts levels, and those edits must survive. Anything a task needs per level (a file list, a picture) comes from a Node script or the server and is stored next to the level files without touching them.
+- **Tests and checks.** `npm test` must pass. A task that changes what is on screen adds screenshots at a phone size in landscape (`--phone`: 844 x 390) and at a laptop size. Check the picture; if it is empty or black, ask the owner for a screenshot instead of guessing.
+- **Taking screenshots.** `tools/screenshot.sh "<query>" <out.png> [width,height]` (options in the header of `tools/screenshot.mjs`) takes the picture once the page is ready. To reach a later state, use `--eval "<js>"`, which runs after ready and before the picture; with `?debug` the page exposes `window.tanky`. A task whose states cannot be reached that way (an end card, a hint, an edge marker) adds a small hook under `window.tanky` for it. Lobby and match states need the game server (`PORT=8080 node server/main.js`, with `?bot=now` for a match), not `python3 -m http.server`; the sandbox (`?sandbox`) needs no server.
+- **Reports and screenshots.** Each task ends with a report at `.superpowers/sdd/2026-12-04-polish/task-NN-report.md` (what was built, what was measured, what the owner must judge) and its screenshots in `.superpowers/sdd/2026-12-04-polish/task-NN-shots/`, copied there from the git-ignored `shots/`. Both are committed.
 - **Git.** Work on a branch from `feat/eiland-wereld`. Do not push unless the owner asks.
 - **Documentation.** Update the README section that describes what the task changed.
 

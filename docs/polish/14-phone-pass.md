@@ -4,7 +4,7 @@
 
 **Story:** As the owner, I want one pass over the finished polish on real phone sizes, so that the pieces built apart read as one game and nothing got slower.
 
-**Read first:** `docs/polish/README.md`, every task file in this folder and its report, `art/BRAND.md`, `art/LOOK_AND_FEEL.md`, `docs/cost-log.md`.
+**Read first:** `docs/polish/README.md`, every task file in this folder and its report in `.superpowers/sdd/2026-12-04-polish/`, `art/BRAND.md`, `art/LOOK_AND_FEEL.md`, `docs/cost-log.md`.
 
 ## Scope
 

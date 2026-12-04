@@ -15,7 +15,7 @@
 ## Scope
 
 1. **Progress model** `src/level/load_progress.js`, pure: a list of the files to fetch with their sizes, bytes received per file, and from that one fraction that only goes up. Node tests.
-2. **Sizes up front.** The level folder gets a list of its files with their sizes so the total is known before the first byte: generate it in the level build (`tools/blender/build_level.py`) or have the server compute it at start and serve it. Shared assets (models, textures) get the same. Choose the simpler one and say why in the report.
+2. **Sizes up front.** The level folder gets a list of its files with their sizes so the total is known before the first byte: have the server compute it at start and serve it, or write it with a Node script next to the level files. Do not run the Blender level build for it. Shared assets (models, textures) get the same. Choose the simpler one and say why in the report; the page must still load when the list is missing (`?sandbox` behind a plain file server), then without a known total.
 3. **Byte progress.** Fetch the large files through a helper that reads the response stream and reports bytes as they arrive. Files served from the browser cache finish at once.
 4. **The loading screen.** From the first moment of the page: the game's title, a progress bar, and a line that says what is loading in plain words ("Loading the island", "Loading trees and rocks", "Preparing the ground"). When the fraction reaches 1 the screen fades into the island. A later visit with a warm cache shows it for well under a second or not at all.
 5. **A stalled load.** If no bytes arrive for 15 s, the line says "Still loading: the connection is slow". A failed file shows the existing error message with a [Try again] button that reloads.
