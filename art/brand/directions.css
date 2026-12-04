@@ -66,8 +66,8 @@ table.plain th { color: var(--muted); font-weight: 600; }
 .a .plate.primary { background: var(--on); color: #23261d; box-shadow: none; }
 .a .plate.on { background: #454a38; box-shadow: inset 0 -3px 0 var(--accent), inset 0 0 0 1px rgba(236, 228, 207, 0.4); }
 .a .stencil { font-family: "Saira Stencil One", sans-serif; font-weight: 400; letter-spacing: 0.04em; }
-.a .wordmark { left: 28px; top: 22px; font-size: 46px; line-height: 1; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
-.a .sub { left: 30px; top: 74px; font-size: 14px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
+.a .wordmark { left: 104px; top: 17px; font-size: 46px; line-height: 1; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
+.a .sub { left: 106px; top: 68px; font-size: 14px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); }
 .a .label { font-size: 12px; opacity: 0.85; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .a .hudplate { left: 262px; top: 12px; width: 320px; height: 58px; flex-direction: column; gap: 5px; }
 .a .clock { font-size: 22px; line-height: 1; }
@@ -94,7 +94,7 @@ table.plain th { color: var(--muted); font-weight: 600; }
 .b .btn.tile.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .b .title { left: 0; right: 0; top: 20px; text-align: center; font-size: 50px; line-height: 1; color: var(--paper); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
 .b .tag { left: 0; right: 0; top: 76px; text-align: center; font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper); text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8); }
-.b .link { color: var(--paper); font-size: 14px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); border-bottom: 1px solid rgba(239, 230, 207, 0.6); }
+.b .link { color: var(--paper); font-size: 14px; line-height: 44px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(239, 230, 207, 0.6); }
 .b .strip { left: 252px; top: 12px; width: 340px; height: 50px; border-radius: 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .b .clock { font-size: 19px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .b .bar { width: 130px; height: 7px; background: #d9cfb4; border-radius: 4px; box-shadow: 0 0 0 1px var(--brass); }
@@ -121,8 +121,8 @@ table.plain th { color: var(--muted); font-weight: 600; }
 .c .seg { display: flex; padding: 4px; gap: 2px; border-radius: 999px; background: rgba(23, 27, 30, 0.9); }
 .c .seg span { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 14px; }
 .c .seg span.on { background: rgba(243, 241, 234, 0.18); box-shadow: inset 0 0 0 1px rgba(243, 241, 234, 0.5); }
-.c .wordmark { left: 28px; bottom: 54px; font-size: 54px; line-height: 0.95; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.6); }
-.c .tag { left: 30px; bottom: 28px; font-size: 15px; font-weight: 500; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.c .wordmark { left: 48px; bottom: 54px; font-size: 54px; line-height: 0.95; text-shadow: 0 3px 16px rgba(0, 0, 0, 0.6); }
+.c .tag { left: 50px; bottom: 26px; font-size: 15px; font-weight: 500; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
 .c .clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .c .bar { width: 230px; height: 6px; border-radius: 3px; background: rgba(23, 27, 30, 0.85); }
 .c .bar .mid { background: rgba(243, 241, 234, 0.8); }
@@ -132,3 +132,163 @@ table.plain th { color: var(--muted); font-weight: 600; }
 .c .stat { flex: 1; }
 .c .stat b { display: block; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .c .stat span { font-size: 12px; opacity: 0.7; font-weight: 500; }
+
+/* Pieces filled in by directions.js. */
+.small { font-size: 13px; color: var(--muted); }
+.compare .small { margin-top: 2px; }
+.compare figure { margin-bottom: 10px; }
+.mocks { grid-template-columns: repeat(auto-fill, calc(844px * 0.74)); }
+.dir { margin-top: 24px; }
+.dir > h2 { font-size: 30px; }
+.identity { align-items: flex-start; }
+.tile { display: flex; align-items: center; justify-content: center; padding: 18px; border-radius: 8px; border: 1px solid var(--rule); }
+.smallmarks { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.smallmarks .tile { padding: 14px; }
+.wms { display: flex; flex-direction: column; gap: 10px; }
+.wmtile { justify-content: flex-start; padding: 22px 26px; }
+.wm-a { font-family: "Saira Stencil One"; font-size: 60px; letter-spacing: 3px; }
+.wm-b { font-family: "Marcellus"; font-size: 60px; letter-spacing: 1px; }
+.wm-c { font-family: "Archivo"; font-weight: 800; font-stretch: 125%; font-size: 60px; letter-spacing: -0.5px; }
+table.pal td { vertical-align: middle; }
+.chipsw { display: block; width: 44px; height: 32px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, 0.15); }
+td.cr { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+td.cr small { font-weight: 400; color: var(--muted); }
+td.cr.low { color: #a3362a; }
+table.voice { font-size: 13px; }
+.icons { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.ic { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
+.ic.a { background: #2b2f24; color: #ece4cf; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.ic.b { background: #efe6cf; color: #2a2620; border-radius: 50%; box-shadow: 0 0 0 1px #2a2620, 0 0 0 3px #efe6cf, 0 0 0 4px #b08a3e; }
+.ic.c { background: #171b1e; color: #f3f1ea; border-radius: 50%; }
+.specimen.b, .specimen.c, .specimen.a { color: var(--ink); text-transform: none; letter-spacing: normal; }
+.specimen.a { font-family: "Barlow Condensed"; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; }
+.specimen.c .num { font-family: "Archivo"; font-weight: 700; }
+.specimen .clockcheck { text-transform: none; letter-spacing: normal; font-family: system-ui, sans-serif; margin: 8px 0 0; }
+
+/* ================================================================ Round 2: the visitors left */
+@font-face { font-family: "Unbounded"; font-weight: 200 900; src: url("./fonts/Unbounded-VF.ttf"); }
+@font-face { font-family: "Nunito"; font-weight: 200 1000; src: url("./fonts/Nunito-VF.ttf"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 300 700; src: url("./fonts/SpaceGrotesk-VF.ttf"); }
+@font-face { font-family: "Space Mono"; font-weight: 700; src: url("./fonts/SpaceMono-Bold.ttf"); }
+@font-face { font-family: "Syne"; font-weight: 400 800; src: url("./fonts/Syne-VF.ttf"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 100 700; font-stretch: 85% 100%; src: url("./fonts/IBMPlexSans-VF.ttf"); }
+
+/* ---------------------------------------------------------------- D: Saucer Island */
+.d { --cream: #fbf3e2; --ink: #2a2240; --mint: #3ddbb0; --sun: #ffc94a; --alert: #e5407a; --fleet: #607e9a; --mount: #b0592f;
+     font-family: "Nunito", sans-serif; font-weight: 700; color: var(--ink); }
+.d .disp { font-family: "Unbounded", sans-serif; font-weight: 700; letter-spacing: -0.01em; }
+.d .cream { background: var(--cream); color: var(--ink); border-radius: 22px; box-shadow: 0 3px 0 rgba(42, 34, 64, 0.25), 0 8px 20px rgba(0, 0, 0, 0.3); }
+.d .pill { display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+.d .go { background: var(--mint); color: var(--ink); font-family: "Unbounded", sans-serif; font-weight: 700; box-shadow: 0 0 0 4px rgba(61, 219, 176, 0.35), 0 0 22px rgba(61, 219, 176, 0.55), 0 3px 0 #1f8f72; }
+.d .tog { background: rgba(42, 34, 64, 0.07); font-size: 15px; }
+.d .tog.on { background: var(--ink); color: var(--cream); }
+.d .clock { font-family: "Unbounded", sans-serif; font-weight: 600; font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
+.d .bar { width: 150px; height: 9px; border-radius: 5px; background: rgba(42, 34, 64, 0.12); }
+.d .bar .mid { background: var(--ink); width: 2px; }
+.d .pips b { width: 8px; height: 8px; border-radius: 50%; display: block; }
+.d .pips b.h { width: 12px; height: 12px; }
+.d .pips b.lost { background: transparent !important; box-shadow: inset 0 0 0 2px rgba(42, 34, 64, 0.25); }
+.d .glowdot { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+
+/* ---------------------------------------------------------------- E: Prize Island */
+.e { --glass: rgba(13, 14, 17, 0.92); --on: #f2f2ec; --lime: #c8f03c; --alert: #ff5c6c; --fleet: #8aa4bd; --mount: #d4784a;
+     font-family: "Space Grotesk", sans-serif; font-weight: 500; color: var(--on); }
+.e .disp { font-family: "Space Grotesk", sans-serif; font-weight: 700; letter-spacing: -0.02em; text-transform: uppercase; }
+.e .mono { font-family: "Space Mono", monospace; font-weight: 700; }
+.e .glass { background: var(--glass); color: var(--on); }
+.e .glass.line { box-shadow: inset 0 -2px 0 var(--lime); }
+.e .btn { display: flex; align-items: center; justify-content: center; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.e .btn.lime { background: var(--lime); color: #0d0e11; }
+.e .sq { background: var(--glass); font-size: 14px; box-shadow: inset 0 0 0 1px rgba(242, 242, 236, 0.25); }
+.e .sq.on { box-shadow: inset 0 0 0 2px var(--lime); color: var(--lime); }
+.e .clock { font-family: "Space Mono", monospace; font-weight: 700; font-size: 21px; line-height: 1; }
+.e .bar { width: 210px; height: 6px; background: rgba(242, 242, 236, 0.16); }
+.e .bar .mid { background: var(--lime); width: 2px; top: -3px; bottom: -3px; }
+.e .live { display: flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; }
+.e .live i { display: block; width: 9px; height: 9px; border-radius: 50%; background: var(--alert); }
+.e .third { background: var(--glass); border-left: 6px solid var(--lime); padding: 8px 16px; }
+.e .third small { display: block; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lime); font-weight: 700; }
+
+/* ---------------------------------------------------------------- F: Strange Light */
+.f { --night: rgba(18, 26, 36, 0.9); --on: #eef0e8; --teal: #5cf0dc; --ochre: #e0a84a; --alert: #ff6a4d; --fleet: #8ba5bd; --mount: #d0794a;
+     font-family: "IBM Plex Sans", sans-serif; font-weight: 500; color: var(--on); }
+.f .disp { font-family: "Syne", sans-serif; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.f .night { background: var(--night); color: var(--on);
+            background-image: linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal)),
+                              linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal)), linear-gradient(var(--teal), var(--teal));
+            background-size: 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px, 10px 1.5px, 1.5px 10px;
+            background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%; background-repeat: no-repeat; }
+.f .cut { clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); }
+.f .btn { display: flex; align-items: center; justify-content: center; }
+.f .btn.light { color: var(--teal); box-shadow: inset 0 0 0 1.5px var(--teal), 0 0 18px rgba(92, 240, 220, 0.35); background: rgba(18, 26, 36, 0.9); font-family: "Syne", sans-serif; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.f .chip { background: rgba(18, 26, 36, 0.9); box-shadow: inset 0 0 0 1px rgba(238, 240, 232, 0.25); font-size: 14px; }
+.f .chip.on { box-shadow: inset 0 0 0 1.5px var(--teal); color: var(--teal); }
+.f .clock { font-family: "IBM Plex Sans", sans-serif; font-weight: 600; font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; }
+.f .bar { width: 160px; height: 4px; background: rgba(238, 240, 232, 0.15); }
+.f .bar .mid { background: var(--teal); width: 2px; top: -3px; bottom: -3px; box-shadow: 0 0 6px var(--teal); }
+.f .side { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; width: 82px; text-align: center; }
+.f .pips b { width: 6px; height: 6px; transform: rotate(45deg); display: block; margin: 0 1px; }
+.f .pips b.h { width: 9px; height: 9px; }
+.f .pips b.lost { background: transparent !important; box-shadow: inset 0 0 0 1px rgba(238, 240, 232, 0.4); }
+.f .glyphs { color: var(--teal); opacity: 0.8; }
+
+/* Round 2 page pieces. */
+.ic.d { background: #fbf3e2; color: #2a2240; border-radius: 50%; box-shadow: 0 2px 0 rgba(42, 34, 64, 0.25); }
+.ic.e { background: #0d0e11; color: #f2f2ec; box-shadow: inset 0 -2px 0 #c8f03c; }
+.ic.f { background: #121a24; color: #5cf0dc; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%); }
+.wm-d { font-family: "Unbounded"; font-weight: 700; font-size: 60px; letter-spacing: -1px; }
+.wm-e { font-family: "Space Grotesk"; font-weight: 700; font-size: 60px; letter-spacing: -2px; }
+.wm-f { font-family: "Syne"; font-weight: 800; font-size: 60px; letter-spacing: 2px; }
+.specimen.d, .specimen.e, .specimen.f { color: var(--ink); text-transform: none; }
+.specimen.e .num, .specimen.e .big { color: #0d0e11; }
+.story { background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 6px 20px 10px; }
+.bends li { margin-bottom: 4px; }
+.round1 .compare .fit { margin-bottom: 6px; }
+details.r1 > summary { cursor: pointer; font-weight: 600; margin: 18px 0; }
+.tone { display: inline-block; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #e9e5d8; margin-left: 8px; vertical-align: middle; }
+.e .pips b { width: 5px; height: 10px; display: block; }
+.e .pips b.h { width: 9px; }
+.e .pips b.lost { opacity: 0.25; }
+
+/* ================================================================ Round 3: the chosen mix (G, Arena Island) */
+@font-face { font-family: "Rubik Dirt"; src: url("./fonts/RubikDirt-Regular.ttf"); }
+@font-face { font-family: "Caveat Brush"; src: url("./fonts/CaveatBrush-Regular.ttf"); }
+.g { --glass: rgba(13, 14, 17, 0.92); --on: #f2f2ec; --lime: #c8f03c; --alert: #ff5c8a; --home: #8aa4bd; --away: #ff7a3d; --stray: #ece6d6;
+     --glow: 0 0 0 1.5px rgba(200, 240, 60, 0.75), 0 0 18px rgba(200, 240, 60, 0.35);
+     font-family: "Nunito", sans-serif; font-weight: 700; color: var(--on); }
+.g .disp { font-family: "Rubik Dirt", sans-serif; font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
+.g .hand { font-family: "Caveat Brush", cursive; font-weight: 400; }
+.g .mono { font-family: "Space Mono", monospace; font-weight: 700; }
+.g .glass { background: var(--glass); color: var(--on); border-radius: 16px; }
+.g .glass.hair { box-shadow: inset 0 0 0 1px rgba(200, 240, 60, 0.35), 0 0 14px rgba(200, 240, 60, 0.12); }
+.g .pill { display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+.g .go { background: var(--lime); color: #0d0e11; font-family: "Rubik Dirt", sans-serif; text-transform: uppercase; box-shadow: 0 0 0 3px rgba(200, 240, 60, 0.3), 0 0 26px rgba(200, 240, 60, 0.55); }
+.g .seg { display: flex; padding: 4px; gap: 4px; border-radius: 999px; background: var(--glass); }
+.g .seg span { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 15px; }
+.g .seg span.on { color: var(--lime); }
+.g .seg span svg { position: absolute; left: -6px; top: -6px; overflow: visible; pointer-events: none; }
+.g .clock { font-family: "Space Mono", monospace; font-weight: 700; font-size: 21px; line-height: 1; }
+.g .bar { width: 200px; height: 7px; border-radius: 4px; background: rgba(242, 242, 236, 0.14); }
+.g .bar i:not(.mid) { border-radius: 4px; }
+.g .bar .mid { background: var(--lime); width: 3px; top: -3px; bottom: -3px; border-radius: 2px; box-shadow: 0 0 8px var(--lime); }
+.g .pips b { width: 7px; height: 7px; border-radius: 50%; display: block; }
+.g .pips b.h { width: 11px; height: 11px; }
+.g .pips b.lost { background: transparent !important; box-shadow: inset 0 0 0 1.5px rgba(242, 242, 236, 0.35); }
+.g .sticker { background: #f2f2ec; color: #0d0e11; padding: 3px 12px 4px; border-radius: 6px; font-family: "Caveat Brush", cursive; font-size: 19px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
+.g .bubble { background: var(--glass); border-radius: 22px; display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; }
+.ic.g { background: #0d0e11; color: #c8f03c; border-radius: 14px; box-shadow: 0 0 0 1px rgba(200, 240, 60, 0.4), 0 0 10px rgba(200, 240, 60, 0.25); }
+.wm-g { font-family: "Rubik Dirt"; font-size: 60px; }
+.specimen.g { color: var(--ink); text-transform: none; }
+.round3 { margin-top: 8px; }
+.round3 .mocks.big { grid-template-columns: repeat(auto-fill, 844px); }
+.cvd { display: flex; gap: 18px; flex-wrap: wrap; }
+.cvd > div { font-size: 13px; color: var(--muted); }
+.cvd .row { display: flex; gap: 4px; margin-top: 4px; }
+.cvd .row i { display: block; width: 46px; height: 30px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.15); }
+.files { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.files figure { background: #fff; border: 1px solid var(--rule); border-radius: 8px; padding: 10px; }
+.files figure.dark { background: #181b16; }
+.files img { display: block; height: 64px; }
+.files img.sq { height: 96px; }
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; }
+.units p { margin: 4px 0 10px; }
