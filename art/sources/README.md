@@ -62,3 +62,12 @@ Added for round 2 of task 10 (the alien directions D, E and F). These were downl
 | Space Mono | `SpaceMono-Bold.ttf` | The Space Mono Project Authors (Colophon) | E: clock and numbers |
 | Syne | `Syne-VF.ttf` (variable weight) | The Syne Project Authors (Bonjour Monde) | F: wordmark, titles |
 | IBM Plex Sans | `IBMPlexSans-VF.ttf` (variable width and weight) | IBM Corp. | F: text, clock |
+
+Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `art/BRAND.md`). Downloaded on 4 December 2026 from the same repository and under the same licence:
+
+| Family | Files | Authors | Used in |
+|---|---|---|---|
+| Rubik Dirt | `RubikDirt-Regular.ttf` | The Rubik Filtered Project Authors (NaN) | Round 3: wordmark, titles, primary button; outlined into `art/brand/wordmark-*.svg` |
+| Caveat Brush | `CaveatBrush-Regular.ttf` | Google Inc. (Impallari Type) | Round 3: handwritten notes and stickers |
+
+Round 3 also uses Nunito and Space Mono from round 2. All thirteen families stay while `art/brand/index.html` shows every round.

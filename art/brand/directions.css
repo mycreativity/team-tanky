@@ -249,3 +249,46 @@ details.r1 > summary { cursor: pointer; font-weight: 600; margin: 18px 0; }
 .e .pips b { width: 5px; height: 10px; display: block; }
 .e .pips b.h { width: 9px; }
 .e .pips b.lost { opacity: 0.25; }
+
+/* ================================================================ Round 3: the chosen mix (G, Arena Island) */
+@font-face { font-family: "Rubik Dirt"; src: url("./fonts/RubikDirt-Regular.ttf"); }
+@font-face { font-family: "Caveat Brush"; src: url("./fonts/CaveatBrush-Regular.ttf"); }
+.g { --glass: rgba(13, 14, 17, 0.92); --on: #f2f2ec; --lime: #c8f03c; --alert: #ff5c8a; --home: #8aa4bd; --away: #ff7a3d; --stray: #ece6d6;
+     --glow: 0 0 0 1.5px rgba(200, 240, 60, 0.75), 0 0 18px rgba(200, 240, 60, 0.35);
+     font-family: "Nunito", sans-serif; font-weight: 700; color: var(--on); }
+.g .disp { font-family: "Rubik Dirt", sans-serif; font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
+.g .hand { font-family: "Caveat Brush", cursive; font-weight: 400; }
+.g .mono { font-family: "Space Mono", monospace; font-weight: 700; }
+.g .glass { background: var(--glass); color: var(--on); border-radius: 16px; }
+.g .glass.hair { box-shadow: inset 0 0 0 1px rgba(200, 240, 60, 0.35), 0 0 14px rgba(200, 240, 60, 0.12); }
+.g .pill { display: flex; align-items: center; justify-content: center; border-radius: 999px; }
+.g .go { background: var(--lime); color: #0d0e11; font-family: "Rubik Dirt", sans-serif; text-transform: uppercase; box-shadow: 0 0 0 3px rgba(200, 240, 60, 0.3), 0 0 26px rgba(200, 240, 60, 0.55); }
+.g .seg { display: flex; padding: 4px; gap: 4px; border-radius: 999px; background: var(--glass); }
+.g .seg span { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 999px; font-size: 15px; }
+.g .seg span.on { color: var(--lime); }
+.g .seg span svg { position: absolute; left: -6px; top: -6px; overflow: visible; pointer-events: none; }
+.g .clock { font-family: "Space Mono", monospace; font-weight: 700; font-size: 21px; line-height: 1; }
+.g .bar { width: 200px; height: 7px; border-radius: 4px; background: rgba(242, 242, 236, 0.14); }
+.g .bar i:not(.mid) { border-radius: 4px; }
+.g .bar .mid { background: var(--lime); width: 3px; top: -3px; bottom: -3px; border-radius: 2px; box-shadow: 0 0 8px var(--lime); }
+.g .pips b { width: 7px; height: 7px; border-radius: 50%; display: block; }
+.g .pips b.h { width: 11px; height: 11px; }
+.g .pips b.lost { background: transparent !important; box-shadow: inset 0 0 0 1.5px rgba(242, 242, 236, 0.35); }
+.g .sticker { background: #f2f2ec; color: #0d0e11; padding: 3px 12px 4px; border-radius: 6px; font-family: "Caveat Brush", cursive; font-size: 19px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); }
+.g .bubble { background: var(--glass); border-radius: 22px; display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 6px; }
+.ic.g { background: #0d0e11; color: #c8f03c; border-radius: 14px; box-shadow: 0 0 0 1px rgba(200, 240, 60, 0.4), 0 0 10px rgba(200, 240, 60, 0.25); }
+.wm-g { font-family: "Rubik Dirt"; font-size: 60px; }
+.specimen.g { color: var(--ink); text-transform: none; }
+.round3 { margin-top: 8px; }
+.round3 .mocks.big { grid-template-columns: repeat(auto-fill, 844px); }
+.cvd { display: flex; gap: 18px; flex-wrap: wrap; }
+.cvd > div { font-size: 13px; color: var(--muted); }
+.cvd .row { display: flex; gap: 4px; margin-top: 4px; }
+.cvd .row i { display: block; width: 46px; height: 30px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.15); }
+.files { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.files figure { background: #fff; border: 1px solid var(--rule); border-radius: 8px; padding: 10px; }
+.files figure.dark { background: #181b16; }
+.files img { display: block; height: 64px; }
+.files img.sq { height: 96px; }
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; }
+.units p { margin: 4px 0 10px; }

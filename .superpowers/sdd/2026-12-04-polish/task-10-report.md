@@ -192,3 +192,108 @@ Possible mix: E's story and voice with C's quiet panels or B's paper cards.
 - **Risico's van E:** zwart met zuurgroen kan als esports ogen. De Host moet spaarzaam praten.
 - A, B en C staan kleiner onderaan de pagina. Mengen kan, bijvoorbeeld het verhaal van E met de rustige panelen van C.
 - Voor de buitenaardse objecten (schotel, Podium, lichtstraal) staan beeldprompts klaar in `art/prompts/alien-leftovers.md`.
+
+---
+
+# Round 3: the chosen mix, Arena Island (draft BRAND.md written)
+
+The owner's mix had these parts:
+- E's colours;
+- F's glow;
+- D's somewhat rounded shapes;
+- "more visual, less perfect": not everything set in a perfect font;
+- the island becomes the arena where the fight happens.
+
+A second message changed the factions: the humans in the blue tanks against aggressive alien invaders with their own kinds of units, plus a third faction for the controller to invent. The controller proposed the Strays.
+
+Status: **the draft is written; the owner confirms the name and the look on the page.**
+
+## Owner page and files
+
+- **Page:** `/Users/jaspersteenweg/Projects/team-tanky-brand/art/brand/index.html`. Round 3 is at the top. Rounds 2 and 1 follow, smaller: side by side, their recommendation, and the full sections in collapsed `<details>`.
+- **Draft brand document:** `/Users/jaspersteenweg/Projects/team-tanky-brand/art/BRAND.md`. It is marked "Draft: owner to confirm the name and the look on the page".
+- **Draft SVGs:** in `/Users/jaspersteenweg/Projects/team-tanky-brand/art/brand/`:
+  - `mark.svg`
+  - `mark-glyph.svg`
+  - `wordmark-dark.svg`
+  - `wordmark-light.svg`
+  - `make_svgs.py`, which regenerates the four files with fontTools.
+- **Prompts:** `/Users/jaspersteenweg/Projects/team-tanky-brand/art/prompts/arena-factions.md`, with image prompts for:
+  - the alien units Skitter, Lobber and Creeper;
+  - the Strays, Puff and Trundle;
+  - a salvage cache scene;
+  - the improved Home Team tank.
+
+## Screenshots to show the owner
+
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/20-round3-intro.png`: the brief as understood.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/21-round3-mockups.png`: the five mockups at 100 %. They are the start screen, the match from the Home seat, the match from the Away seat, the end card and the loading screen.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/22-round3-in-full.png`: the whole round-3 section.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/23-round3-final-files.png`: the draft SVG files as rendered.
+
+## The mix
+
+- **Name:** Arena Island (recommended). The other candidates are Prize Island and Home Ground. A web search found nothing under "Arena Island"; "Home Ground" was not checked.
+- **Story:** the invaders stayed and turned the island into an arena, broadcasting the war home as a show. The Host, their floating eye, presents it cheerfully to both sides.
+- **Factions:**
+  - **Home Team:** humans, the blue tanks, improved over the years.
+  - **Away Team:** alien invaders. Their units are the Skitter, the Lobber and the Creeper. On today's screens they are drawn as the rust tanks.
+  - **The Strays:** neutral feral leftovers. They are round and almost cute, sleep on the salvage, and turn nasty when woken. I kept the controller's name: a stray belongs to nobody and is cute until it bites. Wildcards, Ferals and Leftovers were considered and dropped.
+- **Colour:**
+  - E's black glass and show lime, with lime reserved for the show.
+  - Home Team `#8aa4bd`. Away Team `#ff7a3d`: the rust hue heated up, 2° from the tank paint.
+  - Strays `#ece6d6`, a near-white.
+  - Alert `#ff5c8a`.
+- **Why the aliens are orange, not lime:**
+  - Blue against orange stays apart for protanopia, deuteranopia and tritanopia. The page simulates all three.
+  - Today's rust tanks already carry that hue.
+  - Lime stays the show's colour, so a lime button never means "enemy".
+  - Home and Away have equal lightness, so the brand rules say they are never told apart by colour alone.
+- **Type, all OFL:**
+  - Rubik Dirt for titles and the wordmark: rounded, heavy, worn.
+  - Caveat Brush for handwritten notes and stickers.
+  - Nunito for text.
+  - Space Mono Bold for the clock and numbers.
+- **Look:**
+  - Rounded glass, 16 to 26 px corners.
+  - A lime glow on the primary button and the end card, and side-coloured glows.
+  - Hand-made touches: a marker circle around the selected island, "ooh!" and "results!" notes, a "live from the arena" sticker. These never touch HUD numbers or labels.
+- **Voice:** the Host speaks: "Enter the arena", "A winner!", "Knocked out", "You hold the Podium! The crowd goes wild." `BRAND.md` has the full string table.
+
+## What was measured
+
+- **Rendering:** 53 mockups, over both http and `file://`. Every font loads, and all four SVG files load in the page.
+- **Clock:** Space Mono digits are all 12.9 px wide, so the clock does not shift.
+- **Contrast on glass:**
+
+  | Colour | Ratio |
+  |---|---|
+  | Text | 17.1 |
+  | Lime | 14.6 |
+  | Home | 7.4 |
+  | Away | 7.4 |
+  | Strays | 15.4 |
+  | Alert | 6.5 |
+  | Black on lime | 14.7 |
+  | Wordmark-light accent `#56700a` on `#efece4` | 4.8 |
+
+- **Marks on the terrain:** these are weak for every candidate against the light ground (1.1 to 1.3). `BRAND.md` leaves the ring colours to task 11.
+- **Wordmark SVG:** I outlined it from Rubik Dirt. Outlined, the font's dirt texture looked noisier than the browser's text rendering, so the script drops the smallest dirt holes. The file is about 94 KB.
+
+## Fonts
+
+I did not drop any font. The page still renders all three rounds, and every family is used by at least one round. That is thirteen families in `art/brand/fonts/`, two of them new: Rubik Dirt and Caveat Brush. `BRAND.md` lists the four the mix uses. The rest can go when the page no longer has to show the old rounds.
+
+## Caveats
+
+- The names were checked by web search only. Nobody has checked a trademark register.
+- The alien units, the Strays, the salvage caches and the Podium object are a future game-design step. Nothing in the game or the levels changed.
+- `BRAND.md`'s voice table also rewrites the two "Time ran out…" reason lines. The owner should check that the new wording fits.
+
+## Korte samenvatting voor de eigenaar (Nederlands), ronde 3
+
+- **De mix heet Arena Island.** Dat is mijn advies; de andere opties zijn Prize Island en Home Ground. Het eiland is de arena: de buitenaardsen bleven en zenden de oorlog als show uit naar huis. De Host, hun zwevende oog, presenteert vrolijk.
+- **Facties:** het Home Team zijn de mensen in de blauwe tanks. Het Away Team zijn agressieve aliens met eigen eenheden (Skitter, Lobber, Creeper); vandaag tekenen we ze nog als de roestbruine tanks. De Strays zijn verwilderde, schattige maar gevaarlijke achterblijvers die op de buit slapen.
+- **De kleuren komen van E.** De aliens worden oranje, niet groen: blauw tegen oranje blijft ook voor kleurenblinden goed te onderscheiden, en groen blijft de kleur van de show.
+- **Gloed van F, ronde vormen van D, en meer met de hand gemaakt:** stoere, verweerde letters, krabbels en stickers. De klok en de cijfers blijven strak leesbaar.
+- `art/BRAND.md` en de SVG's staan klaar als concept. Zeg ja tegen de naam en de look, dan kunnen taken 11 tot en met 13 beginnen.

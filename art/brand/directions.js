@@ -43,7 +43,7 @@ const ICON_A = { // stencil: the long strokes are cut by a bridge
 };
 function icon(dir, name, size = 22) {
   const style = { a: 'stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"', b: 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"', c: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"',
-    d: 'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"', e: 'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"', f: 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' }[dir];
+    d: 'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"', g: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"', e: 'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"', f: 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' }[dir];
   const d = (dir === 'a' ? ICON_A : ICON)[name];
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" ${style}><path d="${d}"/></svg>`;
 }
@@ -86,8 +86,8 @@ const WORDMARK = {
 };
 // The viewBox is fitted to the text once the fonts are in (fitWordmarks).
 function wordmark(dir, ink, height = 56, onDark = false) { return `<svg class="wm" data-h="${height}" height="${height}" width="400" viewBox="0 -60 400 80">${WORDMARK[dir](ink, onDark)}</svg>`; }
-const WM_INK = { a: ['#2b2f24', '#ece4cf'], b: ['#2a2620', '#efe6cf'], c: ['#171b1e', '#f3f1ea'], d: ['#2a2240', '#fbf3e2'], e: ['#0d0e11', '#f2f2ec'], f: ['#121a24', '#eef0e8'] };
-const TITLE = { a: ['stencil', 'TEAM TANKY'], b: ['serif', 'Tide &amp; Tor'], c: ['wide', 'TABLELAND'], d: ['disp', 'Saucer Island'], e: ['disp', 'Prize Island'], f: ['disp', 'Strange Light'] };
+const WM_INK = { a: ['#2b2f24', '#ece4cf'], b: ['#2a2620', '#efe6cf'], c: ['#171b1e', '#f3f1ea'], d: ['#2a2240', '#fbf3e2'], e: ['#0d0e11', '#f2f2ec'], f: ['#121a24', '#eef0e8'], g: ['#0d0e11', '#f2f2ec'] };
+const TITLE = { a: ['stencil', 'TEAM TANKY'], b: ['serif', 'Tide &amp; Tor'], c: ['wide', 'TABLELAND'], d: ['disp', 'Saucer Island'], e: ['disp', 'Prize Island'], f: ['disp', 'Strange Light'], g: ['disp', 'Arena Island'] };
 
 // ---------------------------------------------------------------- the three directions
 const STATS = [['Tanks destroyed', '5', '3'], ['Hit rate', '64%', '51%'], ['Time on the plateau', '3:12', '1:40']];
@@ -214,7 +214,7 @@ const VOICE_ROWS = [
   ['win', 'You win'], ['lose', 'You lose'], ['draw', 'Draw'], ['destroyed', 'Every enemy tank is destroyed.'],
   ['taken', 'Plateau taken (new)'], ['lost', 'Plateau lost (new)'], ['rematch', 'Rematch'], ['loading', 'Loading the island…'],
   ['openFleet', 'Opening banner, fleet (task 08)'], ['openMount', 'Opening banner, mountain (task 08)'], ['goal', 'Destroy the enemy or hold the plateau'],
-  ['you', 'You'], ['enemy', 'Enemy'], ['tagline', 'Tagline (new)'],
+  ['you', 'You'], ['enemy', 'Enemy'], ['tagline', 'Tagline (new)'], ['strays', 'Strays awake (future, round 3 only)'],
 ];
 
 // ---------------------------------------------------------------- mockup helpers
@@ -800,8 +800,211 @@ const F = {
   },
 };
 
-const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F };
-const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518', d: '#2a2240', e: '#0d0e11', f: '#0b1118' };
+// ================================================================ Round 3: the chosen mix (G)
+// The owner's mix: E's colours, F's glow, D's rounded shapes, hand-made touches, and the island
+// as the arena. Factions (owner, round 3): the humans in the blue tanks against aggressive alien
+// invaders, plus a third, neutral faction: the Strays.
+
+const RING = 'M82.2 35.6 L87.0 34.8 L92.0 34.7 L96.9 35.2 L101.7 36.4 L106.3 38.1 L110.6 40.4 L114.6 43.1 L118.3 46.2 L121.7 49.7 L124.7 53.4 L127.4 57.3 L129.7 61.5 L131.7 65.8 L133.4 70.4 L134.6 75.1 L135.3 80.0 L135.5 85.0 L135.1 90.0 L134.1 95.0 L132.4 99.8 L130.1 104.4 L127.2 108.6 L123.8 112.4 L120.0 115.7 L115.7 118.5 L111.2 120.8 L106.6 122.6 L101.8 123.9 L96.9 124.8 L92.0 125.3 L87.0 125.3 L82.1 124.9 L77.1 124.1 L72.3 122.8 L67.5 121.1 L62.9 118.8 L58.5 115.9 L54.5 112.5 L51.0 108.6 L48.0 104.3 L45.6 99.6 L43.8 94.6 L42.7 89.4 L42.2 84.2 L42.3 79.0 L43.0 73.8 L44.2 68.8 L45.9 63.9 L47.9 59.3 L50.4 54.8 L53.2 50.5 L56.4 46.4 L60.0 42.7 L64.0 39.2 L68.4 36.2 L73.1 33.7 L78.2 31.8 L83.5 30.5 L88.9 29.9 L94.4 30.0';
+const EYE = `<path d="${RING}" fill="none" stroke="#c8f03c" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="91" cy="80" rx="16" ry="15" transform="rotate(-12 91 80)" fill="#c8f03c"/>
+    <path d="M52 146c14 9 26 13 39 12s24-6 37-16" fill="none" stroke="#c8f03c" stroke-width="10" stroke-linecap="round"/>`;
+MARK.g = () => `
+    <rect width="180" height="180" rx="40" fill="#0d0e11"/>
+    <g opacity="0.55" style="filter:blur(5px)">${EYE}</g>${EYE}`;
+WORDMARK.g = (ink, dark) => `<text class="wm-g" fill="${ink}">ARENA <tspan fill="${dark ? '#c8f03c' : '#56700a'}">ISLAND</tspan></text>`;
+
+// Hand-drawn marks: a marker circle that overshoots its start, an underline stroke.
+function scribble(w, h, color = '#c8f03c') {
+  let d = '';
+  for (let i = 0; i <= 40; i++) {
+    const t = i / 40, a = (200 + t * 385) * Math.PI / 180, rx = w / 2 + 2 + t * 4, ry = h / 2 + 1 + t * 3;
+    d += `${i ? 'L' : 'M'}${(w / 2 + 6 + rx * Math.cos(a)).toFixed(1)} ${(h / 2 + 6 + ry * Math.sin(a) + Math.sin(a * 3) * 0.8).toFixed(1)}`;
+  }
+  return `<svg width="${w + 12}" height="${h + 12}"><path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+}
+function underline(w, color = '#c8f03c') {
+  return `<svg width="${w}" height="12" style="overflow:visible"><path d="M2 8C${w * 0.3} 2 ${w * 0.62} 11 ${w - 2} 4" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round"/></svg>`;
+}
+
+const G = {
+  seg(on = 0, w = 300, h = 50) {
+    return `<div class="seg" style="width:${w}px;height:${h}px">${['Large', 'Small', 'Tiny'].map((n, i) => `<span class="${i === on ? 'on' : ''}">${n}${i === on ? scribble((w - 16) / 3 - 4, h - 8) : ''}</span>`).join('')}</div>`;
+  },
+  host(text, size = 32) { return `<div class="bubble">${mark('g', size)}<span style="font-size:14px">${text}</span></div>`; },
+  start(d) {
+    const v = d.voice;
+    return `
+      <div class="glass pill" style="left:48px;top:16px;width:44px;height:44px;border-radius:14px">${icon('g', 'menu')}</div>
+      <div class="sticker" style="left:106px;top:22px;transform:rotate(-4deg);display:flex;align-items:center;gap:6px"><i style="display:block;width:9px;height:9px;border-radius:50%;background:var(--alert)"></i>live from the arena</div>
+      <div style="right:48px;top:16px">${G.host('“Welcome back, Home Team!”')}</div>
+      <div class="disp" style="left:48px;bottom:118px;font-size:54px;line-height:0.95;text-shadow:0 3px 14px rgba(0,0,0,0.7)">Arena<br><span style="color:var(--lime);text-shadow:0 0 18px rgba(200,240,60,0.55),0 3px 14px rgba(0,0,0,0.6)">Island</span></div>
+      <div class="hand" style="left:52px;bottom:86px;font-size:22px;transform:rotate(-2deg);text-shadow:0 1px 4px #000">${v.tagline}</div>
+      <div style="left:50px;bottom:78px">${underline(170)}</div>
+      <div style="left:48px;bottom:21px">${G.seg()}</div>
+      <div class="pill go" style="right:48px;bottom:21px;width:280px;height:56px;font-size:22px">${v.play}</div>`;
+  },
+  match(d, seat) {
+    const v = d.voice, [yours, theirs] = seatColors(d, seat);
+    const [nY, nT] = seat === 'mount' ? ['Away', 'Home'] : ['Home', 'Away'];
+    const banner = seat === 'mount'
+      ? `<div class="glass" style="${CENTER}top:86px;padding:12px 26px 10px;text-align:center;white-space:nowrap;border-radius:20px;box-shadow:0 0 0 1.5px ${yours}, 0 0 20px rgba(255,122,61,0.35)">
+           <div class="disp" style="font-size:24px;color:${yours};text-shadow:0 0 14px rgba(255,122,61,0.5)">${v.openMount}</div>
+           <div style="font-size:14px">${v.goal}</div><div class="hand" style="font-size:18px;color:var(--lime);margin-top:2px">the crowd is watching…</div></div>`
+      : `<div style="${CENTER}bottom:21px;white-space:nowrap">${G.host(v.taken, 30)}</div>
+         <div class="hand" style="left:540px;bottom:58px;font-size:22px;color:var(--lime);transform:rotate(-8deg);text-shadow:0 1px 3px #000">ooh!</div>
+         <div class="glass pill" style="right:52px;top:178px;height:32px;padding:0 11px;gap:6px;font-size:13px;box-shadow:0 0 12px rgba(255,122,61,0.45)"><i style="display:block;width:10px;height:10px;border-radius:50%;background:${theirs};box-shadow:0 0 6px ${theirs}"></i><span class="mono">2</span></div>
+         <div class="pill" style="left:52px;top:196px;height:32px;padding:0 12px;gap:6px;background:rgba(236,230,214,0.92);color:#0d0e11;font-size:13px"><span class="hand" style="font-size:18px">zzz</span> Stray</div>`;
+    return `
+      <div class="glass pill" style="left:48px;top:12px;width:44px;height:44px;border-radius:14px">${icon('g', 'menu')}</div>
+      <div class="glass hair" style="${CENTER}top:10px;padding:8px 16px 10px;border-radius:22px;display:flex;flex-direction:column;align-items:center;gap:7px">
+        <div style="display:flex;align-items:center;gap:14px">
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${yours}">${nY} ${pips(yours, 3, 2)}</span>
+          <span class="clock">07:42</span>
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${theirs}">${pips(theirs, 3, 2, 1, 0)} ${nT}</span>
+        </div>
+        <div class="bar"><i style="left:0;width:34%;background:${yours};box-shadow:0 0 8px ${yours}"></i><i class="mid"></i></div>
+      </div>
+      ${banner}
+      <div class="glass pill" style="left:48px;bottom:21px;height:44px;padding:0 20px;font-size:15px">All</div>
+      <div class="glass pill" style="right:48px;bottom:21px;width:44px;height:44px;border-radius:14px">${icon('g', 'full')}</div>`;
+  },
+  end(d) {
+    const v = d.voice;
+    return `
+      <div class="glass" style="left:162px;top:22px;width:520px;height:346px;padding:16px 26px;border-radius:26px;box-shadow:var(--glow)">
+        <div class="sticker" style="position:absolute;right:22px;top:-10px;transform:rotate(5deg)">results!</div>
+        <div class="disp" style="font-size:44px;line-height:1;color:var(--lime);text-shadow:0 0 16px rgba(200,240,60,0.5)">${v.win}</div>
+        <div style="font-size:14px;margin-top:4px">${v.destroyed}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 14px">
+          <tr><td></td><td class="mono" style="text-align:right;font-size:11px;color:var(--home)">HOME</td><td class="mono" style="text-align:right;font-size:11px;color:var(--away)">AWAY</td></tr>
+          ${stats(d.word).map(([k, a, b]) => `<tr style="border-top:1px solid rgba(242,242,236,0.16)"><td style="padding:4px 0">${k}</td><td class="mono" style="text-align:right">${a}</td><td class="mono" style="text-align:right;width:90px">${b}</td></tr>`).join('')}
+        </table>
+        <div class="pill go" style="height:50px;font-size:20px">${v.rematch}</div>
+        <div style="margin-top:10px">${G.seg(0, 468, 46)}</div>
+      </div>`;
+  },
+  loading(d) {
+    return `
+      <div class="sticker" style="left:48px;top:20px;transform:rotate(-4deg);display:flex;align-items:center;gap:6px"><i style="display:block;width:9px;height:9px;border-radius:50%;background:var(--alert)"></i>live from the arena</div>
+      <div style="${CENTER}top:60px">${mark('g', 88)}</div>
+      <div class="disp" style="left:0;right:0;top:166px;text-align:center;font-size:44px;line-height:1">Arena <span style="color:var(--lime);text-shadow:0 0 16px rgba(200,240,60,0.5)">Island</span></div>
+      <div class="bar" style="${CENTER}top:226px;width:240px;height:6px"><i style="left:0;width:62%;background:var(--lime);box-shadow:0 0 10px var(--lime)"></i></div>
+      <div class="hand" style="left:0;right:0;top:240px;text-align:center;font-size:22px">${d.voice.loading}</div>
+      <div style="left:0;right:0;top:272px;text-align:center;font-size:13px;opacity:0.6">Stay tuned.</div>`;
+  },
+};
+
+const DIR_G = {
+  id: 'g', key: 'Round 3', title: 'Arena Island', mockScale: 1,
+  promptsNote: 'Image prompts for the owner: <code>art/prompts/arena-factions.md</code> (alien units, Strays, a salvage cache, the improved Home Team) and <code>art/prompts/alien-leftovers.md</code>, section E (the Podium, the pylons, the Host).', tone: 'cheerful 50 / dystopian 50, friendlier',
+  idea: 'The chosen mix. E\'s colours (studio black glass, show lime), F\'s glow on edges and lights, D\'s rounded shapes, and hand-made touches: worn rounded lettering, marker scribbles, stickers. The island itself is the arena, and the invaders broadcast the fight home as a show.',
+  story: 'They came from another planet, and they did not leave. The invaders fenced off the island, set up their cameras and turned it into an arena: the war for Earth, broadcast home as a show. The Host, their polite floating eye, presents it to both sides with the same cheerful voice; it does not care who wins, only that the crowd keeps watching. The humans are the Home Team: ordinary people whose machines grew better over the years, fighting for their own ground. The invaders are the Away Team. And between them roam the Strays: machines and creatures the first wave left behind, gone feral, asleep on the salvage until somebody comes close. Dystopian, because it is a real invasion; cheerful, because everybody is on television.',
+  leftovers: [
+    ['The Podium', 'a black glass monolith on the plateau with a ring of light that glows in the colour of the side holding it; the plateau rule is now the arena\'s rule'],
+    ['Broadcast pylons', 'black masts on the ridges and the coast, one lime lens each; they mark the edge of the arena'],
+    ['The Host', 'the invaders\' presenter, a floating eye the size of a car; in the interface it speaks in a bubble with its eye as avatar'],
+    ['Salvage caches', 'crates and pods from the first wave, half buried around the island, each guarded by sleeping Strays (a future game-design step)'],
+  ],
+  bends: [
+    '<b>"Serious, but a game; not playful":</b> bent. The Host\'s voice is a game show, the shapes are rounded and friendly, and there are scribbles and stickers.',
+    '<b>"Stylised realism", for the interface:</b> bent. Titles are worn hand-made lettering and some notes are handwritten; HUD numbers and small text stay clean and readable.',
+    '<b>"Interface colours drawn from the island":</b> broken on purpose. Studio black and show lime are the arena\'s colours, not the island\'s.',
+    '<b>"The two factions" (the fleet and the mountain people):</b> replaced. The fleet becomes the Home Team (humans, still the blue tanks). The mountain faction becomes the Away Team (alien invaders, with their own units in a future step). A third, neutral faction is added: the Strays.',
+    '<b>"The fort is from the same era as the tanks":</b> the Podium, the pylons, the Host and every alien unit come from elsewhere.',
+    '<b>Kept:</b> the warm sunlit island and its stylised realism, the low sun, no comic flashes, no bouncing, a quiet HUD that frames the battle.',
+  ],
+  names: [
+    ['Arena Island (recommended)', 'Says the owner\'s idea in two words: the island is the arena. Nothing found under that exact title; "Tank Islands" and "Arenas of Tanks" exist nearby.'],
+    ['Prize Island', 'From round 2: the island itself is the prize. Cheerful on the poster, sinister underneath. Nothing found.'],
+    ['Home Ground', 'The humans\' side of the story: defending home ground against the Away Team. Not checked.'],
+  ],
+  factions: [
+    ['Home Team', 'the humans, in the blue tanks: ordinary people whose machines grew better over the years; west bay'],
+    ['Away Team', 'the alien invaders, aggressive and spreading, with units that walk, scuttle and lob instead of driving; east massif'],
+    ['The Strays', 'feral leftovers of the first wave: round, almost cute machines and creatures that sleep on the salvage and turn nasty when woken; neutral, in a duel the hazard and the prize'],
+  ],
+  factionWhy: 'Home and Away are the show\'s words, and they say at once who is defending and who invaded. "The Strays" kept the controller\'s name: a stray belongs to nobody and is cute until it bites. Considered and dropped: Wildcards (sounds like cards), Ferals (loses the cute half), Leftovers (a food joke).',
+  fonts: [
+    ['Rubik Dirt', 'wordmark, titles and the primary button: rounded, heavy and worn', 'SIL Open Font License 1.1'],
+    ['Caveat Brush', 'handwritten notes and stickers: the show crew\'s scribbles', 'SIL Open Font License 1.1'],
+    ['Nunito', 'all other text, rounded and friendly', 'SIL Open Font License 1.1'],
+    ['Space Mono Bold', 'the clock and every number (monospaced)', 'SIL Open Font License 1.1'],
+  ],
+  clock: { cls: 'clock', font: 'Space Mono' },
+  palette: [
+    ['Glass', '#0d0e11', 'panels, bubbles, the HUD (92 % opaque)', 'the arena\'s studio black'],
+    ['On glass', '#f2f2ec', 'text', 'sun-bleached sand'],
+    ['Show lime', '#c8f03c', 'the Host, primary button, glow, scribbles', 'the arena'],
+    ['Alert', '#ff5c8a', 'losses and the live dot, always with words', ''],
+    ['Home Team', '#8aa4bd', 'side colour: bar, pips, names, marks', 'the blue tank paint', 0],
+    ['Away Team', '#ff7a3d', 'side colour and alien glow', 'the rust tank paint, heated', 1],
+    ['Strays', '#ece6d6', 'neutral units and their markers (future)', 'bone: unclaimed'],
+  ],
+  panel: '#0d0e11', panelAlpha: 0.92, fleet: '#8aa4bd', mount: '#ff7a3d', text: ['#8aa4bd', '#ff7a3d'], word: 'the Podium',
+  paletteNote: 'Every colour passes as text on the glass. The two sides are blue against orange, the pair that stays apart for every common colour-vision deficiency (see the simulation below); Home and Away have the same lightness (1.0 : 1), so they are never told apart by colour alone: your side is always on the left and the future alien units have their own shapes. The Strays are near-white, so they differ from both by lightness as well as hue. Lime belongs to the show and never marks a side.',
+  character: [
+    ['Shape', 'Rounded glass: 16 px corners on panels, 22 to 26 px on bubbles and the end card, pills for buttons and the island choice. Friendlier than E, still dark.'],
+    ['Material', 'Studio black glass, 92 % opaque, with a faint lime hairline and glow (the glow from F). The primary button is lime and glows; side elements glow in their side colour.'],
+    ['Hand-made', 'Titles in worn rounded lettering; handwritten notes in lime ("ooh!", "results!"); a marker circle around the selected island; a paper sticker for "live". Never on HUD numbers, side names or anything you must read fast.'],
+    ['HUD', 'One rounded glass strip at the top: HOME and AWAY with pips, a monospaced clock, a soft bar with a glowing lime centre. The Host speaks in a bubble at the bottom.'],
+    ['Motion', '200 ms fade with a short 8 px rise; glows settle in once over 400 ms and never pulse. Stickers and scribbles appear with the card, they do not animate.'],
+    ['Icons', '2 px rounded strokes in lime on glass tiles with 14 px corners.'],
+  ],
+  voice: {
+    play: 'Enter the arena', sizes: 'Arena: Large / Small / Tiny', waiting: 'Finding you an opponent… the crowd is restless.', win: 'A winner!', lose: 'Knocked out', draw: 'Nobody wins tonight',
+    destroyed: 'Every rival unit is out of the arena.', taken: 'You hold the Podium! The crowd goes wild.', lost: 'The Podium changes hands!', rematch: 'Rematch!', loading: 'Building the arena…',
+    openFleet: 'Home Team · west bay', openMount: 'Away Team · east massif', goal: 'Knock them out, or hold the Podium.', you: 'Home', enemy: 'Away',
+    youRow: 'HOME or AWAY, your own on the left', enemyRow: 'the other one', tagline: 'The island is the arena.', strays: 'Strays are awake! Mind the salvage.',
+  },
+};
+
+// Colour-vision simulation (Machado, Oliveira and Fernandes 2009, severity 1) on linear sRGB.
+const CVD = {
+  'Normal vision': null,
+  'Protanopia': [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  'Deuteranopia': [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+  'Tritanopia': [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+};
+function simulate(hex, m) {
+  if (!m) return hex;
+  const lin = rgb(hex).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return '#' + m.map((row) => {
+    const v = Math.min(1, Math.max(0, row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2]));
+    return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0');
+  }).join('');
+}
+function cvdBlock(colors) {
+  return `<div class="cvd">${Object.entries(CVD).map(([name, m]) => `<div>${name}<div class="row">${colors.map((c) => `<i style="background:${simulate(c, m)}" title="${c}"></i>`).join('')}</div></div>`).join('')}</div>
+    <p class="small">Home Team, Away Team and Strays, simulated for the three common colour-vision deficiencies. The sides never depend on colour alone: the Home side is always on the left, and the future alien units have their own shapes.</p>`;
+}
+
+function roundThree() {
+  const d = DIR_G;
+  const units = `<h3>The factions in detail</h3><div class="units">
+      <div><p><b>Home Team (humans).</b> The blue tanks as they are: rounded naval steel, brass, rivets. Near-future, not chrome: the same machines improved over years of war, with extra armour plates, antennas and a drone rack here and there. They move on tracks and leave tracks.</p></div>
+      <div><p><b>Away Team (alien invaders).</b> No tanks: organic machines that walk and crawl, with hot orange light in their seams. Three kinds, each a clear silhouette from the game camera:
+        <br>· <b>Skitter</b> (light): a low, wide six-legged walker like a crab, fast and twitchy; at phone size a spiky oval with legs.
+        <br>· <b>Lobber</b> (heavy): a tall bulb on three thick legs that lobs glowing blobs in a high arc; at phone size a tall drop with a bright tip.
+        <br>· <b>Creeper</b> (support): a slow sliding slug that leaves orange creep on the ground and heals other invaders standing on it; at phone size a long rounded slab with a glowing trail.
+        <br>They leave scorch marks and creep instead of tracks. Today's screens still show them as the rust tanks.</p></div>
+      <div><p><b>The Strays (neutral).</b> Round, almost cute: bone-white shells, one big closed eye, stubby legs or a hover glow underneath. Two kinds: the <b>Puff</b>, a floating drone the size of a sheep that sleeps with its shell shut and zaps when woken, and the <b>Trundle</b>, a pill-bug crawler that sleeps rolled into a ball and rams when it unrolls. They sleep on the salvage caches and wake when any unit comes close; they attack whoever woke them. In a duel they are the hazard around the prize.</p></div>
+    </div>
+    <p class="small"><b>Today versus later:</b> the game today shows two tank sides. The alien units and the Strays are a future game-design step; until then the Away Team is drawn as the rust tanks and wears the orange side colour, so this brand works on today's screens as they are. Image prompts for the units, the Strays and the arena: <code>art/prompts/arena-factions.md</code>.</p>
+    <h3>Colour-vision check of the three factions</h3>${cvdBlock([d.fleet, d.mount, '#ece6d6'])}
+    <h3>Final files (draft)</h3>
+    <div class="files">
+      <figure class="dark"><img class="sq" src="./mark.svg" alt="Mark" /><figcaption>mark.svg</figcaption></figure>
+      <figure><img class="sq" src="./mark-glyph.svg" alt="Mark glyph" style="height:48px" /><figcaption>mark-glyph.svg</figcaption></figure>
+      <figure class="dark"><img src="./wordmark-dark.svg" alt="Wordmark on dark" /><figcaption>wordmark-dark.svg</figcaption></figure>
+      <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>
+    </div>
+    <p class="small">The wordmarks are outlined from Rubik Dirt, so they need no font. The full rules, tokens and string table are in <code>art/BRAND.md</code> (draft until the owner confirms).</p>`;
+  document.getElementById('round3').innerHTML = direction(d).replace('<div class="facts">', `${units}<div class="facts">`);
+}
+
+const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F, g: G };
+const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518', d: '#2a2240', e: '#0d0e11', f: '#0b1118', g: '#0d0e11' };
 
 // ---------------------------------------------------------------- page sections
 function compare(id, dirs, s = 0.48) {
@@ -812,7 +1015,7 @@ function compare(id, dirs, s = 0.48) {
       <p class="small">${d.idea}</p></div>`;
   const voice = `<h3 style="margin-top:28px">The voice, side by side</h3>
     <table class="plain voice"><tr><th>Today</th>${dirs.map((d) => `<th>${d.key}: ${d.title}</th>`).join('')}</tr>
-    ${VOICE_ROWS.map(([k, today]) => `<tr><td>${today}</td>${dirs.map((d) => `<td>${d.voice[k + 'Row'] ?? d.voice[k]}</td>`).join('')}</tr>`).join('')}</table>`;
+    ${VOICE_ROWS.map(([k, today]) => `<tr><td>${today}</td>${dirs.map((d) => `<td>${d.voice[k + 'Row'] ?? d.voice[k] ?? '–'}</td>`).join('')}</tr>`).join('')}</table>`;
   document.getElementById(id).innerHTML = dirs.map(col).join('');
   document.getElementById(id).insertAdjacentHTML('afterend', voice);
 }
@@ -849,30 +1052,30 @@ function direction(d) {
   const b = BUILD[d.id];
   const specimen = d.fonts.map(([f]) => f);
   const typeHtml = `<div class="specimen ${d.id}">
-      <div class="big ${TITLE[d.id][0]}" style="${'cdf'.includes(d.id) ? 'font-size:30px' : ''}">${TITLE[d.id][1]}</div>
+      <div class="big ${TITLE[d.id][0]}" style="${'cdfg'.includes(d.id) ? 'font-size:30px' : ''}">${TITLE[d.id][1]}</div>
       <div class="num"><span class="${d.clock.cls}" style="font-size:30px;line-height:1.3">10:00 07:42 01:59</span></div>
       <div style="font-size:16px">${d.voice.waiting}<br>${d.voice.destroyed}</div>
       <p class="small clockcheck" data-dir="${d.id}"></p>
     </div>
     <ul class="small">${d.fonts.map(([f, use, lic]) => `<li><b>${f}</b>: ${use}. ${lic}, self-hosted from <code>art/brand/fonts/</code>.</li>`).join('')}</ul>`;
   return `<section class="dir" id="dir-${d.id}">
-    <h2>${d.key}: ${d.title}</h2>
+    <h2>${d.id === 'g' ? 'Round 3, the chosen mix: Arena Island' : `${d.key}: ${d.title}`}</h2>
     <p>${d.idea}${d.tone ? `<span class="tone">${d.tone}</span>` : ''}</p>
     ${d.story ? `<div class="story"><h3>Story</h3><p>${d.story}</p>
       <h3>What the visitors left</h3><ul>${d.leftovers.map(([n, t]) => `<li><b>${n}</b>: ${t}.</li>`).join('')}</ul>
-      <p class="small">These live in the story and the interface only; the island and tanks on screen stay as they are. Image and model prompts for the owner: <code>art/prompts/alien-leftovers.md</code>, section ${d.key}.</p>
+      <p class="small">These live in the story and the interface only; the island and tanks on screen stay as they are. ${d.promptsNote || `Image and model prompts for the owner: <code>art/prompts/alien-leftovers.md</code>, section ${d.key}.`}</p>
       <h3>Which look-and-feel rules it bends</h3><ul class="bends">${d.bends.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : ''}
     <div class="facts">
       <div><h3>Name</h3>${d.names.map(([n, why]) => `<p><b>${n}</b>: ${why}</p>`).join('')}</div>
       <div><h3>Factions</h3>${d.factions.map(([n, w]) => `<p><b>${n}</b>: ${w}.</p>`).join('')}<p class="small">${d.factionWhy}</p></div>
     </div>
-    <h3>Mockups (844 x 390, shown at 74 %)</h3>
-    <div class="mocks">
-      ${fit(d, b.start(d), { s: 0.74, bg: 'bg-wide', label: 'Start screen with the Play card' })}
-      ${fit(d, b.match(d, 'fleet'), { s: 0.74, bg: 'bg-fight', label: 'Match HUD, fleet seat: a plateau line and an edge marker' })}
-      ${fit(d, b.match(d, 'mount'), { s: 0.74, bg: 'bg-fight', label: 'Match HUD, mountain seat: yours is rust; the opening banner' })}
-      ${fit(d, b.end(d), { s: 0.74, bg: 'bg-after', label: 'End card' })}
-      ${fit(d, b.loading(d), { s: 0.74, ground: LOAD_GROUND[d.id], label: 'Loading screen' })}
+    <h3>Mockups (844 x 390, shown at ${Math.round((d.mockScale || 0.74) * 100)} %)</h3>
+    <div class="mocks${d.mockScale === 1 ? ' big' : ''}">
+      ${fit(d, b.start(d), { s: d.mockScale || 0.74, bg: 'bg-wide', label: 'Start screen with the Play card' })}
+      ${fit(d, b.match(d, 'fleet'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'g' ? 'Match HUD, Home Team seat: the Host on the Podium, an edge marker, a sleeping Stray (future)' : 'Match HUD, fleet seat: a plateau line and an edge marker' })}
+      ${fit(d, b.match(d, 'mount'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'g' ? 'Match HUD, Away Team seat: yours is orange; the opening banner' : 'Match HUD, mountain seat: yours is rust; the opening banner' })}
+      ${fit(d, b.end(d), { s: d.mockScale || 0.74, bg: 'bg-after', label: 'End card' })}
+      ${fit(d, b.loading(d), { s: d.mockScale || 0.74, ground: LOAD_GROUND[d.id], label: 'Loading screen' })}
     </div>
     <h3>Wordmark and mark (180 px and 32 px, light and dark ground)</h3>
     ${marks(d)}
@@ -884,7 +1087,7 @@ function direction(d) {
     <div class="facts">${d.character.map(([k, t]) => `<p><b>${k}.</b> ${t}</p>`).join('')}</div>
     <div class="icons ${d.id}">${['menu', 'full', 'close', 'sound'].map((n) => `<span class="ic ${d.id}">${icon(d.id, n, 26)}</span>`).join('')}<span class="small">menu, fullscreen, close, sound</span></div>
     <h3>Voice</h3>
-    <table class="plain"><tr><th>Today</th><th>${d.title}</th></tr>${VOICE_ROWS.map(([k, t]) => `<tr><td>${t}</td><td>${d.voice[k + 'Row'] ?? d.voice[k]}</td></tr>`).join('')}</table>
+    <table class="plain"><tr><th>Today</th><th>${d.title}</th></tr>${VOICE_ROWS.map(([k, t]) => `<tr><td>${t}</td><td>${d.voice[k + 'Row'] ?? d.voice[k] ?? '–'}</td></tr>`).join('')}</table>
   </section>`;
 }
 
@@ -897,7 +1100,7 @@ function fitWordmarks() {
   }
 }
 function checkClocks() { // do the digits of each clock font have one width, so the clock never shifts?
-  for (const d of [...DIRS, ...DIRS2]) {
+  for (const d of [...DIRS, ...DIRS2, DIR_G]) {
     const host = document.createElement('div');
     host.className = `fit ${d.id}`;
     host.style.cssText = 'position:absolute;left:-9999px;top:0';
@@ -914,13 +1117,14 @@ function checkClocks() { // do the digits of each clock font have one width, so 
 }
 
 async function main() {
+  roundThree();
   compare('compare', DIRS2);
   document.getElementById('directions').innerHTML = DIRS2.map(direction).join('');
   compare('compare1', DIRS, 0.48);
   document.getElementById('directions1').innerHTML = DIRS.map(direction).join('');
   const pictures = ['bg-wide', 'bg-fight', 'bg-after'].map((n) => { const i = new Image(); i.src = `./img/${n}.jpg`; return i.decode(); });
   const faces = ['24px "Saira Stencil One"', '500 24px "Barlow Condensed"', '600 24px "Barlow Condensed"', '24px Marcellus', '500 24px "Source Sans 3"', '800 24px Archivo', '600 24px Archivo',
-    '700 24px Unbounded', '600 24px Unbounded', '700 24px Nunito', '700 24px "Space Grotesk"', '500 24px "Space Grotesk"', '700 24px "Space Mono"', '800 24px Syne', '500 24px "IBM Plex Sans"', '600 24px "IBM Plex Sans"'];
+    '700 24px Unbounded', '600 24px Unbounded', '700 24px Nunito', '700 24px "Space Grotesk"', '500 24px "Space Grotesk"', '700 24px "Space Mono"', '800 24px Syne', '24px "Rubik Dirt"', '24px "Caveat Brush"', '800 24px Nunito', '500 24px "IBM Plex Sans"', '600 24px "IBM Plex Sans"'];
   await Promise.all([...faces.map((f) => document.fonts.load(f)), ...pictures]);
   await document.fonts.ready;
   fitWordmarks();
