@@ -1,0 +1,6 @@
+{
+  "note": "Sounds of the game (src/audio/engine.js, README 'Sound'). files are the variants, under assets/audio/. placeholder_shot.m4a is a generated placeholder (task 02), replaced by the real sounds of task 03.",
+  "sounds": [
+    { "name": "shot", "files": ["placeholder_shot.m4a"], "bus": "effects", "gain": 0.8 }
+  ]
+}

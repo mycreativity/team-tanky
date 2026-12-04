@@ -37,6 +37,13 @@ models) are scripted from scratch by `tools/blender/kit/tanks.py`, in the style 
 `art/boards/r4-B-tanks-vloot.jpeg` and `art/boards/r6-A-tanks-berg-eigen-vormen.jpeg`. No
 third-party geometry, texture or scan goes into them.
 
+## Sounds (`assets/audio/`)
+
+- `placeholder_shot.m4a`: a placeholder made in code for the audio engine (polish task 02),
+  nothing downloaded: a 0.3 s noise burst over a decaying 70 Hz sine, written as a WAV by a
+  few lines of Node and converted with macOS `afconvert -f m4af -d aac -b 64000`. Task 03
+  replaces it with the real sounds, each recorded here with its source.
+
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 
 Downloaded 4 December 2026 from `https://github.com/google/fonts` (folder `ofl/<family>/`), for the

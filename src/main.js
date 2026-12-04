@@ -52,6 +52,8 @@
 //                           detail, stage, rig, water, effects, render, quality, preset, resolution, ...} for the
 //                           console; tanky.feedFrames(ms, n) feeds n frame times to the adaptive resolution
 //                           (a test hook: the same path as real frames)
+//                           and tanky.audio the sound: tanky.audio.voices (one-shots playing) and
+//                           tanky.audio.play(name, {x, z}) to play any sound of the manifest
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
@@ -116,6 +118,7 @@ import { createMatchHud } from './ui/match_hud.js';
 import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
+import { createAudio } from './audio/engine.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
@@ -187,8 +190,11 @@ async function main() {
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
+  // The sound (audio/engine.js): no AudioContext until the tap on [Play] or [Rematch]; the files
+  // load in the background after the first frame.
+  const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -198,6 +204,7 @@ async function main() {
       playBot: params.get('bot') === 'now', // a test hook (README)
       levelName, // the match's level may differ: the page then moves to it
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
+      audio,
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
@@ -298,11 +305,13 @@ async function main() {
     stage.setHazeDistance(rig.distance());
     const viewRadius = shadowRadius(rig, size);
     stage.setShadowFocus(rig.focus, viewRadius);
+    audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
+    audio.load(); // after the first frame; a no-op from then on
     updateHud(performance.now());
     if (panelOpen) {
       const info = stage.renderer.info.render;
@@ -360,6 +369,9 @@ async function main() {
     },
     onTap(x, y) {
       if (!play) return;
+      // Any tap on the map is a gesture too: the sandbox has no [Play], and a page that moved to
+      // the match's level (net/levels.js) starts without a tap on [Play].
+      audio.unlock();
       play.tap(x, y, performance.now(), (p, r) => projectToScreen(rig.camera, p, size, r), groundPoint(x, y, false));
       requestRender();
     },
@@ -389,6 +401,7 @@ async function main() {
     // camera when the new match's state comes.
     play.hud = createMatchHud({
       onRematch() {
+        audio.unlock(); // a user gesture (online, play.rematch unlocks too)
         play.rematch();
         if (sandbox) {
           const c = play.centroid(play.side);
@@ -464,6 +477,7 @@ async function main() {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       // Test hook: n synthetic frame times through the same path as real continuous frames.
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
@@ -586,7 +600,7 @@ async function loadTankModels() {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear, presetName) {
+function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain });
@@ -680,11 +694,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName) {
       wear.stampNew(match.tracks);
       spray.update(awake ? match.tanks : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps, all of them even from the deciding step (shots,
-      // destructions and 'ended' together): to the combat view, then kept for the caller in
+      // destructions and 'ended' together): to the combat view and the sound, then kept for the caller in
       // play.events and passed to play.onEvents.
       play.events = drainEvents(match);
       if (play.events.length) {
         combat.onEvents(play.events);
+        audio.onEvents(play.events);
         if (play.onEvents) play.onEvents(play.events);
       }
       routeUnits.length = 0;

@@ -260,6 +260,24 @@ test('scene sync: craters once from events and lists, kept on a reconnect, clear
   assert.ok(log.length >= 4);
 });
 
+test('scene sync: the audio gets the same event lists as the combat view, and is optional', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const heard = [];
+  const sync = createSceneSync({ wear, combat, tanks, audio: { onEvents(events) { heard.push(events); } } });
+  v.applyFull(full(), 100);
+  sync.apply(v.frame(100.1));
+  assert.equal(heard.length, 0, 'no events, no call');
+  v.applySnap(snap(5.1, { events: [{ type: 'crater', x: 1, z: 2, r: 3 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  const f = v.frame(100.21);
+  sync.apply(f);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0], f.events, 'the same list, not a copy');
+  // without audio (tests, a page without sound) nothing breaks
+  const quiet = createSceneSync(fakeViews());
+  quiet.apply(f);
+});
+
 test('the clock stops with the last snapshot: after the end it does not run on while frames are drawn', () => {
   const v = createOnlineView();
   v.applyFull(full(), 100);

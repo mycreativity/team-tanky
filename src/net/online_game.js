@@ -91,14 +91,15 @@ const NO_SHELLS = [];
  * @param {Map} models the tank models (main.js loadTankModels)
  * @param {object} wear the wear map
  * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, playBot?: boolean, url?: string, preset?: string,
- *   levelName?: string, storage?: Storage | null, moveTo?: (href: string) => void}} env
+ *   levelName?: string, storage?: Storage | null, moveTo?: (href: string) => void, audio?: object | null}} env
  *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE);
  *   levelName: the level folder this page loaded; storage: for the remembered level choice;
- *   moveTo: opens the page on another level (location.replace)
+ *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
+ *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view
  */
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
-  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href),
+  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null,
 }) {
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
@@ -107,7 +108,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kinds = new Map(); // id -> kind, for the combat view's flashes
   const combat = createCombatView(stage, level, { terrain, wear, kindOf: (id) => kinds.get(id) ?? 'light', preset });
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks });
+  const sync = createSceneSync({ wear, combat, tanks, audio });
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
   const nowS = () => performance.now() / 1000;
@@ -132,6 +133,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const overlay = createPlayOverlay({
     onPlay() {
+      audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
       if (client.send({ type: playBot ? 'playBot' : 'play', level: choice })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
@@ -148,6 +150,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   function askRematch() {
+    audio?.unlock(); // a user gesture, as [Play]
     const level = nextLevel ?? endChoice;
     if (!client.send(isLevel(level) ? { type: 'rematch', level } : { type: 'rematch' })) return;
     client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen

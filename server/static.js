@@ -53,6 +53,8 @@ const MIME = {
   '.u16': 'application/octet-stream',
   '.bin': 'application/octet-stream',
   '.wasm': 'application/wasm',
+  '.m4a': 'audio/mp4', // sound (AAC), not gzipped: already compressed
+  '.mp3': 'audio/mpeg',
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb']);
 

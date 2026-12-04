@@ -1,0 +1,121 @@
+// The audio engine's pure core (no Web Audio; Node tests in tests/audio_mix.test.js). The
+// Web Audio layer over it is engine.js.
+//
+// - place(): where a sound in the world sits in the mix, from the camera (camera_rig.js: a
+//   focus point and the view width; the camera never rotates, so the screen's x is the
+//   world's x). In view: full level, panned by its screen x. Outside the view the level falls
+//   off with the distance to the view's edge, counted in view widths, so a fight one or two
+//   screens away is heard as distant at any zoom; beyond AUDIBLE_WIDTHS it is not played.
+//   Zoomed out, single sounds are quieter and duller (a lower low-pass cutoff), and so is
+//   distance.
+// - createVoices(): the voice budget (VOICE_BUDGET: 16 on phones, 24 elsewhere) and the
+//   repeat guard (one sound is not started twice within REPEAT_MS, so a volley does not stack
+//   into one loud click). Full, the quietest voice gives way, the oldest among equals; a new
+//   sound quieter than every playing one is refused.
+// - vary(): a deterministic variant and a small pitch and level spread from a seed.
+// - parseManifest(): assets/audio/manifest.json, checked.
+
+import { hash2 } from '../sim/rng.js';
+
+export const BUSES = ['effects', 'ambience', 'interface', 'music'];
+export const VOICE_BUDGET = { phone: 16, other: 24 };
+export const REPEAT_MS = 40;
+export const AUDIBLE_WIDTHS = 6; // view widths beyond the view's edge where a sound stops
+export const PAN_MAX = 0.8; // never fully in one ear
+export const PITCH_SPREAD = 0.05; // playback rate 1 +- this
+export const LEVEL_SPREAD = 0.12; // gain 1 +- this
+const VIEW_HALF_DEPTH = 0.3; // half the ground depth in view (z), as a share of the view width (phone landscape)
+const FALLOFF = 1.5; // gain 1 / (1 + FALLOFF * view widths outside)
+const ZOOM_NEAR = 60, ZOOM_FAR = 350; // metres of view width: full level up to near, ZOOM_GAIN at far
+const ZOOM_GAIN = 0.5;
+const CUTOFF_NEAR = 18000, CUTOFF_FAR = 3000, CUTOFF_MIN = 400; // Hz
+
+/**
+ * Gain (0..1), stereo pan (-PAN_MAX..PAN_MAX) and low-pass cutoff (Hz) of a sound at (x, z)
+ * for a camera on (focusX, focusZ) showing viewWidth metres; written into `out` and returned.
+ * Gain 0: too far off, do not play it.
+ */
+export function place(x, z, focusX, focusZ, viewWidth, out) {
+  const half = viewWidth / 2;
+  const dx = x - focusX, dz = z - focusZ;
+  const ox = Math.max(0, Math.abs(dx) - half), oz = Math.max(0, Math.abs(dz) - VIEW_HALF_DEPTH * viewWidth);
+  const d = Math.hypot(ox, oz) / viewWidth; // view widths outside the view
+  const t = Math.min(1, Math.max(0, (viewWidth - ZOOM_NEAR) / (ZOOM_FAR - ZOOM_NEAR)));
+  out.pan = PAN_MAX * Math.min(1, Math.max(-1, dx / half));
+  out.gain = d > AUDIBLE_WIDTHS ? 0 : (1 - (1 - ZOOM_GAIN) * t) / (1 + FALLOFF * d);
+  out.cutoff = Math.max(CUTOFF_MIN, (CUTOFF_NEAR + (CUTOFF_FAR - CUTOFF_NEAR) * t) / (1 + 2 * d));
+  return out;
+}
+
+/**
+ * The playing one-shot voices, at most `max`, in fixed slots. Times in seconds.
+ * start(name, gain, now, endsAt, handle): true when the sound may play (it then holds a
+ * slot until endsAt or release(handle)); `evicted` is then the handle of the voice that gave
+ * way for it (stop it), else null. false: refused (repeat guard, or quieter than all).
+ */
+export function createVoices(max) {
+  const names = new Array(max).fill(null), gains = new Float64Array(max), starts = new Float64Array(max);
+  const ends = new Float64Array(max), handles = new Array(max).fill(null);
+  const lastStart = new Map(); // name -> start time, for the repeat guard
+  const voices = {
+    evicted: null,
+    start(name, gain, now, endsAt, handle) {
+      voices.evicted = null;
+      const last = lastStart.get(name);
+      if (last !== undefined && now - last < REPEAT_MS / 1000) return false;
+      let slot = -1;
+      for (let i = 0; i < max; i++) {
+        if (handles[i] === null || ends[i] <= now) { slot = i; break; }
+        if (slot < 0 || gains[i] < gains[slot] || (gains[i] === gains[slot] && starts[i] < starts[slot])) slot = i;
+      }
+      if (handles[slot] !== null && ends[slot] > now) {
+        if (gain < gains[slot]) return false;
+        voices.evicted = handles[slot];
+      }
+      names[slot] = name; gains[slot] = gain; starts[slot] = now; ends[slot] = endsAt; handles[slot] = handle;
+      lastStart.set(name, now);
+      return true;
+    },
+    release(handle) {
+      for (let i = 0; i < max; i++) if (handles[i] === handle) { handles[i] = null; names[i] = null; }
+    },
+    /** Voices playing at `now`. */
+    count(now) {
+      let n = 0;
+      for (let i = 0; i < max; i++) if (handles[i] !== null && ends[i] > now) n++;
+      return n;
+    },
+  };
+  return voices;
+}
+
+/** Variant index (0..variants-1), playback rate and gain factor for `seed`, into `out`. */
+export function vary(seed, variants, out) {
+  out.index = Math.min(variants - 1, Math.floor(hash2(seed, 0, 0) * variants));
+  out.rate = 1 + (2 * hash2(seed, 1, 0) - 1) * PITCH_SPREAD;
+  out.gain = 1 + (2 * hash2(seed, 2, 0) - 1) * LEVEL_SPREAD;
+  return out;
+}
+
+/**
+ * The manifest {sounds: [{name, files, bus, gain?, loop?}]}: Map name -> {name, files, bus,
+ * gain (default 1), loop (default false)}, and a list of problems for the entries skipped.
+ * `files` are the sound's variants (paths under assets/audio/).
+ */
+export function parseManifest(json) {
+  const sounds = new Map(), problems = [];
+  const list = json?.sounds;
+  if (!Array.isArray(list)) {
+    if (json != null) problems.push('manifest: "sounds" is not a list');
+    return { sounds, problems };
+  }
+  for (const s of list) {
+    const name = s?.name;
+    if (typeof name !== 'string' || !name) { problems.push('a sound without a name'); continue; }
+    if (!Array.isArray(s.files) || !s.files.length || !s.files.every((f) => typeof f === 'string' && f)) { problems.push(`${name}: no files`); continue; }
+    if (!BUSES.includes(s.bus)) { problems.push(`${name}: unknown bus "${s.bus}"`); continue; }
+    const gain = Number.isFinite(s.gain) && s.gain >= 0 ? s.gain : 1;
+    sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true });
+  }
+  return { sounds, problems };
+}

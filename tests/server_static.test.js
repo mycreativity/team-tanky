@@ -36,7 +36,7 @@ function get(rawPath, headers = {}, method = 'GET') {
 
 const disk = (rel) => fs.readFileSync(path.join(ROOT, rel));
 
-test('MIME types for .js, .json, .glb, .u16', async () => {
+test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
   const cases = [
     ['/src/sim/match.js', 'text/javascript'],
     ['/levels/island_01/level.json', 'application/json'],
@@ -44,6 +44,8 @@ test('MIME types for .js, .json, .glb, .u16', async () => {
     ['/levels/island_01/height.u16', 'application/octet-stream'],
     ['/style.css', 'text/css'],
     ['/levels/island_01/bake.png', 'image/png'],
+    ['/assets/audio/placeholder_shot.m4a', 'audio/mp4'],
+    ['/assets/audio/manifest.json', 'application/json'],
     ['/', 'text/html'],
     ['/index.html', 'text/html'],
   ];
