@@ -1,0 +1,161 @@
+# Level selection report
+
+Branch `feat/level-select` (from d482d21), worktree `/Users/jasper.steenweg/team-tanky/.claude/worktrees/agent-a89f270e13d464218`. Nothing is pushed or merged.
+
+**Status: DONE_WITH_CONCERNS.** The concerns are listed at the end.
+
+## Commits
+
+- `b2555d0` Merge branch 'feat/tiny-island' into feat/level-select (conflicts in README.md and docs/cost-log.md; both sides kept)
+- `a54689a` fix: island 02 ramps entered only at their feet: rock edges on the spur ramps
+- `8d20d31` feat: level selection: the first Play chooses Large, Small or Tiny; the other phone follows
+- final commit: `levelHref` keeps bare flags (`?debug` stays `?debug`), the cost-log prop count, and this report
+
+## Step 0: island_03 merged, island_02's ramp hole closed
+
+**`levels/island_02/build.py`**
+- Each spur ramp now has a band of broken rock along its sides. The band runs 6.5 to 12 m from the ramp's centre line (`RAMP_EDGE`), at a rock share of 0.95. This is island_03's rule, painted last so that navigation blocks it.
+- The band applies wherever the plateau raised the ground by more than 1 m.
+- Island_02 needed one change from island_03's rule. The ground at the east ramp's foot stands about 3 m higher than at the west ramp's, so the east ramp rises less than 1 m above the ground along its lower half and the band was missing there. The rule now takes the larger rise of a node and its twin (`np.maximum(raised, raised[::-1, ::-1])`; the grid is symmetric node for node). Both ramps now close at the same places.
+- Props went from 5,103 to 5,077 (detail props that stood on the new rock). The cost-log row says so.
+- **Rebuild:** first I rebuilt the unchanged script, and it reproduced the committed files exactly. After the change, two builds in a row gave byte-identical output (shasum compared).
+
+**`tests/island_02.test.js`**
+- New constant `TREADS`: the built tread lines (the build's `table["ramps"]`, one node in four). The east tread lies up to 1.2 m off the west tread's twin, which is enough for a 6 m test circle to miss the tread.
+- New check: the other ramp's mouth is closed, then the tread is closed with a 6 m circle at every point from 3 m above its foot to the bend onto the top. Each such cut must cut the top off from both bases. That is at least 10 cut points per ramp.
+- This check **fails on the old level** at (263, 205.2).
+- What it leaves out:
+  - Below about 2.6 m of rise (the first ~28 m of each ramp), a tank can still come onto the ramp from the side. That is the same on island_03 (open below 1.5 m rise there). That stretch counts as the ramp's foot, so the 3 m threshold is not tuned to make the test pass.
+  - Past the bend, the tread widens into the top's mouth. The existing mouth check (`RAMP_CUTS`) covers it.
+- The fairness test still passes: own ramp foot 19.0 s for the bay and 18.9 s for the massif.
+
+## Step 1: level selection
+
+### Design
+
+- **`src/net/levels.js`** (new, pure) holds the one shared list:
+  - `LEVELS`: island_01 Large, island_02 Small, island_03 Tiny; `DEFAULT_LEVEL` is island_02;
+  - `readLevelChoice` / `writeLevelChoice`: localStorage `tanky.level`, in try/catch;
+  - `pageLevel(params, storage, sandboxDefault)`: `?level` first; then island_01 for `?sandbox`; then the device's last choice; then Small;
+  - `levelHref`: the same address with `?level=`, without `?view`, and bare flags kept bare.
+- **Protocol:**
+  - `play` and `playBot` take an optional `level`. A level that is not in `LEVELS` is dropped, which gives the server's default.
+  - `welcome` always carries `level`: null until somebody taps Play, and it also goes to connections without a seat.
+  - `full` carries `level` too.
+  - `rematch` takes no level.
+- **Lobby** (`createLobby({..., defaultLevel, hasLevel})`):
+  - The Play that takes side 0 sets `level`.
+  - The second player, the bot (after the wait or with `playBot`), a takeover and every rematch play that level. A later Play's level is ignored.
+  - The level is cleared only together with the seats (both players gone 120 s, or a lone waiting player gone 120 s). Then the next first Play chooses again.
+  - Each match is built with `createMatch(level)`.
+- **Server:**
+  - `startServer` loads every level in `LEVELS` (`loadLevels`) unless `levels` (a Map) or a single `level` is passed in.
+  - `makeMatch(name)` builds a fresh nav per match on that level.
+  - `LEVEL` (default now island_02) is only the default; an unknown default is refused at start.
+  - The start log names the levels. `server.levels` is exposed for tests.
+  - **Not every folder in `levels/` is loaded.** The brief said "all levels in levels/". I loaded only the three playable islands: `kit_showcase`, `test_patch` and `vignette` are dev levels (test_patch and vignette have no sites), and loading them would cost about 30 MB more. Adding a level means one line in `LEVELS`.
+- **Client (`client.js`):**
+  - The page passes `level` (the folder it loaded).
+  - When a welcome or full names another level, `onLevel(name)` runs once. The welcome's token is stored first, so the reload keeps the identity.
+  - From then on nothing is handed to the page (welcome, full, snap or refused). This is the "client on the wrong level is moved" mechanism.
+- **Page (`online_game.js`):**
+  - `onLevel` shows the card "Loading the island…", then reloads with `location.replace(levelHref(...))`.
+  - I chose a reload over loading in place. Every view in `main.js` is built from the level (terrain, water, props, decals, wear, detail), and another agent is editing `main.js`. A reload took 1.2 to 1.4 s on loopback.
+  - The choice starts on the page's island when that is one of the three, else on the last choice. A tap remembers it, and Play sends it.
+  - This one rule also covers the first player: if they chose an island other than the one behind the card, their Play's welcome moves the page there, and they arrive seated and waiting.
+- **Overlay:**
+  - `overlayModel` gets `levels`, `choice`, `locked` and `loading`.
+  - Choices are shown only in `idle` while no level is set. They are greyed while joining or offline.
+  - The `loading` card says "Loading the island…".
+  - Three buttons sit under [Play], each 79 x 44 CSS px on an 844 x 390 phone (style.css `.level-choice`, `aria-pressed`).
+- **`main.js` changes (small):**
+  - two imports;
+  - `levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL)`;
+  - `levelName` passed to `createOnline`;
+  - the header comment for `?level`.
+  - Nothing in the camera or focus code was touched.
+- `index.html` modulepreloads `levels.js`. The README covers the server levels, the Playing online text and the `?level` row.
+
+### Memory (Node 26, real `startServer`, after GC)
+
+| | retained (arrayBuffers / external) | RSS after start |
+|---|---|---|
+| island_01 only (before) | 42 MB / 46 MB | 237 MB |
+| all three levels | 67 MB / 71 MB | 297 MB |
+
+- Start-up with all three levels takes about 0.25 s.
+- Nav per match: island_01 43 ms, island_02 19 ms, island_03 40 ms.
+
+## Tests
+
+- `npm test`: **619 / 619 pass**. Before this task: 606 after the merge.
+- `tests/level_select.test.js` (new, 10 tests):
+  - the level list, storage in try/catch, `pageLevel`, `levelHref`;
+  - the protocol;
+  - the lobby: choosing and joining, the default, the bot (wait and playBot), takeover, rematch (two players and the bot), reconnect, and reset-then-choose-again;
+  - a real server with fixture levels under the three names, where client.js over `ws` checks that:
+    - the chooser's and the joiner's pages are moved;
+    - the tokens are kept;
+    - the reloaded pages are seated and the match runs on island_03;
+    - a late visitor on the wrong level is moved and gets no welcome, full or snap;
+    - a rematch keeps island_03;
+  - LEVEL as default only, and a bad default refused.
+- `tests/client.test.js`: a wrong-level welcome or full calls `onLevel` once, keeps the token and hands nothing on; a level of null or a page without a level never moves.
+- `tests/play_overlay.test.js`: the choice model (shown, greyed, hidden when locked, the loading card).
+- `tests/bot.test.js`: 3 seeded bot-against-bot duels each on island_02 and island_03. All end in eliminations, with no refused or invalid order. Side wins: 1/2 and 2/1. Offline runs had 8 and 6 duels of the same kind, all ending in eliminations with 0 refused orders.
+- Updated for the new `level` field: `tests/lobby_bot.test.js` (its exact-keys check now includes `level`, the same in bot and human matches) and `tests/server_match.test.js`.
+
+## End to end
+
+- **Script:** `/private/tmp/claude-501/-Users-jasper-steenweg-team-tanky/4bb189e5-0d30-4c80-b744-84b06edf171c/scratchpad/levelsel/e2e.mjs`
+- **Log:** `.../scratchpad/levelsel/run2.log`
+- **Result: 18 / 19 PASS.**
+- **Setup:**
+  - Two headless Chromes (separate profiles), phone emulation 844 x 390 at DPR 2 with touch, `?debug&preset=low`.
+  - The server is the worktree's `startServer` running in-process with the real three levels.
+  - No other headless Chrome was running before or after (0 and 0). Both Chromes were killed by PID, the second one right after the two-player part.
+  - Both servers were closed. No ports 8000 or 8200 were used.
+
+**Part 1: A picks Tiny, B joins and lands on Tiny (two Chromes)**
+- A's page opened on Small, with Large / Small / Tiny under [Play] and Small pressed.
+- A tapped Tiny: it was pressed and stored.
+- A tapped Play:
+  - A's page reloaded to `?debug&preset=low&level=island_03` and A was seated and waiting;
+  - the server's level was island_03;
+  - B's page followed to island_03 by itself, with [Play] and no choice buttons; B's stored choice was untouched.
+- B tapped Play:
+  - the server's match ran on island_03 (450 x 280);
+  - A was side 0 and B side 1;
+  - each camera was at its own tanks by its own base: A at (112, 141) beside the bay base (94, 140), B at (338, 139) beside the massif base (356, 140).
+- Orders by taps ([All], then a ground tap) from both phones: 5/5 destinations on the server for each side, and both sides drove.
+
+**Part 2: A alone picks Large and gets the computer (one Chrome)**
+- A fresh server (BOT_WAIT 15) offered the choice again.
+- A picked Large and tapped Play. The page moved to island_01 and was waiting 1.4 s after the tap.
+- The computer took side 1 15.1 s after Play, on island_01.
+- A's camera was at its own tanks at (160, 299), and the computer's tanks drove.
+
+**The FAIL**
+- The brief "Loading the island…" card was not caught in the browser. The loopback reload is too quick, and the script's polling did not catch it even with 1.5 s of emulated latency on B.
+- The card's model is covered by the overlay test, but it has not been seen on a screen.
+
+**Screenshots**, in `/Users/jasper.steenweg/team-tanky/.claude/worktrees/agent-a89f270e13d464218/shots/level-select/` (git-ignored):
+- `01-a-choice.png` (the choice, Small pressed)
+- `02-a-tiny.png` (Tiny pressed)
+- `04-a-waiting-tiny.png`
+- `05-b-joins-tiny.png` ([Play] without a choice)
+- `06-a-playing-tiny.png`, `07-b-playing-tiny.png`
+- `08-a-orders.png`, `09-b-orders.png`
+- `10-a-large.png`
+- `11-a-waiting-large.png`
+- `12-a-vs-computer-large.png`
+- `results.json`
+
+## Concerns
+
+1. **Players on the end screen cannot change island.** The level is open again only once the lobby is cleared, and today that happens only after both players have been gone for 120 s. Two players at the end screen, or one player against the computer, must close the page and wait 2 minutes to pick another island. A "leave" or "change island" action is a design decision for the controller.
+2. **Reload, not load in place.** A moved phone reloads the page. It is about 1.3 s on loopback; on a phone it is a few seconds, since the files are cached by ETag and the level files are fetched again. During the reload the "Loading the island…" card has not been seen in a browser (the e2e FAIL above).
+3. **Only the islands in `LEVELS` are loaded**, not every folder in `levels/`; see Design.
+4. **The server's default changed** from island_01 to island_02 (`LEVEL` still overrides it). The sandbox's default stays island_01.
+5. **No real-phone test**, and the camera agent's `main.js` changes still have to merge. Mine are small and separate: the imports, the `levelName` line and the option passed to `createOnline`.
+6. **Island_02's ramps:** the lowest ~2.6 m of each ramp can still be entered from the side, as on island_03. Island_02's prop count changed (5,077), and the island_03 report's comparison table still says 5,103.

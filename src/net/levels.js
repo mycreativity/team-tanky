@@ -60,5 +60,6 @@ export function levelHref(href, name) {
   const url = new URL(href);
   url.searchParams.set('level', name);
   url.searchParams.delete('view');
+  url.search = url.searchParams.toString().replace(/=(?=&|$)/g, ''); // ?debug stays ?debug, not ?debug=
   return url.toString();
 }

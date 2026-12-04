@@ -64,6 +64,7 @@ test('the level list: Large, Small, Tiny; Small by default; the choice remembere
   assert.equal(u.searchParams.get('level'), 'island_03');
   assert.equal(u.searchParams.get('preset'), 'low');
   assert.ok(u.searchParams.has('debug') && u.searchParams.get('bot') === 'now' && !u.searchParams.has('view'));
+  assert.equal(u.search, '?debug&preset=low&level=island_03&bot=now', 'a bare flag stays bare');
   assert.equal(new URL(levelHref('http://host/', 'island_01')).search, '?level=island_01');
 });
 
