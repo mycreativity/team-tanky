@@ -72,6 +72,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
+import { enemyInView, captureMoved } from '../ui/hints.js';
 import { baseOf } from '../sim/match.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
@@ -96,12 +97,13 @@ const NO_SHELLS = [];
  *   levelName: the level folder this page loaded; storage: for the remembered level choice;
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
  *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
+ *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps; onHowToPlay: the Play card's [How to play]
  *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, plateau and
  *   tank events, the last minute and the end card
  */
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
-  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null,
+  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
 }) {
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
@@ -141,6 +143,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onRematch: askRematch,
     onChoose: chooseLevel,
+    onHowToPlay,
   });
 
   /** A level button: on the Play card (idle) or the end screen (ended). */
@@ -242,12 +245,21 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onRefused(msg) {
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
+      hints?.event('refused');
       tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
       requestRender();
     },
   });
 
   const showSelection = () => tanks.setSelection(selection.ids());
+  // First-match hints (ui/hints.js): on while this player plays a running match; the model is fed once per frame.
+  let hinting = false;
+  const hintSelect = (ids) => { if (hints && ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
+  function hintFrame(now, viewRect, capture, matchT) {
+    const on = state === 'playing' && seated() && view.hasMatch && !result;
+    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
+  }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const hudArgs = { time: 0, capture: null, side: 0, result: null }; // reused every frame
   const _v = new THREE.Vector3();
@@ -302,6 +314,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result;
         hud.update(hudArgs);
       }
+      if (hints) hintFrame(time, viewRect, f.capture, f.t);
       if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
       drawBars(camera, size);
     },
@@ -320,16 +333,18 @@ export function createOnline(level, stage, terrain, models, wear, {
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;
-      if (r.select) { showSelection(); cues?.select(r.select); }
+      if (r.select) { showSelection(); cues?.select(r.select); hintSelect(r.select); }
       if (r.move) {
         const sent = client.send({ type: 'move', ids: r.move.ids, x: r.move.x, z: r.move.z });
         cues?.fire(sent ? 'move' : 'refused'); // at the tap, not when the server answers
+        hints?.event(sent ? 'move' : 'refused');
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: sent }); // before any answer; 'refused' adds the red ring
       }
       if (r.attack) {
-        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) { cues?.fire('attack'); tanks.showTarget(r.attack.target); }
+        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) { cues?.fire('attack'); hints?.event('attack'); tanks.showTarget(r.attack.target); }
         else {
           cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
+          hints?.event('refused');
           const t = units.find((u) => u.id === r.attack.target);
           if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
         }
@@ -337,7 +352,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     selectAll() {
       if (!seated()) return;
-      cues?.select(selection.all(units, side));
+      const ids = selection.all(units, side);
+      cues?.select(ids);
+      hintSelect(ids);
       showSelection();
     },
   };

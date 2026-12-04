@@ -55,6 +55,8 @@
 //                           and tanky.audio the sound: tanky.audio.voices (one-shots playing) and
 //                           tanky.audio.play(name, {x, z}) to play any sound of the manifest
 //                           (shot_light, shot_heavy, hit_armour, hit_wreck, miss_land, miss_water, destroyed)
+//                           tanky.hints (first-match hints: event('select' | 'move' | 'attack' | 'refused' | 'selectMany'),
+//                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots
 //   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
 //                           of every combat sound and a volley, to pick them by ear
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
@@ -123,6 +125,9 @@ import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
+import { createHintsView } from './ui/hints_view.js';
+import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
+import { enemyInView, captureMoved } from './ui/hints.js';
 import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
@@ -213,6 +218,10 @@ async function main() {
     soundOn: () => getSetting('sound') > 0,
     fadePhrases: (seconds) => audio.fadePhrases(seconds),
   });
+  // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet and the Play card).
+  const hintsView = createHintsView({ getSetting, onSettingChange });
+  const hints = hintsView.model;
+  const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). [All] has the
   // select cue instead. After the button's own handler (which unlocks the audio), so the first click may be silent.
   document.addEventListener('click', (e) => {
@@ -225,6 +234,19 @@ async function main() {
   const soundscape = createSoundscape({ audio, heightAt: (x, z) => sampleHeight(level, x, z) });
   const soundFocus = { x: 0, z: 0, width: 1 }, NO_UNITS = [];
   let soundTimer = 0;
+  // The hint line moves to the top while a selected tank would be under it (ui/hints_view.js).
+  const hintP = { x: 0, y: 0, z: 0 }, hintS = { x: 0, y: 0, r: 0, onScreen: false };
+  function hintClear() {
+    hintsView.begin();
+    const sel = play.selection;
+    for (let i = 0, n = sel.count(); i < n; i++) {
+      const c = play.tanks.centreOf(sel.idAt(i));
+      if (!c) continue;
+      hintP.x = c.x; hintP.y = c.y; hintP.z = c.z;
+      if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.covers(hintS.x, hintS.y);
+    }
+    hintsView.place();
+  }
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
     const units = play?.engineUnits;
@@ -233,7 +255,7 @@ async function main() {
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
   }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -245,6 +267,8 @@ async function main() {
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       audio,
       cues,
+      hints,
+      onHowToPlay: () => howToPlay.open(),
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
@@ -347,6 +371,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
@@ -476,10 +501,13 @@ async function main() {
     requestRender();
   };
   // The menu button (top left) opens the settings sheet (ui/settings_sheet.js).
-  createSettingsSheet({
+  const sheet = createSettingsSheet({
     settings: { getSetting, setSetting, onSettingChange }, preset,
     onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
   });
+  const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
+  for (const row of hintRows.rows) sheet.addRow(row);
+  sheet.onOpen(hintRows.refresh);
   onSettingChange((key) => {
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
@@ -520,6 +548,7 @@ async function main() {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       cues, // cues.fire(name): any interface cue (sound and haptic)
+      hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
@@ -644,7 +673,7 @@ async function loadTankModels() {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues) {
+function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain });
@@ -672,6 +701,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
+  // First-match hints (ui/hints.js): on while the duel runs; the model is fed once per frame.
+  let hinting = false;
+  const hintSelect = (ids) => { if (ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
+  function hintFrame(now, view) {
+    const on = !match.result;
+    if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
+    if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), captureMoved(match.capture), match.time);
+  }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
   const showSelection = () => tanks.setSelection(selection.ids());
   tanks.update(match.tanks, 1);
@@ -762,6 +799,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result;
         play.hud.update(hudArgs);
       }
+      hintFrame(time, view);
       cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
       if (size) drawBars(camera, size);
       if (awake && !keepStepping(match, still)) awake = false;
@@ -806,10 +844,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;
-      if (r.select) { showSelection(); cues.select(r.select); }
+      if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {
         const result = orderMove(match, side, r.move.ids, r.move.x, r.move.z);
         cues.fire(result.ok ? 'move' : 'refused');
+        hints.event(result.ok ? 'move' : 'refused');
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: result.ok });
         if (result.ok) wake();
       }
@@ -818,6 +857,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         // the red ring under it.
         const result = orderAttack(match, side, r.attack.ids, r.attack.target);
         cues.fire(result.ok ? 'attack' : 'refused');
+        hints.event(result.ok ? 'attack' : 'refused');
         if (result.ok) {
           tanks.showTarget(r.attack.target);
           wake();
@@ -828,7 +868,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
     },
     selectAll() {
-      cues.select(selection.all(match.tanks, side));
+      const ids = selection.all(match.tanks, side);
+      cues.select(ids);
+      hintSelect(ids);
       showSelection();
     },
     setSide(s) {

@@ -99,6 +99,10 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       return selected.slice();
     },
 
+    /** How many are selected, and the id at index `i` (nothing allocated: asked every frame). */
+    count() { return selected.length; },
+    idAt(i) { return selected[i]; },
+
     /** Whether tank `id` is selected (nothing allocated: asked per tank every frame). */
     has(id) {
       return selected.includes(id);

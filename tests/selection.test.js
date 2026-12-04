@@ -200,3 +200,14 @@ test('has(id) agrees with ids() without copying them', () => {
   sel.clear();
   assert.equal(sel.has(1), false);
 });
+
+test('count and idAt read the selection without a copy', () => {
+  const units = scene();
+  const sel = createSelection();
+  assert.equal(sel.count(), 0);
+  sel.all(units, 0);
+  assert.equal(sel.count(), sel.ids().length);
+  assert.equal(sel.idAt(0), sel.ids()[0]);
+  sel.clear();
+  assert.equal(sel.count(), 0);
+});

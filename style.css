@@ -56,6 +56,7 @@
   --tap: 44px;                    /* the smallest thumb target */
   /* duration */
   --dur-arm: 0.7s;                /* [Rematch] fading in before it is armed */
+  --dur-fade: 0.2s;               /* a hint or card fading in or out */
 }
 
 html,
@@ -443,6 +444,17 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   background: rgba(var(--ink-rgb), 0.92);
   color: var(--ink-dark);
 }
+/* [How to play] under the level choice on the Play card (ui/play_overlay.js): a quiet text button. */
+#play-overlay .play-how {
+  height: var(--tap);
+  min-width: 0;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--text-m)/var(--tap) var(--font-ui);
+  text-decoration: underline;
+}
 #play-overlay .play-banner {
   position: absolute;
   left: 50%;
@@ -609,3 +621,91 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   user-select: text;
 }
 #sound-board .sb-copy { padding: 0 var(--space-6); }
+
+/* The hint line (ui/hints_view.js): one short line at the bottom centre, above [All] and the
+   side switch (bottom + 48 px button + gap), under the buttons' layer (18) and catching no taps.
+   hint-top moves it under the clock when a selected tank would be below it. Fade only. */
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 48px + var(--space-3));
+  z-index: 17;
+  box-sizing: border-box;
+  max-width: 90vw;
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-m);
+  background: rgba(var(--panel-rgb), 0.78);
+  color: var(--ink);
+  font: 600 var(--text-m)/1.3 var(--font-ui);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-fade), visibility 0s var(--dur-fade);
+}
+#hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
+#hint.hint-top { bottom: auto; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 64px); }
+#hint[data-hint="noRoute"] { box-shadow: inset 0 -3px 0 var(--danger); }
+
+/* The How to play card (ui/how_to_play.js): a dimmed backdrop and one card, six drawings in two
+   rows of three, sized to fit 844 x 390 without scrolling. A tap on the backdrop closes it. */
+#how-to-play {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--shade-rgb), 0.62);
+  touch-action: none;
+}
+#how-to-play[hidden] { display: none; }
+#how-to-play .htp-panel {
+  box-sizing: border-box;
+  width: min(94vw, 760px);
+  max-height: calc(100% - 2 * var(--edge-s));
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-radius: var(--radius-card);
+  background: rgba(var(--panel-rgb), 0.94);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+#how-to-play .htp-head { display: flex; align-items: center; gap: var(--space-4); }
+#how-to-play h2 { flex: none; margin: 0; font: 700 var(--text-title)/1.2 var(--font-ui); letter-spacing: 0.02em; }
+#how-to-play .htp-head p { flex: 1 1 0; margin: 0; font-size: var(--text-m); line-height: 1.3; opacity: 0.8; }
+#how-to-play .htp-close {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: var(--ink);
+  font: 400 var(--text-display)/var(--tap) var(--font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#how-to-play .htp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3) var(--space-5); }
+#how-to-play .htp-cell { display: flex; flex-direction: column; align-items: center; text-align: center; }
+#how-to-play .htp-art { height: 68px; }
+#how-to-play h3 { margin: var(--space-1) 0 2px; font: 700 var(--text-body)/1.2 var(--font-ui); }
+#how-to-play .htp-cell p { margin: 0; font-size: var(--text-s); line-height: 1.3; opacity: 0.9; }
+#how-to-play svg { display: block; overflow: visible; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#how-to-play .htp-you { stroke: var(--you); }
+#how-to-play .htp-enemy { stroke: var(--enemy); }
+#how-to-play .htp-pale { stroke: var(--ink); }
+#how-to-play .htp-amber { stroke: var(--warn); }
+#how-to-play .htp-red { stroke: var(--danger); }
+#how-to-play .htp-route { stroke: var(--ink); stroke-dasharray: 2 5; }
+#how-to-play .htp-tap { stroke: var(--ink); stroke-width: 1.2; opacity: 0.8; }
+#how-to-play .htp-dot { fill: var(--ink); stroke: none; }
+#how-to-play .htp-bar { stroke: rgba(var(--ink-rgb), 0.5); }
+#how-to-play .htp-fill-you { fill: var(--you); stroke: none; }
+#how-to-play .htp-mid { stroke: var(--ink); stroke-width: 1.4; }
+#how-to-play .htp-note text { fill: var(--ink); stroke: none; font: 400 10px var(--font-ui); text-anchor: middle; opacity: 0.8; }
+@media (max-width: 560px) {
+  #how-to-play .htp-grid { grid-template-columns: repeat(2, 1fr); }
+}

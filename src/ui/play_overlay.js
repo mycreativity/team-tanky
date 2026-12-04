@@ -180,11 +180,12 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
 }
 
 /**
- * @param {{onPlay: () => void, onRematch: () => void, onChoose?: (name: string) => void}} handlers
- *   onChoose: a level button was tapped (on the Play card or the overlay's own end card)
+ * @param {{onPlay: () => void, onRematch: () => void, onChoose?: (name: string) => void, onHowToPlay?: () => void}} handlers
+ *   onChoose: a level button was tapped (on the Play card or the overlay's own end card);
+ *   onHowToPlay: the Play card's [How to play] (shown only when given)
  * @returns {{element: HTMLElement, set(s): void, readonly model: object}}
  */
-export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
+export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHowToPlay = null }) {
   const element = document.createElement('div');
   element.id = 'play-overlay';
   const card = document.createElement('div');
@@ -195,7 +196,14 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
   const button = document.createElement('button');
   button.type = 'button';
   const choiceRow = choiceRowElement((name) => onChoose(name));
-  card.append(title, text, button, choiceRow);
+  // [How to play] under the choice, on the Play card only (while its button is [Play])
+  const how = document.createElement('button');
+  how.type = 'button';
+  how.className = 'play-how';
+  how.textContent = 'How to play';
+  how.hidden = true;
+  how.addEventListener('click', () => onHowToPlay?.());
+  card.append(title, text, button, choiceRow, how);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
   banner.setAttribute('role', 'status');
@@ -237,6 +245,7 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
           button.id = `${c.button.action}-button`;
         }
         fillChoices(choiceRow, c.choices ?? null);
+        how.hidden = !onHowToPlay || c.button?.action !== 'play';
       }
       banner.hidden = !model.banner;
       banner.textContent = model.banner ?? '';

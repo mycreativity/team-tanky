@@ -1,0 +1,122 @@
+// First-match hints: which one short line to show, from what the player has done. Pure (Node tests);
+// src/ui/hints_view.js writes it into the page. One hint at a time, each shown until the thing is done
+// or its time (shown time only) is up, then remembered as seen on this device (onSeen gets the list to
+// store). A new match starts the per-match counters afresh; the seen list stays.
+//   noRoute  "No route there"    the first time a red ring appears (event 'refused'); over any other hint
+//   select   until a tank is selected
+//   move     while something is selected, until a move order (an attack order ends it too)
+//   attack   once an enemy has come into view, while something is selected, until an attack order
+//   plateau  once the capture bar has moved, or after PLATEAU_AFTER_S of match time
+//   tips     after the third single selection of the match
+// Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
+// `stop()` bracket a match this player plays (a visitor who only watches never starts it).
+// Events: 'select' (one tank selected), 'selectMany' ([All], a double tap), 'move', 'attack', 'refused'.
+// frame(now ms, selected count, enemy in view, capture moved, match time s) once per drawn frame
+// allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
+
+export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'plateau', 'tips'];
+export const HINTS = {
+  noRoute: { text: 'No route there', ms: 4000 },
+  select: { text: 'Tap one of your tanks to select it', ms: 30000 },
+  move: { text: 'Tap the ground to send it there', ms: 20000 },
+  attack: { text: 'Tap an enemy to attack it', ms: 20000 },
+  plateau: { text: 'Hold the plateau in the middle to win on time', ms: 8000 },
+  tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
+};
+export const PLATEAU_AFTER_S = 120;
+export const TIPS_AFTER_SINGLES = 3;
+const MAX_GAP_MS = 250; // a longer gap between frames (hidden tab, idle page) counts as this much shown time
+
+/** Whether a live tank of the other side than `side` is within `view` {x, z, radius} (nothing allocated). */
+export function enemyInView(units, side, view) {
+  for (const u of units) {
+    if (u.side !== side && u.hp > 0 && Math.hypot(u.x - view.x, u.z - view.z) <= view.radius) return true;
+  }
+  return false;
+}
+
+/** Whether the plateau's capture has begun: the bar has moved off the middle or somebody holds it. */
+export function captureMoved(capture) {
+  return !!capture && (capture.progress !== 0 || capture.owner === 0 || capture.owner === 1);
+}
+
+export function createHints({ seen = [], enabled = () => true, onSeen = () => {}, onChange = () => {} } = {}) {
+  const done = new Set(seen.filter((id) => HINTS[id]));
+  const shown = {}; // id -> ms shown this match
+  let running = false, current = null, last = null;
+  let selected = 0, enemy = false, capture = false, matchTime = 0;
+  let singles = 0, refused = false;
+
+  const eligible = (id) => {
+    switch (id) {
+      case 'noRoute': return refused;
+      case 'select': return selected === 0;
+      case 'move': return selected > 0;
+      case 'attack': return enemy && selected > 0;
+      case 'plateau': return capture || matchTime >= PLATEAU_AFTER_S;
+      default: return singles >= TIPS_AFTER_SINGLES;
+    }
+  };
+  const markSeen = (id) => {
+    if (done.has(id)) return;
+    done.add(id);
+    onSeen([...done]);
+  };
+  function evaluate() {
+    let next = null;
+    if (running && enabled()) {
+      for (const id of HINT_ORDER) if (!done.has(id) && eligible(id)) { next = id; break; }
+    }
+    if (next === current) return current;
+    current = next;
+    onChange(current);
+    return current;
+  }
+
+  const api = {
+    get current() { return current; },
+    /** A match this player plays begins: counters afresh, the seen list kept. */
+    start() {
+      running = true; last = null; selected = 0; enemy = false; capture = false; matchTime = 0; singles = 0; refused = false;
+      for (const id of HINT_ORDER) shown[id] = 0;
+      evaluate();
+    },
+    stop() { running = false; last = null; evaluate(); },
+    event(name) {
+      if (!running) return;
+      if (name === 'select') { singles++; selected = Math.max(selected, 1); markSeen('select'); }
+      else if (name === 'selectMany') { selected = Math.max(selected, 2); markSeen('select'); }
+      else if (name === 'move') markSeen('move');
+      else if (name === 'attack') { markSeen('attack'); markSeen('move'); }
+      else if (name === 'refused') refused = !done.has('noRoute');
+      evaluate();
+    },
+    frame(now, selectedCount, enemyVisible, captureHasMoved, time) {
+      if (!running) return null;
+      const dt = last === null ? 0 : Math.min(now - last, MAX_GAP_MS);
+      last = now;
+      selected = selectedCount; matchTime = time;
+      if (enemyVisible) enemy = true; // once seen, kept for the match
+      if (captureHasMoved) capture = true;
+      if (selected > 0) markSeen('select');
+      if (current && enabled() && (shown[current] += dt) >= HINTS[current].ms) {
+        markSeen(current);
+        if (current === 'noRoute') refused = false;
+      }
+      return evaluate();
+    },
+    /** The `hints` setting changed: show or put away at once. */
+    refresh() { return evaluate(); },
+    /** "Show hints again": every hint comes back. */
+    reset() {
+      done.clear();
+      for (const id of HINT_ORDER) shown[id] = 0;
+      onSeen([]);
+      evaluate();
+    },
+    remaining() { return HINT_ORDER.length - done.size; },
+    seenIds() { return [...done]; },
+  };
+  for (const id of HINT_ORDER) shown[id] = 0;
+  return api;
+}

@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHints, HINTS, HINT_ORDER, enemyInView, captureMoved } from '../src/ui/hints.js';
+
+/** A hints model with a log of what it showed and what it saved. */
+function make(opts = {}) {
+  const log = [], saved = [];
+  const h = createHints({ onChange: (id) => log.push(id), onSeen: (l) => saved.push(l), ...opts });
+  let t = 0;
+  // frame at `at` ms with the given state
+  const f = (at, s = {}) => h.frame(t = at, s.selected ?? 0, s.enemy ?? false, s.capture ?? false, s.time ?? 0);
+  return { h, log, saved, f };
+}
+
+test('the order of the hints on a fresh device: select, move, attack', () => {
+  const { h, f } = make();
+  h.start();
+  assert.equal(f(0), 'select');
+  h.event('select');
+  assert.equal(f(16, { selected: 1 }), 'move');
+  h.event('move');
+  assert.equal(f(32, { selected: 1 }), null, 'an enemy is not in view yet');
+  assert.equal(f(48, { selected: 1, enemy: true }), 'attack');
+  h.event('attack');
+  assert.equal(f(64, { selected: 1, enemy: true }), null);
+});
+
+test('each hint goes at once when the thing is done', () => {
+  const { h, f, log } = make();
+  h.start();
+  f(0);
+  h.event('select');
+  assert.equal(h.current, 'move', 'no frame needed to leave the select hint');
+  h.event('move');
+  assert.equal(h.current, null);
+  assert.deepEqual(log, ['select', 'move', null]);
+});
+
+test('the attack hint waits for an enemy in view and a selection, and an attack also ends the move hint', () => {
+  const { h, f } = make();
+  h.start();
+  h.event('select');
+  assert.equal(f(0, { selected: 1, enemy: true }), 'move', 'move comes before attack');
+  h.event('attack');
+  assert.equal(f(16, { selected: 1, enemy: true }), null);
+  const b = make();
+  b.h.start();
+  b.h.event('select'); b.h.event('move');
+  assert.equal(b.f(0, { selected: 0, enemy: true }), null, 'nothing selected: tapping an enemy does nothing');
+  assert.equal(b.f(16, { selected: 2, enemy: true }), 'attack');
+});
+
+test('the attack hint is remembered once the enemy was in view, even if it leaves', () => {
+  const { h, f } = make();
+  h.start();
+  h.event('select'); h.event('move');
+  f(0, { selected: 1, enemy: true });
+  assert.equal(f(16, { selected: 1, enemy: false }), 'attack');
+});
+
+test('once only: a second match shows none of the hints already seen', () => {
+  const { h, f, saved } = make();
+  h.start();
+  h.event('select'); h.event('move'); h.event('attack');
+  assert.deepEqual(saved.at(-1).sort(), ['attack', 'move', 'select']);
+  h.stop();
+  h.start();
+  assert.equal(f(0), null);
+  assert.equal(f(16, { selected: 1, enemy: true }), null);
+});
+
+test('the seen list loaded from storage is honoured, unknown ids are dropped', () => {
+  const { h, f } = make({ seen: ['select', 'bogus'] });
+  h.start();
+  assert.equal(f(0), null);
+  assert.equal(f(16, { selected: 1 }), 'move');
+  assert.deepEqual(h.seenIds(), ['select']);
+});
+
+test('a hint gives up after its time: shown time only, and it counts as seen', () => {
+  const { h, f } = make();
+  h.start();
+  assert.equal(f(0), 'select');
+  for (let at = 250; at < HINTS.select.ms; at += 250) assert.equal(f(at), 'select');
+  assert.equal(f(HINTS.select.ms + 250), null);
+  assert.ok(h.seenIds().includes('select'));
+});
+
+test('a long gap between frames (a hidden tab) does not use up a hint', () => {
+  const { h, f } = make();
+  h.start();
+  f(0);
+  assert.equal(f(10 * 60 * 1000), 'select');
+});
+
+test('the plateau hint: when the capture bar first moves, or after two minutes', () => {
+  const a = make({ seen: ['select', 'move', 'attack'] });
+  a.h.start();
+  assert.equal(a.f(0, { selected: 1, time: 30 }), null);
+  assert.equal(a.f(16, { selected: 1, time: 31, capture: true }), 'plateau');
+  assert.equal(a.f(32, { selected: 1, time: 32, capture: false }), 'plateau', 'it stays once triggered');
+  const b = make({ seen: ['select', 'move', 'attack'] });
+  b.h.start();
+  assert.equal(b.f(0, { time: 119.9 }), null);
+  assert.equal(b.f(16, { time: 120 }), 'plateau');
+  for (let at = 266; at <= 16 + HINTS.plateau.ms + 250; at += 250) b.f(at, { time: 121 });
+  assert.equal(b.f(20000, { time: 140 }), null);
+});
+
+test('the tips hint comes after the third single selection, not before', () => {
+  const { h, f } = make({ seen: ['select', 'move', 'attack', 'plateau'] });
+  h.start();
+  h.event('select'); h.event('select');
+  assert.equal(f(0, { selected: 1 }), null);
+  h.event('selectMany'); // [All] or a double tap is not a single selection
+  assert.equal(f(16, { selected: 3 }), null);
+  h.event('select');
+  assert.equal(f(32, { selected: 1 }), 'tips');
+});
+
+test('the red ring line: once, over any other hint, then gone', () => {
+  const { h, f } = make();
+  h.start();
+  f(0);
+  h.event('select');
+  assert.equal(f(16, { selected: 1 }), 'move');
+  h.event('refused');
+  assert.equal(h.current, 'noRoute');
+  assert.equal(f(32, { selected: 1 }), 'noRoute');
+  let got = 'noRoute';
+  for (let at = 282; at < 32 + HINTS.noRoute.ms + 1000 && got === 'noRoute'; at += 250) got = f(at, { selected: 1 });
+  assert.equal(got, 'move', 'the line is over after its time, the earlier hint is back');
+  h.event('refused');
+  assert.equal(h.current, 'move', 'not a second time');
+});
+
+test('show hints again: reset brings every hint back', () => {
+  const { h, f, saved } = make({ seen: HINT_ORDER });
+  h.start();
+  assert.equal(f(0), null);
+  assert.equal(h.remaining(), 0);
+  h.reset();
+  assert.deepEqual(saved.at(-1), []);
+  assert.equal(h.remaining(), HINT_ORDER.length);
+  assert.equal(f(16), 'select');
+});
+
+test('the hints setting off, or no match, shows nothing; turning it on shows at once', () => {
+  let on = false;
+  const { h, f } = make({ enabled: () => on });
+  assert.equal(f(0), null, 'not started');
+  h.start();
+  assert.equal(f(16), null, 'setting off');
+  on = true;
+  h.refresh();
+  assert.equal(h.current, 'select');
+  h.stop();
+  assert.equal(h.current, null);
+  h.event('select'); // events outside a match are ignored
+  h.start();
+  assert.equal(f(32), 'select');
+});
+
+test('a new match starts the once-per-match counters afresh', () => {
+  const { h, f } = make({ seen: ['select', 'move', 'attack', 'plateau'] });
+  h.start();
+  h.event('select'); h.event('select'); h.event('select');
+  assert.equal(h.current, 'tips');
+  h.stop(); h.start();
+  assert.equal(f(0, { selected: 1 }), null, 'the single selections are counted afresh');
+  assert.equal(h.seenIds().includes('tips'), false, 'and tips was not shown to the end');
+  h.event('select'); h.event('select'); h.event('select');
+  assert.equal(h.current, 'tips');
+});
+
+test('every text is one short line', () => {
+  for (const id of HINT_ORDER) assert.ok(HINTS[id].text.length <= 56, id);
+  assert.equal(HINTS.noRoute.text, 'No route there');
+});
+
+test('enemyInView and captureMoved', () => {
+  const view = { x: 0, z: 0, radius: 50 };
+  const units = [{ side: 0, hp: 10, x: 1, z: 1 }, { side: 1, hp: 0, x: 1, z: 1 }, { side: 1, hp: 10, x: 80, z: 0 }];
+  assert.equal(enemyInView(units, 0, view), false);
+  units.push({ side: 1, hp: 10, x: 30, z: 30 });
+  assert.equal(enemyInView(units, 0, view), true);
+  assert.equal(enemyInView(units, 1, view), true, 'from side 1 the own tank of side 0 is the enemy');
+  assert.equal(enemyInView([], 0, view), false);
+  assert.equal(captureMoved({ owner: null, progress: 0 }), false);
+  assert.equal(captureMoved({ owner: null, progress: -0.1 }), true);
+  assert.equal(captureMoved({ owner: 0, progress: 0 }), true);
+  assert.equal(captureMoved(null), false);
+});

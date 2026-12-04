@@ -122,13 +122,17 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   developer.addEventListener('click', () => { api.close(); onDeveloper(); });
   rows.append(developer);
 
+  const openers = [];
   const api = {
     element: root,
+    /** `fn` runs each time the sheet opens (a row refreshes what it shows). */
+    onOpen(fn) { openers.push(fn); },
     button,
     isOpen: () => !root.hidden,
     open() {
       if (!root.hidden) return;
       developerState.textContent = developerOpen() ? 'Hide panel' : 'Show panel';
+      for (const fn of openers) fn();
       root.hidden = false;
       button.setAttribute('aria-expanded', 'true');
       close.focus({ preventScroll: true });
