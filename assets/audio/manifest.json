@@ -1,6 +1,67 @@
 {
-  "note": "Sounds of the game (src/audio/engine.js, README 'Sound'). files are the variants, under assets/audio/. placeholder_shot.m4a is a generated placeholder (task 02), replaced by the real sounds of task 03.",
+  "note": "Built by tools/audio/sounds.mjs from tools/audio/sounds.json (each sound's pick); do not edit by hand. files are the variants, under assets/audio/ (README \"Sound\").",
   "sounds": [
-    { "name": "shot", "files": ["placeholder_shot.m4a"], "bus": "effects", "gain": 0.8 }
+    {
+      "name": "shot_light",
+      "files": [
+        "shot_light_a1.m4a",
+        "shot_light_a2.m4a",
+        "shot_light_a3.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.6
+    },
+    {
+      "name": "shot_heavy",
+      "files": [
+        "shot_heavy_a1.m4a",
+        "shot_heavy_a2.m4a",
+        "shot_heavy_a3.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.85
+    },
+    {
+      "name": "hit_armour",
+      "files": [
+        "hit_armour_a1.m4a",
+        "hit_armour_a2.m4a",
+        "hit_armour_a3.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.65
+    },
+    {
+      "name": "hit_wreck",
+      "files": [
+        "hit_wreck_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.45
+    },
+    {
+      "name": "miss_land",
+      "files": [
+        "miss_land_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
+      "name": "miss_water",
+      "files": [
+        "miss_water_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.5
+    },
+    {
+      "name": "destroyed",
+      "files": [
+        "destroyed_a1.m4a"
+      ],
+      "bus": "effects",
+      "gain": 1
+    }
   ]
 }

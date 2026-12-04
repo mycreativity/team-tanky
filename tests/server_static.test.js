@@ -36,6 +36,9 @@ function get(rawPath, headers = {}, method = 'GET') {
 
 const disk = (rel) => fs.readFileSync(path.join(ROOT, rel));
 
+// a sound the manifest ships (its files change with the owner's picks, tools/audio/sounds.mjs)
+const SHIPPED_SOUND = JSON.parse(fs.readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8')).sounds[0].files[0];
+
 test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
   const cases = [
     ['/src/sim/match.js', 'text/javascript'],
@@ -44,7 +47,7 @@ test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
     ['/levels/island_01/height.u16', 'application/octet-stream'],
     ['/style.css', 'text/css'],
     ['/levels/island_01/bake.png', 'image/png'],
-    ['/assets/audio/placeholder_shot.m4a', 'audio/mp4'],
+    [`/assets/audio/${SHIPPED_SOUND}`, 'audio/mp4'],
     ['/assets/audio/manifest.json', 'application/json'],
     ['/', 'text/html'],
     ['/index.html', 'text/html'],

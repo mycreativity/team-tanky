@@ -8,7 +8,8 @@
 //                                   tap, and no context exists before it, so there is no console error.
 //   audio.load()                    fetch the manifest and the files in the background (call once the
 //                                   level is on screen; again is a no-op). Decoded once the context exists.
-//   audio.play(name, {x, z})        a sound in the world, placed for the camera (setListener)
+//   audio.play(name, {x, z}, scale?) a sound in the world, placed for the camera (setListener);
+//                                   scale {gain, rate} (optional) multiplies its level and playback rate
 //   audio.play(name)                an interface sound, unplaced
 //                                   -> true when it started; a sound not loaded yet, a context not
 //                                   running (no tap yet, page hidden), the repeat guard or a full
@@ -18,10 +19,16 @@
 //                                   handle waits (remembering its gain) and starts by itself once both
 //                                   exist; stop() before that cancels it. Loops are outside the voice budget.
 //   audio.setListener(x, z, width)  the camera's focus and view width (camera_rig.js), every frame
-//   audio.onEvents(events)          the match events, the same lists the combat view gets
+//   audio.onEvents(events, kindOf)  the match events, the same lists the combat view gets; kindOf(id)
+//                                   is a shooter's kind ('light' / 'heavy'). mix.js eventSound maps
+//                                   each event to its sound (shot_light, shot_heavy, hit_armour,
+//                                   hit_wreck, miss_land sized by its crater, miss_water, destroyed).
+//   audio.has(name)                 true once the sound is decoded (the sound board's status)
 //   audio.voices                    one-shot voices playing now (?debug: tanky.audio.voices)
 //
 // Graph: source -> [low-pass -> panner, world sounds] -> gain -> bus -> master -> limiter -> out.
+// A world sound far outside the view is quieter, duller (the low-pass) and a little lower
+// (playback rate): mix.js place.
 // Buses (mix.js BUSES): effects, ambience, interface, music. The master follows the `sound`
 // setting and the ambience bus the `ambience` setting, live (squared: a slider is heard as
 // even steps). Hidden page: the context is suspended; play() starts nothing unless the
@@ -30,11 +37,11 @@
 // 'interrupted' after a lock). Sounds never ask for a canvas frame.
 // An iPhone with its silent switch on plays no Web Audio: the platform's behaviour (README).
 
-import { place, createVoices, vary, parseManifest, VOICE_BUDGET, BUSES } from './mix.js';
+import { place, createVoices, vary, parseManifest, eventSound, VOICE_BUDGET, BUSES } from './mix.js';
 
 const MANIFEST_URL = 'assets/audio/manifest.json';
-const EVENT_SOUNDS = { shot: 'shot' }; // match event type -> sound name (task 03 maps the rest)
 const BACK_QUIET_MS = 600; // after the page shows again, match events are not heard this long (online_view.js hands out the last 0.5 s)
+const LIGHT = () => 'light'; // onEvents without a kind lookup
 const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice that gives way
 
 /**
@@ -53,7 +60,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
   let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
   let seed = 1;
-  const spot = { gain: 0, pan: 0, cutoff: 0 }, variation = { index: 0, rate: 1, gain: 1 };
+  const spot = { gain: 0, pan: 0, cutoff: 0, rate: 1 }, variation = { index: 0, rate: 1, gain: 1 };
+  const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
   function setLevel(param, v) {
@@ -75,9 +83,9 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   }
 
   async function fetchAll() {
-    let json;
-    const base = new URL(manifestUrl, globalThis.location?.href);
+    let json, base;
     try {
+      base = new URL(manifestUrl, globalThis.location?.href);
       const res = await get(base);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       json = await res.json();
@@ -176,27 +184,30 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
     setListener(x, z, width) { lx = x; lz = z; lw = width; },
 
-    play(name, pos) {
+    play(name, pos, scale) {
       if (!running()) return false; // never queued: a suspended context would play it on return
       const sound = sounds.get(name), list = buffers.get(name);
       if (!list) return false;
-      let gain = sound.gain;
+      let gain = sound.gain, rate = 1;
+      if (scale) { gain *= scale.gain; rate *= scale.rate; }
       if (pos) {
         place(pos.x, pos.z, lx, lz, lw, spot);
         if (spot.gain <= 0) return false;
         gain *= spot.gain;
+        rate *= spot.rate;
       }
       vary(seed++, list.length, variation);
       gain *= variation.gain;
+      rate *= variation.rate;
       const buffer = list[variation.index];
       const now = ctx.currentTime;
       const source = ctx.createBufferSource();
       const out = ctx.createGain();
       const voice = { source, gain: out };
-      if (!voices.start(name, gain, now, now + buffer.duration / variation.rate, voice)) return false;
+      if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
       if (voices.evicted) stopVoice(voices.evicted);
       source.buffer = buffer;
-      source.playbackRate.value = variation.rate;
+      source.playbackRate.value = rate;
       out.gain.value = gain;
       if (pos) {
         const filter = ctx.createBiquadFilter();
@@ -237,13 +248,14 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       };
     },
 
-    onEvents(events) {
+    onEvents(events, kindOf = LIGHT) {
       if (!running() || performance.now() < quietUntil) return; // missed sounds never play on return
       for (let i = 0; i < events.length; i++) {
-        const e = events[i], name = EVENT_SOUNDS[e.type];
-        if (name) audio.play(name, e);
+        if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, events[i], heard);
       }
     },
+
+    has(name) { return buffers.has(name); },
 
     get voices() { return ctx ? voices.count(ctx.currentTime) : 0; },
   };

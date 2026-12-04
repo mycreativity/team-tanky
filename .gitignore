@@ -12,3 +12,6 @@ __pycache__/
 
 # CC0 photo scans downloaded by tools/blender/kit/fetch_scans.py (not committed)
 art/sources/polyhaven/
+
+# CC0 sound previews downloaded by tools/audio/sounds.mjs (not committed)
+art/sources/freesound/

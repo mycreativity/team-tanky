@@ -238,7 +238,8 @@ const NO_WRECKS = [];
  * Hands a frame (createOnlineView().frame) to the views that draw the match: the wear map
  * (`wear`: stampNew, restampAll, clear), the combat view (`combat`: onEvents, syncCraters,
  * setCapture, reset; createCombatView), the tank view's wrecks (`tanks`: setWrecks) and,
- * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists).
+ * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
+ * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound).
  * - A new match clears the wear map (tracks and craters), resets the combat view (smoke,
  *   shells, ring and its crater ledger) and empties the wrecks (ids repeat across matches)
  *   before the new state is drawn.
@@ -250,7 +251,7 @@ const NO_WRECKS = [];
  *   The combat view's ledger stamps each crater once.
  * - Wrecks: setWrecks after every full state and whenever their number changes.
  */
-export function createSceneSync({ wear, combat, tanks, audio = null }) {
+export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light' }) {
   let craterCount = -1;
   let wreckCount = -1;
   return {
@@ -265,7 +266,7 @@ export function createSceneSync({ wear, combat, tanks, audio = null }) {
       } else {
         wear.stampNew(f.tracks);
       }
-      if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events); }
+      if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events, kindOf); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.wrecks.length !== wreckCount) { wreckCount = f.wrecks.length; tanks.setWrecks(f.wrecks); }
       combat.setCapture(f.capture);

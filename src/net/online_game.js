@@ -105,10 +105,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
-  const kinds = new Map(); // id -> kind, for the combat view's flashes
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf: (id) => kinds.get(id) ?? 'light', preset });
+  const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
+  const kindOf = (id) => kinds.get(id) ?? 'light';
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, audio });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf });
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
   const nowS = () => performance.now() / 1000;

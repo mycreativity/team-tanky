@@ -6,8 +6,9 @@
 //   world's x). In view: full level, panned by its screen x. Outside the view the level falls
 //   off with the distance to the view's edge, counted in view widths, so a fight one or two
 //   screens away is heard as distant at any zoom; beyond AUDIBLE_WIDTHS it is not played.
-//   Zoomed out, single sounds are quieter and duller (a lower low-pass cutoff), and so is
-//   distance.
+//   Zoomed out, single sounds are quieter and duller (a lower low-pass cutoff). Distance
+//   dulls more strongly and lowers the pitch a little (rate), so a blast far off is heard as
+//   distant: lower and softer.
 // - createVoices(): the voice budget (VOICE_BUDGET: 16 on phones, 24 elsewhere) and the
 //   repeat guard (one sound is not started twice within REPEAT_MS, so a volley does not stack
 //   into one loud click; a louder repeat replaces the earlier one, so a far shot first in the
@@ -15,8 +16,13 @@
 //   sound quieter than every playing one is refused.
 // - vary(): a deterministic variant and a small pitch and level spread from a seed.
 // - parseManifest(): assets/audio/manifest.json, checked.
+// - eventSound(): which sound a match event makes (src/sim/combat.js events): a shot by its
+//   shooter's kind, a hit on armour or on a wreck, a miss on land (sized by its crater) or in
+//   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it.
 
 import { hash2 } from '../sim/rng.js';
+import { RULES } from '../sim/rules.js';
+import { craterAfter } from '../render/combat_fx.js';
 
 export const BUSES = ['effects', 'ambience', 'interface', 'music'];
 export const VOICE_BUDGET = { phone: 16, other: 24 };
@@ -25,16 +31,22 @@ export const AUDIBLE_WIDTHS = 6; // view widths beyond the view's edge where a s
 export const PAN_MAX = 0.8; // never fully in one ear
 export const PITCH_SPREAD = 0.05; // playback rate 1 +- this
 export const LEVEL_SPREAD = 0.12; // gain 1 +- this
+export const DISTANT_PITCH = 0.06; // playback rate this much lower two view widths or more outside the view
 const VIEW_HALF_DEPTH = 0.3; // half the ground depth in view (z), as a share of the view width (phone landscape)
 const FALLOFF = 1.5; // gain 1 / (1 + FALLOFF * view widths outside)
 const ZOOM_NEAR = 60, ZOOM_FAR = 350; // metres of view width: full level up to near, ZOOM_GAIN at far
 const ZOOM_GAIN = 0.5;
 const CUTOFF_NEAR = 18000, CUTOFF_FAR = 3000, CUTOFF_MIN = 400; // Hz
+const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
+// A miss on land is sized by its crater: the light gun's crater sounds at MISS_SMALL, the
+// heavy gun's at MISS_BIG (gain and playback rate), others in between or beyond, clamped.
+const CRATER_SMALL = RULES.light.crater, CRATER_BIG = RULES.heavy.crater;
+const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
 /**
- * Gain (0..1), stereo pan (-PAN_MAX..PAN_MAX) and low-pass cutoff (Hz) of a sound at (x, z)
- * for a camera on (focusX, focusZ) showing viewWidth metres; written into `out` and returned.
- * Gain 0: too far off, do not play it.
+ * Gain (0..1), stereo pan (-PAN_MAX..PAN_MAX), low-pass cutoff (Hz) and playback rate factor
+ * of a sound at (x, z) for a camera on (focusX, focusZ) showing viewWidth metres; written into
+ * `out` and returned. Gain 0: too far off, do not play it.
  */
 export function place(x, z, focusX, focusZ, viewWidth, out) {
   const half = viewWidth / 2;
@@ -44,7 +56,8 @@ export function place(x, z, focusX, focusZ, viewWidth, out) {
   const t = Math.min(1, Math.max(0, (viewWidth - ZOOM_NEAR) / (ZOOM_FAR - ZOOM_NEAR)));
   out.pan = PAN_MAX * Math.min(1, Math.max(-1, dx / half));
   out.gain = d > AUDIBLE_WIDTHS ? 0 : (1 - (1 - ZOOM_GAIN) * t) / (1 + FALLOFF * d);
-  out.cutoff = Math.max(CUTOFF_MIN, (CUTOFF_NEAR + (CUTOFF_FAR - CUTOFF_NEAR) * t) / (1 + 2 * d));
+  out.cutoff = Math.max(CUTOFF_MIN, (CUTOFF_NEAR + (CUTOFF_FAR - CUTOFF_NEAR) * t) / (1 + DISTANT_DULL * d));
+  out.rate = 1 - DISTANT_PITCH * Math.min(1, d / 2);
   return out;
 }
 
@@ -124,4 +137,29 @@ export function parseManifest(json) {
     sounds.set(name, { name, files: [...s.files], bus: s.bus, gain, loop: s.loop === true });
   }
   return { sounds, problems };
+}
+
+/**
+ * The sound of events[k] for a shooter kind lookup `kindOf(id)` ('light' / 'heavy'): its name
+ * and a gain and playback rate factor (1 unless sized), written into `out`. Returns false for
+ * an event that makes no sound.
+ */
+export function eventSound(events, k, kindOf, out) {
+  const e = events[k];
+  out.gain = 1;
+  out.rate = 1;
+  switch (e.type) {
+    case 'shot': out.name = kindOf(e.id) === 'heavy' ? 'shot_heavy' : 'shot_light'; return true;
+    case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; return true;
+    case 'destroyed': out.name = 'destroyed'; return true;
+    case 'miss': {
+      if (e.water) { out.name = 'miss_water'; return true; }
+      out.name = 'miss_land';
+      const s = Math.min(1, Math.max(0, (craterAfter(events, k, (CRATER_SMALL + CRATER_BIG) / 2) - CRATER_SMALL) / (CRATER_BIG - CRATER_SMALL)));
+      out.gain = MISS_SMALL.gain + (MISS_BIG.gain - MISS_SMALL.gain) * s;
+      out.rate = MISS_SMALL.rate + (MISS_BIG.rate - MISS_SMALL.rate) * s;
+      return true;
+    }
+    default: return false;
+  }
 }

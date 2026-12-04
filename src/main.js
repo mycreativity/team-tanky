@@ -54,6 +54,9 @@
 //                           (a test hook: the same path as real frames)
 //                           and tanky.audio the sound: tanky.audio.voices (one-shots playing) and
 //                           tanky.audio.play(name, {x, z}) to play any sound of the manifest
+//                           (shot_light, shot_heavy, hit_armour, hit_wreck, miss_land, miss_water, destroyed)
+//   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
+//                           of every combat sound and a volley, to pick them by ear
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
@@ -149,6 +152,11 @@ main().catch((err) => {
 });
 
 async function main() {
+  if (params.has('sounds')) { // the sound board in place of the game: nothing else loads
+    const { openSoundBoard } = await import('./ui/sound_board.js');
+    await openSoundBoard({ phone });
+    return;
+  }
   // The whole level is loaded and checked before anything is drawn: never half a world.
   // The painted ground and the decal atlas load alongside (textures:high or medium); if they cannot
   // be loaded the ground falls back to flat colours, with a console note.
@@ -607,7 +615,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
   stage.scene.add(spray.points);
-  // A shooter's kind for its flash: the tank with that id (a loop, nothing allocated).
+  // A shooter's kind for its flash and its gun's sound: the tank with that id (a loop, nothing allocated).
   const kindOf = (id) => {
     for (const t of match.tanks) if (t.id === id) return t.kind;
     return 'light';
@@ -699,7 +707,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
       play.events = drainEvents(match);
       if (play.events.length) {
         combat.onEvents(play.events);
-        audio.onEvents(play.events);
+        audio.onEvents(play.events, kindOf);
         if (play.onEvents) play.onEvents(play.events);
       }
       routeUnits.length = 0;

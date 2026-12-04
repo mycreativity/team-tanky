@@ -260,11 +260,12 @@ test('scene sync: craters once from events and lists, kept on a reconnect, clear
   assert.ok(log.length >= 4);
 });
 
-test('scene sync: the audio gets the same event lists as the combat view, and is optional', () => {
+test('scene sync: the audio gets the same event lists as the combat view, with the kind lookup, and is optional', () => {
   const v = createOnlineView();
   const { wear, combat, tanks } = fakeViews();
-  const heard = [];
-  const sync = createSceneSync({ wear, combat, tanks, audio: { onEvents(events) { heard.push(events); } } });
+  const heard = [], lookups = [];
+  const kindOf = (id) => (id === 1 ? 'heavy' : 'light');
+  const sync = createSceneSync({ wear, combat, tanks, kindOf, audio: { onEvents(events, k) { heard.push(events); lookups.push(k); } } });
   v.applyFull(full(), 100);
   sync.apply(v.frame(100.1));
   assert.equal(heard.length, 0, 'no events, no call');
@@ -273,6 +274,7 @@ test('scene sync: the audio gets the same event lists as the combat view, and is
   sync.apply(f);
   assert.equal(heard.length, 1);
   assert.equal(heard[0], f.events, 'the same list, not a copy');
+  assert.equal(lookups[0], kindOf, "the shooter's kind lookup goes with it (light or heavy gun)");
   // without audio (tests, a page without sound) nothing breaks
   const quiet = createSceneSync(fakeViews());
   quiet.apply(f);

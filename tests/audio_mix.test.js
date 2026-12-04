@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  place, createVoices, vary, parseManifest, VOICE_BUDGET, REPEAT_MS, AUDIBLE_WIDTHS, PAN_MAX, PITCH_SPREAD, LEVEL_SPREAD, BUSES,
+  place, createVoices, vary, parseManifest, eventSound, VOICE_BUDGET, REPEAT_MS, AUDIBLE_WIDTHS, PAN_MAX, PITCH_SPREAD, LEVEL_SPREAD, BUSES,
+  DISTANT_PITCH,
 } from '../src/audio/mix.js';
 
-const out = () => ({ gain: 0, pan: 0, cutoff: 0 });
+const out = () => ({ gain: 0, pan: 0, cutoff: 0, rate: 0 });
 
 test('placement: a sound in view plays at full level, panned by its screen x', () => {
   // close up (50 m of view width): no zoom fall-off
@@ -135,4 +136,55 @@ test('manifest: valid entries kept with defaults, bad ones skipped with a reason
   assert.deepEqual(BUSES, ['effects', 'ambience', 'interface', 'music']);
   assert.equal(parseManifest(null).sounds.size, 0);
   assert.equal(parseManifest({ sounds: 'x' }).problems.length, 1);
+});
+
+test('distance: far outside the view a sound is lower in pitch too; in view it is not', () => {
+  const w = 100;
+  assert.equal(place(100, 50, 100, 50, w, out()).rate, 1);
+  const rates = [0.5, 1, 2, 4].map((n) => place(100 + w / 2 + n * w, 50, 100, 50, w, out()).rate);
+  for (let i = 1; i < rates.length; i++) assert.ok(rates[i] <= rates[i - 1], `lower further out: ${rates}`);
+  assert.ok(rates[0] < 1, 'half a view width out is already a little lower');
+  assert.ok(Math.min(...rates) >= 1 - DISTANT_PITCH - 1e-9, 'never more than DISTANT_PITCH lower');
+  // the dulling is strong enough to be heard as distant: two view widths out the cutoff is under 3 kHz
+  assert.ok(place(100 + w / 2 + 2 * w, 50, 100, 50, w, out()).cutoff < 3000);
+});
+
+test('events: each match event maps to its sound (shooter kind, armour or wreck, land or water, crater size)', () => {
+  const kinds = new Map([[1, 'light'], [2, 'heavy']]);
+  const kindOf = (id) => kinds.get(id) ?? 'light';
+  const s = { name: '', gain: 0, rate: 0 };
+  const map = (events, k = 0) => (eventSound(events, k, kindOf, s) ? { ...s } : null);
+  assert.equal(map([{ type: 'shot', id: 1 }]).name, 'shot_light');
+  assert.equal(map([{ type: 'shot', id: 2 }]).name, 'shot_heavy');
+  assert.equal(map([{ type: 'shot', id: 99 }]).name, 'shot_light', 'an unknown shooter counts as light');
+  assert.equal(map([{ type: 'hit', damage: 15, hp: 40 }]).name, 'hit_armour');
+  assert.equal(map([{ type: 'hit', damage: 0, hp: 0 }]).name, 'hit_wreck');
+  assert.equal(map([{ type: 'miss', water: true, x: 1, z: 1 }]).name, 'miss_water');
+  assert.equal(map([{ type: 'destroyed', kind: 'heavy' }]).name, 'destroyed');
+  for (const type of ['crater', 'ended', 'capture']) assert.equal(map([{ type }]), null, type);
+  // a killing hit is followed by 'destroyed' in the same list: both sound (the clang, then the blast)
+  const kill = [{ type: 'hit', damage: 50, hp: 0 }, { type: 'destroyed', kind: 'light' }];
+  assert.equal(map(kill, 0).name, 'hit_armour');
+  assert.equal(map(kill, 1).name, 'destroyed');
+  // unscaled sounds: gain and rate 1
+  assert.deepEqual([map([{ type: 'shot', id: 2 }]).gain, map([{ type: 'shot', id: 2 }]).rate], [1, 1]);
+});
+
+test('events: a miss on land is sized by the crater that follows it (a heavy shell louder and deeper)', () => {
+  const kindOf = () => 'light';
+  const s = { name: '', gain: 0, rate: 0 };
+  const miss = (r) => {
+    const events = [{ type: 'miss', water: false, x: 5, z: 7 }, { type: 'crater', x: 5, z: 7, r }];
+    eventSound(events, 0, kindOf, s);
+    return { ...s };
+  };
+  const light = miss(1.3), heavy = miss(1.9);
+  assert.equal(light.name, 'miss_land');
+  assert.ok(heavy.gain > light.gain, `${heavy.gain} > ${light.gain}`);
+  assert.ok(heavy.rate < light.rate, `${heavy.rate} < ${light.rate}`);
+  assert.ok(light.gain > 0.5 && heavy.gain <= 1, 'both clearly audible, never above 1');
+  assert.ok(light.rate <= 1.1 && heavy.rate >= 0.9, 'a small pitch change');
+  // without its crater (an older snapshot) the miss still sounds, at a middle size
+  eventSound([{ type: 'miss', water: false, x: 5, z: 7 }], 0, kindOf, s);
+  assert.ok(s.gain > light.gain && s.gain < heavy.gain);
 });

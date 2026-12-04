@@ -39,10 +39,47 @@ third-party geometry, texture or scan goes into them.
 
 ## Sounds (`assets/audio/`)
 
-- `placeholder_shot.m4a`: a placeholder made in code for the audio engine (polish task 02),
-  nothing downloaded: a 0.3 s noise burst over a decaying 70 Hz sine, written as a WAV by a
-  few lines of Node and converted with macOS `afconvert -f m4af -d aac -b 64000`. Task 03
-  replaces it with the real sounds, each recorded here with its source.
+Every sound file in `assets/audio/` is built by `tools/audio/sounds.mjs` from the recipes in
+`tools/audio/sounds.json`, which cut, layer and process the freesound.org sounds below. All are
+**CC0 1.0** (public domain, no attribution required; each sound page shows the CC0 licence, checked
+4 December 2026). Authors are listed as a courtesy. The files used are freesound's high-quality
+previews (128 kbps MP3, `url` and `sha256` per source in `sounds.json`), because the original
+uploads need a login; the script downloads them into `art/sources/freesound/` (git-ignored) and
+checks each hash. Several of qubodup's sounds are extracted from US Government (US Army) videos,
+public domain, as his pages explain; the two "Burning Car" explosions are his cuts of Ñado's CC0
+recording.
+
+Only the candidates the owner keeps after the sound board (`?sounds`) stay; the "Used in" column
+names the candidate (`sound/letter`, `assets/audio/candidates.json`). When candidates are removed,
+remove the sources nobody uses any more, here and in `sounds.json`.
+
+| Sound | Page | Licence | Author | Used in |
+|---|---|---|---|---|
+| M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a, miss_water/b |
+| Artillery Shots.flac | https://freesound.org/s/182822/ | CC0 1.0 | qubodup | shot_light/a |
+| Cannon Shot | https://freesound.org/s/187767/ | CC0 1.0 | qubodup | shot_heavy/b |
+| Tanks Shooting.flac | https://freesound.org/s/189344/ | CC0 1.0 | qubodup | shot_light/c |
+| Metal Boom | https://freesound.org/s/209772/ | CC0 1.0 | Johnnyfarmer | hit_armour/a, hit_armour/b |
+| Tank Shots | https://freesound.org/s/239135/ | CC0 1.0 | qubodup | shot_heavy/c |
+| Artillery Gunfire | https://freesound.org/s/239137/ | CC0 1.0 | qubodup | shot_heavy/c |
+| Bang/Explosion Metallic | https://freesound.org/s/244394/ | CC0 1.0 | Werra | hit_armour/b, hit_wreck/b |
+| ANI Big Pipe Hit | https://freesound.org/s/244983/ | CC0 1.0 | ani_music | hit_armour/a |
+| Dynamite explosion in the mountain | https://freesound.org/s/251401/ | CC0 1.0 | felix.blume | destroyed/a |
+| Anvil Hit 2 | https://freesound.org/s/270588/ | CC0 1.0 | michorvath | hit_armour/a, hit_armour/b |
+| Big Splash.wav | https://freesound.org/s/316744/ | CC0 1.0 | Bird_man | miss_water/b |
+| Big Water Splash | https://freesound.org/s/442773/ | CC0 1.0 | qubodup | miss_water/a |
+| R12-36-155mm Howitzer Fires.wav | https://freesound.org/s/486030/ | CC0 1.0 | craigsmith | shot_heavy/a |
+| R30-04-Large Guns Fire Shells Explode.wav | https://freesound.org/s/486037/ | CC0 1.0 | craigsmith | miss_land/b |
+| BODY FALL - V HVY - DIRT | https://freesound.org/s/504626/ | CC0 1.0 | leonelmail | miss_land/a, miss_land/c |
+| Water Explosion | https://freesound.org/s/519008/ | CC0 1.0 | Sheyvan | miss_water/a |
+| Metal Impact | https://freesound.org/s/530486/ | CC0 1.0 | Rickplayer | hit_armour/a |
+| Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | destroyed/b, hit_armour/a |
+| Grenade Explosion SFX (medium-sized, meaty, realistic) | https://freesound.org/s/609587/ | CC0 1.0 | unfa | miss_land/c |
+| Heavy Metal Thud on Ground | https://freesound.org/s/640204/ | CC0 1.0 | 7of9Designs | hit_wreck/a |
+| S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b |
+| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | destroyed/b, miss_land/a |
+| Explosion 1 (Burning Car rec by Ñado) | https://freesound.org/s/843247/ | CC0 1.0 | qubodup | hit_armour/b |
+| Explosion 4 (Burning Car rec by Ñado) | https://freesound.org/s/843250/ | CC0 1.0 | qubodup | hit_wreck/a |
 
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 
