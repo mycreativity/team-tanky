@@ -311,7 +311,7 @@ const B = {
         <div style="display:flex;gap:8px">${tile('Large', 'long roads', true)}${tile('Small', 'an even fight')}${tile('Tiny', 'close quarters')}</div>
         <div class="btn primary" style="height:50px;font-size:22px">${v.play}</div>
       </div>
-      <div class="link" style="left:48px;bottom:26px">How to play</div>`;
+      <div class="link" style="left:48px;bottom:21px">How to play</div>`;
   },
   match(d, seat) {
     const v = d.voice, [yours, theirs] = seatColors(d, seat), [tYours, tTheirs] = seatText(d, seat);

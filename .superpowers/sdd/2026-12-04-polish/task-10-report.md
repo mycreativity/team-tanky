@@ -6,7 +6,7 @@ Date: 4 December 2026. Branch `feat/polish-brand`. Status: **waiting for the own
 
 `/Users/jaspersteenweg/Projects/team-tanky-brand/art/brand/index.html`
 
-It needs a local static server so the fonts load, for example `cd art/brand && python3 -m http.server 8791`, then open `http://127.0.0.1:8791/`. It also opens via `file://`.
+Open it directly (double-click; checked over `file://` in headless Chrome: all six font faces report `loaded`) or through a static server: `cd art/brand && python3 -m http.server 8791`, then `http://127.0.0.1:8791/`.
 
 ## Screenshots to show the owner
 
@@ -40,16 +40,16 @@ Clock digits were measured in the page at the HUD size:
 - Marcellus (B) has proportional digits, 5.6 to 15.3 px.
 - Archivo (C) has equal digits, 11.2 px each.
 
-So the clocks of A and B need a fixed-width box per digit in task 11. The page says so.
+So the clocks of A and B need a fixed-width box per digit in task 11. The page says so. Marcellus's zero is also round like a capital O ("07:42" can read as "O7:42"); the page offers Source Sans 3 with tabular figures for B's clock as the alternative.
 
 Contrast, WCAG 2, rounded down:
-- **Side colours as small text:** they fail on A's panel (Highlanders 3.1) and on B's paper (Tidewardens 3.7). A and B now have text tints that keep the hue: A `#9fb3c6` 6.3 and `#d98a5f` 5.0; B `#445d75` and `#8a4322`, both above 4.5. These are used for the side names and the banners. The hue shift against the game's side colours is 0 to 1 degree everywhere.
+- **Side colours as small text:** they fail on A's panel (Highlanders 3.1) and on B's paper (Tidewardens 3.7). A and B now have text tints that keep the hue: A `#9fb3c6` 6.3 and `#d98a5f` 5.0; B `#445d75` and `#8a4322`, both above 4.5. These are used for the side names and the banners. The hue shift against the game's side colours is 0 to 2 degrees everywhere (largest: B's `#8a4322` at 19° against `#ad5f36` at 21°).
 - **Text straight over the island:** A's cream measures 2.4 against the light ground and C's light text 2.7. The wordmarks and taglines over the picture therefore rely on a dark shadow. All other text sits on a panel.
 - **B:** paper measures 2.5 against the light ground, so each card keeps an ink line and a shadow. Brass measures 2.6 on paper, so it is used only as a rim and ornament, never as text.
 - **C:** light text on the 90 % panel over the lightest ground stays above 12.
 
 Other checks:
-- **Safe area and targets:** all buttons are at least 44 px. The corner buttons sit inside the iPhone landscape safe area.
+- **Safe area and targets:** all buttons, and B's "How to play" link, have a hit area of at least 44 px. The corner buttons sit inside the iPhone landscape safe area.
 - **Marks at 32 px:** the A tank was redrawn because the first version read as a bar chart. It now has a muzzle brake, continuous tracks and a wider hull. B's roundel reads, but the waves thin out. C's split hill reads best. C's dark tile merges with a dark ground, which is normal for an app icon.
 
 ## What the owner must judge

@@ -94,7 +94,7 @@ table.plain th { color: var(--muted); font-weight: 600; }
 .b .btn.tile.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .b .title { left: 0; right: 0; top: 20px; text-align: center; font-size: 50px; line-height: 1; color: var(--paper); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65); }
 .b .tag { left: 0; right: 0; top: 76px; text-align: center; font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper); text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8); }
-.b .link { color: var(--paper); font-size: 14px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); border-bottom: 1px solid rgba(239, 230, 207, 0.6); }
+.b .link { color: var(--paper); font-size: 14px; line-height: 44px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(239, 230, 207, 0.6); }
 .b .strip { left: 252px; top: 12px; width: 340px; height: 50px; border-radius: 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .b .clock { font-size: 19px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
 .b .bar { width: 130px; height: 7px; background: #d9cfb4; border-radius: 4px; box-shadow: 0 0 0 1px var(--brass); }
