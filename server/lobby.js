@@ -48,8 +48,14 @@
 //     the waiting screen says only "Waiting for the other player…".
 //   - {type: 'playBot'} (only sent by a page opened with ?bot=now, for testing; README) is
 //     Play followed by the bot match at once.
-//   - The bot's seat counts as taken (a visitor is told 'full') and can never be claimed:
-//     it has no token. Its orders go through orderMove / orderAttack for its own side, with
+//   - Takeover: the bot only keeps a seat until a real player wants it. A visitor during a
+//     bot match is told 'idle' (Play is open, nothing says why), and a Play (or playBot, or
+//     a rematch) from it takes the bot's side at once: mid-match with that side's tanks as
+//     they are (their orders cleared), or on the end screen (then a rematch needs both
+//     players, as in any match of two). The bot stops; the first player is told nothing
+//     new and plays on. So two phones that tap Play a little apart always end up in one
+//     match. With both seats held by players, a visitor is told 'full' as before.
+//     The bot's seat can never be claimed by a hello: it has no token. Its orders go through orderMove / orderAttack for its own side, with
 //     a player's order credit, at most one a step and never in a step that carried out the
 //     player's order (createBotDriver in bot.js).
 //   - Rematch: the human's ask starts the new match at once (the bot is always ready).
@@ -102,7 +108,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
 
   function standing(c) {
     if (c.side !== null) return state;
-    return seats[0] && seats[1] ? 'full' : 'idle';
+    return human(0) && human(1) ? 'full' : 'idle'; // the bot's seat is open to a player
   }
 
   function welcome(conn) {
@@ -189,10 +195,35 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
       waitingSince = now();
     } else if (!seats[1] && state === 'waiting') {
       seats[1] = { token: c.token, goneSince: null };
-    } else return welcome(conn); // full
+    } else if (botSide !== null) return takeOver(conn, c);
+    else return welcome(conn); // full
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
     if (seats[1]) startMatch();
     else broadcast();
+  }
+
+  /**
+   * A player takes the bot's side (see the header): the bot stops, that side's tanks keep
+   * where they are with no orders, and the newcomer gets its welcome and the full state.
+   */
+  function takeOver(conn, c) {
+    const side = botSide;
+    seats[side] = { token: c.token, goneSince: null };
+    botSide = null;
+    driver = null;
+    rematch[side] = false;
+    if (match) {
+      for (const t of match.tanks) {
+        if (t.side !== side) continue;
+        t.path = null; t.dest = null; t.target = null; t.attackAngle = null; t.chase = null;
+      }
+    }
+    for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
+    for (const [k, kc] of conns) {
+      if (kc.token === null) continue;
+      if (kc.side === side) { welcome(k); sendFull(k); kc.eventsFrom = events.length; kc.queue.length = 0; }
+      else if (kc.side === null) welcome(k); // other visitors: now 'full'
+    }
   }
 
   /** Play, then the bot match at once (the ?bot=now test hook). */
@@ -223,6 +254,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
       if (msg.type === 'play') return play(conn, c);
       if (msg.type === 'playBot') return playBot(conn, c);
       if (msg.type === 'rematch') {
+        if (state === 'ended' && c.side === null && botSide !== null) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
         rematch[c.side] = true;
         if (botSide !== null) rematch[botSide] = true; // the bot is always ready

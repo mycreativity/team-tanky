@@ -1,7 +1,7 @@
 // The lobby and the computer opponent (server/lobby.js with src/sim/bot.js), on an injected
 // clock and the open fixture: the wait, the ?bot=now hook, a second player before the wait
-// is over, rematch, a visitor, leaving, and that nothing a player receives tells a bot
-// match from a match against a person.
+// is over, rematch, a second player taking over the bot's side (playing and ended), leaving,
+// and that nothing a player receives tells a bot match from a match against a person.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -145,19 +145,103 @@ test('rematch in a bot match starts the next one at once; the lobby stays a bot 
   assert.equal(env.last(a, 'full').result, null);
 });
 
-test('a visitor during a bot match is told full, cannot take the bot\'s seat, and gets no state', () => {
+/** A lobby with player a in a bot match that has run `seconds`, the bot's tanks under way. */
+function botMatch(seconds = 8) {
   const env = setup();
   const a = env.join();
   env.lobby.message(a, { type: 'play' });
   env.at(WAIT);
   assert.equal(env.lobby.botSide, 1);
+  for (let i = 0; i < Math.round(seconds * 30); i++) env.lobby.step();
+  return { env, a };
+}
+
+test('takeover during play: a second player\'s Play takes the bot\'s side at once, tanks as they are, orders cleared', () => {
+  const { env, a } = botMatch(8);
+  const m = env.lobby.match;
+  const before = new Map(m.tanks.filter((t) => t.side === 1).map((t) => [t.id, { x: t.x, z: t.z }]));
+  assert.ok(m.tanks.some((t) => t.side === 1 && (t.path || t.target !== null)), 'the bot\'s tanks had orders');
+  const driver = env.lobby.bot;
+  const b = env.join();
+  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: null, state: 'idle' }, 'Play is open to a visitor during a bot match');
+  const aMsgs = env.sent.get(a).length;
+  env.lobby.message(b, { type: 'play' });
+  assert.ok(env.lobby.match === m, 'the same match goes on');
+  assert.equal(env.lobby.botSide, null);
+  assert.equal(env.lobby.bot, null, 'the bot stops');
+  assert.equal(env.lobby.state, 'playing');
+  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'playing' });
+  const full = env.last(b, 'full');
+  assert.equal(full.side, 1);
+  for (const t of m.tanks.filter((k) => k.side === 1)) {
+    const p = before.get(t.id);
+    assert.ok(Math.hypot(t.x - p.x, t.z - p.z) < 1e-9, 'tanks where they were');
+    assert.ok(t.path === null && t.dest === null && t.target === null, 'orders cleared');
+  }
+  assert.equal(env.sent.get(a).length, aMsgs, 'the first player is told nothing new');
+  // The bot never orders again: its old driver is not stepped; side 1's tanks stay put
+  // until b orders them, and b's orders work.
+  const orders = driver.stats.orders;
+  for (let i = 0; i < 30 * 5; i++) env.lobby.step();
+  assert.equal(driver.stats.orders, orders, 'no bot order after the takeover');
+  for (const t of m.tanks.filter((k) => k.side === 1 && k.hp > 0)) assert.ok(t.path === null && t.target === null, `tank ${t.id} has no order from a bot`);
+  const ids = m.tanks.filter((t) => t.side === 1 && t.hp > 0).map((t) => t.id);
+  env.lobby.message(b, { type: 'move', ids: [ids[0]], x: 300, z: 141 });
+  env.lobby.step();
+  assert.ok(m.tanks.find((t) => t.id === ids[0]).dest, 'the newcomer orders side 1');
+  assert.equal(env.last(b, 'snap').routes[ids[0]] !== undefined, true, 'and gets its routes');
+  // A third visitor now: both seats are players.
   const v = env.join();
-  assert.deepEqual(env.last(v), { type: 'welcome', token: env.token(v), side: null, state: 'full' });
-  env.lobby.message(v, { type: 'play' });
-  env.lobby.message(v, { type: 'playBot' });
   assert.equal(env.last(v).state, 'full');
-  assert.equal(env.lobby.seats[1].bot, true, 'the bot keeps its seat');
-  // No token can claim the bot's seat (it has none; a hello's token is a string).
+  env.lobby.message(v, { type: 'play' });
+  assert.equal(env.last(v).state, 'full');
+});
+
+test('takeover after a bot match ended: Play (or Rematch) replaces the bot, then a rematch needs both', () => {
+  for (const how of ['play', 'rematch']) {
+    const { env, a } = botMatch(2);
+    end(env.lobby, 1);
+    const b = env.join();
+    assert.equal(env.last(b).state, 'idle');
+    env.lobby.message(b, { type: how });
+    assert.equal(env.lobby.botSide, null);
+    assert.equal(env.lobby.state, 'ended');
+    assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'ended', rematch: [false, false] });
+    assert.ok(env.last(b, 'full').result, 'the full state with the result');
+    const m = env.lobby.match;
+    env.lobby.message(a, { type: 'rematch' });
+    assert.ok(env.lobby.match === m, 'no new match on one ask: the other side is a player now');
+    assert.deepEqual(env.last(b).rematch, [true, false]);
+    env.lobby.message(b, { type: 'rematch' });
+    assert.ok(env.lobby.match !== m);
+    assert.equal(env.lobby.state, 'playing');
+    assert.equal(env.lobby.botSide, null, 'a match of two players');
+    assert.equal(env.lobby.bot, null);
+  }
+});
+
+test('after a takeover the first player reconnects to its side, and so does the newcomer; leaving needs both gone', () => {
+  const { env, a } = botMatch(4);
+  const tokenA = env.token(a);
+  const b = env.join();
+  const tokenB = env.token(b);
+  env.lobby.message(b, { type: 'play' });
+  env.t = 100;
+  env.lobby.close(a);
+  env.lobby.close(b);
+  const a2 = env.join(tokenA), b2 = env.join(tokenB);
+  assert.equal(env.last(a2).side, 0);
+  assert.equal(env.last(b2).side, 1);
+  assert.equal(env.last(a2, 'full').side, 0);
+  assert.equal(env.last(b2, 'full').side, 1);
+  env.lobby.close(a2);
+  env.at(100 + RULES.abandonTime + 5);
+  assert.equal(env.lobby.state, 'playing', 'b is still there');
+});
+
+test('a visitor during a bot match gets no state and no hello token can claim the bot\'s seat', () => {
+  const { env } = botMatch(1);
+  const v = env.join();
   for (const token of ['nullnull', 'bot-seat-1']) {
     const w = env.join(token);
     assert.equal(env.last(w).side, null);
@@ -165,7 +249,8 @@ test('a visitor during a bot match is told full, cannot take the bot\'s seat, an
   const ids = env.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id);
   env.lobby.message(v, { type: 'move', ids, x: 300, z: 141 });
   for (let i = 0; i < 4; i++) env.lobby.step();
-  assert.equal(env.sent.get(v).filter((m) => m.type === 'snap' || m.type === 'full').length, 0, 'no match state for a visitor');
+  assert.equal(env.sent.get(v).filter((m) => m.type === 'snap' || m.type === 'full').length, 0, 'no match state before taking the seat');
+  assert.equal(env.lobby.botSide, 1, 'an order is no Play: the bot keeps its seat');
 });
 
 test('the player gone 120 s ends a bot match as today (not at 119 s); reconnecting before keeps it', () => {
