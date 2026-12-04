@@ -455,3 +455,56 @@ test('the wake lock is let go after 3 min in waiting or ended; a welcome, a tap 
   assert.equal(w.locks.held, null, 'and for 3 min only');
   c.close();
 });
+
+test("a page on the wrong level is moved to the match's level: onLevel once, token kept, nothing more handed on", () => {
+  const w = fakeWorld();
+  const got = [];
+  const moved = [];
+  const c = connectGame(w.options({
+    level: 'island_02',
+    onLevel: (name) => moved.push(name),
+    onWelcome: (m) => got.push(['welcome', m.level]), onFull: () => got.push(['full']), onSnap: () => got.push(['snap']),
+    onRefused: () => got.push(['refused']),
+  }));
+  w.last.open();
+  // nobody has tapped Play: the page stays on its own island
+  w.last.receive(welcome('idle', { side: null, level: null }));
+  // the same level: as before
+  w.last.receive(welcome('idle', { side: null, level: 'island_02' }));
+  assert.deepEqual(got, [['welcome', null], ['welcome', 'island_02']]);
+  assert.deepEqual(moved, []);
+  assert.equal(c.moved, null);
+  // the first player chose Tiny: moved once, the welcome's token stored first (the reload keeps it)
+  w.last.receive(welcome('idle', { side: null, level: 'island_03', token: 'new_token_after' }));
+  assert.deepEqual(moved, ['island_03']);
+  assert.equal(c.moved, 'island_03');
+  assert.equal(w.storage.getItem(TOKEN_KEY), 'new_token_after');
+  // nothing reaches the page any more: it would draw the match on the wrong island
+  w.last.receive(welcome('playing', { side: 1, level: 'island_03' }));
+  w.last.receive({ type: 'full', level: 'island_03', tanks: [] });
+  w.last.receive({ type: 'snap', tanks: [] });
+  w.last.receive({ type: 'refused', x: 1, z: 2 });
+  assert.equal(got.length, 2, 'no welcome, full, snap or refused after the move');
+  assert.deepEqual(moved, ['island_03'], 'onLevel only once');
+  c.close();
+
+  // a full state naming another level moves the page too (a seated reconnect)
+  const w2 = fakeWorld();
+  const moved2 = [];
+  const fulls = [];
+  const c2 = connectGame(w2.options({ level: 'island_01', onLevel: (n) => moved2.push(n), onFull: (m) => fulls.push(m) }));
+  w2.last.open();
+  w2.last.receive({ type: 'full', level: 'island_02', tanks: [] });
+  assert.deepEqual(moved2, ['island_02']);
+  assert.equal(fulls.length, 0);
+  c2.close();
+
+  // a page without a level never moves
+  const w3 = fakeWorld();
+  const moved3 = [];
+  const c3 = connectGame(w3.options({ onLevel: (n) => moved3.push(n) }));
+  w3.last.open();
+  w3.last.receive(welcome('idle', { side: null, level: 'island_03' }));
+  assert.deepEqual(moved3, []);
+  c3.close();
+});

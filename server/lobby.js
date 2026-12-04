@@ -18,6 +18,14 @@
 //   - Every change of standing sends each connection its 'welcome' again; a seated player also
 //     gets the 'full' state whenever a match starts or after it reconnects.
 //
+// The level: the first Play (the one that takes side 0) names it (`level`, checked by
+// `hasLevel`; an absent or unknown one gives `defaultLevel`). From then on it is the lobby's
+// level: the second player, the computer opponent, a takeover of its side and every rematch
+// play it, and a later Play's level is ignored. Every welcome and full state carries it, also
+// to a connection without a seat, so a page showing another island moves to it before Play
+// (client.js). It is cleared only with the seats (both players gone RULES.abandonTime); the
+// next first Play chooses again. `createMatch(level)` builds each match on it.
+//
 // Orders: queued per connection (at most QUEUE_MAX waiting, more are dropped) and carried out
 // at the start of a step while the side has credit: each side earns one order every
 // ORDER_EVERY steps (3 a second), up to ORDER_BURST saved up. A move order runs its route
@@ -94,11 +102,17 @@ function randomToken() {
  * seconds a lone player waits before the computer takes the other side (null: never);
  * `createBot(side)` makes the bot for a match (src/sim/bot.js createBot; the server seeds it);
  * `log(text)` reports a bot that failed (it is dropped and the match goes on without it).
+ * `defaultLevel`: the level when the first Play names none (or one `hasLevel` refuses);
+ * `createMatch(level)` is then called with the lobby's level for every match.
  */
-export function createLobby({ createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {} }) {
+export function createLobby({
+  createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {},
+  defaultLevel = null, hasLevel = (name) => name === defaultLevel,
+}) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
+  let level = null; // the match's level folder, from the first Play until the seats are cleared
   let match = null;
   let steps = 0;
   let events = []; // match events since the last snap
@@ -120,7 +134,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
 
   function welcome(conn) {
     const c = conns.get(conn);
-    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c) };
+    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level };
     if (msg.state === 'ended') msg.rematch = [...rematch];
     send(conn, msg);
   }
@@ -128,7 +142,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
   function sendFull(conn) {
     const c = conns.get(conn);
     if (!match || c.side === null) return;
-    if (send(conn, encodeFull(match, c.side, state)) !== false) { c.stamps = match.tracks.count; c.stale = false; }
+    if (send(conn, encodeFull(match, c.side, state, level)) !== false) { c.stamps = match.tracks.count; c.stale = false; }
     else c.stale = true;
   }
 
@@ -153,7 +167,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
   }
 
   function startMatch() {
-    match = createMatch();
+    match = createMatch(level);
     drainEvents(match);
     state = 'playing';
     steps = 0;
@@ -194,10 +208,11 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
     c.eventsFrom = events.length; // the full holds the events so far
   }
 
-  function play(conn, c) {
+  function play(conn, c, wanted) {
     if (c.side !== null) return welcome(conn); // seated already: it has the full state
     if (!seats[0]) {
       seats[0] = { token: c.token, goneSince: null };
+      level = wanted !== undefined && wanted !== null && hasLevel(wanted) ? wanted : defaultLevel;
       state = 'waiting';
       waitingSince = now();
     } else if (!seats[1] && state === 'waiting') {
@@ -234,8 +249,8 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
   }
 
   /** Play, then the bot match at once (the ?bot=now test hook). */
-  function playBot(conn, c) {
-    if (c.side === null) play(conn, c);
+  function playBot(conn, c, wanted) {
+    if (c.side === null) play(conn, c, wanted);
     if (c.side !== null && state === 'waiting' && !seats[1 - c.side]) startBotMatch();
   }
 
@@ -258,8 +273,8 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
       if (!c || !msg) return;
       if (msg.type === 'hello') return hello(conn, c, msg.token);
       if (c.token === null) return; // nothing before hello
-      if (msg.type === 'play') return play(conn, c);
-      if (msg.type === 'playBot') return playBot(conn, c);
+      if (msg.type === 'play') return play(conn, c, msg.level);
+      if (msg.type === 'playBot') return playBot(conn, c, msg.level);
       if (msg.type === 'rematch') {
         if (state === 'ended' && c.side === null && botSide !== null) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
@@ -332,6 +347,7 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
       if (taken.some((s) => s.goneSince === null)) return;
       if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
       seats = [null, null];
+      level = null; // the next first Play chooses again
       match = null;
       botSide = null;
       driver = null;
@@ -344,6 +360,8 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
     },
 
     get state() { return state; },
+    /** The match's level folder (null while nobody has tapped Play). */
+    get level() { return level; },
     get match() { return match; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
     /** The bot's side while it plays (null in a match of two players or none). */

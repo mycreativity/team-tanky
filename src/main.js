@@ -36,7 +36,10 @@
 //                           the plateau bar and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
-//   ?level=<name>           which level folder (default DEFAULT_LEVEL); on failure the error is shown
+//   ?level=<name>           which level folder; on failure the error is shown. Without it the
+//                           online page opens on the level last chosen on this device, else
+//                           island_02 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
+//                           online the match's level wins (the page moves there: online_game.js)
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
@@ -110,8 +113,10 @@ import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 import { createOnline } from './net/online_game.js';
+import { pageLevel } from './net/levels.js';
+import { defaultStorage } from './net/client.js';
 
-const DEFAULT_LEVEL = 'island_01';
+const DEFAULT_LEVEL = 'island_01'; // the sandbox's; online: net/levels.js
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
@@ -143,7 +148,8 @@ async function main() {
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
-  const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
+  const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
+  const level = await loadLevel(levelName);
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const models = loadKitModels(level, { mid: quality.geometry === 'screen' });
   const { ground, atlas } = await art;
@@ -187,6 +193,7 @@ async function main() {
     return createOnline(level, stage, terrain, models, wear, {
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
+      levelName, // the match's level may differ: the page then moves to it
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },

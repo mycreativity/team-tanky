@@ -1,5 +1,6 @@
 // The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
-// an idle player on island_01 and on the open fixture, the orders it gives, its behaviours
+// an idle player on island_01 and on the open fixture, a few bot duels on each level a match
+// can be chosen on (src/net/levels.js: island_02 and island_03 besides island_01), the orders it gives, its behaviours
 // (taking the ring, focus fire, pulling back, dead ends, never idle) and its cost.
 
 import { test, before } from 'node:test';
@@ -15,6 +16,7 @@ import { captureSite } from '../src/sim/capture.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
+import { LEVELS } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
@@ -96,6 +98,27 @@ test('bot against bot on island_01: seeded duels end, with fights, valid orders 
   assert.ok(length / N < RULES.matchTime, 'shorter than the clock on average');
   // ... and island_01 is half-turn symmetric, so neither side wins nearly all.
   assert.ok(wins[0] >= 2 && wins[1] >= 2, `wins ${wins}`);
+});
+
+test('bot against bot on every level of the level choice: island_02 and island_03 duels end in fights, no order refused or invalid', async () => {
+  for (const name of LEVELS.map((l) => l.name).filter((n) => n !== 'island_01')) { // island_01: the test above
+    const level = await loadLevelFromDisk(ROOT, name);
+    const wins = [0, 0];
+    for (let seed = 1; seed <= 3; seed++) {
+      const { match, events, drivers } = duel(level, seed);
+      assert.ok(match.result, `${name} seed ${seed} ends`);
+      assert.equal(match.result.reason, 'eliminated', `${name} seed ${seed}: a decisive fight, not the clock`);
+      wins[match.result.winner]++;
+      assert.ok(events.filter((e) => e.type === 'shot').length > 20, `${name} seed ${seed}: they fight`);
+      assert.ok(events.filter((e) => e.type === 'destroyed').length >= 5, `${name} seed ${seed}: tanks are destroyed`);
+      for (const d of drivers) {
+        assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
+        assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
+        assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
+      }
+    }
+    console.log(`# ${name}: bot against bot, side 0 / side 1 wins ${wins[0]} / ${wins[1]}`);
+  }
 });
 
 test('bot against bot on the open fixture: seeded duels end with valid orders', () => {

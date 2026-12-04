@@ -1,0 +1,64 @@
+// The levels a match can be played on, shared by the server (server/main.js loads them all at
+// start), the protocol (a Play's `level` must be one of them) and the Play overlay (one button
+// each). The first player to tap Play chooses; the other player, the computer opponent and a
+// takeover of its side play that level (server/lobby.js). Pure, no browser or Node APIs.
+//
+// The page remembers the last level chosen on this device (localStorage 'tanky.level'), and
+// opens on it when the address has no ?level. A welcome naming another level than the page
+// shows moves the page there (client.js onLevel; online_game.js reloads with ?level=).
+
+export const LEVELS = [
+  { name: 'island_01', label: 'Large' },
+  { name: 'island_02', label: 'Small' },
+  { name: 'island_03', label: 'Tiny' },
+];
+export const DEFAULT_LEVEL = 'island_02'; // Small
+export const LEVEL_KEY = 'tanky.level';
+
+/** Whether `name` is one of LEVELS. */
+export function isLevel(name) {
+  return typeof name === 'string' && LEVELS.some((l) => l.name === name);
+}
+
+/** The level chosen last on this device (localStorage; `storage` may be null or throw), or null. */
+export function readLevelChoice(storage) {
+  try {
+    const v = storage?.getItem(LEVEL_KEY) ?? null;
+    return isLevel(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers `name` as this device's choice; false when it is not a level or storage refuses. */
+export function writeLevelChoice(storage, name) {
+  try {
+    if (!storage || !isLevel(name)) return false;
+    storage.setItem(LEVEL_KEY, name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The level folder the page opens: ?level when given (any folder, for the sandbox and tests);
+ * else the sandbox's own default; else the device's last choice; else DEFAULT_LEVEL.
+ */
+export function pageLevel(params, storage, sandboxDefault) {
+  const asked = params.get('level');
+  if (asked) return asked;
+  if (params.has('sandbox') && sandboxDefault) return sandboxDefault;
+  return readLevelChoice(storage) ?? DEFAULT_LEVEL;
+}
+
+/**
+ * The address of this page on level `name`: the same query with ?level=name, without ?view
+ * (a view of another island means nothing there). `href` is location.href.
+ */
+export function levelHref(href, name) {
+  const url = new URL(href);
+  url.searchParams.set('level', name);
+  url.searchParams.delete('view');
+  return url.toString();
+}

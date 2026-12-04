@@ -25,6 +25,12 @@
 //   a new connection is welcomed, onRestart is called (the page reloads: its files may have
 //   changed, and the match is gone anyway).
 // - Orders are not queued while disconnected: send() returns false and the order is lost.
+// - The level: `level` is the level folder this page shows. A welcome or full state naming
+//   another level (the match's, chosen by the first Play: src/net/levels.js) calls
+//   onLevel(that level) once, after the welcome's token is stored (so the page keeps its
+//   identity across the reload that follows); from then on nothing more is handed to the page,
+//   which would draw the match on the wrong island. A welcome with level null (nobody has
+//   tapped Play yet) leaves the page on its own level.
 // - A screen wake lock (navigator.wakeLock, where the browser has it) is held while this page
 //   has a seat (the welcome's side is 0 or 1) and the lobby state is 'waiting', 'playing' or
 //   'ended', so a phone does not lock while it waits for the other player or for a rematch.
@@ -138,6 +144,8 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {(state: string, msg) => void} [opts.onState]  the lobby state of each welcome
  * @param {(open: boolean) => void} [opts.onConnection]  the socket opened or was lost
  * @param {() => void} [opts.onRestart]  welcomed again after the server went away for a redeploy (1001)
+ * @param {string} [opts.level]  the level folder this page shows
+ * @param {(level: string) => void} [opts.onLevel]  the match is on another level than `level` (once)
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
  * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
  * window (for 'pageshow', 'online' and 'offline'), wakeLock; and hiddenMs, staleMs, watchdogMs, wakeIdleMs.
@@ -145,7 +153,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  *   readonly connected: boolean, readonly attempt: number}}
  */
 export function connectGame({
-  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart,
+  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, level = null, onLevel,
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
@@ -164,6 +172,7 @@ export function connectGame({
   let restarted = false; // the last close was the server's 1001
   let wakeTimer = null; // lets the wake lock go outside 'playing'
   let wentOffline = false; // an 'offline' event since the last resume
+  let moved = null; // the match's level, once it turned out not to be this page's
 
   function connect() {
     timer = null;
@@ -204,18 +213,29 @@ export function connectGame({
     sock.onerror = () => {}; // a close follows
   }
 
+  /** Whether `msg` names a level other than this page's (then onLevel, once, and nothing more). */
+  function elsewhere(msg) {
+    if (moved !== null) return true;
+    if (level === null || typeof msg.level !== 'string' || msg.level === '' || msg.level === level) return false;
+    moved = msg.level;
+    onLevel?.(moved);
+    return true;
+  }
+
   function dispatch(msg) {
+    if (moved !== null) return; // the page is on its way to the match's level
     switch (msg.type) {
       case 'welcome':
         attempt = 0;
         writeToken(storage, msg.token);
+        if (elsewhere(msg)) return;
         state = msg.state ?? null;
         wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
         if (restarted) { restarted = false; onRestart?.(); }
         onWelcome?.(msg);
         onState?.(state, msg);
         break;
-      case 'full': onFull?.(msg); break;
+      case 'full': if (!elsewhere(msg)) onFull?.(msg); break;
       case 'snap': onSnap?.(msg); break;
       case 'refused': onRefused?.(msg); break;
       default: break;
@@ -293,6 +313,8 @@ export function connectGame({
     get state() { return state; },
     get connected() { return !!ws && ws.readyState === OPEN; },
     get attempt() { return attempt; },
+    /** The match's level when it is not this page's (onLevel was called), else null. */
+    get moved() { return moved; },
     send(msg) {
       if (!ws || ws.readyState !== OPEN) return false;
       try {

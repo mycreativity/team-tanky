@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
+import { LEVELS } from '../src/net/levels.js';
 
 test('the lobby overlay: Play, waiting, match in progress, hidden while playing, the end screen', () => {
   const connecting = overlayModel({ connected: false, state: null });
@@ -90,4 +91,25 @@ test("Task 7's [Rematch] reads Waiting… once asked, is disabled while the conn
   assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: false });
   syncMatchHud(hud, { seated: true, state: 'ended', side: 1, rematch: [true, false], connected: false });
   assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: true }, 'the other asked; this one is offline');
+});
+
+test('the level choice under [Play]: Large / Small / Tiny while the level is open; hidden once set; "Loading the island…"', () => {
+  const s = { connected: true, state: 'idle', levels: LEVELS, choice: 'island_02' };
+  const open = overlayModel(s);
+  assert.deepEqual(open.card.choices, [
+    { name: 'island_01', label: 'Large', selected: false, disabled: false },
+    { name: 'island_02', label: 'Small', selected: true, disabled: false },
+    { name: 'island_03', label: 'Tiny', selected: false, disabled: false },
+  ]);
+  assert.deepEqual(open.card.button, { label: 'Play', action: 'play', disabled: false });
+  assert.ok(overlayModel({ ...s, joining: true }).card.choices.every((c) => c.disabled), 'greyed while joining');
+  assert.ok(overlayModel({ ...s, connected: false }).card.choices.every((c) => c.disabled), 'greyed while reconnecting');
+  const joiner = overlayModel({ ...s, locked: true });
+  assert.equal(joiner.card.choices, null, 'a joiner plays the match\'s level: no choice');
+  assert.equal(joiner.card.button.disabled, false, 'but [Play] stays');
+  assert.equal(overlayModel({ ...s, state: 'waiting', side: 0 }).card.choices, undefined, 'none while waiting');
+  assert.deepEqual(overlayModel({ ...s, state: 'playing', side: 0 }), { card: null, banner: null });
+  const loading = overlayModel({ ...s, locked: true, loading: true });
+  assert.deepEqual(loading, { card: { title: 'Team Tanky', text: 'Loading the island…', button: null }, banner: null });
+  assert.equal(overlayModel({ ...s, state: 'playing', side: 1, loading: true }).card.text, 'Loading the island…');
 });

@@ -54,7 +54,7 @@ async function loopRuns(server, n = 3) {
 
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {}, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, ...opts });
   try {
     await fn(server);
   } finally {
@@ -116,7 +116,7 @@ async function twoPlayers(server) {
   a.send({ type: 'hello' });
   const wa = await a.welcome('idle');
   a.send({ type: 'play' });
-  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting' });
+  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01' });
   const b = await Client.open(server.port);
   b.send({ type: 'hello' });
   const wb = await b.welcome('idle');
@@ -305,7 +305,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     await sleep(300);
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing' });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01' });
     const f = await a2.full();
     const count = f.stamps.data.length / STAMP_FLOATS;
     assert.equal(f.stamps.from, 0);
@@ -429,7 +429,7 @@ test('both gone 120 s ends the match', async () => {
     // The old token no longer has a side; a new match can start.
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle' });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null });
     a2.send({ type: 'play' });
     assert.equal((await a2.welcome('waiting')).side, 0);
     a2.close(); c.close();

@@ -1,7 +1,11 @@
 // The online page's lobby layer over the island (style.css #play-overlay): a card in the middle
 // that never blocks the rest of the screen, so the island can be panned and zoomed behind it.
 //   connecting           "Connecting…", [Play] greyed
-//   idle                 [Play]
+//   idle                 [Play], and under it the level choice: one button per level
+//                        (src/net/levels.js: Large / Small / Tiny), the chosen one pressed, while
+//                        no level is set yet (`locked`: somebody tapped Play already, so this
+//                        player joins that match's level and the choice is hidden)
+//   loading              "Loading the island…" (the page is moving to the match's level)
 //   (Play tapped)        [Play] greyed, "Joining…", until the server answers
 //   waiting              "Waiting for the other player…"
 //   full (lobby state)   "Match in progress" as a small banner: a third visitor watches the island
@@ -34,22 +38,33 @@ export function resultTitle(result, side) {
 /**
  * What the overlay shows. `s`: {connected, state (the lobby state of the last welcome, or null
  * before one), joining (Play tapped, no answer yet), side, rematch ([side 0 asked, side 1
- * asked]), result, endHud (Task 7's match HUD draws the end screen)}.
- * @returns {{card: null | {title, text, button: null | {label, action, disabled}}, banner: string|null}}
+ * asked]), result, endHud (Task 7's match HUD draws the end screen), levels ([{name, label}]
+ * to choose from), choice (the chosen level's name), locked (the match's level is set
+ * already), loading (moving to the match's level)}.
+ * @returns {{card: null | {title, text, button: null | {label, action, disabled}, choices?: null |
+ *   [{name, label, selected, disabled}]}, banner: string|null}}
  */
 export function overlayModel(s) {
-  const { connected = false, state = null, joining = false, side = null, rematch = null, result = null, endHud = false } = s;
+  const {
+    connected = false, state = null, joining = false, side = null, rematch = null, result = null, endHud = false,
+    levels = [], choice = null, locked = false, loading = false,
+  } = s;
   const lost = state !== null && !connected;
   const banner = (text) => ({ card: null, banner: lost ? 'Reconnecting…' : text });
+  if (loading) return { card: { title: TITLE, text: 'Loading the island…', button: null }, banner: null };
   if (state === null) {
     return { card: { title: TITLE, text: 'Connecting…', button: { label: 'Play', action: 'play', disabled: true } }, banner: null };
   }
   switch (state) {
-    case 'idle':
+    case 'idle': {
+      const off = joining || !connected;
+      const choices = locked || !levels.length ? null
+        : levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === choice, disabled: off }));
       return {
-        card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play', action: 'play', disabled: joining || !connected } },
+        card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play', action: 'play', disabled: off }, choices },
         banner: null,
       };
+    }
     case 'waiting':
       return { card: { title: TITLE, text: lost ? 'Reconnecting…' : 'Waiting for the other player…', button: null }, banner: null };
     case 'full':
@@ -108,10 +123,11 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
 }
 
 /**
- * @param {{onPlay: () => void, onRematch: () => void}} handlers
+ * @param {{onPlay: () => void, onRematch: () => void, onChoose?: (name: string) => void}} handlers
+ *   onChoose: a level button was tapped
  * @returns {{element: HTMLElement, set(s): void, readonly model: object}}
  */
-export function createPlayOverlay({ onPlay, onRematch }) {
+export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {} }) {
   const element = document.createElement('div');
   element.id = 'play-overlay';
   const card = document.createElement('div');
@@ -121,7 +137,11 @@ export function createPlayOverlay({ onPlay, onRematch }) {
   const text = document.createElement('p');
   const button = document.createElement('button');
   button.type = 'button';
-  card.append(title, text, button);
+  const choiceRow = document.createElement('div');
+  choiceRow.className = 'level-choice';
+  choiceRow.setAttribute('role', 'group');
+  choiceRow.setAttribute('aria-label', 'Island size');
+  card.append(title, text, button, choiceRow);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
   banner.setAttribute('role', 'status');
@@ -133,6 +153,12 @@ export function createPlayOverlay({ onPlay, onRematch }) {
     if (button.disabled) return;
     if (action === 'play') onPlay();
     else if (action === 'rematch') onRematch();
+  });
+
+  choiceRow.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (!b || b.disabled || !b.dataset.level) return;
+    onChoose(b.dataset.level);
   });
 
   let key = '';
@@ -161,6 +187,18 @@ export function createPlayOverlay({ onPlay, onRematch }) {
           button.disabled = c.button.disabled;
           action = c.button.action;
           button.id = `${c.button.action}-button`;
+        }
+        choiceRow.hidden = !c.choices;
+        if (c.choices) {
+          while (choiceRow.children.length > c.choices.length) choiceRow.lastChild.remove();
+          c.choices.forEach((ch, i) => {
+            let b = choiceRow.children[i];
+            if (!b) { b = document.createElement('button'); b.type = 'button'; choiceRow.appendChild(b); }
+            b.textContent = ch.label;
+            b.dataset.level = ch.name;
+            b.setAttribute('aria-pressed', String(ch.selected));
+            b.disabled = ch.disabled;
+          });
         }
       }
       banner.hidden = !model.banner;

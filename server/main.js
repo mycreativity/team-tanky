@@ -7,8 +7,12 @@
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
-// The match: island_01 (or LEVEL), loaded from disk once at start; each match and rematch
-// gets a navigation grid of its own (wrecks change it) and a random seed. The loop steps it
+// The levels: every level a match can be played on (src/net/levels.js LEVELS: island_01,
+// island_02, island_03) is loaded from disk once at start and kept in memory: about 72 MB
+// retained for the three (island_01 alone 47 MB), RSS about 300 MB after start against 240 MB
+// with island_01 alone (Node 26, after GC). The first Play chooses the match's level (server/lobby.js); LEVEL
+// (default island_02) is only the level of a Play that names none. Each match and rematch gets
+// a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
 // at most MAX_CATCHUP_STEPS steps per wake-up, the rest of a backlog dropped, so it never
 // races to catch up and never drifts), and the lobby sends a snapshot every 2nd step.
@@ -44,6 +48,7 @@ import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { SIM_DT, createClock } from '../src/sim/drive.js';
 import { MAX_MESSAGE_BYTES, parseClientMessage } from '../src/net/protocol.js';
+import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const HEARTBEAT_MS = 10000; // ping interval; a connection silent for one interval is closed
@@ -90,9 +95,18 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
   return () => { stopped = true; cancel(timer); };
 }
 
+/** Every level of LEVELS from <root>/levels/, as a Map name -> Level. */
+export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name)) {
+  const levels = new Map();
+  for (const name of names) levels.set(name, await loadLevelFromDisk(root, name));
+  return levels;
+}
+
 /**
  * Starts the server. Options: `port` (0 for a free one), `host`, `root` (the repository, for
- * the files and the level), `level` (a loaded Level; else `levelName` is loaded from disk),
+ * the files and the levels), `levels` (a Map name -> Level; else every level of LEVELS is
+ * loaded from disk), `level` (one loaded Level instead, under the name `levelName`; for the
+ * tests), `levelName` (the default level: a Play that names none plays it),
  * `mode` ('duel'), `seed` (a number for every match; else random per match), `now` (seconds,
  * for the leaving rule; monotonic by default), `monotonic` (seconds, for the match loop and
  * the rate limit), `heartbeatMs`, `botWait` (seconds before a lone player plays the computer;
@@ -100,14 +114,16 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
-  port = 80, host, root = ROOT, level = null, levelName = 'island_01', mode = 'duel', seed = null,
+  port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log,
 } = {}) {
-  const lvl = level ?? await loadLevelFromDisk(root, levelName);
+  const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
+  if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
-  const makeMatch = () => createMatch(lvl, buildNavGrid(lvl), {
-    mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0,
-  });
+  const makeMatch = (name) => {
+    const lvl = all.get(name) ?? all.get(levelName);
+    return createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+  };
 
   // conn = {ws, unsent: bytes of messages other than fulls not yet written, fulls: fulls in flight}
   const send = (conn, msg) => {
@@ -143,7 +159,9 @@ export async function startServer({
       return false;
     }
   };
-  const lobby = createLobby({ createMatch: makeMatch, now, send, botWait, createBot: makeBot, log });
+  const lobby = createLobby({
+    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, defaultLevel: levelName, hasLevel: (name) => all.has(name),
+  });
   const guard = (what, fn) => {
     try {
       fn();
@@ -199,11 +217,12 @@ export async function startServer({
   });
   server.on('error', (err) => log(`http server error: ${err.message}`));
   const actual = server.address().port;
-  log(`team-tanky listening on port ${actual}`);
+  log(`team-tanky listening on port ${actual}; levels ${[...all.keys()].join(', ')} (default ${levelName})`);
 
   return {
     port: actual,
     lobby,
+    levels: all,
     async close() {
       stopLoop();
       clearInterval(heartbeat);
@@ -241,7 +260,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error(`BOT_WAIT must be seconds or 'off', not ${wait}`);
       process.exit(1);
     }
-    const server = await startServer({ port, levelName: process.env.LEVEL || 'island_01', botWait });
+    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;

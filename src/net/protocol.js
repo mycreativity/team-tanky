@@ -6,9 +6,12 @@
 //   {type: 'hello', token?}        first message on every connection; `token` (8-64 letters,
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one)
-//   {type: 'play'}                 take a side: the first player gets side 0, the second side 1
-//                                  (see server/lobby.js for who the other side can be)
-//   {type: 'playBot'}              Play without waiting for a second player (a test hook, see
+//   {type: 'play', level?}         take a side: the first player gets side 0, the second side 1
+//                                  (see server/lobby.js for who the other side can be). The
+//                                  first player's `level` (one of src/net/levels.js LEVELS; an
+//                                  unknown or absent one: the server's default) is the match's
+//                                  level; a later player's is ignored
+//   {type: 'playBot', level?}      Play without waiting for a second player (a test hook, see
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
@@ -17,19 +20,21 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, rematch?}
+//   {type: 'welcome', token, side, state, level, rematch?}
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
-//       one to keep, `side` 0 | 1 | null, `state`:
+//       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
+//       first Play, kept through rematches) or null while nobody has tapped Play, also for a
+//       client with no seat: a page showing another level moves there (client.js), `state`:
 //         'idle'     no side yet, and Play is open
 //         'waiting'  has a side, waiting for the other player
 //         'playing'  has a side, the match runs
 //         'ended'    has a side, the match has a result (end screen); `rematch` is then
 //                    [side 0 asked, side 1 asked]
 //         'full'     no side, and both sides are taken (a third visitor)
-//   {type: 'full', side, state, mode, t, time, tanks, routes, wrecks, shells, craters, capture,
-//    result, stamps}
+//   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
+//    capture, result, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
-//       rematch. Its `stamps` hold every track stamp so far (from 0).
+//       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
 //   {type: 'snap', t, tanks, routes, shells, capture, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
@@ -62,6 +67,7 @@
 
 import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
+import { isLevel } from './levels.js';
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -89,6 +95,7 @@ export function parseClientMessage(text) {
       return typeof m.token === 'string' && TOKEN.test(m.token) ? { type: 'hello', token: m.token } : null;
     case 'play':
     case 'playBot':
+      return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default
     case 'rematch':
       return { type: m.type };
     case 'move':
@@ -172,12 +179,12 @@ function roundDeep(v) {
 
 /**
  * The whole match for the player of `side` (0 | 1; null for no routes). `state` is the
- * receiver's lobby state, sent along for convenience.
+ * receiver's lobby state, sent along for convenience; `level` the match's level folder.
  */
-export function encodeFull(match, side = null, state = null) {
+export function encodeFull(match, side = null, state = null, level = null) {
   return {
     type: 'full',
-    side, state, mode: match.mode,
+    side, state, level, mode: match.mode,
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0).map(tankTuple),
     routes: routesOf(match, side),

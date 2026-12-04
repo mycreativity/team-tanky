@@ -8,6 +8,16 @@
 // - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
 //   screen and [Rematch], which sends {type: 'rematch'}). With ?bot=now (`playBot`) [Play]
 //   sends {type: 'playBot'} instead (a test hook, see the README).
+// - Level (src/net/levels.js): under [Play] the level choice (Large / Small / Tiny), while
+//   the welcome's `level` is null (nobody has tapped Play). It starts on the island this page
+//   shows (`levelName`) when that is one of them, else on the device's last choice; a tap
+//   remembers it (localStorage) and [Play] sends it ({type: 'play', level}). When a welcome or
+//   full state names another level than this page shows (the first player chose it, or this
+//   player chose another island than the one behind the card), client.js calls onLevel: the
+//   card says "Loading the island…" and the page reloads on that level (?level=, the rest of
+//   the address kept but ?view; the token stays in localStorage, so a seated player is seated
+//   again). Loading the island in place would mean rebuilding every view main.js makes from the
+//   level; the reload is a few seconds on a phone and keeps main.js as it is.
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
 //   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
@@ -55,9 +65,10 @@ import { createCombatView } from '../render/combat_view.js';
 import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { baseOf } from '../sim/match.js';
-import { connectGame, socketUrl } from './client.js';
+import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createPlayOverlay, syncMatchHud } from '../ui/play_overlay.js';
+import { LEVELS, DEFAULT_LEVEL, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -71,10 +82,16 @@ const NO_SHELLS = [];
  * @param {object} terrain
  * @param {Map} models the tank models (main.js loadTankModels)
  * @param {object} wear the wear map
- * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, playBot?: boolean, url?: string, preset?: string}} env
- *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE)
+ * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, playBot?: boolean, url?: string, preset?: string,
+ *   levelName?: string, storage?: Storage | null, moveTo?: (href: string) => void}} env
+ *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE);
+ *   levelName: the level folder this page loaded; storage: for the remembered level choice;
+ *   moveTo: opens the page on another level (location.replace)
  */
-export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset }) {
+export function createOnline(level, stage, terrain, models, wear, {
+  focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
+  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href),
+}) {
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes
@@ -97,12 +114,22 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
   let settleUntil = 0;
   let focusedSide = null;
   let holdView = keepView; // ?view: no camera move until the first match state has come
+  let choice = isLevel(levelName) ? levelName : readLevelChoice(storage) ?? DEFAULT_LEVEL; // the level [Play] asks for
+  let matchLevel = null; // the welcome's level: the match's, once somebody tapped Play
+  let loading = false; // on the way to the match's level
 
   const overlay = createPlayOverlay({
     onPlay() {
-      if (client.send({ type: playBot ? 'playBot' : 'play' })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
+      writeLevelChoice(storage, choice);
+      if (client.send({ type: playBot ? 'playBot' : 'play', level: choice })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
+    onChoose(name) {
+      if (!isLevel(name)) return;
+      choice = name;
+      writeLevelChoice(storage, name);
+      showLobby();
+    },
   });
 
   function askRematch() {
@@ -115,7 +142,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
   const seated = () => side === 0 || side === 1;
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
-    overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud });
+    overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, loading });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
     requestRender();
   }
@@ -134,6 +161,13 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
 
   const client = connectGame({
     url,
+    level: levelName,
+    onLevel(name) { // the match is on another island: open the page there (see the header)
+      if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return; }
+      loading = true;
+      showLobby();
+      moveTo(levelHref(location.href, name));
+    },
     onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
     onConnection(open) {
       connected = open;
@@ -143,6 +177,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
       side = msg.side ?? null;
       state = msg.state ?? null;
       rematch = msg.rematch ?? null;
+      matchLevel = msg.level ?? null;
       joining = false;
       if (!inMatch() && view.hasMatch) { view.clear(); result = null; } // the match is gone (the lobby reset, or no seat)
       if (seated() && side !== focusedSide) focusOwn(null);
@@ -259,6 +294,6 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
       showSelection();
     },
   };
-  overlay.set({ connected, state, joining, side, rematch, result, endHud: false }); // no frame request yet: main.js is still setting up
+  overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, loading }); // no frame request yet: main.js is still setting up
   return play;
 }
