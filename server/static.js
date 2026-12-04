@@ -4,6 +4,7 @@
 //     files under src/, vendor/, assets/ and levels/. Never server/, tests/, package files or
 //     any dotfile; a path with a '.' or '..' segment (also percent-encoded), a backslash or a
 //     NUL is refused, and a file whose real path (symlinks resolved) leaves the root too.
+//     src/sim/bot.js is refused too: only the server imports it (the page never does).
 //     Everything refused is a 404, like a file that is not there. Directories are 404 too
 //     (nginx's try_files found no index file in them either). Only GET and HEAD.
 //   - MIME types: nginx's mime.types lacked .glb and .u16, so they were set per location;
@@ -33,6 +34,7 @@ const gzip = promisify(zlib.gzip);
 
 const TOP_FILES = new Set(['index.html', 'style.css', 'version.txt']);
 const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels']);
+const SERVER_ONLY = new Set(['src/sim/bot.js']); // under src/ but never loaded by the page
 const GZIP_MIN = 1024; // bytes
 
 const MIME = {
@@ -136,6 +138,7 @@ export function allowedPath(url) {
   if (parts.some((p) => p.startsWith('.'))) return null; // '.', '..' and dotfiles
   if (parts.length === 0) return ['index.html'];
   if (parts.length === 1) return TOP_FILES.has(parts[0]) ? parts : null;
+  if (SERVER_ONLY.has(parts.join('/'))) return null;
   return TOP_DIRS.has(parts[0]) ? parts : null;
 }
 

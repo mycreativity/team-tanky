@@ -143,7 +143,7 @@ export async function startServer({
       return false;
     }
   };
-  const lobby = createLobby({ createMatch: makeMatch, now, send, botWait, createBot: makeBot });
+  const lobby = createLobby({ createMatch: makeMatch, now, send, botWait, createBot: makeBot, log });
   const guard = (what, fn) => {
     try {
       fn();

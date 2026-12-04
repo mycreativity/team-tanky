@@ -55,6 +55,12 @@
 //     players, as in any match of two). The bot stops; the first player is told nothing
 //     new and plays on. So two phones that tap Play a little apart always end up in one
 //     match. With both seats held by players, a visitor is told 'full' as before.
+//     The takeover does not wait for the first player: one who is away (dropped, locked
+//     phone) keeps its seat and comes back to the match with its token, now against the
+//     newcomer. (A newcomer on another tab or after clearing its storage has a new token, so
+//     it is a new player and takes the bot's side.)
+//   - A bot that throws (a bug) is dropped and logged once; the match goes on for the player
+//     with that side's tanks standing, and the seat stays open to a takeover.
 //     The bot's seat can never be claimed by a hello: it has no token. Its orders go through orderMove / orderAttack for its own side, with
 //     a player's order credit, at most one a step and never in a step that carried out the
 //     player's order (createBotDriver in bot.js).
@@ -86,9 +92,10 @@ function randomToken() {
  * bound by the caller); `now()` is the time in seconds (for leaving and the bot's wait);
  * `send(conn, message)` delivers a message and returns false when it could not. `botWait`:
  * seconds a lone player waits before the computer takes the other side (null: never);
- * `createBot(side)` makes the bot for a match (src/sim/bot.js createBot; the server seeds it).
+ * `createBot(side)` makes the bot for a match (src/sim/bot.js createBot; the server seeds it);
+ * `log(text)` reports a bot that failed (it is dropped and the match goes on without it).
  */
-export function createLobby({ createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side) }) {
+export function createLobby({ createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {} }) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
@@ -286,8 +293,16 @@ export function createLobby({ createMatch, now, send, newToken = randomToken, bo
         carryOut(conn, c, c.queue.shift());
         ordered = true;
       }
-      // The bot thinks and orders only in a step without a player's route searches.
-      if (driver) driver.step(match, { busy: ordered });
+      // The bot thinks and orders only in a step without a player's route searches. A bot
+      // that throws is dropped (logged once): the match goes on without it.
+      if (driver) {
+        try {
+          driver.step(match, { busy: ordered });
+        } catch (err) {
+          driver = null;
+          log(`bot stopped: ${err && err.stack ? err.stack : err}`);
+        }
+      }
       if (!match.result) {
         stepMatch(match);
         events.push(...drainEvents(match));

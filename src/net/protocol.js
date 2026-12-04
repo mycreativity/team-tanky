@@ -7,10 +7,9 @@
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one)
 //   {type: 'play'}                 take a side: the first player gets side 0, the second side 1
-//                                  (a player left waiting long enough plays the computer,
-//                                  which the messages never tell: server/lobby.js)
-//   {type: 'playBot'}              Play, then the match against the computer at once (sent only
-//                                  by a page opened with ?bot=now, for testing)
+//                                  (see server/lobby.js for who the other side can be)
+//   {type: 'playBot'}              Play without waiting for a second player (a test hook, see
+//                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
 //   {type: 'rematch'}              on the end screen; a new match starts when both players ask

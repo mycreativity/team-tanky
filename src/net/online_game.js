@@ -6,10 +6,8 @@
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
 // - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
-//   screen and [Rematch], which sends {type: 'rematch'}). A player left waiting plays the
-//   computer after a while (server/lobby.js); the page is not told and shows nothing else.
-//   For testing, ?bot=now (`playBot`) makes [Play] send {type: 'playBot'}: the match against
-//   the computer starts at once.
+//   screen and [Rematch], which sends {type: 'rematch'}). With ?bot=now (`playBot`) [Play]
+//   sends {type: 'playBot'} instead (a test hook, see the README).
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
 //   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
