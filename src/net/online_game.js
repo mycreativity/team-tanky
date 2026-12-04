@@ -31,7 +31,7 @@
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
 //   setWrecks), the wear map (stampNew; restampAll after a full state, which also follows a
 //   reconnect), the combat view (render/combat_view.js), the match HUD (ui/match_hud.js) and
-//   the health bars (ui/health_bars.js).
+//   the health bars (ui/health_bars.js); main.js reads units, events, capture and markSide for the edge markers.
 // - Orders: a tap with a selection sends move or attack at once and the ring shows at once
 //   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
 //   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
@@ -261,7 +261,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, capture: null, side: 0, result: null }; // reused every frame
+  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null }; // reused every frame
+  let events = [], capture = null; // the last frame's, for the edge markers
   const _v = new THREE.Vector3();
 
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
@@ -295,6 +296,12 @@ export function createOnline(level, stage, terrain, models, wear, {
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
     get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
+    /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks, events and capture, and the side
+     *  to mark for (null unless this player plays a running match). */
+    get units() { return units; },
+    get events() { return events; },
+    get capture() { return capture; },
+    get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
     busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active; },
@@ -305,13 +312,14 @@ export function createOnline(level, stage, terrain, models, wear, {
       sync.apply(f); // wear map, effects, craters, wrecks and the capture ring (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
+      events = f.events; capture = f.capture;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       tanks.update(units, 1, viewRect);
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result;
+        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units;
         hud.update(hudArgs);
       }
       if (hints) hintFrame(time, viewRect, f.capture, f.t);

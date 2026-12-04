@@ -8,6 +8,8 @@
 //     captures; the holder's label turns into a pill in its colour while it holds the
 //     plateau (fixed widths: nothing shifts as the bar changes). The top corners stay free
 //     (debug gear left, frame-rate line right).
+//   - the force count (ui/force_count.js) between each label and its end of the bar: a pip per
+//     tank, dimmed when lost; fed by update's `units` (the live tanks), skipped without them.
 //   - the end screen once there is a result: "You win" / "You lose" / "Draw", the reason in
 //     plain words, and [Rematch] (calls onRematch). The button is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
@@ -19,6 +21,7 @@
 
 import { RULES } from '../sim/rules.js';
 import { SIDE_COLOR } from './sides.js';
+import { createForceCount } from './force_count.js';
 
 const TIME_SLACK = 1e-6; // as capture.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
@@ -96,7 +99,7 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
 
 /**
  * @param {{onRematch?: () => void}} [opts]
- * @returns {{element: HTMLElement, update({time, capture, side, result}): void}}
+ * @returns {{element: HTMLElement, update({time, capture, side, result, units}): void}}
  */
 export function createMatchHud({ onRematch } = {}) {
   const element = document.createElement('div');
@@ -125,6 +128,9 @@ export function createMatchHud({ onRematch } = {}) {
   const fillYou = $(element, '.plateau-fill-you'), fillEnemy = $(element, '.plateau-fill-enemy');
   const labelYou = $(element, '.plateau-you'), labelEnemy = $(element, '.plateau-enemy');
   const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason');
+  const force = createForceCount();
+  labelYou.after(force.you);
+  labelEnemy.before(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
   $(end, '.match-end-rematch').addEventListener('click', () => {
     if (!rematchArmed(shownAt, performance.now())) return;
@@ -140,7 +146,8 @@ export function createMatchHud({ onRematch } = {}) {
   return {
     element,
     endElement: end,
-    update({ time = 0, capture = null, side = 0, result = null } = {}) {
+    update({ time = 0, capture = null, side = 0, result = null, units = null } = {}) {
+      if (units) force.update(units, side);
       const left = timeLeft(time);
       set('clock', clockSeconds(left), () => { clockText.textContent = formatClock(left); });
       set('warm', left <= LAST_MINUTE && !result, (v) => clock.classList.toggle('match-clock-late', v));

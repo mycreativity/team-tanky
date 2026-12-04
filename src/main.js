@@ -56,7 +56,9 @@
 //                           tanky.audio.play(name, {x, z}) to play any sound of the manifest
 //                           (shot_light, shot_heavy, hit_armour, hit_wreck, miss_land, miss_water, destroyed)
 //                           tanky.hints (first-match hints: event('select' | 'move' | 'attack' | 'refused' | 'selectMany'),
-//                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots
+//                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots;
+//                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
+//                           'plateau', 'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
 //                           of every combat sound and a volley, to pick them by ear
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
@@ -126,6 +128,8 @@ import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
 import { createHintsView } from './ui/hints_view.js';
+import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
+import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, captureMoved } from './ui/hints.js';
 import { createHaptics } from './ui/haptics.js';
@@ -247,6 +251,30 @@ async function main() {
     }
     hintsView.place();
   }
+  // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
+  // fire or lost, the plateau while the enemy takes or holds it, and your selected tanks, when out of view.
+  // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
+  const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
+  let marks = null;
+  const plateauSite = (level.sites ?? []).find((s) => s.kind === 'capture') ?? null;
+  const viewProj = new THREE.Matrix4();
+  const markIn = {
+    now: 0, side: null, units: null, events: null, capture: null, plateau: plateauSite, selected: (id) => play.selection.has(id),
+    matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
+  };
+  function markFrame() {
+    const side = play.markSide; // null outside a running match: nothing shows
+    markIn.side = side;
+    markIn.ring = null;
+    if (side === 0 || side === 1) {
+      const lay = marks.layout();
+      viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
+      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events; markIn.capture = play.capture;
+      markIn.width = size.width; markIn.height = size.height;
+      markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
+    }
+    marks.update(awareness.markers, awareness.update(markIn), side);
+  }
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
     const units = play?.engineUnits;
@@ -319,8 +347,14 @@ async function main() {
   // demand and the sea's run at ANIM_FPS, and their gaps say nothing about speed.
   const pointersDown = new Set();
   let wheelUntil = 0;
+  // A tap on an edge marker glides the camera there (ui/awareness.js glideAt); a pan or a zoom stops it.
+  const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
+  function glideTo(x, z) {
+    Object.assign(glide, { on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, t0: performance.now() / 1000 });
+    requestRender();
+  }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false);
+  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false);
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -344,7 +378,9 @@ async function main() {
   function updateHud(now) {
     if (hud.element.hidden || now - hudTime < HUD_INTERVAL_MS) return;
     hudTime = now;
+    const len = hud.element.textContent.length;
     hud.set({ fps: meter.fps, ms: meter.ms, ratio: stage.renderer.getPixelRatio(), preset: preset.name });
+    if (hud.element.textContent.length !== len) marks?.measure(); // its width changed: it is an edge-marker keep-out
   }
 
   let pending = false;
@@ -362,6 +398,10 @@ async function main() {
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
     if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
+    if (glide.on) {
+      if (glideAt(glide, performance.now() / 1000, glideAtOut)) glide.on = false;
+      rig.focus.x = glideAtOut.x; rig.focus.z = glideAtOut.z;
+    }
     rig.update();
     terrain.update(rig.camera, rig.focus);
     props.update(rig.camera);
@@ -372,6 +412,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
+    if (marks) markFrame(); // after the frame's units and events
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
@@ -426,10 +467,12 @@ async function main() {
 
   const gestures = createGestures({
     onPan(dx, dy) {
+      glide.on = false;
       rig.panByPixels(dx, dy, size.width, size.height);
       requestRender();
     },
     onZoom(factor, x, y) {
+      glide.on = false;
       rig.zoomAt(factor, groundPoint(x, y));
       requestRender();
     },
@@ -467,6 +510,7 @@ async function main() {
     // camera when the new match's state comes.
     play.hud = createMatchHud({
       onRematch() {
+        awareness.reset(); // tank ids repeat in the next match
         audio.unlock(); // a user gesture (online, play.rematch unlocks too)
         cues.fadePhrases(); // the end phrase fades out, it is not cut
         play.rematch();
@@ -478,6 +522,7 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
+    marks = createEdgeMarkers({ onTap: glideTo });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
@@ -511,6 +556,7 @@ async function main() {
   onSettingChange((key) => {
     if (key !== 'showFps') return;
     hud.element.hidden = !readoutOn();
+    marks?.measure(); // the frame-rate line is a keep-out
     hudTime = 0; // shown with a fresh reading at the next frame
     requestRender();
   });
@@ -549,6 +595,10 @@ async function main() {
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
+      awareness: { // edge markers (ui/awareness.js): a source at a world point for screenshots, and the camera glide
+        model: awareness, glideTo,
+        inject(kind, x, z, seconds) { awareness.inject(kind, x, z, performance.now() / 1000, seconds); requestRender(); },
+      },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
@@ -697,7 +747,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const NO_SHELLS = [];
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, capture: null, side: 0, result: null }; // reused every frame
+  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null }; // reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -748,6 +798,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
     get engineUnits() { return match.result ? null : match.tanks; },
+    /** For the edge markers (main.js markFrame): the tanks, the capture, and the side to mark for (null after the result). */
+    get units() { return match.tanks; },
+    get capture() { return match.capture; },
+    get markSide() { return match.result ? null : side; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);
@@ -796,7 +850,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
       combat.setCapture(match.capture);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result;
+        hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks;
         play.hud.update(hudArgs);
       }
       hintFrame(time, view);

@@ -57,6 +57,8 @@
   /* duration */
   --dur-arm: 0.7s;                /* [Rematch] fading in before it is armed */
   --dur-fade: 0.2s;               /* a hint or card fading in or out */
+  --dur-pulse: 0.6s;              /* an edge marker's pulse at a hit */
+  --dur-loss: 0.8s;               /* a force-count pip dimming when its tank is lost */
 }
 
 html,
@@ -290,6 +292,15 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #match-hud .plateau-fill-you { right: 50%; background: var(--you); transform-origin: right center; }
 #match-hud .plateau-fill-enemy { left: 50%; background: var(--enemy); transform-origin: left center; }
 #match-hud .plateau-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(var(--ink-rgb), 0.6); }
+/* The force count (ui/force_count.js) beside each end of the plateau bar: a pip per tank, a heavy's larger;
+   a lost tank's pip dims. Heavies sit next to the bar on both sides. */
+#match-hud .force { display: flex; align-items: center; gap: 3px; }
+#match-hud .force-enemy { flex-direction: row-reverse; }
+#match-hud .pip { flex: none; border-radius: 50%; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
+#match-hud .force-enemy .pip { background: var(--enemy); }
+#match-hud .pip-light { width: 6px; height: 6px; }
+#match-hud .pip-heavy { width: 9px; height: 9px; }
+#match-hud .pip-lost { opacity: 0.22; }
 
 /* The end screen: over the game's buttons (#controls 18), under the rotate notice (40). */
 #match-end {
@@ -709,3 +720,62 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 @media (max-width: 560px) {
   #how-to-play .htp-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Edge markers (ui/edge_markers.js): over the canvas, inside the safe area, clear of the HUD and the buttons
+   (the page slides them along the edge). Each is a 44 px tap target with a small glass pill: a dot and,
+   for more than one tank, a count. Alert red: your tank under fire (filled, pulses once per hit) or lost
+   (a ring); the enemy's colour, a diamond: the plateau; your colour, quieter: your selected tanks. */
+#edge-markers {
+  position: fixed;
+  top: max(var(--edge-s), env(safe-area-inset-top));
+  right: max(var(--edge-s), env(safe-area-inset-right));
+  bottom: max(var(--edge-s), env(safe-area-inset-bottom));
+  left: max(var(--edge-s), env(safe-area-inset-left));
+  z-index: 18;
+  pointer-events: none;
+}
+#edge-markers .edge-marker {
+  position: absolute;
+  left: calc(var(--tap) / -2);
+  top: calc(var(--tap) / -2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#edge-markers .edge-marker[hidden] { display: none; }
+#edge-markers .edge-pill {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: 11px;
+  background: rgba(var(--panel-rgb), 0.78);
+  color: var(--ink);
+  font: 700 var(--text-xs)/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+#edge-markers .edge-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+#edge-markers .edge-count:empty { display: none; }
+#edge-markers [data-kind="hit"] .edge-pill { box-shadow: inset 0 0 0 1.5px var(--danger); }
+#edge-markers [data-kind="lost"] .edge-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+#edge-markers [data-kind="plateau"] .edge-dot { border-radius: var(--radius-xs); background: var(--enemy); transform: rotate(45deg) scale(0.85); }
+#edge-markers [data-kind="selected"] .edge-pill { background: rgba(var(--panel-rgb), 0.5); }
+#edge-markers [data-kind="selected"] .edge-dot { background: var(--you); box-shadow: 0 0 0 1.5px rgba(var(--ink-rgb), 0.75); }
+/* A pulse per hit: two identical keyframes, swapped to restart it without a layout read. */
+#edge-markers [data-pulse="a"] .edge-pill { animation: edge-pulse-a var(--dur-pulse) ease-out; }
+#edge-markers [data-pulse="b"] .edge-pill { animation: edge-pulse-b var(--dur-pulse) ease-out; }
+@keyframes edge-pulse-a { from { transform: scale(1.3); background: var(--danger); } to { transform: scale(1); } }
+@keyframes edge-pulse-b { from { transform: scale(1.3); background: var(--danger); } to { transform: scale(1); } }
