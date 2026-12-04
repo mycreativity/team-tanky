@@ -45,3 +45,77 @@ This task ends with a choice by the owner. It builds nothing in the game.
 - [ ] `art/BRAND.md` and the final SVG files exist after the choice.
 
 **Depends on:** nothing. Run it early; tasks 11, 12 and 13 wait for the owner's choice.
+
+---
+
+## Progress on 4 December 2026 (stopped part-way; continue from here)
+
+The task was started and stopped before the page was finished. Nothing was shown to the owner yet, and no direction is chosen.
+
+### What exists in `art/brand/`
+
+- `index.html`: the page's text and structure (intro, "Today", "Side by side", the recommendation, notes). It loads `directions.js`, **which is not written yet**, so the page shows no mockups. The script must fill `#compare` (the three start screens side by side at a small scale) and `#directions` (each direction in full).
+- `directions.css`: the page styles and the complete mockup styles for the three directions, scoped as `.a`, `.b` and `.c`. A mockup is a `.fit` box (scale in `--s`) around a `.screen` of 844 x 390 px whose children are absolutely placed.
+- `fonts/`: the five typefaces as TTF with their OFL texts, recorded in `art/sources/README.md`.
+- `img/`: screenshots as JPG at 1688 x 780. `now-play`, `now-match`, `now-end`: the current screens. `bg-wide` (the small island from far out), `bg-base` (the west base, all tanks selected), `bg-fight` (a firefight on the plateau with both factions in view) and `bg-after` (the same spot after the fight, wrecks smoking): backgrounds without interface.
+
+### Still to do
+
+1. Write `directions.js`: for each direction the four mockups (start over `bg-wide`, match over `bg-fight`, end card over `bg-after`, loading on a flat ground), the match screen a second time from the mountain seat ("yours" is then rust), the name candidates, the faction names, the wordmark and the mark at 180 px and 32 px on a light and a dark ground, the palette with contrast numbers computed in the page, a type specimen, the interface character and the voice table.
+2. Have the page set `<html data-state="ready">` after `document.fonts.ready`, shoot every mockup, and compare the three at thumbnail size: they must not be confused with each other.
+3. Show the owner, record the choice, then write `art/BRAND.md` and the outlined SVG files (fontTools is installed; Archivo needs an instance at its width and weight before outlining).
+4. Write the report and copy the screenshots to `.superpowers/sdd/2026-12-04-polish/`.
+
+### The three directions as designed
+
+Side hues are fixed by the tank paint: blue-grey for the fleet, rust for the mountain faction. A direction may shift the tint, not the hue.
+
+| | A: Field Issue | B: Tide & Tor | C: Tableland |
+|---|---|---|---|
+| Idea | Army issue: stencil lettering on painted steel plates | A sea chart and its brass instruments | Quiet modern panels; the island does the talking |
+| Name | Team Tanky (kept); alternative: Tanky | Tide & Tor; alternative: The Tableland | Tableland; alternative: Highground |
+| Factions | The Fleet, The Highlanders | The Tidewardens, The Torfolk | Coast, Crag |
+| Typefaces | Saira Stencil One (wordmark, clock), Barlow Condensed 500 and 600 (text), all capitals with wide spacing | Marcellus (titles, buttons, clock), Source Sans 3 (text) | Archivo: width 125 and weight 800 for the wordmark and titles, width 92 and weight 600 for text |
+| Shapes and material | Rectangular plates with two cut corners, dark olive, a thin cream inner line; the primary button is a cream plate | Light paper cards with an ink line and a brass outer line, 3 px corners; the HUD is one paper strip; round paper buttons | Dark solid panels with 16 px corners and no lines; pill buttons; a segmented control for the island |
+| Palette | panel `#2b2f24`, on-panel `#ece4cf`, accent `#d9a441`, alert `#d9483b`, fleet `#7189a0`, mountain `#b5633a` | paper `#efe6cf`, ink `#2a2620`, brass `#b08a3e`, sea green `#2f5a5a` (primary button), alert `#b3372c`, fleet `#5d7791`, mountain `#a4532c` | panel `#171b1e`, on-panel `#f3f1ea`, accent `#e9c46a`, alert `#e5533d`, fleet `#7a93ab`, mountain `#c26a3c` |
+| Motion | Snaps in within 120 ms, no easing | A 200 ms fade, as a card laid on the table | A 200 ms fade with a short slide up |
+| Mark | A tank seen from above, cut as a stencil (two tracks, hull, turret ring, barrel), cream on a dark olive square with cut corners | A paper roundel with a brass ring: a flat-topped hill in ink over two wave lines in sea green, a small four-pointed star above | A flat-topped hill split down the middle, the left half rounded and blue-grey, the right half angular and rust, on a dark rounded square |
+| Start screen | Wordmark top left; bottom left a column: "Sector" with three plates, then a wide "Deploy" plate; small plates bottom right for the field manual and settings | Title centred at the top with a spaced line under it; a paper card low in the middle with three island tiles and "Set out"; text links in the corners | Wordmark large at the bottom left with a tagline; bottom right the segmented island control and a "Play" pill; no card |
+| Match HUD | One plate at the top centre: stencil clock, a bar with tick marks, side labels, force pips as small bars | One paper strip: serif clock, a brass-framed bar, faction names, force pips as dots | No panel: a clock pill, a slim bar, and a chip per side with a colour dot and a count |
+| End card | A plate with a stencil title in the accent colour, a three-row table, the rematch plate and the sector row | A paper card with a serif title, a ruled table, "Play again" and the island tiles | A wide panel with the title, three large numbers side by side, a "Rematch" pill and the segmented control |
+| Loading | Dark olive ground, the wordmark, a bar of twelve blocks | Paper ground, the title in ink, a thin brass bar | Dark ground, the wordmark, a 4 px bar |
+
+The voice on the real strings:
+
+| String today | A | B | C |
+|---|---|---|---|
+| Play | DEPLOY | Set out | Play |
+| Large / Small / Tiny | SECTOR: LARGE / SMALL / TINY | Large, long roads / Small, an even fight / Tiny, at close quarters | Large / Small / Tiny |
+| Waiting for the other player… | AWAITING OPPONENT | Waiting for a rival to land… | Waiting for the other player… |
+| You win / You lose / Draw | VICTORY / DEFEATED / STALEMATE | The island is yours / The island is lost / Neither side prevails | You win / You lose / Draw |
+| Every enemy tank is destroyed. | ALL ENEMY ARMOUR DESTROYED | Every Torfolk tank lies burnt out. | Every enemy tank is destroyed. |
+| Plateau taken / lost | PLATEAU SECURED / PLATEAU LOST | The Tableland is yours / The Tableland has fallen | You hold the plateau / The enemy holds the plateau |
+| Rematch | REMATCH | Play again | Rematch |
+| Loading the island… | LOADING TERRAIN | Charting the island… | Loading the island |
+| Tagline | ISLAND DUEL · 2 PLAYERS | A duel for the Tableland | Hold the high ground. |
+
+**Recommendation as drafted: B.** It is the only one that gives the game a world (the name is the two factions and the two ends of the island); light cards carry their own ground, so they read over bright sand and dark forest alike; and it is the least like other tank games. Its risk is that light cards cover more of the picture, so the match HUD must stay one small strip. A is the safe choice that keeps the name; C changes least and is cheapest to build. This recommendation was made before any mockup was rendered: check it against the rendered mockups before presenting it.
+
+### Findings
+
+- **Names, web search only (4 December 2026), no trademark check.** "Tanky Tanks" (a tank shooter on Steam and Switch) and "Tanky.io" (a browser tank game) sit close to "Team Tanky" and closer to "Tanky". "Iron Tides" (a strategy game) and "Tide of Iron" (a board wargame) exist, so "Iron Tide" was dropped. Nothing was found for "Tide & Tor" (nearest: the board game "Tide & Tangle") or for a video game called "Tableland". "The High Ground" is an unfinished tactics game on itch.io and "High Ground" a 1990 board wargame. "Holdfast" was dropped unchecked: "Holdfast: Nations at War" is a known game.
+- **The island's ground, sampled from the screenshots:** darkest (2nd percentile by luminance) about `#181b16`, lightest (98th) about `#9c937b`, median about `#675b39`. Sea foam and sand highlights are lighter than that sample.
+- **What the current screens show** (`img/now-*.jpg`): a dark brown translucent card with the title in the system font; the gear, the frame-rate line and a fullscreen button in the top corners; the HUD strip with "You" and "Enemy"; [All] bottom left; in the sandbox a West / East switch.
+- **In the match mockups, force counts, the hint line, the turn line and the edge marker** come from tasks 06 to 08 and are not in the game yet. Say so on the page.
+
+### Taking the screenshots
+
+- `tools/screenshot.sh` builds the address as `http://localhost:<PORT>/?<query>`: give the query **without** a leading `?` (`"sandbox&level=island_02"`). With a `?` the first option is silently ignored.
+- It can only shoot the game's own page. For `art/brand/index.html` use headless Chrome directly, or extend the tool.
+- The sandbox with `debug` exposes `tanky.sandbox`: `selectAll()`, `fight(x, z, gap)` (both sides placed around a point and ordered to attack), `skip(seconds)` (steps the match; `skip(700)` after a fight reaches the end card) and `match`. On `island_02` the plateau is near (320, 190): `view=320,196,110` with `fight(320, 190, 40)` gives the firefight.
+- To shoot the island without interface, inject through `--eval` a style that hides `#hud, #debug-button, #debug-panel, #controls, #match-hud, #fullscreen, #play-overlay, #match-end`.
+- The Play card needs the game server (`PORT=8081 node server/main.js`, then `PORT=8081 tools/screenshot.sh ...`).
+
+### For task 11
+
+The owner asked for tasks 10 and 11 together. Task 11 as written builds on task 01's token block and on the screens of tasks 06 to 09, none of which exist yet. Doing 11 now would mean: add the token block itself and restyle only the screens that exist today (the Play card, the match HUD, the end card, the bottom buttons, health bars, the rotate screen). Confirm that scope with the owner before starting, because task 01 may be given to another agent.

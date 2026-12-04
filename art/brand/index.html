@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brand directions</title>
+<link rel="stylesheet" href="./directions.css" />
+</head>
+<body>
+<main>
+  <header class="intro">
+    <p class="kicker">Polish task 10 · 4 December 2026</p>
+    <h1>Three brand directions</h1>
+    <p>Each direction is a complete proposal: a name, faction names, a wordmark and a mark, a palette, type, the character of the interface and the way the game speaks. Every mockup below is live HTML and CSS at the phone's size (844 x 390), drawn over real screenshots of the game, so it shows what the browser can actually draw.</p>
+    <p>The side colours keep their hue in all three: blue-grey for the fleet and rust for the mountain faction, because the tanks are painted that way.</p>
+  </header>
+
+  <section>
+    <h2>Today</h2>
+    <p>The same three screens as they are now, for comparison.</p>
+    <div class="row3 today">
+      <figure><img src="./img/now-play.jpg" alt="The current Play card" /><figcaption>Play card</figcaption></figure>
+      <figure><img src="./img/now-match.jpg" alt="The current match screen" /><figcaption>Match</figcaption></figure>
+      <figure><img src="./img/now-end.jpg" alt="The current end card" /><figcaption>End card</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Side by side</h2>
+    <div class="compare" id="compare"></div>
+  </section>
+
+  <section class="recommend">
+    <h2>Recommendation: B, Tide &amp; Tor</h2>
+    <ul>
+      <li><strong>It is the only one that gives the game a world.</strong> The name comes from the two factions and the two ends of the island, so the title, the factions and the map tell one story.</li>
+      <li><strong>It reads best over the island.</strong> Light paper cards carry their own ground, so text is as clear over bright sand as over dark forest. The two dark directions lean on the picture behind them.</li>
+      <li><strong>It is the most distinct.</strong> Stencil and dark-glass interfaces are what most tank games look like. A chart-and-brass interface next to stylised low-sun terrain is not.</li>
+      <li><strong>Its risk:</strong> light cards cover more of the picture than dark ones, so the match HUD must stay small. The mockup keeps it to one strip.</li>
+    </ul>
+    <p>A is the safe choice if you want it to say "tank game" at a glance and keep the current name. C changes least from today and is the cheapest to build.</p>
+    <p>Mixing is possible: for example B's name and factions with C's interface. Say so and task 11 builds that.</p>
+  </section>
+
+  <div id="directions"></div>
+
+  <section>
+    <h2>Notes</h2>
+    <ul>
+      <li><strong>Names were checked with a web search only,</strong> on 4 December 2026, not against trademark registers. Found: "Tanky Tanks" (a tank shooter on Steam and Switch) and "Tanky.io" (a browser tank game) sit close to "Team Tanky". "Iron Tides" and "Tide of Iron" exist, so "Iron Tide" was dropped. Nothing turned up for "Tide &amp; Tor" or for a video game called "Tableland". "The High Ground" is an unfinished tactics game on itch.io and "High Ground" a 1990 board wargame.</li>
+      <li><strong>The loading screen is on a flat ground,</strong> not over a screenshot: nothing of the island exists while it loads.</li>
+      <li><strong>The wordmarks here are live text</strong> in the direction's typeface. After the choice they are converted to outlines and stored as SVG files with the mark.</li>
+      <li><strong>Contrast numbers</strong> are computed in this page from the colours shown. The island's lightest and darkest ground were sampled from the screenshots (the 98th and 2nd percentile by luminance).</li>
+      <li><strong>Fonts:</strong> all five families are under the SIL Open Font License 1.1 and are stored with their licence texts in <code>art/brand/fonts/</code>.</li>
+      <li><strong>Force counts, the hint line, the turn line and the edge marker</strong> in the match mockups come from polish tasks 06 to 08. They are not in the game yet.</li>
+    </ul>
+  </section>
+</main>
+<script src="./directions.js"></script>
+</body>
+</html>

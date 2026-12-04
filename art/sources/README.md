@@ -36,3 +36,18 @@ The four tank models (`assets/models/tank_{fleet,mountain}_{light,heavy}.glb` an
 models) are scripted from scratch by `tools/blender/kit/tanks.py`, in the style of the boards
 `art/boards/r4-B-tanks-vloot.jpeg` and `art/boards/r6-A-tanks-berg-eigen-vormen.jpeg`. No
 third-party geometry, texture or scan goes into them.
+
+## Typefaces for the brand directions (`art/brand/fonts/`)
+
+Downloaded 4 December 2026 from `https://github.com/google/fonts` (folder `ofl/<family>/`), for the
+mockups of polish task 10. All are under the SIL Open Font License 1.1; each family's licence text
+is stored next to the files as `OFL-<family>.txt`. They are not loaded by the game yet. After the
+owner chose a direction, keep only the chosen families.
+
+| Family | Files | Authors | Used in direction |
+|---|---|---|---|
+| Saira Stencil One | `SairaStencilOne-Regular.ttf` | The Saira Stencil Project Authors (Omnibus-Type) | A: wordmark, clock |
+| Barlow Condensed | `BarlowCondensed-Medium.ttf`, `-SemiBold.ttf` | The Barlow Project Authors | A: text |
+| Marcellus | `Marcellus-Regular.ttf` | Brian J. Bonislawsky (Astigmatic) | B: titles |
+| Source Sans 3 | `SourceSans3-VF.ttf` (variable weight) | Adobe | B: text |
+| Archivo | `Archivo-VF.ttf` (variable weight and width) | The Archivo Project Authors (Omnibus-Type) | C: everything |
