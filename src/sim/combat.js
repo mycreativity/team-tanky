@@ -28,7 +28,7 @@
 // the ground at a point drawn around that spot (two more draws: an angle, and a distance of
 // the target's body radius plus MISS_CLEAR plus up to MISS_SPREAD metres), or on the water
 // surface (height 0) where the ground there is below WATER_LEVEL (a miss in the water).
-// Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage}:
+// Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage, crater}:
 // t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
 // from + (to - from) * (time - t0) / flight. The shell lands in the first step that ends at
 // or after t0 + flight:
@@ -36,9 +36,11 @@
 //     target is by then; the 'hit' event is at the shell's end, where it was drawn landing.
 //     A target already destroyed (by another shell) takes nothing: the shell strikes its
 //     wreck (a 'hit' with damage 0 at the wreck);
-//   - a miss on land adds a crater {x, z, r: CRATER_RADIUS} to match.craters. A crater is a
-//     mark on the ground only: it does not change the navigation grid. A miss in the water
-//     (ground below WATER_LEVEL) leaves no crater.
+//   - a miss on land adds a crater {x, z, r} to match.craters, r the shooter's RULES[kind].crater
+//     (kept on the shell when it is fired, as its damage: the shooter may be gone when it
+//     lands; CRATER_RADIUS for a shell without one). A crater is a mark on the ground only: it
+//     does not change the navigation grid. A miss in the water (ground below WATER_LEVEL)
+//     leaves no crater.
 //
 // Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
 // starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
@@ -112,7 +114,7 @@ const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target t
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
 const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
 const MISS_SPREAD = 5; // metres; a miss lands up to this much farther out
-const CRATER_RADIUS = 2.5; // metres
+const CRATER_RADIUS = 1.5; // metres, a crater of a shell that carries no radius of its own
 const COVER_RADIUS = 8; // metres around the target ...
 const COVER_TREES = 3; // ... with at least this many pines: among trees
 const TREE_PREFIX = 'pine_'; // the tree kinds
@@ -316,8 +318,9 @@ function land(match, s, dead) {
   const water = sampleHeight(level, x, z) < WATER_LEVEL;
   events.push({ type: 'miss', shell: s.id, x, y, z, water });
   if (!water) {
-    match.craters.push({ x, z, r: CRATER_RADIUS });
-    events.push({ type: 'crater', x, z, r: CRATER_RADIUS });
+    const r = s.crater > 0 ? s.crater : CRATER_RADIUS;
+    match.craters.push({ x, z, r });
+    events.push({ type: 'crater', x, z, r });
   }
 }
 
@@ -347,7 +350,7 @@ export function fireShell(match, shooter, target) {
     to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
   const flight = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage };
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater };
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight });
   shooter.reload = rule.reload;
