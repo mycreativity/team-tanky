@@ -50,7 +50,9 @@ This task ends with a choice by the owner. It builds nothing in the game.
 
 ## Progress on 4 December 2026 (stopped part-way; continue from here)
 
-The task was started and stopped before the page was finished. Nothing was shown to the owner yet, and no direction is chosen.
+**Update, second session (4 December 2026): scope items 1 to 3 are done; waiting for the owner's choice.** `art/brand/directions.js` now fills the page: per direction the name candidates, factions, five mockups (start, match from the fleet seat, match from the mountain seat with the opening banner, end card, loading), the wordmark and the mark at 180 and 32 px on a light and a dark ground, the palette with contrast computed in the page, a type specimen with a measured clock-digit check, the interface character with its icon set, and the voice table. The page sets `<html data-state="ready">` after the fonts and pictures load. Changes against the design table below: A and B gained side-colour text tints (A `#9fb3c6` / `#d98a5f`, B `#445d75` / `#8a4322`) because the side colours fail as small text on their panels; corner items moved inside the safe area (48 px from the sides, 21 px from the bottom); the A mark was redrawn so the tank reads at 32 px. Finding: Saira Stencil One and Marcellus have proportional digits, so A's and B's clocks need a fixed-width box per digit; Archivo's tabular figures pass. The recommendation (B) was checked against the rendered mockups and holds. Report: `.superpowers/sdd/2026-12-04-polish/task-10-report.md`. Next: the owner's choice, then step 3 below (`art/BRAND.md` and the outlined SVGs).
+
+The first session was stopped before the page was finished.
 
 ### What exists in `art/brand/`
 
