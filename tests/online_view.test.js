@@ -300,3 +300,18 @@ test('the clock stops with the last snapshot: after the end it does not run on w
   const late = w.frame(100.3);
   assert.ok(late.t > 5.1, `t ${late.t} runs on past the newest snapshot while playing`);
 });
+
+test('scene sync: onEvents (the interface cues) gets the same event list, only when there are events', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const got = [];
+  const sync = createSceneSync({ wear, combat, tanks, onEvents: (events) => got.push(events) });
+  v.applyFull(full(), 100);
+  sync.apply(v.frame(100.1));
+  assert.equal(got.length, 0);
+  v.applySnap(snap(5.1, { events: [{ type: 'captured', side: 0 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  const f = v.frame(100.21);
+  sync.apply(f);
+  assert.equal(got.length, 1);
+  assert.equal(got[0], f.events);
+});

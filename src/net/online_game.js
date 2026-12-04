@@ -91,15 +91,17 @@ const NO_SHELLS = [];
  * @param {Map} models the tank models (main.js loadTankModels)
  * @param {object} wear the wear map
  * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, playBot?: boolean, url?: string, preset?: string,
- *   levelName?: string, storage?: Storage | null, moveTo?: (href: string) => void, audio?: object | null}} env
+ *   levelName?: string, storage?: Storage | null, moveTo?: (href: string) => void, audio?: object | null, cues?: object | null}} env
  *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE);
  *   levelName: the level folder this page loaded; storage: for the remembered level choice;
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
- *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view
+ *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
+ *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, plateau and
+ *   tank events, the last minute and the end card
  */
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
-  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null,
+  levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null,
 }) {
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
@@ -109,7 +111,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => cues.onEvents(events, side) : null });
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
   const nowS = () => performance.now() / 1000;
@@ -152,6 +154,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   function askRematch() {
     audio?.unlock(); // a user gesture, as [Play]
+    cues?.fadePhrases(); // the end phrase fades out, it is not cut
     const level = nextLevel ?? endChoice;
     if (!client.send(isLevel(level) ? { type: 'rematch', level } : { type: 'rematch' })) return;
     client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen
@@ -238,6 +241,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       requestRender();
     },
     onRefused(msg) {
+      cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
       requestRender();
     },
@@ -298,6 +302,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result;
         hud.update(hudArgs);
       }
+      if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
       drawBars(camera, size);
     },
     /** After a lost WebGL context: the wear map draws the whole track log again. */
@@ -315,14 +320,16 @@ export function createOnline(level, stage, terrain, models, wear, {
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;
-      if (r.select) showSelection();
+      if (r.select) { showSelection(); cues?.select(r.select); }
       if (r.move) {
         const sent = client.send({ type: 'move', ids: r.move.ids, x: r.move.x, z: r.move.z });
+        cues?.fire(sent ? 'move' : 'refused'); // at the tap, not when the server answers
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: sent }); // before any answer; 'refused' adds the red ring
       }
       if (r.attack) {
-        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) tanks.showTarget(r.attack.target);
-        else { // not sent (connection lost): the red ring on the target, as for a move
+        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) { cues?.fire('attack'); tanks.showTarget(r.attack.target); }
+        else {
+          cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
           const t = units.find((u) => u.id === r.attack.target);
           if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
         }
@@ -330,7 +337,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     selectAll() {
       if (!seated()) return;
-      selection.all(units, side);
+      cues?.select(selection.all(units, side));
       showSelection();
     },
   };

@@ -1,0 +1,163 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCues, CUES, MIN_GAP_MS } from '../src/audio/cues.js';
+
+function rig({ sound = true } = {}) {
+  let t = 1000;
+  const played = [], buzzed = [];
+  const cues = createCues({
+    play: (name) => { played.push(name); return true; },
+    buzz: (name) => { buzzed.push(name); return true; },
+    soundOn: () => sound,
+    now: () => t,
+  });
+  return { cues, played, buzzed, at(ms) { t = ms; }, advance(ms) { t += ms; } };
+}
+
+test('the table: every row of the spec, sound and haptic', () => {
+  const want = {
+    select: ['cue_select', 'tick'], move: ['cue_move', 'tick'], attack: ['cue_attack', 'tick'],
+    refused: ['cue_refused', 'double'], button: ['cue_button', null],
+    plateau_taken: ['cue_plateau_taken', 'long'], plateau_lost: ['cue_plateau_lost', 'long'],
+    tank_lost: ['cue_tank_lost', 'long'], last_minute: ['cue_last_minute', null],
+    win: ['cue_win', 'long'], lose: ['cue_lose', 'long'], draw: ['cue_draw', 'long'],
+  };
+  assert.deepEqual(Object.keys(CUES).sort(), Object.keys(want).sort());
+  for (const [k, [sound, haptic]] of Object.entries(want)) assert.deepEqual([CUES[k].sound, CUES[k].haptic], [sound, haptic], k);
+});
+
+test('fire plays the sound and the haptic; a button has no haptic; unknown names do nothing', () => {
+  const r = rig();
+  assert.equal(r.cues.fire('select'), true);
+  r.cues.fire('button');
+  assert.deepEqual(r.played, ['cue_select', 'cue_button']);
+  assert.deepEqual(r.buzzed, ['tick']);
+  assert.equal(r.cues.fire('nope'), false);
+});
+
+test('repeat guard: one cue at most about ten times a second; other cues are not held back', () => {
+  const r = rig();
+  assert.equal(MIN_GAP_MS, 100);
+  assert.equal(r.cues.fire('move'), true);
+  r.advance(60);
+  assert.equal(r.cues.fire('move'), false, 'too soon');
+  assert.equal(r.cues.fire('refused'), true, 'another cue');
+  r.advance(40);
+  assert.equal(r.cues.fire('move'), true, '100 ms on');
+  assert.equal(r.played.filter((n) => n === 'cue_move').length, 2);
+  assert.equal(r.buzzed.filter((n) => n === 'tick').length, 2, 'a refused cue does not buzz either');
+});
+
+test('sound at zero: no sound, but the haptic (its own setting) still answers', () => {
+  const r = rig({ sound: false });
+  assert.equal(r.cues.fire('refused'), true);
+  assert.deepEqual(r.played, []);
+  assert.deepEqual(r.buzzed, ['double']);
+});
+
+test('select: one cue per tap, none for an emptied selection, one for a double-tap that selects a kind', () => {
+  const r = rig();
+  r.cues.select([4]);
+  assert.deepEqual(r.played, ['cue_select']);
+  r.advance(200); // the second tap of the double-tap: the kind
+  r.cues.select([4, 5, 6]);
+  assert.deepEqual(r.played, ['cue_select'], 'the double-tap gave one cue in all');
+  r.advance(500);
+  r.cues.select([]);
+  assert.deepEqual(r.played, ['cue_select'], 'nothing selected: no cue');
+  r.advance(500);
+  r.cues.select([4, 5, 6]); // [All]
+  r.advance(150);
+  r.cues.select([9]); // another tank soon after: a real new selection
+  assert.equal(r.played.length, 3);
+});
+
+test('select: a group after a slow first tap, or without the first tank in it, is a new cue', () => {
+  const r = rig();
+  r.cues.select([4]);
+  r.advance(800);
+  r.cues.select([4, 5]);
+  assert.equal(r.played.length, 2, 'too late for a double-tap');
+  r.advance(200);
+  r.cues.select([7]);
+  r.advance(200);
+  r.cues.select([8, 9]);
+  assert.equal(r.played.length, 4, 'tank 7 is not in the group');
+});
+
+test('events: a plateau taken by your side, one lost to the enemy, one of your tanks destroyed', () => {
+  const r = rig();
+  r.cues.onEvents([{ type: 'captured', side: 0 }], 0);
+  r.advance(200);
+  r.cues.onEvents([{ type: 'captured', side: 1 }], 0);
+  r.advance(200);
+  r.cues.onEvents([{ type: 'destroyed', id: 3, side: 0 }], 0);
+  r.advance(200);
+  r.cues.onEvents([{ type: 'destroyed', id: 9, side: 1 }, { type: 'shot', id: 1 }, { type: 'lost', side: 0 }], 0);
+  assert.deepEqual(r.played, ['cue_plateau_taken', 'cue_plateau_lost', 'cue_tank_lost'], 'an enemy tank lost, and a shot, are not interface cues');
+  r.advance(200);
+  r.cues.onEvents([{ type: 'captured', side: 1 }], 1);
+  assert.equal(r.played.at(-1), 'cue_plateau_taken', 'seen from the other side');
+});
+
+test('events: several of your tanks in one batch give one cue; the batch that ends the match is the phrase\'s', () => {
+  const r = rig();
+  r.cues.onEvents([{ type: 'destroyed', id: 1, side: 0 }, { type: 'destroyed', id: 2, side: 0 }], 0);
+  assert.equal(r.played.length, 1);
+  r.advance(500);
+  r.cues.onEvents([{ type: 'destroyed', id: 3, side: 0 }, { type: 'ended', winner: 1 }], 0);
+  assert.equal(r.played.length, 1, 'the last tank and the end: only the end phrase');
+});
+
+test('clock: one warning when the clock passes 1:00, not at a load inside the last minute, again in a new match', () => {
+  const r = rig();
+  r.cues.clock(0, null, 0);
+  r.cues.clock(538, null, 0);
+  assert.deepEqual(r.played, []);
+  r.cues.clock(540, null, 0);
+  assert.deepEqual(r.played, ['cue_last_minute'], 'passes 1:00 left');
+  r.advance(500);
+  r.cues.clock(541, null, 0);
+  r.cues.clock(599, null, 0);
+  assert.equal(r.played.length, 1, 'once');
+  const late = rig();
+  late.cues.clock(570, null, 0); // a page that loaded into the last minute
+  late.cues.clock(571, null, 0);
+  assert.deepEqual(late.played, []);
+  r.cues.clock(600, { winner: 0, reason: 'plateau' }, 0);
+  r.cues.clock(0, null, 0); // rematch
+  r.advance(500);
+  r.cues.clock(541, null, 0);
+  assert.equal(r.played.filter((n) => n === 'cue_last_minute').length, 2);
+});
+
+test('clock: the result gives win, lose or draw once, with the end card', () => {
+  for (const [result, side, name] of [
+    [{ winner: 0, reason: 'eliminated' }, 0, 'cue_win'],
+    [{ winner: 1, reason: 'eliminated' }, 0, 'cue_lose'],
+    [{ winner: 0, reason: 'plateau' }, 1, 'cue_lose'],
+    [{ winner: null, reason: 'draw' }, 0, 'cue_draw'],
+  ]) {
+    const r = rig();
+    r.cues.clock(300, null, side);
+    r.cues.clock(301, result, side);
+    r.cues.clock(301, { ...result }, side); // every frame hands in a new object online
+    assert.deepEqual(r.played, [name]);
+    assert.deepEqual(r.buzzed, ['long']);
+  }
+  const r = rig();
+  r.cues.clock(600, { winner: 0, reason: 'plateau' }, 0);
+  r.advance(500);
+  r.cues.clock(0, null, 0);
+  r.cues.clock(400, { winner: 1, reason: 'eliminated' }, 0);
+  assert.deepEqual(r.played, ['cue_win', 'cue_lose'], 'a new match ends with its own phrase');
+});
+
+test('the end phrase is not held back by the repeat guard of an earlier cue, and fadePhrases is passed on', () => {
+  let faded = null;
+  const cues = createCues({ play: () => true, buzz: () => true, now: () => 5, fadePhrases: (s) => { faded = s; } });
+  cues.fire('button');
+  cues.fire('win');
+  cues.fadePhrases();
+  assert.ok(faded > 0 && faded <= 1);
+});

@@ -13,6 +13,9 @@
 //     stops it. [Ambience at] plays the real soundscape (src/audio/soundscape.js, with the picked
 //     candidates) for a camera on a beach, in a forest, on the Tableland or zoomed out over a shore;
 //     [Drive] runs a light and a heavy tank through stand, start, cruise and stop, as the game does.
+//   - Interface cues (cue_*): rows like the others. [Cues in turn] plays the picked candidates one after the
+//     other, each with its haptic where the phone has one; [Tick] [Double] [Long] feel the three haptic
+//     patterns alone (Android only: Safari on iPhone has no vibration API).
 //   - Under the rows: the manifest lines of the picks, to keep, and [Copy]. The picks are kept
 //     on this device (localStorage), so a reload keeps them.
 // Plain DOM, styled with the tokens (style.css #sound-board); nothing is drawn on the canvas.
@@ -21,6 +24,8 @@ import { createAudio } from '../audio/engine.js';
 import { eventSound } from '../audio/mix.js';
 import { volley, manifestLines, VOLLEY_VIEW } from '../audio/board.js';
 import { SETTING_DEFAULTS } from './settings.js';
+import { CUES } from '../audio/cues.js';
+import { createHaptics, PATTERNS } from './haptics.js';
 import { createSoundscape } from '../audio/soundscape.js';
 
 const CANDIDATES_URL = 'assets/audio/candidates.json';
@@ -130,6 +135,33 @@ export async function openSoundBoard({ phone }) {
     b.addEventListener('click', () => drive(kinds));
     driveRow.append(b);
   }
+  // ---- interface cues and haptics
+  const haptics = createHaptics({ vibrate: navigator.vibrate?.bind(navigator), getSetting: () => true });
+  const cueRow = el('div', { className: 'sb-cands' });
+  const inTurn = el('button', { type: 'button', className: 'sb-cand' }, el('b', {}, 'Cues in turn'), el('small', {}, 'every cue, 1.2 s apart (end phrases 3 s), with its haptic'));
+  inTurn.addEventListener('click', () => {
+    start();
+    inTurn.disabled = true;
+    let at = 0;
+    for (const [name, cue] of Object.entries(CUES)) {
+      setTimeout(() => {
+        audio.play(`${cue.sound}/${picks[cue.sound] ?? pickOf(cue.sound)}`);
+        if (cue.haptic) haptics.buzz(cue.haptic);
+        status.textContent = name;
+      }, at);
+      at += ['win', 'lose', 'draw'].includes(name) ? 3000 : 1200;
+    }
+    setTimeout(() => { inTurn.disabled = false; }, at);
+  });
+  cueRow.append(inTurn);
+  if (haptics.supported) {
+    for (const name of Object.keys(PATTERNS)) {
+      const b = el('button', { type: 'button', className: 'sb-cand' }, el('b', {}, name[0].toUpperCase() + name.slice(1)), el('small', {}, `haptic ${PATTERNS[name].join(' ')} ms`));
+      b.addEventListener('click', () => haptics.buzz(name));
+      cueRow.append(b);
+    }
+  }
+  root.append(el('section', { className: 'sb-sound' }, el('h2', {}, 'Interface cues', el('span', {}, haptics.supported ? ' all cues in turn, and the haptic patterns alone' : ' all cues in turn (this browser has no vibration: sound only)')), cueRow));
   root.append(
     el('section', { className: 'sb-sound' }, el('h2', {}, 'Ambience at', el('span', {}, ' the real mix with the picked sea, wind and forest, as the camera would hear it')), spotRow),
     el('section', { className: 'sb-sound' }, el('h2', {}, 'Drive', el('span', {}, ' the picked engines through the game\'s speed, pitch and idle-to-drive mapping (best with a spot on)')), driveRow));

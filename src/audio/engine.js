@@ -10,7 +10,7 @@
 //                                   level is on screen; again is a no-op). Decoded once the context exists.
 //   audio.play(name, {x, z}, scale?) a sound in the world, placed for the camera (setListener);
 //                                   scale {gain, rate} (optional) multiplies its level and playback rate
-//   audio.play(name)                an interface sound, unplaced
+//   audio.play(name)                an interface sound, unplaced (src/audio/cues.js is the usual caller)
 //                                   -> true when it started; a sound not loaded yet, a context not
 //                                   running (no tap yet, page hidden), the repeat guard or a full
 //                                   voice budget skip it silently.
@@ -23,6 +23,8 @@
 //                                   handle waits (remembering its settings) and starts by itself once both
 //                                   exist; stop() before that cancels it. Loops are outside the voice budget:
 //                                   reserveVoices(n) holds n of the one-shot slots for the engines instead.
+//   audio.fadePhrases(seconds)      the interface sounds longer than 1 s (the end phrases) fade out; shorter ones
+//                                   (clicks) play on. A quick [Rematch] uses it, so a phrase is never cut.
 //   audio.reserveVoices(n)          the engines in use: one-shots then get the budget less n
 //   audio.fadeEffects(on, seconds)  the effects bus (combat, engines) fades out or back; the ambience bus is
 //                                   not touched. onEvents does it itself: an 'ended' event fades the effects
@@ -39,6 +41,8 @@
 // Graph: source -> [low-pass -> panner, world sounds] -> gain -> bus -> master -> limiter -> out.
 // A world sound far outside the view is quieter, duller (the low-pass) and a little lower
 // (playback rate): mix.js place.
+// Sounds on the interface bus are outside the voice budget and its repeat guard (cues.js has its own):
+// an interface cue is never refused or evicted for combat noise, and a click never takes a combat slot.
 // Buses (mix.js BUSES): effects, ambience, interface, music. The master follows the `sound`
 // setting and the ambience bus the `ambience` setting, live (squared: a slider is heard as
 // even steps). Hidden page: the context is suspended; play() starts nothing unless the
@@ -71,6 +75,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
   let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
   let seed = 1;
+  const phrases = new Set(); // interface sounds longer than a second, playing: {source, gain}
   const spot = { gain: 0, pan: 0, cutoff: 0, rate: 1 }, variation = { index: 0, rate: 1, gain: 1 };
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
@@ -223,16 +228,23 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         gain *= spot.gain;
         rate *= spot.rate;
       }
-      vary(seed++, list.length, variation);
-      gain *= variation.gain;
-      rate *= variation.rate;
-      const buffer = list[variation.index];
+      const ui = sound.bus === 'interface';
+      if (!ui) { // an interface cue is the same every time: no variation, and no budget
+        vary(seed++, list.length, variation);
+        gain *= variation.gain;
+        rate *= variation.rate;
+      }
+      const buffer = list[ui ? 0 : variation.index];
       const now = ctx.currentTime;
       const source = ctx.createBufferSource();
       const out = ctx.createGain();
       const voice = { source, gain: out };
-      if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
-      if (voices.evicted) stopVoice(voices.evicted);
+      if (ui) {
+        if (buffer.duration > 1) phrases.add(voice);
+      } else {
+        if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
+        if (voices.evicted) stopVoice(voices.evicted);
+      }
       source.buffer = buffer;
       source.playbackRate.value = rate;
       out.gain.value = gain;
@@ -247,7 +259,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         source.connect(out);
       }
       out.connect(buses[sound.bus]);
-      source.onended = () => { voices.release(voice); out.disconnect(); };
+      source.onended = () => { voices.release(voice); phrases.delete(voice); out.disconnect(); };
       source.start(now);
       return true;
     },
@@ -295,6 +307,18 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
         if (e.type === 'shot' && endedAt > -Infinity && now - endedAt > 5000) audio.fadeEffects(true, 0.3); // a new match
         if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, e, heard);
       }
+    },
+
+    fadePhrases(seconds = 0.4) {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      for (const v of phrases) {
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(v.gain.gain.value, t);
+        v.gain.gain.linearRampToValueAtTime(0, t + seconds);
+        try { v.source.stop(t + seconds); } catch { /* already stopped */ }
+      }
+      phrases.clear();
     },
 
     reserveVoices(n) { voices.reserve(n); },

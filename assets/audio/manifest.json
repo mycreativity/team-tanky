@@ -125,6 +125,102 @@
       "bus": "effects",
       "gain": 0.5,
       "loop": true
+    },
+    {
+      "name": "cue_select",
+      "files": [
+        "cue_select_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "cue_move",
+      "files": [
+        "cue_move_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_attack",
+      "files": [
+        "cue_attack_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_refused",
+      "files": [
+        "cue_refused_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_button",
+      "files": [
+        "cue_button_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.5
+    },
+    {
+      "name": "cue_plateau_taken",
+      "files": [
+        "cue_plateau_taken_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_plateau_lost",
+      "files": [
+        "cue_plateau_lost_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_tank_lost",
+      "files": [
+        "cue_tank_lost_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_last_minute",
+      "files": [
+        "cue_last_minute_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 1
+    },
+    {
+      "name": "cue_win",
+      "files": [
+        "cue_win_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_lose",
+      "files": [
+        "cue_lose_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_draw",
+      "files": [
+        "cue_draw_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
     }
   ]
 }

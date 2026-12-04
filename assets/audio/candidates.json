@@ -197,6 +197,198 @@
       "bus": "effects",
       "gain": 0.5,
       "loop": true
+    },
+    {
+      "name": "cue_select/a",
+      "files": [
+        "cue_select_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "cue_select/b",
+      "files": [
+        "cue_select_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.6
+    },
+    {
+      "name": "cue_move/a",
+      "files": [
+        "cue_move_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_move/b",
+      "files": [
+        "cue_move_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_attack/a",
+      "files": [
+        "cue_attack_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_attack/b",
+      "files": [
+        "cue_attack_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_refused/a",
+      "files": [
+        "cue_refused_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_refused/b",
+      "files": [
+        "cue_refused_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_button/a",
+      "files": [
+        "cue_button_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.5
+    },
+    {
+      "name": "cue_button/b",
+      "files": [
+        "cue_button_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.5
+    },
+    {
+      "name": "cue_plateau_taken/a",
+      "files": [
+        "cue_plateau_taken_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_plateau_taken/b",
+      "files": [
+        "cue_plateau_taken_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_plateau_lost/a",
+      "files": [
+        "cue_plateau_lost_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_plateau_lost/b",
+      "files": [
+        "cue_plateau_lost_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_tank_lost/a",
+      "files": [
+        "cue_tank_lost_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_tank_lost/b",
+      "files": [
+        "cue_tank_lost_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.9
+    },
+    {
+      "name": "cue_last_minute/a",
+      "files": [
+        "cue_last_minute_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 1
+    },
+    {
+      "name": "cue_last_minute/b",
+      "files": [
+        "cue_last_minute_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 1
+    },
+    {
+      "name": "cue_win/a",
+      "files": [
+        "cue_win_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_win/b",
+      "files": [
+        "cue_win_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_lose/a",
+      "files": [
+        "cue_lose_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_lose/b",
+      "files": [
+        "cue_lose_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_draw/a",
+      "files": [
+        "cue_draw_a1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
+    },
+    {
+      "name": "cue_draw/b",
+      "files": [
+        "cue_draw_b1.m4a"
+      ],
+      "bus": "interface",
+      "gain": 0.8
     }
   ],
   "board": [
@@ -876,6 +1068,618 @@
               "kb": 21.3,
               "seam": 0.21,
               "dip": 1.4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_select",
+      "when": "a tank or [All] is selected: a soft click",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Wood tick",
+          "line": {
+            "name": "cue_select",
+            "files": [
+              "cue_select_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.6
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -5.9,
+              "limited": 0,
+              "len": 0.03,
+              "centroid": 2761,
+              "kb": 1.5
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Relay click",
+          "line": {
+            "name": "cue_select",
+            "files": [
+              "cue_select_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.6
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.02,
+              "centroid": 8297,
+              "kb": 1.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_move",
+      "when": "an order to the ground is accepted: a low confirming note",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Wooden note",
+          "line": {
+            "name": "cue_move",
+            "files": [
+              "cue_move_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -5.8,
+              "limited": 0,
+              "len": 0.17,
+              "centroid": 416,
+              "kb": 2.7
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio blip",
+          "line": {
+            "name": "cue_move",
+            "files": [
+              "cue_move_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.12,
+              "centroid": 527,
+              "kb": 2.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_attack",
+      "when": "an order on an enemy is accepted: a firmer note",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Firm wooden note",
+          "line": {
+            "name": "cue_attack",
+            "files": [
+              "cue_attack_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -5.9,
+              "limited": 0,
+              "len": 0.15,
+              "centroid": 611,
+              "kb": 2.5
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Muted bell",
+          "line": {
+            "name": "cue_attack",
+            "files": [
+              "cue_attack_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.17,
+              "centroid": 792,
+              "kb": 2.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_refused",
+      "when": "the red ring: a dull knock",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Door knock",
+          "line": {
+            "name": "cue_refused",
+            "files": [
+              "cue_refused_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.07,
+              "centroid": 231,
+              "kb": 1.9
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Dull thunk",
+          "line": {
+            "name": "cue_refused",
+            "files": [
+              "cue_refused_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.1,
+              "centroid": 227,
+              "kb": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_button",
+      "when": "a button: a plain click",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Plain click",
+          "line": {
+            "name": "cue_button",
+            "files": [
+              "cue_button_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.5
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6.1,
+              "limited": 0,
+              "len": 0.02,
+              "centroid": 5525,
+              "kb": 1.3
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Soft key",
+          "line": {
+            "name": "cue_button",
+            "files": [
+              "cue_button_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.5
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6.1,
+              "limited": 0,
+              "len": 0.02,
+              "centroid": 2403,
+              "kb": 1.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_plateau_taken",
+      "when": "the plateau is taken by your side: a rising two-note cue",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Two mallet notes up",
+          "line": {
+            "name": "cue_plateau_taken",
+            "files": [
+              "cue_plateau_taken_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -22,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.39,
+              "centroid": 1057,
+              "kb": 5.3
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio tones up",
+          "line": {
+            "name": "cue_plateau_taken",
+            "files": [
+              "cue_plateau_taken_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -22.1,
+              "tp": -5.8,
+              "limited": 0,
+              "len": 0.3,
+              "centroid": 1221,
+              "kb": 4.4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_plateau_lost",
+      "when": "the plateau is lost to the enemy: a falling cue",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Two mallet notes down",
+          "line": {
+            "name": "cue_plateau_lost",
+            "files": [
+              "cue_plateau_lost_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -21.4,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.43,
+              "centroid": 841,
+              "kb": 5.3
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio tones down",
+          "line": {
+            "name": "cue_plateau_lost",
+            "files": [
+              "cue_plateau_lost_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -22.7,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.33,
+              "centroid": 795,
+              "kb": 4.7
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_tank_lost",
+      "when": "one of your tanks is destroyed: a short low cue",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Low thud note",
+          "line": {
+            "name": "cue_tank_lost",
+            "files": [
+              "cue_tank_lost_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.2,
+              "centroid": 267,
+              "kb": 2.7
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Metal clunk",
+          "line": {
+            "name": "cue_tank_lost",
+            "files": [
+              "cue_tank_lost_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.9
+          },
+          "measured": [
+            {
+              "lufs": -70,
+              "tp": -6,
+              "limited": 0,
+              "len": 0.2,
+              "centroid": 382,
+              "kb": 2.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_last_minute",
+      "when": "the clock passes 1:00: one quiet warning",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Soft bell",
+          "line": {
+            "name": "cue_last_minute",
+            "files": [
+              "cue_last_minute_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 1
+          },
+          "measured": [
+            {
+              "lufs": -28.4,
+              "tp": -12.1,
+              "limited": 0,
+              "len": 0.47,
+              "centroid": 1374,
+              "kb": 5.4
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio tone",
+          "line": {
+            "name": "cue_last_minute",
+            "files": [
+              "cue_last_minute_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 1
+          },
+          "measured": [
+            {
+              "lufs": -31.7,
+              "tp": -12.1,
+              "limited": 0,
+              "len": 0.33,
+              "centroid": 1433,
+              "kb": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_win",
+      "when": "the end card: you win, a short phrase",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Mallet arpeggio up",
+          "line": {
+            "name": "cue_win",
+            "files": [
+              "cue_win_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -21,
+              "tp": -6.7,
+              "limited": 0,
+              "len": 2.09,
+              "centroid": 977,
+              "kb": 21.6
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio fanfare",
+          "line": {
+            "name": "cue_win",
+            "files": [
+              "cue_win_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -21,
+              "tp": -7,
+              "limited": 0,
+              "len": 1.81,
+              "centroid": 1280,
+              "kb": 18.3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_lose",
+      "when": "the end card: you lose, a short phrase",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Mallet notes down to a minor chord",
+          "line": {
+            "name": "cue_lose",
+            "files": [
+              "cue_lose_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -21,
+              "tp": -5.8,
+              "limited": 0,
+              "len": 2.28,
+              "centroid": 641,
+              "kb": 22
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio descent",
+          "line": {
+            "name": "cue_lose",
+            "files": [
+              "cue_lose_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -20.9,
+              "tp": -3.7,
+              "limited": 0.3,
+              "len": 1.87,
+              "centroid": 611,
+              "kb": 18
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "cue_draw",
+      "when": "the end card: a draw, a short neutral phrase",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Mallet open fifth",
+          "line": {
+            "name": "cue_draw",
+            "files": [
+              "cue_draw_a1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -21.1,
+              "tp": -4.9,
+              "limited": 0,
+              "len": 1.96,
+              "centroid": 763,
+              "kb": 18.8
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Radio two-tone, open fifth",
+          "line": {
+            "name": "cue_draw",
+            "files": [
+              "cue_draw_b1.m4a"
+            ],
+            "bus": "interface",
+            "gain": 0.8
+          },
+          "measured": [
+            {
+              "lufs": -21.1,
+              "tp": -3.5,
+              "limited": 0.3,
+              "len": 1.93,
+              "centroid": 974,
+              "kb": 19.3
             }
           ]
         }

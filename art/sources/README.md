@@ -56,6 +56,8 @@ remove the sources nobody uses any more, here and in `sounds.json`.
 
 Task 04 (ambience and engines) adds ten rows (sea, wind, bed and engine candidates): loops of 20 to 26 s cut from long recordings and crossfaded into seamless loops (`loop` in `sounds.json`), the engines pitch-shifted per tank kind from the same recordings.
 
+The interface cues (`cue_*`, task 05) are synthesised by `tools/audio/synth.mjs` from sine tones and seeded noise: no third-party material, nothing to credit.
+
 | Sound | Page | Licence | Author | Used in |
 |---|---|---|---|---|
 | M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a |

@@ -40,6 +40,12 @@
 // multiple of the typical step between neighbouring samples (about 1 is seamless; the run fails above
 // SEAM_MAX), and `dip` the level (dB) of the crossfade against the rest. The decoded length must equal
 // len (the AAC edit list trims the encoder delay). `bitrate` on a sound overrides the default (80k).
+// Synthesised sounds (the interface cues, task 05): a layer with `synth` {len, parts} instead of `src`
+// is made by tools/audio/synth.mjs (tones and seeded noise; the layer's `af` filters it) and goes through
+// the same path. A candidate with `keep: true` is not trimmed at the start (a phrase of several notes,
+// whose first note is quieter than its last). A category target of {"peak": dBFS} instead of LUFS is
+// for sounds shorter than EBU R128's 400 ms window (a click has no integrated loudness): the file's
+// true peak is brought to that level, and the table's LUFS column is the (meaningless) R128 reading.
 // Then: assets/audio/manifest.json (each sound's picked candidate: what the game loads),
 // assets/audio/candidates.json (every candidate, for the sound board under ?sounds, with the
 // manifest line each would become and its measurements), stale .m4a files removed, and a
@@ -53,6 +59,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { synthesize } from './synth.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SPEC = path.join(ROOT, 'tools', 'audio', 'sounds.json');
@@ -109,7 +116,9 @@ function build(dir) {
         files.push(name);
         measured.push(m);
         rows.push({ file: name, category: sound.category, target, ...m });
-        if (Math.abs(m.lufs - target) > TOLERANCE) problems.push(`${name}: ${m.lufs} LUFS, target ${target}`);
+        if (typeof target === 'object') {
+          if (Math.abs(m.tp - target.peak) > TOLERANCE) problems.push(`${name}: true peak ${m.tp} dBTP, target ${target.peak}`);
+        } else if (Math.abs(m.lufs - target) > TOLERANCE) problems.push(`${name}: ${m.lufs} LUFS, target ${target}`);
         if (m.tp > MAX_TP) problems.push(`${name}: true peak ${m.tp} dBTP (lower the ${sound.category} target)`);
         if (sound.loop) {
           if (m.seam > SEAM_MAX) problems.push(`${name}: loop seam ${m.seam} sample steps (more than ${SEAM_MAX})`);
@@ -156,15 +165,20 @@ function gunOrder(board) {
 
 function render(variant, cand, target, file, bitrate, loop) {
   const samples = mix(variant.layers, cand.af);
-  const shaped = loop ? loopShape(samples, cand.loop) : shape(samples, cand.max ?? Infinity, cand.fade ?? FADE_OUT);
-  let gain = target - loudness(rawInput(shaped)).lufs;
-  let m, limited;
-  for (let tries = 0; tries < 4; tries++) {
+  const shaped = loop ? loopShape(samples, cand.loop) : shape(samples, cand.max ?? Infinity, cand.fade ?? FADE_OUT, cand.keep);
+  const byPeak = typeof target === 'object';
+  // how far the encoded file is from its target, in dB (a peak target: the true peak)
+  const miss = (m) => (byPeak ? target.peak - m.tp : target - m.lufs);
+  let gain = byPeak ? target.peak - 20 * Math.log10(shaped.reduce((a, v) => Math.max(a, Math.abs(v)), 0)) : target - loudness(rawInput(shaped)).lufs;
+  let m, limited, best = null;
+  for (let tries = 0; tries < 6; tries++) {
     limited = encode(shaped, gain, file, bitrate);
     m = loudness(['-i', file]);
-    if (Math.abs(m.lufs - target) <= AIM) break;
-    gain += target - m.lufs;
+    if (!best || Math.abs(miss(m)) < Math.abs(best.miss)) best = { gain, miss: miss(m), m, limited };
+    if (Math.abs(miss(m)) <= AIM) break;
+    gain += byPeak ? miss(m) / 2 : miss(m); // a peak is not linear in the gain after AAC (it can overshoot back and forth): damp it
   }
+  if (best.gain !== gain && best.m !== m) { limited = encode(shaped, best.gain, file, bitrate); m = best.m; } // the best try, not the last
   const decoded = decode(['-i', file]);
   const r = { lufs: m.lufs, tp: m.tp, limited: round(limited, 1), len: loop ? round(decoded.length / SR, 2) : round(lengthOf(decoded), 2), centroid: Math.round(centroid(file)), kb: round(fs.statSync(file).size / 1024, 1) };
   if (loop) Object.assign(r, loopMeasure(decoded, cand.loop));
@@ -177,6 +191,7 @@ function render(variant, cand, target, file, bitrate, loop) {
  */
 function mix(layers, af) {
   const parts = layers.map((l) => {
+    if (l.synth) return { x: filterRaw(synthesize(l.synth, SR), l.af), g: 10 ** ((l.gain ?? 0) / 20), at: Math.round((l.delay ?? 0) * SR) };
     if (!spec.sources[l.src]) throw new Error(`unknown source ${l.src}`);
     const x = decode(['-ss', String(l.at), '-t', String(l.len), '-i', path.join(CACHE, `${l.src}.mp3`),
       '-af', `aformat=sample_fmts=fltp:channel_layouts=mono,aresample=${SR},${l.af ?? 'anull'}`]);
@@ -187,6 +202,13 @@ function mix(layers, af) {
   const { args, input } = rawInput(sum);
   return toFloats(run('ffmpeg', ['-v', 'error', ...args, '-af', `highpass=f=${HIGHPASS},${af ?? 'anull'}`,
     '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], input).stdout);
+}
+
+/** `x` through ffmpeg's filter `af` (none: as it is); mono, 44.1 kHz. */
+function filterRaw(x, af) {
+  if (!af) return x;
+  const { args, input } = rawInput(x);
+  return toFloats(run('ffmpeg', ['-v', 'error', ...args, '-af', af, '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], input).stdout);
 }
 
 /** A seamless loop of `loop.len` seconds: the mix's last `xfade` seconds crossfaded into its first. */
@@ -212,13 +234,13 @@ function loopMeasure(x, { xfade }) {
 }
 
 /** Trimmed to the transient and the tail, faded. */
-function shape(x, max, fade) {
+function shape(x, max, fade, keep) {
   let peak = 0;
   for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
   if (peak === 0) throw new Error('silent layer mix');
   const startLevel = peak * 10 ** (START_DB / 20);
   let start = 0;
-  while (start < x.length && Math.abs(x[start]) < startLevel) start++;
+  while (!keep && start < x.length && Math.abs(x[start]) < startLevel) start++;
   start = Math.max(0, start - Math.round(0.001 * SR));
   const blocks = rmsBlocks(x);
   const peakRms = Math.max(...blocks);
@@ -316,7 +338,7 @@ const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
 function printTable(rows) {
   console.log('file                       category   target  LUFS-I   dBTP  limiter dB  len s  centroid Hz   KB  seam  dip dB');
   for (const r of rows) {
-    console.log(`${r.file.padEnd(26)} ${r.category.padEnd(9)} ${String(r.target).padStart(6)} ${r.lufs.toFixed(1).padStart(7)} ${r.tp.toFixed(1).padStart(6)} ${r.limited.toFixed(1).padStart(11)} ${r.len.toFixed(2).padStart(6)} ${String(r.centroid).padStart(11)} ${r.kb.toFixed(1).padStart(6)}${r.seam === undefined ? '' : `${r.seam.toFixed(2).padStart(6)} ${r.dip.toFixed(1).padStart(6)}`}`);
+    console.log(`${r.file.padEnd(26)} ${r.category.padEnd(9)} ${(typeof r.target === 'object' ? `pk${r.target.peak}` : String(r.target)).padStart(6)} ${r.lufs.toFixed(1).padStart(7)} ${r.tp.toFixed(1).padStart(6)} ${r.limited.toFixed(1).padStart(11)} ${r.len.toFixed(2).padStart(6)} ${String(r.centroid).padStart(11)} ${r.kb.toFixed(1).padStart(6)}${r.seam === undefined ? '' : `${r.seam.toFixed(2).padStart(6)} ${r.dip.toFixed(1).padStart(6)}`}`);
   }
   const kb = (list) => list.reduce((s, r) => s + r.kb, 0).toFixed(0);
   const picked = new Set(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).sounds.flatMap((s) => s.files));

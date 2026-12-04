@@ -122,6 +122,8 @@ import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
+import { createCues } from './audio/cues.js';
+import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel } from './net/levels.js';
@@ -202,6 +204,21 @@ async function main() {
   // The sound (audio/engine.js): no AudioContext until a tap on [Play], [Rematch] or the map; the files
   // load in the background after the first frame.
   const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
+  // The interface cues (audio/cues.js): a sound and a haptic for taps, orders, plateau and tank events, the
+  // last minute and the end card. Haptics follow the Haptics setting and do nothing without navigator.vibrate.
+  const haptics = createHaptics({ vibrate: navigator.vibrate ? (pattern) => navigator.vibrate(pattern) : undefined, getSetting });
+  const cues = createCues({
+    play: (name) => audio.play(name),
+    buzz: (name) => !document.hidden && haptics.buzz(name),
+    soundOn: () => getSetting('sound') > 0,
+    fadePhrases: (seconds) => audio.fadePhrases(seconds),
+  });
+  // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). [All] has the
+  // select cue instead. After the button's own handler (which unlocks the audio), so the first click may be silent.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('button');
+    if (b && !b.disabled && b.id !== 'select-all') cues.fire('button');
+  });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
   // timer until they have settled (no canvas frame is asked for).
@@ -216,7 +233,7 @@ async function main() {
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
   }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -227,6 +244,7 @@ async function main() {
       levelName, // the match's level may differ: the page then moves to it
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       audio,
+      cues,
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
@@ -425,6 +443,7 @@ async function main() {
     play.hud = createMatchHud({
       onRematch() {
         audio.unlock(); // a user gesture (online, play.rematch unlocks too)
+        cues.fadePhrases(); // the end phrase fades out, it is not cut
         play.rematch();
         if (sandbox) {
           const c = play.centroid(play.side);
@@ -500,6 +519,7 @@ async function main() {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      cues, // cues.fire(name): any interface cue (sound and haptic)
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
@@ -624,7 +644,7 @@ async function loadTankModels() {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
+function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain });
@@ -726,6 +746,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
       if (play.events.length) {
         combat.onEvents(play.events);
         audio.onEvents(play.events, kindOf);
+        cues.onEvents(play.events, side);
         if (play.onEvents) play.onEvents(play.events);
       }
       routeUnits.length = 0;
@@ -741,6 +762,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
         hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result;
         play.hud.update(hudArgs);
       }
+      cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
       if (size) drawBars(camera, size);
       if (awake && !keepStepping(match, still)) awake = false;
       if (!awake && !spray.active && !combat.active) lastAt = 0;
@@ -784,9 +806,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
       if (!r) return;
-      if (r.select) showSelection();
+      if (r.select) { showSelection(); cues.select(r.select); }
       if (r.move) {
         const result = orderMove(match, side, r.move.ids, r.move.x, r.move.z);
+        cues.fire(result.ok ? 'move' : 'refused');
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: result.ok });
         if (result.ok) wake();
       }
@@ -794,6 +817,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
         const result = orderAttack(match, side, r.attack.ids, r.attack.target);
+        cues.fire(result.ok ? 'attack' : 'refused');
         if (result.ok) {
           tanks.showTarget(r.attack.target);
           wake();
@@ -804,7 +828,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
       }
     },
     selectAll() {
-      selection.all(match.tanks, side);
+      cues.select(selection.all(match.tanks, side));
       showSelection();
     },
     setSide(s) {
