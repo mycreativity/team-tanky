@@ -75,6 +75,7 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
 import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
+import { radialProfile } from './camera_ground.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
@@ -412,6 +413,21 @@ export function modelSize(model) {
   }
   if (box.isEmpty()) return { height: 1, halfWidth: 0.5 };
   return { height: Math.max(0.01, box.max.y), halfWidth: Math.max(0.05, (box.max.x - box.min.x + box.max.z - box.min.z) / 4) };
+}
+
+/** A model's height profile around its axis at scale 1 (camera_ground.js radialProfile), or null. */
+export function modelProfile(model) {
+  const parts = [];
+  for (const part of model?.parts ?? []) {
+    const pos = part.geometry.getAttribute('position');
+    const positions = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      _v.fromBufferAttribute(pos, i).applyMatrix4(part.matrix);
+      positions[i * 3] = _v.x; positions[i * 3 + 1] = _v.y; positions[i * 3 + 2] = _v.z;
+    }
+    parts.push({ positions, index: part.geometry.index ? part.geometry.index.array : null });
+  }
+  return radialProfile(parts);
 }
 
 /** A model's bounding sphere at scale 1 (all parts, their node transforms included): {center, radius}. */

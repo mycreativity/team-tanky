@@ -1,0 +1,402 @@
+// The camera rig (src/render/camera_rig.js) with the level's ground (src/render/camera_ground.js):
+// at every zoom, on every level folder, the camera stays clear of the terrain, the sea, a tank's
+// height and the props' tops (no near-plane cut, never inside); the focus height follows the
+// ground smoothly when panning across a cliff; the zoom limits, the opening views and the
+// pinch-around-the-fingers behaviour are as before. Three.js comes from vendor/ (the page's
+// import map), mapped here for Node.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { registerHooks } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadLevelFolder } from './helpers/level_folder.js';
+import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.js';
+import { sampleHeight } from '../src/world/level.js';
+import { WATER_LEVEL } from '../src/world/navgrid.js';
+import { ZOOM_LIMITS } from '../src/render/quality.js';
+import {
+  createCameraGround, propShapes, shapeHeightAt, radialProfile, MOVER_HEIGHT, PROFILE_STEP,
+} from '../src/render/camera_ground.js';
+import {
+  focusBlend, cameraClearance, clearanceDisc, solveDistance, FOLLOW_FULL, FOLLOW_NONE,
+} from '../src/render/camera_math.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const THREE_URL = pathToFileURL(path.join(ROOT, 'vendor', 'three.module.js')).href;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'three') return { url: THREE_URL, shortCircuit: true };
+    return next(specifier, context);
+  },
+});
+const THREE = await import('three');
+const { createCameraRig, DEFAULT_VIEW_WIDTH } = await import('../src/render/camera_rig.js');
+
+const PHONE = 844 / 390; // tools/screenshot.mjs --phone (landscape)
+const WIDE_PHONE = 2.4; // a tall modern phone in landscape (the widest view: lowest camera at a width)
+const LAPTOP = 1600 / 900;
+const SIN_T = Math.sin(50 * Math.PI / 180), COS_T = Math.cos(50 * Math.PI / 180);
+const TAN_HALF_V = Math.tan(15 * Math.PI / 180);
+const TANK_TOP = 4.7; // the tallest tank model (tank_fleet_heavy), metres
+
+const LEVELS = fs.readdirSync(path.join(ROOT, 'levels'))
+  .filter((n) => fs.existsSync(path.join(ROOT, 'levels', n, 'level.json')))
+  .sort();
+
+const loaded = new Map();
+/** {level, ground, shapes, bounds, meanY, buckets} of a level folder, built once. */
+async function world(name) {
+  if (loaded.has(name)) return loaded.get(name);
+  const { level } = await loadLevelFolder(name);
+  // The props' shapes; a prop's foot is at most the ground under it (the views sink models, never raise them).
+  const shapes = propShapes(level.props, modelProfileFromGlb)
+    .map((sh) => ({ ...sh, foot: Math.max(sh.foot, sampleHeight(level, sh.x, sh.z)), reach: sh.profile.length * PROFILE_STEP * sh.scale }));
+  const ground = createCameraGround(level, shapes);
+  let sum = 0, n = 0;
+  for (const v of level.height.data) if (v > WATER_LEVEL) { sum += v; n++; }
+  const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
+  // The props in 16 m buckets, for the raw-data checks.
+  const buckets = new Map();
+  for (const t of shapes) {
+    const key = `${Math.floor(t.x / 16)},${Math.floor(t.z / 16)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(t);
+  }
+  const w = { level, ground, shapes, bounds, meanY: n ? sum / n : 0, buckets };
+  loaded.set(name, w);
+  return w;
+}
+
+function rigFor(w, aspect, zoom, withGround = true) {
+  return createCameraRig(aspect, w.bounds, {
+    focusY: w.meanY, focusBounds: w.bounds, minViewWidth: zoom.min, maxViewWidth: zoom.max,
+    ground: withGround ? w.ground : undefined,
+  });
+}
+
+function place(rig, x, z, width) {
+  rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update();
+}
+
+const surface = (level, x, z) => Math.max(0, sampleHeight(level, x, z));
+
+/**
+ * The guarantee, checked from the raw data (sampleHeight, the models' height profiles) and the
+ * camera itself: every point of the ground with a tank on it and of every prop (as high as its
+ * profile allows at that distance from its axis) that is in view lies at least the near plane
+ * in front of the camera, and the camera is above the ground under it by the clearance.
+ * Returns the worst shortfall in metres (<= 0 is fine).
+ */
+function shortfall(w, rig) {
+  const cam = rig.camera, pos = cam.position;
+  cam.updateMatrixWorld();
+  const fwd = new THREE.Vector3(0, -SIN_T, -COS_T);
+  const near = cam.near;
+  const v = new THREE.Vector3();
+  let worst = -Infinity;
+  const check = (x, y, z) => {
+    v.set(x, y, z).project(cam);
+    if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z < -1 || v.z > 1) {
+      // Not in view; but nothing may stand above the camera's eye level right under it.
+      if (Math.hypot(x - pos.x, z - pos.z) < 1 && y > pos.y) worst = Math.max(worst, y - pos.y);
+      return;
+    }
+    const depth = (x - pos.x) * fwd.x + (y - pos.y) * fwd.y + (z - pos.z) * fwd.z;
+    worst = Math.max(worst, near - depth);
+  };
+  // Half as far again as anything that could come within the clearance (camera_math.js groundReach).
+  const disc = clearanceDisc(cam.aspect, TAN_HALF_V, SIN_T, COS_T);
+  const R = 1.5 * (disc.ahead + disc.radius) * cameraClearance(rig.distance());
+  const step = Math.max(1, R / 30);
+  for (let dz = -R; dz <= R; dz += step) {
+    for (let dx = -R; dx <= R; dx += step) {
+      if (dx * dx + dz * dz > R * R) continue;
+      const x = pos.x + dx, z = pos.z + dz;
+      check(x, surface(w.level, x, z) + TANK_TOP, z);
+    }
+  }
+  const b0x = Math.floor((pos.x - R - 30) / 16), b1x = Math.floor((pos.x + R + 30) / 16);
+  const b0z = Math.floor((pos.z - R - 30) / 16), b1z = Math.floor((pos.z + R + 30) / 16);
+  for (let bz = b0z; bz <= b1z; bz++) {
+    for (let bx = b0x; bx <= b1x; bx++) {
+      for (const t of w.buckets.get(`${bx},${bz}`) ?? []) {
+        for (let r = 0; r < t.reach; r += 0.5) {
+          const y = shapeHeightAt(t, r), n = Math.max(1, Math.ceil(r * 1.5));
+          for (let a = 0; a < n; a++) check(t.x + r * Math.cos(a * 2 * Math.PI / n), y, t.z + r * Math.sin(a * 2 * Math.PI / n));
+        }
+      }
+    }
+  }
+  worst = Math.max(worst, surface(w.level, pos.x, pos.z) + cameraClearance(rig.distance()) - pos.y);
+  return worst;
+}
+
+// ---- the formulas ----
+
+test('focusBlend: 1 up to FOLLOW_FULL, 0 from FOLLOW_NONE (the opening views), smooth and falling between', () => {
+  assert.equal(FOLLOW_NONE, DEFAULT_VIEW_WIDTH);
+  for (const w of [10, 30, 40, FOLLOW_FULL]) assert.equal(focusBlend(w), 1);
+  for (const w of [FOLLOW_NONE, 200, 350, Infinity]) assert.equal(focusBlend(w), 0);
+  assert.equal(focusBlend(NaN), 0);
+  let last = 1;
+  for (let w = FOLLOW_FULL; w <= FOLLOW_NONE; w += 0.5) {
+    const t = focusBlend(w);
+    assert.ok(t <= last && last - t < 0.02, `w ${w}: ${t} after ${last}`);
+    last = t;
+  }
+});
+
+test('clearanceDisc holds every point of the view that is at most one metre below the camera', async () => {
+  const w = await world('island_01');
+  for (const aspect of [0.5, 1, LAPTOP, PHONE, WIDE_PHONE]) {
+    const disc = clearanceDisc(aspect, TAN_HALF_V, SIN_T, COS_T);
+    const rig = rigFor(w, aspect, ZOOM_LIMITS.phone, false);
+    const pos = rig.camera.position;
+    for (let i = 0; i <= 40; i++) {
+      for (let j = 0; j <= 40; j++) {
+        const { dir } = rig.screenRay(i, j, 40, 40);
+        for (const drop of [0.25, 0.5, 1]) {
+          const t = drop / -dir.y;
+          const dx = dir.x * t, dz = dir.z * t; // where the ray is `drop` metres below the camera
+          assert.ok(Math.hypot(dx, dz + disc.ahead) <= disc.radius + 1e-9, `aspect ${aspect}: pixel ${i},${j} at drop ${drop} outside the disc`);
+        }
+      }
+    }
+    assert.ok(disc.radius < 1.3 && disc.ahead > 0.7, `${disc.ahead} ${disc.radius}`);
+  }
+});
+
+test('solveDistance finds the root of an increasing function, also beyond the first guess', () => {
+  assert.ok(Math.abs(solveDistance((d) => d - 37.5, 10) - 37.5) < 1e-6);
+  assert.equal(solveDistance((d) => d + 1, 10), 0);
+});
+
+// ---- the ground's two questions ----
+
+test('radialProfile: no point of any kit model (corners and inside its triangles) is higher than its profile at its distance from the axis', () => {
+  const kinds = fs.readdirSync(path.join(ROOT, 'assets', 'models')).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+  assert.ok(kinds.includes('pine_tall_b'));
+  for (const kind of kinds) {
+    const parts = modelMeshesFromGlb(kind), profile = radialProfile(parts);
+    const at = (r) => profile[Math.floor(r / PROFILE_STEP)];
+    for (const { positions: p, index } of parts) {
+      const n = index ? index.length : p.length / 3;
+      for (let t = 0; t + 2 < n; t += 3) {
+        const v = [0, 1, 2].map((k) => (index ? index[t + k] : t + k) * 3);
+        for (const [a, b, c] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
+          const x = a * p[v[0]] + b * p[v[1]] + c * p[v[2]];
+          const y = a * p[v[0] + 1] + b * p[v[1] + 1] + c * p[v[2] + 1];
+          const z = a * p[v[0] + 2] + b * p[v[1] + 2] + c * p[v[2] + 2];
+          assert.ok(y <= at(Math.hypot(x, z)) + 1e-5, `${kind}: a point at height ${y} above the profile`);
+        }
+      }
+    }
+  }
+  // A pine is tall only near its trunk.
+  const pine = modelProfileFromGlb('pine_tall_b');
+  assert.ok(pine[0] >= 17.9 && pine[Math.floor(4 / PROFILE_STEP)] < 15, `pine profile ${pine[0]} at the axis, ${pine[Math.floor(4 / PROFILE_STEP)]} at 4 m`);
+});
+
+test('camera ground: ceiling is never below the raw ground + a tank or a prop within r (island_01)', async () => {
+  const w = await world('island_01');
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 300; i++) {
+    const x = rnd() * w.level.width, z = rnd() * w.level.depth, r = 2 + rnd() * 40;
+    let raw = 0;
+    for (let dz = -r; dz <= r; dz += 0.5) {
+      for (let dx = -r; dx <= r; dx += 0.5) {
+        if (dx * dx + dz * dz <= r * r) raw = Math.max(raw, surface(w.level, x + dx, z + dz) + MOVER_HEIGHT);
+      }
+    }
+    for (const t of w.shapes) raw = Math.max(raw, shapeHeightAt(t, Math.hypot(t.x - x, t.z - z) - r));
+    const c = w.ground.ceiling(x, z, r);
+    assert.ok(c >= raw - 1e-3, `(${x.toFixed(1)}, ${z.toFixed(1)}) r ${r.toFixed(1)}: ceiling ${c.toFixed(2)} < ${raw.toFixed(2)}`);
+  }
+});
+
+test('camera ground: both answers change continuously with position and radius', async () => {
+  const w = await world('island_01');
+  for (let x = 400; x < 700; x += 0.25) {
+    for (const r of [15, 20]) {
+      assert.ok(Math.abs(w.ground.height(x + 0.25, 260, r) - w.ground.height(x, 260, r)) < 1, `height jumps at x ${x}`);
+      assert.ok(Math.abs(w.ground.ceiling(x + 0.25, 260, r) - w.ground.ceiling(x, 260, r)) < 3, `ceiling jumps at x ${x}`);
+    }
+  }
+  for (let r = 3; r < 200; r *= 1.01) {
+    assert.ok(Math.abs(w.ground.ceiling(558, 300, r * 1.01) - w.ground.ceiling(558, 300, r)) < 2, `ceiling jumps at r ${r}`);
+    assert.ok(Math.abs(w.ground.height(558, 300, r * 1.01) - w.ground.height(558, 300, r)) < 1, `height jumps at r ${r}`);
+  }
+});
+
+// ---- the rig: unchanged where the bug never was ----
+
+test('zoom limits unchanged: phone 30 to 350 m, laptop 40 m to the overview, with or without the ground', async () => {
+  const w = await world('island_01');
+  for (const withGround of [false, true]) {
+    const phone = rigFor(w, PHONE, ZOOM_LIMITS.phone, withGround);
+    phone.zoomAt(100, null); assert.equal(phone.viewWidth, 30);
+    phone.zoomAt(1e-3, null); assert.equal(phone.viewWidth, 350);
+    phone.zoomAt(100, { x: 558, z: 298 }); assert.ok(Math.abs(phone.viewWidth - 30) < 1e-9); // a point on the focus plane
+    phone.zoomAt(1e-3, null);
+    if (withGround) { phone.zoomAt(100, { x: 558, y: 25.7, z: 298 }); assert.ok(Math.abs(phone.viewWidth - 30) < 1e-9); } // on the plateau
+    const laptop = rigFor(w, LAPTOP, ZOOM_LIMITS.desktop, withGround);
+    laptop.zoomAt(100, null); assert.equal(laptop.viewWidth, 40);
+    laptop.zoomAt(1e-3, null); assert.equal(laptop.viewWidth, laptop.maxViewWidth);
+    assert.equal(laptop.maxViewWidth, rigFor(w, LAPTOP, ZOOM_LIMITS.desktop, false).maxViewWidth);
+  }
+});
+
+test('opening views (130 m) and wider: the camera is placed bit for bit as without the ground, on every level', async () => {
+  for (const name of LEVELS) {
+    const w = await world(name);
+    const views = [w.level.view, ...w.level.bases.map((b) => ({ x: b.x, z: b.z, width: 130 }))].filter(Boolean);
+    for (const aspect of [PHONE, LAPTOP, WIDE_PHONE, 0.5]) {
+      const zoom = aspect > 2 ? ZOOM_LIMITS.phone : ZOOM_LIMITS.desktop;
+      const plain = rigFor(w, aspect, zoom, false), rig = rigFor(w, aspect, zoom, true);
+      for (const v of views) {
+        for (const width of [v.width, 200, 350]) {
+          place(plain, v.x, v.z, width); place(rig, v.x, v.z, width);
+          assert.deepEqual(rig.camera.position.toArray(), plain.camera.position.toArray(), `${name} ${v.x},${v.z},${width} at ${aspect}`);
+          assert.equal(rig.camera.near, plain.camera.near);
+          assert.equal(rig.focusY, w.meanY);
+        }
+      }
+    }
+  }
+});
+
+// ---- the rig: the bug ----
+
+test('closest zoom over the Tableland: the camera is above the plateau by the clearance (phone, wide phone, laptop)', async () => {
+  const w = await world('island_01');
+  for (const [aspect, zoom] of [[PHONE, ZOOM_LIMITS.phone], [WIDE_PHONE, ZOOM_LIMITS.phone], [LAPTOP, ZOOM_LIMITS.desktop]]) {
+    const rig = rigFor(w, aspect, zoom);
+    place(rig, 558, 298, zoom.min);
+    const ground = surface(w.level, rig.camera.position.x, rig.camera.position.z);
+    assert.ok(ground > 24, 'the camera is over the plateau');
+    assert.ok(rig.camera.position.y >= ground + cameraClearance(rig.distance()), `camera ${rig.camera.position.y.toFixed(1)} over ground ${ground.toFixed(1)}`);
+    assert.ok(Math.abs(rig.focusY - surface(w.level, 558, 298)) < 1.5, `focus height ${rig.focusY.toFixed(2)} is the plateau's`);
+    assert.ok(shortfall(w, rig) <= 0, `shortfall ${shortfall(w, rig).toFixed(2)} m`);
+    // The width stays the zoom limit: the plateau is shown 30 (40) m wide, as the beach is.
+    assert.equal(rig.viewWidth, zoom.min);
+    assert.ok(rig.distance() < rig.viewDistance() * 1.05, 'no backing away needed in the open middle of the plateau');
+  }
+});
+
+test('closest zoom over a pine wood: the camera is above every crown top near it by the clearance', async () => {
+  const w = await world('island_01');
+  for (const [aspect, zoom] of [[PHONE, ZOOM_LIMITS.phone], [WIDE_PHONE, ZOOM_LIMITS.phone], [LAPTOP, ZOOM_LIMITS.desktop]]) {
+    const rig = rigFor(w, aspect, zoom);
+    place(rig, 860, 160, zoom.min);
+    const pos = rig.camera.position;
+    const c = cameraClearance(rig.distance());
+    const disc = clearanceDisc(aspect, TAN_HALF_V, SIN_T, COS_T);
+    const cx = pos.x, cz = pos.z - disc.ahead * c, reach = disc.radius * c; // the part of the view within c below the camera
+    // The highest each prop reaches within `reach` of the camera, from its model's profile.
+    const near = w.shapes.map((t) => shapeHeightAt(t, Math.hypot(t.x - cx, t.z - cz) - reach)).filter((y) => y > -Infinity);
+    assert.ok(near.some((y) => y > pos.y - 15), 'tall pines near the camera');
+    for (const y of near) assert.ok(pos.y >= y + c - 1e-6, `camera ${pos.y.toFixed(1)} vs crown ${y.toFixed(1)} + ${c.toFixed(1)}`);
+    assert.ok(shortfall(w, rig) <= 0, `shortfall ${shortfall(w, rig).toFixed(2)} m`);
+    assert.equal(rig.viewWidth, zoom.min, 'the zoom itself is not changed');
+  }
+});
+
+test('closest zoom over low open ground: the focus is the ground and nothing backs the camera away', async () => {
+  const w = await world('island_01');
+  const rig = rigFor(w, PHONE, ZOOM_LIMITS.phone);
+  place(rig, 130, 290, 30);
+  assert.ok(Math.abs(rig.focusY - surface(w.level, 130, 290)) < 1.5);
+  assert.equal(rig.distance(), rig.viewDistance());
+  assert.ok(shortfall(w, rig) <= 0);
+});
+
+test('every level, every zoom: nothing in view is closer than the near plane (sweep of focus points)', async () => {
+  for (const name of LEVELS) {
+    const w = await world(name);
+    const step = Math.max(12, Math.round(Math.max(w.level.width, w.level.depth) / 60));
+    const configs = [
+      [PHONE, ZOOM_LIMITS.phone, [30, 45, 90]],
+      [WIDE_PHONE, ZOOM_LIMITS.phone, [30]],
+      [LAPTOP, ZOOM_LIMITS.desktop, [40, 60, 90]],
+    ];
+    for (const [aspect, zoom, widths] of configs) {
+      const rig = rigFor(w, aspect, zoom);
+      for (const width of widths) {
+        for (let z = w.bounds.minZ + step / 2; z < w.bounds.maxZ; z += step) {
+          for (let x = w.bounds.minX + step / 2; x < w.bounds.maxX; x += step) {
+            place(rig, x, z, width);
+            const s = shortfall(w, rig);
+            assert.ok(s <= 0, `${name} view=${x},${z},${width} at aspect ${aspect.toFixed(2)}: ${s.toFixed(2)} m inside the near plane`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('panning across the Tableland\'s north face at the closest zoom moves the camera smoothly', async () => {
+  const w = await world('island_01');
+  for (const [aspect, zoom] of [[PHONE, ZOOM_LIMITS.phone], [LAPTOP, ZOOM_LIMITS.desktop]]) {
+    const rig = rigFor(w, aspect, zoom);
+    let prev = null, rawJump = 0;
+    for (let z = 190; z <= 300; z += 0.5) {
+      place(rig, 558, z, zoom.min);
+      rawJump = Math.max(rawJump, Math.abs(surface(w.level, 558, z + 0.5) - surface(w.level, 558, z)));
+      const now = { y: rig.camera.position.y, f: rig.focusY };
+      if (prev) {
+        assert.ok(Math.abs(now.f - prev.f) < 0.6, `focus height jumps ${(now.f - prev.f).toFixed(2)} m at z ${z}`);
+        assert.ok(Math.abs(now.y - prev.y) < 1.5, `camera height jumps ${(now.y - prev.y).toFixed(2)} m at z ${z}`);
+      }
+      prev = now;
+    }
+    assert.ok(rawJump > 1.2, 'the ground itself is a cliff there');
+    place(rig, 558, 190, zoom.min); const low = rig.focusY;
+    place(rig, 558, 300, zoom.min); const high = rig.focusY;
+    assert.ok(high - low > 18, `the focus climbs onto the plateau (${low.toFixed(1)} to ${high.toFixed(1)})`);
+  }
+});
+
+test('pinch zoom keeps the point under the fingers in place, and zooming back returns to the start', async () => {
+  const w = await world('island_01');
+  const size = { w: 844, h: 390 };
+  const toScreen = (rig, p) => {
+    const v = new THREE.Vector3(p.x, p.y, p.z).project(rig.camera);
+    return { x: (v.x + 1) / 2 * size.w, y: (1 - v.y) / 2 * size.h };
+  };
+  const rig = rigFor(w, PHONE, ZOOM_LIMITS.phone);
+  for (const [fx, fz, px, py] of [[300, 300, 600, 120], [558, 330, 200, 300], [200, 250, 422, 195]]) {
+    place(rig, fx, fz, 120);
+    const start = { x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth };
+    const ray = rig.screenRay(px, py, size.w, size.h);
+    // The ground point under the fingers, by stepping down the ray (as raycastLevel does).
+    let t = 0;
+    while (ray.origin.y + ray.dir.y * t > surface(w.level, ray.origin.x + ray.dir.x * t, ray.origin.z + ray.dir.z * t)) t += 0.05;
+    const p = { x: ray.origin.x + ray.dir.x * t, y: ray.origin.y + ray.dir.y * t, z: ray.origin.z + ray.dir.z * t };
+    let n = 0;
+    for (let i = 0; i < 12; i++) {
+      rig.zoomAt(1.08, p);
+      n++;
+      if (rig.distance() > rig.viewDistance()) break; // backed away for clearance: the point may drift
+      const s = toScreen(rig, p);
+      assert.ok(Math.hypot(s.x - px, s.y - py) < 0.5, `(${fx},${fz}) step ${i}: the point moved to ${s.x.toFixed(2)},${s.y.toFixed(2)} from ${px},${py}`);
+    }
+    assert.ok(n >= 6 && rig.viewWidth < start.w * 0.7, 'it zoomed in');
+    for (let i = 0; i < n; i++) rig.zoomAt(1 / 1.08, p);
+    assert.ok(Math.abs(rig.viewWidth - start.w) < 1e-6 * start.w || Math.abs(rig.viewWidth - start.w) < 0.01, `width back to ${start.w}: ${rig.viewWidth}`);
+    assert.ok(Math.hypot(rig.focus.x - start.x, rig.focus.z - start.z) < 0.05, `focus back: ${rig.focus.x},${rig.focus.z}`);
+  }
+});
+
+test('panning moves the ground under the focus with the fingers, also when backed away for clearance', async () => {
+  const w = await world('island_01');
+  const rig = rigFor(w, PHONE, ZOOM_LIMITS.phone);
+  place(rig, 860, 160, 30);
+  assert.ok(rig.distance() > rig.viewDistance(), 'backed away over the wood');
+  const vw = 844;
+  const mpp = rig.distance() * 2 * PHONE * TAN_HALF_V / vw;
+  const x0 = rig.focus.x;
+  rig.panByPixels(-100, 0, vw, 390);
+  assert.ok(Math.abs(rig.focus.x - x0 - 100 * mpp) < 1e-9);
+});
