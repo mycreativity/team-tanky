@@ -439,13 +439,25 @@ export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PA
 // cross-bars across the driving direction, readable at the normal zoom on every ground,
 // sometimes deep (sunk into mud, with water standing in them), sometimes very light, never
 // uniform.
-//  - Craters (G, the distance from the nearest crater's centre): a bowl of brown burnt earth,
-//    SCORCH_CORE in its deepest part and SCORCH_EDGE at its wall, a broken-up rim of
-//    thrown-out earth (a little towards CHURN_EARTH) fading into the ground over
-//    CRATER_COVER, dark clods on the rim and a few spilled past it (two octaves on a turned
-//    lattice, so they never read as square specks), and their relief in light: the normal
-//    bends by the slope of craterHeight along the direction away from the centre (G's
-//    gradient over CRATER_SLOPE_REACH metres from four more fetches, on crater pixels only).
+//  - Craters (G, the distance from the nearest crater's centre, in radii; the crater's own
+//    shape, size and tongues are in G already, wear_stamp.js craterShape). Board r4-A: the
+//    dark of a crater is mostly shade, not soot. So:
+//      bowl   the ground's own colour turned to churned earth (towards CHURN_EARTH), darker
+//             towards the middle, with a scorched centre (SCORCH_EDGE to SCORCH_CORE, a sooty
+//             brown, never tar), its strength varied by a slow noise (CRATER_VARY metres)
+//             so neighbouring craters differ, its edge broken by lumps and streaks
+//      rim    thrown-out subsoil (towards CRATER_EARTH, lighter than the ground), raised
+//      apron  the same earth thinning out past the rim, in radial streaks (a noise sampled
+//             on a circle around the crater, so it has no seam) and patches, fading into the
+//             ground over CRATER_COVER; dark clods on the rim and the apron (two octaves on a
+//             turned lattice, so they never read as square specks)
+//    and their relief in light: the normal bends by the slope of craterHeight along the
+//    direction away from the centre (G's gradient over CRATER_SLOPE_REACH metres, from four
+//    more fetches on crater pixels only), and the bowl's wall on the sun's side throws a
+//    shadow into it (the low sun of the island: the rim seen from the pixel along the sun's
+//    direction stands above the sun's elevation; gCraterShadow, applied to the sun's light).
+//    Overlapping craters share G by the nearest centre, so a younger bowl cuts the older rim
+//    and the aprons run into one.
 //  - The band is R cut at half cover (a slightly ragged cut, broken by a 1 m noise where the
 //    ground was churned), the cut as wide as about a pixel, so its edge is sharp at any zoom
 //    although a texel is 0.25 m.
@@ -487,14 +499,17 @@ export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PA
 // After the light, wet ruts get a faint sky film, a broad sheen in their bottom and warm thin
 // glints (GLINT) on the rib edges and band edges, from a coarse ripple and a fine one, both
 // fading out before they would alias (so nothing twinkles while panning).
-const SCORCH_CORE = '#3a2c22', SCORCH_EDGE = '#5e4632'; // brown burnt earth, not tar
-// Craters (board r4-A): a brown, burnt bowl and a lumpy rim of thrown-out earth with clods.
-const CRATER_RIM_EARTH = 0.35; // how far the rim's colour goes from the ground towards CHURN_EARTH
-const CRATER_CLOD_DARK = 0.62; // a clod's colour, times what lies under it
-const CRATER_SLOPE_REACH = 0.6; // metres either side over which the relief reads G's gradient
-const CRATER_DEPTH = 0.3; // radii: the bowl's depth for the light (the ground itself stays flat)
+const SCORCH_CORE = '#4a3b30', SCORCH_EDGE = '#6b5341'; // sooty and burnt brown earth, never tar
+// Craters (board r4-A): a churned bowl with a scorched centre, a lighter raised rim and an
+// apron of thrown-out earth with clods.
+const CRATER_EARTH = '#9d8766'; // thrown-out subsoil, lighter than the island's ground
+const CRATER_CLOD_DARK = 0.6; // a clod's colour, times what lies under it
+const CRATER_SLOPE_REACH = 0.4; // metres either side over which the relief reads G's gradient
+const CRATER_DEPTH = 0.32; // radii: the bowl's depth for the light (the ground itself stays flat)
 const CRATER_RIM = 0.1; // radii: the rim's height
 const CRATER_RELIEF = 1.0; // the relief's strength in the light
+const CRATER_SHADE = 0.65; // how much of the sun the bowl's own shadow takes
+const CRATER_VARY = 12; // metres: the noise that makes one crater more scorched than its neighbour
 const CHURN_EARTH = '#8a6a48'; // turned-over earth, lighter than a rut
 const TREAD_GAIN = 0.8;
 const RUT_DEPTH = 0.14; // metres, the deepest rut (softness 1, mud)
@@ -520,7 +535,8 @@ uniform sampler2D uWear, uTread;
 uniform vec4 uWearGrid; // minX, minZ, cell
 uniform vec2 uWearSize; // texels along x and z
 uniform vec2 uTreadLen; // metres of ground per repeat of the dry and the wet tread
-uniform vec3 uScorchCore, uScorchEdge, uRutSky, uChurnEarth;
+uniform vec3 uScorchCore, uScorchEdge, uRutSky, uChurnEarth, uCraterEarth;
+float gCraterShadow; // the bowl's own shadow at this pixel (0 to 1, times the crater's cover)
 float gTrackWater; // wet rut at this pixel, outside the standing water (film, 0 to 1)
 float gTrackGlint; // wet rib tops and band edges (glints)
 float gTrackSheen; // a wet rut's bottom (broad sheen)
@@ -570,6 +586,7 @@ function wearAlbedo(painted) {
     gRibSharp = mix(1.0, ${RIB_SHARPEN.toFixed(2)}, ribRoom);
     vec2 wt = (wp - uWearGrid.xy) / uWearGrid.z;
     vec4 w = texture2D(uWear, wt / uWearSize);
+    gCraterShadow = 0.0;
     if (w.g > 0.004) {
       // A crater: G gives the distance from its centre in radii (wear_stamp.js CRATER_PROFILE).
       float cd = ${CRATER_PROFILE.outer.toFixed(2)} - w.g * ${(CRATER_PROFILE.outer - CRATER_PROFILE.core).toFixed(2)};
@@ -577,36 +594,56 @@ function wearAlbedo(painted) {
       // a threshold reads as square specks).
       vec2 cp = mat2(0.8, -0.6, 0.6, 0.8) * wp;
       float lump = tNoise(wp * 1.7 + 17.0) * 0.65 + tNoise(cp * 4.3 - 5.0) * 0.35;
-      // Whole arcs of the rim (a 3-4 m noise, about a crater's size) throw out more earth or
-      // almost none, so seen from afar no crater wears an even light ring.
-      float arcs = smoothstep(0.3, 0.7, tNoise(wp * 0.28 + 41.0));
-      vec3 ground = diffuseColor.rgb;
-      // Thrown clods (about 0.3 m) on the rim and, sparser, spilled past it to the profile's
-      // end; faded out before they would shrink to specks.
-      float clodFade = 1.0 - smoothstep(0.05, 0.1, mpp);
-      float cn = tNoise(cp * 3.1 + 3.0) * 0.6 + tNoise(cp * 7.3 - 11.0) * 0.4;
-      float thr = 0.6 + 0.14 * smoothstep(1.0, 1.5, cd);
-      float clod = smoothstep(thr, thr + 0.12, cn) * clodFade * smoothstep(0.72, 0.92, cd) * (1.0 - smoothstep(1.4, 1.53, cd));
-      // The rim: earth thrown out of the hole, in patches a little towards turned-over earth,
-      // broken up (never an even light ring).
-      vec3 rimCol = mix(ground, uChurnEarth, ${CRATER_RIM_EARTH.toFixed(2)} * (0.3 + 1.4 * lump) * (0.15 + 1.25 * arcs)) * (0.7 + 0.5 * lump);
-      // The bowl: brown burnt earth, darkest only in its deepest part.
-      vec3 burnt = mix(uScorchCore, uScorchEdge, smoothstep(0.1, 0.75, cd + (lump - 0.5) * 0.3)) * (0.85 + 0.3 * lump);
-      vec3 col = mix(burnt, rimCol, smoothstep(0.72, 0.98, cd + (lump - 0.5) * 0.22));
-      float cover = 1.0 - smoothstep(${CRATER_COVER[0].toFixed(2)}, ${CRATER_COVER[1].toFixed(2)}, cd + (lump - 0.5) * ${(2 * CRATER_COVER_JITTER).toFixed(2)});
-      diffuseColor.rgb = mix(ground, col, cover) * mix(1.0, ${CRATER_CLOD_DARK.toFixed(2)}, clod);
-      // Relief by the real sun: the profile's slope along the direction away from the centre
-      // (where G falls), so the bowl's far wall is lit, its near wall shaded and the rim
-      // catches the light. G's gradient over CRATER_SLOPE_REACH metres (at least 1.5 texels),
-      // so its direction does not step from texel to texel.
+      float vary = tNoise(wp / ${CRATER_VARY.toFixed(1)} + 23.0); // about one value per crater
+      // The direction away from the centre: G falls along it (G's gradient over
+      // CRATER_SLOPE_REACH metres, at least 1.5 texels, so it does not step from texel to texel).
       vec2 e = vec2(max(${CRATER_SLOPE_REACH.toFixed(2)}, 1.5 * uWearGrid.z), 0.0);
       vec2 out2 = -vec2(wearAt(wp + e.xy).g - wearAt(wp - e.xy).g, wearAt(wp + e.yx).g - wearAt(wp - e.yx).g);
       float ol = length(out2);
+      vec2 dir = ol > 1e-4 ? out2 / ol : vec2(0.0);
+      // Radial streaks: a noise on a circle around the crater (by direction only, no seam),
+      // shifted per crater by the slow noise.
+      float streak = tNoise(dir * 2.3 + vec2(vary * 9.0, 3.0)) * 0.6 + tNoise(dir * 5.2 + vec2(11.0, vary * 5.0)) * 0.4;
+      vec3 ground = diffuseColor.rgb;
+      // Thrown clods (about 0.3 m) on the rim and the apron, sparser outwards; faded out
+      // before they would shrink to specks.
+      float clodFade = 1.0 - smoothstep(0.09, 0.17, mpp);
+      float cn = tNoise(cp * 3.1 + 3.0) * 0.6 + tNoise(cp * 7.3 - 11.0) * 0.4;
+      float thr = 0.6 + 0.16 * smoothstep(1.0, 1.6, cd) - 0.08 * streak;
+      float clod = smoothstep(thr, thr + 0.1, cn) * clodFade * smoothstep(0.78, 0.95, cd) * (1.0 - smoothstep(1.45, 1.62, cd));
+      // Rim and apron: subsoil thrown out of the hole, lighter than the ground, most on the rim,
+      // in streaks and patches outwards.
+      float near = 1.0 - smoothstep(1.0, 1.5, cd + (lump - 0.5) * 0.25);
+      float earth = mix(0.3, 0.9, smoothstep(0.3, 0.75, streak * 0.65 + lump * 0.35)) * mix(0.5, 1.0, near);
+      vec3 thrown = mix(ground, uCraterEarth * (0.86 + 0.28 * lump), earth);
+      // The bowl: churned earth, darker towards the middle, and a scorched centre.
+      vec3 churned = mix(ground, uChurnEarth, 0.5) * mix(0.9, 0.62, 1.0 - smoothstep(0.2, 0.9, cd)) * (0.88 + 0.24 * lump);
+      float scorch = (1.0 - smoothstep(0.15, 0.8, cd + (lump - 0.5) * 0.35 + (streak - 0.5) * 0.25)) * mix(0.55, 1.0, vary);
+      vec3 burnt = mix(uScorchEdge, uScorchCore, 1.0 - smoothstep(0.15, 0.6, cd)) * (0.88 + 0.24 * lump);
+      vec3 col = mix(mix(churned, burnt, scorch), thrown, smoothstep(0.76, 0.98, cd + (lump - 0.5) * 0.22));
+      float cover = 1.0 - smoothstep(${CRATER_COVER[0].toFixed(2)}, ${CRATER_COVER[1].toFixed(2)}, cd + (lump - 0.5) * ${(2 * CRATER_COVER_JITTER).toFixed(2)});
+      cover *= mix(1.0, smoothstep(0.2, 0.55, streak * 0.6 + lump * 0.4), smoothstep(1.0, 1.35, cd)); // the apron in patches, never a ring
+      diffuseColor.rgb = mix(ground, col, cover) * mix(1.0, ${CRATER_CLOD_DARK.toFixed(2)}, clod);
+      // Relief by the real sun: the profile's slope along the direction away from the centre,
+      // so the bowl's far wall is lit, its near wall shaded and the rim catches the light.
+      float zoomed = 1.0 - smoothstep(0.25, 0.6, mpp);
       if (ol > 1e-4) {
         float dh = (craterHeight(cd + 0.03) - craterHeight(cd - 0.03)) / 0.06;
-        dh *= mix(1.0, (0.35 + 1.1 * lump) * (0.2 + arcs), smoothstep(0.8, 0.95, cd)); // a lumpy, broken rim, not an even bead
-        vec2 grad = out2 / ol * dh * ${CRATER_RELIEF.toFixed(2)} * (1.0 - smoothstep(0.25, 0.6, mpp));
+        dh *= mix(1.0, (0.35 + 1.1 * lump) * (0.35 + 0.9 * streak), smoothstep(0.8, 0.95, cd)); // a lumpy, broken rim, not an even bead
+        vec2 grad = dir * dh * ${CRATER_RELIEF.toFixed(2)} * zoomed;
         terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
+      }
+      // The bowl's own shadow: p the pixel (in radii from the centre), the line from it
+      // towards the sun meets the rim at t (|p + t s| = 1); shaded where the rim stands
+      // higher above the pixel than the sun at that distance.
+      if (cd < 1.0) {
+        float sl = max(length(uSunDir.xz), 1e-3);
+        vec2 sd = uSunDir.xz / sl;
+        vec2 p = dir * cd;
+        float ps = dot(p, sd);
+        float t = -ps + sqrt(max(ps * ps - dot(p, p) + 1.0, 0.0));
+        float rise = craterHeight(1.0) - craterHeight(cd);
+        gCraterShadow = smoothstep(-0.03, 0.03, rise - t * uSunDir.y / sl) * cover * zoomed * (1.0 - smoothstep(0.85, 1.0, cd));
       }
     }
     if (w.r > 0.02) {
@@ -748,6 +785,7 @@ function wearAlbedo(painted) {
 }
 
 const WEAR_LIGHT = /* glsl */ `
+  reflectedLight.directDiffuse *= 1.0 - ${CRATER_SHADE.toFixed(2)} * gCraterShadow;
   if (gTrackWater + gTrackGlint + gTrackSheen > 0.01) {
     vec3 V = normalize(cameraPosition - vTerrain);
     float grazing = smoothstep(0.2, 0.7, 1.0 - V.y);
@@ -792,6 +830,7 @@ function wearUniforms(wear) {
     uScorchEdge: { value: new THREE.Color(SCORCH_EDGE) },
     uRutSky: { value: new THREE.Color(RUT_SKY) },
     uChurnEarth: { value: new THREE.Color(CHURN_EARTH) },
+    uCraterEarth: { value: new THREE.Color(CRATER_EARTH) },
   };
 }
 

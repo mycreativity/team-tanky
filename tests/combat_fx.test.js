@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import {
   createFx, emitShot, emitBlast, startPlume, stepFx, fxActive, fxAlpha, poolAlive, clearFx, tracerAt,
   captureArcInto, createCraterLedger, plumeStrength, LANES, PLUME, PLUME_MAX, K, WIND, FLASH_JITTER, spawn,
+  BLASTS, COLUMN, COLUMN_MAX, GAS_FLOOR, SOLID_FROM, KINDS, SPEC,
+  craterAfter, CRATER_LOOKAHEAD, FX_PRESET, THIN_VIEW, viewThin, setThin, pointCaps, pointDraw,
 } from '../src/render/combat_fx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 
+const countOf = (type, kind) => BLASTS[type].filter((p) => p[0] === kind).reduce((n, p) => n + p[1], 0);
+const kindCount = (pool, k) => { let n = 0; for (let i = 0; i < pool.max; i++) if (pool.kind[i] === k) n++; return n; };
 const laneCount = (pool, name) => {
   const l = pool.lanes[name];
   let n = 0;
@@ -47,18 +51,19 @@ test('dirt falls back to the ground and is gone there, without bouncing', () => 
   const pool = fx.matte, l = pool.lanes.debris;
   const dirt = [];
   for (let i = l.start; i < l.start + l.size; i++) if (pool.kind[i] === K.dirt) dirt.push(i);
-  assert.equal(dirt.length, 16);
+  assert.equal(dirt.length, countOf('ground', 'dirt'));
   let wentUp = false;
   for (let s = 0; s < 40; s++) {
     stepFx(fx, 1 / 30, rand);
     for (const i of dirt) {
       if (pool.kind[i] !== K.dirt) continue;
-      if (pool.y[i] > 6) wentUp = true;
+      if (pool.y[i] > 9) wentUp = true; // a clod reads at the normal zoom: thrown metres high
       assert.ok(pool.y[i] >= 5 - 0.5, 'never far below the ground');
+      assert.ok(pool.vy[i] < 13, 'never thrown back up (no bounce)');
     }
   }
   assert.ok(wentUp, 'thrown up');
-  for (let s = 0; s < 60; s++) stepFx(fx, 1 / 30, rand);
+  for (let s = 0; s < 90; s++) stepFx(fx, 1 / 30, rand);
   for (const i of dirt) assert.notEqual(pool.kind[i], K.dirt, 'landed and gone');
 });
 
@@ -67,8 +72,8 @@ test('a full lane reuses its own oldest slots and never takes another lane', () 
   const [, plumeSize] = LANES.matte.find(([n]) => n === 'plume');
   for (let k = 0; k < plumeSize + 50; k++) spawn(fx, 'plume', 0, 0, 0, 0, 1, 0, 0, rand);
   assert.equal(laneCount(fx.matte, 'plume'), plumeSize);
-  emitBlast(fx, 'ground', 0, 1, 0, 0, rand);
-  assert.equal(laneCount(fx.matte, 'smoke'), 6, 'explosion smoke has its own room');
+  emitBlast(fx, 'tank', 0, 1, 0, 0, rand);
+  assert.equal(laneCount(fx.matte, 'smoke'), countOf('tank', 'smoke'), 'explosion smoke has its own room');
   assert.equal(laneCount(fx.matte, 'plume'), plumeSize, 'the plumes keep theirs');
 });
 
@@ -132,7 +137,16 @@ test('water: drops thrown up from the surface, no fire', () => {
   const fx = createFx(), rand = mulberry32(7);
   emitBlast(fx, 'water', 0, 0, 0, 0, rand);
   assert.equal(poolAlive(fx.glow), 0);
-  assert.equal(laneCount(fx.matte, 'water'), 28);
+  assert.equal(laneCount(fx.matte, 'water'), BLASTS.water.reduce((n, p) => n + p[1], 0));
+  // A white column: the spout goes up several metres, narrow (thrown up far more than out).
+  let top = 0, wide = 0;
+  for (let s = 0; s < 30; s++) {
+    stepFx(fx, 1 / 30, rand);
+    const pool = fx.matte;
+    for (let i = 0; i < pool.max; i++) if (pool.kind[i] === K.spout) { top = Math.max(top, pool.y[i]); wide = Math.max(wide, Math.hypot(pool.x[i], pool.z[i])); }
+  }
+  assert.ok(top > 5, `a column several metres high: ${top.toFixed(1)} m`);
+  assert.ok(wide < top / 2, `narrow: ${wide.toFixed(1)} m out at ${top.toFixed(1)} m up`);
 });
 
 test('clearFx empties everything', () => {
@@ -187,4 +201,166 @@ test('the crater ledger stamps each crater once, whatever the order of events an
   ledger.clear();
   assert.equal(ledger.add(all[0].x, all[0].z), true, 'cleared for a new match');
   assert.equal(ledger.add(all[0].x + 0.01, all[0].z), false, 'the same crater within 1/32 m');
+});
+
+test('a hit, a kill and a miss on land make blasts of their own size: the kill clearly the biggest', () => {
+  const sizeOf = (type) => {
+    const fx = createFx(), rand = mulberry32(21);
+    emitBlast(fx, type, 0, 1.3, 0, 0, rand);
+    let fire = 0, n = 0;
+    const g = fx.matte;
+    for (let i = 0; i < g.max; i++) if (g.kind[i] === K.fire) { fire += g.size[i]; n++; }
+    return { fire: n ? fire / n : 0, n, debris: kindCount(fx.matte, K.metal) + kindCount(fx.matte, K.dirt) };
+  };
+  const hit = sizeOf('tank'), kill = sizeOf('destroyed'), miss = sizeOf('ground');
+  // At the normal zoom (about 6.5 px a metre on a phone) a fireball reads as tens of pixels.
+  assert.ok(hit.fire >= 2.5, `a hit's fireball puffs are metres wide: ${hit.fire.toFixed(2)}`);
+  assert.ok(kill.fire > 1.3 * hit.fire && kill.n > 2 * hit.n, 'a kill: a bigger fireball');
+  assert.ok(kill.debris > hit.debris, 'a kill throws more debris');
+  // A miss on land: more earth than fire.
+  assert.ok(countOf('ground', 'fire') < countOf('tank', 'fire'));
+  assert.ok(countOf('ground', 'earth') + countOf('ground', 'dirt') > 30);
+});
+
+test('an explosion\'s smoke rises as a column that drifts and lingers; a kill\'s rises longer', () => {
+  const measure = (type, seconds) => {
+    const fx = createFx(), rand = mulberry32(22);
+    emitBlast(fx, type, 0, 1.3, 0, 0, rand);
+    const kind = K[COLUMN[type].kind];
+    let top = 0, x = 0, n = 0;
+    for (let s = 0; s < seconds * 30; s++) stepFx(fx, 1 / 30, rand);
+    const pool = fx.matte;
+    for (let i = 0; i < pool.max; i++) if (pool.kind[i] === kind) { top = Math.max(top, pool.y[i]); x += pool.x[i]; n++; }
+    return { top, n, x: n ? x / n : 0, live: fxActive(fx) };
+  };
+  const hit = measure('tank', 3), kill = measure('destroyed', 3);
+  assert.ok(hit.top > 7, `a hit's column rises: ${hit.top.toFixed(1)} m after 3 s`);
+  assert.ok(hit.x * Math.sign(WIND.x) > 1, `and drifts downwind: ${hit.x.toFixed(1)} m`);
+  assert.ok(kill.n > 1.5 * hit.n, `a kill's column is thicker: ${kill.n} puffs vs ${hit.n}`);
+  assert.ok(measure('tank', 5).n > 0, 'a hit still smokes after 5 s');
+  assert.ok(measure('destroyed', 7.5).n > 0, 'a kill still smokes after 7.5 s');
+  assert.equal(measure('tank', 9).live, false, 'then it is gone (the page may sleep)');
+});
+
+test('gas never sinks below the ground it was born over', () => {
+  const fx = createFx(), rand = mulberry32(23);
+  emitBlast(fx, 'destroyed', 0, 11.6, 0, 10, rand);
+  for (let s = 0; s < 120; s++) {
+    stepFx(fx, 1 / 30, rand);
+    for (const pool of [fx.glow, fx.matte]) {
+      for (let i = 0; i < pool.max; i++) {
+        const k = pool.kind[i];
+        if (k < 0 || SPEC[KINDS[k]].falls) continue;
+        assert.ok(pool.y[i] >= 10 + GAS_FLOOR * pool.size[i] - 1e-3 || k === K.glare || k === K.core || k === K.fire, `${KINDS[k]} above the ground`);
+      }
+    }
+  }
+});
+
+test('a long fight never fills a lane: about five impacts a second for a minute, kills among them', () => {
+  for (const scale of [1, 0.6]) {
+    const fx = createFx({ scale }), rand = mulberry32(24);
+    const full = {};
+    let t = 0;
+    for (let s = 0; s < 60 * 30; s++) {
+      // Five impacts a second: half hits, half misses on land; a kill every eight seconds; a
+      // splash now and then; every shot's muzzle flash.
+      if (s % 6 === 0) {
+        const r = rand();
+        const type = r < 0.45 ? 'tank' : r < 0.95 ? 'ground' : 'water';
+        emitBlast(fx, type, rand() * 80, 1, rand() * 80, 0, rand, type === 'ground' ? 1.2 : 1);
+        emitShot(fx, rand() * 80, 2, rand() * 80, 1, 0, rand() < 0.4, 0, rand);
+      }
+      if (s % (8 * 30) === 0) { emitBlast(fx, 'destroyed', 40, 1.6, 40, 0, rand); startPlume(fx, 40, 0, 40); }
+      stepFx(fx, 1 / 30, rand);
+      t += 1 / 30;
+      for (const pool of [fx.glow, fx.matte]) {
+        for (const [name, lane] of Object.entries(pool.lanes)) {
+          const n = laneCount(pool, name);
+          full[name] = Math.max(full[name] ?? 0, n / lane.size);
+        }
+      }
+    }
+    for (const [name, share] of Object.entries(full)) assert.ok(share < 1, `scale ${scale}: lane ${name} never full (at most ${(share * 100).toFixed(0)} %)`);
+  }
+});
+
+test('a cheaper preset: smaller pools and fewer particles per blast, of the same size', () => {
+  const big = createFx(), small = createFx({ scale: 0.5 });
+  assert.ok(small.matte.max < 0.6 * big.matte.max);
+  const rand = mulberry32(25);
+  emitBlast(big, 'ground', 0, 0, 0, 0, rand);
+  emitBlast(small, 'ground', 0, 0, 0, 0, rand);
+  assert.ok(kindCount(small.matte, K.dirt) <= Math.ceil(kindCount(big.matte, K.dirt) / 2));
+  assert.equal(kindCount(small.glow, K.core), kindCount(big.glow, K.core), 'the fireball itself stays');
+});
+
+test('soft kinds before SOLID_FROM, firm lumps after; columns are capped', () => {
+  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop']);
+  const fx = createFx(), rand = mulberry32(26);
+  for (let k = 0; k < COLUMN_MAX + 5; k++) emitBlast(fx, 'tank', k, 1, 0, 0, rand);
+  assert.equal(fx.columns.live.reduce((a, b) => a + b, 0), COLUMN_MAX);
+});
+
+test('craterAfter: the radius of the crater event at the miss, within the look-ahead, else the fallback', () => {
+  const miss = { type: 'miss', x: 10.125, y: 1, z: -4.5, water: false };
+  const crater = (x, z, r) => ({ type: 'crater', x, z, r });
+  const shot = { type: 'shot', x: 0, y: 1, z: 0 };
+  assert.equal(craterAfter([miss, crater(10.125, -4.5, 1.9)], 0, 1.6), 1.9, 'right after it');
+  assert.equal(craterAfter([shot, miss, shot, crater(3, 3, 1.3), crater(10.125, -4.5, 1.3)], 1, 1.6), 1.3, 'the one at its place, past others');
+  const far = [miss, ...Array(CRATER_LOOKAHEAD).fill(shot), crater(10.125, -4.5, 1.9)];
+  assert.equal(craterAfter(far, 0, 1.6), 1.6, 'beyond the look-ahead: the fallback');
+  assert.equal(craterAfter([crater(10.125, -4.5, 1.9), miss], 1, 1.6), 1.6, 'a crater before the miss is not its own');
+  assert.equal(craterAfter([miss, crater(10.126, -4.5, 1.9)], 0, 1.6), 1.6, 'another place: the fallback');
+});
+
+test('phone presets: a point is capped on screen and faded by (cap / width)^2; high keeps the GPU limit only', () => {
+  const high = pointCaps(FX_PRESET.high, 900, 511);
+  assert.equal(high.maxPx, 511);
+  assert.equal(high.fadePx, Infinity);
+  assert.deepEqual(pointDraw(800, high.maxPx, high.fadePx), [511, 1], 'high: shrunk by the GPU as before, never faded');
+  const med = pointCaps(FX_PRESET.medium, 780, 511);
+  assert.equal(med.maxPx, FX_PRESET.medium.cap * 780);
+  assert.deepEqual(pointDraw(med.maxPx / 2, med.maxPx, med.fadePx), [med.maxPx / 2, 1], 'small points untouched');
+  const [w, fade] = pointDraw(med.maxPx * 3, med.maxPx, med.fadePx);
+  assert.equal(w, med.maxPx);
+  assert.ok(Math.abs(fade - 1 / 9) < 1e-9, 'three times too wide: drawn at the cap, a ninth as opaque');
+  assert.equal(pointCaps(FX_PRESET.low, 2000, 64).maxPx, 64, 'never past what the GPU can draw');
+  assert.equal(pointDraw(0.2, 100, 100)[0], 1.5, 'at least 1.5 px');
+  const out = { maxPx: 0, fadePx: 0 };
+  assert.equal(pointCaps(FX_PRESET.low, 585, 511, out), out, 'written into out (nothing allocated per frame)');
+});
+
+test('view thinning: phones thin closer views down to their floor; high and unknown views never', () => {
+  assert.equal(viewThin(30, FX_PRESET.high.thinFloor), 1);
+  assert.equal(viewThin(0, FX_PRESET.medium.thinFloor), 1, 'no view width known');
+  assert.equal(viewThin(THIN_VIEW * 2, FX_PRESET.medium.thinFloor), 1);
+  assert.equal(viewThin(THIN_VIEW / 2, 0.4), 0.5);
+  assert.equal(viewThin(30, FX_PRESET.medium.thinFloor), FX_PRESET.medium.thinFloor);
+  assert.ok(FX_PRESET.medium.scale < 1 && FX_PRESET.low.scale < FX_PRESET.medium.scale && FX_PRESET.high.scale === 1);
+});
+
+test('a thinned blast: fewer and smaller soft puffs, the fire too; bits keep their size, core and glare their count', () => {
+  const full = createFx(), thin = createFx();
+  setThin(thin, 0.5);
+  emitBlast(full, 'destroyed', 0, 1.6, 0, 0, mulberry32(31));
+  emitBlast(thin, 'destroyed', 0, 1.6, 0, 0, mulberry32(31));
+  const sizes = (pool, k) => { const s = []; for (let i = 0; i < pool.max; i++) if (pool.kind[i] === k) s.push(pool.size[i]); return s; };
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const k of [K.fire, K.smoke, K.dust, K.metal]) {
+    assert.ok(kindCount(thin.matte, k) <= Math.ceil(kindCount(full.matte, k) / 2), `${KINDS[k]}: half as many`);
+  }
+  assert.ok(mean(sizes(thin.matte, K.fire)) < 0.85 * mean(sizes(full.matte, K.fire)), 'smaller fire puffs');
+  assert.ok(mean(sizes(thin.matte, K.metal)) > 0.6 * mean(sizes(full.matte, K.metal)), 'bits keep their size');
+  assert.equal(kindCount(thin.glow, K.core), kindCount(full.glow, K.core));
+  assert.equal(kindCount(thin.glow, K.glare), kindCount(full.glow, K.glare));
+  // The column and a wreck's plume are fed thinner too.
+  startPlume(full, 0, 0, 0); startPlume(thin, 0, 0, 0);
+  const r1 = mulberry32(32), r2 = mulberry32(32);
+  for (let s = 0; s < 60; s++) { stepFx(full, 1 / 30, r1); stepFx(thin, 1 / 30, r2); }
+  assert.ok(kindCount(thin.matte, K.smoke) < 0.7 * kindCount(full.matte, K.smoke), 'thinner column');
+  assert.ok(kindCount(thin.matte, K.plume) < 0.7 * kindCount(full.matte, K.plume), 'thinner plume');
+  setThin(thin, 1);
+  assert.equal(thin.thin, 1);
+  assert.equal(thin.thinSize, 1);
 });

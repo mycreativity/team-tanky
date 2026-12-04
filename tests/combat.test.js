@@ -258,17 +258,22 @@ test('damage per hit as RULES', () => {
     assert.equal(b.hp, 1e6 - hitsOn(b).length * RULES[kind].damage);
     assert.equal(a.hp, 1e6 - hitsOn(a).length * RULES[other].damage);
     for (const e of hitsOn(b)) assert.equal(e.damage, RULES[kind].damage);
-    // Every shot that has landed is a hit or a miss, and every miss on land leaves a crater.
+    // Every shot that has landed is a hit or a miss, and every miss on land leaves a crater of
+    // the shooter's gun (RULES[kind].crater: the heavy gun's is bigger).
     const landed = events.filter((e) => e.type === 'hit' || e.type === 'miss').length;
     assert.equal(landed + m.shells.length, events.filter((e) => e.type === 'shot').length);
     const misses = events.filter((e) => e.type === 'miss'), craters = events.filter((e) => e.type === 'crater');
     assert.equal(craters.length, misses.length);
     assert.equal(m.craters.length, misses.length);
+    const shooterOf = new Map(events.filter((e) => e.type === 'shot').map((e) => [e.shell, e.id]));
     for (const [k, c] of craters.entries()) {
-      assert.deepEqual(m.craters[k], { x: c.x, z: c.z, r: 2.5 });
+      const shooterKind = shooterOf.get(misses[k].shell) === a.id ? kind : other;
+      assert.deepEqual(m.craters[k], { x: c.x, z: c.z, r: RULES[shooterKind].crater });
       assert.deepEqual([c.x, c.z], [misses[k].x, misses[k].z]);
     }
+    assert.ok(misses.length > 0, 'some shots missed');
   }
+  assert.ok(RULES.heavy.crater > RULES.light.crater, 'the heavy gun digs the bigger crater');
 });
 
 test('a shell flies at the shell speed and lands where it was aimed', () => {
