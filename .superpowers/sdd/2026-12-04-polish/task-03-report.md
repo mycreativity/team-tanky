@@ -90,15 +90,15 @@ Several of qubodup's sounds are extracts from US Army videos (public domain, as 
 
 ## Candidates and default picks, with reasons
 
-The defaults are the `a` candidates. Tasks 04 and 05 are not blocked.
+The defaults are the `a` candidates, except shot_light, where the default is `b` (fix round 1, below). Tasks 04 and 05 are not blocked.
 
-- **shot_light** (3 candidates, 3 variants each; owner feedback: "klappertjes pistool")
-  - **a, the default:** field guns (qubodup 182822). In the source, 60 to 80 % of the energy of these shots is in the 150 to 500 Hz body band, the band a phone speaker can still play. They are short (about 1.7 s) with a crack. The tails are cut short by video edits in the source, so they end sooner than b's.
-  - **b:** a real 37 mm anti-tank gun recorded outdoors (craigsmith). The longest natural echo (2.0 s), the lowest light centroid, and probably the most "weight". It has only 2 distinct shots; the third variant is the first one 5 % higher.
+- **shot_light** (3 candidates, 3 variants each; owner feedback: the shots sound like a cap gun)
+  - **a** (the first default, see fix round 1): field guns (qubodup 182822). In the source, 60 to 80 % of the energy of these shots is in the 150 to 500 Hz body band, the band a phone speaker can still play. They are short (about 1.7 s) with a crack. The tails are cut short by video edits in the source, so they end sooner than b's.
+  - **b, the default since fix round 1:** a real 37 mm anti-tank gun recorded outdoors (craigsmith). The longest natural echo (2.0 s), the lowest light centroid, and probably the most "weight". It has only 2 distinct shots; the third variant is the first one 5 % higher.
   - **c:** tank guns on a range (qubodup 189344). Crisp, with a clear crack and a long, high-frequency tail. Less than 1 % of its energy is under 150 Hz in the source, so it is the most likely to sound thin.
 - **shot_heavy** (3 candidates, 3 variants each)
   - **a, the default:** a 155 mm howitzer on an open range (craigsmith). A slow, deep "whoomp" without a sharp crack, with a 2.7 s tail and the lowest centroid (740 to 1030 Hz). The recording has a noise floor (about 24 dB under the peaks), heard as distant range ambience in the tail.
-  - **b:** a cannon with a long roll (qubodup 187767), 5 % lower and low-passed at 6 kHz. It has only 2 distinct shots; the third variant is the first one pitched down.
+  - **b:** a cannon with a long roll (qubodup 187767), 8 % lower and low-passed at 6 kHz. It has only 2 distinct shots; the third variant is the first one pitched down 5 % more (about 13 % lower in all).
   - **c:** dense, loud tank guns (qubodup 239135, plus 239137), 8 % lower and low-passed. The source video audio is heavily compressed or saturated, so it may sound distorted.
 - **hit_armour** (2 candidates, 3 variants each)
   - **a, the default:** a blast with debris (Nox_Sound) layered with metal (metal impact, pipe hit or metal boom) and a faint anvil ring for the metallic edge.
@@ -168,15 +168,15 @@ shipped (manifest): 280 KB; candidates only: 449 KB
 
 - **Loudness:** every file is within 0.2 dB of its category target, so within 1 dB as required. Every true peak is at most -1.2 dBTP.
 - **Heavy gun against light gun:** every heavy candidate is lower and longer than every light candidate. The script enforces this.
-  - Default pair: heavy a averages 911 Hz and 2.71 s; light a averages 2470 Hz and 1.66 s.
+  - Default pair (since fix round 1): heavy a averages 911 Hz and 2.71 s; light b averages 1403 Hz and 1.97 s. (Light a: 2470 Hz, 1.66 s.)
   - The closest pair: heavy b (1168 Hz) against light b (1403 Hz).
 - **Limiter:** it takes 5 to 8 dB off the very first milliseconds of a few files (destroyed_a1 8.2 dB, hit_armour_a1 5.6, heavy b 5.3). On a crack that is the attack transient, so it should be inaudible, but the owner should judge destroyed a.
 - **Identical output:** `node tools/audio/sounds.mjs --check` prints "identical: 35 files". I ran it 4 times, on this machine with ffmpeg 8.0.1. Another ffmpeg version may encode differently.
 
 ## Sizes
 
-- **Shipped** (the manifest's files and manifest.json): **312 KB on disk** (280 KB of audio).
-- **Candidates only:** 449 KB. These are not in the budget and are removed after the owner picks.
+- **Shipped** (the manifest's files and manifest.json): **324 KB on disk** (286 KB of audio) since fix round 1; 312 KB with light a.
+- **Candidates only:** 443 KB (since fix round 1). These are not in the budget and are removed after the owner picks.
 - **All of `assets/audio/`:** 832 KB with the candidates.
 - Budget: 3 MB, minus 1 MB kept for tasks 04 and 05, leaves 2 MB for this task. It uses about 0.3 MB.
 
@@ -268,10 +268,28 @@ Screenshots (Playwright, Chromium):
 
 ## What the owner must judge (on the sound board, then in a match)
 
-1. **Light against heavy gun:** weight and difference. Is the light gun a sharp crack with body, not a cap gun? Is the heavy gun a deep thump with a tail? Try b for both too: the 37 mm (light b) may be the best light gun.
+1. **Light against heavy gun:** weight and difference. Is the light gun a sharp crack with body, not a cap gun? Is the heavy gun a deep thump with a tail? Try all three of each: light b (the 37 mm, now the default) against light a and c.
 2. **Hit on armour against hit on a wreck:** metallic against dull.
 3. **Miss on land against in the water,** and in a match: does the heavy gun's miss sound bigger?
 4. **Destroyed:** clearly bigger with a low tail, but not a film-trailer boom? (a: dynamite and mountain echo; b: debris.)
 5. **Volley:** realistic but restrained, not a wall of noise. Does the far fight sound far?
 6. **On both phones:** what survives of the low end, and the frame rate in a big battle.
 7. Accept: **CC0 freesound previews** as the source, and the **skipped burning-wreck loop**.
+
+## Fix round 1 (after the advisor's check; work moved to /Users/jaspersteenweg/Projects/team-tanky)
+
+1. **The light-shot default is now `b`, the 37 mm anti-tank gun.**
+   - The encoded files contradicted my first pick. Light a is the brightest light candidate (2470 Hz) and the shortest (1.66 s), and its tails are video-edit fades.
+   - Light b is 1403 Hz and 1.97 s, with a natural outdoor echo: the "tail across the island" the owner asked for.
+   - Body band (150 to 500 Hz share, encoded): a1 0.64, a2 0.25, a3 0.50; b1 0.48, b2 0.44. So the averages are even (a 0.46, b 0.46), and b has less above 2 kHz (0.06 to 0.07 against 0.08 to 0.17).
+   - b has only 2 distinct shots. The third variant is the first one 5 % higher, and the engine adds ±5 % per play.
+   - Changed: `"pick": "b"` in `tools/audio/sounds.json`, `assets/audio/manifest.json` and `candidates.json` rebuilt. The order check still passes (heavy a 911 Hz / 2.71 s against light b 1403 Hz / 1.97 s).
+2. **The download path ran for real.** The old worktree (and its git-ignored cache) is gone, so the script started with an empty `art/sources/freesound/`.
+   - It fetched all 25 sources with Node's `fetch`, and every sha256 matched.
+   - Every rebuilt .m4a is byte-identical to the files in commit b495c95; only the two JSON files changed, because of the new pick. That also shows identical output from a fresh cache.
+3. **`art/sources/README.md`** now names the files: `<sound>_<letter><n>.m4a`, listed per candidate in `candidates.json` (commit 61ef639).
+4. **Report corrections.** shot_heavy b and c use an 8 % pitch drop, not 5 % (b3 about 13 %). The owner's Dutch quote is given in English.
+
+Commands:
+- `node tools/audio/sounds.mjs`: 25 fetches, no problems; shipped 286 KB of audio, 443 KB of candidates.
+- `npm test`: 670 tests, 669 pass; the only failure is the known timing test "base to base is found quickly".

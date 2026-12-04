@@ -214,7 +214,7 @@
       "category": "shot",
       "bus": "effects",
       "gain": 0.6,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
         "a": {
           "label": "Field guns, short (qubodup, US Army footage)",

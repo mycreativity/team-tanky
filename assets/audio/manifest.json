@@ -4,9 +4,9 @@
     {
       "name": "shot_light",
       "files": [
-        "shot_light_a1.m4a",
-        "shot_light_a2.m4a",
-        "shot_light_a3.m4a"
+        "shot_light_b1.m4a",
+        "shot_light_b2.m4a",
+        "shot_light_b3.m4a"
       ],
       "bus": "effects",
       "gain": 0.6

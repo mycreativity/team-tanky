@@ -158,7 +158,7 @@
     {
       "sound": "shot_light",
       "when": "shot by a light tank",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
         {
           "key": "a",
