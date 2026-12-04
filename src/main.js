@@ -190,7 +190,7 @@ async function main() {
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
-  // The sound (audio/engine.js): no AudioContext until the tap on [Play] or [Rematch]; the files
+  // The sound (audio/engine.js): no AudioContext until a tap on [Play], [Rematch] or the map; the files
   // load in the background after the first frame.
   const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.

@@ -13,8 +13,10 @@
 //                                   -> true when it started; a sound not loaded yet, a context not
 //                                   running (no tap yet, page hidden), the repeat guard or a full
 //                                   voice budget skip it silently.
-//   audio.loop(name)                -> {setGain(v), stop()}; v multiplies the manifest gain. Loops
-//                                   are outside the voice budget. Not ready: a handle that does nothing.
+//   audio.loop(name)                -> {setGain(v), stop(), playing}; v multiplies the manifest gain.
+//                                   Call it any time: before the tap or before the file is decoded the
+//                                   handle waits (remembering its gain) and starts by itself once both
+//                                   exist; stop() before that cancels it. Loops are outside the voice budget.
 //   audio.setListener(x, z, width)  the camera's focus and view width (camera_rig.js), every frame
 //   audio.onEvents(events)          the match events, the same lists the combat view gets
 //   audio.voices                    one-shot voices playing now (?debug: tanky.audio.voices)
@@ -34,7 +36,6 @@ const MANIFEST_URL = 'assets/audio/manifest.json';
 const EVENT_SOUNDS = { shot: 'shot' }; // match event type -> sound name (task 03 maps the rest)
 const BACK_QUIET_MS = 600; // after the page shows again, match events are not heard this long (online_view.js hands out the last 0.5 s)
 const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice that gives way
-const NO_LOOP = Object.freeze({ setGain() {}, stop() {} });
 
 /**
  * @param {{phone?: boolean, settings: {getSetting(key): any, onSettingChange(f): () => void},
@@ -48,6 +49,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const bytes = new Map(); // name -> [ArrayBuffer] (fetched, not decoded yet)
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
+  const waiting = new Set(); // loops asked for before their buffer and the context existed
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
   let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
   let seed = 1;
@@ -67,9 +69,57 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     for (const [name, list] of bytes) {
       bytes.delete(name);
       Promise.all(list.map((b) => ctx.decodeAudioData(b)))
-        .then((decoded) => buffers.set(name, decoded))
+        .then((decoded) => { buffers.set(name, decoded); startWaiting(); })
         .catch((err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
     }
+  }
+
+  async function fetchAll() {
+    let json;
+    const base = new URL(manifestUrl, globalThis.location?.href);
+    try {
+      const res = await get(base);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      json = await res.json();
+    } catch (err) {
+      console.warn(`audio: no manifest (${err?.message || err}); the game is silent`);
+      return;
+    }
+    const parsed = parseManifest(json);
+    for (const p of parsed.problems) console.warn(`audio: manifest: ${p}`);
+    sounds = parsed.sounds;
+    await Promise.all([...sounds.values()].map(async (s) => {
+      try {
+        const list = await Promise.all(s.files.map(async (f) => {
+          const res = await get(new URL(f, base));
+          if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
+          return res.arrayBuffer();
+        }));
+        bytes.set(s.name, list);
+        if (ctx) decodeAll();
+      } catch (err) {
+        console.warn(`audio: ${s.name} not loaded: ${err?.message || err}`);
+      }
+    }));
+  }
+
+  /** Starts a loop record's source once the context and its buffer exist; true when it plays. */
+  function startLoop(rec) {
+    const list = buffers.get(rec.name);
+    if (!ctx || !list) return false;
+    const sound = sounds.get(rec.name);
+    rec.source = ctx.createBufferSource();
+    rec.source.buffer = list[0];
+    rec.source.loop = true;
+    rec.out = ctx.createGain();
+    rec.out.gain.value = 0;
+    rec.source.connect(rec.out).connect(buses[sound.bus]);
+    rec.source.start();
+    setLevel(rec.out.gain, sound.gain * rec.v); // fades in: no click
+    return true;
+  }
+  function startWaiting() {
+    for (const rec of waiting) if (startLoop(rec)) waiting.delete(rec);
   }
 
   function stopVoice(v) {
@@ -118,36 +168,13 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       decodeAll();
     },
 
-    async load() {
+    load() { // not async: called every frame, and an async call allocates a Promise even when it returns at once
       if (loading || !get) return;
       loading = true;
-      let json;
-      const base = new URL(manifestUrl, globalThis.location?.href);
-      try {
-        const res = await get(base);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        json = await res.json();
-      } catch (err) {
-        console.warn(`audio: no manifest (${err?.message || err}); the game is silent`);
-        return;
-      }
-      const parsed = parseManifest(json);
-      for (const p of parsed.problems) console.warn(`audio: manifest: ${p}`);
-      sounds = parsed.sounds;
-      await Promise.all([...sounds.values()].map(async (s) => {
-        try {
-          const list = await Promise.all(s.files.map(async (f) => {
-            const res = await get(new URL(f, base));
-            if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
-            return res.arrayBuffer();
-          }));
-          bytes.set(s.name, list);
-          if (ctx) decodeAll();
-        } catch (err) {
-          console.warn(`audio: ${s.name} not loaded: ${err?.message || err}`);
-        }
-      }));
+      fetchAll();
     },
+
+    setListener(x, z, width) { lx = x; lz = z; lw = width; },
 
     play(name, pos) {
       if (!running()) return false; // never queued: a suspended context would play it on return
@@ -188,30 +215,27 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     },
 
     loop(name) {
-      const sound = sounds.get(name), list = buffers.get(name);
-      if (!ctx || !list) return NO_LOOP;
-      const source = ctx.createBufferSource();
-      source.buffer = list[0];
-      source.loop = true;
-      const out = ctx.createGain();
-      out.gain.value = 0;
-      source.connect(out).connect(buses[sound.bus]);
-      source.start();
-      setLevel(out.gain, sound.gain); // fades in: no click
+      const rec = { name, v: 1, source: null, out: null };
+      if (!startLoop(rec)) waiting.add(rec);
       let stopped = false;
       return {
-        setGain(v) { if (!stopped) setLevel(out.gain, sound.gain * v); },
+        get playing() { return rec.source !== null && !stopped; },
+        setGain(v) {
+          if (stopped) return;
+          rec.v = v;
+          if (rec.out) setLevel(rec.out.gain, sounds.get(name).gain * v);
+        },
         stop() {
           if (stopped) return;
           stopped = true;
-          setLevel(out.gain, 0);
-          source.stop(ctx.currentTime + RAMP);
-          source.onended = () => out.disconnect();
+          waiting.delete(rec);
+          if (!rec.source) return;
+          setLevel(rec.out.gain, 0);
+          rec.source.stop(ctx.currentTime + RAMP);
+          rec.source.onended = () => rec.out.disconnect();
         },
       };
     },
-
-    setListener(x, z, width) { lx = x; lz = z; lw = width; },
 
     onEvents(events) {
       if (!running() || performance.now() < quietUntil) return; // missed sounds never play on return

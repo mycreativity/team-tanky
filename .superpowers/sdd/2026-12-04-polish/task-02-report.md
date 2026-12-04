@@ -92,7 +92,7 @@ Not verifiable here: the sound actually coming out, clipping measured at the out
 ## Concerns for later tasks
 
 - **Seamless loops (task 04).** Seamless looping depends on AAC encoder padding. Both Safari and Chrome should trim the priming through the m4a edit list, but I could not test this without real loop files. If a gap is heard, add `loopStart` / `loopEnd` to the manifest entry or a crossfade in `loop()`.
-- `loop()` has no pitch or position yet. Task 04's engines will need `setRate` and maybe a pan; add them to the handle.
+- `loop()` (since fix round 2 it can be called before the tap) has no pitch or position yet. Task 04's engines will need `setRate` and maybe a pan; add them to the handle.
 - `EVENT_SOUNDS` in `engine.js` is the place for task 03's event table. A shooter's kind would need a lookup there.
 
 ## What the owner must judge (on the phones)
@@ -122,3 +122,27 @@ Not verifiable here: the sound actually coming out, clipping measured at the out
   - A near shot played right after a far one that was out of range still started.
 - **Budget under stress.** The battle peaked at 2 voices, because the placeholder is 0.3 s long and the repeat guard applies. The budget logic is therefore proven by the Node tests only. Task 03's longer sounds are its real test.
 - **Another worktree touched.** The Playwright tool wrote its logs to `.playwright-mcp/` in the main worktree (`team-tanky`), which is its working folder. I removed that folder after each session; nothing else there was touched.
+
+## Fix round 2 (task review)
+
+1. **A Promise was allocated on every frame.**
+   - Cause: `audio.load()` was `async` and `main.js` calls it on every drawn frame.
+   - Fix: `load()` is now a plain synchronous guard (`if (loading || !get) return; loading = true; fetchAll();`). The fetching moved into an inner `async function fetchAll()`. A frame now costs one boolean check.
+2. **`loop()` before the tap or before decoding stayed silent forever.**
+   - `loop(name)` now always returns a live handle `{setGain(v), stop(), playing}`.
+   - Until the context and the buffer both exist, the handle waits in a `waiting` set and remembers its gain. It starts by itself (with a fade-in at the remembered gain) when its buffer is decoded. Decoding only happens once the context exists, so that covers both the tap and the file arriving.
+   - `stop()` before that cancels it.
+   - `NO_LOOP` is gone. The logic is a few lines in `engine.js` (`startLoop`, `startWaiting`), so it has no separate pure module.
+   - Browser check, Playwright on `?sandbox&debug`:
+     - A loop asked for before any tap, given `setGain(0.3)`: `playing` stayed false for 1.5 s.
+     - A second loop stopped before the tap: never started.
+     - After a tap on the map: the first loop played and the stopped one did not. `stop()` set `playing` to false.
+     - A loop asked for after the tap played at once.
+     - The console showed only the existing favicon 404.
+3. Comments:
+   - `main.js`: a map tap also unlocks.
+   - `tests/audio_mix.test.js`: the comment now matches the "distance dulls" check.
+
+Commands and output:
+- `node --test tests/audio_mix.test.js tests/online_view.test.js`: 19 tests, 19 pass.
+- `npm test`: 663 tests, 662 pass. The only failure is the known timing test "base to base is found quickly".

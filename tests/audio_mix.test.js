@@ -34,7 +34,7 @@ test('placement: off screen it falls off with distance, stays audible for severa
   assert.ok(behind.gain < 1 && behind.gain > 0);
   assert.equal(behind.pan, 0);
   assert.equal(place(100 + (AUDIBLE_WIDTHS + 1) * w, 50, 100, 50, w, out()).gain, 0);
-  // the fall-off is in view widths: the same layout at another zoom has the same distance part
+  // distance dulls too: four view widths out, the low-pass cutoff is lower than in view
   assert.ok(place(100 + 50 * 4, 50, 100, 50, 50, out()).cutoff < place(100, 50, 100, 50, 50, out()).cutoff, 'distance dulls');
 });
 
