@@ -478,7 +478,7 @@ const DIRS2 = [
       ['Team Tanky', 'The original playful name fits this direction again, as a crew name under the saucer.'],
       ['Finders Keepers', 'The salvage rule as a title; but "Finders Keepers" is a 1985 home-computer game, so not for a store.'],
     ],
-    factions: [['The Beachcombers', 'the fleet: they came by sea and take whatever washes up'], ['The Magpies', 'the mountain faction: they hoard anything that shines, and their lanterns hold salvaged glow']],
+    factions: [['The Beachcombers', 'the fleet: they came by sea and take whatever washes up'], ['The Magpies', 'the mountain faction: they hoard anything that shines']],
     factionWhy: 'Nicknames, not armies: two crews after the same loot, neither one evil.',
     fonts: [['Unbounded', 'wordmark, titles and the clock', 'SIL Open Font License 1.1'], ['Nunito', 'all other text', 'SIL Open Font License 1.1']],
     clock: { cls: 'clock', font: 'Unbounded' },

@@ -155,7 +155,7 @@ All of this was rendered in headless Chrome.
 ## Recommendation: E, Prize Island
 
 - It is the one where every line is dystopian and cheerful at once, which is what the owner asked for. D leans cheerful and F leans dark.
-- It fits the game unchanged. The plateau rule becomes the show's rule, and the team names come from the existing paint, so no tank model changes. F needs teal lanterns on the mountain tanks; D wants a saucer model.
+- It fits the game unchanged. The plateau rule becomes the show's rule, and the team names come from the existing paint, so no tank model changes. D and E each put one object on the plateau (the saucer, the Podium); F also needs teal lanterns on the mountain tanks.
 - The dark glass reads over sand and forest alike. The HUD is one strip, and events arrive at the bottom as lower thirds, away from the fight.
 - The Host gives the game a memorable character.
 
