@@ -66,9 +66,15 @@ export function propFamily(kind) {
   return f ? f[1] : 'rock';
 }
 
-/** Kinds with a `<kind>_mid.glb` (tools/blender/kit/props.py MID_KINDS): the trees. */
+/**
+ * Kinds with a `<kind>_mid.glb`: the trees. The same list as tools/blender/kit/props.py
+ * MID_KINDS; tests/kit.test.js checks that exactly these mid files exist and that every tree
+ * kind of every level is in it.
+ */
+export const MID_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+
 export function hasMidModel(kind) {
-  return kind.startsWith('pine_');
+  return MID_KINDS.includes(kind);
 }
 
 export function hasFarModel(kind) {

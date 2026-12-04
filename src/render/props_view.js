@@ -70,11 +70,11 @@ import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
-  SECTOR_SIZES,
+  SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 import {
-  BLOB_NOT_DRAWN, CASTER_MARGINS, casterFar, lodKeepRange, partition, refillMargin, refillStep, selectBlobs,
-  sphereInFrustum,
+  BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, partition, refillMargin, refillStep,
+  reorderInPlace, selectBlobs, sphereInFrustum,
 } from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
@@ -300,6 +300,11 @@ const MID_KEEP = `    vLodOut = clamp((propDist - uLodOut.x) / max(uLodOut.y, 1e
     keep *= step(uLod.x, propDist) * step(propDist, uLodOut.x + uLodOut.y);`;
 const LOD_DISCARD = 'if (uLod.y > 0.5 ? dither < vLodT : dither >= vLodT) discard;';
 const MID_DISCARD = 'if (dither >= vLodT || dither < vLodOut) discard;';
+// The mid material is the near/far shader with these two pieces replaced: a change to either
+// must not leave the mid model on the near/far logic unnoticed.
+if (!PROP_VERTEX_MAIN.includes(LOD_KEEP) || !LOD_DITHER.includes(LOD_DISCARD)) {
+  throw new Error('props_view.js: the mid model\'s shader patch no longer matches PROP_VERTEX_MAIN / LOD_DITHER');
+}
 
 const PROP_LIGHT = /* glsl */ `
   vec3 propN = normalize(vPropN);
@@ -516,7 +521,9 @@ function blobsFor(level, p, d) {
  * Culling (F1 of the memory plan): update(camera) draws only the blobs in the view frustum
  * (and within the fade end, when `opts.fade` gives one), refilled whenever the camera has moved
  * a few metres, with the props' refill step and margin (props_cull.js). Before the first
- * update every blob is drawn. Returns {mesh, meshes, hide(id, hidden), update(camera), count}.
+ * update every blob is drawn; with `opts.cull` false, always (detail_view.js on the laptop
+ * presets: culling its zero-strength blobs left a few pixels one level off). Returns
+ * {mesh, meshes, hide(id, hidden), update(camera), count}.
  */
 export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const list = [], owner = [];
@@ -598,6 +605,8 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
     }
     m.geometry.instanceCount = count;
     m.mesh.visible = count > 0;
+    m.attr.clearUpdateRanges();
+    m.attr.addUpdateRange(0, count * 4); // only the drawn blobs are uploaded
     m.attr.needsUpdate = true;
   };
   fill(fine, slot, n); // every blob until the first update
@@ -607,6 +616,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   let lastProj = '', lastSplit = NaN;
   /** After a camera move of more than the refill step: draw only the blobs in view (selectBlobs). */
   function update(camera) {
+    if (opts.cull === false) return;
     const c = camera.position;
     const height = Math.max(1, c.y - minY);
     const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
@@ -709,6 +719,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
         batch.sphere.set([_v.x, _v.y, _v.z, r0 * p.scale], i * 4);
         reach.spheres.push(_v.x, _v.y, _v.z, r0 * p.scale);
       });
+      // 128 m cells inside the sector: a refill skips the instances of a cell out of view.
+      batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
       const lods = mid ? [[near, 'nearS'], [mid, 'mid'], [far, 'far']] : far ? [[near, 'near'], [far, 'far']] : [[near, 'always']];
       for (const [model, role] of lods) {
         const side = ROLE_SIDE[role];
@@ -791,6 +803,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           const a = mesh.geometry.getAttribute('aPartMask');
           mesh.userData.arrays.find(([attr]) => attr === a)[1][i] = v; // prop order
           a.array[lod.slotOf[i]] = v; // drawn order
+          a.clearUpdateRanges(); // the whole array, not just a range a refill asked for
           a.needsUpdate = true;
         }
       }
@@ -809,6 +822,24 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           const src = order[s] * k, dst = s * k;
           for (let j = 0; j < k; j++) a[dst + j] = master[src + j];
         }
+        attr.clearUpdateRanges();
+        attr.needsUpdate = true;
+      }
+    }
+  }
+
+  /** Writes slots changed[0..c) of every mesh of `lod` from the prop-order arrays; uploads their span. */
+  function applySlots(lod, changed, c) {
+    let lo = Infinity, hi = -1;
+    for (let q = 0; q < c; q++) { lo = Math.min(lo, changed[q]); hi = Math.max(hi, changed[q]); }
+    for (const mesh of lod.meshes) {
+      for (const [attr, master] of mesh.userData.arrays) {
+        const k = attr.itemSize, a = attr.array;
+        for (let q = 0; q < c; q++) {
+          const s = changed[q], src = lod.order[s] * k, dst = s * k;
+          for (let j = 0; j < k; j++) a[dst + j] = master[src + j];
+        }
+        attr.addUpdateRange(lo * k, (hi - lo + 1) * k);
         attr.needsUpdate = true;
       }
     }
@@ -817,7 +848,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const frustum = new THREE.Frustum(), planes = new Float64Array(24), _pm = new THREE.Matrix4();
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lastProj = '';
-  let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0);
+  let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0), scratchKeep = new Uint8Array(0);
 
   /** Makes every mesh draw just its instances in LOD range and in view (props_cull.js). */
   function refill(camera, margin) {
@@ -831,18 +862,30 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const seen = sphereInFrustum(planes, r[0], r[1], r[2], r[3], margin);
       for (const b of s.batches) {
         const n = b.n;
-        if (scratchOrder.length < n) { scratchOrder = new Int32Array(n); scratchSlot = new Int32Array(n); }
+        if (scratchOrder.length < n) { scratchOrder = new Int32Array(n); scratchSlot = new Int32Array(n); scratchKeep = new Uint8Array(n); }
         if (seen) {
-          for (let i = 0; i < n; i++) {
-            b.dist[i] = Math.hypot(b.foot[i * 3] - c.x, b.foot[i * 3 + 1] - c.y, b.foot[i * 3 + 2] - c.z);
-            b.inView[i] = sphereInFrustum(planes, b.sphere[i * 4], b.sphere[i * 4 + 1], b.sphere[i * 4 + 2], b.sphere[i * 4 + 3], margin) ? 1 : 0;
+          const cl = b.cells, cs = cl.spheres;
+          for (let ci = 0; ci < cl.count; ci++) {
+            const cellSeen = sphereInFrustum(planes, cs[ci * 4], cs[ci * 4 + 1], cs[ci * 4 + 2], cs[ci * 4 + 3], margin);
+            for (let q = cl.start[ci]; q < cl.start[ci + 1]; q++) {
+              const i = cl.idx[q];
+              if (!cellSeen) { b.inView[i] = 0; continue; } // dist is read only for instances in view
+              b.dist[i] = Math.hypot(b.foot[i * 3] - c.x, b.foot[i * 3 + 1] - c.y, b.foot[i * 3 + 2] - c.z);
+              b.inView[i] = sphereInFrustum(planes, b.sphere[i * 4], b.sphere[i * 4 + 1], b.sphere[i * 4 + 2], b.sphere[i * 4 + 3], margin) ? 1 : 0;
+            }
           }
         }
         for (const lod of b.lods) {
           const [from, to, band] = lodRange(lod.role);
-          const out = !seen || from >= to || s.nearest > to + band + margin || s.furthest < from - margin;
+          const out = !seen || lodRangeOut(from, to, band, margin, s.nearest, s.furthest);
           let count = 0;
-          if (!out) {
+          if (!out && screen) {
+            // geometry:screen: swap only what changed (512 m sectors hold many instances)
+            for (let i = 0; i < n; i++) scratchKeep[i] = b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin) ? 1 : 0;
+            const [k, changes] = reorderInPlace(n, scratchKeep, lod.order, lod.slotOf, scratchOrder);
+            count = lod.kept = k;
+            if (changes > 0) applySlots(lod, scratchOrder, changes);
+          } else if (!out) {
             count = partition(n, (i) => b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin), scratchOrder, scratchSlot);
             let same = count === lod.kept;
             for (let j = 0; same && j < count; j++) same = scratchOrder[j] === lod.order[j];

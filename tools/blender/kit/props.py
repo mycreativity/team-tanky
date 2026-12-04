@@ -85,7 +85,7 @@ UP = Vector((0.0, 0.0, 1.0))
 # point are the near model's. From the game camera (50 degrees down) the underside is mostly
 # hidden by the rim: on a phone at 130-300 m the mid wood measured the near wood's mean
 # lightness within 0.5 % and read the same in 2x crops (report). Triangle limit: MID_LIMIT.
-MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
+MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]  # = props_layout.js MID_KINDS
 MID_LIMIT = 1800
 
 # Triangle limits (near, far); keyed by the kind prefix.
@@ -2329,20 +2329,21 @@ def built(kind, far=False, mid=False):
     return _BUILT[key]
 
 
-def place_kind(kind, loc, yaw=0.0, scale=1.0, far=False, tint=None, prefix=""):
+def place_kind(kind, loc, yaw=0.0, scale=1.0, far=False, tint=None, prefix="", mid=False):
     m = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(scale, 4)
     objs = []
-    for (nm, geo, origin, ds) in built(kind, far):
+    for (nm, geo, origin, ds) in built(kind, far, mid):
         o = make_object(prefix + kind + "_" + nm, geo, origin, ds, tint)
         o.matrix_world = m @ Matrix.Translation(origin)
         objs.append(o)
     return objs
 
 
-def lineup(cam, kinds, path, far=False, spacing=10.0, res=(1600, 800), margin=1.08):
+def lineup(cam, kinds, path, far=False, spacing=10.0, res=(1600, 800), margin=1.08, mid=False):
     objs = []
     for i, kind in enumerate(kinds):
-        objs += place_kind(kind, ((i - (len(kinds) - 1) / 2) * spacing, 0, 0), 0.0, 1.0, far=far, prefix="l%d_" % i)
+        objs += place_kind(kind, ((i - (len(kinds) - 1) / 2) * spacing, 0, 0), 0.0, 1.0, far=far, prefix="l%d_" % i,
+                           mid=mid)
     frame_camera(cam, objs, res=res, margin=margin)
     render(path)
     remove_objects(objs)
@@ -2353,6 +2354,8 @@ def render_groups(cam):
     trees = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
     lineup(cam, trees, os.path.join(SHOT_DIR, "trees.png"), spacing=9.0)
     lineup(cam, trees, os.path.join(SHOT_DIR, "trees_far.png"), far=True, spacing=9.0)
+    # the mid models (MID_KINDS), framed as trees.png, to compare with the near lineup
+    lineup(cam, MID_KINDS, os.path.join(SHOT_DIR, "trees_mid.png"), spacing=9.0, mid=True)
     lineup(cam, ["bush_a", "bush_b", "bush_c", "bush_a", "bush_b", "bush_c"], os.path.join(SHOT_DIR, "bushes.png"),
            spacing=3.6, res=(1600, 600))
     lineup(cam, ["rock_tor_a", "rock_tor_b", "rock_tor_c"], os.path.join(SHOT_DIR, "rocks.png"), spacing=15.0,

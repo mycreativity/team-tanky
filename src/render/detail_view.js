@@ -163,12 +163,14 @@ export function createDetailView(level, quality = {}, opts = {}) {
   }
 
   // Soft contact blobs under the pebbles and loose stones (one mesh each, faded with the same
-  // distances as the models; only those in view and within the fade end are drawn).
+  // distances as the models; with geometry:screen only those in view and within the fade end
+  // are drawn).
   const blobSets = [];
   if (opts.terrain) {
     for (const g of ['pebbles', 'stone']) {
       const list = items.filter((p) => detailGroup(p.kind) === g);
-      const blobs = createBlobs(level, list, opts.terrain, data, { grid: BLOB_GRID, fade: fadeOf(g) });
+      const blobs = createBlobs(level, list, opts.terrain, data,
+        { grid: BLOB_GRID, fade: fadeOf(g), cull: quality.geometry === 'screen' }); // high: all, as designed
       if (blobs.mesh) { blobs.mesh.name = `detail blobs ${g}`; group.add(blobs.mesh); blobSets.push(blobs); }
     }
   }
