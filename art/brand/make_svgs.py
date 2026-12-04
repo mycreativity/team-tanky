@@ -31,7 +31,7 @@ mark = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="
 '''
 glyph = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="26 14 128 160" width="128" height="160">
 <title>Arena Island</title>
-<g style="color:{GLASS}">{eye('currentColor')}</g>
+{eye('currentColor')}
 </svg>
 '''
 

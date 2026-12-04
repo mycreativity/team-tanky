@@ -288,7 +288,8 @@ I did not drop any font. The page still renders all three rounds, and every fami
 
 - The names were checked by web search only. Nobody has checked a trademark register.
 - The alien units, the Strays, the salvage caches and the Podium object are a future game-design step. Nothing in the game or the levels changed.
-- `BRAND.md`'s voice table also rewrites the two "Time ran out…" reason lines. The owner should check that the new wording fits.
+- `BRAND.md`'s voice table now covers every on-screen string in `src/ui/` and `index.html`: all the end reasons, the connection states, [All], the sandbox switch and the rotate screen. Developer tools stay unbranded. The owner should check that the new wording fits.
+- `mark-glyph.svg` now honours `currentColor`. I checked `mark.svg` itself at 32 px on light and dark grounds. The Strays rule in `BRAND.md` and the arena-factions prompts now say how Strays stay distinct from the granite boulders.
 
 ## Korte samenvatting voor de eigenaar (Nederlands), ronde 3
 

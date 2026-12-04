@@ -33,6 +33,8 @@ The game today has **two tank sides**: the blue-grey fleet tanks and the rust mo
 | **Away Team** | Alien invaders from another planet: aggressive and spreading. Organic machines that walk, scuttle and lob, with hot orange light in their seams. They leave scorch and creep behind them, not tracks. | east massif | `--side-away` |
 | **The Strays** | Feral leftovers of the first alien wave: round, almost cute, with bone-white shells and one big eye. They sleep on the salvage caches and turn nasty when woken. They attack whoever woke them. In a duel they are the hazard around the prize. | neutral | `--stray` |
 
+The Strays must never read as the island's boulders, which are also rounded with pale tops (around `#a89c86`). Three things keep them apart: dark seams across the shell, the one eye (a dark slit when asleep, open when awake), and a clear shadow gap under the Puff's hover.
+
 The future unit types are a game-design step. Nothing is built yet. The prompts are in `art/prompts/arena-factions.md`.
 
 - **Away Team:**
@@ -134,7 +136,7 @@ Sizes at 844 x 390:
 | `wordmark-dark.svg` | "ARENA ISLAND" outlined from Rubik Dirt: on-glass white, with ISLAND in lime. | On dark grounds |
 | `wordmark-light.svg` | The same in glass black, with ISLAND in `#56700a`. | On light grounds |
 
-`art/brand/make_svgs.py` writes all four, using fontTools. The wordmark leaves out the smallest dirt holes (`MIN_SPECK`), so it stays a solid shape at small sizes. The mark was checked at 180 px and 32 px on light and dark grounds.
+`art/brand/make_svgs.py` writes all four, using fontTools. The wordmark leaves out the smallest dirt holes (`MIN_SPECK`), so it stays a solid shape at small sizes. The mark was checked at 180 px and 32 px on light and dark grounds, both as drawn in the page and as the file `mark.svg` itself; the glow does not blur the ring at 32 px.
 
 ## Interface rules
 
@@ -175,6 +177,24 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 | reason, all destroyed | Every enemy tank is destroyed. | Every rival unit is out of the arena. |
 | reason, own destroyed | All your tanks are destroyed. | Your last unit is out of the arena. |
 | reason, plateau (won / lost) | Time ran out with you / the enemy holding the plateau. | Time! You held the Podium. / Time! They held the Podium. |
+| reason, health (won) | Time ran out with nobody holding the plateau, and your tanks had more health left. | Time! Nobody held the Podium, and your units had more fight left. |
+| reason, health (lost) | Time ran out with nobody holding the plateau, and the enemy's tanks had more health left. | Time! Nobody held the Podium, and their units had more fight left. |
+| reason, draw on time | Time ran out with nobody holding the plateau and equal health on both sides. | Time! Nobody held the Podium, and it is dead even. |
+| reason, both destroyed at once | The last tanks of both sides were destroyed at the same moment. | Both sides went down at the same moment. What a finish. |
+| reason, other | The match is over. | That's the show. |
+| reason short (play overlay): eliminated / plateau / health / draw / ended | Every tank of one side was destroyed. / The plateau was held when the time ran out. / Time is up: the side with more armour left wins. / Nobody came out ahead. / The match was ended. | Knocked out. / The Podium was held at the bell. / Time! More fight left wins. / Nobody came out ahead. / The show was stopped. |
+| connecting | Connecting… | Tuning in… |
+| joining | Joining… | Taking your seat… |
+| reconnecting | Reconnecting… | Lost the signal. Tuning back in… |
+| match in progress | Match in progress | On air |
+| rematch, waiting | Waiting… | Waiting for the other side… |
+| island size label | Island size | Arena |
+| [All] button | All (title: Select all your tanks) | All (title: Select all your units) |
+| sandbox side switch | West / East (title: Side you order) | Home / Away (title: Side you order) |
+| rotate screen | Rotate your device | Turn your phone sideways. The arena is wide. |
+| fullscreen button title | Fullscreen | unchanged |
+| debug panel | Debug panel, frame-rate line | unchanged (developer tools, not branded) |
+| page title | team-tanky / Team Tanky | Arena Island |
 | plateau taken | (new) | You hold the Podium! The crowd goes wild. |
 | plateau lost | (new) | The Podium changes hands! |
 | rematch | Rematch | Rematch! |

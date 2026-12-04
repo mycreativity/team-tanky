@@ -995,6 +995,7 @@ function roundThree() {
     <h3>Final files (draft)</h3>
     <div class="files">
       <figure class="dark"><img class="sq" src="./mark.svg" alt="Mark" /><figcaption>mark.svg</figcaption></figure>
+      <figure class="dark"><img src="./mark.svg" alt="Mark at 32 px" style="height:32px" /><figcaption>mark.svg at 32 px</figcaption></figure>
       <figure><img class="sq" src="./mark-glyph.svg" alt="Mark glyph" style="height:48px" /><figcaption>mark-glyph.svg</figcaption></figure>
       <figure class="dark"><img src="./wordmark-dark.svg" alt="Wordmark on dark" /><figcaption>wordmark-dark.svg</figcaption></figure>
       <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>

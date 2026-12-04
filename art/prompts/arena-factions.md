@@ -12,6 +12,7 @@ Nothing here is in the game yet. The game today has two tank sides, and the Away
 - Save it as PNG in `art/boards/` with the file name given (prefix `r8-`).
 - Make two variants per prompt.
 - **A failed image** shows any of these: cartoon or toy style, neon sci-fi, night, horror gore, objects cut off at the edge, text or labels. The creatures must be lit and painted like the rocks and the tanks.
+- **For prompts 4 and 5,** an image also fails if a Stray could be mistaken for one of the granite boulders. Their dark seams, the eye and the shadow under the hover must keep them apart.
 
 ## Shared part (paste before every prompt)
 
@@ -50,7 +51,7 @@ Show it four times: (1) from the game camera at about 50 degrees from above with
 ## 4. Strays: Puff and Trundle — `r8-4-strays.png`
 
 ```
-Units: two kinds of feral machines left behind by the first alien wave, round and almost cute, with bone-white shells (#ece6d6, shadows #a9a294) and dark seams.
+Units: two kinds of feral machines left behind by the first alien wave, round and almost cute, with bone-white shells (#ece6d6, shadows #a9a294) crossed by clear dark seams, so they never look like the granite boulders of the reference.
 (1) The Puff, asleep: a round floating drone the size of a sheep, its shell closed like a shut eyelid, hovering half a metre above a half-buried alien crate, with a faint soft glow underneath.
 (2) The Puff, awake: the same drone with its shell open around one big round eye, short spikes standing out of its rim, a small spark between two of them.
 (3) The Trundle, asleep: a pill-bug-like crawler rolled into a smooth ball of overlapping bone-white plates, 2 metres across, lying next to the crate.
