@@ -99,7 +99,7 @@ export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
 export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
 export const ORDER_BURST = 4; // order credits a side can save up
 export const QUEUE_MAX = 4; // orders waiting per connection at most
-export const LEVEL_GRACE = 8; // seconds a match waits at most for seated pages to move to its level
+export const LEVEL_GRACE = 15; // seconds (jarvis serves over Wi-Fi; a phone reload can take ~8 s) a match waits at most for seated pages to move to its level
 
 /** A random token for a first visit. */
 function randomToken() {
