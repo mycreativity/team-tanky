@@ -72,6 +72,9 @@ const TREAD_W = [[181, 172], [183, 162], [185, 152], [187, 142], [187, 136], [18
 const RAMPS = [TREAD_W, TREAD_W.map(twin)];
 const RAMP_CUTS = [{ x: 210, z: 117 }, twin({ x: 210, z: 117 })];
 const RAMP_CUT = 10;
+// Halfway up each tread (about 7.5 m above the sea), and how wide a circle closes it there.
+const RAMP_MIDS = [{ x: 187, z: 142 }, twin({ x: 187, z: 142 })];
+const RAMP_MID_CUT = 6;
 const RAMP_FEET = [RAMP_W[0], twin(RAMP_W[0])];
 const WOODS = { westwood: { x: 124, z: 199, family: 'pine_tall_' }, eastwood: { x: 326, z: 81, family: 'pine_dense_' } };
 const CAPTURE = { x: 225, z: 140 };
@@ -307,6 +310,16 @@ test('island_03: the Tableland stands 10 to 12 m above its foot and is reached o
       const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RAMP_CUT); }));
       assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, RAMP_FEET[i].x, RAMP_FEET[i].z), `${name}: ramp ${i} alone joins its foot to the top`);
       assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, level.bases[i].x, level.bases[i].z), `${name}: and its base`);
+    }
+    // Closing each tread halfway up (just the tread, RAMP_MID_CUT across) cuts the top off as
+    // well: nothing climbs onto a ramp's upper half from its sides, so a ramp is entered only
+    // at its foot.
+    const mid = variant(nav, (c) => { for (const r of RAMP_MIDS) blockCircle(c, r.x, r.z, RAMP_MID_CUT); });
+    const high = regionAt(mid, TABLELAND.x, TABLELAND.z);
+    for (const b of level.bases) assert.notEqual(high, regionAt(mid, b.x, b.z), `${name}: with each tread closed halfway up the top is cut off from the ${b.kind} base`);
+    for (let i = 0; i < RAMP_MIDS.length; i++) {
+      const up = variant(nav, (c) => RAMP_MIDS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RAMP_MID_CUT); }));
+      assert.equal(regionAt(up, TABLELAND.x, TABLELAND.z), regionAt(up, level.bases[0].x, level.bases[0].z), `${name}: ramp ${i}'s tread alone still joins the top to the bases`);
     }
   }
   for (let i = 0; i < RAMPS.length; i++) {

@@ -153,6 +153,9 @@ RAMP_W = [(178, 182), (183, 164), (187, 148), (189, 134), (192, 122), (197, 113)
 RAMP_E = twins(RAMP_W)
 FOOT_EVEN = (12.0, 24.0)  # metres round each ramp's foot where the ground is made the same as its twin's
 RAMP_WIDTH = 8.0
+RAMP_EDGE = (6.5, 12.0)  # metres from a ramp's centre line: the band of rock along its sides
+RAMP_EDGE_RAISED = 1.0  # metres above the ground before the plateau: where the band starts
+RAMP_EDGE_ROCK = 0.95  # rock share in the band (navigation blocks above 0.5)
 RAMP_MAX_GRADE = 0.16
 
 # The stream from its spring under the Tableland's south face, past the ford, to the south
@@ -356,6 +359,7 @@ def build(level):
     st = lf.stream(level, STREAM, width=STREAM_WIDTH, seed=3454, fords=[FORD])
 
     spur = {"width": RAMP_WIDTH, "style": "spur"}
+    before = level.height.copy()
     table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, face_width(TABLELAND_TOP)),
                        [RAMP_W + [spur], RAMP_E + [spur]], edge="cliff", seed=3450)
     print(f"island_03: Tableland top {table['height']:.1f} m")
@@ -368,6 +372,7 @@ def build(level):
     level.paint_grid("grass_dry", np.where(top, TOP_DRY, np.nan))
     level.paint_grid("rock", np.where(rim, RIM_ROCK, np.nan))
     level.paint_grid("grass", np.where(~top & (near_ramp < SHOULDER), SHOULDER_GRASS, np.nan))
+    raised = level.height - before
     # The face rose over the stream's head; what is left of its spring pool at the foot would
     # be a lone shallow puddle, so that ground is lifted clear of the water and the stream
     # begins where its bed is deep.
@@ -435,6 +440,12 @@ def build(level):
     level.props = [p for p in level.props if not (p["kind"].startswith(("pine_", "bush_")) and (any(
         math.hypot(p["x"] - x, p["z"] - z) < cr for x, z in clearings) or in_lane(p["x"], p["z"])))]
     drop_misplaced_pines(level)
+    # Each spur ramp edged with a band of broken rock where it stands above the plain (the
+    # kit's grassy shoulders are gentle enough to drive up): a ramp is entered at its foot and
+    # left at its mouth, never climbed onto from the side. Painted last, so no later paint
+    # thins it below navigation's rock limit.
+    edge = ~top & (near_ramp > RAMP_EDGE[0]) & (near_ramp < RAMP_EDGE[1]) & (raised > RAMP_EDGE_RAISED)
+    level.paint_grid("rock", np.where(edge, RAMP_EDGE_ROCK, np.nan), "set")
     level.view = OPENING_VIEW
 
     check_water(level, st["line"])
