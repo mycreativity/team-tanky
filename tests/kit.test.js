@@ -6,9 +6,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { hasFarModel, propFamily } from '../src/render/props_layout.js';
+import { hasFarModel, hasMidModel, MID_KINDS, propFamily } from '../src/render/props_layout.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const STRUCTURES = ['hut_fisher', 'hut_woodcutter', 'ruin_tower', 'bridge_old'];
@@ -263,4 +263,47 @@ test('kit: the renderer draws the ruin and the bridge as granite with their far 
   assert.equal(propFamily('ruin_tower'), 'rock');
   assert.equal(propFamily('bridge_old'), 'rock');
   assert.ok(hasFarModel('ruin_tower') && hasFarModel('bridge_old'));
+});
+
+// The trees' mid models (props_layout.js MID_KINDS = props.py MID_KINDS, drawn by the phone
+// presets between the screen distance and the far switch): the near tree without its clumps'
+// undersides.
+for (const kind of MID_KINDS) {
+  test(`kit: ${kind}_mid is the near tree with fewer triangles: same parts, attributes and box`, () => {
+    assert.ok(hasMidModel(kind));
+    const near = model(kind);
+    const mid = model(`${kind}_mid`);
+    for (const a of mid.attributes) assert.deepEqual(a, ATTRIBUTES, `${kind}_mid attributes`);
+    assert.deepEqual([...mid.parts].sort((a, b) => a - b), [...near.parts].sort((a, b) => a - b));
+    assert.ok(mid.tris < 0.8 * near.tris && mid.tris > 0.6 * near.tris, `mid ${mid.tris} triangles vs near ${near.tris}`);
+    for (let i = 0; i < 3; i++) {
+      const sn = near.max[i] - near.min[i];
+      assert.ok(Math.abs(mid.max[i] - near.max[i]) <= 0.02 * sn && Math.abs(mid.min[i] - near.min[i]) <= 0.02 * sn,
+        `${'xyz'[i]}: mid ${mid.min[i].toFixed(2)}..${mid.max[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}..${near.max[i].toFixed(2)}`);
+    }
+    // apex, top plate and rim of every clump, trunk and branches are the near tree's own
+    // vertices (exact positions); only the clumps' bottom points may differ
+    const corners = new Set(triangles(kind).flat().map((p) => p.map((c) => c.toFixed(4)).join(',')));
+    const midCorners = [...new Set(triangles(`${kind}_mid`).flat().map((p) => p.map((c) => c.toFixed(4)).join(',')))];
+    const shared = midCorners.filter((k) => corners.has(k)).length;
+    assert.ok(shared / midCorners.length > 0.9, `${(100 * shared / midCorners.length).toFixed(1)} % of the mid vertices are near vertices`);
+  });
+}
+test('kit: only the trees have mid models, the files are exactly MID_KINDS, and every level\'s trees are in it', () => {
+  for (const kind of ['bush_a', 'rock_tor_a', 'cliff_big_a', 'hut_fisher', 'boulder_a']) assert.equal(hasMidModel(kind), false, kind);
+  const files = readdirSync(MODELS).filter((f) => f.endsWith('_mid.glb')).map((f) => f.slice(0, -'_mid.glb'.length)).sort();
+  assert.deepEqual(files, [...MID_KINDS].sort());
+  // props.py keeps its own copy of the list (Python); it must say the same
+  const py = readFileSync(fileURLToPath(new URL('../tools/blender/kit/props.py', import.meta.url)), 'utf8');
+  const pyList = JSON.parse(py.match(/^MID_KINDS = (\[[^\]]*\])/m)[1].replaceAll("'", '"'));
+  assert.deepEqual(pyList, [...MID_KINDS]);
+  // a tree kind on any level without a mid model would fall back to near and far on the phones
+  const levels = fileURLToPath(new URL('../levels/', import.meta.url));
+  for (const level of readdirSync(levels)) {
+    const path = `${levels}${level}/props.json`;
+    if (!existsSync(path)) continue;
+    const props = JSON.parse(readFileSync(path, 'utf8'));
+    const kinds = new Set((Array.isArray(props) ? props : props.props).map((p) => p.kind));
+    for (const kind of kinds) if (kind.startsWith('pine_')) assert.ok(hasMidModel(kind), `${level}: ${kind} has no mid model`);
+  }
 });

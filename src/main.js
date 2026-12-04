@@ -7,6 +7,11 @@
 // The camera starts at the player's own base; there is no side switch. A third visitor sees
 // "Match in progress" and can look around the island.
 //
+// Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
+// the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
+// on anything else 40 m to the whole level. They follow the device, not the preset, and
+// ?view=overview on a phone starts at the 350 m limit.
+//
 // URL options:
 //   ?sandbox                a whole duel runs in this page (mode 'duel', no server; milestone 1's
 //                           single-device mode, later a test tool): both sides' tanks at their
@@ -53,8 +58,11 @@
 //                           shorter side is at most 600 CSS px, quality.js isPhone) starts at medium,
 //                           anything else at high. ?preset=auto forgets the remembered choice.
 //   ?q=<layer>:<level>,...  quality layers over the preset, e.g. ?q=textures:low,detail:low,shadows:low,
-//                           water:low,effects:off,resolution:medium (pixel ratio at most 1 / 1.5 / 2); they win
-//                           over the preset for their layer; also buttons in the debug panel
+//                           water:low,effects:off,resolution:medium (pixel ratio at most 1 / 1.5 / 2),
+//                           geometry:screen (the phone presets: 512 m prop sectors, only the decals in view,
+//                           the trees' mid models and coarser contact blobs where they are small on screen;
+//                           geometry:full is the laptop's); they win over the preset for their layer; also
+//                           buttons in the debug panel
 //
 // Always on screen (top right): the frame rate, frame time, pixel ratio and preset, for example
 // "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
@@ -74,12 +82,13 @@ import { createCameraRig } from './render/camera_rig.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
+import { screenDistanceFor } from './render/props_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone,
+  parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { msaaSamples } from './render/effects_maps.js';
@@ -114,7 +123,10 @@ const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('view');
-const preset = resolvePreset(params);
+const phone = isPhone({
+  coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, screenWidth: screen.width, screenHeight: screen.height,
+});
+const preset = resolvePreset(params, phone);
 const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
@@ -132,7 +144,8 @@ async function main() {
   const painted = quality.textures !== 'low';
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
-  const models = loadKitModels(level); // a missing model warns and leaves its props out
+  // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
+  const models = loadKitModels(level, { mid: quality.geometry === 'screen' });
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
@@ -180,9 +193,15 @@ async function main() {
   } // ---- end of the online block
 
   let size = stage.resize();
+  // geometry:screen: the distance where a prop is as small on this canvas (at the preset's
+  // largest pixel ratio) as on the laptop at the LOD switch (props_layout.js screenDistanceFor).
+  const setScreenDistance = () => props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
+  setScreenDistance();
+  const zoom = zoomLimits(phone);
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
     focusBounds: bounds, // the focus stays on the level
+    minViewWidth: zoom.min, maxViewWidth: zoom.max,
   });
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
@@ -281,6 +300,7 @@ async function main() {
 
   function onResize() {
     size = stage.resize();
+    setScreenDistance();
     rig.setAspect(size.width / size.height);
     if (effects) effects.resize(size.width, size.height);
     requestRender();
@@ -422,12 +442,9 @@ async function main() {
  * The preset for this page load (quality.js choosePreset): ?preset=, else the one remembered on
  * this device, else by device. A preset from the URL is remembered; ?preset=auto forgets.
  */
-function resolvePreset(params) {
+function resolvePreset(params, phone) {
   const url = params.get('preset');
   if (url === 'auto') storePreset(null);
-  const phone = isPhone({
-    coarsePointer: window.matchMedia?.('(pointer: coarse)').matches, screenWidth: screen.width, screenHeight: screen.height,
-  });
   const choice = choosePreset({ url, stored: readStoredPreset(), phone });
   if (choice.source === 'url') storePreset(choice.name);
   return choice;

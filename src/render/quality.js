@@ -10,6 +10,7 @@ export const QUALITY_LAYERS = [
   { name: 'water', levels: ['low', 'high'], default: 'high' },
   { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
   { name: 'tracks', levels: ['low', 'high'], default: 'high' },
+  { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -28,6 +29,15 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   shadow map (a quarter of the memory; only trees and rock piles cast, so a map redraw is
  *   cheaper too), and the pixel ratio starts at 1.5. Effects, painted ground and the sea stay:
  *   they are the look. The next levers, in order, are effects:off and textures:low.
+ * - geometry:screen on medium and low (mobile-geometry task): the props are grouped in 512 m
+ *   sectors instead of 128 m (fewer draw calls); only the decals in view are drawn; and beyond
+ *   the screen distance, where a prop has no more pixels on the phone than on the laptop at the
+ *   300 m switch (props_layout.js screenDistanceFor: about 130 m on an iPhone in landscape at
+ *   medium, about 100 m at low), the trees use their mid models (the near tree without its
+ *   clumps' undersides, about 70 % of the triangles) and the small contact blobs 4 x 4 quads
+ *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
+ *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
+ *   keeps geometry:full, the look as designed.
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -35,8 +45,10 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  */
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
-  low: Object.freeze({ ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low' }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium' }),
+  low: Object.freeze({
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen',
+  }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 export const PRESET_NAMES = Object.keys(PRESETS);
@@ -81,6 +93,22 @@ export const PHONE_MAX_SHORT_SIDE = 600;
  */
 export function isPhone({ coarsePointer, screenWidth, screenHeight }) {
   return !!coarsePointer && Math.min(screenWidth, screenHeight) <= PHONE_MAX_SHORT_SIDE;
+}
+
+/**
+ * Zoom limits in metres of view width (camera_rig.js), by device, not by preset (a laptop with
+ * ?preset=medium keeps the laptop's). A phone (isPhone) zooms in to 30 m and out to at most
+ * 350 m (owner decision, mobile-geometry task: on a 6" screen a wider view shows the woods as
+ * specks, and it is the view that costs the most); anything else from 40 m to the whole level.
+ */
+export const ZOOM_LIMITS = Object.freeze({
+  phone: Object.freeze({ min: 30, max: 350 }),
+  desktop: Object.freeze({ min: 40, max: Infinity }),
+});
+
+/** The zoom limits {min, max} for a phone or not (ZOOM_LIMITS). */
+export function zoomLimits(phone) {
+  return phone ? ZOOM_LIMITS.phone : ZOOM_LIMITS.desktop;
 }
 
 /** A preset's own name (not an inherited key such as "constructor" or "__proto__"). */

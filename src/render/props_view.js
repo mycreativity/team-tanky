@@ -3,8 +3,9 @@
 //
 // Instancing (research sections 4 and 9): one InstancedMesh per kind, model part (`stump`,
 // `upper`, `foam`, or the kind's single mesh) and level of detail per 128 m sector
-// (props_layout.js). Instance matrix = the prop's place, rot about Y (three.js rotation.y = rot,
-// the collider convention of level.js) and scale, times the part's node transform from the GLB
+// (props_layout.js; 512 m with geometry:screen, the phone presets, for fewer draw calls).
+// Instance matrix = the prop's place, rot about Y (three.js rotation.y = rot, the collider
+// convention of level.js) and scale, times the part's node transform from the GLB
 // (the break point of `upper`). Per instance: the prop's tint (instance colour), aPartMask
 // (one bit per `_part` value 0..15; 65535 = everything visible, 0 = hidden) and the bake
 // under the prop. The `_part` attribute (GLTFLoader lower-cases `_PART`) stays on the
@@ -23,7 +24,21 @@
 // beyond, decided per instance (the instance's foot to the camera). Task 6 fitted the far
 // models to the near ones' boxes and shares the break point; over the LOD_BAND (20 m) beyond
 // 300 m the two cross-fade with a screen-door dither (complementary per pixel, so no holes),
-// so even where a far silhouette differs (the dense pines) nothing pops. Each sector mesh
+// so even where a far silhouette differs (the dense pines) nothing pops. The switch is the
+// same on every preset: on a phone the far models read differently too (props_layout.js,
+// screenDistanceFor). With geometry:screen (the phone presets) the trees have a third model in
+// between, `<kind>_mid` (tools/blender/kit/props.py MID_KINDS: the near tree without its clumps'
+// undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
+// small on the phone as on the laptop at 300 m), mid from there to 300 m, far beyond, with a
+// short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model
+// draws no shadow: the near casters stand in for it until the sector casts far (geometry:full).
+// With geometry:screen the shadows come from shadow-only copies instead (fix round 2): per batch
+// one with the tree's mid model (the near model for kinds without one) and one with the far
+// model, whose instances are ordered so that those of the 128 m cells casting at that level
+// come first; a cell casts far by the same rule as a 128 m sector on the laptop (casterFar), so
+// the cached map never holds more near-model triangles than with 128 m sectors, and the trees
+// cast from their mid models, which differ from the near ones only in the clumps' undersides.
+// Each sector mesh
 // draws only its instances in its LOD range and in the view (props_cull.js: the instances are
 // reordered so those come first, whenever the camera has moved a few metres). Shadows come
 // from every instance in the shadow pass (stage.staticCaster): from the near models while a
@@ -36,6 +51,8 @@
 // circle for rock piles), draped on the terrain grid exactly as the decals are and
 // multiplied onto the ground, so it disappears with the prop (setHidden). It is ambient
 // occlusion, so it stays in cast and hill shade (only a low bake sky visibility eases it).
+// Only the blobs in the view frustum are drawn (createBlobs update, refilled with the props'
+// lists); with geometry:screen those beyond the LOD switch have 4 x 4 quads instead of 8 x 8.
 //
 // Grounding (L5, grounding.js): trees, bushes, boulders, stones and rubble are sunk into the
 // drawn surface (trees by a fixed depth so trunk feet never end above a slope; rocks by a share
@@ -56,15 +73,23 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
-import { propColliders } from '../world/level.js';
+import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
-import { CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
+import {
+  BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, partition, refillMargin, refillStep,
+  reorderInPlace, selectBlobs, sphereInFrustum,
+} from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
 const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
+// Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
+// share every visible vertex (only the clumps' undersides differ), and in a 20 m band both are
+// drawn, which at the opening view (most trees 100-200 m away) cost more than the mid saved.
+const MID_BAND = 2;
 const FOAM_Y = 0.04; // metres; the foam ring floats just above the sea plane at y = 0
 // Per shading family, measured against the board crops under the game's light (see the
 // Task 8 report): wrap of the sun term ((N.L + w) / (1 + w)), albedo multiplier, and how
@@ -106,6 +131,10 @@ const BLOBS = [
   ['hut_', { circle: 1.15, strength: 0.45 }],
 ];
 const BLOB_GRID = 8; // quads along each side of a blob
+const BLOB_GRID_FAR = 4; // ... beyond the screen distance with geometry:screen (createBlobs opts.split)
+// Only blobs up to this radius (m) get the coarse grid: the big ones under rock piles and cliffs
+// lie on steep ground, where 4 x 4 quads showed (a few pixels at the gorge's rocks, w350 crops).
+const BLOB_COARSE_MAX_RADIUS = 3.5;
 const BLOB_FADE_START = 300; // metres from the camera
 
 // ---------------------------------------------------------------------------
@@ -174,19 +203,23 @@ export function loadKitModel(name) {
   return modelCache.get(name);
 }
 
-/** The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one. */
-export function kitModelNames(level) {
+/**
+ * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
+ * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
+ */
+export function kitModelNames(level, { mid = false } = {}) {
   const names = new Set();
   for (const p of level.props) {
     names.add(p.kind);
     if (!isDetail(p) && hasFarModel(p.kind)) names.add(`${p.kind}_far`);
+    if (mid && !isDetail(p) && hasMidModel(p.kind)) names.add(`${p.kind}_mid`);
   }
   return [...names].sort();
 }
 
-/** Loads every model the level needs: Map(name -> model|null). */
-export async function loadKitModels(level) {
-  const names = kitModelNames(level);
+/** Loads every model the level needs (opts as kitModelNames): Map(name -> model|null). */
+export async function loadKitModels(level, opts = {}) {
+  const names = kitModelNames(level, opts);
   const models = await Promise.all(names.map(loadKitModel));
   return new Map(names.map((n, i) => [n, models[i]]));
 }
@@ -261,6 +294,25 @@ const LOD_DITHER = /* glsl */ `
   #endif
 `;
 
+// The mid model (geometry:screen): kept from uLod.x (the screen distance) to uLodOut.x (the far
+// switch) plus its band uLodOut.y; it fades in over the band uLod.z as a far model does (the
+// near model's complement) and out over the second band as a near model does (the far model's
+// complement). Its own shader text, so the near, far and other materials keep theirs exactly.
+const MID_VERTEX_PARS = 'uniform vec2 uLodOut;\nvarying float vLodOut;\n';
+const MID_FRAGMENT_PARS = 'varying float vLodOut;\n';
+const LOD_KEEP = `    if (uLod.y > 0.5) keep *= step(propDist, uLod.x + uLod.z);
+    else if (uLod.y < -0.5) keep *= step(uLod.x, propDist);
+    else if (uLod.z > 0.0) keep *= 1.0 - smoothstep(uLod.x, uLod.z, propDist);`;
+const MID_KEEP = `    vLodOut = clamp((propDist - uLodOut.x) / max(uLodOut.y, 1e-3), 0.0, 1.0);
+    keep *= step(uLod.x, propDist) * step(propDist, uLodOut.x + uLodOut.y);`;
+const LOD_DISCARD = 'if (uLod.y > 0.5 ? dither < vLodT : dither >= vLodT) discard;';
+const MID_DISCARD = 'if (dither >= vLodT || dither < vLodOut) discard;';
+// The mid material is the near/far shader with these two pieces replaced: a change to either
+// must not leave the mid model on the near/far logic unnoticed.
+if (!PROP_VERTEX_MAIN.includes(LOD_KEEP) || !LOD_DITHER.includes(LOD_DISCARD)) {
+  throw new Error('props_view.js: the mid model\'s shader patch no longer matches PROP_VERTEX_MAIN / LOD_DITHER');
+}
+
 const PROP_LIGHT = /* glsl */ `
   vec3 propN = normalize(vPropN);
   {
@@ -285,32 +337,38 @@ const PROP_LIGHT = /* glsl */ `
 /**
  * A prop material: vertex colours, the props' light, haze. `lod` [distance, side, z]: side 1
  * near, -1 far (z: the cross-fade band), 0 always (z > 0: instances shrink between distance and
- * z). Near and far materials share one program, all others another; only uniforms differ.
+ * z), 2 mid (from distance, z the band there, to `lodOut` [distance, band]). Near and far
+ * materials share one program, mid ones another, all others a third; only uniforms differ.
  */
-export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0]) {
+export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND]) {
   const f = FAMILY[family] ?? FAMILY.rock;
+  const mid = lod[1] === 2;
   const own = {
     uAlbedo: { value: new THREE.Vector3(...f.albedo) },
     uFamily: { value: new THREE.Vector4(f.wrap, f.sat, f.gain, f.grass) },
     uLod: { value: new THREE.Vector3(...lod) },
   };
+  if (mid) own.uLodOut = { value: new THREE.Vector2(...lodOut) };
+  const vertexMain = mid ? PROP_VERTEX_MAIN.replace(LOD_KEEP, MID_KEEP) : PROP_VERTEX_MAIN;
+  const dithering = mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own);
-    shader.vertexShader = PROP_VERTEX_PARS + shader.vertexShader
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PROP_VERTEX_MAIN}`)
+    shader.vertexShader = (mid ? MID_VERTEX_PARS : '') + PROP_VERTEX_PARS + shader.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexMain}`)
       .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
         vPropN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);`);
-    shader.fragmentShader = PROP_FRAGMENT_PARS + shader.fragmentShader
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${LOD_DITHER}`)
+    shader.fragmentShader = (mid ? MID_FRAGMENT_PARS : '') + PROP_FRAGMENT_PARS + shader.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${dithering}`)
       .replace('#include <lights_fragment_begin>', PROP_LIGHT)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
   const dither = lod[1] !== 0;
   if (dither) material.defines = { LOD_DITHER: '' };
-  material.customProgramCacheKey = () => (dither ? 'kit prop lod' : 'kit prop');
+  material.customProgramCacheKey = () => (mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : 'kit prop');
   material.userData.lod = own.uLod.value;
+  if (mid) material.userData.lodOut = own.uLodOut.value;
   applyHaze(material);
   return material;
 }
@@ -460,9 +518,19 @@ function blobsFor(level, p, d) {
 }
 
 /**
- * The soft contact blobs of `props` as one instanced mesh draped on the terrain. `opts.grid`
+ * The soft contact blobs of `props` as an instanced mesh draped on the terrain. `opts.grid`
  * quads per side (default BLOB_GRID); `opts.fade` [start, end] metres from the camera, or
- * null for the haze's distance.
+ * null for the haze's distance; `opts.split` () => metres: blobs further from the camera (up
+ * to BLOB_COARSE_MAX_RADIUS) are drawn by a second mesh with BLOB_GRID_FAR quads per side
+ * (geometry:screen: beyond the screen distance, where a blob has no more pixels on the phone
+ * than on the laptop beyond 300 m, and the drape's quads are a few pixels), or null for one mesh.
+ *
+ * Culling (F1 of the memory plan): update(camera) draws only the blobs in the view frustum
+ * (and within the fade end, when `opts.fade` gives one), refilled whenever the camera has moved
+ * a few metres, with the props' refill step and margin (props_cull.js). Before the first
+ * update every blob is drawn; with `opts.cull` false, always (detail_view.js on the laptop
+ * presets: culling its zero-strength blobs left a few pixels one level off). Returns
+ * {mesh, meshes, hide(id, hidden), update(camera), count}.
  */
 export function createBlobs(level, props, terrain, propData = null, opts = {}) {
   const list = [], owner = [];
@@ -473,18 +541,20 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
       owner.push(p.id);
     }
   }
-  if (!terrain || list.length === 0) return { mesh: null, hide() {} };
-  const grid = opts.grid ?? BLOB_GRID;
-  const plane = new THREE.PlaneGeometry(2, 2, grid, grid);
-  plane.rotateX(-Math.PI / 2);
-  const geometry = new THREE.InstancedBufferGeometry();
-  geometry.setAttribute('position', plane.getAttribute('position'));
-  geometry.setIndex(plane.getIndex());
-  const data = new Float32Array(list.length * 4);
-  list.forEach((b, i) => data.set(b, i * 4));
-  const attr = new THREE.InstancedBufferAttribute(data, 4);
-  geometry.setAttribute('aBlob', attr);
-  geometry.instanceCount = list.length;
+  if (!terrain || list.length === 0) return { mesh: null, meshes: [], hide() {}, update() {} };
+  const n = list.length;
+  const master = new Float32Array(n * 4); // prop order; the drawn arrays are filled from it
+  list.forEach((b, i) => master.set(b, i * 4));
+  // Culling spheres: the blob drapes over the ground within its radius, so the sphere is wide
+  // enough for a 45 degree slope across it, plus the drawn surface's offset from the height grid.
+  const spheres = new Float32Array(n * 4);
+  const fineOnly = Uint8Array.from(list, (b) => (b[2] > BLOB_COARSE_MAX_RADIUS ? 1 : 0));
+  let minY = Infinity;
+  list.forEach((b, i) => {
+    const y = sampleHeight(level, b[0], b[1]);
+    minY = Math.min(minY, y);
+    spheres.set([b[0], y, b[1], b[2] * 1.5 + 2], i * 4);
+  });
   const u = terrain.uniforms;
   const material = new THREE.ShaderMaterial({
     uniforms: {
@@ -504,28 +574,84 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -4,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'contact blobs';
-  mesh.frustumCulled = false; // raised in the shader
-  mesh.renderOrder = 2; // after the decals
-  mesh.matrixAutoUpdate = false;
-  mesh.onBeforeRender = () => {
+  const onBeforeRender = () => {
     if (opts.fade) { material.uniforms.uBlobFade.value.set(opts.fade[0], opts.fade[1]); return; }
     // Out by the time the haze is full (stage.js), not before BLOB_FADE_START.
     const far = Math.max(hazeUniforms.uHazeFar.value, BLOB_FADE_START * 2);
     material.uniforms.uBlobFade.value.set(Math.max(far * 0.5, BLOB_FADE_START), far);
   };
+  /** One instanced mesh of the blobs with `grid` quads per side; its aBlob holds the drawn blobs. */
+  const makeMesh = (grid, name) => {
+    const plane = new THREE.PlaneGeometry(2, 2, grid, grid);
+    plane.rotateX(-Math.PI / 2);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', plane.getAttribute('position'));
+    geometry.setIndex(plane.getIndex());
+    const data = new Float32Array(n * 4);
+    const attr = new THREE.InstancedBufferAttribute(data, 4);
+    geometry.setAttribute('aBlob', attr);
+    geometry.instanceCount = 0;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.frustumCulled = false; // raised in the shader; culled per blob in update()
+    mesh.renderOrder = 2; // after the decals
+    mesh.matrixAutoUpdate = false;
+    mesh.visible = false;
+    mesh.onBeforeRender = onBeforeRender;
+    return { mesh, geometry, data, attr };
+  };
+  const fine = makeMesh(opts.grid ?? BLOB_GRID, 'contact blobs');
+  const coarse = opts.split ? makeMesh(BLOB_GRID_FAR, 'contact blobs far') : null;
+  const nearList = new Int32Array(n), farList = new Int32Array(n);
+  const slot = Int32Array.from({ length: n }, (_, i) => i); // see selectBlobs
+  /** Draws blobs idx[0..count) (blob numbers) with mesh `m`. */
+  const fill = (m, idx, count) => {
+    for (let s = 0; s < count; s++) {
+      const i = idx[s] * 4, o = s * 4;
+      m.data[o] = master[i]; m.data[o + 1] = master[i + 1]; m.data[o + 2] = master[i + 2]; m.data[o + 3] = master[i + 3];
+    }
+    m.geometry.instanceCount = count;
+    m.mesh.visible = count > 0;
+    m.attr.clearUpdateRanges();
+    m.attr.addUpdateRange(0, count * 4); // only the drawn blobs are uploaded
+    m.attr.needsUpdate = true;
+  };
+  fill(fine, slot, n); // every blob until the first update
+
+  const frustum = new THREE.Frustum(), planes = new Float64Array(24), pm = new THREE.Matrix4();
+  const last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let lastProj = '', lastSplit = NaN;
+  /** After a camera move of more than the refill step: draw only the blobs in view (selectBlobs). */
+  function update(camera) {
+    if (opts.cull === false) return;
+    const c = camera.position;
+    const height = Math.max(1, c.y - minY);
+    const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
+    const split = coarse ? opts.split() : Infinity;
+    if (proj === lastProj && split === lastSplit && last.distanceTo(c) <= refillStep(height)) return;
+    lastProj = proj; lastSplit = split; last.copy(c);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.planes.forEach((pl, i) => { planes[i * 4] = pl.normal.x; planes[i * 4 + 1] = pl.normal.y; planes[i * 4 + 2] = pl.normal.z; planes[i * 4 + 3] = pl.constant; });
+    const fadeEnd = opts.fade ? opts.fade[1] : Infinity;
+    const [a, b] = selectBlobs(spheres, planes, c.x, c.y, c.z, refillMargin(height), fadeEnd, split, nearList, farList, slot, fineOnly);
+    fill(fine, nearList, a);
+    if (coarse) fill(coarse, farList, b);
+  }
+
   const strength = list.map((b) => b[3]);
   function hide(id, hidden) {
-    let changed = false;
     owner.forEach((o, i) => {
       if (o !== id) return;
-      data[i * 4 + 3] = hidden ? 0 : strength[i];
-      changed = true;
+      master[i * 4 + 3] = hidden ? 0 : strength[i];
+      const s = slot[i];
+      if (s === BLOB_NOT_DRAWN) return;
+      const m = s >= 0 ? fine : coarse, k = s >= 0 ? s : -1 - s;
+      m.data[k * 4 + 3] = master[i * 4 + 3];
+      m.attr.needsUpdate = true;
     });
-    if (changed) attr.needsUpdate = true;
   }
-  return { mesh, hide, count: list.length };
+  return { mesh: fine.mesh, meshes: coarse ? [fine.mesh, coarse.mesh] : [fine.mesh], hide, update, count: n };
 }
 
 // ---------------------------------------------------------------------------
@@ -533,26 +659,37 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
 
 /**
  * @param {object} level the Level (level.props; detail props are left to detail_view.js)
- * @param {{shadows?: string, water?: string}} quality quality layers (quality.js)
+ * @param {{shadows?: string, water?: string, geometry?: string}} quality quality layers (quality.js); geometry
+ *   sets the sector size (props_layout.js SECTOR_SIZES) and, with screen, the coarse blobs beyond the switch
  * @param {{terrain?: object, models?: Map, onChange?: () => void, staticCaster?: (mesh) => void, shadowPass?: () => number}} [opts]
  *   terrain: the terrain view (its grid uniforms, for the contact blobs); models: from
  *   loadKitModels (loaded here when left out); onChange: called when a prop's look changed
  *   (setHidden), so the stage draws the cached shadows again; staticCaster: stage.staticCaster;
  *   shadowPass: () => stage.shadowPass (which drawing of the sun's map is cached)
  * @returns {Promise<{group, models, setHidden(id, hidden): void, update(camera): void,
- *   setLodDistance(d): void, stats: object}>}
+ *   setLodDistance(d): void, setScreenDistance(d): void, stats: object}>}
  */
 export async function createPropsView(level, quality = {}, opts = {}) {
-  const models = opts.models ?? await loadKitModels(level);
+  const models = opts.models ?? await loadKitModels(level, { mid: quality.geometry === 'screen' });
   const shared = lightUniforms(level);
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
   const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
   const modelFoam = quality.water === 'low'; // else the foam rings of water_view.js
+  const screen = quality.geometry === 'screen';
+  const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
+  // Levels of detail by role: near (to the far switch), nearS (a tree's near model with a mid
+  // model: to the screen distance), mid, far, always (a kind without a far model).
+  const ROLE_SIDE = { near: 1, nearS: 1, mid: 2, far: -1, always: 0 };
   const materials = {};
-  const material = (family, side) => {
-    const key = `${family}|${side}`;
-    if (!materials[key]) materials[key] = createPropMaterial(shared, family, [LOD_DISTANCE, side, side ? LOD_BAND : 0]);
+  const material = (family, role) => {
+    const key = `${family}|${role}`;
+    const side = ROLE_SIDE[role];
+    if (!materials[key]) {
+      const band = role === 'nearS' || role === 'mid' ? MID_BAND : side ? LOD_BAND : 0;
+      materials[key] = createPropMaterial(shared, family, [LOD_DISTANCE, side, band]);
+      materials[key].userData.role = role;
+    }
     return materials[key];
   };
 
@@ -565,22 +702,35 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const stats = { meshes: 0, instances: 0, triangles: 0, drawn: 0, refills: 0 };
   const spheres = new Map(); // model -> its bounding sphere at scale 1
 
-  for (const s of groupBySector(level, props)) {
-    const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [] };
+  for (const s of groupBySector(level, props, sectorSize)) {
+    const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [],
+      cells: [], cellOf: new Map(), castersDirty: true, shadowFar: [] };
+    // geometry:screen: the 128 m cells of the sector, each deciding near or far shadow casters
+    const cellIndex = (x, z) => {
+      const key = `${Math.floor((x - s.minX) / SECTOR_SIZE)},${Math.floor((z - s.minZ) / SECTOR_SIZE)}`;
+      if (!sector.cellOf.has(key)) {
+        const [cx, cz] = key.split(',').map(Number);
+        const x0 = s.minX + cx * SECTOR_SIZE, z0 = s.minZ + cz * SECTOR_SIZE;
+        sector.cellOf.set(key, sector.cells.length);
+        sector.cells.push({ minX: x0, maxX: x0 + SECTOR_SIZE, minZ: z0, maxZ: z0 + SECTOR_SIZE, castFar: false, nearest: 0 });
+      }
+      return sector.cellOf.get(key);
+    };
     const reach = { center: new THREE.Vector3(), radius: 0, spheres: [] };
     for (const [kind, list] of s.kinds) {
       for (const p of list) { sector.minY = Math.min(sector.minY, p.y); sector.maxY = Math.max(sector.maxY, p.y); }
       const near = models.get(kind);
       if (!near) continue;
       const far = hasFarModel(kind) ? models.get(`${kind}_far`) : null;
+      const mid = screen && far && hasMidModel(kind) ? models.get(`${kind}_mid`) ?? null : null;
       const family = propFamily(kind);
       const casts = casters.some((c) => kind.startsWith(c));
       const n = list.length;
       // Per instance: foot (as the shader measures the LOD distance) and bounding sphere.
       const batch = { n, foot: new Float32Array(n * 3), sphere: new Float32Array(n * 4), dist: new Float32Array(n), inView: new Uint8Array(n), lods: [] };
-      for (const m of [near, far]) if (m && !spheres.has(m)) spheres.set(m, modelSphere(m));
-      const ms = spheres.get(near), fs = far ? spheres.get(far) : ms;
-      const r0 = Math.max(ms.radius, fs.radius);
+      for (const m of [near, far, mid]) if (m && !spheres.has(m)) spheres.set(m, modelSphere(m));
+      const ms = spheres.get(near), fs = far ? spheres.get(far) : ms, ds = mid ? spheres.get(mid) : ms;
+      const r0 = Math.max(ms.radius, fs.radius, ds.radius);
       list.forEach((p, i) => {
         const d = data.get(p.id);
         batch.foot.set([d.base[0], d.prop[0], d.base[1]], i * 3);
@@ -588,15 +738,19 @@ export async function createPropsView(level, quality = {}, opts = {}) {
         batch.sphere.set([_v.x, _v.y, _v.z, r0 * p.scale], i * 4);
         reach.spheres.push(_v.x, _v.y, _v.z, r0 * p.scale);
       });
-      const lods = far ? [[near, 1], [far, -1]] : [[near, 0]];
-      for (const [model, side] of lods) {
-        const lod = { side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
+      // 128 m cells inside the sector: a refill skips the instances of a cell out of view.
+      batch.cells = buildCells(batch.foot, batch.sphere, n, s.minX, s.minZ, SECTOR_SIZE);
+      const lods = mid ? [[near, 'nearS'], [mid, 'mid'], [far, 'far']] : far ? [[near, 'near'], [far, 'far']] : [[near, 'always']];
+      for (const [model, role] of lods) {
+        const side = ROLE_SIDE[role];
+        const lod = { role, side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
         for (const part of model.parts) {
           const foam = part.name === 'foam';
           if (foam && !modelFoam) continue;
-          const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, side), { foam });
-          mesh.name = `${kind}${side < 0 ? '_far' : ''}/${part.name} ${s.key}`;
-          mesh.castShadow = casts && !foam;
+          const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, role), { foam });
+          mesh.name = `${kind}${role === 'far' ? '_far' : role === 'mid' ? '_mid' : ''}/${part.name} ${s.key}`;
+          // the near casters stand in for the mid model; geometry:screen casts from shadow-only copies (below)
+          mesh.castShadow = casts && !foam && role !== 'mid' && !screen;
           if (mesh.castShadow) {
             mesh.customDepthMaterial = depthMaterial;
             opts.staticCaster?.(mesh);
@@ -608,9 +762,34 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           group.add(mesh);
           stats.meshes++;
           stats.instances += n;
-          if (side >= 0) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
+          if (side === 0 || side === 1) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
         }
         if (lod.meshes.length) batch.lods.push(lod);
+      }
+      // geometry:screen: shadow-only copies, [mid (or near) model, far model]; their instances
+      // reordered whenever a cell switches (castCells), the casting ones first (shadowCount).
+      batch.casterSets = [];
+      if (screen && casts) {
+        batch.cellOfInstance = Int32Array.from(list, (p) => cellIndex(p.x, p.z));
+        const sets = far ? [[mid ?? near, false], [far, true]] : [[mid ?? near, false]];
+        for (const [model, isFar] of sets) {
+          const set = { isFar, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i) };
+          for (const part of model.parts) {
+            if (part.name === 'foam') continue;
+            const mesh = buildInstances(part, list, data, material(family, isFar ? 'far' : 'near'));
+            mesh.name = `${kind}${isFar ? '_far' : mid ? '_mid' : ''}/${part.name} ${s.key} shadow`;
+            mesh.count = 0; // shadow pass only (stage.staticCaster)
+            mesh.userData.shadowCount = isFar ? 0 : n;
+            mesh.castShadow = true;
+            mesh.receiveShadow = false;
+            mesh.customDepthMaterial = depthMaterial;
+            opts.staticCaster?.(mesh);
+            group.add(mesh);
+            set.meshes.push(mesh);
+            if (isFar) sector.shadowFar.push(mesh);
+          }
+          if (set.meshes.length) batch.casterSets.push(set);
+        }
       }
       list.forEach((p, i) => {
         if (!where.has(p.id)) where.set(p.id, []);
@@ -628,18 +807,35 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     sectors.push(sector);
   }
 
-  const blobs = createBlobs(level, props, opts.terrain, data);
-  if (blobs.mesh) group.add(blobs.mesh);
+  // geometry:screen: the blobs beyond the screen distance get the coarse grid (createBlobs).
+  let screenDistance = Infinity; // props_layout.js screenDistanceFor; main.js sets it
+  const blobs = createBlobs(level, props, opts.terrain, data, screen ? { split: () => screenDistance } : {});
+  for (const m of blobs.meshes) group.add(m);
   const rockFoam = modelFoam ? { mesh: null, hide() {} } : createRockFoam(props);
   if (rockFoam.mesh) group.add(rockFoam.mesh);
 
   let lodDistance = LOD_DISTANCE;
   let listsDirty = true;
-  const setLod = (d) => {
-    lodDistance = d;
-    for (const m of Object.values(materials)) m.userData.lod.x = d;
+  const midSwitch = () => Math.min(screenDistance, lodDistance); // near to mid (geometry:screen)
+  /** [from, to, band beyond to] metres of a level of detail (props_cull.js lodKeepRange). */
+  const lodRange = (role) => {
+    if (role === 'near') return [-Infinity, lodDistance, LOD_BAND];
+    if (role === 'nearS') return [-Infinity, midSwitch(), MID_BAND];
+    if (role === 'mid') return [midSwitch(), lodDistance, LOD_BAND];
+    if (role === 'far') return [lodDistance, Infinity, LOD_BAND];
+    return [-Infinity, Infinity, LOD_BAND];
+  };
+  /** The switch distances into the materials, and the lists made again. */
+  const applyLod = () => {
+    for (const m of Object.values(materials)) {
+      const role = m.userData.role;
+      if (role === 'always') continue;
+      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch() : lodDistance;
+      if (m.userData.lodOut) m.userData.lodOut.x = lodDistance;
+    }
     listsDirty = true;
   };
+  const setLod = (d) => { lodDistance = d; applyLod(); };
 
   /** Hides (or shows again) every part of prop `id`, its shadow, its contact blob and its foam. */
   function setHidden(id, hidden) {
@@ -647,11 +843,12 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     if (!at) return;
     const v = hidden ? 0 : PART_MASK_ALL;
     for (const { batch, i } of at) {
-      for (const lod of batch.lods) {
+      for (const lod of [...batch.lods, ...batch.casterSets]) {
         for (const mesh of lod.meshes) {
           const a = mesh.geometry.getAttribute('aPartMask');
           mesh.userData.arrays.find(([attr]) => attr === a)[1][i] = v; // prop order
           a.array[lod.slotOf[i]] = v; // drawn order
+          a.clearUpdateRanges(); // the whole array, not just a range a refill asked for
           a.needsUpdate = true;
         }
       }
@@ -670,6 +867,24 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           const src = order[s] * k, dst = s * k;
           for (let j = 0; j < k; j++) a[dst + j] = master[src + j];
         }
+        attr.clearUpdateRanges();
+        attr.needsUpdate = true;
+      }
+    }
+  }
+
+  /** Writes slots changed[0..c) of every mesh of `lod` from the prop-order arrays; uploads their span. */
+  function applySlots(lod, changed, c) {
+    let lo = Infinity, hi = -1;
+    for (let q = 0; q < c; q++) { lo = Math.min(lo, changed[q]); hi = Math.max(hi, changed[q]); }
+    for (const mesh of lod.meshes) {
+      for (const [attr, master] of mesh.userData.arrays) {
+        const k = attr.itemSize, a = attr.array;
+        for (let q = 0; q < c; q++) {
+          const s = changed[q], src = lod.order[s] * k, dst = s * k;
+          for (let j = 0; j < k; j++) a[dst + j] = master[src + j];
+        }
+        attr.addUpdateRange(lo * k, (hi - lo + 1) * k);
         attr.needsUpdate = true;
       }
     }
@@ -678,7 +893,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const frustum = new THREE.Frustum(), planes = new Float64Array(24), _pm = new THREE.Matrix4();
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lastProj = '';
-  let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0);
+  let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0), scratchKeep = new Uint8Array(0);
 
   /** Makes every mesh draw just its instances in LOD range and in view (props_cull.js). */
   function refill(camera, margin) {
@@ -692,19 +907,31 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const seen = sphereInFrustum(planes, r[0], r[1], r[2], r[3], margin);
       for (const b of s.batches) {
         const n = b.n;
-        if (scratchOrder.length < n) { scratchOrder = new Int32Array(n); scratchSlot = new Int32Array(n); }
+        if (scratchOrder.length < n) { scratchOrder = new Int32Array(n); scratchSlot = new Int32Array(n); scratchKeep = new Uint8Array(n); }
         if (seen) {
-          for (let i = 0; i < n; i++) {
-            b.dist[i] = Math.hypot(b.foot[i * 3] - c.x, b.foot[i * 3 + 1] - c.y, b.foot[i * 3 + 2] - c.z);
-            b.inView[i] = sphereInFrustum(planes, b.sphere[i * 4], b.sphere[i * 4 + 1], b.sphere[i * 4 + 2], b.sphere[i * 4 + 3], margin) ? 1 : 0;
+          const cl = b.cells, cs = cl.spheres;
+          for (let ci = 0; ci < cl.count; ci++) {
+            const cellSeen = sphereInFrustum(planes, cs[ci * 4], cs[ci * 4 + 1], cs[ci * 4 + 2], cs[ci * 4 + 3], margin);
+            for (let q = cl.start[ci]; q < cl.start[ci + 1]; q++) {
+              const i = cl.idx[q];
+              if (!cellSeen) { b.inView[i] = 0; continue; } // dist is read only for instances in view
+              b.dist[i] = Math.hypot(b.foot[i * 3] - c.x, b.foot[i * 3 + 1] - c.y, b.foot[i * 3 + 2] - c.z);
+              b.inView[i] = sphereInFrustum(planes, b.sphere[i * 4], b.sphere[i * 4 + 1], b.sphere[i * 4 + 2], b.sphere[i * 4 + 3], margin) ? 1 : 0;
+            }
           }
         }
         for (const lod of b.lods) {
-          const side = lod.side;
-          const out = !seen || (side > 0 && s.nearest > lodDistance + LOD_BAND + margin) || (side < 0 && s.furthest < lodDistance - margin);
+          const [from, to, band] = lodRange(lod.role);
+          const out = !seen || lodRangeOut(from, to, band, margin, s.nearest, s.furthest);
           let count = 0;
-          if (!out) {
-            count = partition(n, (i) => b.inView[i] === 1 && lodKeep(side, b.dist[i], lodDistance, LOD_BAND, margin), scratchOrder, scratchSlot);
+          if (!out && screen) {
+            // geometry:screen: swap only what changed (512 m sectors hold many instances)
+            for (let i = 0; i < n; i++) scratchKeep[i] = b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin) ? 1 : 0;
+            const [k, changes] = reorderInPlace(n, scratchKeep, lod.order, lod.slotOf, scratchOrder);
+            count = lod.kept = k;
+            if (changes > 0) applySlots(lod, scratchOrder, changes);
+          } else if (!out) {
+            count = partition(n, (i) => b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin), scratchOrder, scratchSlot);
             let same = count === lod.kept;
             for (let j = 0; same && j < count; j++) same = scratchOrder[j] === lod.order[j];
             if (!same) {
@@ -759,6 +986,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       switchCasters(true);
       opts.onChange?.();
     }
+    if (screen && castCells(c)) opts.onChange?.();
     const height = Math.max(1, c.y - minPropY);
     const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
     if (listsDirty || proj !== lastProj || last.distanceTo(c) > refillStep(height)) {
@@ -767,15 +995,64 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       last.copy(c);
       refill(camera, refillMargin(height));
     }
+    blobs.update(camera);
   }
   let minPropY = Infinity;
   for (const s of sectors) minPropY = Math.min(minPropY, s.minY);
+
+  /**
+   * geometry:screen: which 128 m cells cast from their far models (casterFar, as a 128 m sector
+   * on the laptop), and the shadow-only copies reordered for the sectors whose cells switched.
+   * Returns true when the cached map must be drawn again (a cell back to its finer casters
+   * while the map holds its sector's far-model shadows); then every cell close to switching
+   * back does so in the same redraw (eager), as switchCasters does for the sectors.
+   */
+  function castCells(c) {
+    for (const s of sectors) {
+      const dy = Math.max(s.minY - c.y, 0, c.y - s.maxY);
+      for (const cell of s.cells) {
+        const dx = Math.max(cell.minX - c.x, 0, c.x - cell.maxX), dz = Math.max(cell.minZ - c.z, 0, c.z - cell.maxZ);
+        cell.nearest = Math.hypot(dx, dy, dz);
+      }
+    }
+    const pass = (eager) => {
+      let redraw = false;
+      for (const s of sectors) {
+        for (const cell of s.cells) {
+          const far = casterFar(cell.castFar, cell.nearest, lodDistance, LOD_BAND, eager, casterMargins);
+          if (far === cell.castFar) continue;
+          if (!far && (!opts.shadowPass || s.shadowFar.some((m) => m.userData.shadowPass === opts.shadowPass()))) redraw = true;
+          cell.castFar = far;
+          s.castersDirty = true;
+        }
+      }
+      return redraw;
+    };
+    const redraw = pass(false);
+    if (redraw) pass(true);
+    for (const s of sectors) {
+      if (!s.castersDirty) continue;
+      s.castersDirty = false;
+      for (const b of s.batches) {
+        for (const set of b.casterSets) {
+          const keep = (i) => s.cells[b.cellOfInstance[i]].castFar === set.isFar;
+          const k = partition(b.n, keep, set.order, set.slotOf);
+          applyOrder(set, set.order, b.n);
+          for (const m of set.meshes) m.userData.shadowCount = k;
+        }
+      }
+    }
+    return redraw;
+  }
 
   return {
     group, models, setHidden, update, stats,
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
+    /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
+    setScreenDistance(d) { screenDistance = d; applyLod(); },
+    get screenDistance() { return screenDistance; },
     blobCount: blobs.count ?? 0,
   };
 }

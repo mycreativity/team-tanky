@@ -15,6 +15,9 @@
 // Strips (atlas `strip: true`) repeat their cell along local x, a whole number of times.
 //
 // All decals go into one mesh, in DECAL_ORDER (later kinds are drawn over earlier ones).
+// Each decal's triangles are one run of the index list (`starts`), with a circle around it
+// (`circles`), so the view can draw just the decals in view, still in this order
+// (compactRuns).
 
 /** Draw order by kind family (the kind without its _n suffix). */
 export const DECAL_ORDER = ['bare', 'bank', 'earth_edge', 'path_edge', 'moss', 'tread_dry', 'tread_wet', 'pebbles', 'puddle', 'foam'];
@@ -43,7 +46,9 @@ export function stripRepeats(w, d, aspect) {
  * @param {{minX: number, minZ: number, cell: number}} lattice the height grid's corner and cell
  * @returns {{positions: Float32Array (x, 0, z), frame: Float32Array (cx, cz, cos, sin),
  *   size: Float32Array (w, d, repeats, flags), rect: Float32Array (x, y, w, h),
- *   indices: Uint32Array, unknown: Map<string, number>, drawn: number}}
+ *   indices: Uint32Array, unknown: Map<string, number>, drawn: number,
+ *   starts: Uint32Array (drawn + 1: decal i's triangles are indices starts[i] .. starts[i + 1]),
+ *   circles: Float32Array (x, z, radius per drawn decal: every vertex of it is inside)}}
  */
 export function buildDecalGrid(decals, kinds, lattice) {
   const { minX, minZ, cell } = lattice;
@@ -56,9 +61,11 @@ export function buildDecalGrid(decals, kinds, lattice) {
   });
   list.sort((a, b) => order(a.d.kind) - order(b.d.kind) || a.i - b.i); // stable within a family
 
-  const positions = [], frame = [], size = [], rect = [], indices = [];
+  const positions = [], frame = [], size = [], rect = [], indices = [], starts = [], circles = [];
   const reach = cell * Math.SQRT1_2; // a cell whose centre is this close to the rectangle may touch it
   for (const { d } of list) {
+    starts.push(indices.length);
+    circles.push(d.x, d.z, Math.hypot(d.w, d.d) / 2 + 2 * cell);
     const k = kinds[d.kind];
     const c = Math.cos(d.rot), s = Math.sin(d.rot);
     const hw = d.w / 2, hd = d.d / 2;
@@ -97,5 +104,22 @@ export function buildDecalGrid(decals, kinds, lattice) {
   return {
     positions: new Float32Array(positions), frame: new Float32Array(frame), size: new Float32Array(size),
     rect: new Float32Array(rect), indices: new Uint32Array(indices), unknown, drawn: list.length,
+    starts: Uint32Array.from([...starts, indices.length]), circles: new Float32Array(circles),
   };
+}
+
+/**
+ * Copies the index runs of the decals with keep(i) true (starts as buildDecalGrid returns them)
+ * from `src` to the front of `dst`, in decal order, so the kept decals are drawn exactly as when
+ * all are drawn. Returns the number of indices copied.
+ */
+export function compactRuns(starts, keep, src, dst) {
+  let n = 0;
+  for (let i = 0; i + 1 < starts.length; i++) {
+    if (!keep(i)) continue;
+    const a = starts[i], b = starts[i + 1];
+    dst.set(src.subarray(a, b), n);
+    n += b - a;
+  }
+  return n;
 }

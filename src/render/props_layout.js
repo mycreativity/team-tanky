@@ -1,5 +1,6 @@
 // Layout helpers for the props and detail views: which view draws a prop, its family, the
-// bake under it, the 128 m sectors, the detail cells and the deterministic detail subset.
+// bake under it, the sectors (128 m; 512 m with geometry:screen), the LOD switch distance,
+// the detail cells and the deterministic detail subset.
 // No Three.js here, so Node tests can import it.
 //
 // The light a prop gets from the bake (research section 2): the bake's B channel is the
@@ -12,7 +13,37 @@
 // So a pine at a hill's shadow edge has its trunk in shade and its crown in sun.
 
 export const SECTOR_SIZE = 128; // metres; one InstancedMesh per kind and part per sector
+// Sector size per `geometry` quality level: screen (phones) groups the props in larger
+// squares, so fewer meshes and draw calls; the per-instance culling (props_cull.js) still
+// draws only the instances in view. full keeps 128 m, so the high preset is unchanged (its
+// shadow casters switch to far models per sector, props_cull.js casterFar).
+export const SECTOR_SIZES = Object.freeze({ screen: 512, full: SECTOR_SIZE });
 export const LOD_DISTANCE = 300; // metres from the camera to a prop: near model inside, far model beyond
+
+// The screen distance (geometry:screen): where a prop on this canvas is as small as on the
+// MacBook at LOD_DISTANCE. The camera's vertical field of view is fixed (30 degrees), so a prop
+// at distance d covers heightPx / (2 d tan 15 deg) pixels per metre: the pixels a prop has on
+// the MacBook (a drawing buffer about LOD_REFERENCE_HEIGHT pixels high, DPR 2) at 300 m it has
+// on a smaller drawing buffer at 300 m * heightPx / LOD_REFERENCE_HEIGHT; about 130 m on an
+// iPhone in landscape at medium. heightPx is the canvas's CSS height times the preset's
+// pixel-ratio cap (the most it draws; the adaptive resolution only ever draws fewer pixels).
+// The far models do NOT switch there: at a phone's pixels the far pines read darker and
+// blobbier and the far rocks lose their forms (mobile-geometry report), so the near-to-far
+// switch stays at LOD_DISTANCE on every preset. The screen distance is where the trees switch
+// from their near to their mid models (which read the same at a phone's pixels there) and the
+// small contact blobs get their coarse grid (props_view.js).
+export const LOD_REFERENCE_HEIGHT = 1800; // drawing-buffer pixels
+export const LOD_MIN_DISTANCE = 60; // metres; a floor for very small canvases
+
+/**
+ * The screen distance (m) for `geometry` (see above): 'full' Infinity (nothing switches),
+ * 'screen' by the drawing height `heightPx`, never beyond LOD_DISTANCE.
+ */
+export function screenDistanceFor(geometry, heightPx) {
+  if (geometry !== 'screen') return Infinity;
+  if (!(heightPx > 0)) return LOD_DISTANCE;
+  return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
+}
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
 export const PART_MASK_ALL = 65535; // _part 0..15 all visible
@@ -33,6 +64,17 @@ const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
 export function propFamily(kind) {
   const f = FAMILIES.find(([p]) => kind.startsWith(p));
   return f ? f[1] : 'rock';
+}
+
+/**
+ * Kinds with a `<kind>_mid.glb`: the trees. The same list as tools/blender/kit/props.py
+ * MID_KINDS; tests/kit.test.js checks that exactly these mid files exist and that every tree
+ * kind of every level is in it.
+ */
+export const MID_KINDS = Object.freeze(['pine_tall_a', 'pine_tall_b', 'pine_tall_c', 'pine_dense_a', 'pine_dense_b', 'pine_dense_c']);
+
+export function hasMidModel(kind) {
+  return MID_KINDS.includes(kind);
 }
 
 export function hasFarModel(kind) {
@@ -74,18 +116,18 @@ export function bakeAt(level, x, z) {
 }
 
 /**
- * Props grouped into SECTOR_SIZE squares over the level, then by kind:
+ * Props grouped into `size` squares (default SECTOR_SIZE) over the level, then by kind:
  * [{key, minX, minZ, maxX, maxZ, kinds: Map(kind -> [prop])}], sectors in row order.
  */
-export function groupBySector(level, props) {
+export function groupBySector(level, props, size = SECTOR_SIZE) {
   const sectors = new Map();
   for (const p of props) {
-    const ix = Math.floor((p.x - level.minX) / SECTOR_SIZE), iz = Math.floor((p.z - level.minZ) / SECTOR_SIZE);
+    const ix = Math.floor((p.x - level.minX) / size), iz = Math.floor((p.z - level.minZ) / size);
     const key = `${ix},${iz}`;
     let s = sectors.get(key);
     if (!s) {
-      const minX = level.minX + ix * SECTOR_SIZE, minZ = level.minZ + iz * SECTOR_SIZE;
-      s = { key, ix, iz, minX, minZ, maxX: minX + SECTOR_SIZE, maxZ: minZ + SECTOR_SIZE, kinds: new Map() };
+      const minX = level.minX + ix * size, minZ = level.minZ + iz * size;
+      s = { key, ix, iz, minX, minZ, maxX: minX + size, maxZ: minZ + size, kinds: new Map() };
       sectors.set(key, s);
     }
     if (!s.kinds.has(p.kind)) s.kinds.set(p.kind, []);

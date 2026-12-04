@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { buildLevel, propColliders, sampleHeight, sampleNormal } from '../src/world/level.js';
 import {
   bakeAt, buildDetailIndex, cellsInRect, detailKeep, groupBySector, hasFarModel, isDetail, propFamily, propLit,
-  SECTOR_SIZE,
+  LOD_DISTANCE, LOD_MIN_DISTANCE, LOD_REFERENCE_HEIGHT, screenDistanceFor, SECTOR_SIZE, SECTOR_SIZES,
 } from '../src/render/props_layout.js';
 import { nextShadowWindow, WINDOW_SCALE } from '../src/render/shadow_window.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
@@ -186,6 +186,41 @@ test('groupBySector, buildDetailIndex and cellsInRect split props by place', () 
   const cells = cellsInRect(index, { minX: 60, minZ: 0, maxX: 90, maxZ: 40 });
   assert.deepEqual(cells, [3, 4, 13, 14]);
   assert.ok(cells.some((k) => index.cells.get(k)?.some((p) => p.id === 2)));
+});
+
+test('screenDistanceFor: none with full; with screen where a prop has the MacBook pixels at the 300 m switch', () => {
+  for (const h of [0, 585, 780, 1800, 3000, NaN]) assert.equal(screenDistanceFor('full', h), Infinity, `full at ${h} px`);
+  assert.equal(LOD_DISTANCE, 300);
+  assert.equal(LOD_REFERENCE_HEIGHT, 1800);
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  // iPhone 16 in landscape at medium (390 CSS px x pixel-ratio cap 2), OnePlus 7 at low (cap 1.5)
+  assert.ok(near(screenDistanceFor('screen', 390 * 2), 130));
+  assert.ok(near(screenDistanceFor('screen', 390 * 1.5), 97.5));
+  // portrait: the canvas is taller, a prop covers more pixels, so it switches further out
+  assert.ok(near(screenDistanceFor('screen', 844 * 2), 300 * 1688 / 1800));
+  // never beyond the designed switch, never under the floor; a bad height falls back to 300 m
+  assert.equal(screenDistanceFor('screen', 1800), LOD_DISTANCE);
+  assert.equal(screenDistanceFor('screen', 2880), LOD_DISTANCE);
+  assert.equal(screenDistanceFor('screen', 100), LOD_MIN_DISTANCE);
+  assert.equal(screenDistanceFor('screen', 0), LOD_DISTANCE);
+  assert.equal(screenDistanceFor('screen', NaN), LOD_DISTANCE);
+  // the pixels per metre at the switch are the MacBook's at 300 m
+  const ppm = (heightPx, d) => heightPx / (2 * d * Math.tan(15 * Math.PI / 180));
+  assert.ok(Math.abs(ppm(780, screenDistanceFor('screen', 780)) - ppm(1800, 300)) < 1e-9);
+});
+
+test('sector size per geometry level: 128 m full (high unchanged), larger with screen', () => {
+  assert.equal(SECTOR_SIZES.full, SECTOR_SIZE);
+  assert.equal(SECTOR_SIZE, 128);
+  assert.equal(SECTOR_SIZES.screen, 512);
+  const level = { minX: 0, minZ: 0, width: 1100, depth: 580 };
+  const props = [];
+  for (let x = 5; x < 1100; x += 50) for (let z = 5; z < 580; z += 50) props.push({ id: props.length + 1, kind: 'pine_tall_a', x, z });
+  assert.equal(groupBySector(level, props).length, 9 * 5);
+  const big = groupBySector(level, props, SECTOR_SIZES.screen);
+  assert.equal(big.length, 3 * 2);
+  assert.equal(big[1].minX, 512);
+  assert.equal(big.reduce((n, s) => n + s.kinds.get('pine_tall_a').length, 0), props.length);
 });
 
 test('detailKeep keeps a fixed subset of about the asked density', () => {

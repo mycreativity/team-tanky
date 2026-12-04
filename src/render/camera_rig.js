@@ -2,9 +2,10 @@
 // always looking along -Z. It is fully described by a focus point on the ground plane
 // y = focusY and viewWidth, the width in metres of what is in view at the focus height.
 //
-// Limits: viewWidth from MIN_VIEW_WIDTH to whatever shows all of `bounds` at the current
-// aspect ratio; the focus stays inside `focusBounds` (the bounding rectangle of the land),
-// or inside `bounds` when that is not given.
+// Limits: viewWidth from MIN_VIEW_WIDTH (or opts.minViewWidth) to whatever shows all of
+// `bounds` at the current aspect ratio, but never more than opts.maxViewWidth (a phone: 350 m,
+// quality.js ZOOM_LIMITS); the focus stays inside `focusBounds` (the bounding rectangle of the
+// land), or inside `bounds` when that is not given.
 
 import * as THREE from 'three';
 
@@ -18,12 +19,16 @@ const SIN_T = Math.sin(TILT), COS_T = Math.cos(TILT);
 /**
  * @param {number} aspect width / height of the viewport
  * @param {{minX, minZ, maxX, maxZ}} bounds the area the overview shows in full
- * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}}} [opts] height of the
- *   focus plane (default 0) and the rectangle the focus stays in (default bounds)
+ * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}, minViewWidth?: number,
+ *   maxViewWidth?: number}} [opts] height of the focus plane (default 0), the rectangle the
+ *   focus stays in (default bounds), and the zoom limits in metres of view width (default
+ *   MIN_VIEW_WIDTH and the width that shows all of bounds)
  */
 export function createCameraRig(aspect, bounds, opts = {}) {
   const focusY = opts.focusY ?? 0;
   const fb = opts.focusBounds ?? bounds;
+  const minWidth = opts.minViewWidth > 0 ? opts.minViewWidth : MIN_VIEW_WIDTH;
+  const widthCap = opts.maxViewWidth > 0 ? opts.maxViewWidth : Infinity;
   const camera = new THREE.PerspectiveCamera(VFOV, aspect, 1, 1000);
   camera.rotation.set(-TILT, 0, 0, 'YXZ');
   const forward = new THREE.Vector3(0, -SIN_T, -COS_T);
@@ -42,7 +47,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     setAspect(a) {
       camera.aspect = a;
-      maxViewWidth = fitWidth();
+      maxViewWidth = Math.min(fitWidth(), widthCap);
       rig.update();
     },
 
@@ -58,7 +63,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
      * place on screen; around the focus when it is null.
      */
     zoomAt(factor, groundPoint) {
-      const target = clamp(rig.viewWidth / factor, MIN_VIEW_WIDTH, maxViewWidth);
+      const target = clamp(rig.viewWidth / factor, minWidth, maxViewWidth);
       const s = target / rig.viewWidth;
       if (s === 1) return;
       if (!groundPoint) {
@@ -72,7 +77,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
         const d = (c.y - focusY) / SIN_T;
         rig.focus.x = c.x + forward.x * d;
         rig.focus.z = c.z + forward.z * d;
-        rig.viewWidth = clamp(d * 2 * camera.aspect * TAN_HALF_VFOV, MIN_VIEW_WIDTH, maxViewWidth);
+        rig.viewWidth = clamp(d * 2 * camera.aspect * TAN_HALF_VFOV, minWidth, maxViewWidth);
       }
       rig.update();
     },
@@ -95,7 +100,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     /** Applies the limits and moves the camera. */
     update() {
-      rig.viewWidth = clamp(rig.viewWidth, MIN_VIEW_WIDTH, maxViewWidth);
+      rig.viewWidth = clamp(rig.viewWidth, minWidth, maxViewWidth);
       rig.focus.x = clamp(rig.focus.x, fb.minX, fb.maxX);
       rig.focus.z = clamp(rig.focus.z, fb.minZ, fb.maxZ);
       placeCamera();
@@ -128,16 +133,16 @@ export function createCameraRig(aspect, bounds, opts = {}) {
         return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z < 1;
       });
     };
-    let lo = MIN_VIEW_WIDTH, hi = 20000;
+    let lo = minWidth, hi = 20000;
     for (let i = 0; i < 40; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid; else lo = mid;
     }
     rig.focus.x = saved.x; rig.focus.z = saved.z; rig.viewWidth = saved.w;
-    return Math.max(MIN_VIEW_WIDTH, hi);
+    return Math.max(minWidth, hi);
   }
 
-  maxViewWidth = fitWidth();
+  maxViewWidth = Math.min(fitWidth(), widthCap);
   rig.update();
   return rig;
 }

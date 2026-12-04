@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP,
-  PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset,
+  PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
 test('quality defaults are the highest levels', () => {
@@ -103,4 +103,22 @@ test('a phone is a coarse pointer on a small screen', () => {
   assert.equal(isPhone({ coarsePointer: true, screenWidth: 820, screenHeight: 1180 }), false); // iPad Air
   assert.equal(isPhone({ coarsePointer: false, screenWidth: 393, screenHeight: 852 }), false); // small desktop window
   assert.equal(isPhone({ coarsePointer: false, screenWidth: 1512, screenHeight: 982 }), false); // MacBook
+});
+
+test('geometry layer: the phone presets size the props to the screen, high keeps the full geometry', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'geometry').levels, ['screen', 'full']);
+  assert.equal(PRESETS.high.geometry, 'full');
+  assert.equal(PRESETS.medium.geometry, 'screen');
+  assert.equal(PRESETS.low.geometry, 'screen');
+  // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x' });
+  assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x' });
+});
+
+test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to the whole level', () => {
+  assert.deepEqual(zoomLimits(true), { min: 30, max: 350 });
+  assert.deepEqual(zoomLimits(false), { min: 40, max: Infinity });
+  assert.equal(zoomLimits(true), ZOOM_LIMITS.phone);
+  assert.ok(Object.isFrozen(ZOOM_LIMITS.phone) && Object.isFrozen(ZOOM_LIMITS.desktop));
 });

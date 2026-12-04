@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN, refillMargin,
-  refillStep, sphereInFrustum,
+  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, lodKeepRange, lodRangeOut, partition,
+  REFILL_STEP_MIN, refillMargin, refillStep, selectBlobs, sphereInFrustum, buildCells, reorderInPlace,
 } from '../src/render/props_cull.js';
+import { screenDistanceFor } from '../src/render/props_layout.js';
 
 const L = 300, BAND = 20;
 
@@ -22,6 +23,106 @@ test('lodKeep: near up to the end of the band, far from the switch on, always ev
   assert.equal(lodKeep(0, 1e6, L, BAND, 0), true);
   // the near and far lists overlap over the band, so the dithered cross-fade has both
   for (let d = L; d <= L + BAND; d += 1) assert.ok(lodKeep(1, d, L, BAND, 0) && lodKeep(-1, d, L, BAND, 0), `band at ${d}`);
+});
+
+test('lodKeepRange: near, mid and far lists by distance; they overlap over each band', () => {
+  const S = 130;
+  // the old lodKeep's near and far are open ranges
+  for (const d of [0, 100, L, L + BAND, L + BAND + 0.01, 5000]) {
+    assert.equal(lodKeepRange(d, -Infinity, L, BAND, 0), lodKeep(1, d, L, BAND, 0), `near at ${d}`);
+    assert.equal(lodKeepRange(d, L, Infinity, BAND, 0), lodKeep(-1, d, L, BAND, 0), `far at ${d}`);
+    assert.equal(lodKeepRange(d, -Infinity, Infinity, BAND, 0), true);
+  }
+  // mid: from the screen distance to the far switch plus its band
+  assert.equal(lodKeepRange(S - 0.01, S, L, BAND, 0), false);
+  assert.equal(lodKeepRange(S, S, L, BAND, 0), true);
+  assert.equal(lodKeepRange(L + BAND, S, L, BAND, 0), true);
+  assert.equal(lodKeepRange(L + BAND + 0.01, S, L, BAND, 0), false);
+  assert.equal(lodKeepRange(S - 3, S, L, BAND, 4), true, 'margin');
+  // near-to-mid band and mid-to-far band each have both lists (the dithered cross-fades)
+  for (let d = S; d <= S + BAND; d += 1) assert.ok(lodKeepRange(d, -Infinity, S, BAND, 0) && lodKeepRange(d, S, L, BAND, 0), `near/mid ${d}`);
+  for (let d = L; d <= L + BAND; d += 1) assert.ok(lodKeepRange(d, S, L, BAND, 0) && lodKeepRange(d, L, Infinity, BAND, 0), `mid/far ${d}`);
+});
+
+test('screen distance at the far switch (S = L, canvas 1800 px or more): the mid list still covers both bands', () => {
+  const S = screenDistanceFor('screen', 1964); // a laptop with ?preset=medium: 982 CSS px at cap 2
+  assert.equal(S, L);
+  // the mid range [S, L] has zero length but is not empty: in a sector at 290-330 m it draws
+  assert.equal(lodRangeOut(S, L, BAND, 0, 290, 330), false);
+  for (let d = L; d <= L + BAND; d += 0.5) assert.equal(lodKeepRange(d, S, L, BAND, 0), true, `mid kept at ${d}`);
+  // the shader's dither (props_view.js): near keeps dither >= tNear (2 m band), mid keeps
+  // tOutFar <= dither < tNear, far keeps dither < tOutFar; every dither value is covered once
+  const MID_BAND = 2;
+  for (let d = L; d <= L + BAND; d += 0.25) {
+    const tNear = Math.min(1, Math.max(0, (d - S) / MID_BAND));
+    const tFar = Math.min(1, Math.max(0, (d - L) / BAND));
+    for (let dither = 0; dither < 1; dither += 0.01) {
+      const near = d <= S + MID_BAND && dither >= tNear;
+      const mid = lodKeepRange(d, S, L, BAND, 0) && dither < tNear && dither >= tFar;
+      const far = d >= L && dither < tFar;
+      assert.equal(near + mid + far, 1, `d ${d} dither ${dither.toFixed(2)}`);
+    }
+  }
+  // a range that really is empty, and sectors out of reach
+  assert.equal(lodRangeOut(310, 300, BAND, 0, 0, 1000), true);
+  assert.equal(lodRangeOut(-Infinity, 130, 2, 0, 140, 600), true, 'near of a sector beyond its band');
+  assert.equal(lodRangeOut(300, Infinity, BAND, 0, 0, 250), true, 'far of a sector inside the switch');
+});
+
+test('buildCells: every instance in exactly one cell, its sphere inside the cell sphere', () => {
+  const n = 200, foot = new Float32Array(n * 3), spheres = new Float32Array(n * 4);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * 512, z = rnd() * 512, y = rnd() * 40, r = 1 + rnd() * 8;
+    foot.set([x, y, z], i * 3);
+    spheres.set([x + rnd() - 0.5, y + 5, z + rnd() - 0.5, r], i * 4);
+  }
+  const cells = buildCells(foot, spheres, n, 0, 0, 128);
+  assert.ok(cells.count > 1 && cells.count <= 16);
+  assert.equal(cells.start[cells.count], n);
+  assert.deepEqual([...cells.idx].sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i));
+  for (let c = 0; c < cells.count; c++) {
+    const [cx, cy, cz, cr] = cells.spheres.subarray(c * 4, c * 4 + 4);
+    for (let q = cells.start[c]; q < cells.start[c + 1]; q++) {
+      const i = cells.idx[q];
+      const d = Math.hypot(spheres[i * 4] - cx, spheres[i * 4 + 1] - cy, spheres[i * 4 + 2] - cz);
+      assert.ok(d + spheres[i * 4 + 3] <= cr + 1e-3, `instance ${i} inside cell ${c}`);
+      if (q > cells.start[c]) assert.ok(cells.idx[q - 1] < i, 'instance order within a cell');
+    }
+  }
+  // a cell out of the frustum means each of its instances is out too (the refill's shortcut)
+  const planes = [1, 0, 0, -300, -1, 0, 0, 400, 0, 1, 0, 100, 0, -1, 0, 100, 0, 0, 1, 0, 0, 0, -1, 600];
+  for (let c = 0; c < cells.count; c++) {
+    if (sphereInFrustum(planes, ...cells.spheres.subarray(c * 4, c * 4 + 4), 0)) continue;
+    for (let q = cells.start[c]; q < cells.start[c + 1]; q++) {
+      const i = cells.idx[q];
+      assert.equal(sphereInFrustum(planes, ...spheres.subarray(i * 4, i * 4 + 4), 0), false);
+    }
+  }
+});
+
+test('reorderInPlace: kept instances in front, a permutation, only swapped slots reported', () => {
+  const n = 50;
+  const order = Int32Array.from({ length: n }, (_, i) => i), slotOf = Int32Array.from({ length: n }, (_, i) => i);
+  const changed = new Int32Array(n);
+  let seed = 3;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let round = 0; round < 30; round++) {
+    const before = Int32Array.from(order);
+    const keep = Uint8Array.from({ length: n }, () => (rnd() < 0.4 ? 1 : 0));
+    const [k, c] = reorderInPlace(n, keep, order, slotOf, changed);
+    assert.equal(k, keep.reduce((a, b) => a + b, 0));
+    for (let s = 0; s < n; s++) assert.equal(keep[order[s]], s < k ? 1 : 0, `slot ${s}`);
+    assert.deepEqual([...order].sort((a, b) => a - b), Array.from({ length: n }, (_, i) => i));
+    for (let i = 0; i < n; i++) assert.equal(order[slotOf[i]], i);
+    const moved = new Set(changed.subarray(0, c));
+    for (let s = 0; s < n; s++) if (!moved.has(s)) assert.equal(order[s], before[s], `slot ${s} untouched`);
+  }
+  // the same keep set again changes nothing
+  const keep = Uint8Array.from({ length: n }, (_, i) => (i % 3 === 0 ? 1 : 0));
+  reorderInPlace(n, keep, order, slotOf, changed);
+  assert.deepEqual(reorderInPlace(n, keep, order, slotOf, changed), [17, 0]);
 });
 
 test('sphereInFrustum: inside, outside, touching by radius or margin', () => {
@@ -43,6 +144,39 @@ test('partition: kept instances first in their own order, then the rest; every i
   for (let s = 0; s < n; s++) assert.equal(slotOf[order[s]], s);
   assert.equal(partition(4, () => false, new Int32Array(4), new Int32Array(4)), 0);
   assert.equal(partition(4, () => true, new Int32Array(4), new Int32Array(4)), 4);
+});
+
+test('selectBlobs: only blobs in the frustum and within the fade end; near and far lists split by distance, in blob order', () => {
+  // the box -100..100 on x and z, -10..10 on y as frustum planes; the camera at the origin
+  const planes = [1, 0, 0, 100, -1, 0, 0, 100, 0, 1, 0, 10, 0, -1, 0, 10, 0, 0, 1, 100, 0, 0, -1, 100];
+  const blobs = [
+    [10, 0, 0, 2], // 0: near
+    [50, 0, 0, 2], // 1: beyond the split
+    [150, 0, 0, 2], // 2: out of the frustum
+    [0, 11, 0, 2], // 3: just above the box, inside by its radius
+    [-20, 0, 0, 2], // 4: near
+    [0, 0, 90, 2], // 5: in the frustum, beyond the fade end
+  ];
+  const spheres = new Float32Array(blobs.flat());
+  const near = new Int32Array(6), far = new Int32Array(6), slot = new Int32Array(6);
+  const [a, b] = selectBlobs(spheres, planes, 0, 0, 0, 0, 80, 30, near, far, slot);
+  assert.deepEqual([a, b], [3, 1]);
+  assert.deepEqual([...near.subarray(0, a)], [0, 3, 4]);
+  assert.deepEqual([...far.subarray(0, b)], [1]);
+  assert.deepEqual([...slot], [0, -1, BLOB_NOT_DRAWN, 1, 2, BLOB_NOT_DRAWN]);
+  // fineOnly keeps a blob in the near (fine) list wherever it is
+  const fine = Uint8Array.from([0, 1, 0, 0, 0, 0]);
+  assert.deepEqual(selectBlobs(spheres, planes, 0, 0, 0, 0, 80, 30, near, far, slot, fine), [4, 0]);
+  assert.deepEqual([...near.subarray(0, 4)], [0, 1, 3, 4]);
+  // no split and no fade end: every blob in view, all in the near list, in blob order
+  const [a2, b2] = selectBlobs(spheres, planes, 0, 0, 0, 0, Infinity, Infinity, near, far, slot);
+  assert.deepEqual([a2, b2], [5, 0]);
+  assert.deepEqual([...near.subarray(0, a2)], [0, 1, 3, 4, 5]);
+  // the margin widens the frustum, and the fade end with it
+  const [a3] = selectBlobs(spheres, planes, 0, 0, 0, 60, Infinity, Infinity, near, far, slot);
+  assert.equal(a3, 6, 'blob 2 is within the margin of the frustum');
+  const [a4] = selectBlobs(spheres, planes, 0, 0, 0, 10, 80, Infinity, near, far, slot);
+  assert.equal(a4, 5, 'blob 5 is within the fade end plus the margin, blob 2 is not');
 });
 
 test('refill step and margin: a few metres up close, a share of the distance zoomed out; margin covers the step', () => {
