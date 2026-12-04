@@ -46,7 +46,8 @@
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
 //                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip,
 //                           test hooks that drive the duel;
-//                           the gear button at the top left opens and closes it at any time);
+//                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
+//                           ?debug also shows the frame-rate readout);
 //                           also puts window.tanky = {renderer, scene, camera, level, terrain, decals, props,
 //                           detail, stage, rig, water, effects, render, quality, preset, resolution, ...} for the
 //                           console; tanky.feedFrames(ms, n) feeds n frame times to the adaptive resolution
@@ -56,7 +57,7 @@
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
 //   ?preset=low|medium|high quality preset (render/quality.js PRESETS): every layer at once. Remembered on
 //                           this device (localStorage, when the browser allows it), so later visits
-//                           without ?preset use it too; the preset buttons in the debug panel do the same.
+//                           without ?preset use it too; the preset buttons in the debug panel and the sheet's Quality row do the same.
 //                           Without a URL or remembered choice a phone (coarse pointer and a screen whose
 //                           shorter side is at most 600 CSS px, quality.js isPhone) starts at medium,
 //                           anything else at high. ?preset=auto forgets the remembered choice.
@@ -67,8 +68,8 @@
 //                           geometry:full is the laptop's); they win over the preset for their layer; also
 //                           buttons in the debug panel
 //
-// Always on screen (top right): the frame rate, frame time, pixel ratio and preset, for example
-// "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
+// Readout at the top right, hidden unless ?debug or the sheet's "Show frame rate" is on: the frame
+// rate, frame time, pixel ratio and preset, for example "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
 // continuously (a finger or mouse button down, the wheel, the debug panel open); idle, it keeps
 // the last measured value, or shows a dash before the first.
 //
@@ -98,6 +99,8 @@ import { createResolutionController } from './render/adaptive_resolution.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
+import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
+import { createSettingsSheet } from './ui/settings_sheet.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
@@ -136,7 +139,6 @@ const preset = resolvePreset(params, phone);
 const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
-addFullscreenButton();
 
 main().catch((err) => {
   showMessage(err.message || String(err));
@@ -231,11 +233,14 @@ async function main() {
   const debug = params.has('debug');
   let grid = params.has('grid');
   terrain.setGrid(grid);
-  let panel = null; // built on first open (the debug button, or ?debug)
+  let panel = null; // built on first open (the sheet's Developer row, or ?debug)
   let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
   const hud = createFpsReadout();
+  // The readout is for phone performance reports: on with the "Show frame rate" setting or ?debug.
+  const readoutOn = () => debug || getSetting('showFps');
+  hud.element.hidden = !readoutOn();
 
   // Continuous rendering: while a finger or mouse button is down, a wheel turn is recent or the
   // debug panel is open, every frame asks for the next one. Only the intervals between two
@@ -266,7 +271,7 @@ async function main() {
 
   let hudTime = 0;
   function updateHud(now) {
-    if (now - hudTime < HUD_INTERVAL_MS) return;
+    if (hud.element.hidden || now - hudTime < HUD_INTERVAL_MS) return;
     hudTime = now;
     hud.set({ fps: meter.fps, ms: meter.ms, ratio: stage.renderer.getPixelRatio(), preset: preset.name });
   }
@@ -401,7 +406,7 @@ async function main() {
   }
   canvas.addEventListener('wheel', () => { wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
 
-  // The debug button (top left) opens and closes the panel; ?debug opens it at load.
+  // The debug panel opens with ?debug at load, or from the sheet's Developer row.
   // While the panel is open every frame is drawn, so the frame rate on screen is real; closed,
   // the game draws only when something asks for a frame again.
   const setPanel = (on) => {
@@ -413,10 +418,19 @@ async function main() {
     }
     panelOpen = on;
     if (panel) panel.element.hidden = !on;
-    debugButton.setAttribute('aria-pressed', String(on));
     requestRender();
   };
-  const debugButton = addDebugButton(() => setPanel(!panelOpen));
+  // The menu button (top left) opens the settings sheet (ui/settings_sheet.js).
+  createSettingsSheet({
+    settings: { getSetting, setSetting, onSettingChange }, preset,
+    onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
+  });
+  onSettingChange((key) => {
+    if (key !== 'showFps') return;
+    hud.element.hidden = !readoutOn();
+    hudTime = 0; // shown with a fresh reading at the next frame
+    requestRender();
+  });
   // A quality layer is read once, when the scene is built, so changing one reloads the page:
   // same level and grid, the camera where it is now, the panel open. The browser revalidates
   // its cached files, so the reload costs little. ?q holds the layers that differ from the
@@ -430,16 +444,18 @@ async function main() {
   }
   // Another preset: remembered on this device and the page reloaded without ?q (a preset is a
   // whole set of levels) and without ?preset, so the remembered choice is what counts from now
-  // on; only when the browser cannot store it does ?preset carry it.
+  // on; only when the browser cannot store it does ?preset carry it. 'auto' (the sheet's Auto)
+  // forgets the remembered choice: the device picks again.
   function reloadWithPreset(name) {
     const next = new URLSearchParams(location.search);
     next.delete('q');
-    if (storePreset(name)) next.delete('preset'); else next.set('preset', name);
+    if (name === 'auto') { storePreset(null); next.delete('preset'); }
+    else if (storePreset(name)) next.delete('preset'); else next.set('preset', name);
     reload(next);
   }
   function reload(next) {
     next.set('view', `${rig.focus.x.toFixed(1)},${rig.focus.z.toFixed(1)},${rig.viewWidth.toFixed(1)}`);
-    next.set('debug', '');
+    if (panelOpen) next.set('debug', ''); // the panel stays open across the reload
     location.search = next.toString().replace(/=(?=&|$)/g, '');
   }
   if (debug) setPanel(true);
@@ -488,11 +504,13 @@ function storePreset(name) {
 
 /**
  * The small readout at the top right: "58 fps 17.2 ms · 1.5x · medium". It catches no taps.
+ * Hidden unless the "Show frame rate" setting is on or the address has ?debug.
  * Before the first continuously drawn frames the frame rate is a dash.
  */
 function createFpsReadout() {
   const el = document.createElement('div');
   el.id = 'hud';
+  el.hidden = true;
   el.setAttribute('aria-hidden', 'true');
   document.body.appendChild(el);
   return {
@@ -502,20 +520,6 @@ function createFpsReadout() {
       el.textContent = `${rate} \u00b7 ${+ratio.toFixed(2)}x \u00b7 ${preset}`;
     },
   };
-}
-
-/** The round button at the top left that opens and closes the debug panel. */
-function addDebugButton(onClick) {
-  const button = document.createElement('button');
-  button.id = 'debug-button';
-  button.type = 'button';
-  button.title = 'Debug panel';
-  button.setAttribute('aria-label', 'Debug panel');
-  button.setAttribute('aria-pressed', 'false');
-  button.textContent = '\u2699'; // gear
-  button.addEventListener('click', onClick);
-  document.body.appendChild(button);
-  return button;
 }
 
 /**
@@ -874,22 +878,6 @@ function bindPointerEvents(el, gestures) {
     gestures.wheel(e.deltaY * scale, e.clientX, e.clientY);
   }, { passive: false });
   el.addEventListener('contextmenu', (e) => e.preventDefault());
-}
-
-function addFullscreenButton() {
-  if (!document.fullscreenEnabled) return;
-  const button = document.createElement('button');
-  button.id = 'fullscreen';
-  button.type = 'button';
-  button.title = 'Fullscreen';
-  button.setAttribute('aria-label', 'Fullscreen');
-  button.textContent = '⛶';
-  button.addEventListener('click', async () => {
-    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
-    await document.documentElement.requestFullscreen();
-    try { await screen.orientation.lock('landscape'); } catch { /* not supported everywhere */ }
-  });
-  document.body.appendChild(button);
 }
 
 function showMessage(text) {
