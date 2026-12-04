@@ -49,6 +49,8 @@ checks each hash. Several of qubodup's sounds are extracted from US Government (
 public domain, as his pages explain; the two "Burning Car" explosions are his cuts of Ñado's CC0
 recording.
 
+The files are named `<sound>_<letter><n>.m4a`: candidate `shot_light/b` is `shot_light_b1.m4a`
+to `shot_light_b3.m4a`, and `assets/audio/candidates.json` lists every file of every candidate.
 Only the candidates the owner keeps after the sound board (`?sounds`) stay; the "Used in" column
 names the candidate (`sound/letter`, `assets/audio/candidates.json`). When candidates are removed,
 remove the sources nobody uses any more, here and in `sounds.json`.
