@@ -130,7 +130,7 @@ export const COLUMN = {
 // none but the GPU's), and the floor of the view thinning (1: none).
 export const FX_PRESET = Object.freeze({
   high: Object.freeze({ scale: 1, cap: 0, thinFloor: 1 }),
-  medium: Object.freeze({ scale: 0.8, cap: 0.4, thinFloor: 0.6 }),
+  medium: Object.freeze({ scale: 0.8, cap: 0.35, thinFloor: 0.6 }),
   low: Object.freeze({ scale: 0.6, cap: 0.3, thinFloor: 0.5 }),
 });
 export const THIN_VIEW = 130; // metres of view width (the normal phone zoom) from which nothing is thinned
