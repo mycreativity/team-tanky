@@ -4,6 +4,7 @@ import {
   createFx, emitShot, emitBlast, startPlume, stepFx, fxActive, fxAlpha, poolAlive, clearFx, tracerAt,
   captureArcInto, createCraterLedger, plumeStrength, LANES, PLUME, PLUME_MAX, K, WIND, FLASH_JITTER, spawn,
   BLASTS, COLUMN, COLUMN_MAX, GAS_FLOOR, SOLID_FROM, KINDS, SPEC,
+  craterAfter, CRATER_LOOKAHEAD, FX_PRESET, THIN_VIEW, viewThin, setThin, pointCaps, pointDraw,
 } from '../src/render/combat_fx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 
@@ -299,4 +300,67 @@ test('soft kinds before SOLID_FROM, firm lumps after; columns are capped', () =>
   const fx = createFx(), rand = mulberry32(26);
   for (let k = 0; k < COLUMN_MAX + 5; k++) emitBlast(fx, 'tank', k, 1, 0, 0, rand);
   assert.equal(fx.columns.live.reduce((a, b) => a + b, 0), COLUMN_MAX);
+});
+
+test('craterAfter: the radius of the crater event at the miss, within the look-ahead, else the fallback', () => {
+  const miss = { type: 'miss', x: 10.125, y: 1, z: -4.5, water: false };
+  const crater = (x, z, r) => ({ type: 'crater', x, z, r });
+  const shot = { type: 'shot', x: 0, y: 1, z: 0 };
+  assert.equal(craterAfter([miss, crater(10.125, -4.5, 1.9)], 0, 1.6), 1.9, 'right after it');
+  assert.equal(craterAfter([shot, miss, shot, crater(3, 3, 1.3), crater(10.125, -4.5, 1.3)], 1, 1.6), 1.3, 'the one at its place, past others');
+  const far = [miss, ...Array(CRATER_LOOKAHEAD).fill(shot), crater(10.125, -4.5, 1.9)];
+  assert.equal(craterAfter(far, 0, 1.6), 1.6, 'beyond the look-ahead: the fallback');
+  assert.equal(craterAfter([crater(10.125, -4.5, 1.9), miss], 1, 1.6), 1.6, 'a crater before the miss is not its own');
+  assert.equal(craterAfter([miss, crater(10.126, -4.5, 1.9)], 0, 1.6), 1.6, 'another place: the fallback');
+});
+
+test('phone presets: a point is capped on screen and faded by (cap / width)^2; high keeps the GPU limit only', () => {
+  const high = pointCaps(FX_PRESET.high, 900, 511);
+  assert.equal(high.maxPx, 511);
+  assert.equal(high.fadePx, Infinity);
+  assert.deepEqual(pointDraw(800, high.maxPx, high.fadePx), [511, 1], 'high: shrunk by the GPU as before, never faded');
+  const med = pointCaps(FX_PRESET.medium, 780, 511);
+  assert.equal(med.maxPx, FX_PRESET.medium.cap * 780);
+  assert.deepEqual(pointDraw(med.maxPx / 2, med.maxPx, med.fadePx), [med.maxPx / 2, 1], 'small points untouched');
+  const [w, fade] = pointDraw(med.maxPx * 3, med.maxPx, med.fadePx);
+  assert.equal(w, med.maxPx);
+  assert.ok(Math.abs(fade - 1 / 9) < 1e-9, 'three times too wide: drawn at the cap, a ninth as opaque');
+  assert.equal(pointCaps(FX_PRESET.low, 2000, 64).maxPx, 64, 'never past what the GPU can draw');
+  assert.equal(pointDraw(0.2, 100, 100)[0], 1.5, 'at least 1.5 px');
+  const out = { maxPx: 0, fadePx: 0 };
+  assert.equal(pointCaps(FX_PRESET.low, 585, 511, out), out, 'written into out (nothing allocated per frame)');
+});
+
+test('view thinning: phones thin closer views down to their floor; high and unknown views never', () => {
+  assert.equal(viewThin(30, FX_PRESET.high.thinFloor), 1);
+  assert.equal(viewThin(0, FX_PRESET.medium.thinFloor), 1, 'no view width known');
+  assert.equal(viewThin(THIN_VIEW * 2, FX_PRESET.medium.thinFloor), 1);
+  assert.equal(viewThin(THIN_VIEW / 2, 0.4), 0.5);
+  assert.equal(viewThin(30, FX_PRESET.medium.thinFloor), FX_PRESET.medium.thinFloor);
+  assert.ok(FX_PRESET.medium.scale < 1 && FX_PRESET.low.scale < FX_PRESET.medium.scale && FX_PRESET.high.scale === 1);
+});
+
+test('a thinned blast: fewer and smaller soft puffs, the fire too; bits keep their size, core and glare their count', () => {
+  const full = createFx(), thin = createFx();
+  setThin(thin, 0.5);
+  emitBlast(full, 'destroyed', 0, 1.6, 0, 0, mulberry32(31));
+  emitBlast(thin, 'destroyed', 0, 1.6, 0, 0, mulberry32(31));
+  const sizes = (pool, k) => { const s = []; for (let i = 0; i < pool.max; i++) if (pool.kind[i] === k) s.push(pool.size[i]); return s; };
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  for (const k of [K.fire, K.smoke, K.dust, K.metal]) {
+    assert.ok(kindCount(thin.matte, k) <= Math.ceil(kindCount(full.matte, k) / 2), `${KINDS[k]}: half as many`);
+  }
+  assert.ok(mean(sizes(thin.matte, K.fire)) < 0.85 * mean(sizes(full.matte, K.fire)), 'smaller fire puffs');
+  assert.ok(mean(sizes(thin.matte, K.metal)) > 0.6 * mean(sizes(full.matte, K.metal)), 'bits keep their size');
+  assert.equal(kindCount(thin.glow, K.core), kindCount(full.glow, K.core));
+  assert.equal(kindCount(thin.glow, K.glare), kindCount(full.glow, K.glare));
+  // The column and a wreck's plume are fed thinner too.
+  startPlume(full, 0, 0, 0); startPlume(thin, 0, 0, 0);
+  const r1 = mulberry32(32), r2 = mulberry32(32);
+  for (let s = 0; s < 60; s++) { stepFx(full, 1 / 30, r1); stepFx(thin, 1 / 30, r2); }
+  assert.ok(kindCount(thin.matte, K.smoke) < 0.7 * kindCount(full.matte, K.smoke), 'thinner column');
+  assert.ok(kindCount(thin.matte, K.plume) < 0.7 * kindCount(full.matte, K.plume), 'thinner plume');
+  setThin(thin, 1);
+  assert.equal(thin.thin, 1);
+  assert.equal(thin.thinSize, 1);
 });

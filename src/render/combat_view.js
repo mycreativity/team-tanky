@@ -32,7 +32,8 @@
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
-// size (FX_SCALE per preset scales them and every blast's particle counts), one tracer mesh
+// size (FX_PRESET per preset: pool size and counts, a cap on a point's size on screen with
+// the bigger puffs faded, fewer and smaller puffs the closer a phone zooms in), one tracer mesh
 // of TRACER_MAX shells, one mark mesh
 // for the ring: at most four draw calls, each hidden while empty. No allocation per frame or
 // per shot after the first frame. Particle colours are unlit, dimmed where the bake says the
@@ -48,13 +49,14 @@ import { createGroundMarks } from './tank_view.js';
 import { SIDE_COLOR } from '../ui/sides.js';
 import {
   KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
-  captureArcInto, createCraterLedger,
+  captureArcInto, createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin,
 } from './combat_fx.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
-// The particle pools and every blast's particle counts per quality preset (the sizes stay):
-// laptops get the full effect; phones keep as much as their frame time allows.
-export const FX_SCALE = { high: 1, medium: 1, low: 0.6 };
+// The particle pools and every blast's particle counts per quality preset (combat_fx.js
+// FX_PRESET, with the point cap and the view thinning): laptops get the full effect; phones
+// keep as much as their fill allows.
+export const FX_SCALE = Object.fromEntries(Object.entries(FX_PRESET).map(([k, p]) => [k, p.scale]));
 const TRACER = {
   head: { length: 1.2, halfPx: 1.3, color: '#241f1b', alpha: 0.95 }, // the slug
   trail: { length: 7, halfPx: 0.85, color: '#ebe3cf', alpha: 0.55 }, // fading to nothing behind it
@@ -94,18 +96,22 @@ const POINT_VERTEX = /* glsl */ `
 attribute vec4 aParams; // size (m), opacity, kind, age share (0 born, 1 dying)
 attribute vec2 aExtra;  // light (baked shade), seed
 uniform float uScale;   // pixels per metre at distance 1
+uniform float uMaxPx;   // the widest a point is drawn (the preset's cap or the GPU's limit)
+uniform float uFadePx;  // wider than this a point is faded by (uFadePx / width)^2 (combat_fx.js pointDraw)
 varying vec4 vParams;
 varying vec2 vExtra;
 void main() {
   vec3 transformed = position;
   #include <project_vertex>
   float dist = -mvPosition.z;
-  gl_PointSize = aParams.x > 0.0 && aParams.y > 0.0 ? max(1.5, aParams.x * uScale / dist) : 0.0;
+  float px = aParams.x * uScale / max(dist, 1e-3);
+  float fade = px > uFadePx ? (uFadePx / px) * (uFadePx / px) : 1.0;
+  gl_PointSize = aParams.x > 0.0 && aParams.y > 0.0 ? clamp(px, 1.5, uMaxPx) : 0.0;
   // Depth-tested at the front of its ball: moved along the ray to the camera (same place on
   // screen) by half its size, so the ground or a hull does not cut a big puff in a straight line.
   mvPosition.xyz *= max(0.5, 1.0 - 0.5 * aParams.x / max(dist, 1e-3));
   gl_Position = projectionMatrix * mvPosition;
-  vParams = aParams;
+  vParams = vec4(aParams.x, aParams.y * fade, aParams.zw);
   vExtra = aExtra;
 }
 `;
@@ -147,9 +153,10 @@ void main() {
   gl_FragColor = vec4(c, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  #include <fog_fragment>
-  // Fire is its own light: neither tone mapped (which pales it) nor hazed.
-  if (fire) gl_FragColor.rgb = linearToOutputTexel(vec4(c, 1.0)).rgb;
+  // Fire is its own light: not hazed (the haze replaces the fog chunk, stage.js applyHaze).
+  if (!fire) {
+    #include <fog_fragment>
+  }
 }
 `;
 
@@ -207,14 +214,19 @@ void main() {
  * @param {{terrain?: object, wear?: object, kindOf?: (id: number) => string, preset?: string, fxScale?: number}} [opts]
  *   terrain: drapes the capture ring (none without it); wear: the wear map craters go into;
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
- *   quality preset's name (FX_SCALE); fxScale: the particle pools and counts outright
+ *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
+ *   and counts outright
  * @returns {{group, update(shells, now, dt?), onEvents(events), syncCraters(craters),
  *   setCapture(capture), reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
   const group = new THREE.Group();
   group.name = 'combat';
-  const fx = createFx({ scale: opts.fxScale ?? FX_SCALE[opts.preset] ?? 1 });
+  const look = FX_PRESET[opts.preset] ?? FX_PRESET.high;
+  const fx = createFx({ scale: opts.fxScale ?? look.scale });
+  // The GPU's widest point (ALIASED_POINT_SIZE_RANGE; some phones allow less than 511 px).
+  const gl = stage.renderer.getContext?.();
+  const gpuMaxPx = (gl && gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1]) || 64;
   const kindOf = opts.kindOf ?? (() => 'light');
   const wear = opts.wear ?? null;
 
@@ -234,7 +246,10 @@ export function createCombatView(stage, level, opts = {}) {
     geometry.setAttribute('aExtra', ext);
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     const material = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 500 }, uColA: { value: colorsA }, uColB: { value: colorsB } },
+      uniforms: {
+        uScale: { value: 500 }, uMaxPx: { value: gpuMaxPx }, uFadePx: { value: 1e9 },
+        uColA: { value: colorsA }, uColB: { value: colorsB },
+      },
       vertexShader: POINT_VERTEX,
       fragmentShader: glow ? GLOW_FRAGMENT : MATTE_FRAGMENT,
       transparent: true,
@@ -385,15 +400,6 @@ export function createCombatView(stage, level, opts = {}) {
   setCapture(null);
 
   // ---- Events
-  /** The radius of the crater the miss events[k] leaves (its 'crater' event follows it), else CRATER_REF. */
-  function craterAfter(events, k) {
-    const m = events[k];
-    for (let j = k + 1; j < events.length && j <= k + 4; j++) {
-      const c = events[j];
-      if (c.type === 'crater' && c.x === m.x && c.z === m.z) return c.r;
-    }
-    return CRATER_REF;
-  }
   const stamped = createCraterLedger();
   const stampCrater = (x, z, r) => { if (stamped.add(x, z) && wear) wear.stampCrater(x, z, r); };
   function onEvents(events) {
@@ -413,7 +419,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random);
-          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k) / CRATER_REF);
+          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF);
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
@@ -433,6 +439,17 @@ export function createCombatView(stage, level, opts = {}) {
   // ---- Per frame
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
+  const _dir = new THREE.Vector3();
+  const caps = { maxPx: gpuMaxPx, fadePx: Infinity };
+  /** Metres of ground across the view at the screen's centre (as camera_rig.js viewWidth), 0 when the camera looks up. */
+  function viewWidthOf(camera) {
+    camera.getWorldDirection(_dir);
+    if (_dir.y > -0.05) return 0;
+    const p = camera.position;
+    let t = (p.y - groundAt(p.x, p.z)) / -_dir.y;
+    t = (p.y - groundAt(p.x + _dir.x * t, p.z + _dir.z * t)) / -_dir.y; // once more, at the ground found
+    return 2 * Math.max(t, 0) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect;
+  }
   let wallLast = 0;
   /**
    * One drawn frame: the shells at match time `now` (drawn time), the particles moved on by
@@ -449,7 +466,11 @@ export function createCombatView(stage, level, opts = {}) {
     const renderer = stage.renderer;
     renderer.getDrawingBufferSize(_size);
     const pxRatio = renderer.getPixelRatio();
-    if (camera) pxWorld = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, _size.y / pxRatio);
+    if (camera) {
+      pxWorld = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / Math.max(1, _size.y / pxRatio);
+      setThin(fx, viewThin(viewWidthOf(camera), look.thinFloor)); // what is born from now on
+    }
+    pointCaps(look, _size.y, gpuMaxPx, caps);
     tMaterial.uniforms.uViewport.value.set(_size.x / 2, _size.y / 2);
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     drawShells(shells, now, camera);
@@ -478,7 +499,10 @@ export function createCombatView(stage, level, opts = {}) {
       c.obj.visible = alive > 0;
       if (!alive && !wasVisible) continue;
       c.pos.needsUpdate = true; c.par.needsUpdate = true; c.ext.needsUpdate = true;
-      if (camera) c.material.uniforms.uScale.value = (_size.y * camera.projectionMatrix.elements[5]) / 2;
+      const u = c.material.uniforms;
+      if (camera) u.uScale.value = (_size.y * camera.projectionMatrix.elements[5]) / 2;
+      u.uMaxPx.value = caps.maxPx;
+      u.uFadePx.value = Math.min(caps.fadePx, 1e9);
     }
   }
 

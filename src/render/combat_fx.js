@@ -55,6 +55,16 @@
 // A gas particle never sinks into the ground: its centre stays at least GAS_FLOOR of its size
 // above the floor it was born over (the view also draws it at its front, so a big puff is not
 // cut by the ground or a hull).
+//
+// Fill on phones (FX_PRESET): the blended fill of big soft puffs is what costs on a phone's
+// GPU, and it grows with the zoom (a puff's screen area goes as 1 / view width squared). So
+// per preset: `scale` sizes the pools and every blast's counts; `cap` bounds a point's size on
+// screen to that share of the drawing buffer's height, a bigger puff drawn at the cap and
+// faded by (cap / size)^2, so a puff the camera is in thins away instead of standing as a flat
+// disc of a fixed size (pointDraw); and the closer the view,
+// the fewer and smaller the puffs born (viewThin: counts times `thin`, soft sizes times
+// thin^THIN_SIZE, from THIN_VIEW metres of view width down to `thinFloor`). high keeps the
+// full look: no cap but the GPU's own, no thinning.
 
 export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'dirt', 'metal', 'drop'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
@@ -63,7 +73,7 @@ const GRAVITY = 9.8;
 export const WIND = { x: 1.1, z: 0.5 }; // m/s the smoke drifts (one wind for the island)
 export const GAS_FLOOR = 0.3;
 
-// Lanes per pool: [name, size] at scale 1 (high and medium). The fixed caps per effect type,
+// Lanes per pool: [name, size] at scale 1 (high). The fixed caps per effect type,
 // for about five impacts a second (ten tanks fighting) with room to spare (tests: no lane
 // fills in a long fight).
 export const LANES = {
@@ -116,6 +126,44 @@ export const COLUMN = {
   destroyed: { kind: 'smoke', life: 4.5, rate: 15, rise: [3.5, 6.5], size: 1.6, spread: 1.4 },
 };
 
+// Per quality preset (see above): pools and counts, point cap (share of the buffer height; 0
+// none but the GPU's), and the floor of the view thinning (1: none).
+export const FX_PRESET = Object.freeze({
+  high: Object.freeze({ scale: 1, cap: 0, thinFloor: 1 }),
+  medium: Object.freeze({ scale: 0.8, cap: 0.4, thinFloor: 0.6 }),
+  low: Object.freeze({ scale: 0.6, cap: 0.3, thinFloor: 0.5 }),
+});
+export const THIN_VIEW = 130; // metres of view width (the normal phone zoom) from which nothing is thinned
+export const THIN_SIZE = 0.5; // soft puffs' sizes go with thin to this power (counts with thin itself)
+
+/** The share of counts kept at `viewWidth` metres across for thinning floor `floor` (1 when unknown or off). */
+export function viewThin(viewWidth, floor) {
+  if (!(floor < 1) || !(viewWidth > 0)) return 1;
+  return Math.min(1, Math.max(floor, viewWidth / THIN_VIEW));
+}
+
+/**
+ * The point caps for preset `p` (FX_PRESET entry) on a drawing buffer `bufferHeight` px high,
+ * on a GPU whose points reach at most `gpuMax` px (ALIASED_POINT_SIZE_RANGE[1]): {maxPx, fadePx}.
+ * A point is drawn at most maxPx wide and faded above fadePx (pointDraw); without a cap
+ * (high) the GPU's limit only shrinks the biggest, as it always has. Written into `out`.
+ */
+export function pointCaps(p, bufferHeight, gpuMax, out = {}) {
+  if (!(p?.cap > 0)) { out.maxPx = gpuMax; out.fadePx = Infinity; return out; }
+  const cap = Math.max(1.5, Math.min(gpuMax, p.cap * bufferHeight));
+  out.maxPx = cap; out.fadePx = cap;
+  return out;
+}
+
+/**
+ * A point `px` wide on screen as drawn under the caps (the vertex shader does the same):
+ * [drawn width (at least 1.5 px), opacity factor].
+ */
+export function pointDraw(px, maxPx, fadePx) {
+  const fade = px > fadePx ? (fadePx / px) ** 2 : 1;
+  return [Math.max(1.5, Math.min(maxPx, px)), fade];
+}
+
 /** One pool of `lanes` [[name, size], ...] with every size times `scale` (at least 4): struct of arrays, every slot free (kind -1). */
 export function createPool(lanes, scale = 1) {
   const sized = lanes.map(([name, size]) => [name, Math.max(4, Math.round(size * scale))]);
@@ -140,9 +188,12 @@ export function createPool(lanes, scale = 1) {
  * `scale` (default 1) sizes the lanes and the particle counts of every blast (a cheaper
  * preset: fewer, the same size).
  */
+
 export function createFx({ scale = 1 } = {}) {
   return {
     scale,
+    thin: 1, // counts born now times this (setThin: the view's zoom on a phone)
+    thinSize: 1, // soft puffs born now times this in size
     glow: createPool(LANES.glow, scale),
     matte: createPool(LANES.matte, scale),
     columns: {
@@ -158,6 +209,13 @@ export function createFx({ scale = 1 } = {}) {
 }
 
 const lerp = (r, a, b) => a + (b - a) * r;
+
+/** From now on blasts, columns and plumes are born thinned by `thin` (viewThin, 1 none): fewer, and soft puffs smaller. */
+export function setThin(fx, thin) {
+  const t = Math.min(1, Math.max(0.05, thin || 1));
+  fx.thin = t;
+  fx.thinSize = t ** THIN_SIZE;
+}
 
 /**
  * A new particle of `kind` at (x, y, z) with velocity (vx, vy, vz); `floor` the ground height
@@ -223,20 +281,22 @@ export const BLASTS = {
   ],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
 };
-const FIXED_COUNT = new Set(['flash', 'fire', 'core', 'glare']); // the fireball keeps its count on every preset
+const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)
 
 /**
  * An explosion of `type` (BLASTS: 'ground', 'tank', 'wreck', 'destroyed', 'water') at
  * (x, y, z), over ground at height `floor`; `scale` (default 1) sizes it (a heavy gun's miss
  * digs and throws more than a light one's): sizes times scale, speeds times its square root.
+ * Counts times the preset's scale and the view's thin, soft sizes times fx.thinSize (setThin).
  * Starts the type's smoke column (COLUMN), if it has one.
  */
 export function emitBlast(fx, type, x, y, z, floor, rand, scale = 1) {
   const parts = BLASTS[type];
   const speed = Math.sqrt(scale);
   for (let b = 0; b < parts.length; b++) {
-    const part = parts[b], kind = part[0], sizeScale = part[2] * scale, out = part[3] * speed, up = part[4] * speed;
-    const count = FIXED_COUNT.has(kind) ? part[1] : Math.max(1, Math.round(part[1] * fx.scale));
+    const part = parts[b], kind = part[0], out = part[3] * speed, up = part[4] * speed;
+    const sizeScale = part[2] * scale * (K[kind] < SOLID_FROM ? fx.thinSize : 1);
+    const count = FIXED_COUNT.has(kind) ? part[1] : Math.max(1, Math.round(part[1] * fx.scale * fx.thin));
     for (let k = 0; k < count; k++) {
       const a = rand() * Math.PI * 2, o = out * lerp(rand(), 0.35, 1);
       // Thrown things go up in a cone (the fastest out the least steep); gas puffs anywhere.
@@ -294,13 +354,13 @@ export function stepFx(fx, dt, rand) {
     const t = c.age[i] / spec.life;
     c.age[i] += dt;
     if (t >= 1) { c.live[i] = 0; continue; }
-    c.owed[i] += spec.rate * fx.scale * (1 - t) ** 1.5 * dt;
+    c.owed[i] += spec.rate * fx.scale * fx.thin * (1 - t) ** 1.5 * dt;
     while (c.owed[i] >= 1) {
       c.owed[i] -= 1;
       const s = c.size[i] * spec.size, a = rand() * Math.PI * 2, r = rand() * spec.spread * s;
       const rise = lerp(rand(), spec.rise[0], spec.rise[1]) * (1 - 0.5 * t) * Math.sqrt(c.size[i]);
       spawn(fx, spec.kind, c.x[i] + Math.cos(a) * r, c.y[i] + 0.5 * s, c.z[i] + Math.sin(a) * r,
-        Math.cos(a) * 0.6, rise, Math.sin(a) * 0.6, c.floor[i], rand, s * lerp(t, 0.85, 1.15));
+        Math.cos(a) * 0.6, rise, Math.sin(a) * 0.6, c.floor[i], rand, s * lerp(t, 0.85, 1.15) * fx.thinSize);
     }
   }
   const p = fx.plumes;
@@ -309,13 +369,13 @@ export function stepFx(fx, dt, rand) {
     p.age[i] += dt;
     const strength = plumeStrength(p.age[i]);
     if (strength <= 0) { p.live[i] = 0; continue; }
-    p.owed[i] += PLUME.rate * strength * dt;
+    p.owed[i] += PLUME.rate * strength * fx.thin * dt;
     while (p.owed[i] >= 1) {
       p.owed[i] -= 1;
       const a = rand() * Math.PI * 2, r = rand() * 0.5;
       spawn(fx, 'plume', p.x[i] + Math.cos(a) * r, p.y[i], p.z[i] + Math.sin(a) * r,
         Math.cos(a) * 0.2, lerp(rand(), PLUME.rise[0], PLUME.rise[1]), Math.sin(a) * 0.2, p.y[i] - PLUME.height, rand,
-        lerp(strength, 0.7, 1), lerp(strength, 0.45, 1));
+        lerp(strength, 0.7, 1) * fx.thinSize, lerp(strength, 0.45, 1));
     }
   }
   stepPool(fx.glow, dt);
@@ -433,6 +493,21 @@ export function captureArcInto(capture, out) {
 
 // ---------------------------------------------------------------------------
 // Craters stamped
+
+export const CRATER_LOOKAHEAD = 4; // events after a miss searched for its crater
+
+/**
+ * The radius of the crater the miss events[k] leaves: the sim emits its 'crater' event at the
+ * same x, z within the next CRATER_LOOKAHEAD events; `fallback` when none is found.
+ */
+export function craterAfter(events, k, fallback) {
+  const m = events[k];
+  for (let j = k + 1; j < events.length && j <= k + CRATER_LOOKAHEAD; j++) {
+    const c = events[j];
+    if (c.type === 'crater' && c.x === m.x && c.z === m.z) return c.r;
+  }
+  return fallback;
+}
 
 /**
  * Which craters are already in the ground, by identity (position), so a crater that comes
