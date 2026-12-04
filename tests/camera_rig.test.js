@@ -12,7 +12,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import { modelMeshesFromGlb, modelProfileFromGlb } from './helpers/model_sizes.js';
-import { sampleHeight } from '../src/world/level.js';
+import { raycastLevel, sampleHeight } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
 import { ZOOM_LIMITS } from '../src/render/quality.js';
 import {
@@ -386,6 +386,31 @@ test('pinch zoom keeps the point under the fingers in place, and zooming back re
     for (let i = 0; i < n; i++) rig.zoomAt(1 / 1.08, p);
     assert.ok(Math.abs(rig.viewWidth - start.w) < 1e-6 * start.w || Math.abs(rig.viewWidth - start.w) < 0.01, `width back to ${start.w}: ${rig.viewWidth}`);
     assert.ok(Math.hypot(rig.focus.x - start.x, rig.focus.z - start.z) < 0.05, `focus back: ${rig.focus.x},${rig.focus.z}`);
+  }
+});
+
+test('pinch zoom while backed away for clearance: out widens at once around the fingers, in stops where the camera cannot come down', async () => {
+  const w = await world('island_01');
+  const size = { w: 844, h: 390 };
+  const rig = rigFor(w, PHONE, ZOOM_LIMITS.phone);
+  place(rig, 860, 160, 30);
+  assert.ok(rig.distance() > rig.viewDistance() * 1.1, 'backed away over the wood');
+  const [px, py] = [600, 120];
+  const ray = rig.screenRay(px, py, size.w, size.h);
+  const p = raycastLevel(w.level, ray.origin, ray.dir, 20000);
+  const toScreen = () => {
+    const v = new THREE.Vector3(p.x, p.y, p.z).project(rig.camera);
+    return Math.hypot((v.x + 1) / 2 * size.w - px, (1 - v.y) / 2 * size.h - py);
+  };
+  const start = { x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth, d: rig.distance() };
+  rig.zoomAt(1.08, p); // in: the camera cannot come closer here
+  assert.deepEqual({ x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth, d: rig.distance() }, start, 'blocked: nothing moves');
+  let last = rig.distance();
+  for (let i = 0; i < 8; i++) {
+    rig.zoomAt(1 / 1.08, p);
+    assert.ok(rig.distance() > last * 1.05, `step ${i}: the view widens at once (${last.toFixed(2)} to ${rig.distance().toFixed(2)})`);
+    assert.ok(toScreen() < 0.5, `step ${i}: the point moved ${toScreen().toFixed(2)} px`);
+    last = rig.distance();
   }
 });
 

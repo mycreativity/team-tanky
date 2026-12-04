@@ -100,12 +100,17 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     /**
      * Zooms by `factor` (above 1 zooms in) keeping groundPoint {x, y?, z} at the same
-     * place on screen; around the focus when it is null. While the camera is backed away
-     * for clearance the point can drift a little: the camera cannot come down there.
+     * place on screen; around the focus when it is null. It starts from what is on screen:
+     * while the camera is backed away for clearance that is more than viewWidth, so zooming
+     * out widens the view at once. Zooming in where the clearance does not let the camera
+     * come any closer does nothing (rather than sliding the view towards the point).
      */
     zoomAt(factor, groundPoint) {
-      const target = clamp(rig.viewWidth / factor, minWidth, maxViewWidth);
-      const s = target / rig.viewWidth;
+      rig.update();
+      const before = { x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth, d: rig.distance() };
+      const shown = before.d * widthPerDistance(); // the width on screen at the focus height
+      const target = clamp(shown / factor, minWidth, maxViewWidth);
+      const s = target / shown;
       if (s === 1) return;
       if (!groundPoint) {
         rig.viewWidth = target;
@@ -113,9 +118,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
         // Scaling the camera position about the point keeps that point where it is on
         // screen; then find the focus and width that put the camera there. The focus
         // height depends on both, so the distance along the view axis is solved for.
-        rig.update();
-        const vd = rig.viewDistance();
-        const cam = { x: rig.focus.x, y: focusY + vd * SIN_T, z: rig.focus.z + vd * COS_T }; // without the clearance
+        const cam = camera.position;
         const p = { x: groundPoint.x, y: groundPoint.y ?? focusY, z: groundPoint.z };
         const c = { x: p.x + (cam.x - p.x) * s, y: p.y + (cam.y - p.y) * s, z: p.z + (cam.z - p.z) * s };
         const k = widthPerDistance();
@@ -127,6 +130,10 @@ export function createCameraRig(aspect, bounds, opts = {}) {
         rig.viewWidth = clamp(d * k, minWidth, maxViewWidth);
       }
       rig.update();
+      if (s < 1 && rig.distance() >= before.d) { // blocked by the clearance: stay where it was
+        rig.focus.x = before.x; rig.focus.z = before.z; rig.viewWidth = before.w;
+        rig.update();
+      }
     },
 
     /** World ray through a pixel of a viewport of w x h pixels. */
