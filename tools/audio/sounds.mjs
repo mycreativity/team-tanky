@@ -32,6 +32,14 @@
 //      Encoded to mono AAC in .m4a (bit-exact flags, no metadata, so the output is identical
 //      on every run with the same ffmpeg), measured again on the encoded file and the gain
 //      corrected until it is within 0.2 dB.
+// Loops (a sound with `loop: true`, a candidate with `loop: {len, xfade}`): no transient trim and no
+// fades. The mix (at least len + xfade seconds long) is made seamless by crossfading its last
+// `xfade` seconds into its first (equal power: the level holds for noise): out[i] = in[i] sin + in[len + i] cos
+// over the first xfade, then the rest unchanged up to len, so the file played over and over has no jump.
+// The table's `seam` column is the jump from the last sample to the first of the ENCODED file, as a
+// multiple of the typical step between neighbouring samples (about 1 is seamless; the run fails above
+// SEAM_MAX), and `dip` the level (dB) of the crossfade against the rest. The decoded length must equal
+// len (the AAC edit list trims the encoder delay). `bitrate` on a sound overrides the default (80k).
 // Then: assets/audio/manifest.json (each sound's picked candidate: what the game loads),
 // assets/audio/candidates.json (every candidate, for the sound board under ?sounds, with the
 // manifest line each would become and its measurements), stale .m4a files removed, and a
@@ -55,6 +63,7 @@ const BITRATE = '80k';
 const HIGHPASS = 38; // Hz
 const START_DB = -24, END_DB = -60, LENGTH_DB = -40; // relative to the peak (10 ms RMS blocks for the end and the length)
 const FADE_IN = 0.002, FADE_OUT = 0.12; // seconds
+const SEAM_MAX = 4; // loops: the jump at the seam, in typical sample steps
 const TOLERANCE = 1, AIM = 0.2, MAX_TP = -1, LIMIT = -3.5; // dB
 
 const check = process.argv.includes('--check');
@@ -95,15 +104,20 @@ function build(dir) {
       const files = [], measured = [];
       cand.variants.forEach((variant, i) => {
         const name = `${sound.name}_${key}${i + 1}.m4a`;
-        const m = render(variant, cand, target, path.join(dir, name));
+        const m = render(variant, cand, target, path.join(dir, name), sound.bitrate ?? BITRATE, !!sound.loop);
         made.add(name);
         files.push(name);
         measured.push(m);
         rows.push({ file: name, category: sound.category, target, ...m });
         if (Math.abs(m.lufs - target) > TOLERANCE) problems.push(`${name}: ${m.lufs} LUFS, target ${target}`);
         if (m.tp > MAX_TP) problems.push(`${name}: true peak ${m.tp} dBTP (lower the ${sound.category} target)`);
+        if (sound.loop) {
+          if (m.seam > SEAM_MAX) problems.push(`${name}: loop seam ${m.seam} sample steps (more than ${SEAM_MAX})`);
+          if (Math.abs(m.len - cand.loop.len) > 0.03) problems.push(`${name}: decoded length ${m.len} s, expected ${cand.loop.len} s (encoder padding not trimmed)`);
+        }
       });
       const line = { name: sound.name, files, bus: sound.bus, gain: sound.gain };
+      if (sound.loop) line.loop = true;
       if (key === sound.pick) manifest.push(line);
       candidateSounds.push({ ...line, name: `${sound.name}/${key}` });
       entry.candidates.push({ key, label: cand.label, line, measured });
@@ -140,19 +154,21 @@ function gunOrder(board) {
   return problems;
 }
 
-function render(variant, cand, target, file) {
+function render(variant, cand, target, file, bitrate, loop) {
   const samples = mix(variant.layers, cand.af);
-  const shaped = shape(samples, cand.max ?? Infinity, cand.fade ?? FADE_OUT);
+  const shaped = loop ? loopShape(samples, cand.loop) : shape(samples, cand.max ?? Infinity, cand.fade ?? FADE_OUT);
   let gain = target - loudness(rawInput(shaped)).lufs;
   let m, limited;
   for (let tries = 0; tries < 4; tries++) {
-    limited = encode(shaped, gain, file);
+    limited = encode(shaped, gain, file, bitrate);
     m = loudness(['-i', file]);
     if (Math.abs(m.lufs - target) <= AIM) break;
     gain += target - m.lufs;
   }
   const decoded = decode(['-i', file]);
-  return { lufs: m.lufs, tp: m.tp, limited: round(limited, 1), len: round(lengthOf(decoded), 2), centroid: Math.round(centroid(file)), kb: round(fs.statSync(file).size / 1024, 1) };
+  const r = { lufs: m.lufs, tp: m.tp, limited: round(limited, 1), len: loop ? round(decoded.length / SR, 2) : round(lengthOf(decoded), 2), centroid: Math.round(centroid(file)), kb: round(fs.statSync(file).size / 1024, 1) };
+  if (loop) Object.assign(r, loopMeasure(decoded, cand.loop));
+  return r;
 }
 
 /**
@@ -171,6 +187,28 @@ function mix(layers, af) {
   const { args, input } = rawInput(sum);
   return toFloats(run('ffmpeg', ['-v', 'error', ...args, '-af', `highpass=f=${HIGHPASS},${af ?? 'anull'}`,
     '-ac', '1', '-ar', String(SR), '-f', 'f32le', '-'], input).stdout);
+}
+
+/** A seamless loop of `loop.len` seconds: the mix's last `xfade` seconds crossfaded into its first. */
+function loopShape(x, { len, xfade }) {
+  const n = Math.round(len * SR), f = Math.round(xfade * SR);
+  if (x.length < n + f) throw new Error(`loop needs ${len + xfade} s of mix, has ${(x.length / SR).toFixed(2)} s`);
+  const y = x.slice(0, n);
+  for (let i = 0; i < f; i++) {
+    const a = (i + 0.5) / f * Math.PI / 2;
+    y[i] = x[i] * Math.sin(a) + x[n + i] * Math.cos(a);
+  }
+  return y;
+}
+
+/** Of a decoded loop: the jump at the seam in typical sample steps, and the crossfade's level against the rest (dB). */
+function loopMeasure(x, { xfade }) {
+  let step = 0;
+  for (let i = 1; i < x.length; i++) step += (x[i] - x[i - 1]) ** 2;
+  step = Math.sqrt(step / (x.length - 1));
+  const f = Math.round(xfade * SR);
+  const rms = (a, b) => { let t = 0; for (let i = a; i < b; i++) t += x[i] * x[i]; return Math.sqrt(t / (b - a)); };
+  return { seam: round(Math.abs(x[0] - x[x.length - 1]) / step, 2), dip: round(20 * Math.log10(rms(0, f) / rms(f, x.length)), 1) };
 }
 
 /** Trimmed to the transient and the tail, faded. */
@@ -215,13 +253,13 @@ function lengthOf(x) {
 }
 
 /** Encodes x with the gain and the peak limiter; returns the dB the limiter took off the highest peak. */
-function encode(x, gainDb, file) {
+function encode(x, gainDb, file, bitrate) {
   const g = 10 ** (gainDb / 20);
   const y = new Float32Array(x.length);
   let peak = 0;
   for (let i = 0; i < x.length; i++) { y[i] = x[i] * g; peak = Math.max(peak, Math.abs(y[i])); }
   run('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', '-',
-    '-af', `alimiter=limit=${10 ** (LIMIT / 20)}:attack=1:release=40:level=0`, '-c:a', 'aac', '-b:a', BITRATE, '-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', file],
+    '-af', `alimiter=limit=${10 ** (LIMIT / 20)}:attack=1:release=40:level=0`, '-c:a', 'aac', '-b:a', bitrate, '-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', file],
   Buffer.from(y.buffer));
   return Math.max(0, 20 * Math.log10(peak) - LIMIT);
 }
@@ -276,9 +314,9 @@ function writeJson(file, obj) { fs.writeFileSync(file, `${JSON.stringify(obj, nu
 const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
 
 function printTable(rows) {
-  console.log('file                       category   target  LUFS-I   dBTP  limiter dB  len s  centroid Hz   KB');
+  console.log('file                       category   target  LUFS-I   dBTP  limiter dB  len s  centroid Hz   KB  seam  dip dB');
   for (const r of rows) {
-    console.log(`${r.file.padEnd(26)} ${r.category.padEnd(9)} ${String(r.target).padStart(6)} ${r.lufs.toFixed(1).padStart(7)} ${r.tp.toFixed(1).padStart(6)} ${r.limited.toFixed(1).padStart(11)} ${r.len.toFixed(2).padStart(6)} ${String(r.centroid).padStart(11)} ${r.kb.toFixed(1).padStart(6)}`);
+    console.log(`${r.file.padEnd(26)} ${r.category.padEnd(9)} ${String(r.target).padStart(6)} ${r.lufs.toFixed(1).padStart(7)} ${r.tp.toFixed(1).padStart(6)} ${r.limited.toFixed(1).padStart(11)} ${r.len.toFixed(2).padStart(6)} ${String(r.centroid).padStart(11)} ${r.kb.toFixed(1).padStart(6)}${r.seam === undefined ? '' : `${r.seam.toFixed(2).padStart(6)} ${r.dip.toFixed(1).padStart(6)}`}`);
   }
   const kb = (list) => list.reduce((s, r) => s + r.kb, 0).toFixed(0);
   const picked = new Set(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).sounds.flatMap((s) => s.files));

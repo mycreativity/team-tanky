@@ -277,6 +277,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     bars: null,
     get side() { return side; },
     get state() { return state; },
+    /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
+    get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
     busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active; },

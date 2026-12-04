@@ -71,8 +71,12 @@ export function createVoices(max) {
   const names = new Array(max).fill(null), gains = new Float64Array(max), starts = new Float64Array(max);
   const ends = new Float64Array(max), handles = new Array(max).fill(null);
   const lastStart = new Map(), lastGain = new Map(), lastHandle = new Map(); // name -> the latest start, for the repeat guard
+  let cap = max; // slots open to new sounds: max less the voices held for the engines (reserve)
   const voices = {
     evicted: null,
+    /** Holds `n` of the slots for the tank engines: new one-shots use max - n (at least 1); sounds already in a higher slot play out. */
+    reserve(n) { cap = Math.max(1, max - Math.max(0, Math.floor(n))); },
+    get capacity() { return cap; },
     start(name, gain, now, endsAt, handle) {
       voices.evicted = null;
       const last = lastStart.get(name);
@@ -83,7 +87,7 @@ export function createVoices(max) {
       }
       if (slot >= 0 && handles[slot] !== null) {
         voices.evicted = handles[slot];
-      } else for (let i = 0; i < max; i++) {
+      } else for (let i = 0; i < cap; i++) {
         if (handles[i] === null || ends[i] <= now) { slot = i; break; }
         if (slot < 0 || gains[i] < gains[slot] || (gains[i] === gains[slot] && starts[i] < starts[slot])) slot = i;
       }

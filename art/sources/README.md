@@ -54,6 +54,8 @@ Only the candidates the owner keeps after the sound board (`?sounds`) stay; the 
 names the candidate (`sound/letter`, `assets/audio/candidates.json`). When candidates are removed,
 remove the sources nobody uses any more, here and in `sounds.json`.
 
+Task 04 (ambience and engines) adds ten rows (sea, wind, bed and engine candidates): loops of 20 to 26 s cut from long recordings and crossfaded into seamless loops (`loop` in `sounds.json`), the engines pitch-shifted per tank kind from the same recordings.
+
 | Sound | Page | Licence | Author | Used in |
 |---|---|---|---|---|
 | M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a |
@@ -70,6 +72,16 @@ remove the sources nobody uses any more, here and in `sounds.json`.
 | Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | hit_armour/a |
 | S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b |
 | Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a |
+| Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02 | https://freesound.org/s/829629/ | CC0 1.0 | Nox_Sound | sea/a |
+| Gentle Ocean Waves Loop | https://freesound.org/s/852826/ | CC0 1.0 | kkenny101 | sea/b |
+| Waves_on_a_Shingle_Beach | https://freesound.org/s/800900/ | CC0 1.0 | Mr_Lamppost | sea/c |
+| Wind through trees (loop) | https://freesound.org/s/444921/ | CC0 1.0 | NomadApe | wind/a |
+| WindThroughPinesApril62013.wav | https://freesound.org/s/184277/ | CC0 1.0 | kvgarlic | wind/b |
+| Ambiance_Natural_Forest_Birds_Wind_Loop_Stereo.wav | https://freesound.org/s/570492/ | CC0 1.0 | Nox_Sound | bed/a |
+| Strong Wind Through Spruce With Birds | https://freesound.org/s/679753/ | CC0 1.0 | Sotiris_Laskaris | bed/b |
+| Driving Tank Engine.flac | https://freesound.org/s/187676/ | CC0 1.0 | qubodup | engine_drive_heavy/a, engine_drive_light/a |
+| Truck Engine Idle Loops.flac | https://freesound.org/s/187564/ | CC0 1.0 | qubodup | engine_idle_heavy/a, engine_idle_light/a |
+| AMX-13 Engine.wav | https://freesound.org/s/702456/ | CC0 1.0 | AdamHarvester | engine_drive_heavy/b, engine_drive_light/b, engine_idle_heavy/b, engine_idle_light/b |
 
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 

@@ -84,7 +84,7 @@
 
 import * as THREE from 'three';
 import { loadLevel } from './level/load_level.js';
-import { raycastLevel } from './world/level.js';
+import { raycastLevel, sampleHeight } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
@@ -122,6 +122,7 @@ import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
+import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
@@ -201,6 +202,19 @@ async function main() {
   // The sound (audio/engine.js): no AudioContext until a tap on [Play], [Rematch] or the map; the files
   // load in the background after the first frame.
   const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
+  // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
+  // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
+  // timer until they have settled (no canvas frame is asked for).
+  const soundscape = createSoundscape({ audio, heightAt: (x, z) => sampleHeight(level, x, z) });
+  const soundFocus = { x: 0, z: 0, width: 1 }, NO_UNITS = [];
+  let soundTimer = 0;
+  function soundFrame(time) {
+    soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
+    const units = play?.engineUnits;
+    soundscape.frame(time, soundFocus, units ?? NO_UNITS, !!units);
+    if (soundscape.settling && !soundTimer) soundTimer = setInterval(() => soundFrame(performance.now()), 50);
+    else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
+  }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
@@ -315,6 +329,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
@@ -486,6 +501,7 @@ async function main() {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
+      soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
@@ -673,6 +689,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio) {
     onEvents: null,
     get side() { return side; },
     get awake() { return awake; },
+    /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
+    get engineUnits() { return match.result ? null : match.tanks; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);

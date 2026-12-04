@@ -14,10 +14,20 @@
 //                                   -> true when it started; a sound not loaded yet, a context not
 //                                   running (no tap yet, page hidden), the repeat guard or a full
 //                                   voice budget skip it silently.
-//   audio.loop(name)                -> {setGain(v), stop(), playing}; v multiplies the manifest gain.
+//   audio.loop(name, opts?)         -> {setGain(v, tau?), setRate(r, tau?), setSpot(pan, cutoff, tau?), stop(), playing};
+//                                   v multiplies the manifest gain; a tau (seconds) glides to the new value
+//                                   (setTargetAtTime), else a 30 ms ramp. opts {spatial: true} puts a low-pass and
+//                                   a stereo panner in the chain (setSpot; the engines use it with mix.js place),
+//                                   opts {offset} (0..1) starts the loop that share into the file.
 //                                   Call it any time: before the tap or before the file is decoded the
-//                                   handle waits (remembering its gain) and starts by itself once both
-//                                   exist; stop() before that cancels it. Loops are outside the voice budget.
+//                                   handle waits (remembering its settings) and starts by itself once both
+//                                   exist; stop() before that cancels it. Loops are outside the voice budget:
+//                                   reserveVoices(n) holds n of the one-shot slots for the engines instead.
+//   audio.reserveVoices(n)          the engines in use: one-shots then get the budget less n
+//   audio.fadeEffects(on, seconds)  the effects bus (combat, engines) fades out or back; the ambience bus is
+//                                   not touched. onEvents does it itself: an 'ended' event fades the effects
+//                                   over 3 s (the end screen: ambience goes on, combat fades), and unlock()
+//                                   (the tap on [Rematch]) or the first shot after 5 s brings them back.
 //   audio.setListener(x, z, width)  the camera's focus and view width (camera_rig.js), every frame
 //   audio.onEvents(events, kindOf)  the match events, the same lists the combat view gets; kindOf(id)
 //                                   is a shooter's kind ('light' / 'heavy'). mix.js eventSound maps
@@ -57,6 +67,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
   const waiting = new Set(); // loops asked for before their buffer and the context existed
+  let endedAt = -Infinity; // performance.now() of the last 'ended' event; the effects bus is faded out since
   let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
   let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
   let seed = 1;
@@ -64,6 +75,11 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
+  /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
+  function glide(param, v, tau) {
+    if (!(tau > 0)) { setLevel(param, v); return; }
+    param.setTargetAtTime(v, ctx.currentTime, tau);
+  }
   function setLevel(param, v) {
     const t = ctx.currentTime;
     param.cancelScheduledValues(t);
@@ -119,10 +135,21 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     rec.source = ctx.createBufferSource();
     rec.source.buffer = list[0];
     rec.source.loop = true;
+    rec.source.playbackRate.value = rec.rate;
     rec.out = ctx.createGain();
     rec.out.gain.value = 0;
-    rec.source.connect(rec.out).connect(buses[sound.bus]);
-    rec.source.start();
+    if (rec.spatial) {
+      rec.filter = ctx.createBiquadFilter();
+      rec.filter.type = 'lowpass';
+      rec.filter.frequency.value = Math.min(rec.cutoff, ctx.sampleRate / 2);
+      rec.panner = ctx.createStereoPanner();
+      rec.panner.pan.value = rec.pan;
+      rec.source.connect(rec.filter).connect(rec.panner).connect(rec.out);
+    } else {
+      rec.source.connect(rec.out);
+    }
+    rec.out.connect(buses[sound.bus]);
+    rec.source.start(0, rec.offset * list[0].duration);
     setLevel(rec.out.gain, sound.gain * rec.v); // fades in: no click
     return true;
   }
@@ -138,7 +165,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
   const audio = {
     unlock() {
-      if (ctx) { resume(); return; }
+      if (ctx) { resume(); if (endedAt > -Infinity) audio.fadeEffects(true, 0.3); return; }
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) return;
       try { ctx = new AC(); } catch (err) { console.warn(`audio: no AudioContext: ${err?.message || err}`); return; }
@@ -225,16 +252,27 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       return true;
     },
 
-    loop(name) {
-      const rec = { name, v: 1, source: null, out: null };
+    loop(name, opts) {
+      const rec = { name, v: 1, rate: 1, spatial: !!opts?.spatial, offset: opts?.offset ?? 0, pan: 0, cutoff: 18000, source: null, out: null, filter: null, panner: null };
       if (!startLoop(rec)) waiting.add(rec);
       let stopped = false;
       return {
         get playing() { return rec.source !== null && !stopped; },
-        setGain(v) {
+        setGain(v, tau) {
           if (stopped) return;
           rec.v = v;
-          if (rec.out) setLevel(rec.out.gain, sounds.get(name).gain * v);
+          if (rec.out) glide(rec.out.gain, sounds.get(name).gain * v, tau);
+        },
+        setRate(r, tau = 0.1) {
+          if (stopped) return;
+          rec.rate = r;
+          if (rec.source) glide(rec.source.playbackRate, r, tau);
+        },
+        setSpot(pan, cutoff, tau = 0.1) {
+          if (stopped || !rec.spatial) return;
+          rec.pan = pan;
+          rec.cutoff = cutoff;
+          if (rec.panner) { glide(rec.panner.pan, pan, tau); glide(rec.filter.frequency, Math.min(cutoff, ctx.sampleRate / 2), tau); }
         },
         stop() {
           if (stopped) return;
@@ -250,9 +288,20 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
     onEvents(events, kindOf = LIGHT) {
       if (!running() || performance.now() < quietUntil) return; // missed sounds never play on return
+      const now = performance.now();
       for (let i = 0; i < events.length; i++) {
-        if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, events[i], heard);
+        const e = events[i];
+        if (e.type === 'ended') { endedAt = now; audio.fadeEffects(false, 3); continue; }
+        if (e.type === 'shot' && endedAt > -Infinity && now - endedAt > 5000) audio.fadeEffects(true, 0.3); // a new match
+        if (eventSound(events, i, kindOf, heard)) audio.play(heard.name, e, heard);
       }
+    },
+
+    reserveVoices(n) { voices.reserve(n); },
+
+    fadeEffects(on, seconds = 1) {
+      if (!on) { endedAt = Math.max(endedAt, performance.now()); } else endedAt = -Infinity;
+      if (ctx) glide(buses.effects.gain, on ? 1 : 0, seconds / 3);
     },
 
     has(name) { return buffers.has(name); },

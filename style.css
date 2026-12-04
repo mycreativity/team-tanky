@@ -595,6 +595,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #sound-board .sb-cand b { grid-row: span 2; font-size: var(--text-title); }
 #sound-board .sb-cand span { font-weight: 600; font-size: var(--text-m); }
 #sound-board .sb-cand small { font-weight: 400; font-size: var(--text-s); opacity: 0.75; }
+#sound-board .sb-cand[data-playing="true"] { outline: 2px solid currentColor; outline-offset: -2px; }
 #sound-board .sb-out p { margin: 0 0 var(--space-2); font-size: var(--text-m); }
 #sound-board .sb-lines {
   margin: 0 0 var(--space-3);

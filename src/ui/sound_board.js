@@ -9,6 +9,10 @@
 //   - [Volley]: ten seconds of a firefight (src/audio/board.js volley) through the same event
 //     mapping as the game (mix.js eventSound), with the picked candidates, placed for a camera
 //     on (0, 0): most of it in view, some off screen and some far off.
+//   - Loops (sea, wind, bed, engines): a tap on a letter starts that candidate looping, a second tap
+//     stops it. [Ambience at] plays the real soundscape (src/audio/soundscape.js, with the picked
+//     candidates) for a camera on a beach, in a forest, on the Tableland or zoomed out over a shore;
+//     [Drive] runs a light and a heavy tank through stand, start, cruise and stop, as the game does.
 //   - Under the rows: the manifest lines of the picks, to keep, and [Copy]. The picks are kept
 //     on this device (localStorage), so a reload keeps them.
 // Plain DOM, styled with the tokens (style.css #sound-board); nothing is drawn on the canvas.
@@ -17,6 +21,7 @@ import { createAudio } from '../audio/engine.js';
 import { eventSound } from '../audio/mix.js';
 import { volley, manifestLines, VOLLEY_VIEW } from '../audio/board.js';
 import { SETTING_DEFAULTS } from './settings.js';
+import { createSoundscape } from '../audio/soundscape.js';
 
 const CANDIDATES_URL = 'assets/audio/candidates.json';
 const PICKS_KEY = 'tanky.soundPicks';
@@ -49,6 +54,7 @@ export async function openSoundBoard({ phone }) {
         picks[b.sound] = c.key;
         savePicks(picks);
         sync();
+        if (c.line.loop) { toggleLoop(b.sound, c.key); return; }
         if (!audio.play(`${b.sound}/${c.key}`)) status.textContent = 'Still loading; tap again in a moment.';
       });
       return { key: c.key, button };
@@ -57,6 +63,76 @@ export async function openSoundBoard({ phone }) {
     root.append(el('section', { className: 'sb-sound' },
       el('h2', {}, b.sound, el('span', {}, ` ${b.when}`)), el('div', { className: 'sb-cands' }, ...buttons.map((x) => x.button))));
   }
+  // ---- loops, and the soundscape
+  const loops = new Map(); // sound -> {key, handle}
+  function toggleLoop(sound, key) {
+    const cur = loops.get(sound);
+    if (cur) { cur.handle.stop(); loops.delete(sound); }
+    if (cur?.key !== key) {
+      const handle = audio.loop(`${sound}/${key}`);
+      handle.setGain(1);
+      loops.set(sound, { key, handle });
+    }
+    for (const r of rows) for (const x of r.buttons) if (r.sound === sound) x.button.dataset.playing = String(loops.get(sound)?.key === x.key);
+  }
+  const SPOTS = { // what the camera looks at: a shore with the sea to the west, a forest floor, the 26 m plateau
+    Beach: { x: 10, width: 80, heightAt: (x) => (x < 0 ? -3 : 1.5) },
+    Forest: { x: 0, width: 80, heightAt: () => 8 },
+    Tableland: { x: 0, width: 80, heightAt: () => 26 },
+    'Zoomed out': { x: 60, width: 300, heightAt: (x) => (x < 0 ? -3 : 8) },
+  };
+  const spotRow = el('div', { className: 'sb-cands' });
+  const spotButtons = {};
+  let scape = null, spotName = null, demo = 0;
+  const names = () => ({
+    sea: `sea/${picks.sea ?? pickOf('sea')}`, wind: `wind/${picks.wind ?? pickOf('wind')}`, bed: `bed/${picks.bed ?? pickOf('bed')}`,
+    idle: { light: `engine_idle_light/${picks.engine_idle_light ?? pickOf('engine_idle_light')}`, heavy: `engine_idle_heavy/${picks.engine_idle_heavy ?? pickOf('engine_idle_heavy')}` },
+    drive: { light: `engine_drive_light/${picks.engine_drive_light ?? pickOf('engine_drive_light')}`, heavy: `engine_drive_heavy/${picks.engine_drive_heavy ?? pickOf('engine_drive_heavy')}` },
+  });
+  const focus = { x: 0, z: 0, width: 80 };
+  function place(name) { // null: off
+    start();
+    if (scape) { scape.stop(); scape = null; }
+    clearInterval(demo);
+    demo = 0;
+    spotName = name;
+    for (const [n, b] of Object.entries(spotButtons)) b.setAttribute('aria-pressed', String(n === name));
+    if (!name) return;
+    const spot = SPOTS[name];
+    scape = createSoundscape({ audio, heightAt: (x, z) => spot.heightAt(x, z), names: names() });
+    focus.x = spot.x; focus.z = 0; focus.width = spot.width;
+    scape.setFocus(focus);
+    scape.frame(performance.now(), focus, [], false);
+  }
+  for (const n of [...Object.keys(SPOTS), 'Off']) {
+    const b = el('button', { type: 'button', className: 'sb-cand' }, el('b', {}, n));
+    b.addEventListener('click', () => place(n === 'Off' ? null : n));
+    spotButtons[n] = b;
+    spotRow.append(b);
+  }
+  const profile = (t) => (t < 2 ? 0 : t < 5 ? 8 * (t - 2) / 3 : t < 8 ? 8 : t < 11 ? 8 * (1 - (t - 8) / 3) : 0); // m/s: stand, start, cruise, stop
+  function drive(kinds) {
+    start();
+    if (!scape) place(spotName ?? 'Forest');
+    clearInterval(demo);
+    const t0 = performance.now();
+    const units = kinds.map((kind, i) => ({ id: i + 1, kind, x: -8 + 16 * i, z: 0, speed: 0, mud: 0, hp: 100 }));
+    demo = setInterval(() => {
+      const now = performance.now(), t = (now - t0) / 1000;
+      units.forEach((u, i) => { u.speed = profile(t - i * 2.5); });
+      scape.frame(now, focus, units, t < 16);
+      if (t > 20) { clearInterval(demo); demo = 0; }
+    }, 50);
+  }
+  const driveRow = el('div', { className: 'sb-cands' });
+  for (const [label, kinds] of [['Light tank', ['light']], ['Heavy tank', ['heavy']], ['One of each', ['light', 'heavy']]]) {
+    const b = el('button', { type: 'button', className: 'sb-cand' }, el('b', {}, label), el('small', {}, '20 s: stand, start, cruise, stop'));
+    b.addEventListener('click', () => drive(kinds));
+    driveRow.append(b);
+  }
+  root.append(
+    el('section', { className: 'sb-sound' }, el('h2', {}, 'Ambience at', el('span', {}, ' the real mix with the picked sea, wind and forest, as the camera would hear it')), spotRow),
+    el('section', { className: 'sb-sound' }, el('h2', {}, 'Drive', el('span', {}, ' the picked engines through the game\'s speed, pitch and idle-to-drive mapping (best with a spot on)')), driveRow));
   const lines = el('pre', { className: 'sb-lines' });
   const copy = el('button', { type: 'button', className: 'sb-copy' }, 'Copy');
   const pickText = el('p', {});
