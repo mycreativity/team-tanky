@@ -23,10 +23,12 @@
 // decals' ellipses as water), so puddle decals themselves are not drawn: their painted rims
 // read as stickers. Moss decals are dulled towards #5f6a35. Path edge strips fade where the
 // ground under them is path, so their grass never lies on the path itself.
+// With the wear map (?sandbox) a decal fades where a track or scorch lies (WEAR_GLSL
+// decalFade): the ground draws those, and a bare patch or edge strip must not cover them.
 
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
-import { TERRAIN_GLSL } from './terrain_view.js';
+import { TERRAIN_GLSL, WEAR_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
 import { buildDecalGrid, compactRuns, decalFamily } from './decal_grid.js';
 import { refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
@@ -68,6 +70,7 @@ varying vec2 vLocal;
 varying vec4 vSize, vRect;
 `;
 
+const DISCARD = 'if (decal.a < 0.004) discard;';
 const ALBEDO = /* glsl */ `
   vec2 tuv = terrainUv(vTerrain.xz);
   vec3 terrainN = terrainNormal(vTerrain.xz);
@@ -132,6 +135,9 @@ export function createDecalsView(level, atlas, quality, terrain) {
     uLodLimit: { value: lodLimit(atlas.size) },
     uMoss: { value: new THREE.Color(MOSS_COLOR) },
   };
+  // With the wear map (?sandbox) a decal gives way to the tracks and scorch over it, so they
+  // are never hidden under a bare patch or an edge strip (the ground draws them, WEAR_GLSL).
+  const wear = !!terrain.wear;
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
@@ -142,13 +148,13 @@ export function createDecalsView(level, atlas, quality, terrain) {
     shader.vertexShader = TERRAIN_GLSL.vertexPars + VERTEX + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = TERRAIN_GLSL.fragmentPars + FRAGMENT_PARS + shader.fragmentShader
-      .replace('#include <color_fragment>', ALBEDO)
+    shader.fragmentShader = TERRAIN_GLSL.fragmentPars + (wear ? WEAR_GLSL.pars : '') + FRAGMENT_PARS + shader.fragmentShader
+      .replace('#include <color_fragment>', wear ? ALBEDO.replace(DISCARD, WEAR_GLSL.decalFade + DISCARD) : ALBEDO)
       .replace('#include <lights_fragment_begin>', TERRAIN_GLSL.light)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
-  material.customProgramCacheKey = () => 'decals';
+  material.customProgramCacheKey = () => (wear ? 'decals wear' : 'decals');
   applyHaze(material);
 
   const mesh = new THREE.Mesh(geometry, material);

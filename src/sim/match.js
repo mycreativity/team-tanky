@@ -1,0 +1,369 @@
+// The match: many tanks on one level, the orders they take and one step of SIM_DT for all of
+// them. Pure JavaScript (no DOM, no Three.js), so the Node server and the page run the same
+// rules. The state changes only through orderMove, orderAttack and stepMatch, and all
+// randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
+// the same match. Each tank drives by the rules in drive.js and fights by those in combat.js
+// (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also fills the
+// capture bar and decides the result by the rules in capture.js; a 'sandbox' match never does
+// either and never ends.
+// Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
+// of its own.
+//
+// The start: each side gets RULES.duelStart tanks in a loose block in front of its base
+// (side 0 the bay base, side 1 the massif base), START_AHEAD metres towards the centre of
+// the island (the midpoint between the two bases), light tanks in front, every tank facing
+// that centre. The block uses the group slots below with START_GAP between slots (two heavy
+// bodies and a little), so its tanks stand apart.
+//
+// Group orders: one tank goes to the point itself (planRoute's rules). A group gets slots:
+//   - the first slot is the point, snapped as for one tank (8 m, in the tanks' region);
+//   - the others are the points of a triangular lattice SLOT_SPACING metres apart around it,
+//     nearest first, each taken as it is or snapped to the nearest drivable cell centre
+//     within SLOT_SNAP metres in the tanks' region, and kept only when it lies in a straight
+//     drivable line from the first slot (not across a cliff or the water) and at least
+//     SLOT_GAP metres from every slot already kept. The search stops after SLOT_RINGS rings
+//     beyond what the group needs; tanks left over share the nearest slot;
+//   - the slots farthest along the way the group travels go first, each to the nearest tank
+//     not yet given one, so the front tanks drive to the far slots and nobody has to cross
+//     the formation to reach theirs.
+//
+// Avoidance: each tank avoids the other live tanks and the wrecks as it drives (steering, a
+// speed cap and a step that never overlaps two bodies; see the header of drive.js). The match
+// adds yielding, which needs more than one tank:
+//   - A tank held up for YIELD_AFTER seconds by a tank of its own side that has no order
+//     (idle, or one that gave up its order) makes that tank give way, unless the idle tank
+//     stands within YIELD_NEAR_DEST metres of the mover's destination (then the mover simply
+//     stops close by, as drive.js says), or it gave up an order itself less than YIELD_REST
+//     seconds ago (it is stuck too; asking again at once would keep it standing with an
+//     order for longer than the give-up time).
+//   - The idle tank gets a short order: forward along the mover's route, every YIELD_STEP
+//     metres from where the idle tank stands, to the first point beside the route with room
+//     (drivable, in reach sideways in a straight drivable line, at least the two radii plus
+//     YIELD_CLEAR off the route and its destination, and clear of every other body). So on a
+//     single-file bridge it drives on ahead of the mover to the far bank and pulls aside. With
+//     no such point within YIELD_SEARCH metres of route, it goes to the nearest point around
+//     itself clear of the route. The mover keeps its order and drives on behind it.
+//   - Enemy tanks never yield. Two moving groups meeting head on in a choke (any sides) jam:
+//     with bodies of 2.9 and 3.6 m radius a 14 m bridge holds one stream, and the tanks in
+//     the jam give up their orders after 8 s (combat settles it between enemies; a new order
+//     between friends). On open ground two groups pass each other.
+//   - A tank with an attack order is busy and never gives way.
+// Tanks are stepped in the order of match.tanks (by id); that order is fixed, so the result
+// is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events;
+// giving up ends an attack order too, unless its target is in range (it stands and fires on).
+// Route searches made in the step (chases, routes planned again) share the match's budget of
+// one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
+//
+// One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
+// then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
+// clock advances, and in a duel the capture bar moves and the result is evaluated
+// (capture.js). Once match.result is set a step does nothing at all: the clock, the tanks,
+// the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
+// with the reason 'ended' (nothing changes).
+
+import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
+import { mulberry32, DEFAULT_SEED } from './rng.js';
+import { RULES } from './rules.js';
+import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
+import { attackInRange, steerAttacks, stepCombat } from './combat.js';
+import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
+import { stepCapture, stepResult } from './capture.js';
+
+export { orderAttack, matchBusy } from './combat.js';
+
+const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
+const SLOT_SPACING = 8; // metres between neighbouring slots of a group
+const SLOT_GAP = 7; // metres between two slots at least, after snapping
+const SLOT_SNAP = 3; // metres; a lattice point on blocked ground moves at most this far
+const SLOT_RINGS = 3; // lattice rings searched beyond the ones the group needs
+const START_GAP = 2 * Math.max(RULES.light.bodyRadius, RULES.heavy.bodyRadius) + 0.4; // metres between start tanks
+const YIELD_AFTER = 1; // seconds a tank is held by an idle tank of its side before that one gives way
+const YIELD_NEAR_DEST = 15; // metres; an idle tank this close to the mover's destination stays put
+const YIELD_CLEAR = 1; // metres beyond the two radii between a yield point and the mover's route
+const YIELD_STEP = 2; // metres between the points tried along the mover's route
+const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
+const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
+const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
+
+/**
+ * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
+ * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart tanks per side in front
+ * of their bases. `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
+ * tests of driving alone); the game always fights.
+ */
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true } = {}) {
+  const match = {
+    level, nav, mode, combat, time: 0,
+    tanks: [], wrecks: [], shells: [], craters: [],
+    capture: { owner: null, progress: 0 },
+    result: null,
+    tracks: createTrackLog(),
+    events: [],
+    rng: mulberry32(seed),
+    nextId: 1,
+    plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
+  };
+  const centre = islandCentre(level);
+  for (const side of [0, 1]) {
+    const base = baseOf(level, side);
+    const facing = Math.atan2(centre.z - base.z, centre.x - base.x);
+    const block = { x: base.x + Math.cos(facing) * START_AHEAD, z: base.z + Math.sin(facing) * START_AHEAD };
+    const from = planStart(nav, base);
+    const region = from ? regionAt(nav, from.x, from.z) : 0;
+    const kinds = [...Array(RULES.duelStart.light).fill('light'), ...Array(RULES.duelStart.heavy).fill('heavy')];
+    // In front of the base, or around the base itself when there is no room in front.
+    let slots = groupSlots(nav, region, block.x, block.z, kinds.length, facing, START_GAP);
+    if (!slots.ok || slots.points.length < kinds.length) slots = groupSlots(nav, region, base.x, base.z, kinds.length, facing, START_GAP);
+    if (!slots.ok || slots.points.length < kinds.length) throw new Error(`createMatch: no room for the start block at the ${base.kind} base`);
+    // The light tanks in front.
+    const ahead = (p) => (p.x - base.x) * Math.cos(facing) + (p.z - base.z) * Math.sin(facing);
+    const order = slots.points.map((p, i) => i).sort((a, b) => ahead(slots.points[b]) - ahead(slots.points[a]) || a - b);
+    kinds.forEach((kind, i) => {
+      const p = slots.points[order[i]];
+      const heading = Math.atan2(centre.z - p.z, centre.x - p.x);
+      match.tanks.push(createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading }));
+    });
+  }
+  return match;
+}
+
+/**
+ * Orders the side's tanks `ids` to (x, z). Ids that are not live tanks of that side are
+ * ignored (as are repeats). One tank goes to the point by planRoute's rules; a group gets
+ * slots around it (see the header). Returns {ok: true, dests: {[id]: {x, z}}} with the tanks
+ * that got a route, or {ok: false, reason}: 'ended' once match.result is set (nothing
+ * changes, no route search), 'no tanks' when no id is a live tank of the side, 'blocked' for
+ * a point that is not a finite number, else the reason of the first tank refused ('blocked' |
+ * 'unreachable').
+ */
+export function orderMove(match, side, ids, x, z) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  if (!Array.isArray(ids)) return { ok: false, reason: 'no tanks' };
+  const tanks = [];
+  for (const id of ids) {
+    const t = match.tanks.find((k) => k.id === id);
+    if (t && t.side === side && t.hp > 0 && !tanks.includes(t)) tanks.push(t);
+  }
+  if (!tanks.length) return { ok: false, reason: 'no tanks' };
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
+  const { nav } = match;
+  if (tanks.length === 1) {
+    const r = planRoute(nav, tanks[0], x, z);
+    if (r.ok) endAttack(tanks[0]);
+    return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
+  }
+
+  // The tanks' region: that of the first tank with drivable ground near it.
+  let region = 0;
+  for (const t of tanks) {
+    const from = planStart(nav, t);
+    if (from && (region = regionAt(nav, from.x, from.z))) break;
+  }
+  let cx = 0, cz = 0;
+  for (const t of tanks) { cx += t.x / tanks.length; cz += t.z / tanks.length; }
+  const facing = Math.atan2(z - cz, x - cx);
+  const slots = groupSlots(nav, region, x, z, tanks.length, facing);
+  if (!slots.ok) return { ok: false, reason: slots.reason };
+
+  // Far slots first, each to the nearest tank without one; tanks left over share the nearest slot.
+  const along = (p) => (p.x - x) * Math.cos(facing) + (p.z - z) * Math.sin(facing);
+  const far = slots.points.map((p, i) => i).sort((a, b) => along(slots.points[b]) - along(slots.points[a]) || a - b);
+  const slotOf = new Map();
+  for (const i of far) {
+    const p = slots.points[i];
+    let best = null, bestD = Infinity;
+    for (const t of tanks) {
+      if (slotOf.has(t)) continue;
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      if (d < bestD) { best = t; bestD = d; }
+    }
+    if (best) slotOf.set(best, p);
+  }
+  for (const t of tanks) {
+    if (slotOf.has(t)) continue;
+    let best = slots.points[0], bestD = Infinity;
+    for (const p of slots.points) {
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      if (d < bestD) { best = p; bestD = d; }
+    }
+    slotOf.set(t, best);
+  }
+
+  const dests = {};
+  let refused = null, any = false;
+  for (const t of tanks) {
+    const p = slotOf.get(t);
+    const r = planRoute(nav, t, p.x, p.z);
+    if (r.ok) { dests[t.id] = r.dest; any = true; endAttack(t); } else refused ??= r.reason;
+  }
+  return any ? { ok: true, dests } : { ok: false, reason: refused };
+}
+
+/** A move order ends an attack order. */
+function endAttack(t) {
+  t.target = null; t.attackAngle = null; t.chase = null;
+}
+
+/**
+ * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
+ * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
+ * mode 'duel' the capture bar and the result (capture.js). Nothing once match.result is set.
+ */
+export function stepMatch(match) {
+  if (match.result) return;
+  startPlans(match);
+  const mayPlan = (t) => askPlan(match, t);
+  if (match.combat) steerAttacks(match);
+  const bodies = [];
+  for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
+  for (const w of match.wrecks) bodies.push(w);
+  for (const t of match.tanks) {
+    if (t.hp <= 0) continue;
+    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor, bodies, match.tracks, mayPlan)) {
+      t.haltedAt = match.time;
+      // Giving up the route ends an attack order too, unless the target is in range.
+      if (match.combat && attackInRange(match, t)) t.chase = null;
+      else endAttack(t);
+      match.events.push({ type: 'halted', id: t.id });
+    }
+    else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
+  }
+  if (match.combat) stepCombat(match);
+  endPlans(match);
+  match.time += SIM_DT;
+  if (match.mode === 'duel') {
+    stepCapture(match);
+    stepResult(match);
+  }
+}
+
+/**
+ * The tank holding up `mover` gives way when it is an idle live tank of the same side without
+ * an attack order, not near the mover's destination: it gets a short order to a point clear
+ * of the mover's route (see the header). Nothing happens when there is no such point.
+ */
+function giveWay(match, mover, bodies) {
+  const idle = match.tanks.find((k) => k.id === mover.blocker);
+  if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.path || idle.target !== null) return;
+  if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
+  if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) return;
+  const p = yieldPoint(match.nav, mover, idle, bodies);
+  if (p) planRoute(match.nav, idle, p.x, p.z);
+}
+
+/** Where `idle` goes to clear the route of `mover`, or null (see the header). */
+function yieldPoint(nav, mover, idle, bodies) {
+  const line = [{ x: mover.x, z: mover.z }, ...mover.path];
+  const R = bodyRadius(mover) + bodyRadius(idle) + YIELD_CLEAR;
+  const from = planStart(nav, idle);
+  const region = from ? regionAt(nav, from.x, from.z) : 0;
+  if (!region) return null;
+  const free = (c) => speedAt(nav, c.x, c.z) > 0 && regionAt(nav, c.x, c.z) === region
+    && distToLine(c, line) >= R
+    && bodies.every((o) => o === idle || Math.hypot(c.x - o.x, c.z - o.z) >= bodyRadius(idle) + bodyRadius(o) + YIELD_CLEAR);
+  // Forward along the route from the point nearest the idle tank, to the first room to the side.
+  let start = 0, best = Infinity, run = 0;
+  for (let k = 1; k < line.length; k++) {
+    const a = line[k - 1], b = line[k], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len > 0) {
+      const t = Math.max(0, Math.min(1, ((idle.x - a.x) * (b.x - a.x) + (idle.z - a.z) * (b.z - a.z)) / (len * len)));
+      const d = Math.hypot(a.x + (b.x - a.x) * t - idle.x, a.z + (b.z - a.z) * t - idle.z);
+      if (d < best) { best = d; start = run + t * len; }
+    }
+    run += len;
+  }
+  for (let s = start; s <= Math.min(run, start + YIELD_SEARCH); s += YIELD_STEP) {
+    const { x, z, dx, dz } = alongLine(line, s);
+    for (const off of [R + 0.5, R + 2, R + 4]) for (const side of [-1, 1]) {
+      const c = { x: x - dz * off * side, z: z + dx * off * side };
+      if (free(c) && segmentClear(nav, { x, z }, c)) return c;
+    }
+  }
+  // Else the nearest point around the idle tank that is clear of the route.
+  for (let rad = YIELD_STEP; rad <= YIELD_AROUND; rad += YIELD_STEP) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8;
+      const c = { x: idle.x + Math.cos(a) * rad, z: idle.z + Math.sin(a) * rad };
+      if (free(c)) return c;
+    }
+  }
+  return null;
+}
+
+/** The point `s` metres along a polyline and the unit direction there (clamped to its end). */
+function alongLine(line, s) {
+  let last = null;
+  for (let k = 1; k < line.length; k++) {
+    const a = line[k - 1], b = line[k], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len === 0) continue;
+    last = { a, b, len };
+    if (s <= len) {
+      const t = s / len;
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
+    }
+    s -= len;
+  }
+  if (!last) return { x: line[0].x, z: line[0].z, dx: 1, dz: 0 };
+  const { a, b, len } = last;
+  return { x: b.x, z: b.z, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
+}
+
+/** Distance from a point to a polyline. */
+function distToLine(c, line) {
+  let best = Math.hypot(c.x - line[0].x, c.z - line[0].z);
+  for (let k = 1; k < line.length; k++) {
+    const a = line[k - 1], b = line[k], l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((c.x - a.x) * (b.x - a.x) + (c.z - a.z) * (b.z - a.z)) / l2)) : 0;
+    best = Math.min(best, Math.hypot(a.x + (b.x - a.x) * t - c.x, a.z + (b.z - a.z) * t - c.z));
+  }
+  return best;
+}
+
+/** The events since the last call, oldest first; the list is emptied. */
+export function drainEvents(match) {
+  return match.events.splice(0);
+}
+
+/**
+ * Up to n slots for a group ordered to (x, z) in `region`, travelling along `facing`
+ * (see the header): {ok: true, points} with the snapped point first, or {ok: false, reason}.
+ */
+export function groupSlots(nav, region, x, z, n, facing, gap = SLOT_GAP) {
+  const first = snapOrder(nav, region, x, z);
+  if (!first.ok) return first;
+  const points = [{ x: first.x, z: first.z }];
+  if (n <= 1) return { ok: true, points };
+  // Triangular lattice around the first slot, one axis along the travel direction.
+  const rings = Math.ceil(Math.sqrt(n)) + SLOT_RINGS;
+  const ux = Math.cos(facing) * SLOT_SPACING, uz = Math.sin(facing) * SLOT_SPACING;
+  const vx = Math.cos(facing + Math.PI / 3) * SLOT_SPACING, vz = Math.sin(facing + Math.PI / 3) * SLOT_SPACING;
+  const lattice = [];
+  for (let a = -rings; a <= rings; a++) for (let b = -rings; b <= rings; b++) {
+    if (a === 0 && b === 0) continue;
+    const dx = a * ux + b * vx, dz = a * uz + b * vz, d = Math.hypot(dx, dz);
+    if (d > rings * SLOT_SPACING + 1e-6) continue;
+    // Nearest first; at equal distance the ones ahead first, then the left before the right.
+    const ahead = (dx * Math.cos(facing) + dz * Math.sin(facing)) / d;
+    lattice.push({ x: first.x + dx, z: first.z + dz, d: Math.round(d * 1000), ahead, a, b });
+  }
+  lattice.sort((p, q) => p.d - q.d || q.ahead - p.ahead || p.a - q.a || p.b - q.b);
+  for (const c of lattice) {
+    if (points.length >= n) break;
+    const p = speedAt(nav, c.x, c.z) > 0 && regionAt(nav, c.x, c.z) === region
+      ? { x: c.x, z: c.z } : nearestDrivable(nav, c.x, c.z, SLOT_SNAP, region);
+    if (!p || !segmentClear(nav, points[0], p)) continue;
+    if (points.every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= gap)) points.push(p);
+  }
+  return { ok: true, points };
+}
+
+/** The base of a side: the bay base for side 0, the massif base for side 1 (else bases[side]). */
+export function baseOf(level, side) {
+  return level.bases.find((b) => b.kind === (side === 0 ? 'bay' : 'massif')) ?? level.bases[side];
+}
+
+/** The centre of the island the tanks face at the start: the midpoint between the two bases. */
+export function islandCentre(level) {
+  const [a, b] = level.bases;
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+}

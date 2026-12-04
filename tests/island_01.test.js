@@ -8,16 +8,26 @@
 // Tableland's top is reached only by its ramps, the bases are equally far from the ramps,
 // the twins mirror about the centre, every wood is one tree family, the sites are where the
 // design wants them, nothing hides behind a plateau, the huts stand where they belong, and no
-// 20 x 20 m window of open land is empty (C4, scanned at a 1 m step).
+// 20 x 20 m window of open land is empty (C4, scanned at a 1 m step). The duel starts in front of
+// the bases facing the centre, and a group of eight crosses the Old Bridge single file and
+// drives up the Tableland's gully ramp.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
-import { blockCircle, buildNavGrid, nearestDrivable, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import {
+  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, buildNavGrid, nearestDrivable, regionAt, speedAt,
+} from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
-import { createGame, orderMove, stepGame } from '../src/sim/game.js';
+import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
+import { createMatch, groupSlots, orderMove as orderGroup, stepMatch } from '../src/sim/match.js';
+import { RULES } from '../src/sim/rules.js';
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
+import { checkInlandWater } from './helpers/water_bodies.js';
+import {
+  centre, centroidAbove, emptyWindows, joined, median, onlyRoutes as closeSections, plateauRise, variant, weight, woods,
+} from './helpers/island.js';
 
 const NAME = 'island_01';
 
@@ -56,6 +66,14 @@ const WOODS = { westwood: { x: 290, z: 412 }, eastwood: { x: 826, z: 184 } };
 const RIDGE_CUTS = [{ x: 306, z: 256 }, { x: 398, z: 220 }];
 const RIDGE_FEET = [{ x: 238, z: 282 }, { x: 394, z: 266 }];
 const RIDGE_CUT = 22;
+/** One tank at the first base facing +X, driven on its own at the ground speed (speed factor 1). */
+function soloTank(level, nav) {
+  const c = level.bases[0];
+  return { nav, tank: createTank({ id: 1, side: 0, kind: 'light', x: c.x, z: c.z, heading: 0 }), tracks: createTrackLog() };
+}
+const orderMove = (g, x, z) => planRoute(g.nav, g.tank, x, z);
+const stepGame = (g) => stepDrive(g.nav, g.tank, 1, [], g.tracks);
+
 let cached = null;
 /** The level is large: read it once for all tests. */
 async function island() {
@@ -64,14 +82,6 @@ async function island() {
     cached = { meta, level, nav: buildNavGrid(level) };
   }
   return cached;
-}
-
-/** Ground weight 0..1 of channel c (GROUND order) at the nearest texel to (x, z). */
-function weight(level, c, x, z) {
-  const g = level.ground;
-  const ix = Math.min(g.nx - 1, Math.max(0, Math.round((x - level.minX) / g.cell)));
-  const iz = Math.min(g.nz - 1, Math.max(0, Math.round((z - level.minZ) / g.cell)));
-  return g.data[(iz * g.nx + ix) * 8 + c] / 255;
 }
 
 test('island_01: the level folder loads and names two bases, a bay and a massif', async () => {
@@ -88,30 +98,9 @@ test('island_01: passes the level check', async () => {
   assert.deepEqual(checkLevel(level, nav), []);
 });
 
-/** A copy of the grid with its own speeds; `change` edits it, then regions are relabelled. */
-function variant(nav, change) {
-  const copy = { ...nav, speed: nav.speed.slice(), region: nav.region.slice() };
-  change(copy);
-  relabelRegions(copy);
-  return copy;
-}
-
 /** Closes every section except a GAP round each listed route's crossing. */
 function onlyRoutes(nav, routes) {
-  for (let iz = 0; iz < nav.nz; iz++) {
-    for (let ix = 0; ix < nav.nx; ix++) {
-      const cx = nav.minX + ix * nav.cell, cz = nav.minZ + iz * nav.cell;
-      for (const sec of SECTIONS) {
-        if (Math.abs(cx - sec.x) < 3 && routes.every((r) => Math.abs(cz - sec[r]) > GAP)) nav.speed[iz * nav.nx + ix] = 0;
-      }
-    }
-  }
-}
-
-function joined(nav, level) {
-  const [a, b] = level.bases;
-  const ra = regionAt(nav, a.x, a.z);
-  return ra > 0 && ra === regionAt(nav, b.x, b.z);
+  closeSections(nav, SECTIONS, routes, GAP);
 }
 
 function closeBridge(nav) {
@@ -162,7 +151,7 @@ test('island_01: a tank drives the north route over the Old Bridge, base to base
   const north = variant(nav, (c) => onlyRoutes(c, ['north']));
   const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
   const deckY = level.props.find((p) => p.kind === 'bridge_old').y;
-  const g = createGame(level, north);
+  const g = soloTank(level, north);
   for (const goal of [b, a]) {
     assert.equal(orderMove(g, goal.x, goal.z).ok, true);
     let steps = 0, onBridge = 0, lowest = Infinity;
@@ -202,22 +191,120 @@ test('island_01: the Ford is a shallow crossing at mud speed, the stream deep on
   assert.ok(joined(variant(nav, (c) => onlyRoutes(c, ['south'])), level), 'the south route joins the bases');
 });
 
-/** Median of the ground in a box, and of the ring round a point. */
-function median(values) {
-  const v = values.slice().sort((p, q) => p - q);
-  return v[Math.floor(v.length / 2)];
+// Standing water (navgrid.js): the mire's pools lie in lows below WATER_LEVEL (lowest node
+// 0.00 m on the 2 m grid) that reach neither the sea nor ground below DEEP_WATER, so they are
+// drivable, slowly; the stream and the gorge (beds at -0.5 m) and the sea stay blocked.
+const MIRE_POOL = { x0: 546, x1: 572, z0: 426, z1: 468 }; // the big pool, about (559, 448)
+const MIRE_VALLEY = { x0: 480, x1: 572, z0: 420, z1: 470 }; // the big pool and the pools at the stream's head
+
+/** Height at a navigation cell's node: the height grid node it sits on (as buildNavGrid reads it). */
+function nodeHeight(level, x, z) {
+  const h = level.height;
+  return h.data[Math.round((z - level.minZ) / h.cell) * h.nx + Math.round((x - level.minX) / h.cell)];
 }
-function plateauRise(level, pl) {
-  const top = [], ring = [];
-  for (let z = pl.top.z0; z <= pl.top.z1; z += 2) for (let x = pl.top.x0; x <= pl.top.x1; x += 2) top.push(sampleHeight(level, x, z));
-  for (let a = 0; a < 2 * Math.PI; a += Math.PI / 48) {
-    for (let r = pl.ring[0]; r <= pl.ring[1]; r += 4) {
-      const x = pl.x + r * Math.cos(a), z = pl.z + 0.75 * r * Math.sin(a), h = sampleHeight(level, x, z);
-      if (h > 0.5 && h < 12) ring.push(h); // land round it, not the sea or another plateau
-    }
+function shoreByte(level, x, z) {
+  const s = level.shore;
+  return s.data[Math.min(s.nz - 1, Math.round((z - level.minZ) / s.cell)) * s.nx + Math.min(s.nx - 1, Math.round((x - level.minX) / s.cell))];
+}
+const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+
+test('island_01: the mire pools are shallow standing water: drivable at standing-water speed, and mud', async () => {
+  const { level, nav } = await island();
+  let pool = 0, lowMud = 0;
+  for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
+    const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
+    if (!inBox(MIRE_VALLEY, x, z) || nodeHeight(level, x, z) >= WATER_LEVEL) continue;
+    const o = iz * nav.nx + ix, v = nav.speed[o];
+    assert.ok(v > 0 && v <= STANDING_WATER_SPEED + 1e-6, `mire water at (${x}, ${z}) drives at ${v} m/s`);
+    // Standing water counts as full mud, also where the paint has little mud (the tank gets
+    // muddy and leaves wet tracks there, drive.js).
+    assert.equal(nav.mud[o], 255, `mire water at (${x}, ${z}) counts as full mud`);
+    if (weight(level, 4, x, z) <= 127 / 255) lowMud++;
+    if (inBox(MIRE_POOL, x, z)) pool++;
   }
-  return { top: median(top), foot: median(ring), rise: median(top) - median(ring) };
-}
+  assert.ok(pool >= 100, `${pool} cells of standing water in the big pool`);
+  assert.ok(lowMud >= 20, `${lowMud} of them painted with little mud (weight 127 or less)`);
+});
+
+test('island_01: inland water keeps clear of DEEP_WATER: the mire\'s pools shallow, the stream and the gorge deep', async () => {
+  const { level } = await island();
+  const report = checkInlandWater(level, {
+    shallow: [{ name: 'Mire Valley', ...MIRE_VALLEY }],
+    deep: [{ name: 'the stream above the Ford', x0: 380, x1: 480, z0: 418, z1: 460 }, { name: 'the gorge', x0: 600, x1: 715, z0: 130, z1: 255 }],
+  });
+  assert.equal(report.length, 6, 'the gorge, the stream above the Ford and the four mire pools');
+});
+
+test('island_01: only the mire\'s pools open: the sea, its beaches, the stream and the gorge stay blocked', async () => {
+  const { level, nav } = await island();
+  assert.equal(speedAt(nav, 88, 296), 0, 'the bay');
+  let sea = 0;
+  for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
+    const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
+    if (nodeHeight(level, x, z) >= WATER_LEVEL) continue;
+    const v = nav.speed[iz * nav.nx + ix];
+    if (shoreByte(level, x, z) < 128) { sea++; assert.equal(v, 0, `sea at (${x}, ${z})`); }
+    if (v > 0) assert.ok(inBox(MIRE_VALLEY, x, z), `water below WATER_LEVEL drivable outside Mire Valley at (${x}, ${z})`);
+  }
+  assert.ok(sea > 10000, `${sea} sea cells`);
+  // The wet beach just above the sea surface (the shore map calls it land) is part of the sea.
+  for (const [x, z] of [[550, 482], [470, 88], [558, 482]]) {
+    const h = nodeHeight(level, x, z);
+    assert.ok(h >= 0 && h < WATER_LEVEL && shoreByte(level, x, z) >= 128, `(${x}, ${z}) is beach (${h.toFixed(2)} m)`);
+    assert.equal(speedAt(nav, x, z), 0, `the beach at (${x}, ${z}) stays blocked`);
+  }
+});
+
+test('island_01: the stream is crossed only at the Ford', async () => {
+  const { level, nav } = await island();
+  // A box along the stream from just below its head to the sea, everything else closed.
+  const box = { x0: 380, x1: 476, z0: 424, z1: 462 };
+  const ford = { x0: 400, x1: 424, z0: 446, z1: 454 };
+  const west = { x: 400, z: 440 }, east = { x: 440, z: 446 };
+  const only = (c, closeFord) => {
+    for (let iz = 0; iz < c.nz; iz++) for (let ix = 0; ix < c.nx; ix++) {
+      const x = c.minX + ix * c.cell, z = c.minZ + iz * c.cell;
+      if (!inBox(box, x, z) || (closeFord && inBox(ford, x, z))) c.speed[iz * c.nx + ix] = 0;
+    }
+  };
+  const open = variant(nav, (c) => only(c, false)), shut = variant(nav, (c) => only(c, true));
+  assert.ok(regionAt(open, west.x, west.z) > 0 && regionAt(open, west.x, west.z) === regionAt(open, east.x, east.z), 'over the Ford the banks are joined');
+  assert.notEqual(regionAt(shut, west.x, west.z), regionAt(shut, east.x, east.z), 'with the Ford closed the stream parts the banks');
+  assert.ok(regionAt(shut, west.x, west.z) > 0 && regionAt(shut, east.x, east.z) > 0, 'both banks are drivable');
+});
+
+test('island_01: a tank drives into the mire pool and out the other side, slowly, gets muddy and leaves wet tracks', async () => {
+  const { level, nav } = await island();
+  const g = { nav, tank: createTank({ id: 1, side: 0, kind: 'light', x: 540, z: 446, heading: 0 }), tracks: createTrackLog() };
+  // The tank brakes at its usual rate (drive.js ACCEL), so it is judged once it has been in
+  // the water for 1.5 s: from grass speed it is down to the water's within that.
+  let inWater = 0, run = 0, fastest = 0;
+  const cellNode = (v, min) => min + Math.round((v - min) / nav.cell) * nav.cell;
+  for (const goal of [{ x: 560, z: 446 }, { x: 580, z: 446 }]) {
+    assert.ok(speedAt(nav, goal.x, goal.z) > 0, `(${goal.x}, ${goal.z}) is drivable`);
+    assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+    let steps = 0;
+    for (; steps < 30 * 120 && g.tank.path; steps++) {
+      stepGame(g);
+      if (nodeHeight(level, cellNode(g.tank.x, nav.minX), cellNode(g.tank.z, nav.minZ)) < WATER_LEVEL) {
+        inWater++;
+        if (++run > 45) fastest = Math.max(fastest, g.tank.speed);
+      } else run = 0;
+    }
+    assert.equal(g.tank.path, null, `the tank arrives at (${goal.x}, ${goal.z})`);
+    assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3, `at (${goal.x}, ${goal.z}) itself`);
+  }
+  assert.ok(inWater / 30 >= 5, `${(inWater / 30).toFixed(1)} s in standing water`);
+  assert.ok(fastest > 0 && fastest <= STANDING_WATER_SPEED + 1e-6, `at most ${STANDING_WATER_SPEED} m/s once in the water (${fastest.toFixed(2)})`);
+  assert.ok(g.tank.mud > 0, 'the tank got muddy');
+  let wet = 0;
+  for (let i = 0; i < g.tracks.count; i++) {
+    const o = i * STAMP_FLOATS;
+    if (g.tracks.data[o + 3] === 1 && inBox(MIRE_POOL, g.tracks.data[o], g.tracks.data[o + 1])) wet++;
+  }
+  assert.ok(wet >= 10, `${wet} wet track stamps in the pool`);
+  console.log(`# through the mire pool: ${(inWater / 30).toFixed(1)} s in standing water, fastest ${fastest.toFixed(2)} m/s, mud ${g.tank.mud.toFixed(2)}`);
+});
 
 test('island_01: plateaus stand at their heights', async () => {
   const { level, nav } = await island();
@@ -306,44 +393,6 @@ test('fair: base-to-ramp distances match within 5%', async () => {
   assert.ok(times.every(Number.isFinite), 'both bases reach a ramp foot');
   assert.ok(Math.max(...times) / Math.min(...times) <= 1.05, `travel times ${times.map((t) => t.toFixed(1)).join(' and ')} s`);
 });
-
-/** Centre of the drivable or high ground in a box: the mean of points above `h`. */
-function centroidAbove(level, box, h) {
-  let sx = 0, sz = 0, n = 0;
-  for (let z = box.z0; z <= box.z1; z += 2) for (let x = box.x0; x <= box.x1; x += 2) {
-    if (sampleHeight(level, x, z) > h) { sx += x; sz += z; n++; }
-  }
-  return { x: sx / n, z: sz / n };
-}
-
-/** Pines grouped into woods: clusters linked within `link` metres. */
-function woods(level, link = 12) {
-  const pines = level.props.filter((p) => p.kind.startsWith('pine_'));
-  const cell = new Map(), key = (i, j) => `${i},${j}`;
-  pines.forEach((p, k) => {
-    const c = key(Math.floor(p.x / link), Math.floor(p.z / link));
-    if (!cell.has(c)) cell.set(c, []);
-    cell.get(c).push(k);
-  });
-  const seen = new Int32Array(pines.length).fill(-1), out = [];
-  for (let s0 = 0; s0 < pines.length; s0++) {
-    if (seen[s0] >= 0) continue;
-    const members = [s0], stack = [s0];
-    seen[s0] = out.length;
-    while (stack.length) {
-      const p = pines[stack.pop()];
-      const ci = Math.floor(p.x / link), cj = Math.floor(p.z / link);
-      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-        for (const k of cell.get(key(ci + di, cj + dj)) ?? []) {
-          if (seen[k] < 0 && Math.hypot(pines[k].x - p.x, pines[k].z - p.z) <= link) { seen[k] = out.length; members.push(k); stack.push(k); }
-        }
-      }
-    }
-    out.push(members.map((k) => pines[k]));
-  }
-  return out;
-}
-const centre = (ps) => ({ x: ps.reduce((a, p) => a + p.x, 0) / ps.length, z: ps.reduce((a, p) => a + p.z, 0) / ps.length });
 
 test('island_01: twins mirror about (558, 298) within 25 m', async () => {
   const { level } = await island();
@@ -488,7 +537,7 @@ test('island_01: every prop stands on the ground within 0.02 m (the bridge 5 cm 
 test('island_01: a tank drives from the bay base to the massif base and back on drivable ground', async () => {
   const { level, nav } = await island();
   const [a, b] = [level.bases.find((s) => s.kind === 'bay'), level.bases.find((s) => s.kind === 'massif')];
-  const g = createGame(level, nav);
+  const g = soloTank(level, nav);
   for (const goal of [b, a]) {
     assert.equal(orderMove(g, goal.x, goal.z).ok, true);
     let steps = 0;
@@ -500,6 +549,74 @@ test('island_01: a tank drives from the bay base to the massif base and back on 
     assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3);
     console.log(`# to the ${goal.kind} base in ${(steps / 30).toFixed(0)} s`);
   }
+});
+
+test('island_01: the duel starts with 3 light + 2 heavy per side in front of their base, facing the centre', async () => {
+  const { level, nav } = await island();
+  const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
+  for (const [side, kind] of [[0, 'bay'], [1, 'massif']]) {
+    const base = level.bases.find((b) => b.kind === kind), mine = m.tanks.filter((t) => t.side === side);
+    assert.equal(mine.filter((t) => t.kind === 'light').length, 3);
+    assert.equal(mine.filter((t) => t.kind === 'heavy').length, 2);
+    for (const t of mine) {
+      const where = `${kind} tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
+      assert.ok(speedAt(nav, t.x, t.z) > 0, `${where}: not drivable`);
+      assert.equal(regionAt(nav, t.x, t.z), regionAt(nav, base.x, base.z), `${where}: cut off from its base`);
+      assert.ok(Math.hypot(t.x - base.x, t.z - base.z) <= 30, `${where}: too far from its base`);
+      // Facing the island's centre (CENTRE; the sim uses the midpoint between the bases, about 1 m off it).
+      const face = Math.atan2(CENTRE.z - t.z, CENTRE.x - t.x);
+      assert.ok(Math.abs(Math.atan2(Math.sin(t.heading - face), Math.cos(t.heading - face))) < 0.01, `${where}: not facing the centre`);
+    }
+  }
+  for (const a of m.tanks) for (const b of m.tanks) {
+    if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= RULES[a.kind].bodyRadius + RULES[b.kind].bodyRadius);
+  }
+});
+
+/**
+ * A group of 8 (light and heavy, in a block of group slots around `from`, two heavy bodies
+ * apart) ordered to `to`. Steps 120 s, checking every step that no two overlap, all stay on
+ * drivable ground and none stands with a path for over 10 s; `passes(tank)` marks a tank
+ * that went through the choke. Every tank must pass and arrive on its slot.
+ */
+async function groupThrough(from, to, passes) {
+  const { level, nav } = await island();
+  const m = createMatch(level, nav, { mode: 'sandbox', seed: 1 });
+  const home = level.bases[0];
+  const block = groupSlots(nav, regionAt(nav, home.x, home.z), from.x, from.z, 8, 0, 2 * RULES.heavy.bodyRadius + 0.4);
+  assert.equal(block.points.length, 8);
+  m.tanks = block.points.map((p, i) => createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'light' : 'heavy', x: p.x, z: p.z, heading: 0 }));
+  const r = orderGroup(m, 0, m.tanks.map((t) => t.id), to.x, to.z);
+  assert.equal(Object.keys(r.dests).length, 8);
+  const still = new Map(), through = new Set();
+  for (let i = 0; i < 120 * 30; i++) {
+    stepMatch(m);
+    for (const a of m.tanks) {
+      assert.ok(speedAt(nav, a.x, a.z) > 0, `tank ${a.id} off drivable ground`);
+      if (passes(a)) through.add(a.id);
+      const n = a.speed === 0 && a.path ? (still.get(a.id) ?? 0) + 1 : 0;
+      still.set(a.id, n);
+      assert.ok(n <= 10 * 30, `tank ${a.id} stands with a path for over 10 s`);
+      for (const b of m.tanks) {
+        if (a.id < b.id) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= RULES[a.kind].bodyRadius + RULES[b.kind].bodyRadius - 1e-9, `tanks ${a.id} and ${b.id} overlap`);
+      }
+    }
+  }
+  assert.equal(through.size, 8, 'every tank went through the choke');
+  for (const t of m.tanks) {
+    const d = Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z);
+    assert.ok(t.path === null && d < 0.3, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+  }
+}
+
+test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
+  await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
+    (t) => Math.abs(t.x - BRIDGE.x) < BRIDGE.half && Math.abs(t.z - BRIDGE.z) < BRIDGE.across);
+});
+
+test('island_01: a group of 8 drives up the gully ramp of the Tableland, without overlap or a long wait', async () => {
+  const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
+  await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
 });
 
 test('island_01: no pine stands at the waterline, in mud, on a face or inside a rock or the hut', async () => {
@@ -554,47 +671,7 @@ test('island_01: the fisherman\'s hut stands on the bay\'s shore, clear of the s
 
 test('island_01: no 20 x 20 m window of open land is empty (C4, 1 m step)', async () => {
   const { level } = await island();
-  // Samples on a 1 m grid; a window is the 20 x 20 samples from its corner.
-  const W = Math.floor(level.width), D = Math.floor(level.depth), N = 20, EDGE = 10;
-  const inStart = (x, z) => level.bases.some((b) => Math.hypot(x - b.x, z - b.z) <= b.startRadius + 2);
-  const open = new Uint8Array(W * D), occ = new Uint8Array(W * D);
-  for (let j = 0; j < D; j++) {
-    for (let i = 0; i < W; i++) {
-      const x = level.minX + i + 0.5, z = level.minZ + j + 0.5;
-      if (sampleHeight(level, x, z) <= 0.45 || weight(level, 7, x, z) > 0.5 || weight(level, 3, x, z) > 0.3 || inStart(x, z)) continue;
-      const n = sampleNormal(level, x, z);
-      if (Math.hypot(n.x, n.z) / n.y < 0.9) open[j * W + i] = 1;
-    }
-  }
-  const mark = (x, z) => {
-    const i = Math.floor(x - level.minX), j = Math.floor(z - level.minZ);
-    if (i >= 0 && j >= 0 && i < W && j < D) occ[j * W + i] = 1;
-  };
-  for (const p of level.props) {
-    mark(p.x, p.z);
-    if (!p.colliders) continue;
-    for (const c of propColliders(p)) {
-      const r = 0.7 * c.r;
-      for (let z = c.z - r; z <= c.z + r; z += 1) for (let x = c.x - r; x <= c.x + r; x += 1) mark(x, z);
-    }
-  }
-  const table = (a) => {
-    const s = new Float64Array((W + 1) * (D + 1));
-    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
-      s[(j + 1) * (W + 1) + i + 1] = a[j * W + i] + s[j * (W + 1) + i + 1] + s[(j + 1) * (W + 1) + i] - s[j * (W + 1) + i];
-    }
-    return (i, j) => s[(j + N) * (W + 1) + i + N] - s[j * (W + 1) + i + N] - s[(j + N) * (W + 1) + i] + s[j * (W + 1) + i];
-  };
-  const openSum = table(open), occSum = table(occ);
-  const empty = [];
-  let windows = 0;
-  for (let j = EDGE; j + N <= D - EDGE; j++) {
-    for (let i = EDGE; i + N <= W - EDGE; i++) {
-      if (openSum(i, j) < 0.95 * N * N) continue;
-      windows++;
-      if (occSum(i, j) === 0) empty.push(`(${level.minX + i}, ${level.minZ + j})`);
-    }
-  }
+  const { windows, empty } = emptyWindows(level);
   console.log(`# ${windows} open windows, ${empty.length} empty`);
   assert.ok(windows > 10000, `${windows} open windows: the scan sees the island`);
   assert.deepEqual(empty.slice(0, 20), [], `${empty.length} empty 20 x 20 m windows of open land`);

@@ -1,0 +1,58 @@
+// The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
+// #controls): [All] at the bottom left selects all your tanks. The sandbox adds a West / East
+// switch at the bottom right (which side you order; the pressed one has a line in its side's
+// colour). The buy buttons of milestone 3 take the bottom right; the switch then moves. The fps readout (main.js), the debug gear, the match
+// HUD at the top centre (match_hud.js) and the health bars (health_bars.js) are not part of it.
+
+import { SIDE_COLOR } from './sides.js';
+
+const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
+
+/**
+ * @param {{onAll: () => void, onSide?: (side: number) => void}} opts `onSide` given: the
+ *   sandbox's side switch is shown.
+ * @returns {{element: HTMLElement, setSide(side: number): void}}
+ */
+export function createHud({ onAll, onSide }) {
+  const element = document.createElement('div');
+  element.id = 'controls';
+
+  const all = button('All', 'Select all your tanks');
+  all.id = 'select-all';
+  all.addEventListener('click', () => onAll());
+  element.appendChild(all);
+
+  const sideButtons = [];
+  if (onSide) {
+    const group = document.createElement('div');
+    group.id = 'side-switch';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Side you order');
+    for (const { side, label } of SIDES) {
+      const b = button(label, `Order the ${label.toLowerCase()} side`);
+      b.addEventListener('click', () => onSide(side));
+      b.style.setProperty('--side', SIDE_COLOR[side]); // the pressed button's bottom line: the side's colour
+      group.appendChild(b);
+      sideButtons.push(b);
+    }
+    element.appendChild(group);
+  }
+
+  document.body.appendChild(element); // a sibling of the canvas: its taps never reach the gestures
+
+  return {
+    element,
+    setSide(side) {
+      sideButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(SIDES[i].side === side)));
+    },
+  };
+}
+
+function button(text, label) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = text;
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  return b;
+}

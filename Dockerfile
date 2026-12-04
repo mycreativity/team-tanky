@@ -1,23 +1,37 @@
-# Team Tanky as a container: the static game served by nginx.
-# Built and run by Coolify on jarvis (app `team-tanky`, host port 3005), reached through
-# Traefik at https://team-tanky.home.mycreativity.nl. No build step: the browser loads
-# these files as they are in git.
+# Team Tanky as a container: one Node process (server/main.js) that serves the game's files
+# and runs the online match over a WebSocket at /ws, on port 80.
+# Built and run by Coolify on jarvis (app `team-tanky`, container port 80 mapped to host port
+# 3005), reached through Traefik at https://team-tanky.home.mycreativity.nl. No build step:
+# the browser loads the files as they are in git.
 #
-# Pinned by digest; look up a new one with: docker buildx imagetools inspect nginx:1.27-alpine
-FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+# Pinned by digest (the multi-platform index); look up a new one with:
+#   docker buildx imagetools inspect node:26-alpine
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 
-# MIME types for .glb and .u16, gzip, and revalidating caching (see the comments in the file).
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+WORKDIR /app
+ENV NODE_ENV=production PORT=80
 
-# Only what the browser loads. .dockerignore keeps the rest out of the build context.
-COPY index.html style.css /usr/share/nginx/html/
-COPY src/ /usr/share/nginx/html/src/
-COPY vendor/ /usr/share/nginx/html/vendor/
-COPY assets/ /usr/share/nginx/html/assets/
-COPY levels/ /usr/share/nginx/html/levels/
+# The one dependency (ws), exactly as locked. Its own layer, so a code change does not reinstall.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+# The server, and only what the browser loads (server/static.js serves nothing else).
+# .dockerignore keeps the rest out of the build context.
+COPY server/ server/
+COPY index.html style.css ./
+COPY src/ src/
+COPY vendor/ vendor/
+COPY assets/ assets/
+COPY levels/ levels/
 
 # The deployed commit, served at /version.txt. Coolify passes SOURCE_COMMIT as a build
-# argument because the app has "include source commit in build" switched on. Last, so a
-# new commit only rebuilds this one small layer.
+# argument because the app has "include source commit in build" switched on. Late, so a new
+# commit only rebuilds this small layer; before USER, as root owns /app.
 ARG SOURCE_COMMIT=unknown
-RUN echo "$SOURCE_COMMIT" > /usr/share/nginx/html/version.txt
+RUN echo "$SOURCE_COMMIT" > version.txt
+
+# Not root. Port 80 still works: Docker lets a container's processes bind ports below 1024
+# (net.ipv4.ip_unprivileged_port_start=0 in its network namespace, Docker 20.10 and later).
+USER node
+EXPOSE 80
+CMD ["node", "server/main.js"]

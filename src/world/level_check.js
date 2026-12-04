@@ -13,13 +13,19 @@
 //   bay         water deeper than BAY_DEPTH (3 m; ground below -3 m) within SITE_RADIUS (40 m)
 //               of the bay base, for the later harbour;
 //   massif      ground at least MASSIF_RISE (8 m) above the massif base within SITE_RADIUS of
-//               it, for the later fort.
+//               it, for the later fort;
+//   water-depth every inland body of water (navgrid.js waterBodies: one that does not reach
+//               the sea) has its lowest ground at least DEPTH_MARGIN (0.1 m) away from
+//               DEEP_WATER (-0.25 m), above it (a shallow pool, drivable) or below it (a
+//               stream or gorge, blocked whole). So no small edit of the height, by hand or
+//               by a noise pass, silently opens a stream or closes a pool. waterReport lists
+//               the bodies with their lowest ground and which ones are too close.
 // Routes start at the base itself, or at the nearest drivable cell within its start area when
 // the base's own cell is blocked. two-routes and fair are only judged when the bases are
 // connected; otherwise `connected` already says what is wrong and those two have no meaning.
 // The check never changes `nav` (two-routes works on a copy).
 
-import { forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt } from './navgrid.js';
+import { DEEP_WATER, forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt, waterBodies } from './navgrid.js';
 import { findNavPath } from '../sim/navpath.js';
 import { sampleHeight } from './level.js';
 
@@ -28,6 +34,7 @@ export const FAIR = 1.25; // largest ratio of the two travel times to the middle
 export const BAY_DEPTH = 3; // metres of water next to the bay base
 export const MASSIF_RISE = 8; // metres of rise next to the massif base
 export const SITE_RADIUS = 40; // metres around a base for the bay and massif rules
+export const DEPTH_MARGIN = 0.1; // metres an inland body's lowest ground keeps from DEEP_WATER
 
 /** Names of the broken rules (see the header); empty when the level is playable. */
 export function checkLevel(level, nav) {
@@ -51,7 +58,23 @@ export function checkLevel(level, nav) {
     const floor = sampleHeight(level, massif.x, massif.z) + MASSIF_RISE;
     if (!anyHeightWithin(level, massif, (h) => h >= floor)) broken.push('massif');
   }
+  if (waterReport(level).some((b) => b.tooClose)) broken.push('water-depth');
   return broken;
+}
+
+/**
+ * The inland bodies of water (those that do not reach the sea), largest first:
+ * [{cells (count), minGround, deep, muddy, x0, z0, x1, z1, tooClose}], tooClose when the
+ * lowest ground lies within DEPTH_MARGIN of DEEP_WATER (the water-depth rule).
+ */
+export function waterReport(level, margin = DEPTH_MARGIN) {
+  return waterBodies(level)
+    .filter((b) => !b.sea)
+    .map((b) => ({
+      cells: b.cells.length, minGround: b.minGround, deep: b.deep, muddy: b.muddy,
+      x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, tooClose: Math.abs(b.minGround - DEEP_WATER) < margin,
+    }))
+    .sort((p, q) => q.cells - p.cells);
 }
 
 function startAreaClear(level, nav, base) {

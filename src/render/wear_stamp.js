@@ -1,0 +1,429 @@
+// The wear map's contents, without Three.js (so Node tests can check them): where the map
+// lies, how a track stamp or a crater is written into it, and which parts changed since the
+// last upload. src/render/wear_map.js puts it on the GPU; the terrain shader reads it.
+//
+// The map: RGBA bytes, one texel per `cell` metres (WEAR_CELL per `tracks` quality level:
+// 0.25 m, or 0.5 m on low; when the GPU's largest texture is too small for that, the next
+// coarser cell of WEAR_CELL_FALLBACK, e.g. 0.3 m, and the layout says so), over the level's
+// land (height above WATER_LEVEL) plus WEAR_MARGIN metres, rounded up to whole tiles of
+// WEAR_TILE x WEAR_TILE texels. Texel (i, j) has its centre at (minX + (i + 0.5) cell,
+// minZ + (j + 0.5) cell). Channels:
+//   R  track: how much of the texel a track band covers (255 all of it); the shader cuts
+//      the band's edge at 128 (half covered), so the edge is sharper than a texel
+//   G  crater (stampCrater): falls linearly with the distance from the nearest crater's
+//      centre, 255 inside CRATER_PROFILE.core radii and 0 from CRATER_PROFILE.outer (the
+//      outer foot of the rim), so the shader reads back the distance d (in radii) and draws
+//      the scorched bowl, the churned raised rim and their relief from it (terrain_view.js)
+//   B  the track's heading and where across its band the texel lies (trackCode):
+//      HEADING_BINS fixed turns over 180 degrees in the high four bits; in the low four the
+//      texel centre's true offset from the band's middle across the heading, signed along the
+//      bin's own cross direction (so either driving direction means the same), in band
+//      half-widths from -ACROSS_RANGE to +ACROSS_RANGE in ACROSS_LEVELS steps (codes 1
+//      to 15). The shader rebuilds the exact offset per pixel from it (plus the pixel's own
+//      offset from the texel centre), so the whole tread painting shows across the band:
+//      rims, lit rib tops, lug holes. 0: no track; CHURN_CODE: ground torn up by turning.
+//   A  wet: cover of the stamps made in mud (the stamp's `wet` flag), reaching WET_REACH
+//      metres past the stamp's ends and fading there, so a track leaving mud dries over
+//      about a metre instead of in a step
+// Stamps write R and A by the maximum, so tracks over tracks saturate instead of getting
+// darker without end, and nothing ever lowers them except a crater (the destruction design:
+// tracks inside a crater are wiped out). B is written where a stamp covers at least half
+// a texel: the newest track lies on top where two cross.
+//
+// The CPU copy is kept in tiles that are allocated when first written (a match drives over a
+// part of the island only), each with its own dirty rectangle, so a frame uploads only the
+// texels that changed, tile by tile; ten tanks far apart touch a few small rectangles, never
+// one rectangle across the island.
+//
+// A track stamp (src/sim/drive.js: x, z, heading, wet, flags = kind code + STAMP_PIVOT; one
+// every TRACK_SPACING metres driven, or one per TURN_STAMP rad turned on the spot) is two
+// bands, one under each track, at +-GAUGE[kind] metres from the stamp across the heading,
+// BAND[kind] metres wide and TRACK_SPACING + 2 STAMP_OVERLAP long, so stamps in a row join
+// into one band. Coverage is a box filter of the rectangle over the texel (it falls from 1
+// to 0 over one texel at the edge, 0.5 on the edge itself).
+// Turning on the spot (the stamp's STAMP_PIVOT flag, the first stamp of a turn included):
+// the whole track scrubs the ground, so each band is the track's full LENGTH[kind],
+// PIVOT_WIDEN times as wide, with ends that fade over PIVOT_END_SOFT metres and messier
+// (coverage times a smooth noise), and a smear fills the ground between the tracks; all of
+// it marked CHURN_CODE, so turning tears up a wide, broken patch.
+//
+// A crater (stampCrater) writes G from the centre outwards (the maximum with what is there,
+// so of two overlapping craters the nearer centre wins) and wipes R and A wherever the
+// shader draws it (CRATER_WIPE, past CRATER_COVER), fading back over a short band. Its
+// outline is not a perfect circle: the distance is stretched by a smooth wobble around the
+// centre (CRATER_WOBBLE, phases from the crater's position), so the profile stays smooth
+// enough for the shader's relief while no two craters have the same shape.
+// Craters are kept with the number of stamps drawn before them, so restampAll replays stamps
+// and craters in their original order and gives the same bytes.
+
+import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT } from '../sim/drive.js';
+import { WATER_LEVEL } from '../world/navgrid.js';
+
+export const WEAR_TILE = 64; // texels along a tile's side
+export const WEAR_MARGIN = 8; // metres around the land
+export const WEAR_CELL = { low: 0.5, high: 0.25 }; // metres per texel per `tracks` level
+export const WEAR_CELL_FALLBACK = [0.3, 0.4, 0.5, 0.75, 1]; // when the GPU's largest texture is too small
+export const HEADING_BINS = 16; // fixed turns over 180 degrees (11.25 degrees apart)
+export const ACROSS_LEVELS = 15; // steps of the offset across a band (codes 1 to 15)
+export const ACROSS_RANGE = 1.4; // band half-widths each side of the middle the offset covers
+export const CHURN_CODE = 16; // B of ground churned by turning on the spot (bin 1, offset code 0)
+export const STAMP_OVERLAP = 0.1; // metres each stamp reaches past its spacing, both ends
+export const WET_REACH = 1.0; // metres a wet stamp's wetness reaches past its ends, fading
+export const PIVOT_WIDEN = 1.5;
+export const PIVOT_END_SOFT = 0.8; // metres over which a turning band's ends fade
+const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's noise
+
+// Per tank kind (tools/blender/kit/tanks.py running_gear: the band centre is the track's
+// middle, the width its track_w); 'unknown' (a stamp without a kind) between the two.
+const KIND_NAMES = ['unknown', 'light', 'heavy']; // by the stamp's flags & 3 (drive.js KIND_CODE)
+export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39 }; // metres, stamp to band centre
+export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71 }; // metres, band width
+export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0 }; // metres, a track's length on the ground
+
+// G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim's outer foot, so
+// the shader can scatter a few thrown clods beyond it).
+export const CRATER_PROFILE = { core: 0.2, outer: 1.55 };
+// The shader's cover: the crater's colour (bowl, then rim) fades into the ground from
+// CRATER_COVER[0] to [1] radii, shifted by up to CRATER_COVER_JITTER either way by a lumpy
+// noise (terrain_view.js).
+export const CRATER_COVER = [1.08, 1.36];
+export const CRATER_COVER_JITTER = 0.08;
+// Tracks are wiped wherever the crater still covers the ground (keep 0 inside [0], back in
+// full at [1]): [0] lies just past the cover's far edge, where the cover is at most about
+// 0.1 even with the jitter at its worst, so no half-wiped band (which the shader's
+// half-cover cut breaks into texel-sized specks) lies under the drawn rim.
+export const CRATER_WIPE = [1.38, 1.5];
+const CRATER_WOBBLE = [[5, 0.035], [9, 0.02]]; // [lobes around the crater, share of the distance]
+
+/** Land rectangle of a level: every height node above WATER_LEVEL. */
+export function landBounds(level) {
+  const h = level.height;
+  let minI = Infinity, maxI = -Infinity, minJ = Infinity, maxJ = -Infinity;
+  for (let j = 0; j < h.nz; j++) {
+    const row = j * h.nx;
+    for (let i = 0; i < h.nx; i++) {
+      if (h.data[row + i] <= WATER_LEVEL) continue;
+      if (i < minI) minI = i;
+      if (i > maxI) maxI = i;
+      if (j < minJ) minJ = j;
+      if (j > maxJ) maxJ = j;
+    }
+  }
+  if (minI > maxI) return { minX: level.minX, minZ: level.minZ, maxX: level.minX, maxZ: level.minZ };
+  return {
+    minX: level.minX + minI * h.cell, maxX: level.minX + maxI * h.cell,
+    minZ: level.minZ + minJ * h.cell, maxZ: level.minZ + maxJ * h.cell,
+  };
+}
+
+/**
+ * Where the map lies: `bounds` {minX, minZ, maxX, maxZ} plus WEAR_MARGIN, at `cell` metres
+ * per texel, in whole tiles. When that would be wider or deeper than `maxSize` texels (the
+ * GPU's largest texture), the first coarser cell of WEAR_CELL_FALLBACK that fits is used;
+ * `wanted` keeps the cell asked for, so the page can say so.
+ */
+export function wearLayout(bounds, cell, maxSize = Infinity) {
+  const minX = bounds.minX - WEAR_MARGIN, minZ = bounds.minZ - WEAR_MARGIN;
+  const w = bounds.maxX - bounds.minX + 2 * WEAR_MARGIN, d = bounds.maxZ - bounds.minZ + 2 * WEAR_MARGIN;
+  const tilesFor = (metres, c) => Math.max(1, Math.ceil(metres / c / WEAR_TILE));
+  const fitting = Math.floor(maxSize / WEAR_TILE) * WEAR_TILE;
+  const fits = (c) => tilesFor(w, c) * WEAR_TILE <= fitting && tilesFor(d, c) * WEAR_TILE <= fitting;
+  const wanted = cell;
+  if (!fits(cell)) {
+    cell = WEAR_CELL_FALLBACK.find((c) => c > wanted && fits(c));
+    if (cell === undefined) {
+      cell = WEAR_CELL_FALLBACK[WEAR_CELL_FALLBACK.length - 1];
+      while (!fits(cell)) cell *= 2;
+    }
+  }
+  const tilesX = tilesFor(w, cell), tilesZ = tilesFor(d, cell);
+  return { minX, minZ, cell, wanted, tilesX, tilesZ, nx: tilesX * WEAR_TILE, nz: tilesZ * WEAR_TILE };
+}
+
+/** An empty map over `layout` (wearLayout). */
+export function createWearGrid(layout) {
+  const n = layout.tilesX * layout.tilesZ;
+  const dirty = new Int32Array(n * 4);
+  for (let t = 0; t < n; t++) dirty[t * 4] = WEAR_TILE; // x0 past x1: clean
+  return {
+    layout,
+    tiles: new Array(n).fill(null), // Uint8Array(WEAR_TILE^2 * 4) per tile, or null (all zero)
+    dirty, // per tile x0, z0, x1, z1 (texels in the tile, inclusive); x0 = WEAR_TILE: clean
+    dirtyList: [],
+    stamped: 0, // stamps of the log drawn so far
+    craters: [], // {x, z, r, at}: `at` stamps were drawn before it
+  };
+}
+
+/** Bytes of CPU memory the tiles hold now. */
+export function wearBytes(grid) {
+  let n = 0;
+  for (const t of grid.tiles) if (t) n += t.length;
+  return n;
+}
+
+/** The four bytes of texel (i, j), or null outside the map (zeros where never written). */
+export function texelAt(grid, i, j) {
+  const L = grid.layout;
+  if (i < 0 || j < 0 || i >= L.nx || j >= L.nz) return null;
+  const tile = grid.tiles[Math.floor(j / WEAR_TILE) * L.tilesX + Math.floor(i / WEAR_TILE)];
+  if (!tile) return [0, 0, 0, 0];
+  const o = ((j % WEAR_TILE) * WEAR_TILE + (i % WEAR_TILE)) * 4;
+  return [tile[o], tile[o + 1], tile[o + 2], tile[o + 3]];
+}
+
+function tileOf(grid, t) {
+  return grid.tiles[t] ?? (grid.tiles[t] = new Uint8Array(WEAR_TILE * WEAR_TILE * 4));
+}
+
+/** Marks texels i0..i1, j0..j1 (inclusive, inside the map) as changed, tile by tile. */
+export function markDirty(grid, i0, j0, i1, j1) {
+  const L = grid.layout, d = grid.dirty;
+  for (let tz = Math.floor(j0 / WEAR_TILE); tz <= Math.floor(j1 / WEAR_TILE); tz++) {
+    for (let tx = Math.floor(i0 / WEAR_TILE); tx <= Math.floor(i1 / WEAR_TILE); tx++) {
+      const t = tz * L.tilesX + tx, o = t * 4;
+      const x0 = Math.max(i0 - tx * WEAR_TILE, 0), x1 = Math.min(i1 - tx * WEAR_TILE, WEAR_TILE - 1);
+      const z0 = Math.max(j0 - tz * WEAR_TILE, 0), z1 = Math.min(j1 - tz * WEAR_TILE, WEAR_TILE - 1);
+      if (d[o] === WEAR_TILE) {
+        grid.dirtyList.push(t);
+        d[o] = x0; d[o + 1] = z0; d[o + 2] = x1; d[o + 3] = z1;
+      } else {
+        if (x0 < d[o]) d[o] = x0;
+        if (z0 < d[o + 1]) d[o + 1] = z0;
+        if (x1 > d[o + 2]) d[o + 2] = x1;
+        if (z1 > d[o + 3]) d[o + 3] = z1;
+      }
+    }
+  }
+}
+
+/**
+ * Hands every changed rectangle to `fn(x, z, w, h, tile, tx0, tz0)` and marks it clean: (x, z)
+ * the rectangle's first texel in the map, w x h its size, `tile` the tile's bytes (rows of
+ * WEAR_TILE texels), (tx0, tz0) the rectangle's first texel inside the tile. Returns how many.
+ */
+export function takeDirty(grid, fn) {
+  const d = grid.dirty, L = grid.layout;
+  const n = grid.dirtyList.length;
+  for (let k = 0; k < n; k++) {
+    const t = grid.dirtyList[k], o = t * 4;
+    const tx = t % L.tilesX, tz = Math.floor(t / L.tilesX);
+    fn(tx * WEAR_TILE + d[o], tz * WEAR_TILE + d[o + 1], d[o + 2] - d[o] + 1, d[o + 3] - d[o + 1] + 1, tileOf(grid, t), d[o], d[o + 1]);
+    d[o] = WEAR_TILE;
+  }
+  grid.dirtyList.length = 0;
+  return n;
+}
+
+/** Deterministic noise in [0, 1) for texel (i, j) and stamp `s`. */
+function hash3(i, j, s) {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s + 1, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Smooth deterministic noise in [0, 1) at texel (i, j) for stamp `s`: hash3 on a lattice of
+ * MESSY_CELL texels, blended bilinearly, so a turning stamp's ragged edge is lumpy rather
+ * than a staircase of single texels.
+ */
+function smoothNoise(i, j, s) {
+  const x = i / MESSY_CELL, z = j / MESSY_CELL, x0 = Math.floor(x), z0 = Math.floor(z);
+  const fx = x - x0, fz = z - z0;
+  const a = hash3(x0, z0, s), b = hash3(x0 + 1, z0, s), c = hash3(x0, z0 + 1, s), d = hash3(x0 + 1, z0 + 1, s);
+  return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+}
+
+/** The heading's fixed turn over 180 degrees: 0 to HEADING_BINS - 1. */
+export function headingBin(heading) {
+  let a = heading % Math.PI;
+  if (a < 0) a += Math.PI;
+  return Math.round((a / Math.PI) * HEADING_BINS) % HEADING_BINS;
+}
+
+/** B for heading bin `bin` and offset `q` (band half-widths) across the bin's direction. */
+export function trackCode(bin, q) {
+  const t = (Math.min(ACROSS_RANGE, Math.max(-ACROSS_RANGE, q)) + ACROSS_RANGE) / (2 * ACROSS_RANGE);
+  return bin * 16 + 1 + Math.round(t * (ACROSS_LEVELS - 1));
+}
+
+/** {bin, q} of a B value (trackCode's inverse, q to its step), or null for no track or churn. */
+export function decodeTrack(code) {
+  const a = code & 15;
+  if (a === 0) return null;
+  return { bin: code >> 4, q: ((a - 1) / (ACROSS_LEVELS - 1)) * 2 * ACROSS_RANGE - ACROSS_RANGE };
+}
+
+const RECT = { i0: 0, j0: 0, i1: 0, j1: 0 };
+
+/**
+ * The texel rectangle a band covers: centre (cx, cz), unit forward (fx, fz), half length
+ * `hl` along it and half width `hw` across, plus one texel for the edge's falloff; clipped to
+ * the map. {i0, j0, i1, j1} inclusive (one reused object: read it before the next call), or
+ * null when it misses the map.
+ */
+export function bandRect(layout, cx, cz, fx, fz, hl, hw) {
+  const ex = Math.abs(fx) * hl + Math.abs(fz) * hw + layout.cell;
+  const ez = Math.abs(fz) * hl + Math.abs(fx) * hw + layout.cell;
+  const i0 = Math.max(0, Math.floor((cx - ex - layout.minX) / layout.cell));
+  const i1 = Math.min(layout.nx - 1, Math.floor((cx + ex - layout.minX) / layout.cell));
+  const j0 = Math.max(0, Math.floor((cz - ez - layout.minZ) / layout.cell));
+  const j1 = Math.min(layout.nz - 1, Math.floor((cz + ez - layout.minZ) / layout.cell));
+  if (i0 > i1 || j0 > j1) return null;
+  RECT.i0 = i0; RECT.j0 = j0; RECT.i1 = i1; RECT.j1 = j1;
+  return RECT;
+}
+
+/**
+ * Writes one band (see the header): centre (cx, cz), unit forward (fx, fz), half length `hl`
+ * and half width `hw`; `bin` its heading bin, or -1 for churn; `messy` > 0 seeds the turning
+ * noise and softens the ends.
+ */
+function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
+  const endSoft = messy ? PIVOT_END_SOFT : 0;
+  const L = grid.layout, c = L.cell;
+  // The texel's true offset across the band (v), signed along the bin's own cross direction,
+  // so it means the same for either driving direction and has no sawtooth between bins.
+  const ab = (Math.max(bin, 0) * Math.PI) / HEADING_BINS;
+  const side = -fz * -Math.sin(ab) + fx * Math.cos(ab) < 0 ? -1 : 1;
+  const reach = wet ? hl + WET_REACH : hl;
+  const r = bandRect(L, cx, cz, fx, fz, reach, hw);
+  if (!r) return;
+  const i0 = r.i0, j0 = r.j0, i1 = r.i1, j1 = r.j1;
+  let touched = false;
+  for (let j = j0; j <= j1; j++) {
+    const wz = L.minZ + (j + 0.5) * c - cz;
+    const tz = Math.floor(j / WEAR_TILE), oz = (j % WEAR_TILE) * WEAR_TILE;
+    for (let i = i0; i <= i1; i++) {
+      const wx = L.minX + (i + 0.5) * c - cx;
+      const u = Math.abs(wx * fx + wz * fz), v = -wx * fz + wz * fx;
+      const cv = Math.min(1, (hw - Math.abs(v)) / c + 0.5);
+      if (cv <= 0) continue;
+      const cu = Math.min(1, (hl - u) / (c + endSoft) + 0.5);
+      let cov = cu > 0 ? cu * cv : 0;
+      if (cov > 0 && messy) cov *= 0.55 + 0.6 * smoothNoise(i, j, messy);
+      const val = Math.min(255, Math.round(cov * 255));
+      const wetVal = wet ? Math.round(Math.min(1, (reach - u) / WET_REACH) * cv * 255) : 0;
+      if (val === 0 && wetVal <= 0) continue;
+      const tile = tileOf(grid, tz * L.tilesX + Math.floor(i / WEAR_TILE));
+      const o = (oz + (i % WEAR_TILE)) * 4;
+      if (val > tile[o]) tile[o] = val;
+      if (val >= 128) tile[o + 2] = bin < 0 ? CHURN_CODE : trackCode(bin, (side * v) / hw);
+      if (wetVal > tile[o + 3]) tile[o + 3] = Math.min(255, wetVal);
+      touched = true;
+    }
+  }
+  if (touched) markDirty(grid, i0, j0, i1, j1);
+}
+
+/** Draws stamp `k` of the log `data` (see the header). */
+export function drawStamp(grid, data, k) {
+  const o = k * STAMP_FLOATS;
+  const x = data[o], z = data[o + 1], heading = data[o + 2], wet = data[o + 3] > 0.5, flags = data[o + 4] | 0;
+  const kind = KIND_NAMES[flags & 3] ?? 'unknown';
+  const fx = Math.cos(heading), fz = Math.sin(heading);
+  const g = GAUGE[kind];
+  if ((flags & STAMP_PIVOT) === 0) {
+    const hl = TRACK_SPACING / 2 + STAMP_OVERLAP, hw = BAND[kind] / 2, bin = headingBin(heading);
+    stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, bin, 0);
+    stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, bin, 0);
+    return;
+  }
+  const hl = LENGTH[kind] / 2, hw = (BAND[kind] / 2) * PIVOT_WIDEN;
+  stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 1);
+  stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 2);
+  // The smear between the tracks, so the patch has no clean hole in its middle.
+  stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3);
+}
+
+/** Writes a crater at (x, z) of radius r (see the header) and returns the texel rectangle or null. */
+export function drawCrater(grid, x, z, r) {
+  const L = grid.layout, c = L.cell;
+  const { core, outer } = CRATER_PROFILE;
+  let wobbleMax = 0;
+  for (const [, a] of CRATER_WOBBLE) wobbleMax += a;
+  const reach = (r * outer) / (1 - wobbleMax) + c;
+  const found = bandRect(L, x, z, 1, 0, reach, reach);
+  if (!found || !(r > 0)) return null;
+  const rect = { ...found };
+  const smooth = (a, b, t) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
+  // The wobble's phases from the crater's position (deterministic: restamping gives the same bytes).
+  const p0 = hash3(Math.round(x * 4), Math.round(z * 4), 101) * Math.PI * 2;
+  const p1 = hash3(Math.round(x * 4), Math.round(z * 4), 202) * Math.PI * 2;
+  for (let j = rect.j0; j <= rect.j1; j++) {
+    const wz = L.minZ + (j + 0.5) * c - z;
+    for (let i = rect.i0; i <= rect.i1; i++) {
+      const wx = L.minX + (i + 0.5) * c - x;
+      const d = Math.hypot(wx, wz) / r;
+      if (d * (1 - wobbleMax) >= outer) continue;
+      const a = Math.atan2(wz, wx);
+      const ragged = d * (1 + CRATER_WOBBLE[0][1] * Math.sin(CRATER_WOBBLE[0][0] * a + p0) + CRATER_WOBBLE[1][1] * Math.sin(CRATER_WOBBLE[1][0] * a + p1));
+      const g = Math.round(255 * Math.min(1, Math.max(0, (outer - ragged) / (outer - core))));
+      const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], ragged); // the drawn (wobbled) distance
+      if (g <= 0 && keep >= 1) continue;
+      const t = Math.floor(j / WEAR_TILE) * L.tilesX + Math.floor(i / WEAR_TILE);
+      const tile = tileOf(grid, t);
+      const o = ((j % WEAR_TILE) * WEAR_TILE + (i % WEAR_TILE)) * 4;
+      if (g > tile[o + 1]) tile[o + 1] = g;
+      tile[o] = Math.round(tile[o] * keep);
+      tile[o + 3] = Math.round(tile[o + 3] * keep);
+    }
+  }
+  markDirty(grid, rect.i0, rect.j0, rect.i1, rect.j1);
+  return rect;
+}
+
+/**
+ * Empties the map for a new match: every allocated tile zeroed and marked changed (the next
+ * upload sends only those tiles, not the whole map), no stamps drawn, no craters kept.
+ */
+export function clearWear(grid) {
+  const L = grid.layout;
+  grid.tiles.forEach((tile, t) => {
+    if (!tile) return;
+    tile.fill(0);
+    const tx = t % L.tilesX, tz = Math.floor(t / L.tilesX);
+    markDirty(grid, tx * WEAR_TILE, tz * WEAR_TILE, tx * WEAR_TILE + WEAR_TILE - 1, tz * WEAR_TILE + WEAR_TILE - 1);
+  });
+  grid.stamped = 0;
+  grid.craters.length = 0;
+}
+
+/**
+ * Draws the stamps added to `tracks` since the last call (`tracks.count` since then).
+ * Returns how many were drawn.
+ */
+export function stampNewTracks(grid, tracks) {
+  const from = grid.stamped;
+  for (let k = from; k < tracks.count; k++) drawStamp(grid, tracks.data, k);
+  grid.stamped = Math.max(from, tracks.count);
+  return grid.stamped - from;
+}
+
+/** A crater now, kept for restamping. */
+export function stampCraterNow(grid, x, z, r) {
+  grid.craters.push({ x, z, r, at: grid.stamped });
+  return drawCrater(grid, x, z, r);
+}
+
+/**
+ * Clears the map and draws the whole log again, with the craters at their places in the
+ * order, and marks every allocated tile as changed. The same bytes as drawing it as it came.
+ */
+export function restampAllTracks(grid, tracks) {
+  for (const t of grid.tiles) if (t) t.fill(0);
+  let c = 0;
+  const craters = grid.craters;
+  for (let k = 0; k < tracks.count; k++) {
+    while (c < craters.length && craters[c].at <= k) { drawCrater(grid, craters[c].x, craters[c].z, craters[c].r); c++; }
+    drawStamp(grid, tracks.data, k);
+  }
+  for (; c < craters.length; c++) drawCrater(grid, craters[c].x, craters[c].z, craters[c].r);
+  grid.stamped = tracks.count;
+  const L = grid.layout;
+  grid.tiles.forEach((t, n) => {
+    if (!t) return;
+    const tx = n % L.tilesX, tz = Math.floor(n / L.tilesX);
+    markDirty(grid, tx * WEAR_TILE, tz * WEAR_TILE, tx * WEAR_TILE + WEAR_TILE - 1, tz * WEAR_TILE + WEAR_TILE - 1);
+  });
+}

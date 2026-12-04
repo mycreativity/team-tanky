@@ -20,7 +20,8 @@
 //             + mix(coolShadow, sky, N.y * 0.5 + 0.5) * bakedSky)
 // N from the height texture in the fragment shader, by central differences NORMAL_REACH
 // metres either side (wide enough to hide the 0.01 m steps of height.u16); bakedSun and
-// bakedSky from bake.png; liveShadow from the shadow map (props, later). The terrain does
+// bakedSky from bake.png; liveShadow from the shadow maps (the props' in the sun's cached map,
+// the tanks' in the movers' map: stage.js LIVE_SHADOW_GLSL). The terrain does
 // not cast into the shadow map: its own shadows are in the bake. The colours of the light
 // are GROUND_LIGHT in stage.js.
 //
@@ -38,13 +39,15 @@
 // which runs on webglcontextrestored: the Level is the authority, the GPU only a copy.
 
 import * as THREE from 'three';
-import { applyHaze, GROUND_LIGHT } from './stage.js';
+import { applyHaze, GROUND_LIGHT, LIVE_SHADOW_GLSL } from './stage.js';
 import { buildTerrainGrid, placeTerrainGrid, halfFloatBits, TERRAIN_DETAIL } from './terrain_grid.js';
 import { GROUND } from '../world/level.js';
 import { buildWaterField } from './water_field.js';
 import { PATH_BINS } from '../world/path_dir.js';
 import { GRID_PARS, GRID_MAIN, createGridOverlay } from './grid_overlay.js';
 import { TEXTURE_METRES, TEXTURE_CONTRAST, TEXTURE_SATURATION, makeGroundTexture, balance } from './textures.js';
+import { RIB_PERIOD, TREAD_Q } from './wear_map.js';
+import { ACROSS_LEVELS, ACROSS_RANGE, CRATER_PROFILE, CRATER_COVER, CRATER_COVER_JITTER } from './wear_stamp.js';
 
 const REACH_MARGIN = 8; // metres beyond the measured view of the ground
 const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of shade against sun)
@@ -74,6 +77,9 @@ const MOSS_COLOR = '#5f6a35'; // grass in and around mud (G4)
 const WATER_ZENITH = '#716b65', WATER_GRAZING = '#7d8186';
 const WATER_UNDER = 0.75; // the mud under the film, lit, times this
 const WATER_FRESNEL = [0.5, 0.75]; // share of the reflection looking down and at grazing angles
+// Water standing in a track's ruts (wear map, fix round 2): a thin dark film, so a watery rut
+// stays darker than the mud (the board's wet ruts are 0.53-0.73x the ground beside them).
+const RUT_WATER_UNDER = 0.5, RUT_WATER_FRESNEL = [0.12, 0.3];
 
 const VERTEX_PARS = /* glsl */ `
 uniform sampler2D uHeight;
@@ -182,6 +188,8 @@ uniform sampler2D uPathDir;
 uniform vec4 uPathGrid; // minX, minZ, cell of the path-direction map
 uniform vec2 uPathSize; // its texels along x and z
 float gWet; // wetness of this pixel (water_field.js), read by layerColour
+float gRutShare = 0.0; // share of this pixel's standing water that is rut water (wear map; WATER darkens it)
+float gMpp = 0.0; // metres per pixel of the projected ground (set in the painted albedo)
 vec4 gSide; // rock's side projection (z, -y) and the weight of it (faces turned east or west), .w unused
 vec4 gSideGrad; // dFdx and dFdy of the side projection
 vec3 gRockVar; // large-scale colour of rock: strata in height, patches, warm and cool (zero mean)
@@ -349,6 +357,7 @@ const ALBEDO_PAINTED = /* glsl */ `
     // Textures, projected along the view.
     vec2 pw = vec2(vTerrain.x, vTerrain.z - ${TAN_40.toFixed(4)} * vTerrain.y);
     vec2 gx = dFdx(pw), gy = dFdy(pw);
+    gMpp = max(length(gx), length(gy));
     // Rock's side projection and its large-scale variation (layerColour, i == 7).
     vec2 ps = vec2(vTerrain.z, -vTerrain.y);
     gSide = vec4(ps, smoothstep(0.45, 0.8, abs(terrainN.x)), 0.0);
@@ -381,13 +390,9 @@ const ALBEDO_PAINTED = /* glsl */ `
 // Lighting (research section 2) from diffuseColor, terrainN and the bake at tuv. Shared with
 // the decals, so they are lit exactly like the ground under them.
 const LIGHT = /* glsl */ `
+  // The sun's cached map and the movers' map (the tanks), faded out with the zoom (stage.js).
   float liveShadow = 1.0;
-  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-    DirectionalLightShadow terrainShadow = directionalLightShadows[ 0 ];
-    liveShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], terrainShadow.shadowMapSize,
-      terrainShadow.shadowBias, terrainShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
-    liveShadow = mix(1.0, liveShadow, uLiveShadowFade); // fades out with the zoom (stage.js)
-  #endif
+  ${LIVE_SHADOW_GLSL}
   vec4 baked = texture2D(uBake, tuv);
   float sunVis = min(baked.r, liveShadow);
   vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * sunVis;
@@ -408,13 +413,17 @@ const WATER = /* glsl */ `
   if (waterMask > 0.0) {
     vec3 V = normalize(cameraPosition - vTerrain);
     float grazing = smoothstep(0.2, 0.7, 1.0 - V.y);
-    vec3 under = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * ${WATER_UNDER.toFixed(2)};
+    vec3 under = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * mix(${WATER_UNDER.toFixed(2)}, ${RUT_WATER_UNDER.toFixed(2)}, gRutShare);
     vec3 sky = mix(uSkyZenith, uSkyGrazing, grazing) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g);
-    vec3 water = mix(under, sky, mix(${WATER_FRESNEL[0].toFixed(2)}, ${WATER_FRESNEL[1].toFixed(2)}, grazing));
+    vec3 water = mix(under, sky, mix(mix(${WATER_FRESNEL[0].toFixed(2)}, ${RUT_WATER_FRESNEL[0].toFixed(2)}, gRutShare),
+                                     mix(${WATER_FRESNEL[1].toFixed(2)}, ${RUT_WATER_FRESNEL[1].toFixed(2)}, gRutShare), grazing));
     water *= 0.94 + 0.12 * tNoise(vTerrain.xz * vec2(0.35, 1.4));
     vec2 rp = vTerrain.xz * 7.0;
     vec3 rn = normalize(vec3((tNoise(rp) - 0.5) * 0.35, 1.0, (tNoise(rp + 7.3) - 0.5) * 0.35));
+    // In rut water (thin lines, where twinkle shows most) the 7/m ripple's glint fades out
+    // before it would alias; open puddles keep the look they had.
     float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), 160.0) * 1.2 * smoothstep(0.7, 0.9, tNoise(rp * 0.37 + 3.1))
+                * mix(1.0, 1.0 - smoothstep(0.25, 0.45, 7.0 * gMpp), gRutShare)
                 + pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 12.0) * 0.06;
     water += uSunColor * glint * sunVis;
     reflectedLight.directDiffuse *= 1.0 - waterMask;
@@ -424,6 +433,367 @@ const WATER = /* glsl */ `
 
 /** GLSL the decals share with the ground: vertex pars (terrainSurface), fragment pars, lighting. */
 export const TERRAIN_GLSL = { vertexPars: VERTEX_PARS, fragmentPars: FRAGMENT_PARS, light: LIGHT };
+
+// Tracks and scorch from the wear map (wear_map.js, wear_stamp.js; ?sandbox only), after the
+// albedo and before the light. The owner's brief: real caterpillar tracks, two bands of short
+// cross-bars across the driving direction, readable at the normal zoom on every ground,
+// sometimes deep (sunk into mud, with water standing in them), sometimes very light, never
+// uniform.
+//  - Craters (G, the distance from the nearest crater's centre): a bowl of brown burnt earth,
+//    SCORCH_CORE in its deepest part and SCORCH_EDGE at its wall, a broken-up rim of
+//    thrown-out earth (a little towards CHURN_EARTH) fading into the ground over
+//    CRATER_COVER, dark clods on the rim and a few spilled past it (two octaves on a turned
+//    lattice, so they never read as square specks), and their relief in light: the normal
+//    bends by the slope of craterHeight along the direction away from the centre (G's
+//    gradient over CRATER_SLOPE_REACH metres from four more fetches, on crater pixels only).
+//  - The band is R cut at half cover (a slightly ragged cut, broken by a 1 m noise where the
+//    ground was churned), the cut as wide as about a pixel, so its edge is sharp at any zoom
+//    although a texel is 0.25 m.
+//  - The four texels around the pixel give the heading bins and, per texel, the offset across
+//    the band (B, wear_stamp.js trackCode), which is carried to the pixel by its own offset
+//    from the texel centre (in BAND_HALF metres) and averaged per bin. So the pixel knows
+//    where across the band it lies: the tread's row (wear_map.js TREAD_Q) and the rut's
+//    profile come from it, and the full painting shows (rims, lit rib tops, lug holes).
+//  - The cross-bars are the tread painting laid along the bin's direction (the rib phase is
+//    the distance along it from the world's origin), dry or wet by A / R, sampled sharper than
+//    its footprint (RIB_SHARPEN) when a rib has the pixels for it (RIB_PX).
+//  - Depth (0 a faint print, 1 a deep rut) is the ground's softness under the pixel
+//    (TRACK_SOFTNESS per paint channel: mud, wet sand deepest; earth medium; grass, paths
+//    barely a dent), at least 0.9 where the stamp was wet, varied along the track by an 8 m
+//    noise. On firm ground a long noise (TRACK_LIGHT_NOISE metres) also fades whole stretches
+//    of track down to TRACK_LIGHTEST and back: fully on paths and dry grass, nearly so on grass
+//    (softness 0.3, down to about 0.3), not at all from softness 0.55 (earth, mud), on wet
+//    tracks or on turning churn.
+//  - Colour: a print is the ground's own colour flattened (0.9 at the lightest, 0.72 deep)
+//    with the ribs only darkening it (rib exponent 0.35 light to 0.8 deep); a rut is the tread
+//    painting with its rib tops lifted in brightness only (RIB_TOP_GAIN, warm light grey) and
+//    a dark contact line inside each edge (faded where another pass covers the pixel).
+//    Where grass dominates and the ground is dry the band stays a print (crushed grass).
+//  - Depth in light: the rut has a profile across the band (rutProfile: a flat bottom, walls
+//    near the edges, a raised rim just outside), as deep as RUT_DEPTH times depth; the normal
+//    bends by its slope along the bin's cross direction, so the wall facing the sun is lit,
+//    the far wall shaded and the rims catch the light, all by the real sun. In mud that is a
+//    clear trench; on grass almost none.
+//  - Turning churn is the ground pulled towards CHURN_EARTH (lighter than the ruts), dark only
+//    in small clods, lumpy in light.
+//  - Water: in watery mud (the level's standing water, its wet ground, or a wet stamp in a
+//    stretch picked by a 7 m noise) water stands in the gaps between the ribs (RIB_GAP of the
+//    rib phase along the heading bin, so regular strips between straight bars), inside the
+//    band. The ground's own water shader (WATER) draws it, darker and with less sky for the
+//    rut share (RUT_WATER_UNDER, RUT_WATER_FRESNEL), so a watery rut stays darker than the mud.
+//    A puddle a track crosses keeps half its water in the ruts.
+//  - Zoomed out (metres per pixel from TRACK_FADE[0] to [1]) a dry track fades to TRACK_FAR
+//    of its strength and a wet one stays (spec "Sporen": in mud they stay a line).
+// After the light, wet ruts get a faint sky film, a broad sheen in their bottom and warm thin
+// glints (GLINT) on the rib edges and band edges, from a coarse ripple and a fine one, both
+// fading out before they would alias (so nothing twinkles while panning).
+const SCORCH_CORE = '#3a2c22', SCORCH_EDGE = '#5e4632'; // brown burnt earth, not tar
+// Craters (board r4-A): a brown, burnt bowl and a lumpy rim of thrown-out earth with clods.
+const CRATER_RIM_EARTH = 0.35; // how far the rim's colour goes from the ground towards CHURN_EARTH
+const CRATER_CLOD_DARK = 0.62; // a clod's colour, times what lies under it
+const CRATER_SLOPE_REACH = 0.6; // metres either side over which the relief reads G's gradient
+const CRATER_DEPTH = 0.3; // radii: the bowl's depth for the light (the ground itself stays flat)
+const CRATER_RIM = 0.1; // radii: the rim's height
+const CRATER_RELIEF = 1.0; // the relief's strength in the light
+const CHURN_EARTH = '#8a6a48'; // turned-over earth, lighter than a rut
+const TREAD_GAIN = 0.8;
+const RUT_DEPTH = 0.14; // metres, the deepest rut (softness 1, mud)
+const BAND_HALF = 0.32; // metres, a band's half width in the shader (between light 0.285 and heavy 0.355)
+const RIB_TOP_GAIN = 1.5; // a rut's rib tops lifted this much above the tread's mean (in brightness only)
+const RIB_TOP_TINT = [1.0, 0.94, 0.85]; // the lift's colour: warm light grey, not the painting's orange
+const RIB_GAP = [0.5, 0.85]; // the gap between two ribs, as a part of the rib period (where rut water stands)
+const GLINT = { gain: 1.3, power: 40, tint: [1.0, 0.93, 0.8] };
+const RUT_MAX_SHARE = 0.68; // a rut's mean at most this share of the ground's brightness
+const TRACK_FADE = [0.25, 0.8], TRACK_FAR = 0.3;
+const TRACK_LIGHT_NOISE = 11; // metres; firm-ground stretches fade by a noise this long
+const TRACK_LIGHTEST = 0.25; // the faintest a firm-ground stretch gets
+const RUT_SKY = '#8f9aa3'; // the sky in the ruts' water (the board's brightest water)
+const RIM_LIFT = [0.16, 0.3]; // the rim of pushed-up earth beside a deep band, dry and wet, this much lighter
+const RIB_SHARPEN = 0.6; // the tread's mip footprint times this (a sharper mip, about -0.7 levels)
+const RIB_PX = [2.4, 3.6]; // pixels per rib from which sharpening and contrast boost fade in
+// How soft each ground channel is (GROUND order): how deep a track presses into it, 0 a faint
+// print (hard path, dry grass), 1 a deep rut (mud). The owner: "sometimes deep, sometimes very light".
+const TRACK_SOFTNESS = [0.3, 0.2, 0.55, 0.1, 1.0, 0.75, 0.9, 0.0];
+
+const WEAR_PARS = /* glsl */ `
+uniform sampler2D uWear, uTread;
+uniform vec4 uWearGrid; // minX, minZ, cell
+uniform vec2 uWearSize; // texels along x and z
+uniform vec2 uTreadLen; // metres of ground per repeat of the dry and the wet tread
+uniform vec3 uScorchCore, uScorchEdge, uRutSky, uChurnEarth;
+float gTrackWater; // wet rut at this pixel, outside the standing water (film, 0 to 1)
+float gTrackGlint; // wet rib tops and band edges (glints)
+float gTrackSheen; // a wet rut's bottom (broad sheen)
+float gWearMpp; // metres per pixel
+float gRibSharp; // the tread's mip footprint times this (RIB_SHARPEN with room, 1 when a rib is too few pixels)
+
+vec4 wearAt(vec2 xz) { return texture2D(uWear, (xz - uWearGrid.xy) / (uWearGrid.z * uWearSize)); }
+
+// One tread (k 0 dry, 1 wet) at world point p along heading bin bin, at row v of the band
+// (0 one edge, 0.5 the middle, 1 the other), with p's screen derivatives dpx, dpy.
+vec3 treadOf(float bin, float k, vec2 p, vec2 dpx, vec2 dpy, float v) {
+  float a = bin * (3.14159265 / 16.0);
+  vec2 d = vec2(cos(a), sin(a));
+  float len = k < 0.5 ? uTreadLen.x : uTreadLen.y;
+  vec2 uv = vec2(dot(p, d) / len, (k + clamp(v, 0.03, 0.97)) * 0.5);
+  float g = gRibSharp / len;
+  return textureGrad(uTread, uv, vec2(dot(dpx, d) * g, 0.0), vec2(dot(dpy, d) * g, 0.0)).rgb;
+}
+vec3 treadMix(float bin, float wet, vec2 p, vec2 dpx, vec2 dpy, float v) {
+  vec3 dry = wet < 0.99 ? treadOf(bin, 0.0, p, dpx, dpy, v) : vec3(0.0);
+  vec3 wt = wet > 0.01 ? treadOf(bin, 1.0, p, dpx, dpy, v) : vec3(0.0);
+  return dry * ${TREAD_GAIN.toFixed(2)} * (1.0 - wet) + wt * wet;
+}
+// A crater's height (in radii) at distance d from its centre (in radii): a bowl, deepest at
+// the centre, and a raised rim around the hole.
+float craterHeight(float d) {
+  return -${CRATER_DEPTH.toFixed(2)} * (1.0 - smoothstep(0.0, 0.92, d)) + ${CRATER_RIM.toFixed(2)} * exp(-pow((d - 1.0) / 0.24, 2.0));
+}
+// The rut's height across the band at offset q (band half-widths), in units of its depth:
+// -1 on the flat bottom, walls from 0.7 to 1.0, a raised rim (RIM 0.35) just outside.
+float rutProfile(float q) {
+  float a = abs(q);
+  return -(1.0 - smoothstep(0.7, 1.0, a)) + 0.35 * smoothstep(0.95, 1.15, a) * (1.0 - smoothstep(1.2, 1.6, a));
+}
+`;
+
+/** The wear albedo GLSL; `painted`: the painted ground's water and wetness are there (TEXTURE_PARS). */
+function wearAlbedo(painted) {
+  return /* glsl */ `
+  gTrackWater = 0.0; gTrackGlint = 0.0; gTrackSheen = 0.0;
+  {
+    vec2 wp = vTerrain.xz;
+    vec2 dpx = dFdx(wp), dpy = dFdy(wp); // outside the branches: derivatives need every pixel
+    float mpp = max(length(dpx), length(dpy)); // metres per pixel
+    gWearMpp = mpp;
+    float ribRoom = smoothstep(${RIB_PX[0].toFixed(1)}, ${RIB_PX[1].toFixed(1)}, ${RIB_PERIOD.toFixed(2)} / max(mpp, 1e-4));
+    gRibSharp = mix(1.0, ${RIB_SHARPEN.toFixed(2)}, ribRoom);
+    vec2 wt = (wp - uWearGrid.xy) / uWearGrid.z;
+    vec4 w = texture2D(uWear, wt / uWearSize);
+    if (w.g > 0.004) {
+      // A crater: G gives the distance from its centre in radii (wear_stamp.js CRATER_PROFILE).
+      float cd = ${CRATER_PROFILE.outer.toFixed(2)} - w.g * ${(CRATER_PROFILE.outer - CRATER_PROFILE.core).toFixed(2)};
+      // Lumps: two smooth octaves, one on a turned lattice (an axis-aligned value noise cut at
+      // a threshold reads as square specks).
+      vec2 cp = mat2(0.8, -0.6, 0.6, 0.8) * wp;
+      float lump = tNoise(wp * 1.7 + 17.0) * 0.65 + tNoise(cp * 4.3 - 5.0) * 0.35;
+      // Whole arcs of the rim (a 3-4 m noise, about a crater's size) throw out more earth or
+      // almost none, so seen from afar no crater wears an even light ring.
+      float arcs = smoothstep(0.3, 0.7, tNoise(wp * 0.28 + 41.0));
+      vec3 ground = diffuseColor.rgb;
+      // Thrown clods (about 0.3 m) on the rim and, sparser, spilled past it to the profile's
+      // end; faded out before they would shrink to specks.
+      float clodFade = 1.0 - smoothstep(0.05, 0.1, mpp);
+      float cn = tNoise(cp * 3.1 + 3.0) * 0.6 + tNoise(cp * 7.3 - 11.0) * 0.4;
+      float thr = 0.6 + 0.14 * smoothstep(1.0, 1.5, cd);
+      float clod = smoothstep(thr, thr + 0.12, cn) * clodFade * smoothstep(0.72, 0.92, cd) * (1.0 - smoothstep(1.4, 1.53, cd));
+      // The rim: earth thrown out of the hole, in patches a little towards turned-over earth,
+      // broken up (never an even light ring).
+      vec3 rimCol = mix(ground, uChurnEarth, ${CRATER_RIM_EARTH.toFixed(2)} * (0.3 + 1.4 * lump) * (0.15 + 1.25 * arcs)) * (0.7 + 0.5 * lump);
+      // The bowl: brown burnt earth, darkest only in its deepest part.
+      vec3 burnt = mix(uScorchCore, uScorchEdge, smoothstep(0.1, 0.75, cd + (lump - 0.5) * 0.3)) * (0.85 + 0.3 * lump);
+      vec3 col = mix(burnt, rimCol, smoothstep(0.72, 0.98, cd + (lump - 0.5) * 0.22));
+      float cover = 1.0 - smoothstep(${CRATER_COVER[0].toFixed(2)}, ${CRATER_COVER[1].toFixed(2)}, cd + (lump - 0.5) * ${(2 * CRATER_COVER_JITTER).toFixed(2)});
+      diffuseColor.rgb = mix(ground, col, cover) * mix(1.0, ${CRATER_CLOD_DARK.toFixed(2)}, clod);
+      // Relief by the real sun: the profile's slope along the direction away from the centre
+      // (where G falls), so the bowl's far wall is lit, its near wall shaded and the rim
+      // catches the light. G's gradient over CRATER_SLOPE_REACH metres (at least 1.5 texels),
+      // so its direction does not step from texel to texel.
+      vec2 e = vec2(max(${CRATER_SLOPE_REACH.toFixed(2)}, 1.5 * uWearGrid.z), 0.0);
+      vec2 out2 = -vec2(wearAt(wp + e.xy).g - wearAt(wp - e.xy).g, wearAt(wp + e.yx).g - wearAt(wp - e.yx).g);
+      float ol = length(out2);
+      if (ol > 1e-4) {
+        float dh = (craterHeight(cd + 0.03) - craterHeight(cd - 0.03)) / 0.06;
+        dh *= mix(1.0, (0.35 + 1.1 * lump) * (0.2 + arcs), smoothstep(0.8, 0.95, cd)); // a lumpy, broken rim, not an even bead
+        vec2 grad = out2 / ol * dh * ${CRATER_RELIEF.toFixed(2)} * (1.0 - smoothstep(0.25, 0.6, mpp));
+        terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
+      }
+    }
+    if (w.r > 0.02) {
+      const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0);
+      // The four texels around the pixel: heading bin, offset across the band carried to this
+      // pixel, churn, and their bilinear weights times cover.
+      vec2 b = wt - 0.5;
+      vec2 f = fract(b);
+      ivec2 i0 = ivec2(floor(b)), mx = ivec2(uWearSize) - 1;
+      vec2 offs[4] = vec2[4](vec2(0.0), vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0));
+      float bins[4], qs[4], ws[4];
+      float churn = 0.0, wAll = 0.0;
+      for (int k = 0; k < 4; k++) {
+        vec4 t = texelFetch(uWear, clamp(i0 + ivec2(offs[k]), ivec2(0), mx), 0);
+        vec2 bw = mix(1.0 - f, f, offs[k]);
+        ws[k] = bw.x * bw.y * t.r;
+        wAll += ws[k];
+        float code = floor(t.b * 255.0 + 0.5);
+        float a = mod(code, 16.0);
+        bins[k] = -1.0; qs[k] = 0.0;
+        if (a > 0.5) {
+          bins[k] = floor(code / 16.0);
+          float ang = bins[k] * (PI / 16.0);
+          vec2 centre = uWearGrid.xy + (floor(b) + offs[k] + 0.5) * uWearGrid.z;
+          qs[k] = (a - 1.0) / ${(ACROSS_LEVELS - 1).toFixed(1)} * ${(2 * ACROSS_RANGE).toFixed(2)} - ${ACROSS_RANGE.toFixed(2)}
+                + dot(wp - centre, vec2(-sin(ang), cos(ang))) / ${BAND_HALF.toFixed(3)};
+        } else if (code > 0.5) {
+          churn += ws[k];
+        }
+      }
+      float churnShare = churn / max(wAll, 1e-4);
+      // The tread per heading bin, at the bin's averaged offset across the band.
+      vec3 tread = vec3(0.0);
+      float wsum = 0.0, wMain = 0.0, qMain = 0.0, binMain = 0.0;
+      for (int k = 0; k < 4; k++) {
+        if (bins[k] < 0.0 || ws[k] <= 0.0) continue;
+        bool seen = false;
+        for (int m = 0; m < k; m++) if (bins[m] == bins[k] && ws[m] > 0.0) seen = true;
+        if (seen) continue;
+        // The bin's offset: the heaviest texel's, averaged only with texels that agree with
+        // it (two parallel bands in one bin hold unrelated offsets; no phantom row between).
+        float qRef = qs[k], wRef = ws[k];
+        for (int m = k + 1; m < 4; m++) if (bins[m] == bins[k] && ws[m] > wRef) { wRef = ws[m]; qRef = qs[m]; }
+        float wk = 0.0, qk = 0.0;
+        for (int m = k; m < 4; m++) if (bins[m] == bins[k] && abs(qs[m] - qRef) < 0.6) { wk += ws[m]; qk += ws[m] * qs[m]; }
+        qk /= max(wk, 1e-5);
+        tread += wk * treadMix(bins[k], wet, wp, dpx, dpy, 0.5 + ${TREAD_Q.toFixed(2)} * qk);
+        wsum += wk;
+        if (wk > wMain) { wMain = wk; qMain = qk; binMain = bins[k]; }
+      }
+      vec3 mean = textureLod(uTread, vec2(0.5, 0.25), 6.0).rgb * ${TREAD_GAIN.toFixed(2)} * (1.0 - wet) + textureLod(uTread, vec2(0.5, 0.75), 6.0).rgb * wet;
+      tread = wsum > 1e-4 ? tread / wsum : mean;
+      float aq = abs(qMain);
+      // How much one pass owns this pixel: where passes overlap, one pass's edge line and wall
+      // must not run as a hairline across the other's floor.
+      float own = wsum > 1e-4 ? pow(wMain / wsum, 2.0) : 0.0;
+      // The rib phase along the main bin (regular, straight bars, as the board's): the gap
+      // between two ribs holds the water and its edges the glints, antialiased by the pixel.
+      float ribE = clamp(mpp / ${RIB_PERIOD.toFixed(2)}, 0.02, 0.25);
+      float ribPh = fract(dot(wp, vec2(cos(binMain * PI / 16.0), sin(binMain * PI / 16.0))) / ${RIB_PERIOD.toFixed(2)});
+      float ribGap = smoothstep(${RIB_GAP[0].toFixed(2)} - ribE, ${RIB_GAP[0].toFixed(2)} + ribE, ribPh) * (1.0 - smoothstep(${RIB_GAP[1].toFixed(2)} - ribE, ${RIB_GAP[1].toFixed(2)} + ribE, ribPh));
+      float ribEdge = (1.0 - smoothstep(0.0, 2.0 * ribE, abs(ribPh - ${RIB_GAP[0].toFixed(2)}))) + (1.0 - smoothstep(0.0, 2.0 * ribE, abs(ribPh - ${RIB_GAP[1].toFixed(2)})));
+      ribGap *= ribRoom; ribEdge *= ribRoom; // no stripes finer than a few pixels
+      // Softness, depth and how strong the track is here.
+      const vec4 SOFT_A = vec4(${TRACK_SOFTNESS.slice(0, 4).map((x) => x.toFixed(2)).join(', ')});
+      const vec4 SOFT_B = vec4(${TRACK_SOFTNESS.slice(4).map((x) => x.toFixed(2)).join(', ')});
+      float wsumG = max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
+      float soft = (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / wsumG;
+      float grassShare = (ga.r + ga.g) / wsumG;
+      float depth = clamp(max(soft * (0.7 + 0.6 * tNoise(wp / 8.0 + 31.0)), 0.9 * wet), 0.0, 1.0);
+      float firm = 1.0 - max(smoothstep(0.25, 0.55, soft), wet);
+      firm *= 1.0 - smoothstep(0.2, 0.7, churnShare); // churn is never faded to a whisper
+      float light = mix(1.0, mix(${TRACK_LIGHTEST.toFixed(2)}, 1.0, smoothstep(0.2, 0.8, tNoise(wp / ${TRACK_LIGHT_NOISE.toFixed(1)} + 53.0))), firm);
+      float softEdge = clamp(0.5 * mpp / uWearGrid.z, 0.04, 0.45);
+      float cut = 0.5 + (tNoise(wp * 2.3) - 0.5) * 0.16 + (tNoise(wp * 1.1 + 13.0) - 0.5) * 0.5 * churnShare;
+      float band = smoothstep(cut - softEdge, cut + softEdge, w.r);
+      float strength = band * light * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
+      // Colour: a print in the ground's own colour, or the rut's painting.
+      vec3 ground = diffuseColor.rgb;
+      float ratio = dot(tread, LW) / max(dot(mean, LW), 1e-4);
+      float boost = mix(1.0, mix(1.0, 2.0, smoothstep(0.02, 0.12, mpp)), ribRoom);
+      float deepish = smoothstep(0.1, 0.7, depth);
+      vec3 pressed = ground * mix(0.9, 0.72, deepish) * pow(clamp(ratio, 1e-3, 1.0), mix(0.35, 0.8, deepish) * boost);
+      vec3 dev = tread - mean;
+      vec3 rut = mean + min(dev, vec3(0.0)) * boost
+               + max(dot(dev, LW), 0.0) * ${RIB_TOP_GAIN.toFixed(2)} * mix(1.0, boost, 0.5) * vec3(${RIB_TOP_TINT.map((x) => x.toFixed(2)).join(', ')});
+      rut *= 1.0 - 0.45 * own * smoothstep(0.76, 0.9, aq) * (1.0 - smoothstep(0.97, 1.05, aq)); // the contact line inside each edge
+      // A rut is never lighter than RUT_MAX_SHARE of the ground beside it (the board's ruts are
+      // 0.53-0.73x): on light sand the tread painting alone would come out as bright as the sand.
+      rut *= min(1.0, ${RUT_MAX_SHARE.toFixed(2)} * dot(ground, LW) / max(dot(mean, LW), 1e-4));
+      float rutMix = smoothstep(0.45, 0.85, max(soft, 0.9 * wet)) * (1.0 - (1.0 - wet) * smoothstep(0.4, 0.7, grassShare));
+      vec3 track = mix(pressed, max(rut, vec3(0.0)), rutMix);
+      // Turning churn: turned-over earth from the ground, dark only in small clods.
+      vec3 churnCol = mix(ground, uChurnEarth, 0.6) * 0.85 * (0.8 + 0.4 * tNoise(wp * 2.7 + 5.0));
+      float clodFade = 1.0 - smoothstep(0.25, 0.45, 9.1 * mpp); // the 9/m clods would alias zoomed out
+      churnCol *= mix(1.0, 0.5, smoothstep(0.66, 0.85, tNoise(wp * 9.1 + 3.0)) * clodFade) * mix(1.0, 0.7, wet);
+      float churnMix = smoothstep(0.2, 0.7, churnShare);
+      track = mix(track, churnCol, churnMix);
+      // The rim of pushed-up earth beside a deep band is a little lighter.
+      float rim = smoothstep(0.06, 0.3, w.r) * (1.0 - band) * mix(${RIM_LIFT[0].toFixed(2)}, ${RIM_LIFT[1].toFixed(2)}, wet) * (0.3 + depth) * light;
+      diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
+      // Depth in light: the rut's profile across the band bends the normal along the bin's
+      // cross direction (walls lit or shaded by the real sun, rims catching it); churn is lumpy.
+      float relief = mix(0.03, 1.0, depth * depth * depth) * ${RUT_DEPTH.toFixed(3)} * light * max(band, smoothstep(0.06, 0.3, w.r));
+      if (wMain > 0.0) {
+        float ang = binMain * (PI / 16.0);
+        vec2 perp = vec2(-sin(ang), cos(ang));
+        float dhdq = (rutProfile(qMain + 0.05) - rutProfile(qMain - 0.05)) / 0.1;
+        vec2 grad = dhdq * perp / ${BAND_HALF.toFixed(3)} * relief * (1.0 - churnMix) * mix(0.35, 1.0, own);
+        terrainN = normalize(terrainN - vec3(grad.x, 0.0, grad.y));
+      }
+      if (churnMix > 0.0) {
+        vec2 lump = vec2(tNoise(wp * 3.0) - tNoise(wp * 3.0 + vec2(0.33, 0.0)), tNoise(wp * 3.0) - tNoise(wp * 3.0 + vec2(0.0, 0.33)));
+        terrainN = normalize(terrainN + vec3(lump.x, 0.0, lump.y) * 0.5 * churnMix * strength * mix(0.3, 1.0, depth));
+      }
+      // Wet ruts: the low parts (the tread's gaps, inside the band) hold water.
+      // Water stands in the gaps between the ribs (the rib phase, not the painting's shapes),
+      // inside the band, and only in its deepest parts: thin, dark strips between straight bars.
+      float low = ribGap * (1.0 - smoothstep(0.7, 0.85, aq)) * (1.0 - churnMix);
+      float wetRut = wet * strength * rutMix * (1.0 - churnMix); // churn holds no water and does not glint
+      ${painted ? `
+      float puddle = waterMask;
+      float watery = clamp(puddle * 2.0 + smoothstep(0.35, 0.6, tNoise(wp / 7.0 + 91.0)) * smoothstep(0.25, 0.6, gWet + 0.4 * wet), 0.0, 1.0);
+      float rutWater = wetRut * low * watery;
+      // The track cuts a puddle it crosses as deep as it is pressed (a print on wet earth too),
+      // and leaves only the thin dark rut water in its gaps.
+      float kept = puddle * (1.0 - 0.85 * strength * smoothstep(0.3, 0.7, depth)) * (1.0 - strength * churnMix);
+      float inRut = max(puddle * 0.5 * low * strength, rutWater) * (1.0 - churnMix);
+      waterMask = max(kept, inRut);
+      gRutShare = waterMask > 0.0 ? clamp(inRut / waterMask, 0.0, 1.0) * strength : 0.0;
+      gTrackWater = wetRut * mix(0.35, 1.0, low) * (1.0 - rutWater);` : `
+      gTrackWater = wetRut * mix(0.35, 1.0, low);`}
+      gTrackGlint = wetRut * max(min(ribEdge, 1.0) * (1.0 - smoothstep(0.75, 0.95, aq)), smoothstep(0.65, 0.9, aq) * (1.0 - smoothstep(1.0, 1.3, aq)) * own);
+      gTrackSheen = wetRut * (1.0 - smoothstep(0.6, 0.9, aq));
+    }
+  }
+`;
+}
+
+const WEAR_LIGHT = /* glsl */ `
+  if (gTrackWater + gTrackGlint + gTrackSheen > 0.01) {
+    vec3 V = normalize(cameraPosition - vTerrain);
+    float grazing = smoothstep(0.2, 0.7, 1.0 - V.y);
+    vec3 film = uRutSky * mix(0.06, 0.18, grazing) * mix(0.5, 1.0, sunVis) * mix(0.75, 1.0, baked.g); // a sheen about as dark as the wet tread
+    float cover = gTrackWater * mix(0.25, 0.4, grazing);
+    reflectedLight.directDiffuse *= 1.0 - cover;
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, film, cover);
+    // Glints from a coarse ripple (2.5 per metre, under 0.4 cycles a pixel at the default view)
+    // and a fine one (9 per metre) that fades out before it would alias.
+    float fine = 1.0 - smoothstep(0.25, 0.45, 9.0 * gWearMpp);
+    vec2 rc = vTerrain.xz * 2.5, rf = vTerrain.xz * 9.0;
+    vec3 rn = normalize(vec3((tNoise(rc) - 0.5) * 0.5 + (tNoise(rf) - 0.5) * 0.4 * fine, 1.0,
+                             (tNoise(rc + 7.3) - 0.5) * 0.5 + (tNoise(rf + 7.3) - 0.5) * 0.4 * fine));
+    float mask = smoothstep(0.4, 0.65, tNoise(vTerrain.xz * 1.7 + 3.1));
+    // Warm thin highlights; the coarse ripple too fades once it nears 0.4 cycles a pixel.
+    float glint = pow(max(dot(reflect(-V, rn), uSunDir), 0.0), ${GLINT.power.toFixed(1)}) * ${GLINT.gain.toFixed(2)} * mask
+                * (1.0 - smoothstep(0.2, 0.4, 2.5 * gWearMpp));
+    reflectedLight.directDiffuse += uSunColor * vec3(${GLINT.tint.map((x) => x.toFixed(2)).join(', ')}) * glint * sunVis * (gTrackGlint + 0.3 * gTrackWater);
+    float sheen = pow(max(dot(reflect(-V, vec3(0.0, 1.0, 0.0)), uSunDir), 0.0), 10.0) * 0.12;
+    reflectedLight.directDiffuse += uSunColor * sheen * sunVis * gTrackSheen;
+  }
+`;
+
+/** The wear map's GLSL (see above); `decalFade` lets a decal give way where a track or scorch lies. */
+export const WEAR_GLSL = {
+  pars: WEAR_PARS,
+  albedo: wearAlbedo,
+  light: WEAR_LIGHT,
+  // A decal goes where a deep or wet track lies, and keeps about half under a faint print
+  // (A / R stands in for the depth the decal shader does not know).
+  decalFade: /* glsl */ `
+  { vec4 wd = wearAt(vTerrain.xz); float wdWet = clamp(wd.a / max(wd.r, 1e-3), 0.0, 1.0);
+    decal.a *= (1.0 - smoothstep(0.35, 0.65, wd.r) * mix(0.55, 1.0, wdWet)) * (1.0 - smoothstep(0.02, 0.3, wd.g)); }
+`,
+};
+
+/** Uniforms of the wear GLSL besides the wear map's own (wear_map.js uniforms). */
+function wearUniforms(wear) {
+  return {
+    ...wear.uniforms,
+    uScorchCore: { value: new THREE.Color(SCORCH_CORE) },
+    uScorchEdge: { value: new THREE.Color(SCORCH_EDGE) },
+    uRutSky: { value: new THREE.Color(RUT_SKY) },
+    uChurnEarth: { value: new THREE.Color(CHURN_EARTH) },
+  };
+}
 
 /** The standing-water field (water_field.js) as an RG texture over the height grid. */
 function waterTexture(field) {
@@ -489,10 +859,12 @@ function makeTextures(level, heightOffset) {
  * @param {{detail?: string}} quality quality layers (quality.js); `detail` sets the grid's size and finest spacing
  * @param {object|null} ground the painted ground layers (textures.js loadGroundTextures), or
  *   null for flat colours per channel (textures:low)
+ * @param {{wear?: object|null}} options `wear`: the wear map (wear_map.js createWearMap) whose
+ *   tracks and scorch the ground draws (WEAR_GLSL), or none
  * @returns {{group: THREE.Group, uniforms: object, update(camera, focus?): void,
- *   rebuildTextures(): void, heightRange: {min, max}}}
+ *   rebuildTextures(): void, heightRange: {min, max}, wear: object|null}}
  */
-export function createTerrainView(level, renderer, quality = {}, ground = null) {
+export function createTerrainView(level, renderer, quality = {}, ground = null, { wear = null } = {}) {
   if (!renderer.capabilities.isWebGL2) throw new Error('This browser has no WebGL 2, which the game needs.');
   const range = heightRange(level);
   // Half floats keep about 3 significant digits: store the height around the middle of the
@@ -547,20 +919,22 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     });
   }
 
+  if (wear) Object.assign(uniforms, wearUniforms(wear));
+
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + shader.fragmentShader
-      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT))
-      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : ''))
+    shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
+      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT) + (wear ? wearAlbedo(!!ground) : ''))
+      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear ? WEAR_LIGHT : ''))
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '')
       .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat');
+  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (wear ? ' wear' : '');
   applyHaze(material);
 
   const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
@@ -638,5 +1012,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null) 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, heightRange: range };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, heightRange: range, wear };
 }

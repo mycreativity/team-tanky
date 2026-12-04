@@ -9,6 +9,7 @@ export const QUALITY_LAYERS = [
   { name: 'textures', levels: ['low', 'medium', 'high'], default: 'high' },
   { name: 'water', levels: ['low', 'high'], default: 'high' },
   { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
+  { name: 'tracks', levels: ['low', 'high'], default: 'high' },
   { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
 ];
 
@@ -38,10 +39,15 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
  * Water stays high everywhere: water:low measured no faster.
+ * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
+ * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
+ * apart, their edges softer).
  */
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
-  low: Object.freeze({ ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', geometry: 'screen' }),
+  low: Object.freeze({
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen',
+  }),
   medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen' }),
   high: Object.freeze({ ...DEFAULTS }),
 });

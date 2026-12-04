@@ -1,6 +1,6 @@
 # CI/CD for Team Tanky on Forgejo (git.home.mycreativity.nl), run by the forgejo-runner on jarvis.
 #
-# test:   `npm test` on every push and pull request.
+# test:   `npm ci` (the server's one dependency, ws) and `npm test` on every push and pull request.
 # deploy: only on a push to main, and only after `test` passed. It asks Coolify to deploy
 #         exactly the tested commit, so a red build never reaches
 #         https://team-tanky.home.mycreativity.nl.
@@ -31,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node --version
+      - run: npm ci
       - run: npm test
 
   deploy:

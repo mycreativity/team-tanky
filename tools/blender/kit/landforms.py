@@ -1873,8 +1873,9 @@ def _coast_outcrop(level, x, z, rand, log):
 # steep-sided ravine cut down to a stream. A stream is a shallow channel below the water,
 # crossed by tanks only at its fords. All three keep navigation's rule (level_lib.nav_rule):
 # faces are steeper than NAV_MAX_SLOPE once smoothed and their steep core is painted rock
-# above the blocking share, water lies below NAV_WATER_LEVEL, and every ramp is checked
-# again on the finished ground at export.
+# above the blocking share, a stream's bed lies below NAV_DEEP_WATER (deep water, blocked
+# whole; a shallow body away from the sea, such as a mire's pools, is drivable), and every
+# ramp is checked again on the finished ground at export.
 
 PLATEAU_CLIFF_TAN = 2.6  # the steepest part of a plateau's cliff face (cliff_wall lines faces above CLIFF_MIN_SLOPE)
 PLATEAU_BANK_TAN = 1.6  # the steepest part of a plateau's earth bank
@@ -1904,7 +1905,7 @@ GORGE_WALL_TAN = 3.0  # the steepest part of a gorge wall
 GORGE_TIER = 13.0  # metres: walls taller than this get ledges, as plateau faces
 GORGE_LEDGE = 3.0  # metres: the mean width of those ledges
 GORGE_MIN_WIDTH = 8.0  # metres of floor: the stream and its banks fit with dry strips beside them
-STREAM_BED = -0.5  # metres: a stream's bed, below the water surface (y = 0) and navigation's water (0.3 m)
+STREAM_BED = -0.5  # metres: a stream's bed, below the water surface (y = 0) and navigation's deep water (-0.25 m)
 STREAM_BANK_TAN = 0.8  # the banks rise from the bed at this slope (drivable down to the water)
 STREAM_VALLEY_FLOOR = 0.6  # metres: the top of the banks; the ground falls gently to it beside the stream
 STREAM_VALLEY_TAN = 0.1  # the gentle fall of the ground towards the banks

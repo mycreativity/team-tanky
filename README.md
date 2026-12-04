@@ -6,23 +6,40 @@ A browser tank game for phones, played on a hand-built island seen from above.
 
 ## Run it
 
-Static files, no build step and no dependencies. Three.js r160 is included in `vendor/`.
+No build step: the browser loads the files as they are. Three.js r160 is included in `vendor/`. The server (`server/main.js`, Node 26) serves the files and runs the online match; its one dependency is `ws`.
 
 **Three.js version.** Keep `vendor/three.module.js` and `vendor/addons/` at r160 unless you re-check the screen effects: `src/render/effects.js` relies on r160 internals to keep the scene's colours exact in its render target (see its header). On another revision it warns in the console, and with `?debug` the first frame is compared with the plain path (`tanky.effects.checkColour()`).
 
 ```bash
-python3 -m http.server 8080 --bind 0.0.0.0
+npm ci                          # once, and after package-lock.json changes
+PORT=8080 node server/main.js   # or: PORT=8080 npm start
 ```
 
 Open `http://localhost:8080/` on the computer. On a phone in the same network, open `http://<computer's LAN IP>:8080/` (find the IP with `ipconfig getifaddr en0` on a Mac). Hold the phone in landscape. On iPhone, "Add to Home Screen" runs it without the browser bars.
 
 Controls: drag to pan, pinch or use the mouse wheel to zoom. On a phone (the same test as for the preset below) the view is 30 m wide at the closest and 350 m at the widest, by the owner's decision: wider shows the woods as specks on a 6" screen and costs the most to draw. On anything else it zooms from 40 m to the whole island. The limits follow the device, not the preset (`src/render/quality.js` `ZOOM_LIMITS`); `?view=overview` on a phone starts at 350 m.
 
+The server, `node server/main.js`:
+- **Port:** `PORT` (default 80). One HTTP port for the files and the WebSocket at `/ws`.
+- **Level:** `LEVEL` (default `island_01`), loaded from `levels/` once at start.
+- **Files:** only what the browser loads (`index.html`, `style.css`, `version.txt`, `src/`, `vendor/`, `assets/`, `levels/`), with `Cache-Control: no-cache`, content ETags and gzip (`server/static.js`; it replaced nginx).
+- **The match:** two players. The first to tap Play gets side 0 (west), the second side 1, and the match runs at 30 steps a second with snapshots 15 times a second (`server/lobby.js`, messages in `src/net/protocol.js`). A phone that drops out comes back to its side with its token; with both players gone for 120 s the match ends. One player gone keeps the match and both seats, so a player who comes back on another device or in a private window (a new token) is told the match is full. To free the lobby, both close the page and wait 2 minutes.
+- **Stopping:** Ctrl-C (or SIGTERM).
+
+**Playing online** (the default page, without `?sandbox`): open the server's address on both phones, in landscape. The island loads behind a [Play] card. The first player to tap Play waits ("Waiting for the other player…"), and the second starts the duel. Each camera starts at the player's own base: west bay for the first player, east massif for the second. Orders work as in the sandbox (tap a tank, [All], tap the ground or an enemy). They go to the server at once, and the ring shows straight away; a red ring means the server could not route there. A third visitor sees "Match in progress" and can look around the island. The end screen has [Rematch], and a new match starts when both players have tapped it.
+- **Locked screen or Wi-Fi drop:** the page reconnects by itself (after 0.5 s, doubling to 5 s between tries), at once when the screen comes back on. It keeps its side through the token in `localStorage['tanky.token']` and gets the whole match state again. The screen stays on while a match runs (wake lock, where the browser has one).
+- **Server redeploy:** the page reloads once the server is back.
+- **Two players on one computer:** they need two browser profiles (or a private window), because the token is shared per profile.
+- **Code:** `src/net/online_game.js` (the page side); `client.js` (connection, reconnect, wake lock); `online_view.js` (snapshots to plain data for the views); `interp.js` (drawn 100 ms behind the newest snapshot, interpolated); `src/ui/play_overlay.js`.
+
+`python3 -m http.server 8080 --bind 0.0.0.0` still serves the page for `?sandbox`, without online play.
+
 ### URL options
 
 | Option | Effect |
 |---|---|
-| `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. If it cannot be loaded or is invalid, the error is shown and no world appears. |
+| `?sandbox` | Play a whole duel on this device, with no server (milestone 1's single-device mode; a test tool later). Both sides start at their bases (3 light and 2 heavy tanks each) and you order either side: tap your tank to select it (tap it again to deselect; a double-tap selects every tank of that kind on screen), tap the ground to send the selected tanks there (a pale ring at the point; a short red ring when nowhere near it can be reached), tap an enemy to attack it with the selected tanks (a short amber ring on it; red when the order is refused), and [All] at the bottom left selects all your tanks. The West / East switch at the bottom right picks the side you order (the HUD shows that side's view) and moves the camera to it. A tap within 28 px of a tank hits it, and the nearer of two overlapping tanks wins. Selected tanks show a ring, and while they drive their route and destination. Combat is on screen: shells as small dark tracers, muzzle flashes, explosions with smoke and thrown dirt, craters in the ground, burnt-out wrecks that smoke for about half a minute, health bars over damaged and selected tanks, and the capture ring on the central plateau in the holder's colour. The match HUD at the top centre shows the clock (10:00 counting down) and the plateau bar; at the end a screen says who won and why, and [Rematch] (it takes taps after 0.7 s) starts a fresh duel and brings the camera back to your tanks. Without `?view` the camera starts on the west side's tanks. The match runs in the page on the fixed-step clock of `src/sim/drive.js`, every frame drawn until the result; afterwards the page draws on demand again once the smoke has gone. Code: `src/sim/match.js` (the rules), `src/sim/stepping.js` (when the page steps), `src/render/tank_view.js` (tanks, wrecks and ground marks), `src/render/combat_view.js` (shells, effects, craters, the capture ring), `src/input/selection.js`, `src/ui/hud.js`, `src/ui/match_hud.js`, `src/ui/health_bars.js`. |
+| `?level=island_01` | Which level folder under `levels/` to load; the default is `island_01`. `?level=island_02` loads the small island (half the size, for faster matches and older phones; not the default until the owner approves it). If it cannot be loaded or is invalid, the error is shown and no world appears. |
 | `?view=overview` | Start fully zoomed out (on a phone: at the 350 m limit). |
 | `?view=x,z,width` | Start with the focus at (x, z) and a view `width` metres wide. Without `?view` the page opens on the level's own opening view (`"view": [x, z, width]` in its `level.json`, set by its build script as `level.view`; island_01 opens on a scene composed after the board), or at the bay base when the level has none. |
 | `?preset=medium` | Quality preset: `high` (a MacBook or laptop; the look as designed), `medium` (a recent phone such as the iPhone 16) or `low` (an old phone such as the OnePlus 7). It sets every quality layer at once (levels in `src/render/quality.js` `PRESETS`) and is remembered on the device (localStorage), so later visits without `?preset` keep it. On a first visit without a remembered choice a phone (a coarse pointer and a screen whose shorter side is at most 600 CSS px) starts at `medium`, anything else at `high`. `?preset=auto` forgets the remembered choice. Also a row of buttons at the top of the debug panel (which reloads without `?q`). |
@@ -59,13 +76,13 @@ The output is byte-identical on every run. The file format is described at the t
 npm test
 ```
 
-Uses the test runner built into Node (`node --test`), no packages to install. Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
+Uses the test runner built into Node (`node --test`); run `npm ci` first, for `ws` (the server tests start a real server and connect to it). Needs Node 26: Node 22 and 24 cannot run `node --test` on a directory.
 
 `tools/screenshot.sh "<query>" <out.png>` takes a headless Chrome screenshot of the running page (server on port 8080) into `shots/`, for example `tools/screenshot.sh "level=test_patch&view=overview" overview.png`. `--phone` emulates a phone in landscape (844 x 390, device pixel ratio 3, touch and a coarse pointer), `--scale <n>` sets the device pixel ratio, and `--profile <dir>` keeps the Chrome profile (and so localStorage) between runs. `tools/compare.py` places a screenshot next to a crop of the reference board.
 
 ## Deploy
 
-`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs the tests, and only when they pass asks Coolify to build the `Dockerfile` (nginx with `deploy/nginx.conf`) and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
+`origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs `npm ci` and the tests, and only when they pass asks Coolify to build the `Dockerfile` and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). The image is `node:26-alpine` (pinned by digest) running `node server/main.js` as the `node` user on container port 80 (host port 3005, through Traefik; the WebSocket at `/ws` goes through the same router). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
 ## Where things are
 
@@ -77,10 +94,13 @@ Uses the test runner built into Node (`node --test`), no packages to install. Ne
 | `levels/` | Level folders, each with its `build.py` and the exported files |
 | `assets/textures/`, `assets/decals/` | Ground textures and the decal atlas the game loads (made by `tools/textures/prepare.py`) |
 | `tools/blender/` | The Blender level pipeline and the prop kit |
-| `src/sim/` | Game rules: driving, routes (plain JavaScript, no Three.js) |
+| `src/sim/` | Game rules: the match, driving, routes (plain JavaScript, no Three.js) |
+| `src/net/` | The messages between the server and the page, and the page's online play (connection, interpolation, snapshot adapter) |
+| `server/` | The Node server: static files, the lobby and the match loop |
 | `src/world/` | The level as data: file format, ground questions, navigation grid, level check |
 | `src/level/` | Loading a level folder in the browser |
 | `src/render/` | Drawing with Three.js |
-| `src/input/` | Taps, drags and pinches |
+| `src/input/` | Taps, drags and pinches; the tank selection |
+| `src/ui/` | Buttons and panels over the canvas |
 | `tests/` | Tests |
 | `GAME_DESIGN.md` | The first concept, now outdated |

@@ -193,8 +193,11 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
  * @param {THREE.PerspectiveCamera} camera
  * @param {object} quality the parsed quality layers (the caller creates the effects only with
  *   effects:on; nothing else reads them yet)
- * @param {{focusDistance?: () => number}} [opts] camera distance to the focus, metres (the
- *   depth terms are relative to it); default: the distance to the point the centre looks at
+ * @param {{focusDistance?: () => number, checkHide?: THREE.Object3D[]}} [opts] focusDistance:
+ *   camera distance to the focus, metres (the depth terms are relative to it); default: the
+ *   distance to the point the centre looks at. checkHide: objects hidden while checkColour
+ *   draws its two pictures, because their thin high-contrast edges differ by MSAA alone (the
+ *   ?sandbox tanks: masts and guns)
  * @returns {{render(): void, resize(w: number, h: number): void, dispose(): void, mix: THREE.Vector4, show(n: number): void,
  *   checkColour(): {ok: boolean, maxDiff: number}}}
  */
@@ -331,6 +334,8 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
       return m;
     });
     const previousTarget = renderer.getRenderTarget();
+    const hidden = (opts.checkHide ?? []).filter((o) => o.visible);
+    for (const o of hidden) o.visible = false;
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     const plain = probe();
@@ -339,6 +344,7 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
     compositeMaterial.uniforms.uShow.value = 0;
     draw();
     const viaEffects = probe();
+    for (const o of hidden) o.visible = true;
     mix.copy(kept);
     compositeMaterial.uniforms.uShow.value = shown;
     draw();

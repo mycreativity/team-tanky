@@ -1,0 +1,188 @@
+// Faction tank models (tools/blender/kit/tanks.py): a light and a heavy tank for the fleet and
+// the mountain faction, each a near and a far GLB in the kit conventions (glTF Y-up, metres, one
+// material, vertex colours, no textures, POSITION, NORMAL, COLOR_0, _PART). The nodes: `hull`
+// (hull, tracks and everything fixed to them), `turret` (a child of `hull`, its origin on the
+// turret ring), `gun` (a child of `turret`, its origin at the mantlet) and the empty `muzzle` (a
+// child of `gun`, at the barrel's tip). Front is +X; the base is at y = 0.
+//
+// "Length" in the brief's table is the hull's length with its tracks (what the 7 m tank of
+// LOOK_AND_FEEL.md describes; the sim's body radius is half of it); the gun overhangs the nose on
+// top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
+const FACTIONS = ['fleet', 'mountain'];
+const KINDS = {
+  light: { length: [5.5, 6.5], maxWidth: 3.4, near: 3000, far: 600 },
+  heavy: { length: [7.0, 7.5], maxWidth: 3.8, near: 3000, far: 600 },
+};
+const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
+
+/** {json, bin} of a GLB file. */
+function readGlb(path) {
+  const data = readFileSync(path);
+  assert.equal(data.readUInt32LE(0), 0x46546c67, `${path} is not a GLB`);
+  let off = 12;
+  let json = null;
+  let bin = null;
+  while (off < data.length) {
+    const len = data.readUInt32LE(off);
+    const type = data.readUInt32LE(off + 4);
+    const chunk = data.subarray(off + 8, off + 8 + len);
+    if (type === 0x4e4f534a) json = JSON.parse(chunk.toString('utf8'));
+    else if (type === 0x004e4942) bin = chunk;
+    off += 8 + len;
+  }
+  return { json, bin };
+}
+
+/**
+ * A model's summary: per node name {parent, world (translation composed up the parent chain),
+ * mesh: {tris, attributes, min, max} | null}, plus the whole model's min, max and triangles
+ * (glTF axes). The nodes carry translations only (checked).
+ */
+function model(name) {
+  const path = `${MODELS}${name}.glb`;
+  assert.ok(existsSync(path), `assets/models/${name}.glb is missing`);
+  const { json } = readGlb(path);
+  const parent = new Map();
+  json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)));
+  const world = (i) => {
+    const t = json.nodes[i].translation ?? [0, 0, 0];
+    if (!parent.has(i)) return t.slice();
+    const p = world(parent.get(i));
+    return [p[0] + t[0], p[1] + t[1], p[2] + t[2]];
+  };
+  const out = { nodes: {}, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0,
+    materials: (json.materials ?? []).length, textures: (json.textures ?? []).length + (json.images ?? []).length };
+  json.nodes.forEach((n, i) => {
+    const node = { parent: parent.has(i) ? json.nodes[parent.get(i)].name : null, world: world(i), mesh: null,
+      rotation: n.rotation ?? null, scale: n.scale ?? null, matrix: n.matrix ?? null };
+    if (n.mesh !== undefined) {
+      const m = { tris: 0, attributes: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+      for (const prim of json.meshes[n.mesh].primitives) {
+        m.attributes.push(Object.keys(prim.attributes).sort());
+        const pos = json.accessors[prim.attributes.POSITION];
+        for (let k = 0; k < 3; k++) {
+          m.min[k] = Math.min(m.min[k], pos.min[k] + node.world[k]);
+          m.max[k] = Math.max(m.max[k], pos.max[k] + node.world[k]);
+        }
+        m.tris += (prim.indices !== undefined ? json.accessors[prim.indices].count : pos.count) / 3;
+      }
+      for (let k = 0; k < 3; k++) {
+        out.min[k] = Math.min(out.min[k], m.min[k]);
+        out.max[k] = Math.max(out.max[k], m.max[k]);
+      }
+      out.tris += m.tris;
+      node.mesh = m;
+    }
+    out.nodes[n.name] = node;
+  });
+  return out;
+}
+
+const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps);
+
+for (const faction of FACTIONS) {
+  for (const [kind, spec] of Object.entries(KINDS)) {
+    const base = `tank_${faction}_${kind}`;
+
+    test(`tanks: ${base} (near and far) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
+      for (const name of [base, `${base}_far`]) {
+        const m = model(name);
+        for (const n of ['hull', 'turret', 'gun', 'muzzle']) assert.ok(m.nodes[n], `${name} has no node ${n}`);
+        assert.equal(m.nodes.hull.parent, null, `${name}: hull is a root node`);
+        assert.equal(m.nodes.turret.parent, 'hull', `${name}: turret is a child of hull`);
+        assert.equal(m.nodes.gun.parent, 'turret', `${name}: gun is a child of turret`);
+        assert.equal(m.nodes.muzzle.parent, 'gun', `${name}: muzzle is a child of gun`);
+        assert.equal(m.nodes.muzzle.mesh, null, `${name}: muzzle is an empty`);
+        for (const n of ['hull', 'turret', 'gun']) assert.ok(m.nodes[n].mesh, `${name}: ${n} has a mesh`);
+        for (const [n, node] of Object.entries(m.nodes)) {
+          assert.ok(!node.rotation && !node.scale && !node.matrix, `${name}: node ${n} carries only a translation`);
+        }
+        assert.deepEqual(m.nodes.hull.world, [0, 0, 0], `${name}: hull at the origin`);
+      }
+    });
+
+    test(`tanks: ${base} uses one material, no textures, and POSITION, NORMAL, COLOR_0 and _PART`, () => {
+      for (const name of [base, `${base}_far`]) {
+        const m = model(name);
+        assert.equal(m.materials, 1, `${name} materials`);
+        assert.equal(m.textures, 0, `${name} textures`);
+        for (const n of ['hull', 'turret', 'gun']) {
+          for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} ${n} attributes`);
+        }
+      }
+    });
+
+    test(`tanks: ${base} keeps to ${spec.near} triangles near and ${spec.far} far`, () => {
+      const near = model(base);
+      const far = model(`${base}_far`);
+      assert.ok(near.tris <= spec.near, `near ${near.tris} triangles`);
+      assert.ok(far.tris <= spec.far, `far ${far.tris} triangles`);
+      console.log(`# ${base}: near ${near.tris}, far ${far.tris} triangles`);
+    });
+
+    test(`tanks: ${base} hull with tracks is ${spec.length[0]}-${spec.length[1]} m long, at most ${spec.maxWidth} m wide, base on y = 0, front +X`, () => {
+      const m = model(base);
+      const h = m.nodes.hull.mesh;
+      const length = h.max[0] - h.min[0];
+      const width = m.max[2] - m.min[2];
+      assert.ok(length >= spec.length[0] && length <= spec.length[1], `hull length ${length.toFixed(2)} m`);
+      assert.ok(width <= spec.maxWidth, `width ${width.toFixed(2)} m`);
+      assert.ok(Math.abs(m.min[1]) <= 0.02, `base at y = ${m.min[1].toFixed(3)}`);
+      assert.ok(Math.abs(h.max[0] + h.min[0]) <= 0.6, 'the hull is centred on the origin along x');
+      assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
+      const muzzle = m.nodes.muzzle.world;
+      assert.ok(muzzle[0] > h.max[0], `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
+      assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
+      assert.ok(Math.abs(muzzle[2]) <= 0.01, 'the muzzle is on the centre line');
+      const ring = m.nodes.turret.world;
+      assert.ok(Math.abs(ring[2]) <= 0.01 && ring[1] > 0.8, `the turret pivot is on the centre line, on the deck (${ring.map((v) => v.toFixed(2))})`);
+      console.log(`# ${base}: hull ${length.toFixed(2)} m, overall ${(m.max[0] - m.min[0]).toFixed(2)} x ${width.toFixed(2)} x ${m.max[1].toFixed(2)} m`);
+    });
+
+    test(`tanks: ${base}_far keeps the near box within 5 % and the same pivots`, () => {
+      const near = model(base);
+      const far = model(`${base}_far`);
+      for (let i = 0; i < 3; i++) {
+        const sn = near.max[i] - near.min[i];
+        const sf = far.max[i] - far.min[i];
+        assert.ok(Math.abs(sf - sn) <= 0.05 * sn, `${'xyz'[i]} extent far ${sf.toFixed(2)} vs near ${sn.toFixed(2)}`);
+        assert.ok(Math.abs(far.min[i] - near.min[i]) <= 0.05 * sn, `${'xyz'[i]} min far ${far.min[i].toFixed(2)} vs near ${near.min[i].toFixed(2)}`);
+      }
+      for (const n of ['turret', 'gun', 'muzzle']) {
+        assert.ok(close(far.nodes[n].world, near.nodes[n].world), `${n} far ${far.nodes[n].world} vs near ${near.nodes[n].world}`);
+      }
+    });
+  }
+
+  test(`tanks: the ${faction} heavy is bigger than the light and has the long gun, overhanging the nose by about 1.2 m`, () => {
+    const light = model(`tank_${faction}_light`);
+    const heavy = model(`tank_${faction}_heavy`);
+    const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
+    const overhang = (m) => m.nodes.muzzle.world[0] - m.nodes.hull.mesh.max[0];
+    assert.ok(reach(heavy) >= 1.5 * reach(light), `gun reach heavy ${reach(heavy).toFixed(2)} vs light ${reach(light).toFixed(2)} m`);
+    assert.ok(overhang(heavy) >= 1.0 && overhang(heavy) <= 1.4, `the heavy's gun overhangs the nose by ${overhang(heavy).toFixed(2)} m`);
+    assert.ok(overhang(light) <= 0.8, `the light's gun overhangs the nose by ${overhang(light).toFixed(2)} m`);
+    const hullLength = (m) => m.nodes.hull.mesh.max[0] - m.nodes.hull.mesh.min[0];
+    assert.ok(hullLength(heavy) >= hullLength(light) + 1.2,
+      `hull length heavy ${hullLength(heavy).toFixed(2)} vs light ${hullLength(light).toFixed(2)} m`);
+    const width = (m) => m.max[2] - m.min[2];
+    assert.ok(width(heavy) >= width(light) + 0.3, `width heavy ${width(heavy).toFixed(2)} vs light ${width(light).toFixed(2)} m`);
+  });
+}
+
+test('tanks: the mountain tanks stand taller than the fleet tanks (tall and angular against low and round)', () => {
+  for (const kind of Object.keys(KINDS)) {
+    // the gun's height (its mantlet) stands for the body: the fleet's mast and pennant top it
+    const gunHeight = (name) => model(name).nodes.gun.world[1];
+    const m = gunHeight(`tank_mountain_${kind}`);
+    const f = gunHeight(`tank_fleet_${kind}`);
+    assert.ok(m >= f + 0.15, `${kind}: mountain gun height ${m.toFixed(2)} vs fleet ${f.toFixed(2)} m`);
+  }
+});

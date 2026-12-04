@@ -1,13 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
+import { TANK_RADIUS, buildNavGrid, speedAt, blockCircle, relabelRegions, nearestDrivable } from '../src/world/navgrid.js';
 import {
-  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, createGame, orderMove, stepGame, createClock,
-} from '../src/sim/game.js';
+  SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
+} from '../src/sim/drive.js';
 import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
+import { RULES } from '../src/sim/rules.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
+//
+// The tests of the single-tank game (src/sim/game.js, now split into drive.js and match.js),
+// unchanged in meaning: one tank on its own (no other tanks, speed factor 1, so exactly the
+// ground speed), driven through a small stand-in for the old game object.
+
+/** One tank at the first base facing +X, its own track log and a clock time. */
+function createGame(level, nav) {
+  const c = level.bases[0];
+  return {
+    level, nav, time: 0,
+    tank: createTank({ id: 1, side: 0, kind: 'light', x: c.x, z: c.z, heading: 0 }),
+    tracks: createTrackLog(),
+    get tankPrev() { return { x: this.tank.prevX, z: this.tank.prevZ, heading: this.tank.prevHeading }; },
+  };
+}
+
+/** The old orderMove: planRoute for the one tank. */
+function orderMove(game, x, z) {
+  return planRoute(game.nav, game.tank, x, z);
+}
+
+/** The old stepGame: one stepDrive with no other tanks and the ground speed as it is. */
+function stepGame(game) {
+  stepDrive(game.nav, game.tank, 1, [], game.tracks);
+  game.time += SIM_DT;
+}
+
+/** The old clock, stepping the stand-in. */
+const createGameClock = () => createClock(stepGame);
 
 /** Calls stepGame seconds * 30 times. */
 function run(game, seconds) {
@@ -114,7 +144,8 @@ test('tracks: one stamp per half metre, without a maximum', () => {
   assert.ok(g.tracks.count > expected * 0.9 && g.tracks.count < expected * 1.3);
   for (let i = 0; i < 400; i++) { orderMove(g, g.tank.x + (i % 2 ? -36 : 36), g.tank.z); run(g, 20); }
   assert.ok(g.tracks.count > 20000);
-  assert.ok(g.tracks.data.length >= g.tracks.count * 4);
+  assert.ok(g.tracks.data.length >= g.tracks.count * STAMP_FLOATS);
+  for (let k = 0; k < 200; k++) assert.equal(g.tracks.data[k * STAMP_FLOATS + 4], KIND_CODE[g.tank.kind], 'driving stamps carry the kind, no pivot');
 });
 
 test('mud makes the tank dirty and it stays dirty', () => {
@@ -124,13 +155,13 @@ test('mud makes the tank dirty and it stays dirty', () => {
   const g = createGame(L, buildNavGrid(L)); const far = { x: home.x + 60.6, z: home.z };
   orderMove(g, far.x, far.z); run(g, 90);
   assert.ok(g.tank.mud > 0.5 && g.tank.mud <= 1);
-  assert.ok(g.tracks.data[(g.tracks.count - 20) * 4 + 3] === 1);
+  assert.ok(g.tracks.data[(g.tracks.count - 20) * STAMP_FLOATS + 3] === 1);
   const mud = g.tank.mud;
   orderMove(g, home.x, home.z); run(g, 90); assert.ok(g.tank.mud >= mud);
 });
 
 test('back from the background: bounded catch-up', () => {
-  const g = flat(); const clock = createClock();
+  const g = flat(); const clock = createGameClock();
   orderMove(g, g.tank.x + 70, g.tank.z);
   clock.advance(g, 0.11); // three steps
   const x = g.tank.x; const alpha = clock.advance(g, 600); // ten minutes away
@@ -187,6 +218,9 @@ test('turning on the spot leaves one stamp per 0.2 rad', () => {
   assert.equal(g.tank.speed, 0);
   const turned = Math.abs(Math.atan2(Math.sin(g.tank.heading), Math.cos(g.tank.heading)));
   assert.ok(Math.abs(g.tracks.count - Math.floor(turned / 0.2)) <= 1, `${g.tracks.count} stamps after ${turned} rad`);
+  for (let k = 0; k < g.tracks.count; k++) {
+    assert.equal(g.tracks.data[k * STAMP_FLOATS + 4], KIND_CODE[g.tank.kind] + STAMP_PIVOT, 'every stamp, the first included, is a pivot');
+  }
 });
 
 test('the same orders give exactly the same game', () => {
@@ -201,7 +235,7 @@ test('the same orders give exactly the same game', () => {
   assert.deepEqual(a.tank, b.tank);
   assert.equal(a.time, b.time);
   assert.equal(a.tracks.count, b.tracks.count);
-  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * 4), b.tracks.data.subarray(0, b.tracks.count * 4));
+  assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * STAMP_FLOATS), b.tracks.data.subarray(0, b.tracks.count * STAMP_FLOATS));
 });
 
 test('a tank standing in a blocked cell drives out and on to its order', () => {
@@ -286,7 +320,7 @@ test('buried with no drivable ground within 8 m: the tank stops where it is', ()
 });
 
 test('the clock survives an infinite or invalid elapsed time', () => {
-  const g = flat(); const clock = createClock();
+  const g = flat(); const clock = createGameClock();
   orderMove(g, g.tank.x + 70, g.tank.z);
   for (const t of [Infinity, NaN, -1, 0.05]) {
     const alpha = clock.advance(g, t);
@@ -321,4 +355,92 @@ test('an exit 7.5 to 8 m behind a moving tank: no drop leaves it stuck', () => {
   }
   assert.ok(withExit > 50 && farExits > 10, `${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
   console.log(`# stranded sweep: ${withExit} drops with an exit, ${farExits} with the exit 7.4 m or more away`);
+});
+
+// ---------------------------------------------------------------------------
+// The tank of the multi-tank match: its shape, its speed factor, and others in its way
+
+test('createTank: the documented shape, at rest, with the health of its kind', () => {
+  const t = createTank({ id: 7, side: 1, kind: 'heavy', x: 10, z: 20, heading: 1 });
+  for (const k of ['id', 'side', 'kind', 'x', 'z', 'heading', 'turret', 'speed', 'mud', 'path', 'dest', 'stranded', 'hp', 'prevX', 'prevZ', 'prevHeading', 'prevTurret']) {
+    assert.ok(k in t, `${k} missing`);
+  }
+  assert.equal(t.id, 7); assert.equal(t.side, 1); assert.equal(t.kind, 'heavy');
+  assert.equal(t.hp, 260); assert.equal(t.speed, 0); assert.equal(t.path, null); assert.equal(t.stranded, null);
+  assert.equal(t.turret, 1); assert.equal(t.prevX, 10); assert.equal(t.prevZ, 20); assert.equal(t.prevHeading, 1); assert.equal(t.prevTurret, 1);
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 }).hp, 100);
+});
+
+test('the speed factor scales the ground speed', () => {
+  const top = (factor) => {
+    const g = flat(); orderMove(g, g.tank.x + 150, g.tank.z);
+    let best = 0;
+    for (let i = 0; i < 30 * 8; i++) { stepDrive(g.nav, g.tank, factor, [], g.tracks); best = Math.max(best, g.tank.speed); }
+    return best;
+  };
+  const grass = speedAt(buildNavGrid(flatLevel), flatLevel.bases[0].x, flatLevel.bases[0].z);
+  assert.ok(Math.abs(top(1) - grass) < 1e-6);
+  assert.ok(Math.abs(top(1.3) - 1.3 * grass) < 1e-6);
+  assert.ok(Math.abs(top(0.8) - 0.8 * grass) < 1e-6);
+});
+
+test('a wreck on the line: the tank drives around it, never closer than its footprint clearance', () => {
+  // A wreck (a kind, no hp) keeps tanks at its radius plus TANK_RADIUS, the clearance of its
+  // footprint on the grid (see reach in drive.js), not at the two body radii.
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  const wreck = { x: home.x + 25, z: home.z, kind: 'heavy' };
+  orderMove(g, home.x + 50, home.z);
+  let closest = Infinity;
+  for (let i = 0; i < 30 * 60 && g.tank.path; i++) {
+    stepDrive(g.nav, g.tank, 1, [wreck], g.tracks);
+    closest = Math.min(closest, Math.hypot(g.tank.x - wreck.x, g.tank.z - wreck.z));
+  }
+  assert.equal(g.tank.path, null);
+  assert.ok(Math.hypot(g.tank.x - home.x - 50, g.tank.z - home.z) < 0.3);
+  assert.ok(closest >= TANK_RADIUS + RULES.heavy.bodyRadius, `closest ${closest} m`);
+  assert.ok(closest < RULES.light.bodyRadius + RULES.heavy.bodyRadius, `it passes closer than two tanks would (${closest} m)`);
+});
+
+test('others may hold the tank itself: it is skipped', () => {
+  const a = flat(), b = flat();
+  orderMove(a, a.tank.x + 40, a.tank.z); orderMove(b, b.tank.x + 40, b.tank.z);
+  for (let i = 0; i < 30 * 20; i++) { stepDrive(a.nav, a.tank, 1, [a.tank], a.tracks); stepDrive(b.nav, b.tank, 1, [], b.tracks); }
+  assert.deepEqual(a.tank, b.tank);
+});
+
+test('stranded beside a wreck: the exit is a cell no body covers, and the tank gets out', () => {
+  const g = flat(); const home = { x: g.tank.x, z: g.tank.z };
+  blockCircle(g.nav, home.x, home.z, 3); relabelRegions(g.nav);
+  const usual = nearestDrivable(g.nav, home.x, home.z, 8); // the exit with nothing in the way
+  const away = Math.hypot(usual.x - home.x, usual.z - home.z);
+  // A wreck 2 m beyond that exit covers it (the tank's body would overlap the wreck there).
+  const wreck = { x: usual.x + ((usual.x - home.x) / away) * 2, z: usual.z + ((usual.z - home.z) / away) * 2, r: 1.5 };
+  const R = RULES.light.bodyRadius + wreck.r;
+  assert.ok(Math.hypot(usual.x - wreck.x, usual.z - wreck.z) < R);
+  assert.ok(Math.hypot(home.x - wreck.x, home.z - wreck.z) >= R, 'no overlap at the start');
+  const goal = { x: home.x + 30, z: home.z + 20 };
+  assert.equal(orderMove(g, goal.x, goal.z).ok, true);
+  let halted = false, exitAt = null;
+  for (let i = 0; i < 30 * 40 && g.tank.path; i++) {
+    halted ||= stepDrive(g.nav, g.tank, 1, [wreck], g.tracks);
+    if (g.tank.stranded && !exitAt) exitAt = { ...g.tank.stranded };
+    assert.ok(Math.hypot(g.tank.x - wreck.x, g.tank.z - wreck.z) >= R - 1e-9, 'never overlaps the wreck');
+  }
+  assert.ok(exitAt && Math.hypot(exitAt.x - wreck.x, exitAt.z - wreck.z) >= R, 'the exit is clear of the wreck');
+  assert.equal(halted, false);
+  assert.equal(g.tank.stranded, null);
+  assert.ok(Math.hypot(g.tank.x - goal.x, g.tank.z - goal.z) < 0.3, 'it drives out and on to its order');
+});
+
+test('giving up an order: stepDrive returns true and the tank forgets its destination', () => {
+  const g = flat(); orderMove(g, g.tank.x + 70, g.tank.z); run(g, 3);
+  blockCircle(g.nav, g.tank.x, g.tank.z, 12); relabelRegions(g.nav); // buried, no exit within 8 m
+  assert.equal(stepDrive(g.nav, g.tank, 1, [], g.tracks), true);
+  assert.equal(g.tank.path, null); assert.equal(g.tank.dest, null); assert.equal(g.tank.stranded, null);
+  // Arriving is not giving up: the destination stays.
+  const h = flat(); const goal = { x: h.tank.x + 20, z: h.tank.z };
+  orderMove(h, goal.x, goal.z);
+  let gaveUp = false;
+  for (let i = 0; i < 30 * 20; i++) gaveUp ||= stepDrive(h.nav, h.tank, 1, [], h.tracks);
+  assert.equal(gaveUp, false); assert.equal(h.tank.path, null); assert.deepEqual(h.tank.dest, goal);
 });

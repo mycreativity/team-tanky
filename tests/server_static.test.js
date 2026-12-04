@@ -1,0 +1,138 @@
+// serveStatic on the real repository files, through a real HTTP server. Requests go through
+// http.request with the raw path, so paths like /../ reach the server as written (fetch and
+// URL would normalise them first and the traversal checks would pass without being tried).
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { serveStatic } from '../server/static.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let server, port;
+
+before(async () => {
+  server = http.createServer((req, res) => { serveStatic(req, res, ROOT); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = server.address().port;
+});
+after(() => new Promise((resolve) => server.close(resolve)));
+
+/** GET (or `method`) the raw `rawPath`; resolves {status, headers, body: Buffer}. */
+function get(rawPath, headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: rawPath, method, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+const disk = (rel) => fs.readFileSync(path.join(ROOT, rel));
+
+test('MIME types for .js, .json, .glb, .u16', async () => {
+  const cases = [
+    ['/src/sim/match.js', 'text/javascript'],
+    ['/levels/island_01/level.json', 'application/json'],
+    ['/assets/models/tuft_c.glb', 'model/gltf-binary'],
+    ['/levels/island_01/height.u16', 'application/octet-stream'],
+    ['/style.css', 'text/css'],
+    ['/levels/island_01/bake.png', 'image/png'],
+    ['/', 'text/html'],
+    ['/index.html', 'text/html'],
+  ];
+  for (const [p, type] of cases) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    assert.equal(r.headers['content-type'].split(';')[0], type, p);
+  }
+  // The body is the file, byte for byte (no Accept-Encoding: never compressed).
+  const r = await get('/levels/island_01/height.u16');
+  assert.equal(r.headers['content-encoding'], undefined);
+  assert.ok(r.body.equals(disk('levels/island_01/height.u16')));
+  assert.equal(Number(r.headers['content-length']), r.body.length);
+  const jpg = fs.readdirSync(path.join(ROOT, 'assets/textures')).find((f) => f.endsWith('.jpg'));
+  if (jpg) assert.equal((await get(`/assets/textures/${jpg}`)).headers['content-type'], 'image/jpeg');
+});
+
+test('gzip when accepted', async () => {
+  for (const p of ['/src/sim/match.js', '/levels/island_01/level.json', '/levels/island_01/height.u16', '/assets/models/rock_tor_c.glb', '/style.css']) {
+    const r = await get(p, { 'accept-encoding': 'gzip, deflate, br' });
+    assert.equal(r.status, 200, p);
+    assert.equal(r.headers['content-encoding'], 'gzip', p);
+    assert.match(r.headers.vary, /accept-encoding/i, p);
+    assert.ok(zlib.gunzipSync(r.body).equals(disk(p.slice(1))), `${p} unzips to the file`);
+    assert.equal(Number(r.headers['content-length']), r.body.length, p);
+    // The second time comes from the cache and is the same.
+    const again = await get(p, { 'accept-encoding': 'gzip' });
+    assert.ok(again.body.equals(r.body), `${p} cached`);
+    // gzip and the plain file have different ETags (a strong ETag names one byte sequence).
+    const plain = await get(p);
+    assert.notEqual(plain.headers.etag, r.headers.etag, p);
+  }
+  // Not for PNG (already compressed), nor when the client refuses gzip.
+  assert.equal((await get('/levels/island_01/bake.png', { 'accept-encoding': 'gzip' })).headers['content-encoding'], undefined);
+  assert.equal((await get('/src/sim/match.js', { 'accept-encoding': 'gzip;q=0' })).headers['content-encoding'], undefined);
+  assert.equal((await get('/src/sim/match.js', { 'accept-encoding': 'identity' })).headers['content-encoding'], undefined);
+});
+
+test('304 on matching ETag', async () => {
+  const first = await get('/src/sim/match.js');
+  const etag = first.headers.etag;
+  assert.match(etag, /^"[^"]+"$/, 'a strong ETag');
+  const again = await get('/src/sim/match.js', { 'if-none-match': etag });
+  assert.equal(again.status, 304);
+  assert.equal(again.body.length, 0);
+  assert.equal(again.headers.etag, etag);
+  assert.equal(again.headers['cache-control'], 'no-cache');
+  // A list with the tag in it, and the gzip variant's own tag.
+  assert.equal((await get('/src/sim/match.js', { 'if-none-match': `"nope", ${etag}` })).status, 304);
+  const gz = await get('/src/sim/match.js', { 'accept-encoding': 'gzip' });
+  assert.equal((await get('/src/sim/match.js', { 'accept-encoding': 'gzip', 'if-none-match': gz.headers.etag })).status, 304);
+  // Another tag: the whole file again.
+  const other = await get('/src/sim/match.js', { 'if-none-match': '"something-else"' });
+  assert.equal(other.status, 200);
+  assert.ok(other.body.equals(disk('src/sim/match.js')));
+  // The tag depends on the content, not on when the file was written (a fresh clone on every deploy).
+  assert.equal((await get('/src/sim/match.js')).headers.etag, etag);
+  // HEAD: the headers without the body.
+  const head = await get('/src/sim/match.js', {}, 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.body.length, 0);
+  assert.equal(head.headers.etag, etag);
+});
+
+test('no-cache header', async () => {
+  for (const p of ['/', '/src/main.js', '/levels/island_01/level.json', '/assets/models/tuft_c.glb', '/nothing-here.js']) {
+    const r = await get(p);
+    if (r.status === 200) assert.equal(r.headers['cache-control'], 'no-cache', p);
+  }
+  assert.equal((await get('/src/main.js')).headers['cache-control'], 'no-cache');
+});
+
+test('traversal and server/ paths give 404', async () => {
+  const refused = [
+    '/server/main.js', '/server/static.js', '/tests/protocol.test.js', '/package.json', '/package-lock.json',
+    '/Dockerfile', '/README.md', '/node_modules/ws/package.json', '/.git/config', '/.gitignore', '/.dockerignore',
+    '/../package.json', '/src/../server/main.js', '/src/../../etc/passwd', '/%2e%2e/package.json',
+    '/src/%2e%2e/server/main.js', '/src/..%2fserver/main.js', '/src/..%2f..%2fetc%2fpasswd', '/src%2f..%2fserver%2fmain.js',
+    '/levels/../server/main.js', '/levels/island_01/.hidden', '/src/.%2e/server/main.js', '/src/%00main.js',
+    '/src', '/src/', '/levels/island_01', '/src/sim', '/nothing-here.js', '/%E0%A4%A', '//etc/passwd',
+    '/src/sim\\..\\..\\server\\main.js',
+  ];
+  for (const p of refused) {
+    const r = await get(p);
+    assert.equal(r.status, 404, p);
+    assert.ok(!r.body.includes('createServer'), `${p} leaks no server code`);
+  }
+  // Other methods are not served.
+  assert.equal((await get('/index.html', {}, 'POST')).status, 405);
+  // A query string is ignored.
+  assert.equal((await get('/src/sim/match.js?v=3')).status, 200);
+});

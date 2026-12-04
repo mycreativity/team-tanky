@@ -1,0 +1,229 @@
+// The messages between the game server (server/main.js) and the page, as JSON text over one
+// WebSocket (path /ws). Pure JavaScript with no Node or browser APIs, so the server, the page
+// and the tests share it.
+//
+// Client -> server (parseClientMessage checks them; anything else is null and is ignored):
+//   {type: 'hello', token?}        first message on every connection; `token` (8-64 letters,
+//                                  digits, '_' or '-') is the player's own from localStorage,
+//                                  absent on a first visit (the server then makes one)
+//   {type: 'play'}                 take a side: the first player gets side 0, the second side 1
+//   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
+//   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
+//   {type: 'rematch'}              on the end screen; a new match starts when both players ask
+// `ids` is an array of 1 to MAX_IDS tank ids (safe integers). The side always comes from the
+// connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
+//
+// Server -> client:
+//   {type: 'welcome', token, side, state, rematch?}
+//       The client's standing, sent after hello and again whenever it changes. `token` is the
+//       one to keep, `side` 0 | 1 | null, `state`:
+//         'idle'     no side yet, and Play is open
+//         'waiting'  has a side, waiting for the other player
+//         'playing'  has a side, the match runs
+//         'ended'    has a side, the match has a result (end screen); `rematch` is then
+//                    [side 0 asked, side 1 asked]
+//         'full'     no side, and both sides are taken (a third visitor)
+//   {type: 'full', side, state, mode, t, time, tanks, routes, wrecks, shells, craters, capture,
+//    result, stamps}
+//       The whole match, for a player: when the match starts, after a reconnect, and on a
+//       rematch. Its `stamps` hold every track stamp so far (from 0).
+//   {type: 'snap', t, tanks, routes, shells, capture, time, events, stamps}
+//       Every second step (about 15 a second) while the match runs: what moved, the events of
+//       the steps since the last snap, and only the track stamps the client has not had yet.
+//   {type: 'refused', reason, x, z}
+//       A move order nobody could carry out ('blocked' or 'unreachable') at the ordered point.
+//       Orders for tanks that are not the sender's live tanks are ignored without an answer.
+//
+// The fields:
+//   t        match time in seconds (match.time), for interpolating between snaps
+//   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
+//   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud]
+//            (kind 'light' | 'heavy', angles in radians as atan2(dz, dx), mud 0-1)
+//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null}} for each of
+//            the receiving player's own live tanks (none for the enemy's): the route ahead,
+//            thinned to at most ROUTE_POINTS points, the destination and the attack target
+//   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank
+//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight] per shell in flight: it
+//            leaves `from` at match time t0 and lands at `to` after `flight` seconds
+//   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
+//            tell a crater it got as an event from the same one in a later full state
+//   capture  {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0)
+//   result   null | {winner: 0 | 1 | null, reason}
+//   events   the match's events (match.js, combat.js) as they are, numbers rounded
+//   stamps   {from, stride, data}: track stamps number `from` onwards, `stride` numbers each
+//            (STAMP_FLOATS of src/sim/drive.js, so a stamp that grows a field needs no change
+//            here), flattened into `data`
+// Positions are rounded to the centimetre and angles and other fractions to 1/1000 to keep
+// the text short (a full state can carry tens of thousands of stamps).
+// decodeSnap and decodeFull turn the tuples back into objects for the page.
+
+import { STAMP_FLOATS } from '../sim/drive.js';
+import { RULES } from '../sim/rules.js';
+
+export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
+export const MAX_IDS = 32; // tank ids in one order at most
+export const ROUTE_POINTS = 32; // points of a route sent at most
+
+const TOKEN = /^[A-Za-z0-9_-]{8,64}$/;
+const LIMIT = 1e6; // metres; order points beyond this are malformed
+
+const r2 = (v) => Math.round(v * 100) / 100;
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+/** The client message in `text`, with only its known fields, or null for anything malformed. */
+export function parseClientMessage(text) {
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_MESSAGE_BYTES) return null;
+  let m;
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (m === null || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') return null;
+  switch (m.type) {
+    case 'hello':
+      if (m.token === undefined || m.token === null) return { type: 'hello', token: null };
+      return typeof m.token === 'string' && TOKEN.test(m.token) ? { type: 'hello', token: m.token } : null;
+    case 'play':
+    case 'rematch':
+      return { type: m.type };
+    case 'move':
+      return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
+    case 'attack':
+      return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
+    default:
+      return null;
+  }
+}
+
+function validIds(ids) {
+  return Array.isArray(ids) && ids.length >= 1 && ids.length <= MAX_IDS && ids.every((id) => Number.isSafeInteger(id));
+}
+
+function coord(v) {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= LIMIT;
+}
+
+/** The tuple of a live tank. */
+function tankTuple(t) {
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud)];
+}
+
+/** The routes of the `side`'s own live tanks (none for side null). */
+function routesOf(match, side) {
+  const routes = {};
+  if (side !== 0 && side !== 1) return routes;
+  for (const t of match.tanks) {
+    if (t.side !== side || t.hp <= 0) continue;
+    routes[t.id] = {
+      dest: t.dest ? { x: r2(t.dest.x), z: r2(t.dest.z) } : null,
+      path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
+      target: t.target ?? null,
+    };
+  }
+  return routes;
+}
+
+/** At most ROUTE_POINTS of a path, evenly picked, the first and the last kept. */
+function thin(path) {
+  if (path.length <= ROUTE_POINTS) return path;
+  const out = [];
+  for (let i = 0; i < ROUTE_POINTS; i++) out.push(path[Math.round((i * (path.length - 1)) / (ROUTE_POINTS - 1))]);
+  return out;
+}
+
+function shellTuple(s) {
+  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight)];
+}
+
+/** Track stamps number `from` to the end, flattened, rounded. */
+function stampsFrom(match, from) {
+  const { count, data } = match.tracks;
+  const start = Math.max(0, Math.min(count, Number.isInteger(from) ? from : 0));
+  const out = new Array((count - start) * STAMP_FLOATS);
+  for (let i = 0, o = start * STAMP_FLOATS; i < out.length; i++) out[i] = r3(data[o + i]);
+  return { from: start, stride: STAMP_FLOATS, data: out };
+}
+
+function clock(match) {
+  return match.mode === 'duel' ? r3(Math.max(0, RULES.matchTime - match.time)) : null;
+}
+
+function captureOf(match) {
+  const c = match.capture ?? { owner: null, progress: 0 };
+  return { owner: c.owner ?? null, progress: r3(c.progress ?? 0) };
+}
+
+/** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
+function roundDeep(v) {
+  if (typeof v === 'number') return Number.isInteger(v) || !Number.isFinite(v) ? v : r3(v);
+  if (Array.isArray(v)) return v.map(roundDeep);
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const k of Object.keys(v)) out[k] = roundDeep(v[k]);
+    return out;
+  }
+  return v;
+}
+
+/**
+ * The whole match for the player of `side` (0 | 1; null for no routes). `state` is the
+ * receiver's lobby state, sent along for convenience.
+ */
+export function encodeFull(match, side = null, state = null) {
+  return {
+    type: 'full',
+    side, state, mode: match.mode,
+    t: r3(match.time), time: clock(match),
+    tanks: match.tanks.filter((t) => t.hp > 0).map(tankTuple),
+    routes: routesOf(match, side),
+    wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
+    shells: match.shells.map(shellTuple),
+    craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
+    capture: captureOf(match),
+    result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
+    stamps: stampsFrom(match, 0),
+  };
+}
+
+/**
+ * A snapshot for the player of `side` (null: no routes): `events` since the last snap and the
+ * track stamps from number `fromStamp` on (the first the client has not had).
+ */
+export function encodeSnap(match, events, fromStamp, side = null) {
+  return {
+    type: 'snap',
+    t: r3(match.time), time: clock(match),
+    tanks: match.tanks.filter((t) => t.hp > 0).map(tankTuple),
+    routes: routesOf(match, side),
+    shells: match.shells.map(shellTuple),
+    capture: captureOf(match),
+    events: (events ?? []).map(roundDeep),
+    stamps: stampsFrom(match, fromStamp),
+  };
+}
+
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud}. */
+export function decodeTank(a) {
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8] };
+}
+
+function decodeShell(a) {
+  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8] };
+}
+
+/** A received snap with its tanks and shells as objects. */
+export function decodeSnap(msg) {
+  return { ...msg, tanks: msg.tanks.map(decodeTank), shells: msg.shells.map(decodeShell) };
+}
+
+/** A received full state with its tanks, shells, wrecks and craters as objects. */
+export function decodeFull(msg) {
+  return {
+    ...msg,
+    tanks: msg.tanks.map(decodeTank),
+    shells: msg.shells.map(decodeShell),
+    wrecks: msg.wrecks.map((a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] })),
+    craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
+  };
+}

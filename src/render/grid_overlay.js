@@ -8,7 +8,7 @@
 //    share: green fully open, amber partly blocked, red mostly blocked (SHARE_BLOCKED). They fade
 //    out when a hex is under FADE_PX pixels across, so the overview does not turn into moire; then
 //    the hexes that are not open keep a stronger fill, so the overview still shows the no-go areas.
-//  - red tint: every 2 m nav cell a tank cannot enter (buildNavGrid + applyObstacles: water,
+//  - red tint: every 2 m nav cell a tank cannot enter (buildNavGrid + applyObstacles: deep water,
 //    slopes over MAX_SLOPE_TAN, rock, trees and rock formations), from a texture of the nav
 //    grid, sampled without smoothing so the cells show as they are. Mud is a faint orange.
 //  - water: the sea is drawn over the ground (water_view.js) and is no-go by definition.
