@@ -3,10 +3,11 @@
 // check, is about half island 01's length with a quarter of its props, three routes (north,
 // centre, south) each join the bases alone, the north route crosses the gorge only on the Old
 // Bridge and the south route the stream only at the Ford, the Tableland stands at 14 m and is
-// reached only by its two ramps (16 % at most), the bases are equally far (within 5 %) from the
-// capture ring, the ramps and the crossings, the twins mirror about the centre, every wood is
-// one tree family (Westwood tall pines, Eastwood round-crowned), the sites are where the design
-// wants them, and a tank drives base to base along every route.
+// reached only by its two ramps (16 % at most, entered at their feet and never up their sides),
+// the bases are equally far (within 5 %) from the capture ring, the ramps and the crossings, the
+// twins mirror about the centre, every wood is one tree family (Westwood tall pines, Eastwood
+// round-crowned), the sites are where the design wants them, and a tank drives base to base
+// along every route.
 //
 // Water is judged by body (navgrid.js waterBodies): a body that touches the sea or dips below
 // DEEP_WATER (-0.25 m) anywhere blocks, any other is shallow standing water (drivable, slowly,
@@ -63,6 +64,22 @@ const RAMPS = [RAMP_W, RAMP_W.map(twin)];
 const RAMP_CUTS = [{ x: 278, z: 160 }, twin({ x: 278, z: 160 })];
 const RAMP_CUT = 12;
 const RAMP_FEET = [RAMP_W[0], twin(RAMP_W[0])];
+// The built treads (build.py's table["ramps"], every 4th node, about 4 m apart; the east tread
+// lies up to 1.2 m off the west one's twin). Along each tread, from where it stands RAMP_SIDE_RISE
+// above its foot to the bend onto the top (RAMP_BEND), closing the tread with a RAMP_SIDE_CUT
+// circle cuts the top off: nothing climbs onto a ramp from its sides. Past the bend the tread
+// widens into the top's mouth, which the RAMP_CUTS close.
+const TREADS = [
+  [[255, 236], [256.1, 232.2], [257.3, 228.4], [258.4, 224.6], [259.4, 220.7], [260.4, 216.9], [261.4, 213], [262.3, 209.2],
+    [263, 205.2], [263.5, 201.3], [263.9, 197.3], [264.3, 193.4], [264.8, 189.4], [265.7, 185.5], [266.9, 181.7], [268, 177.9],
+    [268.8, 174], [269.7, 170.2], [271, 166.6], [272.7, 163.1], [274.8, 160], [277.9, 157.9]],
+  [[385, 144], [383.9, 147.8], [382.7, 151.6], [381.7, 155.4], [380.7, 159.3], [379.7, 163.1], [379, 167.1], [378.5, 171],
+    [377.9, 174.9], [377.2, 178.8], [376.5, 182.7], [375.7, 186.6], [374.8, 190.5], [374.1, 194.4], [373.7, 198.4], [373.3, 202.3],
+    [372.7, 206.3], [371.7, 210.2], [370.4, 214], [368.6, 217.7], [366, 220.9], [362, 222.4]],
+].map((line) => line.map(([x, z]) => ({ x, z })));
+const RAMP_BEND = 19;
+const RAMP_SIDE_RISE = 3;
+const RAMP_SIDE_CUT = 6;
 const WOODS = { westwood: { x: 168, z: 252, family: 'pine_tall_' }, eastwood: { x: 472, z: 128, family: 'pine_dense_' } };
 const CAPTURE = { x: 320, z: 192 };
 
@@ -291,6 +308,26 @@ test('island_02: the Tableland stands 14 m high and is reached only by its two r
       const one = variant(nav, (c) => RAMP_CUTS.forEach((r, k) => { if (k !== i) blockCircle(c, r.x, r.z, RAMP_CUT); }));
       assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, RAMP_FEET[i].x, RAMP_FEET[i].z), `${name}: ramp ${i} alone joins its foot to the top`);
       assert.equal(regionAt(one, TABLELAND.x, TABLELAND.z), regionAt(one, level.bases[i].x, level.bases[i].z), `${name}: and its base`);
+    }
+  }
+  // Access along the whole climb of each ramp, not only at its mouth: with the other ramp's
+  // mouth closed, closing this tread at any point of its climb cuts the top off.
+  for (const [name, nav] of navs) {
+    for (let i = 0; i < TREADS.length; i++) {
+      const foot = sampleHeight(level, TREADS[i][0].x, TREADS[i][0].z);
+      const other = RAMP_CUTS[1 - i];
+      let cuts = 0;
+      for (let k = 0; k <= RAMP_BEND; k++) {
+        const p = TREADS[i][k];
+        if (sampleHeight(level, p.x, p.z) - foot < RAMP_SIDE_RISE) continue;
+        const v = variant(nav, (c) => { blockCircle(c, other.x, other.z, RAMP_CUT); blockCircle(c, p.x, p.z, RAMP_SIDE_CUT); });
+        const high = regionAt(v, TABLELAND.x, TABLELAND.z);
+        for (const b of level.bases) {
+          assert.notEqual(high, regionAt(v, b.x, b.z), `${name}: ramp ${i} closed at (${p.x}, ${p.z}) still lets the ${b.kind} base onto the top: a way up its side`);
+        }
+        cuts++;
+      }
+      assert.ok(cuts >= 10, `${name}: ramp ${i}'s climb was closed at ${cuts} points`);
     }
   }
   // The ramps' grade over 4 m along their centre lines.

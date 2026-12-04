@@ -19,7 +19,8 @@ Where things are (x, z; the camera looks north, along -z):
     The Tableland   the central plateau, (320, 190), about 106 x 90 m between its face middles,
                     14 m; banks breaking into cliff in stretches; an open top with the signal
                     tower ruin (320, 174) by the capture ring (320, 192); two ramps: the west
-                    traverse (a spur up the west face from its south-west foot) and its twin
+                    traverse (a spur up the west face from its south-west foot) and its twin,
+                    each edged with broken rock where it stands above the plain
     Old Bridge      (400, 106): the gorge runs from the Tableland's north rim to the north
                     coast through a low spur; the north route crosses it only here
     The Ford        (240, 274), the bridge's twin: the stream runs from a spring under the
@@ -142,6 +143,9 @@ RAMP_W = [(255, 236), (262, 209), (266, 185), (270, 167), (277, 158), (288, 162)
 RAMP_E = twins(RAMP_W)
 RAMP_WIDTH = 8.0
 RAMP_MAX_GRADE = 0.16
+RAMP_EDGE = (6.5, 12.0)  # metres from a ramp's centre line: the band of rock along its sides
+RAMP_EDGE_RAISED = 1.0  # metres above the ground before the plateau: where the band starts
+RAMP_EDGE_ROCK = 0.95  # rock share in the band (navigation blocks above 0.5)
 
 # The stream from its spring under the Tableland's south face, through the mire and the ford,
 # to the south beach (downstream order); the gorge is its twin line, from inside the north rim
@@ -332,10 +336,19 @@ def build(level):
                                      np.nan))
 
     spur = {"width": RAMP_WIDTH, "style": "spur"}
+    before = level.height.copy()
     table = lf.plateau(level, TABLELAND, TABLELAND_TOP - foot_ground(level, TABLELAND, face_width(TABLELAND_TOP)),
                        [RAMP_W + [spur], RAMP_E + [spur]], edge="mixed", seed=2450,
                        cliff_share=TABLELAND_CLIFF, bank_tan_south=BANK_TAN_SOUTH)
     print(f"island_02: Tableland top {table['height']:.1f} m")
+    top = table["top"]
+    near_ramp = np.minimum(np.abs(lf.polyline_distance(level, table["ramps"][0])),
+                           np.abs(lf.polyline_distance(level, table["ramps"][1])))
+    # How far the plateau raised each node, the larger of a node and its twin: the ground by
+    # the east ramp's lower half stands higher than by the west one's, so the east ramp rises
+    # less above it, yet its sides must close where the west ramp's do.
+    raised = level.height - before
+    raised = np.maximum(raised, raised[::-1, ::-1])
     # The face rose over the stream's head; what is left of its spring pool at the foot would
     # be a lone shallow puddle (drivable: navigation's shallow-water rule), so that ground
     # is lifted clear of the water and the stream begins where its bed is deep.
@@ -393,6 +406,12 @@ def build(level):
         math.hypot(p["x"] - x, p["z"] - z) < (WOODCUTTER_CLEARING * 1.6 if p["z"] > z else WOODCUTTER_CLEARING)
         for (x, z), _ in WOODCUTTER_HUTS))]
     drop_misplaced_pines(level)
+    # Each spur ramp edged with a band of broken rock where it stands above the plain (the
+    # kit's grassy shoulders are gentle enough to drive up), as on island 03: a ramp is entered
+    # at its foot and left at its mouth, never climbed onto from the side. Painted last, so no
+    # later paint thins it below navigation's rock limit.
+    edge = ~top & (near_ramp > RAMP_EDGE[0]) & (near_ramp < RAMP_EDGE[1]) & (raised > RAMP_EDGE_RAISED)
+    level.paint_grid("rock", np.where(edge, RAMP_EDGE_ROCK, np.nan), "set")
     level.view = OPENING_VIEW
 
     check_stream(level, st["line"])
