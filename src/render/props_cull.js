@@ -52,6 +52,17 @@ export function lodKeep(side, d, lod, band, margin) {
 }
 
 /**
+ * Whether an instance at distance d belongs in the list of a level of detail drawn from
+ * `from` to `to` metres (-Infinity / Infinity: open), the cross-fade band beyond `to` included,
+ * widened by `margin`. lodKeep's near is (-Infinity, lod), its far (lod, Infinity); the mid
+ * model of geometry:screen is (screen distance, lod), so it overlaps the near band at its start
+ * and the far band at its end.
+ */
+export function lodKeepRange(d, from, to, band, margin) {
+  return (from === -Infinity || d >= from - margin) && (to === Infinity || d <= to + band + margin);
+}
+
+/**
  * Whether the sphere (x, y, z, r) widened by `margin` touches the frustum given as six inward
  * planes, flat [nx, ny, nz, c] each (inside: n.p + c >= 0).
  */

@@ -28,9 +28,10 @@
 //                           anything else at high. ?preset=auto forgets the remembered choice.
 //   ?q=<layer>:<level>,...  quality layers over the preset, e.g. ?q=textures:low,detail:low,shadows:low,
 //                           water:low,effects:off,resolution:medium (pixel ratio at most 1 / 1.5 / 2),
-//                           geometry:screen (the phone presets: 512 m prop sectors, coarser contact blobs
-//                           where they are small on screen; geometry:full is the laptop's); they win over
-//                           the preset for their layer; also buttons in the debug panel
+//                           geometry:screen (the phone presets: 512 m prop sectors, only the decals in view,
+//                           the trees' mid models and coarser contact blobs where they are small on screen;
+//                           geometry:full is the laptop's); they win over the preset for their layer; also
+//                           buttons in the debug panel
 //
 // Always on screen (top right): the frame rate, frame time, pixel ratio and preset, for example
 // "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
@@ -93,7 +94,8 @@ async function main() {
   const painted = quality.textures !== 'low';
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(params.get('level') || DEFAULT_LEVEL);
-  const models = loadKitModels(level); // a missing model warns and leaves its props out
+  // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
+  const models = loadKitModels(level, { mid: quality.geometry === 'screen' });
   const { ground, atlas } = await art;
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 

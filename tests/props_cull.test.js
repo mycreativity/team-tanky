@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, partition, REFILL_STEP_MIN,
+  BLOB_NOT_DRAWN, CASTER_FAR_MARGIN, CASTER_MARGINS, CASTER_NEAR_MARGIN, casterFar, lodKeep, lodKeepRange, partition, REFILL_STEP_MIN,
   refillMargin, refillStep, selectBlobs, sphereInFrustum,
 } from '../src/render/props_cull.js';
 
@@ -22,6 +22,25 @@ test('lodKeep: near up to the end of the band, far from the switch on, always ev
   assert.equal(lodKeep(0, 1e6, L, BAND, 0), true);
   // the near and far lists overlap over the band, so the dithered cross-fade has both
   for (let d = L; d <= L + BAND; d += 1) assert.ok(lodKeep(1, d, L, BAND, 0) && lodKeep(-1, d, L, BAND, 0), `band at ${d}`);
+});
+
+test('lodKeepRange: near, mid and far lists by distance; they overlap over each band', () => {
+  const S = 130;
+  // the old lodKeep's near and far are open ranges
+  for (const d of [0, 100, L, L + BAND, L + BAND + 0.01, 5000]) {
+    assert.equal(lodKeepRange(d, -Infinity, L, BAND, 0), lodKeep(1, d, L, BAND, 0), `near at ${d}`);
+    assert.equal(lodKeepRange(d, L, Infinity, BAND, 0), lodKeep(-1, d, L, BAND, 0), `far at ${d}`);
+    assert.equal(lodKeepRange(d, -Infinity, Infinity, BAND, 0), true);
+  }
+  // mid: from the screen distance to the far switch plus its band
+  assert.equal(lodKeepRange(S - 0.01, S, L, BAND, 0), false);
+  assert.equal(lodKeepRange(S, S, L, BAND, 0), true);
+  assert.equal(lodKeepRange(L + BAND, S, L, BAND, 0), true);
+  assert.equal(lodKeepRange(L + BAND + 0.01, S, L, BAND, 0), false);
+  assert.equal(lodKeepRange(S - 3, S, L, BAND, 4), true, 'margin');
+  // near-to-mid band and mid-to-far band each have both lists (the dithered cross-fades)
+  for (let d = S; d <= S + BAND; d += 1) assert.ok(lodKeepRange(d, -Infinity, S, BAND, 0) && lodKeepRange(d, S, L, BAND, 0), `near/mid ${d}`);
+  for (let d = L; d <= L + BAND; d += 1) assert.ok(lodKeepRange(d, S, L, BAND, 0) && lodKeepRange(d, L, Infinity, BAND, 0), `mid/far ${d}`);
 });
 
 test('sphereInFrustum: inside, outside, touching by radius or margin', () => {

@@ -29,11 +29,12 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   cheaper too), and the pixel ratio starts at 1.5. Effects, painted ground and the sea stay:
  *   they are the look. The next levers, in order, are effects:off and textures:low.
  * - geometry:screen on medium and low (mobile-geometry task): the props are grouped in 512 m
- *   sectors instead of 128 m (fewer draw calls), and the small contact blobs (trees, bushes,
- *   stones) beyond the screen distance have 4 x 4 quads instead of 8 x 8: there a blob has no
- *   more pixels on the phone than on the laptop beyond 300 m (props_layout.js
- *   screenDistanceFor: about 130 m on an iPhone in landscape at medium, about 100 m at low).
- *   The props keep their near models out to the same 300 m as on the laptop: earlier far
+ *   sectors instead of 128 m (fewer draw calls); only the decals in view are drawn; and beyond
+ *   the screen distance, where a prop has no more pixels on the phone than on the laptop at the
+ *   300 m switch (props_layout.js screenDistanceFor: about 130 m on an iPhone in landscape at
+ *   medium, about 100 m at low), the trees use their mid models (the near tree without its
+ *   clumps' undersides, about 70 % of the triangles) and the small contact blobs 4 x 4 quads
+ *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
  * Water stays high everywhere: water:low measured no faster.

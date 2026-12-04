@@ -29,8 +29,9 @@ export const LOD_DISTANCE = 300; // metres from the camera to a prop: near model
 // pixel-ratio cap (the most it draws; the adaptive resolution only ever draws fewer pixels).
 // The far models do NOT switch there: at a phone's pixels the far pines read darker and
 // blobbier and the far rocks lose their forms (mobile-geometry report), so the near-to-far
-// switch stays at LOD_DISTANCE on every preset. The screen distance is where the contact blobs
-// get their coarse grid (props_view.js createBlobs).
+// switch stays at LOD_DISTANCE on every preset. The screen distance is where the trees switch
+// from their near to their mid models (which read the same at a phone's pixels there) and the
+// small contact blobs get their coarse grid (props_view.js).
 export const LOD_REFERENCE_HEIGHT = 1800; // drawing-buffer pixels
 export const LOD_MIN_DISTANCE = 60; // metres; a floor for very small canvases
 
@@ -63,6 +64,11 @@ const NO_FAR = ['tuft_', 'pebbles_', 'rubble_'];
 export function propFamily(kind) {
   const f = FAMILIES.find(([p]) => kind.startsWith(p));
   return f ? f[1] : 'rock';
+}
+
+/** Kinds with a `<kind>_mid.glb` (tools/blender/kit/props.py MID_KINDS): the trees. */
+export function hasMidModel(kind) {
+  return kind.startsWith('pine_');
 }
 
 export function hasFarModel(kind) {

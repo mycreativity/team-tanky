@@ -26,7 +26,12 @@
 // 300 m the two cross-fade with a screen-door dither (complementary per pixel, so no holes),
 // so even where a far silhouette differs (the dense pines) nothing pops. The switch is the
 // same on every preset: on a phone the far models read differently too (props_layout.js,
-// screenDistanceFor). Each sector mesh
+// screenDistanceFor). With geometry:screen (the phone presets) the trees have a third model in
+// between, `<kind>_mid` (tools/blender/kit/props.py MID_KINDS: the near tree without its clumps'
+// undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
+// small on the phone as on the laptop at 300 m), mid from there to 300 m, far beyond, with a
+// short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model
+// draws no shadow: the near casters stand in for it until the sector casts far. Each sector mesh
 // draws only its instances in its LOD range and in the view (props_cull.js: the instances are
 // reordered so those come first, whenever the camera has moved a few metres). Shadows come
 // from every instance in the shadow pass (stage.staticCaster): from the near models while a
@@ -64,14 +69,20 @@ import { createRockFoam } from './water_view.js';
 import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily, SECTOR_SIZES,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  SECTOR_SIZES,
 } from './props_layout.js';
 import {
-  BLOB_NOT_DRAWN, CASTER_MARGINS, casterFar, lodKeep, partition, refillMargin, refillStep, selectBlobs, sphereInFrustum,
+  BLOB_NOT_DRAWN, CASTER_MARGINS, casterFar, lodKeepRange, partition, refillMargin, refillStep, selectBlobs,
+  sphereInFrustum,
 } from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
 const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
+// Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
+// share every visible vertex (only the clumps' undersides differ), and in a 20 m band both are
+// drawn, which at the opening view (most trees 100-200 m away) cost more than the mid saved.
+const MID_BAND = 2;
 const FOAM_Y = 0.04; // metres; the foam ring floats just above the sea plane at y = 0
 // Per shading family, measured against the board crops under the game's light (see the
 // Task 8 report): wrap of the sun term ((N.L + w) / (1 + w)), albedo multiplier, and how
@@ -185,19 +196,23 @@ export function loadKitModel(name) {
   return modelCache.get(name);
 }
 
-/** The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one. */
-export function kitModelNames(level) {
+/**
+ * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
+ * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
+ */
+export function kitModelNames(level, { mid = false } = {}) {
   const names = new Set();
   for (const p of level.props) {
     names.add(p.kind);
     if (!isDetail(p) && hasFarModel(p.kind)) names.add(`${p.kind}_far`);
+    if (mid && !isDetail(p) && hasMidModel(p.kind)) names.add(`${p.kind}_mid`);
   }
   return [...names].sort();
 }
 
-/** Loads every model the level needs: Map(name -> model|null). */
-export async function loadKitModels(level) {
-  const names = kitModelNames(level);
+/** Loads every model the level needs (opts as kitModelNames): Map(name -> model|null). */
+export async function loadKitModels(level, opts = {}) {
+  const names = kitModelNames(level, opts);
   const models = await Promise.all(names.map(loadKitModel));
   return new Map(names.map((n, i) => [n, models[i]]));
 }
@@ -272,6 +287,20 @@ const LOD_DITHER = /* glsl */ `
   #endif
 `;
 
+// The mid model (geometry:screen): kept from uLod.x (the screen distance) to uLodOut.x (the far
+// switch) plus its band uLodOut.y; it fades in over the band uLod.z as a far model does (the
+// near model's complement) and out over the second band as a near model does (the far model's
+// complement). Its own shader text, so the near, far and other materials keep theirs exactly.
+const MID_VERTEX_PARS = 'uniform vec2 uLodOut;\nvarying float vLodOut;\n';
+const MID_FRAGMENT_PARS = 'varying float vLodOut;\n';
+const LOD_KEEP = `    if (uLod.y > 0.5) keep *= step(propDist, uLod.x + uLod.z);
+    else if (uLod.y < -0.5) keep *= step(uLod.x, propDist);
+    else if (uLod.z > 0.0) keep *= 1.0 - smoothstep(uLod.x, uLod.z, propDist);`;
+const MID_KEEP = `    vLodOut = clamp((propDist - uLodOut.x) / max(uLodOut.y, 1e-3), 0.0, 1.0);
+    keep *= step(uLod.x, propDist) * step(propDist, uLodOut.x + uLodOut.y);`;
+const LOD_DISCARD = 'if (uLod.y > 0.5 ? dither < vLodT : dither >= vLodT) discard;';
+const MID_DISCARD = 'if (dither >= vLodT || dither < vLodOut) discard;';
+
 const PROP_LIGHT = /* glsl */ `
   vec3 propN = normalize(vPropN);
   {
@@ -296,32 +325,38 @@ const PROP_LIGHT = /* glsl */ `
 /**
  * A prop material: vertex colours, the props' light, haze. `lod` [distance, side, z]: side 1
  * near, -1 far (z: the cross-fade band), 0 always (z > 0: instances shrink between distance and
- * z). Near and far materials share one program, all others another; only uniforms differ.
+ * z), 2 mid (from distance, z the band there, to `lodOut` [distance, band]). Near and far
+ * materials share one program, mid ones another, all others a third; only uniforms differ.
  */
-export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0]) {
+export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND]) {
   const f = FAMILY[family] ?? FAMILY.rock;
+  const mid = lod[1] === 2;
   const own = {
     uAlbedo: { value: new THREE.Vector3(...f.albedo) },
     uFamily: { value: new THREE.Vector4(f.wrap, f.sat, f.gain, f.grass) },
     uLod: { value: new THREE.Vector3(...lod) },
   };
+  if (mid) own.uLodOut = { value: new THREE.Vector2(...lodOut) };
+  const vertexMain = mid ? PROP_VERTEX_MAIN.replace(LOD_KEEP, MID_KEEP) : PROP_VERTEX_MAIN;
+  const dithering = mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared, own);
-    shader.vertexShader = PROP_VERTEX_PARS + shader.vertexShader
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PROP_VERTEX_MAIN}`)
+    shader.vertexShader = (mid ? MID_VERTEX_PARS : '') + PROP_VERTEX_PARS + shader.vertexShader
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexMain}`)
       .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
         vPropN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);`);
-    shader.fragmentShader = PROP_FRAGMENT_PARS + shader.fragmentShader
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${LOD_DITHER}`)
+    shader.fragmentShader = (mid ? MID_FRAGMENT_PARS : '') + PROP_FRAGMENT_PARS + shader.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${dithering}`)
       .replace('#include <lights_fragment_begin>', PROP_LIGHT)
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '');
   };
   const dither = lod[1] !== 0;
   if (dither) material.defines = { LOD_DITHER: '' };
-  material.customProgramCacheKey = () => (dither ? 'kit prop lod' : 'kit prop');
+  material.customProgramCacheKey = () => (mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : 'kit prop');
   material.userData.lod = own.uLod.value;
+  if (mid) material.userData.lodOut = own.uLodOut.value;
   applyHaze(material);
   return material;
 }
@@ -618,7 +653,7 @@ export function createBlobs(level, props, terrain, propData = null, opts = {}) {
  *   setLodDistance(d): void, setScreenDistance(d): void, stats: object}>}
  */
 export async function createPropsView(level, quality = {}, opts = {}) {
-  const models = opts.models ?? await loadKitModels(level);
+  const models = opts.models ?? await loadKitModels(level, { mid: quality.geometry === 'screen' });
   const shared = lightUniforms(level);
   const casters = CASTERS[quality.shadows] ?? CASTERS.high;
   const casterMargins = CASTER_MARGINS[quality.shadows] ?? CASTER_MARGINS.high; // far-model casters (props_cull.js)
@@ -626,10 +661,18 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const screen = quality.geometry === 'screen';
   const sectorSize = SECTOR_SIZES[quality.geometry] ?? SECTOR_SIZES.full;
   const depthMaterial = createPropDepthMaterial();
+  // Levels of detail by role: near (to the far switch), nearS (a tree's near model with a mid
+  // model: to the screen distance), mid, far, always (a kind without a far model).
+  const ROLE_SIDE = { near: 1, nearS: 1, mid: 2, far: -1, always: 0 };
   const materials = {};
-  const material = (family, side) => {
-    const key = `${family}|${side}`;
-    if (!materials[key]) materials[key] = createPropMaterial(shared, family, [LOD_DISTANCE, side, side ? LOD_BAND : 0]);
+  const material = (family, role) => {
+    const key = `${family}|${role}`;
+    const side = ROLE_SIDE[role];
+    if (!materials[key]) {
+      const band = role === 'nearS' || role === 'mid' ? MID_BAND : side ? LOD_BAND : 0;
+      materials[key] = createPropMaterial(shared, family, [LOD_DISTANCE, side, band]);
+      materials[key].userData.role = role;
+    }
     return materials[key];
   };
 
@@ -650,14 +693,15 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       const near = models.get(kind);
       if (!near) continue;
       const far = hasFarModel(kind) ? models.get(`${kind}_far`) : null;
+      const mid = screen && far && hasMidModel(kind) ? models.get(`${kind}_mid`) ?? null : null;
       const family = propFamily(kind);
       const casts = casters.some((c) => kind.startsWith(c));
       const n = list.length;
       // Per instance: foot (as the shader measures the LOD distance) and bounding sphere.
       const batch = { n, foot: new Float32Array(n * 3), sphere: new Float32Array(n * 4), dist: new Float32Array(n), inView: new Uint8Array(n), lods: [] };
-      for (const m of [near, far]) if (m && !spheres.has(m)) spheres.set(m, modelSphere(m));
-      const ms = spheres.get(near), fs = far ? spheres.get(far) : ms;
-      const r0 = Math.max(ms.radius, fs.radius);
+      for (const m of [near, far, mid]) if (m && !spheres.has(m)) spheres.set(m, modelSphere(m));
+      const ms = spheres.get(near), fs = far ? spheres.get(far) : ms, ds = mid ? spheres.get(mid) : ms;
+      const r0 = Math.max(ms.radius, fs.radius, ds.radius);
       list.forEach((p, i) => {
         const d = data.get(p.id);
         batch.foot.set([d.base[0], d.prop[0], d.base[1]], i * 3);
@@ -665,15 +709,16 @@ export async function createPropsView(level, quality = {}, opts = {}) {
         batch.sphere.set([_v.x, _v.y, _v.z, r0 * p.scale], i * 4);
         reach.spheres.push(_v.x, _v.y, _v.z, r0 * p.scale);
       });
-      const lods = far ? [[near, 1], [far, -1]] : [[near, 0]];
-      for (const [model, side] of lods) {
-        const lod = { side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
+      const lods = mid ? [[near, 'nearS'], [mid, 'mid'], [far, 'far']] : far ? [[near, 'near'], [far, 'far']] : [[near, 'always']];
+      for (const [model, role] of lods) {
+        const side = ROLE_SIDE[role];
+        const lod = { role, side, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i), kept: n };
         for (const part of model.parts) {
           const foam = part.name === 'foam';
           if (foam && !modelFoam) continue;
-          const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, side), { foam });
-          mesh.name = `${kind}${side < 0 ? '_far' : ''}/${part.name} ${s.key}`;
-          mesh.castShadow = casts && !foam;
+          const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, role), { foam });
+          mesh.name = `${kind}${role === 'far' ? '_far' : role === 'mid' ? '_mid' : ''}/${part.name} ${s.key}`;
+          mesh.castShadow = casts && !foam && role !== 'mid'; // the near casters stand in for the mid model
           if (mesh.castShadow) {
             mesh.customDepthMaterial = depthMaterial;
             opts.staticCaster?.(mesh);
@@ -685,7 +730,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           group.add(mesh);
           stats.meshes++;
           stats.instances += n;
-          if (side >= 0) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
+          if (side === 0 || side === 1) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
         }
         if (lod.meshes.length) batch.lods.push(lod);
       }
@@ -714,11 +759,26 @@ export async function createPropsView(level, quality = {}, opts = {}) {
 
   let lodDistance = LOD_DISTANCE;
   let listsDirty = true;
-  const setLod = (d) => {
-    lodDistance = d;
-    for (const m of Object.values(materials)) m.userData.lod.x = d;
+  const midSwitch = () => Math.min(screenDistance, lodDistance); // near to mid (geometry:screen)
+  /** [from, to, band beyond to] metres of a level of detail (props_cull.js lodKeepRange). */
+  const lodRange = (role) => {
+    if (role === 'near') return [-Infinity, lodDistance, LOD_BAND];
+    if (role === 'nearS') return [-Infinity, midSwitch(), MID_BAND];
+    if (role === 'mid') return [midSwitch(), lodDistance, LOD_BAND];
+    if (role === 'far') return [lodDistance, Infinity, LOD_BAND];
+    return [-Infinity, Infinity, LOD_BAND];
+  };
+  /** The switch distances into the materials, and the lists made again. */
+  const applyLod = () => {
+    for (const m of Object.values(materials)) {
+      const role = m.userData.role;
+      if (role === 'always') continue;
+      m.userData.lod.x = role === 'nearS' || role === 'mid' ? midSwitch() : lodDistance;
+      if (m.userData.lodOut) m.userData.lodOut.x = lodDistance;
+    }
     listsDirty = true;
   };
+  const setLod = (d) => { lodDistance = d; applyLod(); };
 
   /** Hides (or shows again) every part of prop `id`, its shadow, its contact blob and its foam. */
   function setHidden(id, hidden) {
@@ -779,11 +839,11 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           }
         }
         for (const lod of b.lods) {
-          const side = lod.side;
-          const out = !seen || (side > 0 && s.nearest > lodDistance + LOD_BAND + margin) || (side < 0 && s.furthest < lodDistance - margin);
+          const [from, to, band] = lodRange(lod.role);
+          const out = !seen || from >= to || s.nearest > to + band + margin || s.furthest < from - margin;
           let count = 0;
           if (!out) {
-            count = partition(n, (i) => b.inView[i] === 1 && lodKeep(side, b.dist[i], lodDistance, LOD_BAND, margin), scratchOrder, scratchSlot);
+            count = partition(n, (i) => b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin), scratchOrder, scratchSlot);
             let same = count === lod.kept;
             for (let j = 0; same && j < count; j++) same = scratchOrder[j] === lod.order[j];
             if (!same) {
@@ -857,7 +917,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
     /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
-    setScreenDistance(d) { screenDistance = d; },
+    setScreenDistance(d) { screenDistance = d; applyLod(); },
     get screenDistance() { return screenDistance; },
     blobCount: blobs.count ?? 0,
   };

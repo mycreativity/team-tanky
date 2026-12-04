@@ -15,6 +15,8 @@ their metadata, see there); this script runs it for them, in a full run or with 
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py):
     near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
+    _mid:        pine_tall_a..c, pine_dense_a..c (the phone presets draw them between the screen
+                 distance and the far switch; see MID below)
     near only:   tuft_a..c, pebbles_a/b, rubble_a/b
 Rock piles, coast rocks, boulders and stones come from tools/blender/kit/rocks.py (run it too);
 the group renders here place them through rocks.build_kind.
@@ -25,7 +27,7 @@ textures, attributes POSITION, NORMAL, COLOR_0 and the float attribute _PART (GL
 as `_part`).
     trees:      meshes `stump` and `upper`; the origin of `upper` is the break point; _PART 0 trunk
                 and branches, 1..14 foliage clumps (far: at most 4 numbers), 15 splintered break
-                surface (hidden inside the intact trunk)
+                surface (hidden inside the intact trunk); the mid model has the near model's parts
     rock piles: _PART per boulder (1..n); foot stones and grass tufts carry the part of the
                 boulder they belong to
     coast rocks: mesh `<kind>` (rock, bottom 2 m below local 0) plus mesh `foam`, a flat ring at
@@ -75,6 +77,16 @@ ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None  
 
 TAU = math.tau
 UP = Vector((0.0, 0.0, 1.0))
+
+# Mid models (trees only, mobile-geometry task): the near tree with every clump's underside ring
+# left out (the rim closes straight to the clump's bottom point), about 70 % of the near
+# triangles. Apex, top plate and rim come from the clump's random numbers before the underside
+# does, so they are the near model's own vertices; trunk, branches, core, parts, scale and break
+# point are the near model's. From the game camera (50 degrees down) the underside is mostly
+# hidden by the rim: on a phone at 130-300 m the mid wood measured the near wood's mean
+# lightness within 0.5 % and read the same in 2x crops (report). Triangle limit: MID_LIMIT.
+MID_KINDS = ["pine_tall_a", "pine_tall_b", "pine_tall_c", "pine_dense_a", "pine_dense_b", "pine_dense_c"]
+MID_LIMIT = 1800
 
 # Triangle limits (near, far); keyed by the kind prefix.
 LIMITS = {
@@ -494,8 +506,9 @@ def core_shader(tint):
     return sh
 
 
-def tree_parts(kind, far):
-    """Return (stump_geo, upper_geo, break_point, axis)."""
+def tree_parts(kind, far, mid=False):
+    """Return (stump_geo, upper_geo, break_point, axis). `mid`: the near tree without the clumps'
+    underside rings (MID_KINDS)."""
     spec = TREES[kind]
     H = spec["height"]
     trng = random.Random(spec["seed"] * 10 + 7)  # shared by near and far: trunk, lean, break
@@ -626,7 +639,7 @@ def tree_parts(kind, far):
         # the far mesh is sparser, so its ray-cast AO comes out lighter: full AO weight and a
         # slightly lower gain keep its value on the near model's (checked by render)
         sh = clump_shader(spec["tint"], cl["expo"], 1.0, 0.97 if far else 1.0, dark=not tall)
-        clump_mesh(upper, cl, cl["part"], i, sh, far)
+        clump_mesh(upper, cl, cl["part"], i, sh, far, mid)
     if not tall:
         # a cheap dark core inside the clumps, so the crown never shows sky through its middle
         csh = core_shader(spec["tint"])
@@ -642,7 +655,7 @@ def tree_parts(kind, far):
 
     # exact height: the near tree is scaled about its foot so its top is at `height`; the far
     # tree reuses that scale (shared trunk) and only its crown is stretched to the height
-    if far:
+    if far or mid:
         if kind not in _TREE_SCALE:
             tree_parts(kind, far=False)
         k = _TREE_SCALE[kind]
@@ -654,7 +667,9 @@ def tree_parts(kind, far):
     crown = [i for i, part in enumerate(upper.part) if 1 <= part <= 14]
     lo = Vector((min(upper.v[i].x for i in crown), min(upper.v[i].y for i in crown), min(upper.v[i].z for i in crown)))
     hi = Vector((max(upper.v[i].x for i in crown), max(upper.v[i].y for i in crown), max(upper.v[i].z for i in crown)))
-    if not far:
+    if mid:
+        pass  # the near tree's own scale and crown: its shared vertices stay where they are
+    elif not far:
         _TREE_CROWN[kind] = (lo, hi)
     else:
         # the far crown takes the near crown's box (x, y) and reaches the full height (z)
@@ -696,11 +711,13 @@ def branch(geo, a, b, r, shader, mid_lift=0.0, sides=3):
 # tilt (radians its outer side hangs down), n rim points (near), seed, expo (0..1 exposure).
 
 
-def clump_mesh(geo, cl, part, cid, shader, far):
+def clump_mesh(geo, cl, part, cid, shader, far, mid=False):
     """One chunky faceted clump with a flattened top: a ragged rim of teeth and notches, a raised
     inner ring and a low apex (so the top reads as a flat, faceted plate), and a shallow underside.
-    Near: 6n triangles. Far: a rim of `far_n` points with a top and a bottom fan, 2 far_n triangles,
-    from the same centre, size and tilt."""
+    Near: 6n triangles. Mid: the near clump without the underside ring, the rim closed straight to
+    the bottom point, 4n triangles (the same apex, top and rim vertices: the underside's random
+    numbers come last). Far: a rim of `far_n` points with a top and a bottom fan, 2 far_n
+    triangles, from the same centre, size and tilt."""
     rng = random.Random(cl["seed"])
     R, T = cl["R"], cl["T"]
     out = Vector((math.cos(cl["out"]), math.sin(cl["out"]), 0.0))
@@ -750,6 +767,15 @@ def clump_mesh(geo, cl, part, cid, shader, far):
                       T * rng.uniform(0.5, 0.58) * cl.get("peak", 1.0)), part)
     top = ring(0.6, 0.32, 0.5, 0.3)
     rim = ring(1.0, -0.14, 0.06)
+    if mid:
+        bot = geo.vert(P(0, 0, -T * 0.55), part)
+        for k in range(n):
+            k2 = (k + 1) % n
+            geo.tri(apex, top[k], top[k2], shader, "crown", cid, centre=c)
+            geo.tri(top[k], rim[k], rim[k2], shader, "crown", cid, centre=c)
+            geo.tri(top[k], rim[k2], top[k2], shader, "crown", cid, centre=c)
+            geo.tri(rim[k], bot, rim[k2], shader, "crown", cid, centre=c)
+        return 4 * n
     und = ring(0.62, -0.5, -0.38, 0.1)
     bot = geo.vert(P(0, 0, -T * 0.55), part)
     for k in range(n):
@@ -1841,14 +1867,15 @@ def fit_far(far_geo, near_geo, extras=()):
         g.transform(lambda p: m(p, z=False))
 
 
-def build_kind(kind, far):
-    """Return a list of (mesh name, geo, origin, double_sided), shading finalized."""
+def build_kind(kind, far, mid=False):
+    """Return a list of (mesh name, geo, origin, double_sided), shading finalized. `mid`: the
+    tree's mid model (MID_KINDS)."""
     fam = family(kind)
     if fam in rocks.FAMILIES:  # built (and exported) by rocks.py; used here for the group renders
         return rocks.build_kind(kind, far)
     if fam.startswith("pine"):
         # near and far share trunk, break point and scale; the far crown is stretched to the height
-        stump, upper, bp, _ = tree_parts(kind, far)
+        stump, upper, bp, _ = tree_parts(kind, far, mid)
         # dense crowns keep more of the face normal: faceted lumps rather than puffy rings
         finalize([stump, upper], 0.0, 3.0, crown_w=(0.25, 0.3, 0.45) if fam == "pine_dense" else (0.3, 0.3, 0.4))
         return [("stump", stump, Vector((0, 0, 0)), False), ("upper", upper, bp, False)]
@@ -2038,7 +2065,7 @@ def inspect_glb(path):
 
 
 def expected_meshes(name):
-    kind = name[:-4] if name.endswith("_far") else name
+    kind = name[:-4] if name.endswith(("_far", "_mid")) else name
     fam = family(kind)
     if fam.startswith("pine"):
         return ["stump", "upper"]
@@ -2075,6 +2102,28 @@ def near_far_problems(name, far_info):
     return out
 
 
+def near_mid_problems(name, mid_info):
+    """The mid tree: fewer triangles than the near one, the same parts, break point and height,
+    and its box within 2 % of the near box (only the clumps' undersides differ)."""
+    kind = name[:-4]
+    near_info = inspect_glb(os.path.join(OUT_DIR, kind + ".glb"))
+    out = []
+    if mid_info["tris"] >= 0.8 * near_info["tris"]:
+        out.append("mid %d tris vs near %d (want under 80 %%)" % (mid_info["tris"], near_info["tris"]))
+    for m in ("stump", "upper"):
+        if mid_info["meshes"][m]["parts"] != near_info["meshes"][m]["parts"]:
+            out.append("mid %s _PART differs from near" % m)
+    if near_info["meshes"]["upper"]["translation"] != mid_info["meshes"]["upper"]["translation"]:
+        out.append("mid break point differs from near")
+    lo_n, hi_n = _extent(near_info)
+    lo_m, hi_m = _extent(mid_info)
+    for i in range(3):
+        sn = hi_n[i] - lo_n[i]
+        if abs(hi_m[i] - hi_n[i]) > 0.02 * sn or abs(lo_m[i] - lo_n[i]) > 0.02 * sn:
+            out.append("mid %s extent [%.2f, %.2f] vs near [%.2f, %.2f]" % ("xyz"[i], lo_m[i], hi_m[i], lo_n[i], hi_n[i]))
+    return out
+
+
 def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
@@ -2087,9 +2136,10 @@ def verify_all(names, full=True):
     for name in names:
         info = inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
         far = name.endswith("_far")
-        kind = name[:-4] if far else name
+        mid = name.endswith("_mid")
+        kind = name[:-4] if far or mid else name
         fam = family(kind)
-        lim = LIMITS[fam][1 if far else 0]
+        lim = MID_LIMIT if mid else LIMITS[fam][1 if far else 0]
         problems = []
         if info["tris"] > lim:
             problems.append("over triangle limit")
@@ -2143,6 +2193,8 @@ def verify_all(names, full=True):
                 problems.append("height %.2f outside %.1f..%.1f m" % (info["ymax"], lo, hi))
         if far:
             problems += near_far_problems(name, info)
+        if mid:
+            problems += near_mid_problems(name, info)
         desc = "; ".join("%s(%d tris, _PART %s)" % (k, m["tris"], [int(p) if p == int(p) else p for p in sorted(m["parts"])])
                          for k, m in sorted(info["meshes"].items()))
         print("%-16s %6d %6d %8.2f %8.2f  %s%s" % (name, info["tris"], lim, info["ymin"], info["ymax"], desc,
@@ -2270,10 +2322,10 @@ def render(path):
 _BUILT = {}
 
 
-def built(kind, far=False):
-    key = (kind, far)
+def built(kind, far=False, mid=False):
+    key = (kind, far, mid)
     if key not in _BUILT:
-        _BUILT[key] = build_kind(kind, far)
+        _BUILT[key] = build_kind(kind, far, mid) if mid else build_kind(kind, far)
     return _BUILT[key]
 
 
@@ -2488,27 +2540,32 @@ def render_hut(cam):
     remove_objects(objs + [tank])
 
 
+def job_name(kind, far, mid=False):
+    return kind + ("_far" if far else "_mid" if mid else "")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     cam = setup_scene()
     names = []
-    jobs = [(k, False) for k in KINDS] + [(k, True) for k in KINDS] + [(k, False) for k in SINGLE]
+    jobs = ([(k, False, False) for k in KINDS] + [(k, True, False) for k in KINDS] + [(k, False, False) for k in SINGLE]
+            + [(k, False, True) for k in MID_KINDS])
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
-    keep = sorted([k + ("_far" if far else "") + ".glb" for k, far in jobs] + [n + ".glb" for n in rocks.NAMES + structures.NAMES])
+    keep = sorted([job_name(*job) + ".glb" for job in jobs] + [n + ".glb" for n in rocks.NAMES + structures.NAMES])
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
-        jobs = [(k, far) for k, far in jobs if k in ONLY]
+        jobs = [job for job in jobs if job[0] in ONLY]
         keep = None
     for f in sorted(os.listdir(OUT_DIR)) if keep else []:
         if f.endswith(".glb") and f not in keep:
             os.remove(os.path.join(OUT_DIR, f))
-    for kind, far in jobs:
-        name = kind + ("_far" if far else "")
-        parts = built(kind, far)
+    for kind, far, mid in jobs:
+        name = job_name(kind, far, mid)
+        parts = built(kind, far, mid)
         objs = [make_object(nm, geo, origin, ds) for (nm, geo, origin, ds) in parts]
         export(objs, os.path.join(OUT_DIR, name + ".glb"))
         names.append(name)
-        if RENDER and not far:
+        if RENDER and not far and not mid:
             frame_camera(cam, objs)
             render(os.path.join(SHOT_DIR, kind + ".png"))
         remove_objects(objs)
