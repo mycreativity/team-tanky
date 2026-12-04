@@ -262,7 +262,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null }; // reused every frame
-  let events = [], capture = null; // the last frame's, for the edge markers
+  let events = [], capture = null, newMatch = false; // the last frame's, for the edge markers
   const _v = new THREE.Vector3();
 
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
@@ -301,6 +301,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     get events() { return events; },
     get capture() { return capture; },
+    /** True when the last frame began a new match (tank ids repeat: the markers start over). */
+    get newMatch() { return newMatch; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
@@ -312,7 +314,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       sync.apply(f); // wear map, effects, craters, wrecks and the capture ring (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
-      events = f.events; capture = f.capture;
+      events = f.events; capture = f.capture; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));

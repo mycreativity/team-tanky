@@ -263,6 +263,7 @@ async function main() {
     matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
   };
   function markFrame() {
+    if (play.newMatch) awareness.reset(); // online: a rematch, or a reconnect into one (tank ids repeat)
     const side = play.markSide; // null outside a running match: nothing shows
     markIn.side = side;
     markIn.ring = null;
