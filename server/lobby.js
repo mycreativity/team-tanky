@@ -32,6 +32,14 @@
 // token). Against the computer the human's ask starts the next match at once, on the level
 // it names.
 //
+// The level-change hold: when a match starts while a seated player's page shows another level
+// (its hello said so: a rematch on a new island, or a first player whose page moves to the
+// island it chose), that page reloads first. The match is held (no orders, no bot, no clock,
+// no snaps) until every seated player has a connection whose page shows the match's level, or
+// LEVEL_GRACE seconds by now() have passed. The rule is the same with the computer or a
+// person on the other side, so the pause tells nothing. A page that said no level (an old
+// client) counts as on the right one.
+//
 // Orders: queued per connection (at most QUEUE_MAX waiting, more are dropped) and carried out
 // at the start of a step while the side has credit: each side earns one order every
 // ORDER_EVERY steps (3 a second), up to ORDER_BURST saved up. A move order runs its route
@@ -91,6 +99,7 @@ export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
 export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
 export const ORDER_BURST = 4; // order credits a side can save up
 export const QUEUE_MAX = 4; // orders waiting per connection at most
+export const LEVEL_GRACE = 8; // seconds a match waits at most for seated pages to move to its level
 
 /** A random token for a first visit. */
 function randomToken() {
@@ -120,6 +129,7 @@ export function createLobby({
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
   let level = null; // the match's level folder, from the first Play until the seats are cleared
   let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
+  let holdUntil = null; // now() until which a new match waits for pages to move to its level (null: not held)
   let match = null;
   let steps = 0;
   let events = []; // match events since the last snap
@@ -178,6 +188,7 @@ export function createLobby({
     nextLevel = null;
     match = createMatch(level);
     drainEvents(match);
+    holdUntil = null;
     state = 'playing';
     steps = 0;
     clearEvents();
@@ -186,7 +197,18 @@ export function createLobby({
     waitingSince = null;
     driver = botSide === null ? null : createBotDriver(createBot(botSide), { every: ORDER_EVERY, burst: ORDER_BURST });
     for (const c of conns.values()) c.queue.length = 0;
+    if (!onLevel()) holdUntil = now() + LEVEL_GRACE; // decided before the broadcast that moves the pages
     broadcast(true);
+  }
+
+  /** Whether every seated player has a connection whose page shows the match's level. */
+  function onLevel() {
+    for (const side of [0, 1]) {
+      if (!human(side)) continue;
+      const ok = [...conns.values()].some((c) => c.token !== null && c.side === side && (c.level === null || c.level === level));
+      if (!ok) return false;
+    }
+    return true;
   }
 
   /** The lone waiting player gets the bot on the free side. */
@@ -207,8 +229,9 @@ export function createLobby({
     clearEvents();
   }
 
-  function hello(conn, c, token) {
+  function hello(conn, c, token, pageLevel) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
+    c.level = pageLevel ?? null;
     c.token = token ?? newToken();
     c.side = sideOf(c.token);
     if (c.side !== null) seats[c.side].goneSince = null;
@@ -273,14 +296,14 @@ export function createLobby({
   return {
     /** A new connection; nothing is sent until its hello. */
     open(conn) {
-      conns.set(conn, { token: null, side: null, stamps: 0, stale: false, eventsFrom: 0, queue: [] });
+      conns.set(conn, { token: null, side: null, level: null, stamps: 0, stale: false, eventsFrom: 0, queue: [] });
     },
 
     /** A parsed client message (parseClientMessage) from `conn`. */
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token);
+      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level);
       if (c.token === null) return; // nothing before hello
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
@@ -312,6 +335,13 @@ export function createLobby({
     /** One step of the match (SIM_DT) while playing: orders, the rules, snapshots, the result. */
     step() {
       if (state !== 'playing' || !match) return;
+      if (holdUntil !== null) { // the level-change hold (see the header)
+        if (now() < holdUntil && !onLevel()) {
+          for (const c of conns.values()) c.queue.length = 0;
+          return;
+        }
+        holdUntil = null;
+      }
       for (const side of [0, 1]) credit[side] = Math.min(FULL_CREDIT, credit[side] + 1);
       let ordered = false;
       for (const [conn, c] of conns) {
@@ -361,6 +391,7 @@ export function createLobby({
       seats = [null, null];
       level = null; // the next first Play chooses again
       nextLevel = null;
+      holdUntil = null;
       match = null;
       botSide = null;
       driver = null;
@@ -377,6 +408,8 @@ export function createLobby({
     get level() { return level; },
     /** On the end screen: the rematch's level once somebody asked, else null. */
     get nextLevel() { return nextLevel; },
+    /** Whether the new match waits for pages to move to its level (the level-change hold). */
+    get held() { return holdUntil !== null; },
     get match() { return match; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
     /** The bot's side while it plays (null in a match of two players or none). */

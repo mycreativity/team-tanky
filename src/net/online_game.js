@@ -22,7 +22,10 @@
 //   overlay's own), the current level pressed; [Rematch] sends {type: 'rematch', level}. The
 //   first to ask decides: the 'ended' welcome's `nextLevel` then shows that level, greyed. When
 //   the rematch starts on another level its welcome names it and the page moves as above (it
-//   reloads while the new match runs, and is seated again by its token).
+//   reloads while the server holds the new match, and is seated again by its token).
+// - A moved page (levelHref's #moved) takes ?level and the hash out of its address at once
+//   (a later refresh opens on the device's own choice); a token carried in the hash (storage
+//   refused it) is handed to client.js. Only a level this player tapped is remembered.
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
 //   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
@@ -73,7 +76,7 @@ import { baseOf } from '../sim/match.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
-import { LEVELS, DEFAULT_LEVEL, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
+import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -97,6 +100,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
   levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href),
 }) {
+  const arrived = arrival(location.href);
+  if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes
@@ -127,7 +132,6 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const overlay = createPlayOverlay({
     onPlay() {
-      writeLevelChoice(storage, choice);
       if (client.send({ type: playBot ? 'playBot' : 'play', level: choice })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
@@ -146,7 +150,6 @@ export function createOnline(level, stage, terrain, models, wear, {
   function askRematch() {
     const level = nextLevel ?? endChoice;
     if (!client.send(isLevel(level) ? { type: 'rematch', level } : { type: 'rematch' })) return;
-    if (isLevel(level)) writeLevelChoice(storage, level);
     client.keepAwake(); // the tap is a user gesture; the wake lock may have timed out on the end screen
     if (side === 0 || side === 1) { rematch = rematch ? [...rematch] : [false, false]; rematch[side] = true; }
     showLobby();
@@ -182,11 +185,20 @@ export function createOnline(level, stage, terrain, models, wear, {
   const client = connectGame({
     url,
     level: levelName,
-    onLevel(name) { // the match is on another island: open the page there (see the header)
-      if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return; }
+    token: arrived.token,
+    onLevel(name, { token, stored } = {}) { // the match is on another island: open the page there (see the header)
+      if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return false; }
       loading = true;
       showLobby();
-      moveTo(levelHref(location.href, name));
+      try {
+        moveTo(levelHref(location.href, name, { token: stored ? null : token }));
+      } catch (err) {
+        console.warn('could not open the page on the match\'s level:', err);
+        loading = false;
+        showLobby();
+        return false;
+      }
+      return true;
     },
     onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
     onConnection(open) {

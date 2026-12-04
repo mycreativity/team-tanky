@@ -15,12 +15,13 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
-import { startServer } from '../server/main.js';
+import { loadLevels, startServer } from '../server/main.js';
 import { encodeFull, parseClientMessage } from '../src/net/protocol.js';
 import { connectGame } from '../src/net/client.js';
 import {
-  DEFAULT_LEVEL, LEVELS, LEVEL_KEY, isLevel, levelHref, pageLevel, readLevelChoice, writeLevelChoice,
+  DEFAULT_LEVEL, LEVELS, LEVEL_KEY, arrival, isLevel, levelHref, pageLevel, readLevelChoice, writeLevelChoice,
 } from '../src/net/levels.js';
+import { LEVEL_GRACE } from '../server/lobby.js';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -66,12 +67,28 @@ test('the level list: Large, Small, Tiny; Small by default; the choice remembere
   assert.ok(u.searchParams.has('debug') && u.searchParams.get('bot') === 'now' && !u.searchParams.has('view'));
   assert.equal(u.search, '?debug&preset=low&level=island_03&bot=now', 'a bare flag stays bare');
   assert.equal(new URL(levelHref('http://host/', 'island_01')).search, '?level=island_01');
+  // idempotent, also on an address it made; pageLevel reads the level back
+  for (const h of ['http://host:8123/?debug&preset=low&view=1,2,3', 'http://host/?level=island_02#moved&t=abcdefgh12', 'http://host/']) {
+    const once = levelHref(h, 'island_03');
+    assert.equal(levelHref(once, 'island_03'), once, `idempotent from ${h}`);
+    assert.equal(pageLevel(new URL(once).searchParams, null, 'island_01'), 'island_03');
+    assert.equal(levelHref(once, 'island_01'), levelHref(h, 'island_01'), 'moving on from a moved address is the same as from the first');
+  }
+  // the moved page's address: #moved (and the token when storage refused it); arrival() reads it
+  // and gives the address without ?level and the hash
+  const moved = levelHref('http://host/?debug&preset=low&level=island_02', 'island_03', { token: 'tok_abcdefgh12' });
+  assert.equal(new URL(moved).hash, '#moved&t=tok_abcdefgh12');
+  assert.deepEqual(arrival(moved), { moved: true, token: 'tok_abcdefgh12', cleanHref: 'http://host/?debug&preset=low' });
+  assert.deepEqual(arrival(levelHref('http://host/?bot=now', 'island_01')), { moved: true, token: null, cleanHref: 'http://host/?bot=now' });
+  assert.deepEqual(arrival('http://host/?level=island_03'), { moved: false, token: null, cleanHref: null }, 'a ?level of the user\'s own stays');
 });
 
 test('protocol: Play and playBot carry a level of the list (another is dropped); the full state names the level', () => {
   assert.deepEqual(parseClientMessage('{"type":"play","level":"island_03"}'), { type: 'play', level: 'island_03' });
   assert.deepEqual(parseClientMessage('{"type":"playBot","level":"island_01"}'), { type: 'playBot', level: 'island_01' });
   assert.deepEqual(parseClientMessage('{"type":"play"}'), { type: 'play' });
+  assert.deepEqual(parseClientMessage('{"type":"hello","level":"island_03"}'), { type: 'hello', token: null, level: 'island_03' });
+  assert.deepEqual(parseClientMessage('{"type":"hello","token":"tok_abcdefgh12","level":"nope"}'), { type: 'hello', token: 'tok_abcdefgh12' });
   for (const bad of ['"test_patch"', '"../island_01"', '7', 'null', '{"x":1}', '"__proto__"']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":${bad}}`), { type: 'play' }, `level ${bad}: Play without a level`);
   }
@@ -91,11 +108,11 @@ function setup({ botWait = WAIT } = {}) {
     now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }),
     defaultLevel: 'island_02', hasLevel: isLevel,
   });
-  env.join = (token = null) => {
+  env.join = (token = null, level) => { // level: the page's (absent: an old client, never held)
     const c = {};
     env.sent.set(c, []);
     env.lobby.open(c);
-    env.lobby.message(c, { type: 'hello', token });
+    env.lobby.message(c, level ? { type: 'hello', token, level } : { type: 'hello', token });
     return c;
   };
   env.say = (c, msg) => env.lobby.message(c, parseClientMessage(JSON.stringify(msg)));
@@ -291,6 +308,112 @@ test('against the computer: Rematch with another level starts the next match on 
   assert.deepEqual(env.made, ['island_02', 'island_01', 'island_01'], 'no level: the same again');
 });
 
+test('the level-change hold: a bot rematch on a new island waits (no bot, no clock, no snaps) until the page is back on it, or 8 s', () => {
+  for (const back of ['hello', 'grace']) {
+    const env = setup();
+    const a = env.join(null, 'island_02');
+    env.say(a, { type: 'playBot', level: 'island_02' });
+    assert.equal(env.lobby.held, false, 'the page shows the match\'s level: no hold');
+    end(env.lobby);
+    env.say(a, { type: 'rematch', level: 'island_03' });
+    assert.equal(env.lobby.state, 'playing');
+    assert.equal(env.lobby.held, true, 'held: the page still shows island_02');
+    const match = env.lobby.match;
+    const snapsBefore = env.sent.get(a).filter((m) => m.type === 'snap').length;
+    env.say(a, { type: 'move', ids: [1], x: 200, z: 141 }); // an order sent from the old page: dropped
+    for (let i = 0; i < 60; i++) { env.t += 1 / 30 * (back === 'grace' ? 0.5 : 1); env.lobby.step(); }
+    assert.equal(match.time, 0, `${back}: no clock while held`);
+    assert.equal(env.lobby.bot.stats.thinks, 0, `${back}: the computer does not think`);
+    assert.equal(env.sent.get(a).filter((m) => m.type === 'snap').length, snapsBefore, `${back}: no snaps`);
+    if (back === 'hello') {
+      const token = env.token(a);
+      env.lobby.close(a); // the page reloads ...
+      env.lobby.step();
+      assert.equal(match.time, 0);
+      const a2 = env.join(token, 'island_03'); // ... and is back on island_03
+      assert.equal(env.last(a2).side, 0);
+      env.lobby.step();
+      assert.ok(match.time > 0, 'released at once');
+    } else {
+      env.t += LEVEL_GRACE; // the page never came back on the new island
+      env.lobby.step();
+      assert.ok(match.time > 0, 'released after LEVEL_GRACE seconds');
+    }
+    assert.equal(env.lobby.held, false);
+    for (let i = 0; i < 100; i++) env.lobby.step();
+    assert.ok(env.lobby.bot.stats.thinks > 0, `${back}: the computer plays once released`);
+  }
+});
+
+test('the hold is the same against a person (the pause tells nothing); both pages must be back; not held on the same level or for an old client', () => {
+  const env = setup();
+  const a = env.join(null, 'island_02'), b = env.join(null, 'island_02');
+  env.say(a, { type: 'play', level: 'island_02' });
+  env.say(b, { type: 'play' });
+  assert.equal(env.lobby.held, false);
+  end(env.lobby);
+  env.say(a, { type: 'rematch' }); // the same level
+  env.say(b, { type: 'rematch' });
+  assert.equal(env.lobby.held, false, 'the same level: no hold');
+  end(env.lobby);
+  env.say(b, { type: 'rematch', level: 'island_01' });
+  env.say(a, { type: 'rematch' });
+  assert.equal(env.lobby.held, true);
+  const match = env.lobby.match;
+  const ta = env.token(a), tb = env.token(b);
+  env.lobby.close(a);
+  env.join(ta, 'island_01');
+  env.lobby.step();
+  assert.equal(match.time, 0, 'one page back is not enough');
+  env.lobby.close(b);
+  env.join(tb, 'island_01');
+  env.lobby.step();
+  assert.ok(match.time > 0, 'both back: released');
+
+  // a first player whose page moves to the island it chose is held for too, with the computer
+  const e2 = setup();
+  const c = e2.join(null, 'island_02');
+  e2.say(c, { type: 'play', level: 'island_03' });
+  e2.at(WAIT);
+  assert.equal(e2.lobby.state, 'playing');
+  assert.equal(e2.lobby.held, true, 'its page is still on island_02');
+
+  // old clients (no level in hello): never held
+  const e3 = setup();
+  const d = e3.join(), f = e3.join();
+  e3.say(d, { type: 'play', level: 'island_03' });
+  e3.say(f, { type: 'play' });
+  assert.equal(e3.lobby.held, false);
+});
+
+test('nextLevel: an invalid level reaching the lobby is the same level; kept for an asker who reconnects; cleared after the abandon', () => {
+  const env = setup();
+  const a = env.join(), b = env.join();
+  env.say(a, { type: 'play', level: 'island_02' });
+  env.say(b, { type: 'play' });
+  end(env.lobby);
+  env.lobby.message(a, { type: 'rematch', level: 'vignette' }); // past the parser only in a test
+  assert.equal(env.lobby.nextLevel, 'island_02', 'an unknown level: the same level');
+  const e2 = setup();
+  const c = e2.join(), d = e2.join();
+  e2.say(c, { type: 'play', level: 'island_02' });
+  e2.say(d, { type: 'play' });
+  end(e2.lobby);
+  e2.say(c, { type: 'rematch', level: 'island_03' });
+  const tokenC = e2.token(c);
+  e2.lobby.close(c); // the asker leaves the end screen ...
+  e2.at(60);
+  assert.equal(e2.lobby.nextLevel, 'island_03', '... its ask stands while it may come back');
+  const c2 = e2.join(tokenC);
+  assert.deepEqual([e2.last(c2).state, e2.last(c2).nextLevel, e2.last(c2).rematch], ['ended', 'island_03', [true, false]]);
+  e2.lobby.close(c2);
+  e2.lobby.close(d);
+  e2.at(60 + RULES.abandonTime + 1); // both gone: the lobby is cleared
+  assert.equal(e2.lobby.state, 'idle');
+  assert.equal(e2.lobby.nextLevel, null);
+  assert.equal(e2.lobby.level, null);
+});
+
 // ---- on a real server ----
 
 const levels = new Map(LEVELS.map((l) => [l.name, fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] })]));
@@ -384,6 +507,8 @@ test('server: LEVEL is only the default: a Play naming no level plays it; an unk
     a.client.close();
   });
   await assert.rejects(startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
+  // a missing level folder stops the start, naming the folder
+  await assert.rejects(loadLevels(ROOT, ['island_01', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
 });
 
 test('server: a rematch on another level moves both pages there; reloaded with their tokens they play on it', async () => {

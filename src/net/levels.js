@@ -53,13 +53,33 @@ export function pageLevel(params, storage, sandboxDefault) {
 }
 
 /**
- * The address of this page on level `name`: the same query with ?level=name, without ?view
- * (a view of another island means nothing there). `href` is location.href.
+ * The address of this page on level `name` after a move to the match's level: the same query
+ * with ?level=name, without ?view (a view of another island means nothing there), and the hash
+ * #moved (with t=<token> when storage refused the token, so the reload keeps the player's
+ * seat). `href` is location.href. The new page reads the hash with arrival() and takes ?level
+ * and the hash out of its address again.
  */
-export function levelHref(href, name) {
+export function levelHref(href, name, { token = null } = {}) {
   const url = new URL(href);
   url.searchParams.set('level', name);
   url.searchParams.delete('view');
   url.search = url.searchParams.toString().replace(/=(?=&|$)/g, ''); // ?debug stays ?debug, not ?debug=
+  url.hash = token ? `moved&t=${encodeURIComponent(token)}` : 'moved';
   return url.toString();
+}
+
+/**
+ * What a page opened by levelHref finds in its address: {moved, token, cleanHref}. cleanHref is
+ * the address without ?level and the hash (for history.replaceState: a later refresh opens on
+ * the device's own choice, not on the island this page followed another player to); null when
+ * the page was not moved (its ?level is the user's own).
+ */
+export function arrival(href) {
+  const url = new URL(href);
+  const h = new URLSearchParams(url.hash.replace(/^#/, ''));
+  if (!h.has('moved')) return { moved: false, token: null, cleanHref: null };
+  url.searchParams.delete('level');
+  url.search = url.searchParams.toString().replace(/=(?=&|$)/g, '');
+  url.hash = '';
+  return { moved: true, token: h.get('t') || null, cleanHref: url.toString() };
 }

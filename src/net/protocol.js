@@ -3,9 +3,11 @@
 // and the tests share it.
 //
 // Client -> server (parseClientMessage checks them; anything else is null and is ignored):
-//   {type: 'hello', token?}        first message on every connection; `token` (8-64 letters,
+//   {type: 'hello', token?, level?} first message on every connection; `token` (8-64 letters,
 //                                  digits, '_' or '-') is the player's own from localStorage,
-//                                  absent on a first visit (the server then makes one)
+//                                  absent on a first visit (the server then makes one); `level`
+//                                  the level this page shows (one of LEVELS), so the server
+//                                  knows when a seated player's page still has to move
 //   {type: 'play', level?}         take a side: the first player gets side 0, the second side 1
 //                                  (see server/lobby.js for who the other side can be). The
 //                                  first player's `level` (one of src/net/levels.js LEVELS; an
@@ -94,9 +96,13 @@ export function parseClientMessage(text) {
   }
   if (m === null || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') return null;
   switch (m.type) {
-    case 'hello':
-      if (m.token === undefined || m.token === null) return { type: 'hello', token: null };
-      return typeof m.token === 'string' && TOKEN.test(m.token) ? { type: 'hello', token: m.token } : null;
+    case 'hello': {
+      let token;
+      if (m.token === undefined || m.token === null) token = null;
+      else if (typeof m.token === 'string' && TOKEN.test(m.token)) token = m.token;
+      else return null;
+      return isLevel(m.level) ? { type: 'hello', token, level: m.level } : { type: 'hello', token };
+    }
     case 'play':
     case 'playBot':
     case 'rematch':

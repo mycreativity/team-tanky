@@ -98,7 +98,13 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
 /** Every level of LEVELS from <root>/levels/, as a Map name -> Level. */
 export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name)) {
   const levels = new Map();
-  for (const name of names) levels.set(name, await loadLevelFromDisk(root, name));
+  for (const name of names) {
+    try {
+      levels.set(name, await loadLevelFromDisk(root, name));
+    } catch (err) {
+      throw new Error(`The level folder levels/${name} (one of src/net/levels.js LEVELS) could not be loaded, so the server does not start: ${err.message}`);
+    }
+  }
   return levels;
 }
 
@@ -121,7 +127,8 @@ export async function startServer({
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
   const makeMatch = (name) => {
-    const lvl = all.get(name) ?? all.get(levelName);
+    const lvl = all.get(name);
+    if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
     return createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
   };
 

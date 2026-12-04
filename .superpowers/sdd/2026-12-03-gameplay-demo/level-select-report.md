@@ -170,3 +170,60 @@ Commits: `292a3e5` merge of main 8be94ee (camera fix) into feat/level-select; it
 - **Tests** (npm test **640/640**): lobby: rematch on the same level (and with no level), rematch with a new level by both humans (the first ask decides, the other's is ignored, the other end screen sees `nextLevel`, welcome/full of the rematch name it, a reconnect lands in the new match), vs the computer (new level at once, then the same again); real server: a rematch on another level moves both pages (client.js `onLevel`), nobody moves before the rematch starts, reloaded pages are seated and playing on island_03; overlay: the end choice model; protocol: rematch with a level.
 - **E2E** (two headless Chrome profiles, phone emulation, killed by PID; 0 headless Chrome before and after): **6/6 PASS** — a match on Small; end staged by setting the match clock to 0.1 s before the end (the rules end it with their own 'ended' event: "Draw"); both end screens show Large / Small / Tiny under [Rematch] with Small pressed; A picks Tiny and taps Rematch; B's end screen shows Tiny pressed and greyed (server `nextLevel` island_03); B taps Rematch; both pages reload onto `?debug&preset=low&level=island_03`, seated 0 and 1, playing, the server's match on island_03, cameras on their own tanks. Script `/private/tmp/claude-501/-Users-jasper-steenweg-team-tanky/4bb189e5-0d30-4c80-b744-84b06edf171c/scratchpad/levelsel/e2e_rematch.mjs`, log `run_rematch.log` beside it. Screenshots: `shots/level-select/20-a-end-tiny.png`, `21-b-end-sees-tiny.png`, `22-a-rematch-tiny.png`, `23-b-rematch-tiny.png`.
 - **Concerns:** on a level change the rematch starts while both pages reload (on a phone a few seconds of the new match pass with the tanks standing at their bases; the bot may already move). The first concern of round 1 (no way to change island after a match) is resolved.
+
+## Round 3: review fixes (level-select-review.md)
+
+1. **Level-change hold** (`server/lobby.js`, `LEVEL_GRACE` = 8 s).
+   - The hello now carries the page's level (`{type: 'hello', token?, level?}`).
+   - When a match starts while a seated player's page shows another level, the match is held. That covers a rematch on a new island, and a first player whose page is moving to the island it chose.
+   - While held there are no orders (the queues are dropped), no bot, no clock and no snaps.
+   - The hold ends when every seated player has a connection on the match's level, or after 8 s by `now()`.
+   - The rule is the same against a person and against the computer, so the pause tells nothing. A page that names no level (an old client) is never held for.
+   - `lobby.held` is a getter for tests.
+   - Lobby tests cover:
+     - a bot rematch to Tiny, released by the page's new hello, and released by the 8 s grace: during the hold, 60 steps leave `match.time` 0, the bot at 0 thinks, and no snaps;
+     - two people: one page back is not enough;
+     - the same level: no hold;
+     - a first player whose page moves: held;
+     - old clients: not held.
+   - Mutant check: with the hold disabled, 2 tests fail.
+2. **Dead page** (`client.js`).
+   - `onLevel` returns false when it cannot move: an unknown level, or `moveTo` throwing. A throwing `onLevel` counts the same.
+   - The client then clears `moved` and remembers that level as unmovable. Welcomes reach the page again, so the lobby screens work. That level's full and snaps stay away, and `onLevel` is not called again for it.
+   - In `online_game.js`, a failed `moveTo` puts away the loading card.
+   - Test added. Mutant check: the test fails without the reset.
+3. **Token without storage.** I picked carrying the token in the URL hash, which keeps the reload working.
+   - The client keeps the last welcome's token in memory for reconnects, and passes `onLevel(name, {token, stored})`.
+   - When storage refused the token, `levelHref` writes it into the hash (`#moved&t=<token>`).
+   - The new page reads it with `arrival()` and hands it to `connectGame({token})`, which uses it when storage has none.
+   - `history.replaceState` takes the hash out of the address at once.
+   - Tests cover: no storage (reconnect keeps the identity; `onLevel` gets `stored: false`; a carried token is used in the hello), and `arrival()` parsing.
+4. **Remember only taps.** `onPlay` and `askRematch` no longer write the device's choice; only `chooseLevel` (a tap) does.
+   - After a move (`#moved`), the page also removes `?level` from its address, so a later refresh opens on the device's own choice.
+   - A `?level` the user typed (no `#moved`) stays.
+5. **Tests added:**
+   - `levelHref` idempotence, also on an address it made, and moving on from a moved address equals moving from the first; `pageLevel` reads the level back;
+   - `nextLevel` with an invalid level reaching the lobby directly (the same level);
+   - an asker who leaves and comes back keeps the ask;
+   - the abandon clears `nextLevel` and `level`;
+   - the protocol's hello with a level.
+6. **Startup.**
+   - `loadLevels` still fails the start, but now says which folder: "The level folder levels/island_09 (one of src/net/levels.js LEVELS) could not be loaded, so the server does not start: …". Tested.
+   - `makeMatch` throws on an unknown name instead of falling back.
+
+**Tests:** `npm test` passes 645 / 645.
+
+**E2E** (one headless Chrome, `?bot=now`; 0 headless Chrome before and after; killed by PID): **6 / 6 PASS**.
+- Script: `/private/tmp/claude-501/-Users-jasper-steenweg-team-tanky/4bb189e5-0d30-4c80-b744-84b06edf171c/scratchpad/levelsel/e2e_hold.mjs`; log `run_hold.log` beside it.
+- Steps:
+  - a match against the computer on Small;
+  - end staged by setting the clock to 0.1 s before the end;
+  - A taps Tiny under [Rematch], then Rematch;
+  - the server is held for 710 ms while the page reloads: match time 0, the computer's tanks moved 0.00 m, 0 thinks;
+  - the page comes back on Tiny, seated, its address `?debug&preset=low&bot=now` with no `?level` and no hash;
+  - the hold is released by the page's hello, not by the grace;
+  - then the clock runs (5.1 s) and the computer drives;
+  - Tiny is remembered (it was tapped).
+- Screenshots: `shots/level-select/30-a-end-tiny-vs-computer.png`, `31-a-rematch-tiny-vs-computer.png`.
+
+**Concern:** with 300 ms of emulated latency, the page took about 8 s to load, because the module imports load one after another. The 8 s grace then ran out just before the page was back: the match started with 0.1 s to spare, and the computer could have moved first. On a slow phone network a longer `LEVEL_GRACE` (12 to 15 s) may be worth it, and the waiting player costs only seconds.

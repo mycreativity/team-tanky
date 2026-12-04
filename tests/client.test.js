@@ -456,6 +456,64 @@ test('the wake lock is let go after 3 min in waiting or ended; a welcome, a tap 
   c.close();
 });
 
+test('a page that cannot move is not left dead: welcomes again, no match state of that level, onLevel not again', () => {
+  const w = fakeWorld();
+  const got = [];
+  const calls = [];
+  const c = connectGame(w.options({
+    level: 'island_02', onLevel: (n) => { calls.push(n); return false; },
+    onWelcome: (m) => got.push(m.state), onFull: () => got.push('full'), onSnap: () => got.push('snap'),
+  }));
+  w.last.open();
+  w.last.receive(welcome('idle', { side: null, level: 'island_09' }));
+  assert.deepEqual(calls, ['island_09']);
+  assert.equal(c.moved, null);
+  assert.deepEqual(got, ['idle'], 'the welcome reaches the page');
+  w.last.receive(welcome('full', { side: null, level: 'island_09' }));
+  w.last.receive({ type: 'full', level: 'island_09', tanks: [] });
+  w.last.receive({ type: 'snap', tanks: [] });
+  assert.deepEqual(calls, ['island_09'], 'not called again for the same level');
+  assert.deepEqual(got.filter((x) => x !== 'snap'), ['idle', 'full'], 'lobby screens yes, its full state no');
+  // a throwing onLevel counts as could not move
+  const w2 = fakeWorld();
+  const c2 = connectGame(w2.options({ level: 'island_02', onLevel: () => { throw new Error('no'); } }));
+  w2.last.open();
+  w2.last.receive(welcome('idle', { side: null, level: 'island_03' }));
+  assert.equal(c2.moved, null);
+  c.close(); c2.close();
+});
+
+test('the token without storage: kept on the page for reconnects, handed to onLevel (stored false), and a carried token is used', () => {
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  const w = fakeWorld({ storage: throwing });
+  const infos = [];
+  const c = connectGame(w.options({ level: 'island_02', onLevel: (n, info) => { infos.push(info); return true; } }));
+  w.last.open();
+  assert.deepEqual(w.last.sent[0], { type: 'hello', level: 'island_02' }, 'the hello names the page\'s level');
+  w.last.receive(welcome('waiting', { token: 'page_token_123', level: 'island_02' }));
+  w.last.lose();
+  w.advance(1000);
+  w.last.open();
+  assert.deepEqual(w.last.sent[0], { type: 'hello', token: 'page_token_123', level: 'island_02' }, 'a reconnect keeps the identity');
+  w.last.receive(welcome('playing', { token: 'page_token_123', level: 'island_03' }));
+  assert.deepEqual(infos, [{ token: 'page_token_123', stored: false }], 'the page must carry the token itself');
+  c.close();
+  // with storage the page need not carry it
+  const w2 = fakeWorld();
+  const infos2 = [];
+  const c2 = connectGame(w2.options({ level: 'island_02', onLevel: (n, info) => { infos2.push(info); return true; } }));
+  w2.last.open();
+  w2.last.receive(welcome('playing', { token: 'page_token_456', level: 'island_03' }));
+  assert.deepEqual(infos2, [{ token: 'page_token_456', stored: true }]);
+  c2.close();
+  // the moved page (no storage) says hello with the carried token
+  const w3 = fakeWorld({ storage: throwing });
+  const c3 = connectGame(w3.options({ level: 'island_03', token: 'page_token_123' }));
+  w3.last.open();
+  assert.deepEqual(w3.last.sent[0], { type: 'hello', token: 'page_token_123', level: 'island_03' });
+  c3.close();
+});
+
 test("a page on the wrong level is moved to the match's level: onLevel once, token kept, nothing more handed on", () => {
   const w = fakeWorld();
   const got = [];

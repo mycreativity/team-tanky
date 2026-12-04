@@ -25,12 +25,18 @@
 //   a new connection is welcomed, onRestart is called (the page reloads: its files may have
 //   changed, and the match is gone anyway).
 // - Orders are not queued while disconnected: send() returns false and the order is lost.
-// - The level: `level` is the level folder this page shows. A welcome or full state naming
+// - The level: `level` is the level folder this page shows; the hello says it (the server
+//   holds a new match until seated pages show its level). A welcome or full state naming
 //   another level (the match's, chosen by the first Play: src/net/levels.js) calls
-//   onLevel(that level) once, after the welcome's token is stored (so the page keeps its
-//   identity across the reload that follows); from then on nothing more is handed to the page,
-//   which would draw the match on the wrong island. A welcome with level null (nobody has
-//   tapped Play yet) leaves the page on its own level.
+//   onLevel(that level, {token, stored}) once, after the welcome's token is stored (so the page
+//   keeps its identity across the reload that follows; `stored` false means storage refused it,
+//   and the page carries `token` across itself); from then on nothing more is handed to the
+//   page, which would draw the match on the wrong island. When onLevel returns false (it could
+//   not move), the page is not left dead: welcomes reach it again (the lobby screens work),
+//   only the match state of that level stays away, and onLevel is not called again for it.
+//   A welcome with level null (nobody has tapped Play yet) leaves the page on its own level.
+// - The token: the stored one, else the last one a welcome gave on this page (storage may
+//   refuse it), else `token` (carried across a level move by the page).
 // - A screen wake lock (navigator.wakeLock, where the browser has it) is held while this page
 //   has a seat (the welcome's side is 0 or 1) and the lobby state is 'waiting', 'playing' or
 //   'ended', so a phone does not lock while it waits for the other player or for a rematch.
@@ -145,7 +151,9 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {(open: boolean) => void} [opts.onConnection]  the socket opened or was lost
  * @param {() => void} [opts.onRestart]  welcomed again after the server went away for a redeploy (1001)
  * @param {string} [opts.level]  the level folder this page shows
- * @param {(level: string) => void} [opts.onLevel]  the match is on another level than `level` (once)
+ * @param {(level: string, info: {token: string|null, stored: boolean}) => boolean|void} [opts.onLevel]
+ *   the match is on another level than `level` (once); return false when the page cannot move
+ * @param {string} [opts.token]  the player's token when storage has none (carried across a level move)
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
  * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
  * window (for 'pageshow', 'online' and 'offline'), wakeLock; and hiddenMs, staleMs, watchdogMs, wakeIdleMs.
@@ -153,7 +161,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  *   readonly connected: boolean, readonly attempt: number}}
  */
 export function connectGame({
-  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, level = null, onLevel,
+  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, level = null, onLevel, token: carried = null,
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
@@ -173,6 +181,9 @@ export function connectGame({
   let wakeTimer = null; // lets the wake lock go outside 'playing'
   let wentOffline = false; // an 'offline' event since the last resume
   let moved = null; // the match's level, once it turned out not to be this page's
+  let unmovable = null; // a level onLevel could not move to: its match state stays away
+  let lastToken = TOKEN.test(carried ?? '') ? carried : null; // the last token known on this page
+  let tokenStored = false; // whether storage took the last welcome's token
 
   function connect() {
     timer = null;
@@ -188,8 +199,10 @@ export function connectGame({
     sock.onopen = () => {
       if (my !== gen) return;
       lastMessage = now();
-      const token = readToken(storage);
-      sock.send(JSON.stringify(token ? { type: 'hello', token } : { type: 'hello' }));
+      const token = readToken(storage) ?? lastToken;
+      const hello = token ? { type: 'hello', token } : { type: 'hello' };
+      if (level !== null) hello.level = level;
+      sock.send(JSON.stringify(hello));
       onConnection?.(true);
     };
     sock.onmessage = (e) => {
@@ -217,8 +230,11 @@ export function connectGame({
   function elsewhere(msg) {
     if (moved !== null) return true;
     if (level === null || typeof msg.level !== 'string' || msg.level === '' || msg.level === level) return false;
+    if (msg.level === unmovable) return msg.type !== 'welcome'; // could not move there: lobby screens only
     moved = msg.level;
-    onLevel?.(moved);
+    let ok;
+    try { ok = onLevel?.(moved, { token: lastToken, stored: tokenStored }); } catch { ok = false; }
+    if (ok === false) { unmovable = moved; moved = null; return msg.type !== 'welcome'; }
     return true;
   }
 
@@ -227,7 +243,8 @@ export function connectGame({
     switch (msg.type) {
       case 'welcome':
         attempt = 0;
-        writeToken(storage, msg.token);
+        if (typeof msg.token === 'string' && TOKEN.test(msg.token)) lastToken = msg.token;
+        tokenStored = writeToken(storage, msg.token);
         if (elsewhere(msg)) return;
         state = msg.state ?? null;
         wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
