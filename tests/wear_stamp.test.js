@@ -4,7 +4,8 @@ import {
   WEAR_TILE, WEAR_MARGIN, HEADING_BINS, ACROSS_RANGE, GAUGE, BAND, LENGTH, CHURN_CODE, WET_REACH,
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
   trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
-  CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE,
+  CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE, CRATER_SIZE_JITTER, CRATER_STRETCH, CRATER_WOBBLE, CRATER_RAYS, CRATER_FLOOR,
+  craterShape, craterDistance,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
 
@@ -293,49 +294,103 @@ test('the track log decides the gauge: light, heavy, or the middle one without a
   }
 });
 
+/** The farthest (metres) any crater of sim radius r writes: longest axis, longest tongue, wobble out. */
+function craterReach(r) {
+  const wobble = CRATER_WOBBLE.reduce((a, [, w]) => a + w, 0);
+  return r * (1 + CRATER_SIZE_JITTER) * Math.sqrt(1 + CRATER_STRETCH) * (CRATER_PROFILE.outer + CRATER_RAYS.reach[1]) / (1 - wobble);
+}
+
 test('a crater scorches, wipes the tracks inside it, and later tracks cross it again', () => {
   const g = grid();
-  const tracks = log([...straight(20, 30, 20, 1), ...straight(20, 30, 20, 0)]);
-  tracks.count = 41;
+  const tracks = log([...straight(10, 30, 40, 1), ...straight(10, 30, 40, 0)]);
+  tracks.count = 81;
   stampNewTracks(g, tracks);
-  stampCraterNow(g, 30, 30 + GAUGE.unknown, 4);
-  const centre = at(g, 30, 30 + GAUGE.unknown);
-  assert.equal(centre[1], 255, 'scorched');
+  const cz = 30 + GAUGE.unknown, r = 2;
+  stampCraterNow(g, 30, cz, r);
+  const centre = at(g, 30, cz);
+  assert.equal(centre[1], craterShape(30, cz, r).gMax, 'scorched (as deep as this crater goes)');
+  assert.ok(centre[1] >= 255 * (1 - CRATER_FLOOR) - 1);
   assert.equal(centre[0], 0, 'track wiped');
   assert.equal(centre[3], 0, 'wet wiped');
-  assert.equal(at(g, 30, 30 + GAUGE.unknown + 7)[1], 0, 'no scorch beyond the crater');
-  assert.equal(at(g, 22, 30 + GAUGE.unknown)[0], 255, 'track kept outside');
-  tracks.count = 82; // the second drive, after the crater
+  const far = craterReach(r) + 0.5;
+  assert.equal(at(g, 30, cz + far)[1], 0, 'no scorch beyond the crater');
+  assert.equal(at(g, 30 - far, cz)[0], 255, 'track kept outside');
+  tracks.count = 162; // the second drive, after the crater
   stampNewTracks(g, tracks);
-  assert.equal(at(g, 30, 30 + GAUGE.unknown)[0], 255, 'new track over the crater');
-  assert.equal(at(g, 30, 30 + GAUGE.unknown)[3], 0, 'the new track is dry');
+  assert.equal(at(g, 30, cz)[0], 255, 'new track over the crater');
+  assert.equal(at(g, 30, cz)[3], 0, 'the new track is dry');
   const before = bytes(g);
   restampAllTracks(g, tracks);
   assert.deepEqual(bytes(g), before, 'restamped in the same order');
 });
 
-test('a crater writes G falling with the distance: the shader reads the profile back', () => {
+test('a crater writes G falling with its distance: the shader reads the profile back', () => {
   const g = grid();
-  const r = 2.5;
-  stampCraterNow(g, 50, 30, r);
-  const G = (d, a = 0) => at(g, 50 + Math.cos(a) * d * r, 30 + Math.sin(a) * d * r)[1];
-  assert.equal(G(0), 255);
-  assert.equal(G(1.75), 0, 'nothing past the spilled clods');
-  // Falling with the distance in every direction, about linearly between core and outer.
-  for (let a = 0; a < 6.28; a += 0.7) {
-    let prev = 256;
-    for (let d = 0.25; d <= 1.35; d += 0.1) {
-      const v = G(d, a);
-      assert.ok(v <= prev, `falls outwards at a=${a.toFixed(1)} d=${d.toFixed(2)}`);
-      prev = v;
-      const expected = 255 * (CRATER_PROFILE.outer - d) / (CRATER_PROFILE.outer - CRATER_PROFILE.core);
-      assert.ok(Math.abs(v - expected) < 255 * 0.09, `near linear at d=${d.toFixed(2)}: ${v} vs ${expected.toFixed(0)}`);
+  const r = 2, cx = 50, cz = 30;
+  stampCraterNow(g, cx, cz, r);
+  const shape = craterShape(cx, cz, r);
+  const { core, outer } = CRATER_PROFILE;
+  const G = (dx, dz) => at(g, cx + dx, cz + dz)[1];
+  // Every texel holds the profile of the shape's distance (capped at its floor).
+  let n = 0;
+  for (let dx = -6; dx <= 6; dx += 0.37) {
+    for (let dz = -6; dz <= 6; dz += 0.41) {
+      const L = g.layout, i = Math.floor((cx + dx - L.minX) / CELL), j = Math.floor((cz + dz - L.minZ) / CELL);
+      const tx = L.minX + (i + 0.5) * CELL - cx, tz = L.minZ + (j + 0.5) * CELL - cz;
+      const d = craterDistance(shape, tx, tz);
+      const want = Math.min(shape.gMax, Math.round(255 * Math.min(1, Math.max(0, (outer - d) / (outer - core)))));
+      assert.equal(G(tx, tz), want, `at ${tx.toFixed(2)}, ${tz.toFixed(2)}`);
+      n++;
     }
   }
-  // Not a perfect circle: the same distance reads differently around the crater.
-  const ring = [];
-  for (let a = 0; a < 6.28; a += 0.2) ring.push(G(1.0, a));
-  assert.ok(Math.max(...ring) - Math.min(...ring) >= 4, 'a wobbly outline');
+  assert.ok(n > 900);
+  // Falling outwards along every direction (the relief needs a profile without dents).
+  for (let a = 0; a < 6.28; a += 0.1) {
+    let prev = -1;
+    for (let m = 0; m <= 6; m += 0.05) {
+      const d = craterDistance(shape, Math.cos(a) * m, Math.sin(a) * m);
+      assert.ok(d > prev, `grows outwards at a=${a.toFixed(1)} ${m.toFixed(2)} m`);
+      prev = d;
+    }
+  }
+  // Not a circle: the rim (d = 1) lies at clearly different distances around the crater, and
+  // the thrown earth reaches out further along its tongues than between them.
+  const rimAt = [], endAt = [];
+  for (let a = 0; a < 6.28; a += 0.05) {
+    let m = 0;
+    while (craterDistance(shape, Math.cos(a) * m, Math.sin(a) * m) < 1) m += 0.01;
+    rimAt.push(m);
+    while (craterDistance(shape, Math.cos(a) * m, Math.sin(a) * m) < outer) m += 0.01;
+    endAt.push(m);
+  }
+  assert.ok(Math.max(...rimAt) / Math.min(...rimAt) > 1.12, `an irregular outline: ${Math.min(...rimAt).toFixed(2)}..${Math.max(...rimAt).toFixed(2)} m`);
+  const apron = endAt.map((e, k) => e - rimAt[k]);
+  assert.ok(Math.max(...apron) / Math.min(...apron) > 1.5, `tongues of thrown earth: ${Math.min(...apron).toFixed(2)}..${Math.max(...apron).toFixed(2)} m`);
+});
+
+test('every crater has its own shape, the same one each time it is stamped', () => {
+  const shapes = [];
+  for (let k = 0; k < 40; k++) shapes.push(craterShape(100 + k * 7.31, 50 + (k % 5) * 3.7, 2));
+  const radii = shapes.map((s) => s.r);
+  assert.ok(Math.min(...radii) >= 2 * (1 - CRATER_SIZE_JITTER) && Math.max(...radii) <= 2 * (1 + CRATER_SIZE_JITTER));
+  assert.ok(Math.max(...radii) - Math.min(...radii) > 0.5, `sizes vary: ${Math.min(...radii).toFixed(2)}..${Math.max(...radii).toFixed(2)}`);
+  assert.ok(new Set(shapes.map((s) => s.rays.length)).size >= 3, 'tongue counts vary');
+  assert.ok(shapes.some((s) => s.gMax < 245) && shapes.some((s) => s.gMax === 255), 'some shallow, some deep');
+  assert.deepEqual(craterShape(123.45, 67.8, 2), craterShape(123.45, 67.8, 2), 'deterministic');
+  // The same crater from an event and from a snapshot (rounded to 1/1000 m): the same shape.
+  assert.deepEqual(craterShape(123.4504, 67.8003, 2).rays, craterShape(123.45, 67.8, 2).rays);
+});
+
+test('overlapping craters merge: the nearer centre wins, in either order', () => {
+  const a = grid(), b = grid();
+  stampCraterNow(a, 40, 30, 2); stampCraterNow(a, 42.6, 31, 1.4);
+  stampCraterNow(b, 42.6, 31, 1.4); stampCraterNow(b, 40, 30, 2);
+  const ga = [], gb = [];
+  for (let x = 34; x < 49; x += CELL) for (let z = 24; z < 37; z += CELL) { ga.push(at(a, x, z)[1]); gb.push(at(b, x, z)[1]); }
+  assert.deepEqual(ga, gb, 'order does not matter');
+  // Each centre stays a bowl, the ground between them is still crater (the rims run into one).
+  assert.ok(at(a, 40, 30)[1] > 200 && at(a, 42.6, 31)[1] > 200);
+  assert.ok(at(a, 41.3, 30.5)[1] > 100, 'no plain ground between two overlapping bowls');
 });
 
 test('no half-wiped track lies under a drawn crater: the wipe covers the shader\'s cover', () => {
@@ -344,18 +399,17 @@ test('no half-wiped track lies under a drawn crater: the wipe covers the shader\
   const worstCover = (d) => 1 - smooth(CRATER_COVER[0], CRATER_COVER[1], d - CRATER_COVER_JITTER);
   assert.ok(worstCover(CRATER_WIPE[0]) <= 0.12, `the wipe starts where the cover is about gone: ${worstCover(CRATER_WIPE[0]).toFixed(3)}`);
   assert.ok(CRATER_WIPE[1] <= CRATER_PROFILE.outer, 'the wipe ends inside the written profile');
-  // A wide wet band of tracks with a crater on it: every texel the crater still covers by
-  // more than 12 % (read back from G as the shader does) has no track and no wetness left.
+  // A wide wet band of tracks with craters on it: every texel a crater still covers by more
+  // than 12 % (read back from G as the shader does) has no track and no wetness left.
   const g = grid();
   const rows = [];
-  for (const dz of [-1.2, 0, 1.2, 2.4]) rows.push(...straight(10, 28 + dz, 40, 1));
+  for (const dz of [-1.2, 0, 1.2, 2.4]) rows.push(...straight(5, 28 + dz, 60, 1));
   stampNewTracks(g, log(rows));
-  const r = 2.5;
-  stampCraterNow(g, 30, 30, r);
+  for (const [x, r] of [[20, 1.3], [40, 1.9]]) stampCraterNow(g, x, 30, r);
   const { core, outer } = CRATER_PROFILE;
   let checked = 0;
-  for (let x = 30 - 2 * r; x <= 30 + 2 * r; x += CELL) {
-    for (let z = 30 - 2 * r; z <= 30 + 2 * r; z += CELL) {
+  for (let x = 10; x <= 52; x += CELL) {
+    for (let z = 22; z <= 38; z += CELL) {
       const t = at(g, x, z);
       if (t[1] === 0) continue;
       const d = outer - (t[1] / 255) * (outer - core);
@@ -366,7 +420,7 @@ test('no half-wiped track lies under a drawn crater: the wipe covers the shader\
     }
   }
   assert.ok(checked > 300, `texels checked: ${checked}`);
-  assert.ok(at(g, 30 + 1.8 * r, 30)[0] > 0, 'the tracks come back past the crater');
+  assert.ok(at(g, 30, 30)[0] > 0, 'the tracks come back between the craters');
 });
 
 test('clearWear empties the map for a new match and marks only the written tiles', () => {

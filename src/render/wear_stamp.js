@@ -11,9 +11,10 @@
 //   R  track: how much of the texel a track band covers (255 all of it); the shader cuts
 //      the band's edge at 128 (half covered), so the edge is sharper than a texel
 //   G  crater (stampCrater): falls linearly with the distance from the nearest crater's
-//      centre, 255 inside CRATER_PROFILE.core radii and 0 from CRATER_PROFILE.outer (the
-//      outer foot of the rim), so the shader reads back the distance d (in radii) and draws
-//      the scorched bowl, the churned raised rim and their relief from it (terrain_view.js)
+//      centre, 255 inside CRATER_PROFILE.core radii and 0 from CRATER_PROFILE.outer (the end
+//      of the thrown earth), so the shader reads back the distance d (in radii) and draws
+//      the scorched bowl, the raised rim, the apron of thrown earth and their relief from it
+//      (terrain_view.js)
 //   B  the track's heading and where across its band the texel lies (trackCode):
 //      HEADING_BINS fixed turns over 180 degrees in the high four bits; in the low four the
 //      texel centre's true offset from the band's middle across the heading, signed along the
@@ -48,11 +49,17 @@
 // it marked CHURN_CODE, so turning tears up a wide, broken patch.
 //
 // A crater (stampCrater) writes G from the centre outwards (the maximum with what is there,
-// so of two overlapping craters the nearer centre wins) and wipes R and A wherever the
-// shader draws it (CRATER_WIPE, past CRATER_COVER), fading back over a short band. Its
-// outline is not a perfect circle: the distance is stretched by a smooth wobble around the
-// centre (CRATER_WOBBLE, phases from the crater's position), so the profile stays smooth
-// enough for the shader's relief while no two craters have the same shape.
+// so of two overlapping craters the nearer centre wins: the younger bowl cuts into the older
+// rim and their aprons run into one) and wipes R and A wherever the shader draws it
+// (CRATER_WIPE, past CRATER_COVER), fading back over a short band. No two craters look alike
+// (craterShape, every number hashed from the crater's position, so an event, a snapshot, a
+// restamp and both players' pages give the same bytes): the radius varies around the sim's
+// (CRATER_SIZE_JITTER), the bowl is a little longer one way (CRATER_STRETCH), the outline
+// wobbles (CRATER_WOBBLE: smooth lobes, so the profile stays smooth enough for the shader's
+// relief), the thrown earth reaches out in a few tongues (CRATER_RAYS: past the rim the
+// distance is squeezed along each tongue, so the apron runs further out there), and a
+// shallow crater's centre stops short of the deepest, most scorched part (CRATER_FLOOR: G is
+// capped, more often for the small ones).
 // Craters are kept with the number of stamps drawn before them, so restampAll replays stamps
 // and craters in their original order and gives the same bytes.
 
@@ -80,20 +87,29 @@ export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39 }; // metres, sta
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71 }; // metres, band width
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0 }; // metres, a track's length on the ground
 
-// G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim's outer foot, so
-// the shader can scatter a few thrown clods beyond it).
-export const CRATER_PROFILE = { core: 0.2, outer: 1.55 };
-// The shader's cover: the crater's colour (bowl, then rim) fades into the ground from
+// G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim the apron of
+// thrown earth and its clods, which the shader fades out before `outer`).
+export const CRATER_PROFILE = { core: 0.2, outer: 1.8 };
+// The shader's cover: the crater's colour (bowl, rim, apron) fades into the ground from
 // CRATER_COVER[0] to [1] radii, shifted by up to CRATER_COVER_JITTER either way by a lumpy
 // noise (terrain_view.js).
-export const CRATER_COVER = [1.08, 1.36];
-export const CRATER_COVER_JITTER = 0.08;
+export const CRATER_COVER = [1.12, 1.55];
+export const CRATER_COVER_JITTER = 0.1;
 // Tracks are wiped wherever the crater still covers the ground (keep 0 inside [0], back in
 // full at [1]): [0] lies just past the cover's far edge, where the cover is at most about
 // 0.1 even with the jitter at its worst, so no half-wiped band (which the shader's
 // half-cover cut breaks into texel-sized specks) lies under the drawn rim.
-export const CRATER_WIPE = [1.38, 1.5];
-const CRATER_WOBBLE = [[5, 0.035], [9, 0.02]]; // [lobes around the crater, share of the distance]
+export const CRATER_WIPE = [1.62, 1.74];
+// Per crater (craterShape): the radius within this share of the sim's either way; the bowl up
+// to this much longer along one axis (the area kept); the wobble's [lobes, share of the
+// distance]; the tongues of thrown earth: how many, their angular half-width (rad) and how
+// far each reaches past the plain profile (radii); the floor: G capped at most this share
+// below 255 (a shallow crater).
+export const CRATER_SIZE_JITTER = 0.2;
+export const CRATER_STRETCH = 0.3;
+export const CRATER_WOBBLE = [[3, 0.06], [5, 0.035], [9, 0.018]];
+export const CRATER_RAYS = { count: [4, 7], width: [0.12, 0.3], reach: [0.3, 1.0] };
+export const CRATER_FLOOR = 0.2;
 
 /** Land rectangle of a level: every height node above WATER_LEVEL. */
 export function landBounds(level) {
@@ -336,30 +352,90 @@ export function drawStamp(grid, data, k) {
   stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3);
 }
 
+const RAY_MAX = 7; // CRATER_RAYS.count[1]
+
+/**
+ * The look of the crater the sim put at (x, z) with radius r (see the header): every number
+ * hashed from the position (to 1/4 m), so the same crater always gets the same shape. Plain
+ * data for craterDistance.
+ */
+export function craterShape(x, z, r) {
+  const qi = Math.round(x * 4), qj = Math.round(z * 4);
+  const h = (salt) => hash3(qi, qj, salt);
+  const size = h(11);
+  const axis = h(12) * Math.PI;
+  const stretch = 1 + CRATER_STRETCH * h(13);
+  const R = CRATER_RAYS;
+  const count = Math.min(RAY_MAX, R.count[0] + Math.floor(h(14) * (R.count[1] - R.count[0] + 1)));
+  const rays = [];
+  const turn = h(15) * Math.PI * 2;
+  for (let k = 0; k < count; k++) {
+    // Spread around the crater, each pushed off its even place by up to 0.4 of the spacing.
+    const angle = turn + ((k + 0.8 * (h(20 + k) - 0.5)) * Math.PI * 2) / count;
+    const width = R.width[0] + (R.width[1] - R.width[0]) * h(30 + k);
+    const reach = R.reach[0] + (R.reach[1] - R.reach[0]) * h(40 + k);
+    rays.push({ angle, width, reach });
+  }
+  return {
+    x, z,
+    r: r * (1 + CRATER_SIZE_JITTER * (2 * size - 1)),
+    cos: Math.cos(axis), sin: Math.sin(axis),
+    long: Math.sqrt(stretch), // the bowl's radius along the axis is r * long, across it r / long
+    phases: CRATER_WOBBLE.map((_, k) => h(101 + k) * Math.PI * 2),
+    rays,
+    // Small craters are shallow more often: G stops at this (255 = the deepest part shows).
+    gMax: Math.round(255 * (1 - CRATER_FLOOR * Math.max(0, h(16) * 1.3 - size * 0.6))),
+  };
+}
+
+/**
+ * The distance (in radii, as G stores it) from the crater `shape`'s centre of the point
+ * (dx, dz) metres off it: stretched along the bowl's axis, wobbled, and squeezed past the rim
+ * along the tongues of thrown earth.
+ */
+export function craterDistance(shape, dx, dz) {
+  const u = (dx * shape.cos + dz * shape.sin) / shape.long;
+  const v = (-dx * shape.sin + dz * shape.cos) * shape.long;
+  const d = Math.hypot(u, v) / shape.r;
+  const a = Math.atan2(v, u);
+  let w = 1;
+  for (let k = 0; k < CRATER_WOBBLE.length; k++) w += CRATER_WOBBLE[k][1] * Math.sin(CRATER_WOBBLE[k][0] * a + shape.phases[k]);
+  const ragged = d * w;
+  if (ragged <= 1) return ragged;
+  let tongue = 0;
+  for (const ray of shape.rays) {
+    let da = Math.abs(a - ray.angle) % (Math.PI * 2);
+    if (da > Math.PI) da = Math.PI * 2 - da;
+    tongue = Math.max(tongue, ray.reach * Math.exp(-((da / ray.width) ** 2)));
+  }
+  const apron = CRATER_PROFILE.outer - 1;
+  return 1 + ((ragged - 1) * apron) / (apron + tongue);
+}
+
 /** Writes a crater at (x, z) of radius r (see the header) and returns the texel rectangle or null. */
 export function drawCrater(grid, x, z, r) {
   const L = grid.layout, c = L.cell;
   const { core, outer } = CRATER_PROFILE;
+  if (!(r > 0)) return null;
+  const shape = craterShape(x, z, r);
   let wobbleMax = 0;
   for (const [, a] of CRATER_WOBBLE) wobbleMax += a;
-  const reach = (r * outer) / (1 - wobbleMax) + c;
+  // The farthest a written texel lies: along the longer axis, at the longest tongue.
+  const far = (outer + CRATER_RAYS.reach[1]) / (1 - wobbleMax);
+  const reach = shape.r * shape.long * far + c;
   const found = bandRect(L, x, z, 1, 0, reach, reach);
-  if (!found || !(r > 0)) return null;
+  if (!found) return null;
   const rect = { ...found };
   const smooth = (a, b, t) => { const s = Math.min(1, Math.max(0, (t - a) / (b - a))); return s * s * (3 - 2 * s); };
-  // The wobble's phases from the crater's position (deterministic: restamping gives the same bytes).
-  const p0 = hash3(Math.round(x * 4), Math.round(z * 4), 101) * Math.PI * 2;
-  const p1 = hash3(Math.round(x * 4), Math.round(z * 4), 202) * Math.PI * 2;
   for (let j = rect.j0; j <= rect.j1; j++) {
     const wz = L.minZ + (j + 0.5) * c - z;
     for (let i = rect.i0; i <= rect.i1; i++) {
       const wx = L.minX + (i + 0.5) * c - x;
-      const d = Math.hypot(wx, wz) / r;
-      if (d * (1 - wobbleMax) >= outer) continue;
-      const a = Math.atan2(wz, wx);
-      const ragged = d * (1 + CRATER_WOBBLE[0][1] * Math.sin(CRATER_WOBBLE[0][0] * a + p0) + CRATER_WOBBLE[1][1] * Math.sin(CRATER_WOBBLE[1][0] * a + p1));
-      const g = Math.round(255 * Math.min(1, Math.max(0, (outer - ragged) / (outer - core))));
-      const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], ragged); // the drawn (wobbled) distance
+      if (Math.hypot(wx, wz) >= reach) continue;
+      const dist = craterDistance(shape, wx, wz);
+      if (dist >= outer) continue; // nothing written, nothing wiped (CRATER_WIPE ends inside outer)
+      const g = Math.min(shape.gMax, Math.round(255 * Math.min(1, Math.max(0, (outer - dist) / (outer - core)))));
+      const keep = smooth(CRATER_WIPE[0], CRATER_WIPE[1], dist); // the drawn distance
       if (g <= 0 && keep >= 1) continue;
       const t = Math.floor(j / WEAR_TILE) * L.tilesX + Math.floor(i / WEAR_TILE);
       const tile = tileOf(grid, t);
