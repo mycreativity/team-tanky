@@ -39,10 +39,39 @@
 // far: that connection's next snap carries only the events after it (an event cursor per
 // connection), so no crater or explosion is added twice.
 // A seated player's repeated Play or hello only repeats the welcome (a full can be megabytes).
+//
+// The computer opponent (src/sim/bot.js), when `botWait` is a number of seconds:
+//   - A player who has waited that long by `now()` for a second player (and is connected)
+//     gets a match against the bot, which takes the free side. A second player tapping Play
+//     before then gets the normal two-player match. Nobody is told: the welcome, the full
+//     state and the snapshots of a bot match are those of any match (the owner's wish), and
+//     the waiting screen says only "Waiting for the other player…".
+//   - {type: 'playBot'} (only sent by a page opened with ?bot=now, for testing; README) is
+//     Play followed by the bot match at once.
+//   - Takeover: the bot only keeps a seat until a real player wants it. A visitor during a
+//     bot match is told 'idle' (Play is open, nothing says why), and a Play (or playBot, or
+//     a rematch) from it takes the bot's side at once: mid-match with that side's tanks as
+//     they are (their orders cleared), or on the end screen (then a rematch needs both
+//     players, as in any match of two). The bot stops; the first player is told nothing
+//     new and plays on. So two phones that tap Play a little apart always end up in one
+//     match. With both seats held by players, a visitor is told 'full' as before.
+//     The takeover does not wait for the first player: one who is away (dropped, locked
+//     phone) keeps its seat and comes back to the match with its token, now against the
+//     newcomer. (A newcomer on another tab or after clearing its storage has a new token, so
+//     it is a new player and takes the bot's side.)
+//   - A bot that throws (a bug) is dropped and logged once; the match goes on for the player
+//     with that side's tanks standing, and the seat stays open to a takeover.
+//     The bot's seat can never be claimed by a hello: it has no token. Its orders go through orderMove / orderAttack for its own side, with
+//     a player's order credit, at most one a step and never in a step that carried out the
+//     player's order (createBotDriver in bot.js).
+//   - Rematch: the human's ask starts the new match at once (the bot is always ready).
+//   - Leaving: only the human counts; gone RULES.abandonTime, the lobby is cleared as for
+//     two players.
 
 import { RULES } from '../src/sim/rules.js';
 import { orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
 export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
 export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
@@ -60,12 +89,15 @@ function randomToken() {
 
 /**
  * A lobby. `createMatch()` returns a new match (level, fresh navigation grid, mode and seed
- * bound by the caller); `now()` is the time in seconds (for leaving); `send(conn, message)`
- * delivers a message and returns false when it could not.
+ * bound by the caller); `now()` is the time in seconds (for leaving and the bot's wait);
+ * `send(conn, message)` delivers a message and returns false when it could not. `botWait`:
+ * seconds a lone player waits before the computer takes the other side (null: never);
+ * `createBot(side)` makes the bot for a match (src/sim/bot.js createBot; the server seeds it);
+ * `log(text)` reports a bot that failed (it is dropped and the match goes on without it).
  */
-export function createLobby({ createMatch, now, send, newToken = randomToken }) {
+export function createLobby({ createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {} }) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
-  let seats = [null, null]; // {token, goneSince: seconds | null}
+  let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
   let match = null;
   let steps = 0;
@@ -73,13 +105,17 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
   let rematch = [false, false];
   const FULL_CREDIT = ORDER_BURST * ORDER_EVERY;
   let credit = [FULL_CREDIT, FULL_CREDIT]; // in steps: ORDER_EVERY of them buy one order (see the header)
+  let waitingSince = null; // now() when the lone player took side 0
+  let botSide = null; // the bot's side while its seat is taken
+  let driver = null; // the bot of the current match (createBotDriver)
 
-  const sideOf = (token) => (seats[0]?.token === token ? 0 : seats[1]?.token === token ? 1 : null);
+  const human = (side) => !!seats[side] && !seats[side].bot;
+  const sideOf = (token) => (human(0) && seats[0].token === token ? 0 : human(1) && seats[1].token === token ? 1 : null);
   const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
 
   function standing(c) {
     if (c.side !== null) return state;
-    return seats[0] && seats[1] ? 'full' : 'idle';
+    return human(0) && human(1) ? 'full' : 'idle'; // the bot's seat is open to a player
   }
 
   function welcome(conn) {
@@ -124,8 +160,17 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
     clearEvents();
     rematch = [false, false];
     credit = [FULL_CREDIT, FULL_CREDIT];
+    waitingSince = null;
+    driver = botSide === null ? null : createBotDriver(createBot(botSide), { every: ORDER_EVERY, burst: ORDER_BURST });
     for (const c of conns.values()) c.queue.length = 0;
     broadcast(true);
+  }
+
+  /** The lone waiting player gets the bot on the free side. */
+  function startBotMatch() {
+    botSide = seats[0] ? 1 : 0;
+    seats[botSide] = { token: null, bot: true, goneSince: null };
+    startMatch();
   }
 
   function snaps() {
@@ -154,12 +199,44 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
     if (!seats[0]) {
       seats[0] = { token: c.token, goneSince: null };
       state = 'waiting';
+      waitingSince = now();
     } else if (!seats[1] && state === 'waiting') {
       seats[1] = { token: c.token, goneSince: null };
-    } else return welcome(conn); // full
+    } else if (botSide !== null) return takeOver(conn, c);
+    else return welcome(conn); // full
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
     if (seats[1]) startMatch();
     else broadcast();
+  }
+
+  /**
+   * A player takes the bot's side (see the header): the bot stops, that side's tanks keep
+   * where they are with no orders, and the newcomer gets its welcome and the full state.
+   */
+  function takeOver(conn, c) {
+    const side = botSide;
+    seats[side] = { token: c.token, goneSince: null };
+    botSide = null;
+    driver = null;
+    rematch[side] = false;
+    if (match) {
+      for (const t of match.tanks) {
+        if (t.side !== side) continue;
+        t.path = null; t.dest = null; t.target = null; t.attackAngle = null; t.chase = null;
+      }
+    }
+    for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
+    for (const [k, kc] of conns) {
+      if (kc.token === null) continue;
+      if (kc.side === side) { welcome(k); sendFull(k); kc.eventsFrom = events.length; kc.queue.length = 0; }
+      else if (kc.side === null) welcome(k); // other visitors: now 'full'
+    }
+  }
+
+  /** Play, then the bot match at once (the ?bot=now test hook). */
+  function playBot(conn, c) {
+    if (c.side === null) play(conn, c);
+    if (c.side !== null && state === 'waiting' && !seats[1 - c.side]) startBotMatch();
   }
 
   function carryOut(conn, c, o) {
@@ -182,9 +259,12 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
       if (msg.type === 'hello') return hello(conn, c, msg.token);
       if (c.token === null) return; // nothing before hello
       if (msg.type === 'play') return play(conn, c);
+      if (msg.type === 'playBot') return playBot(conn, c);
       if (msg.type === 'rematch') {
+        if (state === 'ended' && c.side === null && botSide !== null) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
         rematch[c.side] = true;
+        if (botSide !== null) rematch[botSide] = true; // the bot is always ready
         if (rematch[0] && rematch[1]) startMatch();
         else broadcast();
         return;
@@ -206,10 +286,22 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
     step() {
       if (state !== 'playing' || !match) return;
       for (const side of [0, 1]) credit[side] = Math.min(FULL_CREDIT, credit[side] + 1);
+      let ordered = false;
       for (const [conn, c] of conns) {
         if (c.side === null || !c.queue.length || credit[c.side] < ORDER_EVERY) continue;
         credit[c.side] -= ORDER_EVERY;
         carryOut(conn, c, c.queue.shift());
+        ordered = true;
+      }
+      // The bot thinks and orders only in a step without a player's route searches. A bot
+      // that throws is dropped (logged once): the match goes on without it.
+      if (driver) {
+        try {
+          driver.step(match, { busy: ordered });
+        } catch (err) {
+          driver = null;
+          log(`bot stopped: ${err && err.stack ? err.stack : err}`);
+        }
       }
       if (!match.result) {
         stepMatch(match);
@@ -232,11 +324,18 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
     tick() {
       if (state === 'ended') retryStale();
       if (state === 'idle') return;
-      const taken = seats.filter(Boolean);
+      if (state === 'waiting' && botWait !== null && waitingSince !== null && present(0) && now() - waitingSince >= botWait) {
+        startBotMatch();
+        return;
+      }
+      const taken = seats.filter((s) => s && !s.bot); // only the players count for leaving
       if (taken.some((s) => s.goneSince === null)) return;
       if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
       seats = [null, null];
       match = null;
+      botSide = null;
+      driver = null;
+      waitingSince = null;
       state = 'idle';
       clearEvents();
       rematch = [false, false];
@@ -247,5 +346,9 @@ export function createLobby({ createMatch, now, send, newToken = randomToken }) 
     get state() { return state; },
     get match() { return match; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
+    /** The bot's side while it plays (null in a match of two players or none). */
+    get botSide() { return botSide; },
+    /** The bot of the current match (createBotDriver: {bot, stats}), or null. */
+    get bot() { return driver; },
   };
 }

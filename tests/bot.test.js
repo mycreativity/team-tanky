@@ -1,0 +1,285 @@
+// The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
+// an idle player on island_01 and on the open fixture, the orders it gives, its behaviours
+// (taking the ring, focus fire, pulling back, dead ends, never idle) and its cost.
+
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { createTank, SIM_DT } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
+import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { captureSite } from '../src/sim/capture.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { parseClientMessage } from '../src/net/protocol.js';
+import { fixtureLevel } from './helpers/level_fixture.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let island;
+before(async () => { island = await loadLevelFromDisk(ROOT, 'island_01'); });
+
+/** The open fixture with a capture ring in the middle, between the bases (90.4, 141) and (389.6, 141). */
+const fixture = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] });
+
+/**
+ * Wraps a bot so every order it returns is checked as it is given: the client message
+ * shape (parseClientMessage takes it), only the bot's own live tanks, an attack only on a
+ * live enemy. Returns the wrapped bot; `log` collects {time, order}.
+ */
+function checked(bot, log) {
+  return {
+    side: bot.side,
+    get decisions() { return bot.decisions; },
+    get roles() { return bot.roles; },
+    report: bot.report,
+    think(match) {
+      const orders = bot.think(match);
+      assert.ok(orders.length <= 3, 'at most three orders a think');
+      for (const o of orders) {
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : { target: o.target }) };
+        assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
+        for (const id of o.ids) {
+          const t = match.tanks.find((k) => k.id === id);
+          assert.ok(t && t.side === bot.side && t.hp > 0, `order for own live tank ${id}`);
+        }
+        if (o.type === 'attack') {
+          const e = match.tanks.find((k) => k.id === o.target);
+          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy');
+        }
+        log.push({ time: match.time, order: o });
+      }
+      return orders;
+    },
+  };
+}
+
+/**
+ * A whole duel on `level` with bots on `sides` (the other side idles), stepped as the server
+ * does: each bot's driver before stepMatch. Returns {match, events, logs, drivers}.
+ */
+function duel(level, seed, { sides = [0, 1], maxTime = RULES.matchTime + 1, onStep = null } = {}) {
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+  const logs = [[], []];
+  const drivers = sides.map((s) => createBotDriver(checked(createBot(s, { seed: seed * 31 + s }), logs[s])));
+  const events = [];
+  while (!match.result && match.time < maxTime) {
+    for (const d of drivers) {
+      const ordersBefore = d.stats.orders;
+      d.step(match);
+      assert.ok(d.stats.orders - ordersBefore <= 1, 'one order a step at most');
+    }
+    stepMatch(match);
+    for (const e of drainEvents(match)) events.push({ time: match.time, ...e });
+    onStep?.(match);
+  }
+  return { match, events, logs, drivers };
+}
+
+test('bot against bot on island_01: seeded duels end, with fights, valid orders and no side favoured', () => {
+  const N = 12;
+  const wins = [0, 0], reasons = {};
+  let length = 0;
+  for (let seed = 1; seed <= N; seed++) {
+    const { match, events, drivers } = duel(island, seed);
+    assert.ok(match.result, `seed ${seed} ends`);
+    wins[match.result.winner] = (wins[match.result.winner] ?? 0) + 1;
+    reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
+    length += match.time;
+    assert.ok(events.filter((e) => e.type === 'shot').length > 20, `seed ${seed}: they fight`);
+    assert.ok(events.some((e) => e.type === 'destroyed'), `seed ${seed}: tanks are destroyed`);
+    for (const d of drivers) assert.equal(d.stats.invalid, 0, 'no order is ignored as invalid');
+  }
+  // Every match has a decisive fight (the clock is not what ends them) ...
+  assert.ok((reasons.eliminated ?? 0) >= N / 2, `mostly eliminations: ${JSON.stringify(reasons)}`);
+  assert.ok(length / N < RULES.matchTime, 'shorter than the clock on average');
+  // ... and island_01 is half-turn symmetric, so neither side wins nearly all.
+  assert.ok(wins[0] >= 2 && wins[1] >= 2, `wins ${wins}`);
+});
+
+test('bot against bot on the open fixture: seeded duels end with valid orders', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const { match, events } = duel(fixture, seed);
+    assert.ok(match.result, `seed ${seed} ends`);
+    assert.ok(events.some((e) => e.type === 'destroyed'), `seed ${seed}: tanks are destroyed`);
+  }
+});
+
+test('the bot is deterministic: the same seeds give the same match', () => {
+  const a = duel(island, 5), b = duel(island, 5);
+  assert.deepEqual(a.match.result, b.match.result);
+  assert.equal(a.match.time, b.match.time);
+  assert.deepEqual(a.logs, b.logs);
+});
+
+test('against an idle player the bot takes the ring, holds it and wins (island_01 and fixture)', () => {
+  for (const [level, name] of [[island, 'island_01'], [fixture, 'fixture']]) {
+    for (const botSide of [0, 1]) {
+      let stillSince = new Map(), longestStill = 0;
+      const { match, events, logs } = duel(level, 3 + botSide, {
+        sides: [botSide],
+        onStep(m) {
+          // Never idle: a flanker never stands still for long.
+          for (const t of m.tanks) {
+            if (t.side !== botSide || t.hp <= 0) continue;
+            const was = stillSince.get(t.id);
+            if (!was || Math.hypot(t.x - was.x, t.z - was.z) > 1) stillSince.set(t.id, { x: t.x, z: t.z, time: m.time });
+            else if (t.kind === 'light' && Math.hypot(t.x - captureSite(level).x, t.z - captureSite(level).z) > 20) longestStill = Math.max(longestStill, m.time - was.time);
+          }
+        },
+      });
+      const captured = events.find((e) => e.type === 'captured');
+      assert.ok(captured && captured.side === botSide, `${name}: the bot (side ${botSide}) captures the ring`);
+      assert.ok(captured.time < 150, `${name}: within 150 s (${captured.time.toFixed(0)} s)`);
+      assert.deepEqual(match.result, { winner: botSide, reason: 'plateau' }, `${name}: the bot wins on the plateau`);
+      assert.ok(longestStill < 30, `${name}: a flanker away from the ring never stands for 30 s (${longestStill.toFixed(0)} s)`);
+      assert.ok(logs[botSide].length > 20, 'it keeps giving orders');
+    }
+  }
+});
+
+/** A match on the fixture with only `specs` ({side, kind, x, z, hp?}) on it, combat on. */
+function staged(specs, seed = 1) {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed });
+  m.tanks = specs.map(({ hp, ...s }) => {
+    const t = createTank({ id: m.nextId++, heading: 0, ...s });
+    if (hp !== undefined) t.hp = hp;
+    return t;
+  });
+  return m;
+}
+
+/** Steps a staged match with the bot for `seconds`; returns the driver. */
+function runBot(m, bot, seconds, onStep = null) {
+  const d = createBotDriver(bot);
+  const end = m.time + seconds;
+  while (m.time < end && !m.result) { d.step(m); stepMatch(m); drainEvents(m); onStep?.(m); }
+  return d;
+}
+
+test('focus fire: the bot\'s tanks in range all attack the weakest enemy in range', () => {
+  // Bot side 0 around x 200; two enemy heavies 40 m east, one badly hurt (not the nearest).
+  let focused = 0;
+  for (let seed = 1; seed <= 5; seed++) {
+    const m = staged([
+      { side: 0, kind: 'heavy', x: 200, z: 135 }, { side: 0, kind: 'heavy', x: 200, z: 147 }, { side: 0, kind: 'light', x: 210, z: 141 },
+      { side: 1, kind: 'heavy', x: 238, z: 138, hp: 260 }, { side: 1, kind: 'heavy', x: 245, z: 160, hp: 70 },
+    ], seed);
+    const weak = m.tanks[4].id;
+    let best = 0;
+    runBot(m, createBot(0, { seed }), 6, (mm) => {
+      best = Math.max(best, mm.tanks.filter((t) => t.side === 0 && t.target === weak).length);
+    });
+    if (best >= 2) focused++;
+  }
+  // It picks another target now and then (FOCUS_SLOPPY), but mostly the weak one.
+  assert.ok(focused >= 4, `focused on the weak enemy in ${focused} of 5`);
+});
+
+test('retreat: a badly damaged tank pulls back towards its own base, the others fight on', () => {
+  const home = baseOf(fixture, 0);
+  let pulled = 0;
+  for (let seed = 1; seed <= 4; seed++) {
+    const m = staged([
+      { side: 0, kind: 'heavy', x: 230, z: 141, hp: 40 }, { side: 0, kind: 'heavy', x: 225, z: 130 }, { side: 0, kind: 'light', x: 225, z: 152 },
+      { side: 1, kind: 'light', x: 380, z: 100 },
+    ], seed);
+    const hurt = m.tanks[0];
+    const bot = createBot(0, { seed });
+    const from = Math.hypot(hurt.x - home.x, hurt.z - home.z);
+    runBot(m, bot, 8);
+    if (bot.roles.get(hurt.id) === 'retreat' && hurt.dest && Math.hypot(hurt.dest.x - home.x, hurt.dest.z - home.z) < from - 50) pulled++;
+    assert.notEqual(bot.roles.get(m.tanks[1].id), 'retreat', 'a healthy tank does not pull back');
+  }
+  assert.equal(pulled, 4, `the hurt tank pulled back in ${pulled} of 4`);
+});
+
+test('last stand: when no healthy tank is left fighting, the reserve goes back to the ring and stays on it', () => {
+  const site = captureSite(fixture);
+  const m = staged([
+    { side: 0, kind: 'heavy', x: 230, z: 141, hp: 40 }, { side: 0, kind: 'light', x: 225, z: 152, hp: 20 }, { side: 0, kind: 'heavy', x: 225, z: 130 },
+    { side: 1, kind: 'light', x: 380, z: 100 },
+  ], 2);
+  const [a, b, healthy] = m.tanks;
+  const bot = createBot(0, { seed: 2 });
+  const d = createBotDriver(bot);
+  const run = (seconds) => { const end = m.time + seconds; while (m.time < end) { d.step(m); stepMatch(m); drainEvents(m); } };
+  run(10);
+  assert.equal(bot.roles.get(a.id), 'retreat');
+  assert.notEqual(bot.roles.get(healthy.id), 'retreat');
+  healthy.hp = 0; // the last fighter is gone
+  m.tanks = m.tanks.filter((t) => t.hp > 0);
+  run(8);
+  for (const t of [a, b]) {
+    assert.notEqual(bot.roles.get(t.id), 'retreat', `tank ${t.id} does not pull back again`);
+    assert.ok(t.dest && Math.hypot(t.dest.x - site.x, t.dest.z - site.z) < 20, `tank ${t.id} heads for the ring`);
+  }
+});
+
+test('dead ends: a refused or halted move gets a different goal, never the same point again and again', () => {
+  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 2 });
+  const bot = createBot(1, { seed: 9 });
+  const firstMove = () => {
+    for (let i = 0; i < 200; i++) {
+      const orders = bot.think(m);
+      const o = orders.find((k) => k.type === 'move');
+      if (o) return o;
+      m.time += SIM_DT;
+    }
+    return null;
+  };
+  // Refused: the point is marked bad and the next order for that tank goes elsewhere.
+  const a = firstMove();
+  assert.ok(a);
+  bot.report(a, { ok: false, reason: 'unreachable' }, m);
+  let b = null;
+  for (let i = 0; i < 200 && !b; i++) {
+    m.time += SIM_DT;
+    b = bot.think(m).find((k) => k.type === 'move' && k.ids[0] === a.ids[0]);
+  }
+  assert.ok(b, 'the tank gets another order');
+  assert.ok(Math.hypot(b.x - a.x, b.z - a.z) > 5, 'to another point');
+  // Halted again and again away from its goal: each new goal differs from the last.
+  const t = m.tanks.find((k) => k.id === b.ids[0]);
+  let last = b;
+  const points = [];
+  for (let k = 0; k < 5; k++) {
+    bot.report(last, { ok: true, dests: { [t.id]: { x: last.x, z: last.z } } }, m);
+    t.path = null; t.dest = null; t.haltedAt = m.time + SIM_DT; // gave up far from the goal
+    let next = null;
+    for (let i = 0; i < 200 && !next; i++) {
+      m.time += SIM_DT;
+      next = bot.think(m).find((o) => o.type === 'move' && o.ids[0] === t.id);
+    }
+    assert.ok(next, `a new goal after halt ${k + 1}`);
+    assert.ok(Math.hypot(next.x - last.x, next.z - last.z) > 2, 'a varied goal');
+    points.push(next);
+    last = next;
+  }
+});
+
+test('the driver: never in a busy step, the bot\'s own side only, with a player\'s credit', () => {
+  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 4 });
+  const d = createBotDriver(createBot(1, { seed: 4 }));
+  // Busy steps (a player's order carried out): no thinking and no orders.
+  for (let i = 0; i < 300; i++) { d.step(m, { busy: true }); stepMatch(m); }
+  assert.equal(d.stats.thinks, 0);
+  assert.equal(d.stats.orders, 0);
+  // Free steps: orders come, at most ORDER_BURST + time / 10 steps.
+  let steps = 0;
+  for (let i = 0; i < 300; i++) { d.step(m); stepMatch(m); steps++; }
+  assert.ok(d.stats.orders > 0);
+  assert.ok(d.stats.orders <= 4 + steps / 10, `credit: ${d.stats.orders} orders in ${steps} steps`);
+  for (const t of m.tanks) if (t.side === 0) assert.equal(t.path, null, 'the other side was never ordered');
+});
+
+test('cost: think() decides in well under 1 ms on average on island_01', () => {
+  let thinks = 0, ms = 0, max = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const { drivers } = duel(island, seed);
+    for (const d of drivers) { thinks += d.stats.thinks; ms += d.stats.thinkMs; max = Math.max(max, d.stats.thinkMaxMs); }
+  }
+  const avg = ms / thinks;
+  assert.ok(avg < 0.5, `average think ${avg.toFixed(3)} ms (longest ${max.toFixed(2)} ms, not asserted: a GC pause on a busy runner)`);
+});

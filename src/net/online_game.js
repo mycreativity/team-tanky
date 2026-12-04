@@ -6,7 +6,8 @@
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
 // - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
-//   screen and [Rematch], which sends {type: 'rematch'}).
+//   screen and [Rematch], which sends {type: 'rematch'}). With ?bot=now (`playBot`) [Play]
+//   sends {type: 'playBot'} instead (a test hook, see the README).
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
 //   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
@@ -70,9 +71,9 @@ const NO_SHELLS = [];
  * @param {object} terrain
  * @param {Map} models the tank models (main.js loadTankModels)
  * @param {object} wear the wear map
- * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, url?: string}} env
+ * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, playBot?: boolean, url?: string}} env
  */
-export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, url = socketUrl(location) }) {
+export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, playBot = false, url = socketUrl(location) }) {
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes
@@ -98,7 +99,7 @@ export function createOnline(level, stage, terrain, models, wear, { focus, reque
 
   const overlay = createPlayOverlay({
     onPlay() {
-      if (client.send({ type: 'play' })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
+      if (client.send({ type: playBot ? 'playBot' : 'play' })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
     },
     onRematch: askRematch,
   });

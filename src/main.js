@@ -186,6 +186,7 @@ async function main() {
   function startOnline(models) {
     return createOnline(level, stage, terrain, models, wear, {
       keepView: params.has('view'),
+      playBot: params.get('bot') === 'now', // a test hook (README)
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
