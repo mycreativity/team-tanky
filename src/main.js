@@ -82,6 +82,7 @@ import { raycastLevel } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
+import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
@@ -101,7 +102,7 @@ import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, SIM_DT } from './sim/drive.js';
-import { loadKitModel } from './render/props_view.js';
+import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
@@ -206,10 +207,18 @@ async function main() {
   const setScreenDistance = () => props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
   setScreenDistance();
   const zoom = zoomLimits(phone);
+  // At close zoom the camera focuses on the ground under it and stays clear of the terrain
+  // and the props (camera_rig.js), from the shapes of their real models.
+  const profiles = new Map();
+  const profileOf = (kind) => {
+    if (!profiles.has(kind)) { const m = props.models.get(kind); profiles.set(kind, m ? modelProfile(m) : null); }
+    return profiles.get(kind);
+  };
   const rig = createCameraRig(size.width / size.height, bounds, {
     focusY: meanLandHeight(level),
     focusBounds: bounds, // the focus stays on the level
     minViewWidth: zoom.min, maxViewWidth: zoom.max,
+    ground: createCameraGround(level, propShapes(level.props, profileOf)),
   });
   applyViewParam(rig, level, params.get('view'), play ? play.startView() : null);
   // Screen effects (tilt-shift, contact shadows, veil, sun glow); effects:off draws the plain path.
@@ -525,7 +534,7 @@ async function loadArt(level) {
   }
 }
 
-/** Average height of the land (above the water), used as the camera's focus plane. */
+/** Average height of the land (above the water): the camera's focus height at wide zoom (camera_rig.js). */
 function meanLandHeight(level) {
   let sum = 0, n = 0;
   for (const v of level.height.data) if (v > WATER_LEVEL) { sum += v; n++; }

@@ -1,31 +1,54 @@
 // The camera: perspective, 30 degrees vertical field of view, tilted 50 degrees down,
-// always looking along -Z. It is fully described by a focus point on the ground plane
-// y = focusY and viewWidth, the width in metres of what is in view at the focus height.
+// always looking along -Z. It is fully described by a focus point {x, z}, the focus height
+// and viewWidth, the width in metres of what is in view at the focus height.
 //
 // Limits: viewWidth from MIN_VIEW_WIDTH (or opts.minViewWidth) to whatever shows all of
 // `bounds` at the current aspect ratio, but never more than opts.maxViewWidth (a phone: 350 m,
 // quality.js ZOOM_LIMITS); the focus stays inside `focusBounds` (the bounding rectangle of the
-// land), or inside `bounds` when that is not given.
+// land), or inside `bounds` when that is not given. The limits are on viewWidth as set by
+// panning, zooming and ?view=; the clearance below never changes it.
+//
+// Focus height and clearance (with opts.ground, camera_ground.js): from FOLLOW_NONE (130 m,
+// the opening views) up, the focus height is opts.focusY (the island's mean land height) and
+// the camera sits exactly where it always did. Closer in, the focus height eases over to the
+// ground under the focus, averaged over half the view width, fully so from FOLLOW_FULL
+// (60 m): the closest zoom shows 30 or 40 m of the ground you look at, on the 26 m Tableland as
+// on the beach. Both depend only on where the camera is, not on time, so panning across a
+// cliff edge moves the camera smoothly and a reload at the same ?view= looks the same.
+// Then, whatever the focus height, the camera keeps clear of the terrain, the sea, a tank's
+// height above the ground and the props' tops (tree crowns, rocks, the tower): it backs away
+// from the focus along its own view axis until every one of those that could come into view
+// within `clearance(d)` of it is at least that far below it. The screen centre stays on the
+// focus, the picture just shows more; viewWidth (and so the zoom limits and ?view=) stays as
+// it was, and the camera comes back down once it is over lower ground. clearance(d) is the
+// near plane (0.2 of the distance) plus a margin: nothing the camera sees is ever cut by
+// the near plane, let alone the camera inside it.
 
 import * as THREE from 'three';
+import { focusBlend, cameraClearance, clearanceDisc, nearPlane, solveDistance } from './camera_math.js';
 
 const VFOV = 30; // degrees
 const TILT = 50 * Math.PI / 180; // downwards from horizontal
 export const DEFAULT_VIEW_WIDTH = 130;
 export const MIN_VIEW_WIDTH = 40;
+export { FOLLOW_FULL, FOLLOW_NONE, NEAR_SHARE, CLEARANCE_MARGIN } from './camera_math.js';
 const TAN_HALF_VFOV = Math.tan((VFOV / 2) * Math.PI / 180);
 const SIN_T = Math.sin(TILT), COS_T = Math.cos(TILT);
+const CLEARANCE_STEPS = 6; // rounds of backing away (each one can only move the camera further)
 
 /**
  * @param {number} aspect width / height of the viewport
  * @param {{minX, minZ, maxX, maxZ}} bounds the area the overview shows in full
  * @param {{focusY?: number, focusBounds?: {minX, minZ, maxX, maxZ}, minViewWidth?: number,
- *   maxViewWidth?: number}} [opts] height of the focus plane (default 0), the rectangle the
- *   focus stays in (default bounds), and the zoom limits in metres of view width (default
- *   MIN_VIEW_WIDTH and the width that shows all of bounds)
+ *   maxViewWidth?: number, ground?: {height(x, z, r): number, ceiling(x, z, r): number, top: number}}} [opts]
+ *   height of the focus plane at wide zoom (default 0), the rectangle the focus stays in
+ *   (default bounds), the zoom limits in metres of view width (default MIN_VIEW_WIDTH and the
+ *   width that shows all of bounds), and the level's ground (camera_ground.js; without it the
+ *   focus plane is always focusY and nothing keeps the camera clear of the ground)
  */
 export function createCameraRig(aspect, bounds, opts = {}) {
-  const focusY = opts.focusY ?? 0;
+  const baseY = opts.focusY ?? 0;
+  const ground = opts.ground ?? null;
   const fb = opts.focusBounds ?? bounds;
   const minWidth = opts.minViewWidth > 0 ? opts.minViewWidth : MIN_VIEW_WIDTH;
   const widthCap = opts.maxViewWidth > 0 ? opts.maxViewWidth : Infinity;
@@ -33,16 +56,33 @@ export function createCameraRig(aspect, bounds, opts = {}) {
   camera.rotation.set(-TILT, 0, 0, 'YXZ');
   const forward = new THREE.Vector3(0, -SIN_T, -COS_T);
   let maxViewWidth = DEFAULT_VIEW_WIDTH;
+  let focusY = baseY; // the focus height of the current placement
+  let liftedDistance = 0; // the camera's real distance from the focus (at least viewDistance())
+
+  /** Metres of view width per metre of distance at the current aspect. */
+  const widthPerDistance = () => 2 * camera.aspect * TAN_HALF_VFOV;
+  /** The focus height for a focus at (x, z) and a view width w. */
+  function focusHeightAt(x, z, w) {
+    const t = ground ? focusBlend(w) : 0;
+    return t > 0 ? baseY + t * (ground.height(x, z, w / 2) - baseY) : baseY;
+  }
 
   const rig = {
     camera,
     focus: { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 }, // the overview focus
     viewWidth: DEFAULT_VIEW_WIDTH,
     get maxViewWidth() { return maxViewWidth; },
+    /** The focus height of the current placement (after update()). */
+    get focusY() { return focusY; },
 
-    /** Camera distance from the focus along the view axis, for the current width. */
+    /** The camera's distance from the focus along the view axis (backed away for clearance if need be). */
     distance() {
-      return rig.viewWidth / (2 * camera.aspect * TAN_HALF_VFOV);
+      return Math.max(rig.viewDistance(), liftedDistance);
+    },
+
+    /** The distance viewWidth alone asks for, without the clearance. */
+    viewDistance() {
+      return rig.viewWidth / widthPerDistance();
     },
 
     setAspect(a) {
@@ -52,7 +92,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
     },
 
     panByPixels(dx, dy, viewportW, viewportH) {
-      const mpp = rig.viewWidth / viewportW; // metres per pixel at the focus
+      const mpp = rig.distance() * widthPerDistance() / viewportW; // metres per pixel at the focus
       rig.focus.x -= dx * mpp;
       rig.focus.z -= (dy * mpp) / SIN_T; // screen height is foreshortened on the ground
       rig.update();
@@ -60,26 +100,40 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     /**
      * Zooms by `factor` (above 1 zooms in) keeping groundPoint {x, y?, z} at the same
-     * place on screen; around the focus when it is null.
+     * place on screen; around the focus when it is null. It starts from what is on screen:
+     * while the camera is backed away for clearance that is more than viewWidth, so zooming
+     * out widens the view at once. Zooming in where the clearance does not let the camera
+     * come any closer does nothing (rather than sliding the view towards the point).
      */
     zoomAt(factor, groundPoint) {
-      const target = clamp(rig.viewWidth / factor, minWidth, maxViewWidth);
-      const s = target / rig.viewWidth;
+      rig.update();
+      const before = { x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth, d: rig.distance() };
+      const shown = before.d * widthPerDistance(); // the width on screen at the focus height
+      const target = clamp(shown / factor, minWidth, maxViewWidth);
+      const s = target / shown;
       if (s === 1) return;
       if (!groundPoint) {
         rig.viewWidth = target;
       } else {
         // Scaling the camera position about the point keeps that point where it is on
-        // screen; then read focus and width back from the new camera position.
-        rig.update();
-        const p = new THREE.Vector3(groundPoint.x, groundPoint.y ?? focusY, groundPoint.z);
-        const c = camera.position.clone().sub(p).multiplyScalar(s).add(p);
-        const d = (c.y - focusY) / SIN_T;
+        // screen; then find the focus and width that put the camera there. The focus
+        // height depends on both, so the distance along the view axis is solved for.
+        const cam = camera.position;
+        const p = { x: groundPoint.x, y: groundPoint.y ?? focusY, z: groundPoint.z };
+        const c = { x: p.x + (cam.x - p.x) * s, y: p.y + (cam.y - p.y) * s, z: p.z + (cam.z - p.z) * s };
+        const k = widthPerDistance();
+        const d = ground
+          ? solveDistance((dd) => focusHeightAt(c.x, c.z - dd * COS_T, dd * k) + dd * SIN_T - c.y, (c.y - Math.min(baseY, 0)) / SIN_T + 1)
+          : (c.y - baseY) / SIN_T;
         rig.focus.x = c.x + forward.x * d;
         rig.focus.z = c.z + forward.z * d;
-        rig.viewWidth = clamp(d * 2 * camera.aspect * TAN_HALF_VFOV, minWidth, maxViewWidth);
+        rig.viewWidth = clamp(d * k, minWidth, maxViewWidth);
       }
       rig.update();
+      if (s < 1 && rig.distance() >= before.d) { // blocked by the clearance: stay where it was
+        rig.focus.x = before.x; rig.focus.z = before.z; rig.viewWidth = before.w;
+        rig.update();
+      }
     },
 
     /** World ray through a pixel of a viewport of w x h pixels. */
@@ -90,7 +144,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
       return { origin: camera.position.clone(), dir };
     },
 
-    /** Where a pixel's ray meets the focus plane, or null above the horizon. */
+    /** Where a pixel's ray meets the focus plane (at the current focus height), or null above the horizon. */
     focusPlanePoint(xPx, yPx, w, h) {
       const { origin, dir } = rig.screenRay(xPx, yPx, w, h);
       if (dir.y >= 0) return null;
@@ -103,31 +157,58 @@ export function createCameraRig(aspect, bounds, opts = {}) {
       rig.viewWidth = clamp(rig.viewWidth, minWidth, maxViewWidth);
       rig.focus.x = clamp(rig.focus.x, fb.minX, fb.maxX);
       rig.focus.z = clamp(rig.focus.z, fb.minZ, fb.maxZ);
-      placeCamera();
+      focusY = focusHeightAt(rig.focus.x, rig.focus.z, rig.viewWidth);
+      liftedDistance = clearDistance(rig.viewDistance());
+      placeCamera(liftedDistance, focusY);
     },
   };
 
-  function placeCamera() {
-    const d = rig.distance();
-    camera.position.set(rig.focus.x, focusY + d * SIN_T, rig.focus.z + d * COS_T);
-    camera.near = Math.max(1, d * 0.2);
+  /**
+   * The distance along the view axis at which the camera keeps clear (see the header): at
+   * least d. Each round checks the ground around where the camera would be and backs away
+   * as far as that asks; further back, the next round checks again around the new place.
+   */
+  function clearDistance(d) {
+    if (!ground) return d;
+    const disc = clearanceDisc(camera.aspect, TAN_HALF_VFOV, SIN_T, COS_T);
+    let dist = d;
+    for (let i = 0; i < CLEARANCE_STEPS; i++) {
+      const c = cameraClearance(dist);
+      if (focusY + dist * SIN_T - c >= ground.top) break; // above everything on the level (any wide view)
+      const top = ground.ceiling(rig.focus.x, rig.focus.z + dist * COS_T - disc.ahead * c, disc.radius * c);
+      if (focusY + dist * SIN_T - c >= top) break;
+      // Back away to where top + clearance(dist) <= focusY + dist * SIN_T (clearance grows with dist).
+      dist = Math.max(dist, requiredDistance(top));
+    }
+    return dist;
+  }
+
+  /** The smallest distance whose camera height clears `top` by cameraClearance of that distance. */
+  function requiredDistance(top) {
+    // Clearance grows by NEAR_SHARE per metre of distance, height by SIN_T: the difference only grows.
+    return solveDistance((dd) => focusY + dd * SIN_T - cameraClearance(dd) - top, 1e5);
+  }
+
+  function placeCamera(d, y) {
+    camera.position.set(rig.focus.x, y + d * SIN_T, rig.focus.z + d * COS_T);
+    camera.near = nearPlane(d);
     camera.far = d * 8 + 500;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
 
-  /** Smallest width that shows all four corners of bounds with the focus at their centre. */
+  /** Smallest width that shows all four corners of bounds with the focus at their centre (on the plane at focusY). */
   function fitWidth() {
     const saved = { x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth };
     const corners = [
       [bounds.minX, bounds.minZ], [bounds.maxX, bounds.minZ],
       [bounds.minX, bounds.maxZ], [bounds.maxX, bounds.maxZ],
-    ].map(([x, z]) => new THREE.Vector3(x, focusY, z));
+    ].map(([x, z]) => new THREE.Vector3(x, baseY, z));
     const fits = (w) => {
       rig.focus.x = (bounds.minX + bounds.maxX) / 2;
       rig.focus.z = (bounds.minZ + bounds.maxZ) / 2;
       rig.viewWidth = w;
-      placeCamera();
+      placeCamera(rig.viewDistance(), baseY);
       return corners.every((v) => {
         const p = v.clone().project(camera);
         return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && p.z < 1;
