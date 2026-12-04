@@ -298,3 +298,40 @@ I did not drop any font. The page still renders all three rounds, and every fami
 - **De kleuren komen van E.** De aliens worden oranje, niet groen: blauw tegen oranje blijft ook voor kleurenblinden goed te onderscheiden, en groen blijft de kleur van de show.
 - **Gloed van F, ronde vormen van D, en meer met de hand gemaakt:** stoere, verweerde letters, krabbels en stickers. De klok en de cijfers blijven strak leesbaar.
 - `art/BRAND.md` en de SVG's staan klaar als concept. Zeg ja tegen de naam en de look, dan kunnen taken 11 tot en met 13 beginnen.
+
+# Round 4: Team Tanky, three teams
+
+Owner's answer, verbatim: "naam blijft team tanky. iedere user kiest factie en heeft grotendeels tanks, verschillend voor alle facties. voor visuals geef prompts dan maak ik die met gemini. denk aan hoe de mensen aliens eruit zien. alle 3 de facties bij elkaar als blij team, ik noem maar wat. het is een game, visuals zijn belangrijk. geef me prompts en ik maak het". Added mid-round: "ik wil dat de facties lekker verschillend zijn. vliegende schotel mag bijv. lekker afsteken kwa kleur".
+
+## What changed
+
+- **Name and marks:** Team Tanky in the round-3 look. `mark.svg` is a rounded tank seen from the front, its gun looking at you like an eye, with a pennant and a marker underline, in lime on black glass. `mark-glyph.svg` is the same tank in `currentColor`. `host.svg` keeps the round-3 Host eye. The wordmarks read TEAM TANKY (TANKY in lime, or `#56700a` on light). `make_svgs.py` writes all five.
+- **Three teams:** Bluejackets (humans, blue naval tanks grown from today's: Skipper, Anchor, Lifeboat, plus the Gull drone), Brood (alien invaders, grown chitin tanks on legs: Grubber, Behemaw, Spitter, plus the loud orange flying Saucer and the Skitter) and Strays (left-behind patchwork machines on odd wheels: Junkbug, Bigshell, Hoover, plus the Puff drone). Each has a crew look, an emblem and a pip shape.
+- **Clearly different:** per the owner's addition, the teams differ in shape, material, lightness, movement and crew at once. The page and `BRAND.md` have a table for it.
+- **Mockups:** start screen with three team cards and "Pick your team, contestant!"; match HUD for Bluejackets against Brood and for Strays against Bluejackets (with the opening banner); end card; loading screen with the tank mark. Round 3 is now three thumbnails with its full section folded away.
+- **Prompts:** `art/prompts/team-tanky-key-art.md`, Dutch how-to at the top, then a consistency block, Gemini failure notes (text, hands, tracks, merging teams, toy look, neon, cut-off edges) and ten prompts: three character sheets, three tank line-ups, the team photo, the start/loading art (21:9, cropped to 844 x 390, left 45 % kept calm for the title), and app icon and logo references. Every prompt carries its own style, light, hex palette, composition and avoid list. File names use the prefix `r9-`.
+- **`art/BRAND.md`:** rewritten for Team Tanky, still "Draft: owner to confirm". Tokens are now `--team-blue`, `--team-brood` and `--team-strays`; the voice table keeps every string and uses team names instead of Home and Away.
+
+## Checked
+
+- Rendered at http://127.0.0.1:8791 in headless Chrome: 61 mockups, all fonts loaded, page state `ready`. Marks at 180 and 32 px on light and dark: at 32 px the four wheels and the gun eye still read.
+- **Colour vision** (Machado 2009, CIELAB difference): blue against orange at least 64 in every simulation; violet `#bf7cff` at least 33 from blue and 58 from orange. On glass the team colours measure 7.5, 7.4 and 6.9.
+- **A louder screen blue** (`#4da3ff`, `#5ea8ff`, `#6f9fe0`, `#7fa6d6`) falls together with the violet for red-green colour blindness (difference 1 to 32), so the screen colours stay. The extra contrast lives in the art: dark Brood (`#1d2b2e` with `#ff6a1f`), mid Bluejackets (`#2f6db5`), light Strays (`#ece6d6`). The hot orange Saucer measures at least 40 from all three island ground samples in every simulation.
+- No game source changed. Only my own files were staged.
+
+## Concerns
+
+- The Gemini prompts are untested; the failure notes come from known Gemini habits, not from runs on these prompts.
+- The team choice, the Brood and Strays units and the Saucer are game design, not polish. Today's game still has two tank sides; the rust tanks stand in for the Brood.
+- The round-3 unit prompts in `art/prompts/arena-factions.md` are superseded where they differ; I left the file as it was.
+
+Screenshots: `task-10-shots/31-round4-screens.png`, `32-round4-marks.png`, `33-round4-teams.png`.
+
+## Korte samenvatting voor de eigenaar (Nederlands), ronde 4
+
+- **De naam blijft Team Tanky**, in de look van ronde 3. Het nieuwe logo is een vrolijke ronde tank die je met zijn loop aankijkt; het oog van de Host blijft als apart icoon.
+- **Drie teams, elk met eigen tanks:** de Bluejackets (mensen, blauwe marinetanks van straks), de Brood (agressieve aliens met gegroeide tanks op poten en een knaloranje vliegende schotel) en de Strays (achtergelaten robotjes in lapjestanks op scheve wielen).
+- **Ze lijken nergens op elkaar:** andere vorm, ander materiaal, andere manier van bewegen, en donker (Brood), midden (Bluejackets) en licht (Strays). Dat werkt ook in grijs en voor kleurenblinden.
+- **Kleur gemeten:** een fellere blauwe schermkleur viel samen met het paars voor kleurenblinden, dus het felle contrast zit in de plaatjes zelf. De vliegende schotel steekt wel lekker af.
+- **Prompts voor Gemini** staan in `art/prompts/team-tanky-key-art.md`, met bovenaan een Nederlandse uitleg: karakterbladen, tank-line-ups, een vrolijke teamfoto en een startscherm met ruimte voor de titel.
+- `art/BRAND.md` en de SVG's staan klaar als concept. Zeg ja tegen de look en de teams, dan kunnen taken 11 tot en met 13 beginnen.

@@ -292,3 +292,15 @@ details.r1 > summary { cursor: pointer; font-weight: 600; margin: 18px 0; }
 .files img.sq { height: 96px; }
 .units { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; }
 .units p { margin: 4px 0 10px; }
+
+/* ================================================================ Round 4: Team Tanky (H, reuses .g) */
+.ic.h { background: #0d0e11; color: #c8f03c; border-radius: 14px; box-shadow: 0 0 0 1px rgba(200, 240, 60, 0.4), 0 0 10px rgba(200, 240, 60, 0.25); }
+.round4 { margin-top: 8px; }
+.round4 .mocks.big { grid-template-columns: repeat(auto-fill, 844px); }
+.teams { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.team { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 12px 16px 6px; font-size: 14px; }
+.team p { margin: 6px 0; }
+.teamhead { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; background: #0d0e11; border-radius: 10px; padding: 14px 14px 10px; }
+.teamhead h4 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 6px; color: inherit; }
+.teamhead h4 { filter: brightness(1.9); }
+.r3small { gap: 12px; margin: 8px 0; }

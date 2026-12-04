@@ -43,7 +43,7 @@ const ICON_A = { // stencil: the long strokes are cut by a bridge
 };
 function icon(dir, name, size = 22) {
   const style = { a: 'stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"', b: 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"', c: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"',
-    d: 'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"', g: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"', e: 'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"', f: 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' }[dir];
+    d: 'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"', g: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"', h: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"', e: 'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"', f: 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' }[dir];
   const d = (dir === 'a' ? ICON_A : ICON)[name];
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" ${style}><path d="${d}"/></svg>`;
 }
@@ -220,7 +220,7 @@ const VOICE_ROWS = [
 // ---------------------------------------------------------------- mockup helpers
 function fit(d, inner, { s = 1, bg = null, ground = null, label = '' } = {}) {
   const back = bg ? `background-image:url(./img/${bg}.jpg)` : `background:${ground}`;
-  return `<figure><div class="fit ${d.id}" style="--s:${s}"><div class="screen" style="${back}">${inner}</div></div>${label ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
+  return `<figure><div class="fit ${d.cls || d.id}" style="--s:${s}"><div class="screen" style="${back}">${inner}</div></div>${label ? `<figcaption>${label}</figcaption>` : ''}</figure>`;
 }
 function pips(color, light, heavy, lostLight = 0, lostHeavy = 0) {
   let out = '';
@@ -994,21 +994,185 @@ function roundThree() {
     </div>
     <p class="small"><b>Today versus later:</b> the game today shows two tank sides. The alien units and the Strays are a future game-design step; until then the Away Team is drawn as the rust tanks and wears the orange side colour, so this brand works on today's screens as they are. Image prompts for the units, the Strays and the arena: <code>art/prompts/arena-factions.md</code>.</p>
     <h3>Colour-vision check of the three factions</h3>${cvdBlock([d.fleet, d.mount, '#ece6d6'])}
+    <p class="small">Round 3's files were replaced in round 4: the Arena Island wordmark is gone, and its mark, the Host's eye, lives on as <code>host.svg</code> (shown with the round-4 files above). Round 3's rules are in the git history of <code>art/BRAND.md</code>.</p>`;
+  document.getElementById('round3').innerHTML = `<div class="row3 r3small">${['start', 'match', 'end'].map((k, i) => fit(d, G[k](d, 'fleet'), { s: 0.48, bg: ['bg-wide', 'bg-fight', 'bg-after'][i] })).join('')}</div>
+    <details class="r1"><summary>Show round 3 in full</summary>${direction(d).replace('<div class="facts">', `${units}<div class="facts">`)}</details>`;
+}
+
+// ================================================================ Round 4: Team Tanky (H)
+// Owner, round 4: the name stays Team Tanky; every player chooses one of three factions, each
+// with its own tanks; visuals matter, and the owner makes the images from prompts. The round-3
+// look stays (E's colours, F's glow, D's rounded shapes, hand-made touches, the island as arena).
+
+// The mark: a rounded tank seen from the front, its barrel looking straight at you like an eye.
+const TANK_MARK = (L, D) => `<rect x="20" y="112" width="140" height="42" rx="21" fill="${L}"/>
+    <g fill="${D}"><circle cx="44" cy="133" r="8"/><circle cx="74" cy="133" r="8"/><circle cx="106" cy="133" r="8"/><circle cx="136" cy="133" r="8"/></g>
+    <path d="M34 106L48 84Q51 80 56 80H124Q129 80 132 84L146 106Z" fill="${L}"/>
+    <path d="M56 75Q56 40 90 40Q124 40 124 75Z" fill="${L}"/>
+    <circle cx="90" cy="62" r="15" fill="${D}"/><circle cx="90" cy="62" r="6" fill="${L}"/>
+    <path d="M112 46L123 20" stroke="${L}" stroke-width="5" stroke-linecap="round"/><path d="M123 20l15 5-12 7z" fill="${L}"/>
+    <path d="M30 167C70 160 110 171 150 162" fill="none" stroke="${L}" stroke-width="5" stroke-linecap="round"/>`;
+MARK.h = () => `
+    <rect width="180" height="180" rx="40" fill="#0d0e11"/>
+    <g opacity="0.5" style="filter:blur(5px)">${TANK_MARK('#c8f03c', '#c8f03c')}</g>${TANK_MARK('#c8f03c', '#0d0e11')}`;
+WORDMARK.h = (ink, dark) => `<text class="wm-g" fill="${ink}">TEAM <tspan fill="${dark ? '#c8f03c' : '#56700a'}">TANKY</tspan></text>`;
+WM_INK.h = WM_INK.g;
+TITLE.h = ['disp', 'Team Tanky'];
+
+// Faction emblems (24 grid) and tank silhouettes (120 x 50), drawn in the faction colour.
+const EMBLEM = {
+  blue: '<circle cx="12" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 6.5V20M7.5 9.5h9M4.5 14c0 4 3.4 6 7.5 6s7.5-2 7.5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  brood: '<circle cx="7.5" cy="9" r="3.2" fill="currentColor"/><circle cx="16.5" cy="9" r="3.2" fill="currentColor"/><circle cx="12" cy="16.5" r="3.6" fill="currentColor"/>',
+  stray: '<rect x="3.5" y="5" width="17" height="15" rx="7" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12.5" r="3" fill="currentColor"/><path d="M12 5V2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+};
+function emblem(k, size = 20, color = 'currentColor') { return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="color:${color}">${EMBLEM[k]}</svg>`; }
+const SILHOUETTE = {
+  blue: `<rect x="8" y="34" width="104" height="14" rx="7"/><path d="M14 34L22 22H98L106 34Z"/><path d="M40 22Q42 9 60 9Q78 9 80 22Z"/><rect x="76" y="12" width="40" height="5" rx="2"/>
+    <path d="M47 9L42 0" stroke="currentColor" stroke-width="2"/><path d="M42 0l8 3-7 3z"/><g fill="#0d0e11"><circle cx="22" cy="41" r="3.5"/><circle cx="40" cy="41" r="3.5"/><circle cx="58" cy="41" r="3.5"/><circle cx="76" cy="41" r="3.5"/><circle cx="94" cy="41" r="3.5"/></g>`,
+  brood: `<path d="M10 37Q12 7 58 7Q104 7 108 37Z"/><path d="M30 10l4-8 4 8M54 7l4-7 4 7M78 10l4-8 4 8"/><g stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none"><path d="M22 36l-6 12M40 37l-3 11M58 37v11M76 37l3 11M94 36l6 12"/></g>
+    <path d="M30 22Q58 14 86 22" fill="none" stroke="#0d0e11" stroke-width="2"/><circle cx="104" cy="27" r="7" fill="#0d0e11"/><circle cx="104" cy="27" r="3.5"/>`,
+  stray: `<ellipse cx="56" cy="25" rx="32" ry="19"/><g fill="currentColor"><circle cx="30" cy="42" r="7.5"/><circle cx="56" cy="44" r="5.5"/><circle cx="82" cy="42" r="8.5"/></g><g fill="#0d0e11"><circle cx="30" cy="42" r="3"/><circle cx="82" cy="42" r="3.5"/></g>
+    <circle cx="50" cy="22" r="8" fill="#0d0e11"/><circle cx="50" cy="22" r="3.5"/><path d="M86 18l20-6 2 6-20 6z"/><path d="M64 7l6-7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="71" cy="0" r="3"/>
+    <path d="M30 14h10M30 18h6" stroke="#0d0e11" stroke-width="1.5"/>`,
+};
+function silhouette(k, color, w = 120) { return `<svg width="${w}" height="${(w * 50) / 120}" viewBox="0 -3 120 53" fill="currentColor" style="color:${color};overflow:visible">${SILHOUETTE[k]}</svg>`; }
+
+// One shape of pip per faction, so the force count never depends on colour alone.
+const FACTION = {
+  Bluejackets: { k: 'blue', c: '#8aa4bd', glow: 'rgba(138,164,189,0.55)', pip: 'border-radius:50%' },
+  Brood: { k: 'brood', c: '#ff7a3d', glow: 'rgba(255,122,61,0.5)', pip: 'transform:rotate(45deg);border-radius:1px' },
+  Strays: { k: 'stray', c: '#bf7cff', glow: 'rgba(191,124,255,0.5)', pip: 'border-radius:2px' },
+};
+function factionPips(name, color, lostSide) {
+  const f = FACTION[name];
+  let out = '';
+  for (let i = 0; i < 5; i++) {
+    const heavy = i >= 3, lost = lostSide && i === 2, sz = heavy ? 10 : 7;
+    out += `<b style="display:block;width:${sz}px;height:${sz}px;${f.pip};${lost ? `box-shadow:inset 0 0 0 1.5px ${color};opacity:0.5` : `background:${color}`}"></b>`;
+  }
+  return `<span class="pips" style="gap:4px">${out}</span>`;
+}
+
+const H = {
+  start(d) {
+    const v = d.voice;
+    const card = (name, line, on) => {
+      const f = FACTION[name];
+      return `<div class="glass" style="flex:1;height:150px;padding:10px 12px;border-radius:20px;display:flex;flex-direction:column;align-items:center;position:relative;${on ? `box-shadow:0 0 0 2px ${f.c}, 0 0 22px ${f.glow}` : 'box-shadow:inset 0 0 0 1px rgba(242,242,236,0.15)'}">
+        ${on ? '<div class="sticker" style="position:absolute;right:-6px;top:-12px;transform:rotate(6deg);font-size:17px">you!</div>' : ''}
+        <div style="height:56px;display:flex;align-items:flex-end">${silhouette(f.k, f.c, 118)}</div>
+        <div class="disp" style="font-size:20px;color:${f.c};margin-top:8px;display:flex;align-items:center;gap:6px;${on ? `text-shadow:0 0 12px ${f.glow}` : ''}">${emblem(f.k, 18, f.c)}${name}</div>
+        <div style="font-size:12px;font-weight:600;opacity:0.85;text-align:center;line-height:1.3;margin-top:2px">${line}</div></div>`;
+    };
+    return `
+      <div class="glass pill" style="left:48px;top:16px;width:44px;height:44px;border-radius:14px">${icon('g', 'menu')}</div>
+      <div class="disp" style="left:106px;top:12px;font-size:40px;line-height:1;text-shadow:0 3px 14px rgba(0,0,0,0.7)">Team <span style="color:var(--lime);text-shadow:0 0 18px rgba(200,240,60,0.55),0 3px 14px rgba(0,0,0,0.6)">Tanky</span></div>
+      <div class="hand" style="left:110px;top:52px;font-size:20px;transform:rotate(-2deg);text-shadow:0 1px 4px #000">${v.tagline}</div>
+      <div style="right:48px;top:16px">${G.host(d.hello)}</div>
+      <div style="left:48px;right:48px;top:96px;display:flex;gap:12px">
+        ${card('Bluejackets', 'People of the island. Steel, brass and grit.', true)}${card('Brood', 'The invaders. Grown, not built.', false)}${card('Strays', 'Left-behind machines. Patched up and proud.', false)}
+      </div>
+      <div style="left:48px;bottom:21px">${G.seg()}</div>
+      <div class="pill go" style="right:48px;bottom:21px;width:280px;height:56px;font-size:22px">${v.play}</div>`;
+  },
+  match: (d, seat) => G.match(d, seat),
+  end: (d) => G.end(d),
+  loading: (d) => G.loading(d),
+};
+
+const DIR_H = {
+  id: 'h', cls: 'g h', key: 'Round 4', title: 'Team Tanky', mockScale: 1, tone: 'cheerful 60 / dystopian 40', t: ['Team', 'Tanky'],
+  hello: '“Pick your team, contestant!”',
+  seats: {
+    fleet: [['Bluejackets', '#8aa4bd', 'rgba(138,164,189,0.55)'], ['Brood', '#ff7a3d', 'rgba(255,122,61,0.5)']],
+    mount: [['Strays', '#bf7cff', 'rgba(191,124,255,0.5)'], ['Bluejackets', '#8aa4bd', 'rgba(138,164,189,0.55)']],
+  },
+  pipsFor: (name, color, side) => factionPips(name, color, side),
+  endCols: [['BLUEJACKETS', '#8aa4bd'], ['BROOD', '#ff7a3d']],
+  promptsNote: 'Image prompts for the owner (Gemini): <code>art/prompts/team-tanky-key-art.md</code>: a character sheet and a tank line-up per faction, the team photo, the start-screen key art, the app icon and the logo.',
+  idea: 'Team Tanky, in the round-3 look: studio black glass and show lime, a soft glow, rounded shapes, worn hand-made lettering, stickers and scribbles. Every player picks one of three factions, and each faction has its own tanks: the people of the island, the alien invaders, and the machines the invasion left behind. The island is the arena; the Host presents the fight.',
+  story: 'The invasion came, and then it turned into something stranger: a show. A floating eye nobody admits to building, the Host, fenced off the island, set up its cameras and declared it the arena. Now three teams fight there for the crowd. The Bluejackets are the people of the island in tanks grown from today\'s. The Brood are the invaders, in tanks they grew instead of built. The Strays are the machines the first wave left behind, who woke up, patched themselves together and joined in. Dystopian, because it all started with an invasion; cheerful, because everybody is on television and everybody wants to win. Together, on the poster, they are Team Tanky.',
+  leftovers: [
+    ['The Podium', 'a black glass monolith on the plateau whose ring of light takes the colour of the team holding it; holding it is the arena\'s rule'],
+    ['Broadcast pylons', 'black masts with one lime lens each on the ridges and the coast; they mark the edge of the arena'],
+    ['The Host', 'a floating eye the size of a car that presents the fight to all three teams in the same cheerful voice; in the interface it speaks in a bubble'],
+    ['Scrap', 'wrecks of the first wave half buried across the island: the Strays come from it, and build their tanks out of it'],
+  ],
+  bends: [
+    '<b>"Serious, but a game; not playful or cartoonish":</b> bent. The characters may be appealing and expressive (the owner: "it is a game, visuals are important"), the voice is a game show, the interface has scribbles and stickers. The tanks and the island stay stylised-realistic: real materials, real weight.',
+    '<b>"Interface colours drawn from the island":</b> broken on purpose. Studio black and show lime are the arena\'s colours.',
+    '<b>"The two factions":</b> replaced by three playable factions. The fleet tanks become the Bluejackets. The rust mountain tanks stand in for the Brood until the Brood tanks exist. The Strays are new.',
+    '<b>"The fort is from the same era as the tanks":</b> the Brood, the Strays, the Podium and the Host come from elsewhere.',
+    '<b>Kept:</b> the warm sunlit island, the low sun, no comic flashes, no bouncing, a quiet HUD that frames the battle.',
+  ],
+  names: [
+    ['Team Tanky (the owner\'s choice)', 'The name stays. It now also says what the poster shows: three teams, one cast, all tanks.'],
+  ],
+  factions: [
+    ['Bluejackets', 'the people of the island, in blue naval tanks grown from today\'s; emblem: an anchor'],
+    ['Brood', 'the alien invaders, aggressive and spreading, in grown biomech tanks on legs and a loud orange flying saucer; emblem: three eyes'],
+    ['Strays', 'the machines the first wave left behind, now a team of their own, in patchwork tanks; emblem: a round shell with one eye'],
+  ],
+  factionWhy: '"Bluejackets" is old slang for sailors and carries the blue. "Brood" is something that hatches and spreads, which is what an invasion does. "Strays" stays from round 3: a stray belongs to nobody and is cute until it bites, which fits a faction of feral machines that adopted each other. Considered: Harbour Guard (too formal), the Swarm (too common), Scrappers (says what they do, not who they are).',
+  fonts: DIR_G.fonts,
+  clock: DIR_G.clock,
+  palette: [
+    ['Glass', '#0d0e11', 'panels, bubbles, the HUD (92 % opaque)', 'the arena\'s studio black'],
+    ['On glass', '#f2f2ec', 'text', 'sun-bleached sand'],
+    ['Show lime', '#c8f03c', 'the Host, primary button, glow, scribbles; never a team', 'the arena'],
+    ['Alert', '#ff5c8a', 'losses and the live dot, always with words', ''],
+    ['Bluejackets', '#8aa4bd', 'team colour: bar, pips (round), names, marks', 'the blue tank paint', 0],
+    ['Brood', '#ff7a3d', 'team colour: bar, pips (diamonds), names, alien glow', 'the rust tank paint, heated', 1],
+    ['Strays', '#bf7cff', 'team colour: bar, pips (squares), names, eye glow', 'new: the glow of the Strays\' eyes'],
+  ],
+  panel: '#0d0e11', panelAlpha: 0.92, fleet: '#8aa4bd', mount: '#ff7a3d', text: ['#8aa4bd', '#ff7a3d'], word: 'the Podium',
+  paletteNote: 'Three team colours that stay apart for normal vision and the three common colour-vision deficiencies: blue, orange and violet. The violet was chosen by measuring candidates (pink, mint, peach, pale yellow, bone white and several violets) for the smallest difference to blue and orange under each simulation; #bf7cff keeps a CIELAB difference of at least 33 to blue and 58 to orange in all four, and stays clear of the lime and the text colour. The pips have one shape per team (round, diamond, square), so a team is never told by colour alone.',
+  character: DIR_G.character,
+  voice: {
+    play: 'Enter the arena', sizes: 'Arena: Large / Small / Tiny', waiting: 'Finding you an opponent… the crowd is restless.', win: 'A winner!', lose: 'Knocked out', draw: 'Nobody wins tonight',
+    destroyed: 'Every rival tank is out of the arena.', taken: 'You hold the Podium! The crowd goes wild.', lost: 'The Podium changes hands!', rematch: 'Rematch!', loading: 'Building the arena…',
+    openFleet: 'Bluejackets · west bay', openMount: 'Strays · east massif', goal: 'Knock them out, or hold the Podium.', you: 'Bluejackets', enemy: 'Brood',
+    youRow: 'your team\'s name, on the left', enemyRow: 'the other team\'s name', tagline: 'The island is the arena.', strays: 'Pick your team, contestant!',
+  },
+};
+
+function roundFour() {
+  const d = DIR_H;
+  const team = (name, tanks, crew, moves, extra) => { const f = FACTION[name]; return `<div class="team" style="border-top:4px solid ${f.c}">
+      <div class="teamhead">${silhouette(f.k, f.c, 120)}<h4 style="color:${f.c === '#8aa4bd' ? '#4f6a84' : f.c === '#ff7a3d' ? '#b8501f' : '#7d45c4'}">${emblem(f.k, 20)} ${name}</h4></div>
+      <p><b>Tanks.</b> ${tanks}</p><p><b>Crew.</b> ${crew}</p><p><b>How they move.</b> ${moves}</p><p><b>Not a tank.</b> ${extra}</p></div>`; };
+  const units = d.unitsHtml || `<h3>The three teams</h3><div class="teams">
+      ${team('Bluejackets', 'The blue naval tanks of today, a few years on: low, rounded ship steel, rivets and brass, extra welded plates, an antenna with a small dish, a drone rack on the rear deck. <b>Skipper</b> (light, fast), <b>Anchor</b> (heavy, long gun), <b>Lifeboat</b> (repair, crane arm). They read as rounded hulls with round turrets.', 'Ordinary people of the island, every age and kind: padded navy jackets with brass buttons, knitted caps, headsets, rolled sleeves, stickers on helmets. Tired, stubborn, quick to grin. A ship\'s cat rides along.', 'Heavy and steady on proper tracks: they grind, rock back when they fire and leave deep ruts. The most "real" of the three.', '<b>Gull</b>: a small quadcopter scout drone in the same blue paint.')}
+      ${team('Brood', 'Grown, not built: ridged carapace shells on segmented legs or muscle-like belts, no rivets, no straight lines, hot orange light in the seams. <b>Grubber</b> (light, low beetle shell, fast), <b>Behemaw</b> (heavy, a swollen shell with a maw cannon that spits glowing blobs), <b>Spitter</b> (artillery, a tall sac that lobs). They read as domed shells with legs and one glowing mouth.', 'Stocky four-armed aliens about 1.6 m tall: smooth deep teal-grey skin with orange glowing freckles, big glossy black eyes with orange irises, a wide grin of small teeth, a head crest that lights up when they get excited. Chitin plates and harness straps. Loud, competitive, sure they will win.', 'Nothing rolls: the tanks scuttle on legs or ripple on muscle belts, low and fast, and they hover over water for a moment. Twitchy, never still.', '<b>Saucer</b>: a small flying saucer, glossy hot orange with a glowing ring underneath, the loudest thing on the island and meant to be; it scouts and blinds. <b>Skitter</b>: a crab-like six-legged scout.')}
+      ${team('Strays', 'Patchwork: round bone-white shells from the first wave on mismatched wheels and half-tracks salvaged from all sides, crooked barrels, welded patches, paint and stickers. <b>Junkbug</b> (light, a round shell on three odd wheels), <b>Bigshell</b> (heavy, a huge rolled-up shell on tracks), <b>Hoover</b> (support, a magnet crane that drags wrecks). They read as round bodies on uneven wheels with one violet eye.', 'Round little robots the size of a child: bone-white shells with dark seams, one big violet eye-screen that shows their mood, stubby arms, an antenna; covered in stickers and patches from both other teams. Cheerful, curious, a bit chaotic; they adopted each other.', 'Wobbly: odd wheels at different heights, so every Stray bounces, leans and rattles; when hit they fold into a ball and roll. Clumsy but quick to get back up.', '<b>Puff</b>: a floating scout drone that sleeps with its shell shut.')}
+    </div>
+    <h3>Three teams that never look alike</h3>
+    <p class="small">The owner asked for factions that are clearly different. They differ on every axis at once, so a team reads even in grey, at phone size, or for a colour-blind player:</p>
+    <table class="plain"><tr><th></th><th>Bluejackets</th><th>Brood</th><th>Strays</th></tr>
+      <tr><td>Shape</td><td>long, low hull, turret, straight barrel</td><td>domed shell, no turret, legs, a mouth</td><td>round ball body, crooked barrel, odd wheels</td></tr>
+      <tr><td>Material</td><td>painted steel, rivets, brass</td><td>glossy wet chitin, glowing seams</td><td>white plastic shell, scrap patches, stickers</td></tr>
+      <tr><td>Lightness in the art</td><td>mid (cobalt #2f6db5)</td><td>dark (chitin #1d2b2e) with blazing orange light</td><td>light (bone #ece6d6) with violet</td></tr>
+      <tr><td>Team colour on screen</td><td>blue #8aa4bd, round pips</td><td>orange #ff7a3d, diamond pips</td><td>violet #bf7cff, square pips</td></tr>
+      <tr><td>Movement</td><td>tracks: steady, heavy</td><td>legs and hover: twitchy, fast</td><td>wobble and roll: bouncy, clumsy</td></tr>
+      <tr><td>Crew</td><td>people in navy jackets</td><td>four-armed teal aliens</td><td>child-sized robots</td></tr></table>
+    <p class="small"><b>Louder colour, measured:</b> a stronger blue on screen was tried (#4da3ff, #5ea8ff, #6f9fe0, #7fa6d6); every one of them falls together with the violet for red-green colour blindness (CIELAB difference 1 to 32), so the screen colours stay as they are. The extra contrast comes from the art instead: dark Brood, mid Bluejackets, light Strays, which survives every colour-vision type. The hot orange saucer (#ff6a1f) stands apart from all three island ground samples by at least 40 in every simulation.</p>
+    <p class="small"><b>Today versus later:</b> the game today has two tank sides. The blue tanks are the Bluejackets; the rust tanks stand in for the Brood; the Strays and all new tanks are a future game-design step. The interface already works for any pair of the three teams.</p>
+    <h3>Colour-vision check of the three teams</h3>${cvdBlock(['#8aa4bd', '#ff7a3d', '#bf7cff'])}
     <h3>Final files (draft)</h3>
     <div class="files">
       <figure class="dark"><img class="sq" src="./mark.svg" alt="Mark" /><figcaption>mark.svg</figcaption></figure>
       <figure class="dark"><img src="./mark.svg" alt="Mark at 32 px" style="height:32px" /><figcaption>mark.svg at 32 px</figcaption></figure>
       <figure><img class="sq" src="./mark-glyph.svg" alt="Mark glyph" style="height:48px" /><figcaption>mark-glyph.svg</figcaption></figure>
+      <figure class="dark"><img class="sq" src="./host.svg" alt="The Host" style="height:64px" /><figcaption>host.svg</figcaption></figure>
       <figure class="dark"><img src="./wordmark-dark.svg" alt="Wordmark on dark" /><figcaption>wordmark-dark.svg</figcaption></figure>
       <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>
     </div>
-    <p class="small">The wordmarks are outlined from Rubik Dirt, so they need no font. The full rules, tokens and string table are in <code>art/BRAND.md</code> (draft until the owner confirms).</p>`;
-  document.getElementById('round3').innerHTML = `<div class="row3 r3small">${['start', 'match', 'end'].map((k, i) => fit(d, G[k](d, 'fleet'), { s: 0.48, bg: ['bg-wide', 'bg-fight', 'bg-after'][i] })).join('')}</div>
-    <details class="r1"><summary>Show round 3 in full</summary>${direction(d).replace('<div class="facts">', `${units}<div class="facts">`)}</details>`;
+    <p class="small">The wordmarks are outlined from Rubik Dirt. The full rules, tokens and string table are in <code>art/BRAND.md</code> (draft until the owner confirms).</p>`;
+  document.getElementById('round4').innerHTML = direction(d).replace('<div class="facts">', `${units}<div class="facts">`);
 }
 
-const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F, g: G };
-const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518', d: '#2a2240', e: '#0d0e11', f: '#0b1118', g: '#0d0e11' };
+const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F, g: G, h: H };
+const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518', d: '#2a2240', e: '#0d0e11', f: '#0b1118', g: '#0d0e11', h: '#0d0e11' };
 
 // ---------------------------------------------------------------- page sections
 function compare(id, dirs, s = 0.48) {
@@ -1055,15 +1219,15 @@ function marks(d) {
 function direction(d) {
   const b = BUILD[d.id];
   const specimen = d.fonts.map(([f]) => f);
-  const typeHtml = `<div class="specimen ${d.id}">
-      <div class="big ${TITLE[d.id][0]}" style="${'cdfg'.includes(d.id) ? 'font-size:30px' : ''}">${TITLE[d.id][1]}</div>
+  const typeHtml = `<div class="specimen ${d.cls || d.id}">
+      <div class="big ${TITLE[d.id][0]}" style="${'cdfgh'.includes(d.id) ? 'font-size:30px' : ''}">${TITLE[d.id][1]}</div>
       <div class="num"><span class="${d.clock.cls}" style="font-size:30px;line-height:1.3">10:00 07:42 01:59</span></div>
       <div style="font-size:16px">${d.voice.waiting}<br>${d.voice.destroyed}</div>
       <p class="small clockcheck" data-dir="${d.id}"></p>
     </div>
     <ul class="small">${d.fonts.map(([f, use, lic]) => `<li><b>${f}</b>: ${use}. ${lic}, self-hosted from <code>art/brand/fonts/</code>.</li>`).join('')}</ul>`;
   return `<section class="dir" id="dir-${d.id}">
-    <h2>${d.id === 'g' ? 'Round 3, the chosen mix: Arena Island' : `${d.key}: ${d.title}`}</h2>
+    <h2>${d.id === 'h' ? 'Round 4: Team Tanky, three teams' : d.id === 'g' ? 'Round 3, the chosen mix: Arena Island' : `${d.key}: ${d.title}`}</h2>
     <p>${d.idea}${d.tone ? `<span class="tone">${d.tone}</span>` : ''}</p>
     ${d.story ? `<div class="story"><h3>Story</h3><p>${d.story}</p>
       <h3>What the visitors left</h3><ul>${d.leftovers.map(([n, t]) => `<li><b>${n}</b>: ${t}.</li>`).join('')}</ul>
@@ -1075,9 +1239,9 @@ function direction(d) {
     </div>
     <h3>Mockups (844 x 390, shown at ${Math.round((d.mockScale || 0.74) * 100)} %)</h3>
     <div class="mocks${d.mockScale === 1 ? ' big' : ''}">
-      ${fit(d, b.start(d), { s: d.mockScale || 0.74, bg: 'bg-wide', label: 'Start screen with the Play card' })}
-      ${fit(d, b.match(d, 'fleet'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'g' ? 'Match HUD, Home Team seat: the Host on the Podium, an edge marker, a sleeping Stray (future)' : 'Match HUD, fleet seat: a plateau line and an edge marker' })}
-      ${fit(d, b.match(d, 'mount'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'g' ? 'Match HUD, Away Team seat: yours is orange; the opening banner' : 'Match HUD, mountain seat: yours is rust; the opening banner' })}
+      ${fit(d, b.start(d), { s: d.mockScale || 0.74, bg: 'bg-wide', label: d.id === 'h' ? 'Start screen: pick your team, pick the arena, enter' : 'Start screen with the Play card' })}
+      ${fit(d, b.match(d, 'fleet'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'h' ? 'Match HUD, Bluejackets against Brood: the Host on the Podium, an edge marker' : d.id === 'g' ? 'Match HUD, Home Team seat: the Host on the Podium, an edge marker, a sleeping Stray (future)' : 'Match HUD, fleet seat: a plateau line and an edge marker' })}
+      ${fit(d, b.match(d, 'mount'), { s: d.mockScale || 0.74, bg: 'bg-fight', label: d.id === 'h' ? 'Match HUD, Strays against Bluejackets: yours is violet; the opening banner' : d.id === 'g' ? 'Match HUD, Away Team seat: yours is orange; the opening banner' : 'Match HUD, mountain seat: yours is rust; the opening banner' })}
       ${fit(d, b.end(d), { s: d.mockScale || 0.74, bg: 'bg-after', label: 'End card' })}
       ${fit(d, b.loading(d), { s: d.mockScale || 0.74, ground: LOAD_GROUND[d.id], label: 'Loading screen' })}
     </div>
@@ -1104,9 +1268,9 @@ function fitWordmarks() {
   }
 }
 function checkClocks() { // do the digits of each clock font have one width, so the clock never shifts?
-  for (const d of [...DIRS, ...DIRS2, DIR_G]) {
+  for (const d of [...DIRS, ...DIRS2, DIR_G, DIR_H]) {
     const host = document.createElement('div');
-    host.className = `fit ${d.id}`;
+    host.className = `fit ${d.cls || d.id}`;
     host.style.cssText = 'position:absolute;left:-9999px;top:0';
     host.innerHTML = '0123456789'.split('').map((n) => `<span class="${d.clock.cls}" style="position:static;display:inline-block">${n}</span>`).join('');
     document.body.appendChild(host);
@@ -1121,6 +1285,7 @@ function checkClocks() { // do the digits of each clock font have one width, so 
 }
 
 async function main() {
+  roundFour();
   roundThree();
   compare('compare', DIRS2);
   document.getElementById('directions').innerHTML = DIRS2.map(direction).join('');
