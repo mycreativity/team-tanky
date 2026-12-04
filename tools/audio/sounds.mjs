@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Builds the game's sounds (assets/audio/) from the recipes in tools/audio/sounds.json.
+// WARNING: every run overwrites assets/audio/manifest.json and deletes every .m4a not listed in sounds.json. Add sounds in sounds.json, never by hand.
 //
 //   node tools/audio/sounds.mjs            fetch what is missing, then rebuild assets/audio/
 //   node tools/audio/sounds.mjs --check    rebuild into a temporary folder and compare every

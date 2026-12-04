@@ -2,16 +2,6 @@
   "note": "Every candidate of every sound, for the sound board (?sounds) only; not loaded by the game. Built by tools/audio/sounds.mjs.",
   "sounds": [
     {
-      "name": "shot_light/a",
-      "files": [
-        "shot_light_a1.m4a",
-        "shot_light_a2.m4a",
-        "shot_light_a3.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.6
-    },
-    {
       "name": "shot_light/b",
       "files": [
         "shot_light_b1.m4a",
@@ -22,41 +12,11 @@
       "gain": 0.6
     },
     {
-      "name": "shot_light/c",
-      "files": [
-        "shot_light_c1.m4a",
-        "shot_light_c2.m4a",
-        "shot_light_c3.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.6
-    },
-    {
-      "name": "shot_heavy/a",
-      "files": [
-        "shot_heavy_a1.m4a",
-        "shot_heavy_a2.m4a",
-        "shot_heavy_a3.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.85
-    },
-    {
       "name": "shot_heavy/b",
       "files": [
         "shot_heavy_b1.m4a",
         "shot_heavy_b2.m4a",
         "shot_heavy_b3.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.85
-    },
-    {
-      "name": "shot_heavy/c",
-      "files": [
-        "shot_heavy_c1.m4a",
-        "shot_heavy_c2.m4a",
-        "shot_heavy_c3.m4a"
       ],
       "bus": "effects",
       "gain": 0.85
@@ -70,24 +30,6 @@
       ],
       "bus": "effects",
       "gain": 0.65
-    },
-    {
-      "name": "hit_armour/b",
-      "files": [
-        "hit_armour_b1.m4a",
-        "hit_armour_b2.m4a",
-        "hit_armour_b3.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.65
-    },
-    {
-      "name": "hit_wreck/a",
-      "files": [
-        "hit_wreck_a1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.45
     },
     {
       "name": "hit_wreck/b",
@@ -106,33 +48,9 @@
       "gain": 0.55
     },
     {
-      "name": "miss_land/b",
-      "files": [
-        "miss_land_b1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.55
-    },
-    {
-      "name": "miss_land/c",
-      "files": [
-        "miss_land_c1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.55
-    },
-    {
       "name": "miss_water/a",
       "files": [
         "miss_water_a1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.5
-    },
-    {
-      "name": "miss_water/b",
-      "files": [
-        "miss_water_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5
@@ -144,14 +62,6 @@
       ],
       "bus": "effects",
       "gain": 1
-    },
-    {
-      "name": "destroyed/b",
-      "files": [
-        "destroyed_b1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 1
     }
   ],
   "board": [
@@ -160,46 +70,6 @@
       "when": "shot by a light tank",
       "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Field guns, short (qubodup, US Army footage)",
-          "line": {
-            "name": "shot_light",
-            "files": [
-              "shot_light_a1.m4a",
-              "shot_light_a2.m4a",
-              "shot_light_a3.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.6
-          },
-          "measured": [
-            {
-              "lufs": -19,
-              "tp": -4,
-              "limited": 0,
-              "len": 1.73,
-              "centroid": 2007,
-              "kb": 19
-            },
-            {
-              "lufs": -19.1,
-              "tp": -2.5,
-              "limited": 1.7,
-              "len": 1.78,
-              "centroid": 2509,
-              "kb": 19.1
-            },
-            {
-              "lufs": -19.1,
-              "tp": -1.4,
-              "limited": 0.4,
-              "len": 1.46,
-              "centroid": 2893,
-              "kb": 19
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "37 mm anti-tank gun, long echo (craigsmith)",
@@ -239,94 +109,14 @@
               "kb": 20.9
             }
           ]
-        },
-        {
-          "key": "c",
-          "label": "Tank guns on a range, crisp (qubodup)",
-          "line": {
-            "name": "shot_light",
-            "files": [
-              "shot_light_c1.m4a",
-              "shot_light_c2.m4a",
-              "shot_light_c3.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.6
-          },
-          "measured": [
-            {
-              "lufs": -19.1,
-              "tp": -4.6,
-              "limited": 0,
-              "len": 1.97,
-              "centroid": 2705,
-              "kb": 21
-            },
-            {
-              "lufs": -19.1,
-              "tp": -4.5,
-              "limited": 0,
-              "len": 1.97,
-              "centroid": 2549,
-              "kb": 21
-            },
-            {
-              "lufs": -19.1,
-              "tp": -2.3,
-              "limited": 0,
-              "len": 1.98,
-              "centroid": 2307,
-              "kb": 21
-            }
-          ]
         }
       ]
     },
     {
       "sound": "shot_heavy",
       "when": "shot by a heavy tank",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "155 mm howitzer, open range (craigsmith)",
-          "line": {
-            "name": "shot_heavy",
-            "files": [
-              "shot_heavy_a1.m4a",
-              "shot_heavy_a2.m4a",
-              "shot_heavy_a3.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.85
-          },
-          "measured": [
-            {
-              "lufs": -19,
-              "tp": -5.3,
-              "limited": 0,
-              "len": 2.73,
-              "centroid": 961,
-              "kb": 28.9
-            },
-            {
-              "lufs": -19.1,
-              "tp": -4.5,
-              "limited": 0,
-              "len": 2.71,
-              "centroid": 1029,
-              "kb": 28.9
-            },
-            {
-              "lufs": -19,
-              "tp": -5.8,
-              "limited": 0,
-              "len": 2.7,
-              "centroid": 743,
-              "kb": 28.9
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "Cannon, long roll (qubodup, US Army footage)",
@@ -364,46 +154,6 @@
               "len": 2.58,
               "centroid": 1077,
               "kb": 28.8
-            }
-          ]
-        },
-        {
-          "key": "c",
-          "label": "Tank and field guns, dense and loud (qubodup, US Army footage)",
-          "line": {
-            "name": "shot_heavy",
-            "files": [
-              "shot_heavy_c1.m4a",
-              "shot_heavy_c2.m4a",
-              "shot_heavy_c3.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.85
-          },
-          "measured": [
-            {
-              "lufs": -19,
-              "tp": -3.7,
-              "limited": 1.2,
-              "len": 2.71,
-              "centroid": 1119,
-              "kb": 28.9
-            },
-            {
-              "lufs": -19.1,
-              "tp": -3.5,
-              "limited": 2.1,
-              "len": 2.74,
-              "centroid": 1093,
-              "kb": 28.9
-            },
-            {
-              "lufs": -19,
-              "tp": -3.2,
-              "limited": 3.8,
-              "len": 2.75,
-              "centroid": 1102,
-              "kb": 29
             }
           ]
         }
@@ -453,76 +203,14 @@
               "kb": 16.5
             }
           ]
-        },
-        {
-          "key": "b",
-          "label": "Hollow metallic bang",
-          "line": {
-            "name": "hit_armour",
-            "files": [
-              "hit_armour_b1.m4a",
-              "hit_armour_b2.m4a",
-              "hit_armour_b3.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.65
-          },
-          "measured": [
-            {
-              "lufs": -20.2,
-              "tp": -2.7,
-              "limited": 4.6,
-              "len": 1.5,
-              "centroid": 1054,
-              "kb": 16.7
-            },
-            {
-              "lufs": -19.9,
-              "tp": -4.3,
-              "limited": 0,
-              "len": 1.21,
-              "centroid": 1097,
-              "kb": 13.7
-            },
-            {
-              "lufs": -20.2,
-              "tp": -3.1,
-              "limited": 3.4,
-              "len": 1.43,
-              "centroid": 1356,
-              "kb": 15.8
-            }
-          ]
         }
       ]
     },
     {
       "sound": "hit_wreck",
       "when": "hit with no damage (a wreck)",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Dull thud with a muffled blast",
-          "line": {
-            "name": "hit_wreck",
-            "files": [
-              "hit_wreck_a1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.45
-          },
-          "measured": [
-            {
-              "lufs": -20.2,
-              "tp": -4.3,
-              "limited": 0,
-              "len": 0.52,
-              "centroid": 666,
-              "kb": 6.9
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "Muffled hollow bang",
@@ -573,50 +261,6 @@
               "kb": 19.2
             }
           ]
-        },
-        {
-          "key": "b",
-          "label": "Artillery shell burst with debris (craigsmith)",
-          "line": {
-            "name": "miss_land",
-            "files": [
-              "miss_land_b1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.55
-          },
-          "measured": [
-            {
-              "lufs": -20,
-              "tp": -8.5,
-              "limited": 0,
-              "len": 1.79,
-              "centroid": 1373,
-              "kb": 19.3
-            }
-          ]
-        },
-        {
-          "key": "c",
-          "label": "Grenade-sized blast (unfa)",
-          "line": {
-            "name": "miss_land",
-            "files": [
-              "miss_land_c1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.55
-          },
-          "measured": [
-            {
-              "lufs": -20.2,
-              "tp": -1.2,
-              "limited": 4.1,
-              "len": 1.69,
-              "centroid": 2782,
-              "kb": 19
-            }
-          ]
         }
       ]
     },
@@ -646,28 +290,6 @@
               "kb": 19.2
             }
           ]
-        },
-        {
-          "key": "b",
-          "label": "Thump and a big splash",
-          "line": {
-            "name": "miss_water",
-            "files": [
-              "miss_water_b1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.5
-          },
-          "measured": [
-            {
-              "lufs": -20.1,
-              "tp": -3.2,
-              "limited": 4.9,
-              "len": 1.63,
-              "centroid": 3004,
-              "kb": 17.9
-            }
-          ]
         }
       ]
     },
@@ -695,28 +317,6 @@
               "len": 3.84,
               "centroid": 908,
               "kb": 40.7
-            }
-          ]
-        },
-        {
-          "key": "b",
-          "label": "Explosion with falling debris (Nox_Sound)",
-          "line": {
-            "name": "destroyed",
-            "files": [
-              "destroyed_b1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 1
-          },
-          "measured": [
-            {
-              "lufs": -18.1,
-              "tp": -2.7,
-              "limited": 6.5,
-              "len": 2.81,
-              "centroid": 3608,
-              "kb": 32.5
             }
           ]
         }

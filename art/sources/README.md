@@ -46,8 +46,7 @@ Every sound file in `assets/audio/` is built by `tools/audio/sounds.mjs` from th
 previews (128 kbps MP3, `url` and `sha256` per source in `sounds.json`), because the original
 uploads need a login; the script downloads them into `art/sources/freesound/` (git-ignored) and
 checks each hash. Several of qubodup's sounds are extracted from US Government (US Army) videos,
-public domain, as his pages explain; the two "Burning Car" explosions are his cuts of Ñado's CC0
-recording.
+public domain, as his pages explain.
 
 The files are named `<sound>_<letter><n>.m4a`: candidate `shot_light/b` is `shot_light_b1.m4a`
 to `shot_light_b3.m4a`, and `assets/audio/candidates.json` lists every file of every candidate.
@@ -57,31 +56,20 @@ remove the sources nobody uses any more, here and in `sounds.json`.
 
 | Sound | Page | Licence | Author | Used in |
 |---|---|---|---|---|
-| M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a, miss_water/b |
-| Artillery Shots.flac | https://freesound.org/s/182822/ | CC0 1.0 | qubodup | shot_light/a |
+| M406 HE shell explosion on gravel | https://freesound.org/s/151076/ | CC0 1.0 | vabadus | miss_land/a |
 | Cannon Shot | https://freesound.org/s/187767/ | CC0 1.0 | qubodup | shot_heavy/b |
-| Tanks Shooting.flac | https://freesound.org/s/189344/ | CC0 1.0 | qubodup | shot_light/c |
-| Metal Boom | https://freesound.org/s/209772/ | CC0 1.0 | Johnnyfarmer | hit_armour/a, hit_armour/b |
-| Tank Shots | https://freesound.org/s/239135/ | CC0 1.0 | qubodup | shot_heavy/c |
-| Artillery Gunfire | https://freesound.org/s/239137/ | CC0 1.0 | qubodup | shot_heavy/c |
-| Bang/Explosion Metallic | https://freesound.org/s/244394/ | CC0 1.0 | Werra | hit_armour/b, hit_wreck/b |
+| Metal Boom | https://freesound.org/s/209772/ | CC0 1.0 | Johnnyfarmer | hit_armour/a |
+| Bang/Explosion Metallic | https://freesound.org/s/244394/ | CC0 1.0 | Werra | hit_wreck/b |
 | ANI Big Pipe Hit | https://freesound.org/s/244983/ | CC0 1.0 | ani_music | hit_armour/a |
 | Dynamite explosion in the mountain | https://freesound.org/s/251401/ | CC0 1.0 | felix.blume | destroyed/a |
-| Anvil Hit 2 | https://freesound.org/s/270588/ | CC0 1.0 | michorvath | hit_armour/a, hit_armour/b |
-| Big Splash.wav | https://freesound.org/s/316744/ | CC0 1.0 | Bird_man | miss_water/b |
+| Anvil Hit 2 | https://freesound.org/s/270588/ | CC0 1.0 | michorvath | hit_armour/a |
 | Big Water Splash | https://freesound.org/s/442773/ | CC0 1.0 | qubodup | miss_water/a |
-| R12-36-155mm Howitzer Fires.wav | https://freesound.org/s/486030/ | CC0 1.0 | craigsmith | shot_heavy/a |
-| R30-04-Large Guns Fire Shells Explode.wav | https://freesound.org/s/486037/ | CC0 1.0 | craigsmith | miss_land/b |
-| BODY FALL - V HVY - DIRT | https://freesound.org/s/504626/ | CC0 1.0 | leonelmail | miss_land/a, miss_land/c |
+| BODY FALL - V HVY - DIRT | https://freesound.org/s/504626/ | CC0 1.0 | leonelmail | miss_land/a |
 | Water Explosion | https://freesound.org/s/519008/ | CC0 1.0 | Sheyvan | miss_water/a |
 | Metal Impact | https://freesound.org/s/530486/ | CC0 1.0 | Rickplayer | hit_armour/a |
-| Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | destroyed/b, hit_armour/a |
-| Grenade Explosion SFX (medium-sized, meaty, realistic) | https://freesound.org/s/609587/ | CC0 1.0 | unfa | miss_land/c |
-| Heavy Metal Thud on Ground | https://freesound.org/s/640204/ | CC0 1.0 | 7of9Designs | hit_wreck/a |
+| Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | hit_armour/a |
 | S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b |
-| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | destroyed/b, miss_land/a |
-| Explosion 1 (Burning Car rec by Ñado) | https://freesound.org/s/843247/ | CC0 1.0 | qubodup | hit_armour/b |
-| Explosion 4 (Burning Car rec by Ñado) | https://freesound.org/s/843250/ | CC0 1.0 | qubodup | hit_wreck/a |
+| Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a |
 
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 

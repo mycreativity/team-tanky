@@ -14,9 +14,9 @@
     {
       "name": "shot_heavy",
       "files": [
-        "shot_heavy_a1.m4a",
-        "shot_heavy_a2.m4a",
-        "shot_heavy_a3.m4a"
+        "shot_heavy_b1.m4a",
+        "shot_heavy_b2.m4a",
+        "shot_heavy_b3.m4a"
       ],
       "bus": "effects",
       "gain": 0.85
@@ -34,7 +34,7 @@
     {
       "name": "hit_wreck",
       "files": [
-        "hit_wreck_a1.m4a"
+        "hit_wreck_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.45

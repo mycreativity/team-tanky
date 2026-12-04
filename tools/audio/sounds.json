@@ -14,14 +14,6 @@
       "url": "https://cdn.freesound.org/previews/151/151076_2732486-hq.mp3",
       "sha256": "d36919ae2ce992d74ea778dca784d31293ba5c77644686b01a487c3435259e47"
     },
-    "fs182822": {
-      "page": "https://freesound.org/s/182822/",
-      "title": "Artillery Shots.flac",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/182/182822_71257-hq.mp3",
-      "sha256": "324895d4e6e350a654ade6ada75571d428a66a076cd8efe264bf8f84d8292d9a"
-    },
     "fs187767": {
       "page": "https://freesound.org/s/187767/",
       "title": "Cannon Shot",
@@ -30,14 +22,6 @@
       "url": "https://cdn.freesound.org/previews/187/187767_71257-hq.mp3",
       "sha256": "4710f7fe566f3367f5630544daceb18a1216dd9c359ccb87fe940bd0c97ee858"
     },
-    "fs189344": {
-      "page": "https://freesound.org/s/189344/",
-      "title": "Tanks Shooting.flac",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/189/189344_71257-hq.mp3",
-      "sha256": "2c2d2f503d1c43a1be3bc4750c15b08d604fc734422ea947890bb8930bff78c9"
-    },
     "fs209772": {
       "page": "https://freesound.org/s/209772/",
       "title": "Metal Boom",
@@ -45,22 +29,6 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/209/209772_2012390-hq.mp3",
       "sha256": "3e1684c2aefd70c429fd8ba0e761380eaeb23f810a3a485a2375fe44274a445e"
-    },
-    "fs239135": {
-      "page": "https://freesound.org/s/239135/",
-      "title": "Tank Shots",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/239/239135_71257-hq.mp3",
-      "sha256": "1f1a4224804266e92425239491ee56984ecf38edfa7a9f290cc458671204e9e5"
-    },
-    "fs239137": {
-      "page": "https://freesound.org/s/239137/",
-      "title": "Artillery Gunfire",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/239/239137_71257-hq.mp3",
-      "sha256": "6b5d70ee4467a8b4998064a8e01fb5bd5cf58304ab95eccb357558d68ce90a47"
     },
     "fs244394": {
       "page": "https://freesound.org/s/244394/",
@@ -94,14 +62,6 @@
       "url": "https://cdn.freesound.org/previews/270/270588_3094998-hq.mp3",
       "sha256": "7054c5e076133e396ced8473bb4cf73263470f9e96f25aba21c0ee03b904e467"
     },
-    "fs316744": {
-      "page": "https://freesound.org/s/316744/",
-      "title": "Big Splash.wav",
-      "author": "Bird_man",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/316/316744_4745081-hq.mp3",
-      "sha256": "39e428b2a03a8901ff50b57fc33be210abe42c487a7922361a45ae426a5f0a6d"
-    },
     "fs442773": {
       "page": "https://freesound.org/s/442773/",
       "title": "Big Water Splash",
@@ -109,22 +69,6 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/442/442773_71257-hq.mp3",
       "sha256": "b8227adae409996ceee3481c7057ceda717575fa7569cec5d9d0ee1b94a8fe33"
-    },
-    "fs486030": {
-      "page": "https://freesound.org/s/486030/",
-      "title": "R12-36-155mm Howitzer Fires.wav",
-      "author": "craigsmith",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/486/486030_2524442-hq.mp3",
-      "sha256": "791ed90f2fe3c48b28f4ec1f4d446e05967636b2cf490300f14d867cfe5c029a"
-    },
-    "fs486037": {
-      "page": "https://freesound.org/s/486037/",
-      "title": "R30-04-Large Guns Fire Shells Explode.wav",
-      "author": "craigsmith",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/486/486037_2524442-hq.mp3",
-      "sha256": "7fef22e79b5886f249f2a05e3cff2c54a7f94a0bc5fc1e974ccf613f3a9b19e3"
     },
     "fs504626": {
       "page": "https://freesound.org/s/504626/",
@@ -158,22 +102,6 @@
       "url": "https://cdn.freesound.org/previews/560/560510_9250976-hq.mp3",
       "sha256": "1dc08bbb882a0e2d1539d3cab76455eba444efc4016c9fd9607e1af256bbc909"
     },
-    "fs609587": {
-      "page": "https://freesound.org/s/609587/",
-      "title": "Grenade Explosion SFX (medium-sized, meaty, realistic)",
-      "author": "unfa",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/609/609587_1038806-hq.mp3",
-      "sha256": "e2968702f0d97e09f0725a5fe418bccec2525b7f71da7e0384a3dfffba5bb9c2"
-    },
-    "fs640204": {
-      "page": "https://freesound.org/s/640204/",
-      "title": "Heavy Metal Thud on Ground",
-      "author": "7of9Designs",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/640/640204_12131847-hq.mp3",
-      "sha256": "fa19f1983c27e5f66906eebfa3911bd3322e85d271cd50559d6ead5d5881fac4"
-    },
     "fs675587": {
       "page": "https://freesound.org/s/675587/",
       "title": "S20-48 A squad firing 37mm anti tank guns.wav",
@@ -189,22 +117,6 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/703/703247_13504080-hq.mp3",
       "sha256": "6d812be91eec9ceea5d4ad50ab8d0c290977be7f1a24f5ae25327dec0a94b944"
-    },
-    "fs843247": {
-      "page": "https://freesound.org/s/843247/",
-      "title": "Explosion 1 (Burning Car rec by \u00d1ado)",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/843/843247_71257-hq.mp3",
-      "sha256": "39f808229291c75ff48650301bcb4c82282b6a632a4fcaedce3ea3f77e71f5cb"
-    },
-    "fs843250": {
-      "page": "https://freesound.org/s/843250/",
-      "title": "Explosion 4 (Burning Car rec by \u00d1ado)",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/843/843250_71257-hq.mp3",
-      "sha256": "3201475798e513a4c6ed27d056f9971b01cb08dd783855d56b144d4192b3fb90"
     }
   },
   "sounds": [
@@ -216,39 +128,6 @@
       "gain": 0.6,
       "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Field guns, short (qubodup, US Army footage)",
-          "max": 1.8,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs182822",
-                  "at": 7.28,
-                  "len": 2.2
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs182822",
-                  "at": 28.38,
-                  "len": 2.4
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs182822",
-                  "at": 19.63,
-                  "len": 1.9
-                }
-              ]
-            }
-          ]
-        },
         "b": {
           "label": "37 mm anti-tank gun, long echo (craigsmith)",
           "max": 2.0,
@@ -282,39 +161,6 @@
               ]
             }
           ]
-        },
-        "c": {
-          "label": "Tank guns on a range, crisp (qubodup)",
-          "max": 2.0,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs189344",
-                  "at": 0.11,
-                  "len": 2.6
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs189344",
-                  "at": 8.37,
-                  "len": 2.6
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs189344",
-                  "at": 21.25,
-                  "len": 2.6
-                }
-              ]
-            }
-          ]
         }
       }
     },
@@ -324,42 +170,8 @@
       "category": "shot",
       "bus": "effects",
       "gain": 0.85,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "155 mm howitzer, open range (craigsmith)",
-          "max": 2.8,
-          "fade": 0.6,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs486030",
-                  "at": 8.27,
-                  "len": 3.0
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs486030",
-                  "at": 13.56,
-                  "len": 3.0
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs486030",
-                  "at": 17.2,
-                  "len": 3.0
-                }
-              ]
-            }
-          ]
-        },
         "b": {
           "label": "Cannon, long roll (qubodup, US Army footage)",
           "max": 2.8,
@@ -390,41 +202,6 @@
                   "at": 0.0,
                   "len": 3.2,
                   "af": "asetrate=41895,aresample=44100"
-                }
-              ]
-            }
-          ],
-          "af": "asetrate=40572,aresample=44100,lowpass=f=6000"
-        },
-        "c": {
-          "label": "Tank and field guns, dense and loud (qubodup, US Army footage)",
-          "max": 2.8,
-          "fade": 0.6,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs239135",
-                  "at": 0.0,
-                  "len": 3.2
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs239135",
-                  "at": 3.43,
-                  "len": 3.2
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs239137",
-                  "at": 3.05,
-                  "len": 3.2
                 }
               ]
             }
@@ -504,52 +281,6 @@
               ]
             }
           ]
-        },
-        "b": {
-          "label": "Hollow metallic bang",
-          "max": 1.6,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs244394",
-                  "at": 0.0,
-                  "len": 1.6
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs209772",
-                  "at": 0.15,
-                  "len": 1.6
-                },
-                {
-                  "src": "fs843247",
-                  "at": 0.0,
-                  "len": 0.7,
-                  "gain": -4
-                }
-              ]
-            },
-            {
-              "layers": [
-                {
-                  "src": "fs244394",
-                  "at": 0.0,
-                  "len": 1.6,
-                  "af": "asetrate=46305,aresample=44100"
-                },
-                {
-                  "src": "fs270588",
-                  "at": 0.1,
-                  "len": 0.8,
-                  "gain": -14
-                }
-              ]
-            }
-          ]
         }
       }
     },
@@ -559,30 +290,8 @@
       "category": "impact",
       "bus": "effects",
       "gain": 0.45,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Dull thud with a muffled blast",
-          "max": 1.4,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs640204",
-                  "at": 0.0,
-                  "len": 0.7
-                },
-                {
-                  "src": "fs843250",
-                  "at": 0.0,
-                  "len": 0.4,
-                  "af": "lowpass=f=1500",
-                  "gain": -3
-                }
-              ]
-            }
-          ]
-        },
         "b": {
           "label": "Muffled hollow bang",
           "max": 1.4,
@@ -637,43 +346,6 @@
               ]
             }
           ]
-        },
-        "b": {
-          "label": "Artillery shell burst with debris (craigsmith)",
-          "max": 1.8,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs486037",
-                  "at": 1.77,
-                  "len": 2.0
-                }
-              ]
-            }
-          ]
-        },
-        "c": {
-          "label": "Grenade-sized blast (unfa)",
-          "max": 1.8,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs609587",
-                  "at": 0.0,
-                  "len": 2.0
-                },
-                {
-                  "src": "fs504626",
-                  "at": 0.1,
-                  "len": 1.2,
-                  "gain": -8,
-                  "delay": 0.04
-                }
-              ]
-            }
-          ]
         }
       }
     },
@@ -706,28 +378,6 @@
               ]
             }
           ]
-        },
-        "b": {
-          "label": "Thump and a big splash",
-          "max": 1.8,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs316744",
-                  "at": 0.0,
-                  "len": 1.7
-                },
-                {
-                  "src": "fs151076",
-                  "at": 0.0,
-                  "len": 0.6,
-                  "af": "lowpass=f=600",
-                  "gain": -4
-                }
-              ]
-            }
-          ]
         }
       }
     },
@@ -750,29 +400,6 @@
                   "src": "fs251401",
                   "at": 0.0,
                   "len": 4.6
-                }
-              ]
-            }
-          ]
-        },
-        "b": {
-          "label": "Explosion with falling debris (Nox_Sound)",
-          "max": 3.5,
-          "fade": 0.8,
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs560510",
-                  "at": 7.95,
-                  "len": 3.0
-                },
-                {
-                  "src": "fs703247",
-                  "at": 0.0,
-                  "len": 3.0,
-                  "gain": -10,
-                  "delay": 0.2
                 }
               ]
             }
