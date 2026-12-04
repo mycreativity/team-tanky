@@ -10,7 +10,8 @@
 //   distance.
 // - createVoices(): the voice budget (VOICE_BUDGET: 16 on phones, 24 elsewhere) and the
 //   repeat guard (one sound is not started twice within REPEAT_MS, so a volley does not stack
-//   into one loud click). Full, the quietest voice gives way, the oldest among equals; a new
+//   into one loud click; a louder repeat replaces the earlier one, so a far shot first in the
+//   list does not hide a near one). Full, the quietest voice gives way, the oldest among equals; a new
 //   sound quieter than every playing one is refused.
 // - vary(): a deterministic variant and a small pitch and level spread from a seed.
 // - parseManifest(): assets/audio/manifest.json, checked.
@@ -56,24 +57,29 @@ export function place(x, z, focusX, focusZ, viewWidth, out) {
 export function createVoices(max) {
   const names = new Array(max).fill(null), gains = new Float64Array(max), starts = new Float64Array(max);
   const ends = new Float64Array(max), handles = new Array(max).fill(null);
-  const lastStart = new Map(); // name -> start time, for the repeat guard
+  const lastStart = new Map(), lastGain = new Map(), lastHandle = new Map(); // name -> the latest start, for the repeat guard
   const voices = {
     evicted: null,
     start(name, gain, now, endsAt, handle) {
       voices.evicted = null;
       const last = lastStart.get(name);
-      if (last !== undefined && now - last < REPEAT_MS / 1000) return false;
       let slot = -1;
-      for (let i = 0; i < max; i++) {
+      if (last !== undefined && now - last < REPEAT_MS / 1000) {
+        if (gain <= lastGain.get(name)) return false;
+        slot = handles.indexOf(lastHandle.get(name)); // the louder repeat takes the earlier one's place
+      }
+      if (slot >= 0 && handles[slot] !== null) {
+        voices.evicted = handles[slot];
+      } else for (let i = 0; i < max; i++) {
         if (handles[i] === null || ends[i] <= now) { slot = i; break; }
         if (slot < 0 || gains[i] < gains[slot] || (gains[i] === gains[slot] && starts[i] < starts[slot])) slot = i;
       }
-      if (handles[slot] !== null && ends[slot] > now) {
+      if (!voices.evicted && handles[slot] !== null && ends[slot] > now) {
         if (gain < gains[slot]) return false;
         voices.evicted = handles[slot];
       }
       names[slot] = name; gains[slot] = gain; starts[slot] = now; ends[slot] = endsAt; handles[slot] = handle;
-      lastStart.set(name, now);
+      lastStart.set(name, now); lastGain.set(name, gain); lastHandle.set(name, handle);
       return true;
     },
     release(handle) {

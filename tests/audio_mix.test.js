@@ -80,6 +80,18 @@ test('repeat guard: the same sound is not started twice within REPEAT_MS; other 
   assert.equal(v.count(1.5), 3);
 });
 
+test('repeat guard: a louder repeat within REPEAT_MS replaces the earlier voice; a quieter or equal one is refused', () => {
+  const v = createVoices(8);
+  assert.equal(v.start('shot', 0.1, 1, 2, 'far'), true); // a fight far off, first in the list
+  assert.equal(v.start('shot', 0.9, 1.005, 2, 'near'), true); // the one on screen
+  assert.equal(v.evicted, 'far');
+  assert.equal(v.count(1.01), 1);
+  assert.equal(v.start('shot', 0.9, 1.01, 2, 'again'), false, 'equal level: refused');
+  assert.equal(v.start('shot', 0.2, 1.02, 2, 'quiet'), false);
+  assert.equal(v.evicted, null);
+  assert.equal(v.count(1.03), 1);
+});
+
 test('voices: release frees a slot by its handle (a voice stopped early)', () => {
   const v = createVoices(2);
   v.start('a', 1, 0, 10, 'A');

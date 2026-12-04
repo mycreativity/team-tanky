@@ -32,6 +32,7 @@ import { place, createVoices, vary, parseManifest, VOICE_BUDGET, BUSES } from '.
 
 const MANIFEST_URL = 'assets/audio/manifest.json';
 const EVENT_SOUNDS = { shot: 'shot' }; // match event type -> sound name (task 03 maps the rest)
+const BACK_QUIET_MS = 600; // after the page shows again, match events are not heard this long (online_view.js hands out the last 0.5 s)
 const RAMP = 0.03; // seconds: level changes, a loop's start and stop, a voice that gives way
 const NO_LOOP = Object.freeze({ setGain() {}, stop() {} });
 
@@ -47,6 +48,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const bytes = new Map(); // name -> [ArrayBuffer] (fetched, not decoded yet)
   const buffers = new Map(); // name -> [AudioBuffer] (every variant decoded)
   let loading = false;
+  let quietUntil = 0; // performance.now() until which onEvents is ignored (back from hidden)
   let lx = 0, lz = 0, lw = 1; // the listener: focus and view width
   let seed = 1;
   const spot = { gain: 0, pan: 0, cutoff: 0 }, variation = { index: 0, rate: 1, gain: 1 };
@@ -108,7 +110,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       kick.start();
       ctx.resume().catch(() => {});
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) ctx.suspend().catch(() => {}); else resume();
+        if (document.hidden) ctx.suspend().catch(() => {});
+        else { quietUntil = performance.now() + BACK_QUIET_MS; resume(); }
       });
       // pointerup too: iOS counts the end of a touch as the gesture
       for (const type of ['pointerdown', 'pointerup']) document.addEventListener(type, resume, { capture: true, passive: true });
@@ -211,7 +214,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     setListener(x, z, width) { lx = x; lz = z; lw = width; },
 
     onEvents(events) {
-      if (!running()) return;
+      if (!running() || performance.now() < quietUntil) return; // missed sounds never play on return
       for (let i = 0; i < events.length; i++) {
         const e = events[i], name = EVENT_SOUNDS[e.type];
         if (name) audio.play(name, e);

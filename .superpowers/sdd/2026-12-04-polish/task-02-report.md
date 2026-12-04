@@ -49,7 +49,7 @@ Branch `feat/polish`. Spec: `docs/polish/02-audio-engine.md`.
 - `tests/audio_mix.test.js`: 8 tests covering placement (in view, left and right, far off, behind, silent beyond 6 widths, distance dulling), the zoom fall-off, the voice budget (quietest, then oldest, refusal, expiry), the repeat guard, release, variation, and the manifest.
 - `tests/online_view.test.js`: the audio gets the same event list, and leaving out audio is fine.
 - `tests/server_static.test.js`: the `.m4a` and manifest MIME types.
-- Full `npm test`: 662 tests, 661 pass. The only failure is the known timing test "base to base is found quickly".
+- Full `npm test`: 662 tests, 661 pass (after fix round 1: 663, 662). The only failure is the known timing test "base to base is found quickly".
 
 TDD evidence:
 
@@ -108,3 +108,17 @@ Not verifiable here: the sound actually coming out, clipping measured at the out
 5. **Two deviations to accept:**
    - The map tap also unlocks audio.
    - The placeholder thump is only a test sound.
+
+## Fix round 1 (from the controller's pre-report check)
+
+- **The repeat guard keeps the loudest, not the first.**
+  - Before: inside the 40 ms window every repeat of a name was refused. A far shot that came first in a frame's list could hide a loud shot on screen.
+  - Now: a louder repeat takes over the earlier voice's slot, and the earlier voice is evicted (stopped with a 30 ms fade). A repeat that is quieter or equal is still refused.
+  - New test in `tests/audio_mix.test.js`. RED: 1 failure with the old `mix.js` (stashed). GREEN: 9 of 9.
+- **The first frame back stays quiet.**
+  - `online_view.js` hands out the last 0.5 s of effects on the first frame after the page shows again.
+  - The engine now ignores `onEvents` for 600 ms after a `visibilitychange` to visible, so not even one stale shot plays.
+  - Browser check (simulated hide and show, sandbox): voices were 0 while hidden, 0 for events 150 ms after showing, and 1 for events 850 ms after.
+  - A near shot played right after a far one that was out of range still started.
+- **Budget under stress.** The battle peaked at 2 voices, because the placeholder is 0.3 s long and the repeat guard applies. The budget logic is therefore proven by the Node tests only. Task 03's longer sounds are its real test.
+- **Another worktree touched.** The Playwright tool wrote its logs to `.playwright-mcp/` in the main worktree (`team-tanky`), which is its working folder. I removed that folder after each session; nothing else there was touched.
