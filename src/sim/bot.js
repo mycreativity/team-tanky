@@ -13,12 +13,14 @@
 // never reads the enemy's routes, targets or reload.
 //
 // One level, "fair but beatable":
-//   - Roles at the start: the two heavies and the light nearest the front HOLD the capture
-//     ring, each at its own slot a few metres from the centre (so they do not clump); the
-//     other two lights FLANK: each to a point FLANK_OFF metres beside the ring (one side
-//     each, or both the same side, drawn per match), a little towards the enemy.
-//   - Contest: while the enemy owns the ring or is filling it alone, the flankers drive into
-//     the ring; when it is safe again they go back to flanking.
+//   - Roles: the two heavies and the light nearest the front HOLD the capture ring, each at
+//     its own slot a few metres from the centre (so they do not clump). The other two lights
+//     are flankers. Until the ring is the bot's and no enemy is within SAFE_NEAR of it they
+//     CONTEST it: they take the two remaining slots, so the whole side fights for the ring
+//     as one group (spread out, a few metres apart) instead of being picked off apart.
+//     Once it is safe they FLANK: each to a point FLANK_OFF metres beside the ring (one side
+//     each, or both the same side, drawn per match), a little towards the enemy; when an
+//     enemy comes near the ring again they go back to contesting it.
 //   - Focus fire: the enemy with the lowest health share that some of its tanks have in range
 //     (sometimes, FOCUS_SLOPPY of the time, another enemy in range) gets an attack order from
 //     every tank that has it in range. Ring holders only fire from where they stand (a
@@ -31,13 +33,15 @@
 //   - Retreat: a tank below RETREAT_SHARE of its health drives back towards its own base (it
 //     notices with a chance each think, so after a second or two), and stays there as a
 //     reserve; when no other tank of its side is left fighting, the reserve comes back to the
-//     ring for a last stand.
+//     ring for a last stand (and never pulls back again).
 //   - Human-like: decisions about the enemy use what it saw at the previous think (about a
 //     second old; with the think interval that is a reaction of about 1-2 s), the first order
 //     comes FIRST_THINK seconds into the match, move points get a few metres of jitter, and
 //     now and then a decision is simply skipped.
 //   - Dead ends: a tank whose move ended (halted, or refused) away from its goal, or that has
-//     not got on for STUCK_TIME seconds, gets a varied goal (rotated around it, a bit
+//     not got on for STUCK_TIME seconds, gets a varied goal (one that is not holding the ring
+//     first stands REST seconds: two of its own groups met head on in a choke, and standing
+//     idle it is made to give way, match.js) (rotated around it, a bit
 //     farther); after MAX_FAILS failures the goal is marked bad for BAD_TIME seconds and it
 //     takes another one (the other flank, another ring slot). It never re-sends the same
 //     order to a tank that is still on its way (a new order would reset the give-up rules
@@ -75,6 +79,8 @@ const SIGHT = 70; // metres; "nothing in sight" means no enemy this close
 const FRIENDS_NEAR = 40; // metres; friends this close count for a harass
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
+const REST = [3, 7]; // seconds a tank that is not holding stands after its move gave up (drawn)
+const SAFE_NEAR = 60; // metres beyond the ring radius; no enemy this close: the flankers may leave the ring
 const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres driven (longer than drive.js gives a held tank, GIVE_UP_FAR 8 s, so its own give-up comes first)
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
@@ -123,7 +129,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   function fresh(role, slot) {
-    return { role, home: role, slot, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, quietSince: null, flankStep: 0 };
+    return { role, home: role, slot, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, quietSince: null, flankStep: 0, lastStand: false, restUntil: null };
   }
 
   /** A drivable point near p in the region of tank t, not marked bad; null when none. */
@@ -216,7 +222,7 @@ export function createBot(side, { seed = 1 } = {}) {
     // 1. Retreat: a badly damaged tank pulls back (while others still fight).
     for (const t of mine) {
       const m = mem.get(t.id);
-      if (m.role === 'retreat') continue;
+      if (m.role === 'retreat' || m.lastStand) continue;
       if (t.hp / RULES[t.kind].hp < RETREAT_SHARE[t.kind] && fighting.length > 1 && rng() < NOTICE) {
         m.role = 'retreat'; m.fails = 0; m.goal = null;
         if (sendHome(match, t, m, 'retreat')) used.add(t.id);
@@ -227,7 +233,7 @@ export function createBot(side, { seed = 1 } = {}) {
     if (!fighting.length) {
       for (const t of mine) {
         const m = mem.get(t.id);
-        if (m.role === 'retreat') { m.role = 'contest'; m.goal = null; m.fails = 0; }
+        if (m.role === 'retreat') { m.role = 'contest'; m.lastStand = true; m.goal = null; m.fails = 0; }
       }
     }
 
@@ -246,14 +252,13 @@ export function createBot(side, { seed = 1 } = {}) {
       }
     }
 
-    // 3. Contest: the enemy owns the ring or fills it alone.
-    const foesInRing = foes.some((e) => distTo(e, geo.site) <= geo.r);
-    const minesInRing = mine.some((t) => distTo(t, geo.site) <= geo.r);
-    const threat = match.capture.owner === foe || (foesInRing && !minesInRing && match.capture.progress * (side === 0 ? 1 : -1) < 0.5);
+    // 3. The flankers flank only while the ring is the bot's and no enemy is near it;
+    // otherwise they contest it with the holders.
+    const safe = match.capture.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR);
     for (const t of fighting) {
       const m = mem.get(t.id);
-      if (threat && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }
-      else if (!threat && m.role === 'contest' && m.home === 'flank' && !foesInRing) { m.role = 'flank'; m.goal = null; m.fails = 0; }
+      if (!safe && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }
+      else if (safe && m.role === 'contest' && m.home === 'flank') { m.role = 'flank'; m.goal = null; m.fails = 0; }
     }
 
     // 4. Every tank on its way, holding, or doing something: a new goal when the old one failed.
@@ -278,6 +283,11 @@ export function createBot(side, { seed = 1 } = {}) {
         m.lastX = t.x; m.lastZ = t.z; m.lastAt = now;
         continue;
       }
+      if (t.path && !goalOk) {
+        // On its way to the goal of an old role (it pulled back, or went to contest the ring).
+        if (sendHome(match, t, m, 'goal')) used.add(t.id);
+        continue;
+      }
       if (t.path) {
         // On its way: only a tank that does not get on is given another goal.
         if (Math.hypot(t.x - m.lastX, t.z - m.lastZ) >= STUCK_MOVE) { m.lastX = t.x; m.lastZ = t.z; m.lastAt = now; }
@@ -290,7 +300,15 @@ export function createBot(side, { seed = 1 } = {}) {
       // Halted close by (its place was taken, drive.js): as good as there.
       const there = off <= ARRIVED || (halted && off <= HALTED_NEAR);
       if (goalOk && !there && halted) {
-        // Its move gave up away from the goal: a dead end or a jam.
+        // Its move gave up away from the goal: a dead end or a jam. In a jam of its own side
+        // (a choke met head on) the tank that is not holding the ring first stands for a
+        // few seconds: standing idle, it is made to give way (match.js), so the others get
+        // through, instead of both sides of the jam pushing again for ever.
+        if (m.role !== 'hold' && m.role !== 'contest') {
+          if (m.restUntil === null) m.restUntil = now + REST[0] + rng() * (REST[1] - REST[0]);
+          if (now < m.restUntil) continue;
+        }
+        m.restUntil = null;
         fail(m, now);
         if (sendHome(match, t, m, 'halted')) used.add(t.id);
         continue;
@@ -352,6 +370,7 @@ export function createBot(side, { seed = 1 } = {}) {
       if (!m) continue;
       m.orderedAt = now;
       m.lastAt = now;
+      m.restUntil = null;
       const t = match?.tanks.find((k) => k.id === id);
       if (t) { m.lastX = t.x; m.lastZ = t.z; }
       const dest = result && result.ok ? result.dests?.[id] : null;

@@ -713,6 +713,23 @@ test('a lobby cleared by tick() and a new match before the next wake-up: no catc
   loop.stop();
 });
 
+test('a match started by tick() (the bot after the wait): one step on the next wake-up, which comes a step later', () => {
+  let start = false;
+  const lobby = { state: 'waiting', steps: 0, step() { this.steps++; }, tick() { if (start) this.state = 'playing'; } };
+  const loop = fakeLoop(lobby);
+  for (let i = 0; i < 4; i++) loop.wake();
+  assert.equal(loop.next.ms, IDLE_WAKE_MS);
+  start = true;
+  loop.wake(); // the wait is over: tick() starts the match
+  start = false;
+  assert.equal(lobby.state, 'playing');
+  assert.ok(loop.next.ms <= SIM_DT * 1000 + 1e-9, `the next wake-up within a step (${loop.next.ms} ms)`);
+  const before = lobby.steps;
+  loop.wake();
+  assert.equal(lobby.steps - before, 1, 'no catch-up burst');
+  loop.stop();
+});
+
 test('shutdown closes clients with 1001 going away; HTTP keep-alive outlasts Traefik\'s idle pool', async () => {
   const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, seed: 1, log: () => {} });
   let closedServer = false;

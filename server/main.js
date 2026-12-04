@@ -70,7 +70,8 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
     if (stopped) return;
     const t = monotonic();
     let wait = IDLE_WAKE_MS;
-    if (lobby.state === 'playing') {
+    const before = lobby.state === 'playing';
+    if (before) {
       // A match that started since the last wake-up counts its time from this wake-up.
       const alpha = clock.advance(null, wasPlaying ? t - last : SIM_DT);
       wait = Math.max(1, (1 - alpha) * SIM_DT * 1000);
@@ -78,9 +79,12 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
     last = t;
     guard('tick', () => lobby.tick());
     // After the tick: a lobby it cleared is not playing, so a match started before the next
-    // wake-up starts afresh instead of with the idle wait as a backlog.
-    wasPlaying = lobby.state === 'playing';
-    timer = schedule(loop, wasPlaying ? wait : IDLE_WAKE_MS);
+    // wake-up starts afresh instead of with the idle wait as a backlog. A match the tick
+    // started (the bot after the wait) has not been stepped yet: it starts afresh too, one
+    // step from now.
+    const after = lobby.state === 'playing';
+    wasPlaying = before && after;
+    timer = schedule(loop, after ? (before ? wait : SIM_DT * 1000) : IDLE_WAKE_MS);
   };
   loop();
   return () => { stopped = true; cancel(timer); };
