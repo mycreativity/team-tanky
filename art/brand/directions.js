@@ -837,31 +837,33 @@ const G = {
     return `
       <div class="glass pill" style="left:48px;top:16px;width:44px;height:44px;border-radius:14px">${icon('g', 'menu')}</div>
       <div class="sticker" style="left:106px;top:22px;transform:rotate(-4deg);display:flex;align-items:center;gap:6px"><i style="display:block;width:9px;height:9px;border-radius:50%;background:var(--alert)"></i>live from the arena</div>
-      <div style="right:48px;top:16px">${G.host('“Welcome back, Home Team!”')}</div>
-      <div class="disp" style="left:48px;bottom:118px;font-size:54px;line-height:0.95;text-shadow:0 3px 14px rgba(0,0,0,0.7)">Arena<br><span style="color:var(--lime);text-shadow:0 0 18px rgba(200,240,60,0.55),0 3px 14px rgba(0,0,0,0.6)">Island</span></div>
+      <div style="right:48px;top:16px">${G.host(d.hello || '“Welcome back, Home Team!”')}</div>
+      <div class="disp" style="left:48px;bottom:118px;font-size:54px;line-height:0.95;text-shadow:0 3px 14px rgba(0,0,0,0.7)">${(d.t || ['Arena', 'Island'])[0]}<br><span style="color:var(--lime);text-shadow:0 0 18px rgba(200,240,60,0.55),0 3px 14px rgba(0,0,0,0.6)">${(d.t || ['Arena', 'Island'])[1]}</span></div>
       <div class="hand" style="left:52px;bottom:86px;font-size:22px;transform:rotate(-2deg);text-shadow:0 1px 4px #000">${v.tagline}</div>
       <div style="left:50px;bottom:78px">${underline(170)}</div>
       <div style="left:48px;bottom:21px">${G.seg()}</div>
       <div class="pill go" style="right:48px;bottom:21px;width:280px;height:56px;font-size:22px">${v.play}</div>`;
   },
   match(d, seat) {
-    const v = d.voice, [yours, theirs] = seatColors(d, seat);
-    const [nY, nT] = seat === 'mount' ? ['Away', 'Home'] : ['Home', 'Away'];
+    const v = d.voice, s = d.seats?.[seat];
+    const [yours, theirs] = s ? [s[0][1], s[1][1]] : seatColors(d, seat);
+    const [nY, nT] = s ? [s[0][0], s[1][0]] : seat === 'mount' ? ['Away', 'Home'] : ['Home', 'Away'];
+    const glowT = s ? s[0][2] : 'rgba(255,122,61,0.5)';
     const banner = seat === 'mount'
-      ? `<div class="glass" style="${CENTER}top:86px;padding:12px 26px 10px;text-align:center;white-space:nowrap;border-radius:20px;box-shadow:0 0 0 1.5px ${yours}, 0 0 20px rgba(255,122,61,0.35)">
-           <div class="disp" style="font-size:24px;color:${yours};text-shadow:0 0 14px rgba(255,122,61,0.5)">${v.openMount}</div>
+      ? `<div class="glass" style="${CENTER}top:86px;padding:12px 26px 10px;text-align:center;white-space:nowrap;border-radius:20px;box-shadow:0 0 0 1.5px ${yours}, 0 0 20px ${glowT}">
+           <div class="disp" style="font-size:24px;color:${yours};text-shadow:0 0 14px ${glowT}">${v.openMount}</div>
            <div style="font-size:14px">${v.goal}</div><div class="hand" style="font-size:18px;color:var(--lime);margin-top:2px">the crowd is watching…</div></div>`
       : `<div style="${CENTER}bottom:21px;white-space:nowrap">${G.host(v.taken, 30)}</div>
          <div class="hand" style="left:540px;bottom:58px;font-size:22px;color:var(--lime);transform:rotate(-8deg);text-shadow:0 1px 3px #000">ooh!</div>
          <div class="glass pill" style="right:52px;top:178px;height:32px;padding:0 11px;gap:6px;font-size:13px;box-shadow:0 0 12px rgba(255,122,61,0.45)"><i style="display:block;width:10px;height:10px;border-radius:50%;background:${theirs};box-shadow:0 0 6px ${theirs}"></i><span class="mono">2</span></div>
-         <div class="pill" style="left:52px;top:196px;height:32px;padding:0 12px;gap:6px;background:rgba(236,230,214,0.92);color:#0d0e11;font-size:13px"><span class="hand" style="font-size:18px">zzz</span> Stray</div>`;
+         ${d.seats ? '' : `<div class="pill" style="left:52px;top:196px;height:32px;padding:0 12px;gap:6px;background:rgba(236,230,214,0.92);color:#0d0e11;font-size:13px"><span class="hand" style="font-size:18px">zzz</span> Stray</div>`}`;
     return `
       <div class="glass pill" style="left:48px;top:12px;width:44px;height:44px;border-radius:14px">${icon('g', 'menu')}</div>
       <div class="glass hair" style="${CENTER}top:10px;padding:8px 16px 10px;border-radius:22px;display:flex;flex-direction:column;align-items:center;gap:7px">
         <div style="display:flex;align-items:center;gap:14px">
-          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${yours}">${nY} ${pips(yours, 3, 2)}</span>
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${yours}">${nY} ${d.pipsFor ? d.pipsFor(nY, yours, 0) : pips(yours, 3, 2)}</span>
           <span class="clock">07:42</span>
-          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${theirs}">${pips(theirs, 3, 2, 1, 0)} ${nT}</span>
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:${theirs}">${d.pipsFor ? d.pipsFor(nT, theirs, 1) : pips(theirs, 3, 2, 1, 0)} ${nT}</span>
         </div>
         <div class="bar"><i style="left:0;width:34%;background:${yours};box-shadow:0 0 8px ${yours}"></i><i class="mid"></i></div>
       </div>
@@ -877,7 +879,7 @@ const G = {
         <div class="disp" style="font-size:44px;line-height:1;color:var(--lime);text-shadow:0 0 16px rgba(200,240,60,0.5)">${v.win}</div>
         <div style="font-size:14px;margin-top:4px">${v.destroyed}</div>
         <table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 14px">
-          <tr><td></td><td class="mono" style="text-align:right;font-size:11px;color:var(--home)">HOME</td><td class="mono" style="text-align:right;font-size:11px;color:var(--away)">AWAY</td></tr>
+          <tr><td></td>${(d.endCols || [['HOME', 'var(--home)'], ['AWAY', 'var(--away)']]).map(([n, c]) => `<td class="mono" style="text-align:right;font-size:11px;color:${c}">${n}</td>`).join('')}</tr>
           ${stats(d.word).map(([k, a, b]) => `<tr style="border-top:1px solid rgba(242,242,236,0.16)"><td style="padding:4px 0">${k}</td><td class="mono" style="text-align:right">${a}</td><td class="mono" style="text-align:right;width:90px">${b}</td></tr>`).join('')}
         </table>
         <div class="pill go" style="height:50px;font-size:20px">${v.rematch}</div>
@@ -887,8 +889,8 @@ const G = {
   loading(d) {
     return `
       <div class="sticker" style="left:48px;top:20px;transform:rotate(-4deg);display:flex;align-items:center;gap:6px"><i style="display:block;width:9px;height:9px;border-radius:50%;background:var(--alert)"></i>live from the arena</div>
-      <div style="${CENTER}top:60px">${mark('g', 88)}</div>
-      <div class="disp" style="left:0;right:0;top:166px;text-align:center;font-size:44px;line-height:1">Arena <span style="color:var(--lime);text-shadow:0 0 16px rgba(200,240,60,0.5)">Island</span></div>
+      <div style="${CENTER}top:60px">${mark(d.id, 88)}</div>
+      <div class="disp" style="left:0;right:0;top:166px;text-align:center;font-size:44px;line-height:1">${(d.t || ['Arena', 'Island'])[0]} <span style="color:var(--lime);text-shadow:0 0 16px rgba(200,240,60,0.5)">${(d.t || ['Arena', 'Island'])[1]}</span></div>
       <div class="bar" style="${CENTER}top:226px;width:240px;height:6px"><i style="left:0;width:62%;background:var(--lime);box-shadow:0 0 10px var(--lime)"></i></div>
       <div class="hand" style="left:0;right:0;top:240px;text-align:center;font-size:22px">${d.voice.loading}</div>
       <div style="left:0;right:0;top:272px;text-align:center;font-size:13px;opacity:0.6">Stay tuned.</div>`;
@@ -981,7 +983,7 @@ function cvdBlock(colors) {
 
 function roundThree() {
   const d = DIR_G;
-  const units = `<h3>The factions in detail</h3><div class="units">
+  const units = d.unitsHtml || `<h3>The factions in detail</h3><div class="units">
       <div><p><b>Home Team (humans).</b> The blue tanks as they are: rounded naval steel, brass, rivets. Near-future, not chrome: the same machines improved over years of war, with extra armour plates, antennas and a drone rack here and there. They move on tracks and leave tracks.</p></div>
       <div><p><b>Away Team (alien invaders).</b> No tanks: organic machines that walk and crawl, with hot orange light in their seams. Three kinds, each a clear silhouette from the game camera:
         <br>· <b>Skitter</b> (light): a low, wide six-legged walker like a crab, fast and twitchy; at phone size a spiky oval with legs.
@@ -1001,7 +1003,8 @@ function roundThree() {
       <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>
     </div>
     <p class="small">The wordmarks are outlined from Rubik Dirt, so they need no font. The full rules, tokens and string table are in <code>art/BRAND.md</code> (draft until the owner confirms).</p>`;
-  document.getElementById('round3').innerHTML = direction(d).replace('<div class="facts">', `${units}<div class="facts">`);
+  document.getElementById('round3').innerHTML = `<div class="row3 r3small">${['start', 'match', 'end'].map((k, i) => fit(d, G[k](d, 'fleet'), { s: 0.48, bg: ['bg-wide', 'bg-fight', 'bg-after'][i] })).join('')}</div>
+    <details class="r1"><summary>Show round 3 in full</summary>${direction(d).replace('<div class="facts">', `${units}<div class="facts">`)}</details>`;
 }
 
 const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F, g: G };
