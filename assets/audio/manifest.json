@@ -66,7 +66,7 @@
     {
       "name": "sea",
       "files": [
-        "sea_a1.m4a"
+        "sea_b1.m4a"
       ],
       "bus": "ambience",
       "gain": 0.8,
@@ -75,7 +75,7 @@
     {
       "name": "wind",
       "files": [
-        "wind_a1.m4a"
+        "wind_b1.m4a"
       ],
       "bus": "ambience",
       "gain": 0.7,
@@ -84,7 +84,7 @@
     {
       "name": "bed",
       "files": [
-        "bed_a1.m4a"
+        "bed_b1.m4a"
       ],
       "bus": "ambience",
       "gain": 0.7,
@@ -93,7 +93,7 @@
     {
       "name": "engine_idle_light",
       "files": [
-        "engine_idle_light_a1.m4a"
+        "engine_idle_light_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,
@@ -102,7 +102,7 @@
     {
       "name": "engine_drive_light",
       "files": [
-        "engine_drive_light_a1.m4a"
+        "engine_drive_light_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,
@@ -111,7 +111,7 @@
     {
       "name": "engine_idle_heavy",
       "files": [
-        "engine_idle_heavy_a1.m4a"
+        "engine_idle_heavy_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,
@@ -120,7 +120,7 @@
     {
       "name": "engine_drive_heavy",
       "files": [
-        "engine_drive_heavy_a1.m4a"
+        "engine_drive_heavy_b1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,

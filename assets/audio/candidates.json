@@ -64,15 +64,6 @@
       "gain": 1
     },
     {
-      "name": "sea/a",
-      "files": [
-        "sea_a1.m4a"
-      ],
-      "bus": "ambience",
-      "gain": 0.8,
-      "loop": true
-    },
-    {
       "name": "sea/b",
       "files": [
         "sea_b1.m4a"
@@ -82,36 +73,9 @@
       "loop": true
     },
     {
-      "name": "sea/c",
-      "files": [
-        "sea_c1.m4a"
-      ],
-      "bus": "ambience",
-      "gain": 0.8,
-      "loop": true
-    },
-    {
-      "name": "wind/a",
-      "files": [
-        "wind_a1.m4a"
-      ],
-      "bus": "ambience",
-      "gain": 0.7,
-      "loop": true
-    },
-    {
       "name": "wind/b",
       "files": [
         "wind_b1.m4a"
-      ],
-      "bus": "ambience",
-      "gain": 0.7,
-      "loop": true
-    },
-    {
-      "name": "bed/a",
-      "files": [
-        "bed_a1.m4a"
       ],
       "bus": "ambience",
       "gain": 0.7,
@@ -127,27 +91,9 @@
       "loop": true
     },
     {
-      "name": "engine_idle_light/a",
-      "files": [
-        "engine_idle_light_a1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.5,
-      "loop": true
-    },
-    {
       "name": "engine_idle_light/b",
       "files": [
         "engine_idle_light_b1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.5,
-      "loop": true
-    },
-    {
-      "name": "engine_drive_light/a",
-      "files": [
-        "engine_drive_light_a1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,
@@ -163,27 +109,9 @@
       "loop": true
     },
     {
-      "name": "engine_idle_heavy/a",
-      "files": [
-        "engine_idle_heavy_a1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.5,
-      "loop": true
-    },
-    {
       "name": "engine_idle_heavy/b",
       "files": [
         "engine_idle_heavy_b1.m4a"
-      ],
-      "bus": "effects",
-      "gain": 0.5,
-      "loop": true
-    },
-    {
-      "name": "engine_drive_heavy/a",
-      "files": [
-        "engine_drive_heavy_a1.m4a"
       ],
       "bus": "effects",
       "gain": 0.5,
@@ -652,33 +580,8 @@
     {
       "sound": "sea",
       "when": "behind everything: surf, loud where the camera is near water",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Ocean loop, steady swell (Nox_Sound)",
-          "line": {
-            "name": "sea",
-            "files": [
-              "sea_a1.m4a"
-            ],
-            "bus": "ambience",
-            "gain": 0.8,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -29.9,
-              "tp": -14.8,
-              "limited": 0,
-              "len": 22.01,
-              "centroid": 1558,
-              "kb": 113.4,
-              "seam": 1.05,
-              "dip": 0.4
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "Gentle ocean waves (kkenny101)",
@@ -703,64 +606,14 @@
               "dip": 0
             }
           ]
-        },
-        {
-          "key": "c",
-          "label": "Waves on a shingle beach, with the crackle (Mr_Lamppost)",
-          "line": {
-            "name": "sea",
-            "files": [
-              "sea_c1.m4a"
-            ],
-            "bus": "ambience",
-            "gain": 0.8,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -30,
-              "tp": -12.5,
-              "limited": 0,
-              "len": 22.01,
-              "centroid": 2389,
-              "kb": 113.9,
-              "seam": 0.13,
-              "dip": 4.6
-            }
-          ]
         }
       ]
     },
     {
       "sound": "wind",
       "when": "behind everything: soft wind, a little stronger when high or zoomed out",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Wind through trees (NomadApe)",
-          "line": {
-            "name": "wind",
-            "files": [
-              "wind_a1.m4a"
-            ],
-            "bus": "ambience",
-            "gain": 0.7,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -36,
-              "tp": -21.6,
-              "limited": 0,
-              "len": 21.01,
-              "centroid": 2292,
-              "kb": 108.1,
-              "seam": 0.02,
-              "dip": 0.7
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "Wind through pines (kvgarlic)",
@@ -791,33 +644,8 @@
     {
       "sound": "bed",
       "when": "inland: pines in wind and a few distant birds",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Forest, birds and wind, made as a loop (Nox_Sound)",
-          "line": {
-            "name": "bed",
-            "files": [
-              "bed_a1.m4a"
-            ],
-            "bus": "ambience",
-            "gain": 0.7,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -38,
-              "tp": -22,
-              "limited": 0,
-              "len": 26.01,
-              "centroid": 3032,
-              "kb": 133.7,
-              "seam": 2.48,
-              "dip": -1.3
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "Wind in spruce with birds, low wind taken out (Sotiris_Laskaris)",
@@ -848,33 +676,8 @@
     {
       "sound": "engine_idle_light",
       "when": "a light tank standing",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Diesel idle (qubodup, a truck)",
-          "line": {
-            "name": "engine_idle_light",
-            "files": [
-              "engine_idle_light_a1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.5,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -32.1,
-              "tp": -16.6,
-              "limited": 0,
-              "len": 5.5,
-              "centroid": 1187,
-              "kb": 28.9,
-              "seam": 1.09,
-              "dip": -0.1
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "AMX-13 engine slowed to a chug (AdamHarvester)",
@@ -905,33 +708,8 @@
     {
       "sound": "engine_drive_light",
       "when": "a light tank driving",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Driving tank engine (qubodup)",
-          "line": {
-            "name": "engine_drive_light",
-            "files": [
-              "engine_drive_light_a1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.5,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -32.1,
-              "tp": -18.2,
-              "limited": 0,
-              "len": 4.11,
-              "centroid": 1170,
-              "kb": 21.8,
-              "seam": 0.72,
-              "dip": 0.3
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "AMX-13 engine (AdamHarvester)",
@@ -962,33 +740,8 @@
     {
       "sound": "engine_idle_heavy",
       "when": "a heavy tank standing",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Diesel idle (qubodup, a truck)",
-          "line": {
-            "name": "engine_idle_heavy",
-            "files": [
-              "engine_idle_heavy_a1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.5,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -31.9,
-              "tp": -16.6,
-              "limited": 0,
-              "len": 5.5,
-              "centroid": 879,
-              "kb": 28.8,
-              "seam": 0.37,
-              "dip": -0.3
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "AMX-13 engine slowed to a chug (AdamHarvester)",
@@ -1019,33 +772,8 @@
     {
       "sound": "engine_drive_heavy",
       "when": "a heavy tank driving",
-      "pick": "a",
+      "pick": "b",
       "candidates": [
-        {
-          "key": "a",
-          "label": "Driving tank engine (qubodup)",
-          "line": {
-            "name": "engine_drive_heavy",
-            "files": [
-              "engine_drive_heavy_a1.m4a"
-            ],
-            "bus": "effects",
-            "gain": 0.5,
-            "loop": true
-          },
-          "measured": [
-            {
-              "lufs": -32.1,
-              "tp": -17.9,
-              "limited": 0,
-              "len": 4.11,
-              "centroid": 797,
-              "kb": 21.7,
-              "seam": 0.58,
-              "dip": -0.1
-            }
-          ]
-        },
         {
           "key": "b",
           "label": "AMX-13 engine (AdamHarvester)",

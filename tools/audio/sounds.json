@@ -129,14 +129,6 @@
       "url": "https://cdn.freesound.org/previews/703/703247_13504080-hq.mp3",
       "sha256": "6d812be91eec9ceea5d4ad50ab8d0c290977be7f1a24f5ae25327dec0a94b944"
     },
-    "fs829629": {
-      "page": "https://freesound.org/s/829629/",
-      "title": "Ambiance_Ocean_Ribeira_Grande_Loop_Stereo_02",
-      "author": "Nox_Sound",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/829/829629_9250976-hq.mp3",
-      "sha256": "53baa509447a5207ef394ee771ffd85fa383cd1f4b22ce1b2e93de5bedb1b647"
-    },
     "fs852826": {
       "page": "https://freesound.org/s/852826/",
       "title": "Gentle Ocean Waves Loop",
@@ -144,22 +136,6 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/852/852826_17997500-hq.mp3",
       "sha256": "68cd94cdf360945f187e59ce583e45f7cd24dbf70e1cefac30b02e23a36035ed"
-    },
-    "fs800900": {
-      "page": "https://freesound.org/s/800900/",
-      "title": "Waves_on_a_Shingle_Beach",
-      "author": "Mr_Lamppost",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/800/800900_15570225-hq.mp3",
-      "sha256": "cf9acf17609e9fe7d94a2ccdca497d12588c3414a9911a42d77084d0376887dc"
-    },
-    "fs444921": {
-      "page": "https://freesound.org/s/444921/",
-      "title": "Wind through trees (loop)",
-      "author": "NomadApe",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/444/444921_8439257-hq.mp3",
-      "sha256": "a577d030cb9e506ecb637e1332249faa30584221e0cdeff863268517531372cc"
     },
     "fs184277": {
       "page": "https://freesound.org/s/184277/",
@@ -169,14 +145,6 @@
       "url": "https://cdn.freesound.org/previews/184/184277_1050391-hq.mp3",
       "sha256": "5f09cf202979897db2301d1dad2f60c8b07599e97103a59437b5626e665b18ff"
     },
-    "fs570492": {
-      "page": "https://freesound.org/s/570492/",
-      "title": "Ambiance_Natural_Forest_Birds_Wind_Loop_Stereo.wav",
-      "author": "Nox_Sound",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/570/570492_9250976-hq.mp3",
-      "sha256": "37acac93eb34061005ee39d9bd0bd438ed7946937e039a2562dc8b6172dcb7bb"
-    },
     "fs679753": {
       "page": "https://freesound.org/s/679753/",
       "title": "Strong Wind Through Spruce With Birds",
@@ -184,22 +152,6 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/679/679753_1808988-hq.mp3",
       "sha256": "12954c846fbe364ed608807725c29f962a7bb2fbfede0c18c1ea166097b9c36d"
-    },
-    "fs187676": {
-      "page": "https://freesound.org/s/187676/",
-      "title": "Driving Tank Engine.flac",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/187/187676_71257-hq.mp3",
-      "sha256": "0c5f0ca99703fa78ff6e56fe3f180b9caab932ec9c22d9247789e0c90df39e00"
-    },
-    "fs187564": {
-      "page": "https://freesound.org/s/187564/",
-      "title": "Truck Engine Idle Loops.flac",
-      "author": "qubodup",
-      "licence": "CC0 1.0",
-      "url": "https://cdn.freesound.org/previews/187/187564_71257-hq.mp3",
-      "sha256": "b81a5c1140415791c47d422d3df208ca5d0cfcf2301376ea48d0c18a2bb4d447"
     },
     "fs702456": {
       "page": "https://freesound.org/s/702456/",
@@ -506,27 +458,8 @@
       "gain": 0.8,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Ocean loop, steady swell (Nox_Sound)",
-          "loop": {
-            "len": 22,
-            "xfade": 2.5
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs829629",
-                  "at": 1.0,
-                  "len": 25
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=9000"
-        },
         "b": {
           "label": "Gentle ocean waves (kkenny101)",
           "loop": {
@@ -545,25 +478,6 @@
             }
           ],
           "af": "lowpass=f=9000"
-        },
-        "c": {
-          "label": "Waves on a shingle beach, with the crackle (Mr_Lamppost)",
-          "loop": {
-            "len": 22,
-            "xfade": 3
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs800900",
-                  "at": 97,
-                  "len": 25
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=9000"
         }
       }
     },
@@ -575,27 +489,8 @@
       "gain": 0.7,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Wind through trees (NomadApe)",
-          "loop": {
-            "len": 21,
-            "xfade": 3
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs444921",
-                  "at": 27,
-                  "len": 24
-                }
-              ]
-            }
-          ],
-          "af": "highpass=f=70,lowpass=f=6000"
-        },
         "b": {
           "label": "Wind through pines (kvgarlic)",
           "loop": {
@@ -625,27 +520,8 @@
       "gain": 0.7,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Forest, birds and wind, made as a loop (Nox_Sound)",
-          "loop": {
-            "len": 26,
-            "xfade": 3.5
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs570492",
-                  "at": 0.3,
-                  "len": 29.5
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=12000"
-        },
         "b": {
           "label": "Wind in spruce with birds, low wind taken out (Sotiris_Laskaris)",
           "loop": {
@@ -675,28 +551,8 @@
       "gain": 0.5,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Diesel idle (qubodup, a truck)",
-          "loop": {
-            "len": 5.5,
-            "xfade": 1.0
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs187564",
-                  "at": 0.5,
-                  "len": 8.0,
-                  "af": "asetrate=44100,aresample=44100"
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=1800"
-        },
         "b": {
           "label": "AMX-13 engine slowed to a chug (AdamHarvester)",
           "loop": {
@@ -727,28 +583,8 @@
       "gain": 0.5,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Driving tank engine (qubodup)",
-          "loop": {
-            "len": 4.1,
-            "xfade": 0.7
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs187676",
-                  "at": 0.2,
-                  "len": 5.4,
-                  "af": "asetrate=48510,aresample=44100"
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=5000"
-        },
         "b": {
           "label": "AMX-13 engine (AdamHarvester)",
           "loop": {
@@ -779,28 +615,8 @@
       "gain": 0.5,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Diesel idle (qubodup, a truck)",
-          "loop": {
-            "len": 5.5,
-            "xfade": 1.0
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs187564",
-                  "at": 0.5,
-                  "len": 8.0,
-                  "af": "asetrate=35280,aresample=44100"
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=1200"
-        },
         "b": {
           "label": "AMX-13 engine slowed to a chug (AdamHarvester)",
           "loop": {
@@ -831,28 +647,8 @@
       "gain": 0.5,
       "bitrate": "40k",
       "loop": true,
-      "pick": "a",
+      "pick": "b",
       "candidates": {
-        "a": {
-          "label": "Driving tank engine (qubodup)",
-          "loop": {
-            "len": 4.1,
-            "xfade": 0.7
-          },
-          "variants": [
-            {
-              "layers": [
-                {
-                  "src": "fs187676",
-                  "at": 0.2,
-                  "len": 5.4,
-                  "af": "asetrate=37485,aresample=44100"
-                }
-              ]
-            }
-          ],
-          "af": "lowpass=f=2500"
-        },
         "b": {
           "label": "AMX-13 engine (AdamHarvester)",
           "loop": {
