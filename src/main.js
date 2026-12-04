@@ -166,13 +166,14 @@ async function main() {
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
   function startOnline(models) {
     return createOnline(level, stage, terrain, models, wear, {
       keepView: params.has('view'),
+      preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
@@ -547,7 +548,7 @@ async function loadTankModels() {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear) {
+function createSandbox(level, stage, terrain, models, wear, presetName) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain });
@@ -559,7 +560,7 @@ function createSandbox(level, stage, terrain, models, wear) {
     for (const t of match.tanks) if (t.id === id) return t.kind;
     return 'light';
   };
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf });
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   let clock = createClock(stepMatch);

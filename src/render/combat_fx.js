@@ -3,61 +3,98 @@
 // what the capture ring shows. combat_view.js draws it. Picture only (never in the match
 // state), so Math.random is fine here; every emitter takes `rand` for the tests.
 //
+// The look (the controller's brief after Task 7; board r4-A; anti-goals: no cartoon effects,
+// no comic flashes, no bouncing debris). Sizes are for the normal zoom, about 130 m across a
+// phone (1 m about 6.5 CSS px) and 40 to 200 m on a laptop:
+//   - a hit on a tank: a brief fireball of several metres with a hot core over a short warm
+//     glare on the ground, metal bits thrown out, a dark burst of smoke and a dark column
+//     that rises about ten metres, drifts with the wind and lingers some seconds
+//   - a miss on land: more earth than fire: a small flash, a brown fountain of thrown earth
+//     and clods arcing out and falling back (gone where they land, no bounce), a dust ring
+//     racing out over the ground and a brown-grey dust column; sized by the crater (the
+//     heavy gun's miss throws more than the light one's)
+//   - a destroyed tank: a clearly bigger fireball rolling up, more and higher debris, a big
+//     dust ring and a longer, thicker smoke column, after which the wreck smokes on (plumes)
+//   - a miss in the water: a white column of spray with drops falling back and mist at its foot
+//
 // Pools: two point pools of fixed size, allocated once (typed arrays, struct of arrays), so a
 // shot or a frame allocates nothing:
-//   glow   drawn additively: the muzzle flash and the fireball (short, warm, never a cartoon
-//          star: soft discs that cool from pale yellow to dark red as they die)
-//   matte  drawn with ordinary blending: smoke, dust, dirt, metal bits, water
-// Each pool is split into lanes, each lane a ring of its own fixed size (LANES), so one kind
-// of effect can never push out another: ten wreck plumes cannot evict the smoke of a fresh
-// explosion. A full lane reuses its oldest slot.
+//   glow   drawn additively: the muzzle flash, the fireball's hot core and the glare
+//   matte  drawn with ordinary blending: smoke, dust, earth, debris, water, and the fireball
+//          itself (unlit, in the last lane, so it is drawn over the smoke: an orange ball that
+//          darkens into smoke, never added up into a white disc)
+// Each pool is split into lanes, each lane a ring of its own fixed size (LANES, times the
+// preset's scale), so one kind of effect can never push out another: ten wreck plumes cannot
+// evict the smoke of a fresh explosion. A full lane reuses its oldest slot.
 //
-// Kinds (KINDS, their numbers are what the shaders read):
+// Kinds (KINDS, their numbers are what the shaders read; from SOLID_FROM on they are drawn as
+// firm lumps, before that as soft discs):
 //   flash   glow: the muzzle flash, about 0.08 s, along the gun
-//   fire    glow: the fireball, about 0.3-0.5 s, grows, rises a little
-//   smoke   dark smoke of an explosion: grows, rises slowly, drifts with the wind, 2-4 s
+//   fire    the fireball's puffs, 0.3 to 0.8 s, grow, rise, cool from orange to dark red-brown
+//   core    glow: the hot heart of an explosion, about 0.1 s
+//   glare   glow: a wide, faint warm flash on the ground under an explosion, about 0.15 s
+//   smoke   dark smoke of a hit or a destruction: the first burst and the column's puffs
+//   haze    brown-grey dust and smoke of a miss on land (its column)
 //   muzzle  light grey smoke at the muzzle, pushed forward, 1-1.6 s
-//   dust    light earth dust of a ground impact, low and wide
+//   dust    light earth dust racing out low over the ground
 //   plume   the slow column over a wreck (plumes below)
-//   dirt    clods thrown up by an explosion: fall under gravity and are gone where they land
-//           again (no bouncing)
+//   earth   the brown fountain of thrown earth: soft, thrown up, slowed by the air and falling
+//   mist    the pale spray at the foot of a water splash
+//   spout   the white column of a water splash: thrown up, falling back
+//   dirt    clods: fall under gravity and are gone where they land again (no bouncing)
 //   metal   dark bits from a hit on a tank, falling the same way
-//   drop    water thrown up by a miss in the water, falling back
-//   mist    the pale spray over that splash
+//   drop    water drops of a splash, falling back
 //
+// Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
+// dust rises as a column, not a ball, because it is emitted over a second or more (COLUMN per
+// blast type), each puff thrown up fast at first and rising on by its buoyancy.
 // Plumes: a wreck smokes for PLUME.life seconds (one emitter each, at most PLUME_MAX), dense
 // at first and thinning out to nothing; then the wreck stands cold (no permanent smoulder:
 // it would keep a phone drawing every frame after the match).
+//
+// A gas particle never sinks into the ground: its centre stays at least GAS_FLOOR of its size
+// above the floor it was born over (the view also draws it at its front, so a big puff is not
+// cut by the ground or a hull).
 
-export const KINDS = ['flash', 'fire', 'smoke', 'muzzle', 'dust', 'plume', 'dirt', 'metal', 'drop', 'mist'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'dirt', 'metal', 'drop'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
+export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
-export const WIND = { x: 0.7, z: 0.35 }; // m/s the smoke drifts (one wind for the island)
+export const WIND = { x: 1.1, z: 0.5 }; // m/s the smoke drifts (one wind for the island)
+export const GAS_FLOOR = 0.3;
 
-// Lanes per pool: [name, size]. The fixed caps per effect type.
+// Lanes per pool: [name, size] at scale 1 (high and medium). The fixed caps per effect type,
+// for about five impacts a second (ten tanks fighting) with room to spare (tests: no lane
+// fills in a long fight).
 export const LANES = {
-  glow: [['flash', 24], ['fire', 48]],
+  glow: [['flash', 24], ['core', 16], ['glare', 16]],
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 256], ['muzzle', 64], ['dust', 64], ['plume', 384], ['debris', 192], ['water', 64]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96]],
 };
 
-// Per kind: lane, life (s), size (m), growth (m/s), drag (1/s), gravity (falls), buoyancy
-// (m/s² up), opacity.
+// Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
+// drag (1/s), falls (gravity), buoyancy (m/s² up), opacity.
 export const SPEC = {
   flash: { pool: 'glow', lane: 'flash', life: [0.06, 0.09], size: [1, 1], grow: 4, drag: 0, falls: false, lift: 0, alpha: 0.85 },
-  fire: { pool: 'glow', lane: 'fire', life: [0.26, 0.42], size: [1.3, 2.0], grow: 2.8, drag: 3, falls: false, lift: 2.5, alpha: 0.62 },
-  smoke: { pool: 'matte', lane: 'smoke', life: [2.2, 3.6], size: [1.2, 2.0], grow: 1.6, drag: 1.8, falls: false, lift: 0.6, alpha: 0.62 },
+  fire: { pool: 'matte', lane: 'fire', life: [0.3, 0.55], size: [2.2, 3.2], grow: 4, drag: 3.5, falls: false, lift: 4, alpha: 1 },
+  core: { pool: 'glow', lane: 'core', life: [0.07, 0.11], size: [1.7, 2.1], grow: 5, drag: 0, falls: false, lift: 0, alpha: 0.55 },
+  glare: { pool: 'glow', lane: 'glare', life: [0.13, 0.17], size: [8, 9], grow: 10, drag: 0, falls: false, lift: 0, alpha: 0.24 },
+  smoke: { pool: 'matte', lane: 'smoke', life: [3.5, 5.5], size: [2.4, 3.4], grow: 2.2, drag: 0.9, falls: false, lift: 1.3, alpha: 0.9 },
+  haze: { pool: 'matte', lane: 'haze', life: [2.6, 4.0], size: [2.2, 3.2], grow: 2.4, drag: 1.1, falls: false, lift: 0.9, alpha: 0.7 },
   muzzle: { pool: 'matte', lane: 'muzzle', life: [1.0, 1.6], size: [0.6, 0.9], grow: 1.3, drag: 2.2, falls: false, lift: 0.3, alpha: 0.34 },
-  dust: { pool: 'matte', lane: 'dust', life: [1.2, 2.0], size: [1.4, 2.2], grow: 1.8, drag: 2.0, falls: false, lift: 0.1, alpha: 0.45 },
-  plume: { pool: 'matte', lane: 'plume', life: [5, 7.5], size: [1.1, 1.6], grow: 0.8, drag: 0.6, falls: false, lift: 0.15, alpha: 0.62 },
-  dirt: { pool: 'matte', lane: 'debris', life: [1.6, 2.4], size: [0.16, 0.34], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
-  metal: { pool: 'matte', lane: 'debris', life: [1.6, 2.4], size: [0.12, 0.26], grow: 0, drag: 0.2, falls: true, lift: 0, alpha: 1 },
-  drop: { pool: 'matte', lane: 'water', life: [1.2, 2.0], size: [0.26, 0.44], grow: 0.3, drag: 0.5, falls: true, lift: 0, alpha: 0.85 },
-  mist: { pool: 'matte', lane: 'water', life: [1.2, 2.0], size: [1.6, 2.4], grow: 2.2, drag: 2.0, falls: false, lift: 0.4, alpha: 0.42 },
+  dust: { pool: 'matte', lane: 'dust', life: [1.4, 2.2], size: [1.6, 2.4], grow: 3, drag: 2.4, falls: false, lift: 0.1, alpha: 0.55 },
+  plume: { pool: 'matte', lane: 'plume', life: [5, 7.5], size: [1.6, 2.3], grow: 1.2, drag: 0.6, falls: false, lift: 0.25, alpha: 0.62 },
+  earth: { pool: 'matte', lane: 'earth', life: [1.4, 2.0], size: [1.2, 2.2], grow: 1.6, drag: 1.3, falls: true, lift: 0, alpha: 0.9 },
+  mist: { pool: 'matte', lane: 'water', life: [2.8, 4.0], size: [3.0, 4.5], grow: 2.4, drag: 2.0, falls: false, lift: 0.4, alpha: 0.6 },
+  spout: { pool: 'matte', lane: 'water', life: [2.2, 3.0], size: [1.6, 2.8], grow: 1.4, drag: 0.8, falls: true, lift: 0, alpha: 0.92 },
+  dirt: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.25, 0.55], grow: 0, drag: 0.25, falls: true, lift: 0, alpha: 1 },
+  metal: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.2, 0.45], grow: 0, drag: 0.15, falls: true, lift: 0, alpha: 1 },
+  drop: { pool: 'matte', lane: 'water', life: [1.4, 2.2], size: [0.3, 0.55], grow: 0.3, drag: 0.5, falls: true, lift: 0, alpha: 0.9 },
 };
 
 const SPEC_BY_K = KINDS.map((k) => SPEC[k]);
+const SOFT_FALL = KINDS.map((k, i) => SPEC[k].falls && i < SOLID_FROM); // soft discs that fall (earth, spout)
 
 export const PLUME_MAX = 12; // wrecks smoking at once
 export const PLUME = {
@@ -69,29 +106,50 @@ export const PLUME = {
   back: 1.6, // metres behind the hull's centre
 };
 
-/** One pool of `lanes` [[name, size], ...]: struct of arrays, every slot free (kind -1). */
-export function createPool(lanes) {
-  const max = lanes.reduce((n, [, size]) => n + size, 0);
+export const COLUMN_MAX = 24; // explosion columns rising at once
+// Per blast type: the puffs' kind, how long the column is fed (s), puffs a second at first
+// (falling as (1 - age / life) ^ 1.5, so about rate x life / 2.5 puffs in all), how fast a puff
+// leaves upwards (m/s; the later ones slower), its size factor and the spread at its foot (m).
+export const COLUMN = {
+  ground: { kind: 'haze', life: 1.1, rate: 22, rise: [3.5, 6.5], size: 1, spread: 0.7 },
+  tank: { kind: 'smoke', life: 2.0, rate: 18, rise: [3, 5.5], size: 1.15, spread: 0.7 },
+  destroyed: { kind: 'smoke', life: 4.5, rate: 15, rise: [3.5, 6.5], size: 1.6, spread: 1.4 },
+};
+
+/** One pool of `lanes` [[name, size], ...] with every size times `scale` (at least 4): struct of arrays, every slot free (kind -1). */
+export function createPool(lanes, scale = 1) {
+  const sized = lanes.map(([name, size]) => [name, Math.max(4, Math.round(size * scale))]);
+  const max = sized.reduce((n, [, size]) => n + size, 0);
   const laneOf = {};
   let start = 0;
-  for (const [name, size] of lanes) { laneOf[name] = { start, size, next: 0 }; start += size; }
+  for (const [name, size] of sized) { laneOf[name] = { start, size, next: 0 }; start += size; }
   return {
     max, lanes: laneOf,
     x: new Float32Array(max), y: new Float32Array(max), z: new Float32Array(max),
     vx: new Float32Array(max), vy: new Float32Array(max), vz: new Float32Array(max),
     age: new Float32Array(max), life: new Float32Array(max), size: new Float32Array(max),
-    floor: new Float32Array(max), // ground height where a falling particle lands
+    floor: new Float32Array(max), // ground height: where a falling particle is gone, what gas stays above
     scale: new Float32Array(max), // opacity factor given at birth (a thinning plume)
     seed: new Float32Array(max), // 0..1, the shape of a smoke puff
     kind: new Int8Array(max).fill(-1),
   };
 }
 
-/** Both pools and the plume emitters: the whole effect state, allocated once. */
-export function createFx() {
+/**
+ * Both pools, the columns and the plume emitters: the whole effect state, allocated once.
+ * `scale` (default 1) sizes the lanes and the particle counts of every blast (a cheaper
+ * preset: fewer, the same size).
+ */
+export function createFx({ scale = 1 } = {}) {
   return {
-    glow: createPool(LANES.glow),
-    matte: createPool(LANES.matte),
+    scale,
+    glow: createPool(LANES.glow, scale),
+    matte: createPool(LANES.matte, scale),
+    columns: {
+      x: new Float32Array(COLUMN_MAX), y: new Float32Array(COLUMN_MAX), z: new Float32Array(COLUMN_MAX),
+      floor: new Float32Array(COLUMN_MAX), age: new Float32Array(COLUMN_MAX), owed: new Float32Array(COLUMN_MAX),
+      size: new Float32Array(COLUMN_MAX), type: new Int8Array(COLUMN_MAX), live: new Uint8Array(COLUMN_MAX), next: 0,
+    },
     plumes: {
       x: new Float32Array(PLUME_MAX), y: new Float32Array(PLUME_MAX), z: new Float32Array(PLUME_MAX),
       age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
@@ -103,7 +161,7 @@ const lerp = (r, a, b) => a + (b - a) * r;
 
 /**
  * A new particle of `kind` at (x, y, z) with velocity (vx, vy, vz); `floor` the ground height
- * where a falling one is gone. Returns its slot.
+ * where a falling one is gone (and gas stays above). Returns its slot.
  */
 export function spawn(fx, kind, x, y, z, vx, vy, vz, floor, rand, sizeScale = 1, alphaScale = 1) {
   const s = SPEC[kind];
@@ -145,34 +203,66 @@ export function emitShot(fx, x, y, z, dx, dz, heavy, floor, rand) {
   }
 }
 
-// Explosions per kind of impact: [kind, count, size factor, speed out (m/s), speed up (m/s)].
+// Explosions per kind of impact: [kind, count, size factor, speed out (m/s), speed up (m/s),
+// height of birth above the burst (m, times the blast's scale)]. Speeds are the most a
+// particle gets (each draws between about 0.4 and 1 of them).
 export const BLASTS = {
-  ground: [['fire', 3, 1, 1.5, 1.5], ['smoke', 6, 1, 1.6, 1.2], ['dust', 4, 1, 3, 0.4], ['dirt', 16, 1, 4.5, 7]],
-  tank: [['fire', 3, 0.9, 1.2, 1.2], ['smoke', 5, 0.9, 1.2, 1.2], ['metal', 7, 1, 4, 5.5], ['dirt', 4, 0.9, 3, 4]],
-  wreck: [['fire', 2, 0.7, 1, 1], ['smoke', 3, 0.8, 1, 1], ['metal', 3, 1, 3, 4]],
-  destroyed: [['fire', 5, 1.5, 2.2, 2.5], ['smoke', 10, 1.4, 2, 1.6], ['metal', 12, 1.1, 5, 8], ['dirt', 8, 1, 4, 6], ['dust', 3, 1.3, 3, 0.4]],
-  water: [['drop', 22, 1, 1.8, 9], ['mist', 6, 1, 1.5, 1.6]],
+  ground: [
+    ['core', 1, 0.9, 0, 0, 0.5], ['fire', 3, 0.75, 2, 2.5, 0.8], ['glare', 1, 0.8, 0, 0, 0.2],
+    ['earth', 24, 1.3, 4, 13, 0.3], ['dirt', 18, 1, 6, 12, 0.3], ['dust', 9, 1.3, 10, 0.5, 0.6], ['haze', 5, 1.1, 1.5, 2, 1.2],
+  ],
+  tank: [
+    ['core', 1, 1.3, 0, 0, 0], ['fire', 7, 1.4, 3, 3, 0.4], ['glare', 1, 1.1, 0, 0, -1.1],
+    ['metal', 10, 1, 5, 8, 0], ['dirt', 6, 0.8, 4, 6, -1.0], ['smoke', 6, 1.1, 2, 1.5, 0.6], ['dust', 5, 1.1, 7, 0.4, -0.8],
+  ],
+  wreck: [['core', 1, 0.7, 0, 0, 0], ['fire', 3, 0.7, 1.5, 2, 0.3], ['metal', 4, 1, 3, 5, 0], ['smoke', 3, 0.8, 1, 1, 0.5]],
+  destroyed: [
+    ['core', 2, 2.2, 0.5, 0.5, 0], ['fire', 16, 2.0, 4.5, 5.5, 0.8], ['glare', 1, 2, 0, 0, -1.4],
+    ['metal', 22, 1.2, 7, 15, 0.2], ['dirt', 14, 1, 6, 10, -1.2], ['earth', 10, 1.4, 3, 8, -1.2],
+    ['dust', 14, 1.7, 11, 0.6, -1.0], ['smoke', 12, 1.6, 3, 2, 1],
+  ],
+  water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
 };
+const FIXED_COUNT = new Set(['flash', 'fire', 'core', 'glare']); // the fireball keeps its count on every preset
 
 /**
  * An explosion of `type` (BLASTS: 'ground', 'tank', 'wreck', 'destroyed', 'water') at
- * (x, y, z), over ground at height `floor`.
+ * (x, y, z), over ground at height `floor`; `scale` (default 1) sizes it (a heavy gun's miss
+ * digs and throws more than a light one's): sizes times scale, speeds times its square root.
+ * Starts the type's smoke column (COLUMN), if it has one.
  */
-export function emitBlast(fx, type, x, y, z, floor, rand) {
+export function emitBlast(fx, type, x, y, z, floor, rand, scale = 1) {
   const parts = BLASTS[type];
+  const speed = Math.sqrt(scale);
   for (let b = 0; b < parts.length; b++) {
-    const part = parts[b], kind = part[0], count = part[1], sizeScale = part[2], out = part[3], up = part[4];
+    const part = parts[b], kind = part[0], sizeScale = part[2] * scale, out = part[3] * speed, up = part[4] * speed;
+    const count = FIXED_COUNT.has(kind) ? part[1] : Math.max(1, Math.round(part[1] * fx.scale));
     for (let k = 0; k < count; k++) {
       const a = rand() * Math.PI * 2, o = out * lerp(rand(), 0.35, 1);
-      const vy = up * lerp(rand(), kind === 'drop' ? 0.55 : 0.4, 1);
+      // Thrown things go up in a cone (the fastest out the least steep); gas puffs anywhere.
+      const vy = up * lerp(rand(), kind === 'drop' || kind === 'spout' || kind === 'earth' ? 0.5 : 0.35, 1);
       // Fire and smoke start a little spread out, so the ball is not one disc.
-      const spread = kind === 'fire' || kind === 'smoke' ? 0.6 * sizeScale : 0.2;
-      const px = x + Math.cos(a) * spread * rand(), pz = z + Math.sin(a) * spread * rand();
-      // Water and dirt are thrown from the ground; fire and smoke start where the shell burst.
-      const py = kind === 'drop' || kind === 'mist' ? floor + 0.1 : y;
+      const gas = kind === 'fire' || kind === 'smoke' || kind === 'haze';
+      const spread = (gas ? 0.7 : kind === 'core' || kind === 'glare' ? 0 : 0.3) * sizeScale * rand();
+      const px = x + Math.cos(a) * spread, pz = z + Math.sin(a) * spread;
+      const py = Math.max(floor + 0.05, y + part[5] * scale);
       spawn(fx, kind, px, py, pz, Math.cos(a) * o, vy, Math.sin(a) * o, floor, rand, sizeScale);
     }
   }
+  if (COLUMN[type]) startColumn(fx, type, x, Math.max(floor, y - 0.5), z, floor, scale);
+}
+
+const COLUMN_TYPES = Object.keys(COLUMN);
+
+/** An explosion's column of `type` (COLUMN) rising from (x, y, z) over ground `floor`. Returns its emitter. */
+export function startColumn(fx, type, x, y, z, floor, scale = 1) {
+  const c = fx.columns;
+  let i = -1;
+  for (let k = 0; k < COLUMN_MAX; k++) if (!c.live[k]) { i = k; break; }
+  if (i < 0) { i = c.next; c.next = (c.next + 1) % COLUMN_MAX; }
+  c.x[i] = x; c.y[i] = y; c.z[i] = z; c.floor[i] = floor;
+  c.age[i] = 0; c.owed[i] = 0.6; c.size[i] = scale; c.type[i] = COLUMN_TYPES.indexOf(type); c.live[i] = 1;
+  return i;
 }
 
 /** A wreck starts to smoke at (x, z) on ground height y, facing `heading`. Returns its emitter or -1. */
@@ -194,9 +284,25 @@ export function plumeStrength(age) {
   return age >= PLUME.life ? 0 : (1 - age / PLUME.life) ** PLUME.thin;
 }
 
-/** Moves every particle on by `dt` seconds, emits the plumes' puffs, frees the dead and the landed. */
+/** Moves every particle on by `dt` seconds, feeds the columns and plumes, frees the dead and the landed. */
 export function stepFx(fx, dt, rand) {
   if (!(dt > 0)) return;
+  const c = fx.columns;
+  for (let i = 0; i < COLUMN_MAX; i++) {
+    if (!c.live[i]) continue;
+    const spec = COLUMN[COLUMN_TYPES[c.type[i]]];
+    const t = c.age[i] / spec.life;
+    c.age[i] += dt;
+    if (t >= 1) { c.live[i] = 0; continue; }
+    c.owed[i] += spec.rate * fx.scale * (1 - t) ** 1.5 * dt;
+    while (c.owed[i] >= 1) {
+      c.owed[i] -= 1;
+      const s = c.size[i] * spec.size, a = rand() * Math.PI * 2, r = rand() * spec.spread * s;
+      const rise = lerp(rand(), spec.rise[0], spec.rise[1]) * (1 - 0.5 * t) * Math.sqrt(c.size[i]);
+      spawn(fx, spec.kind, c.x[i] + Math.cos(a) * r, c.y[i] + 0.5 * s, c.z[i] + Math.sin(a) * r,
+        Math.cos(a) * 0.6, rise, Math.sin(a) * 0.6, c.floor[i], rand, s * lerp(t, 0.85, 1.15));
+    }
+  }
   const p = fx.plumes;
   for (let i = 0; i < PLUME_MAX; i++) {
     if (!p.live[i]) continue;
@@ -208,7 +314,7 @@ export function stepFx(fx, dt, rand) {
       p.owed[i] -= 1;
       const a = rand() * Math.PI * 2, r = rand() * 0.5;
       spawn(fx, 'plume', p.x[i] + Math.cos(a) * r, p.y[i], p.z[i] + Math.sin(a) * r,
-        Math.cos(a) * 0.2, lerp(rand(), PLUME.rise[0], PLUME.rise[1]), Math.sin(a) * 0.2, 0, rand,
+        Math.cos(a) * 0.2, lerp(rand(), PLUME.rise[0], PLUME.rise[1]), Math.sin(a) * 0.2, p.y[i] - PLUME.height, rand,
         lerp(strength, 0.7, 1), lerp(strength, 0.45, 1));
     }
   }
@@ -226,7 +332,7 @@ function stepPool(pool, dt) {
     const damp = Math.exp(-s.drag * dt);
     if (s.falls) {
       pool.vx[i] *= damp; pool.vz[i] *= damp;
-      pool.vy[i] -= GRAVITY * dt;
+      pool.vy[i] = pool.vy[i] * (SOFT_FALL[k] ? damp : 1) - GRAVITY * dt;
     } else {
       // Gas: slows down towards the wind and rises by its buoyancy.
       pool.vx[i] = WIND.x + (pool.vx[i] - WIND.x) * damp;
@@ -234,8 +340,13 @@ function stepPool(pool, dt) {
       pool.vy[i] = pool.vy[i] * damp + s.lift * dt;
     }
     pool.x[i] += pool.vx[i] * dt; pool.y[i] += pool.vy[i] * dt; pool.z[i] += pool.vz[i] * dt;
-    pool.size[i] += s.grow * dt;
-    if (s.falls && pool.vy[i] < 0 && pool.y[i] <= pool.floor[i]) pool.kind[i] = -1; // landed: gone, no bounce
+    pool.size[i] += s.grow * dt * Math.max(0, 1 - pool.age[i] / pool.life[i]);
+    if (s.falls) {
+      if (pool.vy[i] < 0 && pool.y[i] <= pool.floor[i]) pool.kind[i] = -1; // landed: gone, no bounce
+    } else {
+      const low = pool.floor[i] + GAS_FLOOR * pool.size[i];
+      if (pool.y[i] < low) { pool.y[i] = low; if (pool.vy[i] < 0) pool.vy[i] = 0; }
+    }
   }
 }
 
@@ -244,8 +355,11 @@ export function fxAlpha(pool, i) {
   const k = pool.kind[i];
   if (k < 0) return 0;
   const s = SPEC_BY_K[k], t = pool.age[i] / pool.life[i];
-  const fadeIn = k === K.flash || s.falls ? 1 : Math.min(1, pool.age[i] / 0.12);
-  const out = s.falls ? 1 - Math.max(0, (t - 0.85) / 0.15) : k === K.flash || k === K.fire ? (1 - t) ** 1.2 : (1 - t) ** 1.6;
+  const firm = k >= SOLID_FROM;
+  const fadeIn = k === K.flash || k === K.core || k === K.glare || firm ? 1 : Math.min(1, pool.age[i] / (k === K.fire ? 0.04 : 0.12));
+  const out = firm ? 1 - Math.max(0, (t - 0.85) / 0.15)
+    : SOFT_FALL[k] ? (1 - t) ** 0.7 // thrown earth and spray stay dense until they come down
+      : k === K.flash || k === K.fire || k === K.core || k === K.glare ? (1 - t) ** 1.2 : (1 - t) ** 1.6;
   return s.alpha * pool.scale[i] * fadeIn * out;
 }
 
@@ -256,18 +370,21 @@ export function poolAlive(pool) {
   return n;
 }
 
-/** True while anything is alive or a wreck still smokes. */
+/** True while anything is alive, a column still rises or a wreck still smokes. */
 export function fxActive(fx) {
   for (let i = 0; i < PLUME_MAX; i++) if (fx.plumes.live[i]) return true;
+  for (let i = 0; i < COLUMN_MAX; i++) if (fx.columns.live[i]) return true;
   return poolAlive(fx.glow) > 0 || poolAlive(fx.matte) > 0;
 }
 
-/** Empties every pool and stops every plume (a new match). */
+/** Empties every pool and stops every column and plume (a new match). */
 export function clearFx(fx) {
   for (const pool of [fx.glow, fx.matte]) {
     pool.kind.fill(-1);
     for (const lane of Object.values(pool.lanes)) lane.next = 0;
   }
+  fx.columns.live.fill(0);
+  fx.columns.next = 0;
   fx.plumes.live.fill(0);
   fx.plumes.next = 0;
 }

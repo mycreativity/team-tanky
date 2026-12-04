@@ -70,13 +70,14 @@ const NO_SHELLS = [];
  * @param {object} terrain
  * @param {Map} models the tank models (main.js loadTankModels)
  * @param {object} wear the wear map
- * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, url?: string}} env
+ * @param {{focus(x, z, width): void, requestRender(): void, keepView?: boolean, url?: string, preset?: string}} env
+ *   preset: the quality preset's name, for the size of the combat effects (combat_view.js FX_SCALE)
  */
-export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, url = socketUrl(location) }) {
+export function createOnline(level, stage, terrain, models, wear, { focus, requestRender, keepView = false, url = socketUrl(location), preset }) {
   const tanks = createTankView(stage, level, models, { terrain });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes
-  const combat = createCombatView(stage, level, { terrain, wear, kindOf: (id) => kinds.get(id) ?? 'light' });
+  const combat = createCombatView(stage, level, { terrain, wear, kindOf: (id) => kinds.get(id) ?? 'light', preset });
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks });
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
