@@ -9,10 +9,12 @@
 <body>
 <main>
   <header class="intro">
-    <p class="kicker">Polish task 10 · 4 December 2026</p>
-    <h1>Three brand directions</h1>
-    <p>Each direction is a complete proposal: a name, faction names, a wordmark and a mark, a palette, type, the character of the interface and the way the game speaks. Every mockup below is live HTML and CSS at the phone's size (844 x 390), drawn over real screenshots of the game, so it shows what the browser can actually draw.</p>
-    <p>The side colours keep their hue in all three: blue-grey for the fleet and rust for the mountain faction, because the tanks are painted that way.</p>
+    <p class="kicker">Polish task 10 · 4 December 2026 · round 2</p>
+    <h1>Brand directions, round 2: the visitors left</h1>
+    <p>After the first round (A, B and C, further down) the owner asked for more: today it is tanks and a pretty landscape, and it should get something futuristic, <strong>dystopian and cheerful at once, as if Earth was invaded by aliens who have already left things behind.</strong></p>
+    <p>D, E and F are three answers to that. They differ in who the factions are, in how dark and how playful they are, and in what the visitors left. Each is a complete proposal: a story, a name, faction names, a wordmark and a mark, a palette, type, the character of the interface and the voice. The island and the tanks stay exactly as they are on screen; the alien layer lives in the interface, the names, the voice and the story. Objects the story places in the world are described, with image prompts in <code>art/prompts/alien-leftovers.md</code>; nothing is built.</p>
+    <p>Every mockup is live HTML and CSS at the phone's size (844 x 390) over real screenshots of the game. The side colours keep their hue in every direction: blue-grey for the fleet and rust for the mountain faction, because the tanks are painted that way.</p>
+    <p>The owner's wish overrides <code>art/LOOK_AND_FEEL.md</code> where they conflict. Each direction lists the rules it bends. What still holds everywhere: readable on a 6 inch phone over sand and forest, an interface that stays quiet next to the battle, no comic flashes, no bouncing.</p>
   </header>
 
   <section>
@@ -26,13 +28,31 @@
   </section>
 
   <section>
-    <h2>Side by side</h2>
-    <p>The start screen, the match and the end card of each direction, over the same screenshots.</p>
+    <h2>Round 2 side by side</h2>
+    <p>The start screen, the match and the end card of D, E and F, over the same screenshots. From left to right they go from cheerful to dark.</p>
     <div class="compare" id="compare"></div>
   </section>
 
-  <section class="recommend">
-    <h2>Recommendation: B, Tide &amp; Tor</h2>
+  <section class="recommend" id="recommend">
+    <h2>Recommendation: E, Prize Island</h2>
+    <ul>
+      <li><strong>It is dystopian and cheerful in the same breath.</strong> The cheer is the Host's voice ("A winner!", "The crowd is delighted"); the dystopia is that nobody chose to play, and that the factions lost their names. D is mostly cheerful and F mostly dark; E is the one where every line is both, which is what was asked.</li>
+      <li><strong>It fits the game as it is.</strong> The plateau becomes the Podium and the capture rule becomes the show's rule, so nothing about the match changes. Team Blue and Team Rust are named after the paint the tanks already wear, so no tank model has to change. F needs teal lanterns on the mountain tanks to tell its story; D wants a saucer on the plateau.</li>
+      <li><strong>It stays quiet and readable.</strong> Dark glass at 92 % reads over bright sand and dark forest alike, the HUD is one thin strip, and plateau events arrive as lower thirds at the bottom, away from the fight. The numbers are monospaced, so the clock never shifts.</li>
+      <li><strong>It gives the game a character to remember:</strong> the Host. A friendly eye that runs the show can carry the title screen, the loading screen, the end card and later the sound (task 05).</li>
+      <li><strong>Its risks:</strong> black and acid lime can read as an esports or tech product rather than a game about a warm island; the Host must speak rarely or it becomes tiresome; Space Grotesk is a common typeface. If E's story is right but its look is too cold, it can be combined with C's quiet panels or B's paper cards from the first round.</li>
+    </ul>
+    <p>D is the choice if the game should be light and funny first, and it can keep the name Team Tanky. F is the choice if the alien story should feel eerie and the game should become more atmospheric.</p>
+  </section>
+
+  <div id="directions"></div>
+
+  <section class="round1">
+    <h2>First round: A, B and C</h2>
+    <p>The first three directions, before the alien story. They are kept here so their looks can be mixed with a round-2 story: for example E's story and voice with C's quiet panels, or D's story with B's paper and brass.</p>
+    <div class="compare" id="compare1"></div>
+      <div class="recommend">
+    <h3>The first-round recommendation was B, Tide &amp; Tor</h3>
     <ul>
       <li><strong>It is the only one that gives the game a world.</strong> The name comes from the two factions and the two ends of the island, so the title, the factions and the map tell one story.</li>
       <li><strong>It reads best over the island.</strong> Light paper cards carry their own ground, so text is as clear over bright sand as over dark forest. The two dark directions lean on the picture behind them.</li>
@@ -42,21 +62,23 @@
     </ul>
     <p>A is the safe choice if you want it to say "tank game" at a glance and keep the current name. C changes least from today and is the cheapest to build.</p>
     <p>Mixing is possible: for example B's name and factions with C's interface. Say so and task 11 builds that.</p>
-  </section>
+  </div>
 
-  <div id="directions"></div>
+    <details class="r1"><summary>Show A, B and C in full</summary><div id="directions1"></div></details>
+  </section>
 
   <section>
     <h2>Notes</h2>
     <ul>
-      <li><strong>Names were checked with a web search only,</strong> on 4 December 2026, not against trademark registers. Found: "Tanky Tanks" (a tank shooter on Steam and Switch) and "Tanky.io" (a browser tank game) sit close to "Team Tanky". "Iron Tides" and "Tide of Iron" exist, so "Iron Tide" was dropped. Nothing turned up for "Tide &amp; Tor" or for a video game called "Tableland". "The High Ground" is an unfinished tactics game on itch.io and "High Ground" a 1990 board wargame.</li>
+      <li><strong>Names were checked with a web search only,</strong> on 4 December 2026, not against trademark registers. Round 2: nothing found for "Saucer Island" or "Prize Island". "Glowfall" was dropped because several games use it. "Finders Keepers" is a 1985 home-computer game. "Strange Light" is close to "The Strange Lights", a 2026 indie horror game. "Kindled", "The Host's Game" and "The Light on the Hill" were not checked. Round 1: "Tanky Tanks" and "Tanky.io" sit close to "Team Tanky"; nothing turned up for "Tide &amp; Tor" or "Tableland"; "The High Ground" and "High Ground" exist.</li>
       <li><strong>The loading screen is on a flat ground,</strong> not over a screenshot: nothing of the island exists while it loads.</li>
       <li><strong>The wordmarks here are live text</strong> in the direction's typeface. After the choice they are converted to outlines and stored as SVG files with the mark.</li>
       <li><strong>Contrast numbers</strong> are computed in this page from the colours shown. The island's lightest and darkest ground were sampled from the screenshots (the 98th and 2nd percentile by luminance).</li>
-      <li><strong>Fonts:</strong> all five families are under the SIL Open Font License 1.1 and are stored with their licence texts in <code>art/brand/fonts/</code>.</li>
-      <li><strong>Safe area:</strong> corner buttons sit 48 px from the sides and 21 px from the bottom, inside the notch and the home bar of an iPhone in landscape. Every button is at least 44 px.</li>
+      <li><strong>Fonts:</strong> all eleven families are under the SIL Open Font License 1.1 and are stored with their licence texts in <code>art/brand/fonts/</code>. After the choice, only the chosen ones stay.</li>
+      <li><strong>Safe area:</strong> corner buttons sit 48 px from the sides and 21 px from the bottom, inside the notch and the home bar of an iPhone in landscape. Every button has a hit area of at least 44 px.</li>
       <li><strong>End card statistics</strong> (tanks destroyed, hit rate, time on the plateau) come from polish task 08.</li>
       <li><strong>Force counts, the plateau line, the opening banner and the edge marker</strong> in the match mockups come from polish tasks 07 and 08. They are not in the game yet.</li>
+      <li><strong>Alien objects in the world</strong> (the saucer, the Podium, the light, growths, pylons) are not built and no level is changed. Image prompts for them are in <code>art/prompts/alien-leftovers.md</code>.</li>
     </ul>
   </section>
 </main>

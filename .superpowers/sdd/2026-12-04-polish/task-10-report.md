@@ -75,3 +75,120 @@ Other checks:
 - **Mijn advies is B.** Het geeft het spel een eigen wereld. De lichte kaarten zijn goed leesbaar boven zand én bos. Het lijkt het minst op andere tankspellen.
 - **Risico's van B:** de kaarten bedekken meer van het beeld, dus de HUD moet één smalle strook blijven. De klok heeft vaste cijfervakjes nodig.
 - Mengen kan ook, bijvoorbeeld de naam van B met de interface van C.
+
+---
+
+# Round 2: the visitors left
+
+The owner chose none of A, B and C. They asked for more: "today it is tanks and a pretty landscape". They want something futuristic added, dystopian and cheerful at once, as if Earth was invaded by aliens who already left things behind. Status: **waiting for the owner's choice again.** Item 4 (`art/BRAND.md` and the final SVGs) has not started.
+
+## Owner page
+
+Same page, now led by round 2: `/Users/jaspersteenweg/Projects/team-tanky-brand/art/brand/index.html`. It opens directly in a browser or through `python3 -m http.server`. Its order:
+1. The brief.
+2. Today.
+3. D, E and F side by side, with a voice table.
+4. The recommendation.
+5. D, E and F in full.
+6. A smaller "First round" section: A, B and C side by side, the old recommendation, and the full A, B and C sections in a collapsed `<details>`.
+7. Notes.
+
+## Screenshots to show the owner
+
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/11-round2-side-by-side.png`: start, match and end card of D, E and F.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/12-direction-d-saucer-island.png`: D in full.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/13-direction-e-prize-island.png`: E in full.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/14-direction-f-strange-light.png`: F in full.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/15-round2-recommendation.png`: the recommendation.
+- `/Users/jaspersteenweg/Projects/team-tanky-brand/.superpowers/sdd/2026-12-04-polish/task-10-shots/16-first-round-small.png`: A, B and C in the smaller first-round section.
+
+## The three directions
+
+| | D: Saucer Island | E: Prize Island | F: Strange Light |
+|---|---|---|---|
+| Tone | cheerful 70 / dystopian 30 | 50 / 50 | cheerful 30 / dystopian 70 |
+| Story | The visitors left in a hurry, and their stuff is worth a fortune. Two salvage crews race for it; a crashed saucer lies on the plateau. | The visitors left the Host behind, a polite floating eye that runs the duel as a TV show and pays the winner in alien tech. Nobody chose to play. | The visitors left a light on the plateau. The hill people came back from it changed; the fleet holds out. |
+| Factions | The Beachcombers, The Magpies | Team Blue, Team Rust (the Host's names, after the paint) | The Holdouts, The Kindled |
+| Plateau becomes | the saucer | the Podium (a black monolith) | the light |
+| Look | cream enamel cards, pills, a mint glow button | studio black glass, acid lime, TV lower thirds, the Host's eye as avatar | night-blue panels with teal corner ticks, alien glyph ornaments, cut corners |
+| Type (OFL) | Unbounded, Nunito | Space Grotesk, Space Mono Bold | Syne 800, IBM Plex Sans |
+| Win / lose | Finders keepers! / Losers weepers. | A winner! / Eliminated | The light is ours / The light is theirs |
+
+Each direction has every part the brief lists. The page also adds for each one:
+- a story;
+- what the visitors left;
+- which `LOOK_AND_FEEL.md` rules it bends, and which rules it keeps.
+
+## What was built
+
+- **`art/brand/directions.js`:** the round-2 data, and mockup builders `D`, `E` and `F`. The `compare()` function is now generic and runs once per round. The specimen, the wordmark ink and the icon style are looked up per direction. F's glyphs are SVG.
+- **`directions.css`:** the `.d`, `.e` and `.f` styles and six new `@font-face` rules.
+- **`index.html`:** rewritten for round 2. The round-1 content is kept in its own section.
+- **`art/brand/fonts/`:** six new families, each with its OFL text. They are recorded in `art/sources/README.md`.
+- **`art/prompts/alien-leftovers.md`** (new): image prompts for the owner to generate the alien objects. Each direction has two object sheets and one scene, in the style of the existing prompts.
+
+No game source was changed. No level and no 3D was touched.
+
+## What was measured
+
+All of this was rendered in headless Chrome.
+
+- **Rendering:** 48 mockups, and every font face reports `loaded`.
+- **Clock digits:**
+
+  | Direction | Typeface | Digit widths at HUD size |
+  |---|---|---|
+  | D | Unbounded | equal, 14.8 px |
+  | E | Space Mono | equal, 12.9 px |
+  | F | IBM Plex Sans | equal, 12.0 px |
+
+  None of the new clocks shifts.
+- **Contrast, text on its own panel:**
+  - All pass: D plum on cream is 13.5, E text on glass 17.1, F text on night 15.2.
+  - Button text: plum on mint is 8.5, black on lime 14.7, teal on night 12.4.
+  - D needed darker ink tints of the side colours for side names on cream: `#46627d` measures 5.7 and `#8c4220` 6.5.
+  - E and F use the side colours directly as text: 5.3 to 7.4.
+  - With the panels at 90 to 92 % over the lightest ground, text still measures 13.3 (F) and 15.7 (E).
+  - Side hues stay within 2° of `SIDE_COLOR`.
+- **Fixed after looking:** F's display type, Syne 800, was too wide at first. The title ran under the corner buttons and the end-card title wrapped onto two lines. I reduced the size and letter-spacing.
+
+## Recommendation: E, Prize Island
+
+- It is the one where every line is dystopian and cheerful at once, which is what the owner asked for. D leans cheerful and F leans dark.
+- It fits the game unchanged. The plateau rule becomes the show's rule, and the team names come from the existing paint, so no tank model changes. F needs teal lanterns on the mountain tanks; D wants a saucer model.
+- The dark glass reads over sand and forest alike. The HUD is one strip, and events arrive at the bottom as lower thirds, away from the fight.
+- The Host gives the game a memorable character.
+
+Risks of E:
+- Black and lime can look like an esports or tech product.
+- The Host must speak rarely, or it becomes tiresome.
+- Space Grotesk is common.
+
+Possible mix: E's story and voice with C's quiet panels or B's paper cards.
+
+## What the owner must judge
+
+1. D, E, F, a mix, or a mix with a first-round look.
+2. The name, from the chosen direction's candidates.
+3. Optionally, generate the prompts in `art/prompts/alien-leftovers.md` for the direction in question, to see the leftovers in the world.
+
+## Caveats
+
+- **Names** were checked by web search only, on 4 December 2026:
+  - Nothing found for "Saucer Island" or "Prize Island".
+  - "Glowfall" is taken several times and was dropped.
+  - "Finders Keepers" is a 1985 game.
+  - "Strange Light" is close to "The Strange Lights", a 2026 horror game.
+  - "Kindled", "The Host's Game" and "The Light on the Hill" were not checked.
+- **Mockup parts from tasks 07 and 08** (force pips, plateau lines, opening banner, edge marker, end-card statistics) are still not in the game.
+- **Fonts:** the font folder now holds eleven families. Only the chosen ones stay after item 4.
+
+## Korte samenvatting voor de eigenaar (Nederlands), ronde 2
+
+- **D, Saucer Island (vrolijk):** de buitenaardsen vertrokken halsoverkop en hun spullen zijn goud waard. Twee bergingsploegen, de Beachcombers en de Magpies, strijden om een neergestorte schotel op het plateau. Crème emaille, mintgroene gloed, ronde vormen.
+- **E, Prize Island (half om half):** de bezoekers lieten één machine achter, de Host. Dat is een beleefd zwevend oog dat het duel als tv-show presenteert ("A winner!", "Eliminated"). Het noemt de facties naar hun verf: Team Blue en Team Rust. Zwart glas, zuurgroen, ondertitelbalken zoals op tv.
+- **F, Strange Light (donker):** er kwam een lichtstraal neer op het plateau, die nooit meer uitging. Het bergvolk kwam er veranderd van terug, als de Kindled; de vloot houdt stand, als de Holdouts. Nachtblauwe panelen, een turquoise gloed en buitenaardse tekens.
+- **Mijn advies is E.** Daar is elke zin tegelijk vrolijk en dystopisch, precies wat je vroeg. Het past op het spel zonder iets aan tanks of regels te veranderen: het plateau wordt het Podium. Het blijft goed leesbaar boven zand en bos.
+- **Risico's van E:** zwart met zuurgroen kan als esports ogen. De Host moet spaarzaam praten.
+- A, B en C staan kleiner onderaan de pagina. Mengen kan, bijvoorbeeld het verhaal van E met de rustige panelen van C.
+- Voor de buitenaardse objecten (schotel, Podium, lichtstraal) staan beeldprompts klaar in `art/prompts/alien-leftovers.md`.

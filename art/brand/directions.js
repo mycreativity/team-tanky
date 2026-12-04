@@ -42,7 +42,8 @@ const ICON_A = { // stencil: the long strokes are cut by a bridge
   sound: 'M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6',
 };
 function icon(dir, name, size = 22) {
-  const style = { a: 'stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"', b: 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"', c: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' }[dir];
+  const style = { a: 'stroke-width="3" stroke-linecap="butt" stroke-linejoin="miter"', b: 'stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"', c: 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"',
+    d: 'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"', e: 'stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"', f: 'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' }[dir];
   const d = (dir === 'a' ? ICON_A : ICON)[name];
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" ${style}><path d="${d}"/></svg>`;
 }
@@ -84,7 +85,9 @@ const WORDMARK = {
   c: (ink) => `<text class="wm-c" fill="${ink}">TABLELAND</text>`,
 };
 // The viewBox is fitted to the text once the fonts are in (fitWordmarks).
-function wordmark(dir, ink, height = 56) { return `<svg class="wm" data-h="${height}" height="${height}" width="400" viewBox="0 -60 400 80">${WORDMARK[dir](ink)}</svg>`; }
+function wordmark(dir, ink, height = 56, onDark = false) { return `<svg class="wm" data-h="${height}" height="${height}" width="400" viewBox="0 -60 400 80">${WORDMARK[dir](ink, onDark)}</svg>`; }
+const WM_INK = { a: ['#2b2f24', '#ece4cf'], b: ['#2a2620', '#efe6cf'], c: ['#171b1e', '#f3f1ea'], d: ['#2a2240', '#fbf3e2'], e: ['#0d0e11', '#f2f2ec'], f: ['#121a24', '#eef0e8'] };
+const TITLE = { a: ['stencil', 'TEAM TANKY'], b: ['serif', 'Tide &amp; Tor'], c: ['wide', 'TABLELAND'], d: ['disp', 'Saucer Island'], e: ['disp', 'Prize Island'], f: ['disp', 'Strange Light'] };
 
 // ---------------------------------------------------------------- the three directions
 const STATS = [['Tanks destroyed', '5', '3'], ['Hit rate', '64%', '51%'], ['Time on the plateau', '3:12', '1:40']];
@@ -415,21 +418,403 @@ const C = {
   },
 };
 
-const BUILD = { a: A, b: B, c: C };
-const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518' };
+// ================================================================ Round 2: the visitors left
+// The owner asked for more: something futuristic, dystopian and cheerful at once, as if Earth
+// was invaded by aliens who already left things behind. Three directions: D, E, F.
+
+Object.assign(MARK, {
+  d: () => `
+    <rect width="180" height="180" rx="40" fill="#2a2240"/>
+    <path d="M72 96L50 156h80L108 96z" fill="#3ddbb0" opacity="0.38"/>
+    <g transform="rotate(-10 90 84)">
+      <path d="M60 80a30 28 0 0 1 60 0z" fill="#3ddbb0"/>
+      <ellipse cx="90" cy="86" rx="66" ry="18" fill="#fbf3e2"/>
+      <circle cx="52" cy="88" r="6" fill="#ffc94a"/><circle cx="90" cy="94" r="6" fill="#ffc94a"/><circle cx="128" cy="88" r="6" fill="#ffc94a"/>
+    </g>`,
+  e: () => `
+    <rect width="180" height="180" rx="40" fill="#0d0e11"/>
+    <circle cx="90" cy="80" r="46" fill="none" stroke="#c8f03c" stroke-width="12"/>
+    <circle cx="90" cy="80" r="16" fill="#c8f03c"/>
+    <path d="M56 138q34 22 68 0" fill="none" stroke="#c8f03c" stroke-width="10" stroke-linecap="round"/>`,
+  f: () => `
+    <defs><linearGradient id="fbeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cf0dc" stop-opacity="0"/><stop offset="1" stop-color="#5cf0dc" stop-opacity="0.9"/></linearGradient></defs>
+    <rect width="180" height="180" rx="40" fill="#121a24"/>
+    <path d="M80 0h20l16 114H64z" fill="url(#fbeam)"/>
+    <path d="M28 148l36-36h52l36 36z" fill="#e0a84a"/>
+    <path d="M90 90l9 11-9 11-9-11z" fill="#5cf0dc"/>`,
+});
+Object.assign(WORDMARK, {
+  d: (ink) => `<text class="wm-d" fill="${ink}">Saucer Island</text>`,
+  e: (ink, dark) => `<text class="wm-e" fill="${ink}">PRIZE <tspan fill="${dark ? '#c8f03c' : '#5f7a0c'}">ISLAND</tspan></text>`,
+  f: (ink, dark) => `<text class="wm-f" fill="${ink}">STRANGE <tspan fill="${dark ? '#5cf0dc' : '#14786c'}">LIGHT</tspan></text>`,
+});
+
+// Invented alien glyphs for F: ornaments and separators only, never text to read.
+const GLYPHS = ['M2 2v10M2 7l6-5', 'M1 12L5 2l4 10M3 8h4', 'M5 1v12M1 4h8M2 10h6', 'M1 2h8v4H1zM5 6v7', 'M2 12V2l6 10V2', 'M5 3a4 4 0 1 0 .01 0M5 1v2', 'M1 2l8 10M9 2L5 7'];
+function glyphs(n, h = 12, start = 0) {
+  let p = '';
+  for (let i = 0; i < n; i++) p += `<path transform="translate(${i * 14} 0)" d="${GLYPHS[(i + start) % GLYPHS.length]}"/>`;
+  return `<svg class="glyphs" height="${h}" viewBox="0 0 ${n * 14} 14" width="${(h * n * 14) / 14}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">${p}</svg>`;
+}
+function stats(word) { return STATS.map(([k, a, b]) => [k.replace('the plateau', word), a, b]); }
+
+const DIRS2 = [
+  {
+    id: 'd', key: 'D', title: 'Saucer Island', tone: 'cheerful 70 / dystopian 30',
+    idea: 'The visitors left in a hurry and their stuff is worth a fortune. A cheerful salvage race over the ruins of an invasion: cream enamel, mint glow, a round space-age face.',
+    story: 'One summer the visitors came. They hovered, took some cows, rearranged a few fields and left in a hurry, leaving their things behind. The things still hum and glow and are worth a fortune. Two salvage crews want them; the biggest prize, a crashed saucer, lies on the plateau. Dystopian underneath (an invasion happened, nobody knows why they left or whether they come back), cheerful on top (people turned it into a treasure hunt).',
+    leftovers: [
+      ['The saucer', 'a tilted, half-buried saucer hull on the plateau, cream enamel and dull steel, its rim lights still blinking slowly; it is the thing to hold, where the capture ring is now'],
+      ['Glow pods', 'mint-glowing pods the size of a barrel, half sunk in grass and sand across the island'],
+      ['Flattened rings', 'rings pressed into the grass like crop circles, a pale pattern seen from the game camera'],
+    ],
+    bends: [
+      '<b>"Serious, but a game; not playful or cartoonish":</b> bent the most of the three. The voice jokes and the shapes are rounded and friendly.',
+      '<b>"The fort is from the same era as the tanks":</b> the saucer and the pods come from somewhere else, on purpose.',
+      '<b>Kept:</b> stylised realism in the world (the saucer is real metal, not a toy), the warm low sun, no comic flashes, a quiet HUD.',
+    ],
+    names: [
+      ['Saucer Island', 'The thing that came down and the place it came down on, in two words. Nothing found under it.'],
+      ['Team Tanky', 'The original playful name fits this direction again, as a crew name under the saucer.'],
+      ['Finders Keepers', 'The salvage rule as a title; but "Finders Keepers" is a 1985 home-computer game, so not for a store.'],
+    ],
+    factions: [['The Beachcombers', 'the fleet: they came by sea and take whatever washes up'], ['The Magpies', 'the mountain faction: they hoard anything that shines, and their lanterns hold salvaged glow']],
+    factionWhy: 'Nicknames, not armies: two crews after the same loot, neither one evil.',
+    fonts: [['Unbounded', 'wordmark, titles and the clock', 'SIL Open Font License 1.1'], ['Nunito', 'all other text', 'SIL Open Font License 1.1']],
+    clock: { cls: 'clock', font: 'Unbounded' },
+    palette: [
+      ['Cream', '#fbf3e2', 'cards, pills, the HUD', 'sunlit sand'],
+      ['Plum ink', '#2a2240', 'text, selected toggles', 'the night the visitors came'],
+      ['Glow mint', '#3ddbb0', 'primary button (plum text), salvage glow', 'the alien leftovers'],
+      ['Sunflower', '#ffc94a', 'saucer lights, small highlights', 'the ochre earth, brightened'],
+      ['Alert', '#e5407a', 'losses, warnings', ''],
+      ['Beachcombers', '#607e9a', 'side colour: bar, dots, marks', 'tank paint', 0],
+      ['Magpies', '#b0592f', 'side colour: bar, dots, marks', 'tank paint', 1],
+      ['Beachcombers ink', '#46627d', 'side names and banners on cream', 'the fleet colour, darker', 0],
+      ['Magpies ink', '#8c4220', 'side names and banners on cream', 'the mountain colour, darker', 1],
+    ],
+    panel: '#fbf3e2', fleet: '#607e9a', mount: '#b0592f', text: ['#46627d', '#8c4220'], word: 'the saucer',
+    paletteNote: 'Mint and sunflower are never text on cream; the mint button carries plum text (8.5 : 1). Cream measures low against the light ground, so every card keeps its plum drop edge and shadow.',
+    character: [
+      ['Shape', 'Fat rounded cards (22 px corners) and pills, like a kitchen appliance from a 1960s future.'],
+      ['Material', 'Cream enamel with a soft plum drop edge. The one glowing thing on screen is the mint button: the salvage glow.'],
+      ['HUD', 'One cream pill at the top: a round clock, a soft bar, and a badge per side with a dot per tank.'],
+      ['Motion', '220 ms ease-out. The primary button\'s glow swells once when it becomes active, then stays still. Nothing bounces or loops.'],
+      ['Icons', 'Chunky 2.5 px rounded strokes, friendly.'],
+    ],
+    voice: {
+      play: 'Go salvage', sizes: 'Large / Small / Tiny', waiting: 'Scanning the sky for another crew…', win: 'Finders keepers!', lose: 'Losers weepers.', draw: 'Nobody keeps anything',
+      destroyed: 'Every rival tank is scrap now.', taken: 'The saucer is yours', lost: 'They have the saucer', rematch: 'Again!', loading: 'Warming up the island…',
+      openFleet: 'The Beachcombers · west bay', openMount: 'The Magpies · east massif', goal: 'Scrap their tanks or keep the saucer.',
+      you: 'You', enemy: 'Them', tagline: 'They left. We stayed. Finders keepers.',
+    },
+  },
+  {
+    id: 'e', key: 'E', title: 'Prize Island', tone: 'cheerful 50 / dystopian 50',
+    idea: 'The visitors left one machine running: a polite eye that stages the duel as a TV show. Studio black, acid lime and lower thirds; the friendliest voice in the game is the most sinister one.',
+    story: 'The visitors left one thing behind on purpose: the Host, a polite floating eye that still runs the island as a show for an audience nobody has ever seen. It picks two crews, names them Team Blue and Team Rust, and pays the winner in alien technology. Whoever holds the Podium, a black monolith on the plateau, when the time runs out wins. Nobody chose to play. Everybody smiles.',
+    leftovers: [
+      ['The Podium', 'a black glass monolith on the plateau, about 6 m high, with a lime ring of light around its top that brightens for the side holding it'],
+      ['Broadcast pylons', 'thin black masts on the ridges, each with a single lime lens turned towards the fight'],
+      ['The Host', 'a floating eye the size of a car, matt white shell, lime iris; in the interface it appears as an avatar when it speaks'],
+    ],
+    bends: [
+      '<b>"Serious, but a game":</b> the menace is real and serious, but it is spoken as a game show.',
+      '<b>"Interface colours drawn from the island":</b> broken on purpose. Studio black and acid lime are the Host\'s colours, not the island\'s.',
+      '<b>"The fort is from the same era as the tanks":</b> the Podium and the pylons are alien.',
+      '<b>Kept:</b> stylised realism and the warm sun in the world, a small HUD, no flashing (the live dot is steady).',
+    ],
+    names: [
+      ['Prize Island', 'Cheerful on the poster, sinister once you know who hands out the prize. Nothing found under it.'],
+      ['The Host\'s Game', 'Puts the villain in the title; longer, and harder to fit under an icon. Not checked.'],
+      ['Team Tanky', 'Possible as the show\'s own name for the contest, said by the Host.'],
+    ],
+    factions: [['Team Blue', 'the fleet, as the Host calls them'], ['Team Rust', 'the mountain faction, as the Host calls them']],
+    factionWhy: 'The Host names them by their paint. That they lost their own names is the dystopian joke.',
+    fonts: [['Space Grotesk', 'wordmark, titles and all text', 'SIL Open Font License 1.1'], ['Space Mono Bold', 'the clock and every number (monospaced)', 'SIL Open Font License 1.1']],
+    clock: { cls: 'clock', font: 'Space Mono' },
+    palette: [
+      ['Glass', '#0d0e11', 'panels and lower thirds (92 % opaque)', 'none: the Host\'s studio black'],
+      ['On glass', '#f2f2ec', 'text', 'sun-bleached sand'],
+      ['Host lime', '#c8f03c', 'the Host, primary button (black text), live values', 'the alien leftovers'],
+      ['Alert', '#ff5c6c', 'losses, the live dot', ''],
+      ['Team Blue', '#8aa4bd', 'side colour and side names', 'tank paint', 0],
+      ['Team Rust', '#d4784a', 'side colour and side names', 'tank paint', 1],
+    ],
+    panel: '#0d0e11', panelAlpha: 0.92, fleet: '#8aa4bd', mount: '#d4784a', text: ['#8aa4bd', '#d4784a'], word: 'the Podium',
+    paletteNote: 'Lime is used as a fill with black text, as a bar and as text on black; all pass. Over the light ground the 92 % glass stays dark enough for every text colour.',
+    character: [
+      ['Shape', 'Sharp rectangles: TV lower thirds with a lime bar on the left, square buttons.'],
+      ['Material', 'Studio black glass, 92 % opaque, with lime hairlines. The Host\'s eye appears as an avatar whenever it speaks.'],
+      ['HUD', 'A black strip at the top: team names, a monospaced clock and a flat bar with a lime centre tick. Plateau events come as lower thirds, spoken by the Host.'],
+      ['Motion', 'Lower thirds wipe in from the left in 180 ms, linear, like broadcast graphics, and leave the same way. Nothing flashes or blinks; the live dot is steady.'],
+      ['Icons', '2 px square-ended outlines, broadcast style.'],
+    ],
+    voice: {
+      play: 'Enter the arena', sizes: 'Arena: Large / Small / Tiny', waiting: 'Finding you a worthy opponent…', win: 'A winner!', lose: 'Eliminated', draw: 'Nobody wins tonight',
+      destroyed: 'Every rival tank is out of the show.', taken: 'You hold the Podium! The crowd is delighted.', lost: 'The Podium changes hands. How exciting.',
+      rematch: 'Play again?', loading: 'Preparing the arena…', openFleet: 'Team Blue · west bay', openMount: 'Team Rust · east massif',
+      goal: 'Destroy the other team or hold the Podium. The Host is watching.', you: 'Team Blue', enemy: 'Team Rust',
+      youRow: 'Your team\'s name (Team Blue or Team Rust), on the left', enemyRow: 'The other team\'s name', tagline: 'The visitors left. The show goes on.',
+    },
+  },
+  {
+    id: 'f', key: 'F', title: 'Strange Light', tone: 'cheerful 30 / dystopian 70',
+    idea: 'The visitors left a light on the plateau, and the hill people came back from it changed. Night-blue instruments, a teal glow and alien glyphs, with dry human humour against it.',
+    story: 'The visitors never landed. They left a light: one evening a beam came down on the plateau, and it never went out. The hill people went up to it and came back changed; their lanterns burn teal now and they call themselves the Kindled. The fleet stayed away and holds out on the coast. Both want the light, for opposite reasons. The cheer is in the people: dry jokes, warm ochre, the stubbornness of the Holdouts.',
+    leftovers: [
+      ['The light', 'a soft teal column of light standing on the plateau from the sky to the ground, faint by day; it is the thing to hold, where the capture ring is now'],
+      ['Glass growths', 'teal crystal growths in rock crevices and on the old stone tower, spreading outwards from the plateau'],
+      ['Teal lanterns', 'the mountain tanks\' hanging lanterns glow teal instead of warm yellow (a change to the tank models, for a later task)'],
+    ],
+    bends: [
+      '<b>"Light: no dark mood":</b> the world stays sunlit, but the interface is night-blue and the story is the darkest of the three.',
+      '<b>"Stylised realism":</b> a beam of light and glowing crystal are not realistic; they stay soft and few.',
+      '<b>The factions:</b> the mountain people are no longer just a hill people; they are the Kindled, touched by the light.',
+      '<b>Kept:</b> the warm island, a readable HUD, no flashes; the glow settles once and never pulses.',
+    ],
+    names: [
+      ['Strange Light', 'Short and a little uneasy; says what came down. Close to "The Strange Lights", a 2026 indie horror game.'],
+      ['Kindled', 'The mountain faction\'s name as the title. One word. Not checked.'],
+      ['The Light on the Hill', 'Plain and story-like; long for an icon. Not checked.'],
+    ],
+    factions: [['The Holdouts', 'the fleet, who stayed away from the light'], ['The Kindled', 'the mountain faction, changed by it']],
+    factionWhy: 'One side resists, one side has been touched. The name tells you which side of the story you are on.',
+    fonts: [['Syne 800', 'wordmark and titles', 'SIL Open Font License 1.1'], ['IBM Plex Sans', 'all text and the clock (tabular figures)', 'SIL Open Font License 1.1']],
+    clock: { cls: 'clock', font: 'IBM Plex Sans' },
+    palette: [
+      ['Night', '#121a24', 'panels (90 % opaque)', 'the sea at dusk'],
+      ['On night', '#eef0e8', 'text', 'sea foam'],
+      ['Strange teal', '#5cf0dc', 'the light: primary button, plateau, corner ticks', 'the alien leftovers'],
+      ['Ochre', '#e0a84a', 'the clock in the last minute, warmth', 'the ochre earth'],
+      ['Alert', '#ff6a4d', 'losses, warnings', ''],
+      ['Holdouts', '#8ba5bd', 'side colour and side names', 'tank paint', 0],
+      ['Kindled', '#d0794a', 'side colour and side names', 'tank paint', 1],
+    ],
+    panel: '#121a24', panelAlpha: 0.9, fleet: '#8ba5bd', mount: '#d0794a', text: ['#8ba5bd', '#d0794a'], word: 'the light',
+    paletteNote: 'Teal is the only glow and is used for lines, the button outline and short labels; it passes as text on night. Light text straight over the island (the title) carries a dark shadow.',
+    character: [
+      ['Shape', 'Night-blue panels with teal corner ticks, like a scope; buttons with one cut corner.'],
+      ['Material', 'Dark instrument glass. The alien light is the only glow, on the primary button and the plateau. Invented alien glyphs serve as ornaments and separators, never as text you must read.'],
+      ['HUD', 'A night panel at the top: the clock in tabular figures, a thin bar with a glowing centre, side names with diamond pips.'],
+      ['Motion', '300 ms fade; the teal glow settles in once over 600 ms. Nothing slides or pulses.'],
+      ['Icons', '1.5 px outlines with round ends, teal on night.'],
+    ],
+    voice: {
+      play: 'Into the light', sizes: 'Large / Small / Tiny', waiting: 'Watching the sky for another player…', win: 'The light is ours', lose: 'The light is theirs', draw: 'The light burns on',
+      destroyed: 'Their last tank has gone dark.', taken: 'We hold the light', lost: 'They hold the light', rematch: 'Again, before dark', loading: 'Following the light…',
+      openFleet: 'The Holdouts · west bay', openMount: 'The Kindled · east massif', goal: 'Break their tanks, or hold the light.',
+      you: 'Holdouts', enemy: 'Kindled', youRow: 'Your faction\'s name, on the left', enemyRow: 'The other faction\'s name', tagline: 'Something left a light on.',
+    },
+  },
+];
+
+// ---------------------------------------------------------------- D: Saucer Island
+const D = {
+  tog(on = 0, h = 44, col = false) {
+    return ['Large', 'Small', 'Tiny'].map((n, i) => `<div class="pill tog ${i === on ? 'on' : ''}" style="${col ? '' : 'flex:1;'}height:${h}px">${n}</div>`).join('');
+  },
+  start(d) {
+    const v = d.voice;
+    return `
+      <div class="cream pill" style="left:48px;top:16px;width:44px;height:44px">${icon('d', 'menu')}</div>
+      <div class="disp" style="left:106px;top:14px;font-size:36px;line-height:1.05;color:var(--cream);text-shadow:0 2px 0 rgba(42,34,64,0.7),0 4px 14px rgba(0,0,0,0.5)">Saucer Island</div>
+      <div style="left:108px;top:58px;font-size:15px;color:var(--cream);text-shadow:0 1px 4px rgba(0,0,0,0.85)">${v.tagline}</div>
+      <div class="cream" style="right:48px;top:92px;width:280px;height:277px;padding:14px 18px 18px;display:flex;flex-direction:column;gap:8px">
+        <div style="font-size:13px;opacity:0.7;display:flex;align-items:center;gap:6px"><span class="glowdot"></span>Pick an island</div>
+        ${D.tog(0, 44, true)}
+        <div class="pill go" style="height:56px;font-size:19px;margin-top:6px">${v.play}</div>
+      </div>
+      <div class="cream pill" style="left:48px;bottom:21px;height:44px;padding:0 18px;font-size:15px">How to play</div>`;
+  },
+  match(d, seat) {
+    const v = d.voice, [yours, theirs] = seatColors(d, seat), [tYours, tTheirs] = seatText(d, seat);
+    const banner = seat === 'mount'
+      ? `<div class="cream" style="${CENTER}top:80px;padding:10px 22px;text-align:center;white-space:nowrap;border-radius:18px">
+           <div class="disp" style="font-size:17px;color:${tYours}">${v.openMount}</div><div style="font-size:13px">${v.goal}</div></div>`
+      : `<div class="cream pill" style="${CENTER}top:76px;height:32px;padding:0 14px;gap:8px;font-size:14px;border-radius:16px"><span class="glowdot"></span>${v.taken}</div>
+         <div class="cream pill" style="right:52px;top:180px;height:30px;padding:0 10px;gap:6px;font-size:13px;border-radius:15px"><i style="display:block;width:10px;height:10px;border-radius:50%;background:${theirs}"></i>2</div>`;
+    return `
+      <div class="cream pill" style="left:48px;top:12px;width:44px;height:44px">${icon('d', 'menu')}</div>
+      <div class="cream" style="${CENTER}top:10px;height:58px;padding:0 16px;border-radius:29px;display:flex;align-items:center;gap:12px">
+        <div style="text-align:center;font-size:12px;line-height:1.5;color:${tYours}">${v.you}<br>${pips(yours, 3, 2)}</div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div class="clock">07:42</div><div class="bar"><i style="left:0;width:34%;background:${yours}"></i><i class="mid"></i></div></div>
+        <div style="text-align:center;font-size:12px;line-height:1.5;color:${tTheirs}">${v.enemy}<br>${pips(theirs, 3, 2, 1, 0)}</div>
+      </div>
+      ${banner}
+      <div class="cream pill" style="left:48px;bottom:21px;height:44px;padding:0 20px;font-size:15px">All</div>
+      <div class="cream pill" style="right:48px;bottom:21px;width:44px;height:44px">${icon('d', 'full')}</div>`;
+  },
+  end(d) {
+    const v = d.voice;
+    return `
+      <div class="cream" style="left:202px;top:24px;width:440px;height:342px;padding:18px 24px;text-align:center;border-radius:28px">
+        <div class="disp" style="font-size:30px;line-height:1.1">${v.win}</div>
+        <div style="font-size:14px;margin-top:4px">${v.destroyed}</div>
+        <div style="display:flex;gap:8px;margin:14px 0">${stats(d.word).map(([k, a, b]) => `<div style="flex:1;background:rgba(42,34,64,0.07);border-radius:14px;padding:8px 4px">
+          <div class="disp" style="font-size:20px">${a}<span style="opacity:0.45;font-size:13px"> / ${b}</span></div><div style="font-size:11px;opacity:0.75">${k}</div></div>`).join('')}</div>
+        <div class="pill go" style="height:50px;font-size:18px">${v.rematch}</div>
+        <div style="display:flex;gap:6px;margin-top:10px">${D.tog()}</div>
+      </div>`;
+  },
+  loading(d) {
+    let dots = '';
+    for (let i = 0; i < 10; i++) dots += `<i style="display:block;width:10px;height:10px;border-radius:50%;background:${i < 6 ? 'var(--mint)' : 'rgba(251,243,226,0.2)'}"></i>`;
+    return `
+      <div style="left:0;right:0;top:0;bottom:0;background:radial-gradient(circle at 50% 36%, rgba(61,219,176,0.25), transparent 42%)"></div>
+      <div style="${CENTER}top:70px">${mark('d', 80)}</div>
+      <div class="disp" style="left:0;right:0;top:170px;text-align:center;font-size:38px;line-height:1;color:var(--cream)">Saucer Island</div>
+      <div style="${CENTER}top:234px;display:flex;gap:7px">${dots}</div>
+      <div style="left:0;right:0;top:256px;text-align:center;font-size:15px;color:var(--cream);opacity:0.85">${d.voice.loading}</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- E: Prize Island
+const E = {
+  sq(on = 0, w = 84, h = 48) {
+    return ['Large', 'Small', 'Tiny'].map((n, i) => `<div class="btn sq ${i === on ? 'on' : ''}" style="${w ? `width:${w}px;` : 'flex:1;'}height:${h}px">${n}</div>`).join('');
+  },
+  host(text, extra = '') {
+    return `<div class="glass" style="display:flex;align-items:center;gap:10px;padding:6px 14px 6px 6px;height:44px;${extra}">${mark('e', 32)}<span style="font-size:14px">${text}</span></div>`;
+  },
+  start(d) {
+    const v = d.voice;
+    return `
+      <div class="glass btn" style="left:48px;top:16px;width:44px;height:44px">${icon('e', 'menu')}</div>
+      <div class="live" style="left:106px;top:30px;text-shadow:0 1px 3px #000"><i></i>Live from the island</div>
+      <div style="right:48px;top:16px">${E.host('“Welcome back, contestant.”')}</div>
+      <div class="glass line" style="left:48px;bottom:92px;padding:10px 18px 12px">
+        <div class="disp" style="font-size:42px;line-height:1">Prize <span style="color:var(--lime)">Island</span></div>
+        <div style="font-size:14px;margin-top:4px">${v.tagline}</div>
+      </div>
+      <div style="left:48px;bottom:21px;display:flex;gap:6px">${E.sq()}</div>
+      <div class="btn lime" style="right:48px;bottom:21px;width:270px;height:56px;font-size:18px">${v.play}</div>`;
+  },
+  match(d, seat) {
+    const v = d.voice, [yours, theirs] = seatColors(d, seat), [tYours, tTheirs] = seatText(d, seat);
+    const [nY, nT] = seat === 'mount' ? [v.enemy, v.you] : [v.you, v.enemy];
+    const banner = seat === 'mount'
+      ? `<div class="third" style="${CENTER}bottom:21px;white-space:nowrap;border-left-color:${yours}"><small>Tonight's contestants</small>
+           <div class="disp" style="font-size:20px;color:${tYours}">${v.openMount}</div><div style="font-size:13px">${v.goal}</div></div>`
+      : `<div class="third" style="${CENTER}bottom:21px;white-space:nowrap;display:flex;align-items:center;gap:10px">${mark('e', 28)}<div><small>The Host</small><span style="font-size:15px">${v.taken}</span></div></div>
+         <div style="right:52px;top:180px;display:flex;align-items:center;gap:5px"><i style="display:block;width:14px;height:14px;background:${theirs};box-shadow:0 0 0 2px #0d0e11, 0 0 0 3.5px var(--lime)"></i><b class="mono" style="font-size:14px;text-shadow:0 1px 3px #000">2</b></div>`;
+    return `
+      <div class="glass btn" style="left:48px;top:12px;width:44px;height:44px">${icon('e', 'menu')}</div>
+      <div class="glass line" style="${CENTER}top:10px;padding:8px 16px 11px;display:flex;flex-direction:column;align-items:center;gap:7px">
+        <div style="display:flex;align-items:center;gap:14px">
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${tYours}">${nY} ${pips(yours, 3, 2)}</span>
+          <span class="clock">07:42</span>
+          <span style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${tTheirs}">${pips(theirs, 3, 2, 1, 0)} ${nT}</span>
+        </div>
+        <div class="bar"><i style="left:0;width:34%;background:${yours}"></i><i class="mid"></i></div>
+      </div>
+      ${banner}
+      <div class="btn sq" style="left:48px;bottom:21px;width:72px;height:44px">All</div>
+      <div class="glass btn" style="right:48px;bottom:21px;width:44px;height:44px">${icon('e', 'full')}</div>`;
+  },
+  end(d) {
+    const v = d.voice;
+    return `
+      <div class="glass" style="left:162px;top:24px;width:520px;height:342px;padding:14px 26px;box-shadow:inset 0 3px 0 var(--lime)">
+        <div class="live" style="color:var(--lime)">Results · Arena Large</div>
+        <div class="disp" style="font-size:40px;line-height:1.05;color:var(--lime);margin-top:6px">${v.win}</div>
+        <div style="font-size:14px">${v.destroyed}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 14px">
+          <tr><td></td><td class="mono" style="text-align:right;font-size:11px;color:${d.text[0]}">TEAM BLUE</td><td class="mono" style="text-align:right;font-size:11px;color:${d.text[1]}">TEAM RUST</td></tr>
+          ${stats(d.word).map(([k, a, b]) => `<tr style="border-top:1px solid rgba(242,242,236,0.18)"><td style="padding:4px 0">${k}</td><td class="mono" style="text-align:right">${a}</td><td class="mono" style="text-align:right;width:96px">${b}</td></tr>`).join('')}
+        </table>
+        <div class="btn lime" style="height:48px;font-size:17px">${v.rematch}</div>
+        <div style="display:flex;gap:6px;margin-top:8px">${E.sq(0, 0, 44)}</div>
+      </div>`;
+  },
+  loading(d) {
+    return `
+      <div class="live" style="left:48px;top:24px"><i></i>Live from the island</div>
+      <div style="${CENTER}top:66px">${mark('e', 84)}</div>
+      <div class="disp" style="left:0;right:0;top:170px;text-align:center;font-size:40px;line-height:1">Prize <span style="color:var(--lime)">Island</span></div>
+      <div class="bar" style="${CENTER}top:228px;width:240px;height:4px"><i style="left:0;width:62%;background:var(--lime)"></i></div>
+      <div class="mono" style="left:0;right:0;top:244px;text-align:center;font-size:14px">${d.voice.loading}</div>
+      <div style="left:0;right:0;top:268px;text-align:center;font-size:13px;opacity:0.6">Stay tuned.</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- F: Strange Light
+const F = {
+  chips(on = 0, w = 86, h = 48) {
+    return ['Large', 'Small', 'Tiny'].map((n, i) => `<div class="btn chip cut ${i === on ? 'on' : ''}" style="${w ? `width:${w}px;` : 'flex:1;'}height:${h}px">${n}</div>`).join('');
+  },
+  start(d) {
+    const v = d.voice;
+    return `
+      <div class="night cut btn" style="left:48px;top:16px;width:44px;height:44px">${icon('f', 'menu')}</div>
+      <div class="night cut btn" style="right:48px;top:16px;height:44px;padding:0 16px;font-size:14px">How to play</div>
+      <div class="disp" style="left:0;right:0;top:24px;text-align:center;font-size:32px;line-height:1;text-shadow:0 0 18px rgba(92,240,220,0.5),0 2px 10px rgba(0,0,0,0.75)">Strange <span style="color:var(--teal)">Light</span></div>
+      <div style="left:0;right:0;top:64px;text-align:center;font-size:15px;text-shadow:0 1px 5px rgba(0,0,0,0.9)">${v.tagline}</div>
+      <div style="${CENTER}top:90px;filter:drop-shadow(0 1px 2px #000)">${glyphs(7, 11)}</div>
+      <div class="night" style="${CENTER}bottom:21px;width:580px;height:76px;padding:14px 16px;display:flex;gap:8px;align-items:center">
+        ${F.chips()}<span style="margin:0 6px">${glyphs(1, 14, 5)}</span>
+        <div class="btn light cut" style="flex:1;height:48px;font-size:16px">${v.play}</div>
+      </div>`;
+  },
+  match(d, seat) {
+    const v = d.voice, [yours, theirs] = seatColors(d, seat), [tYours, tTheirs] = seatText(d, seat);
+    const [nY, nT] = seat === 'mount' ? [v.enemy, v.you] : [v.you, v.enemy];
+    const banner = seat === 'mount'
+      ? `<div class="night" style="${CENTER}top:84px;padding:12px 26px;text-align:center;white-space:nowrap">
+           <div class="disp" style="font-size:15px;color:${tYours}">${v.openMount}</div><div style="font-size:13px;margin:3px 0 5px">${v.goal}</div>${glyphs(5, 9, 2)}</div>`
+      : `<div class="night" style="${CENTER}top:80px;padding:7px 16px;display:flex;align-items:center;gap:8px;font-size:14px"><i style="display:block;width:8px;height:8px;transform:rotate(45deg);background:var(--teal);box-shadow:0 0 6px var(--teal)"></i>${v.taken}</div>
+         <div style="right:52px;top:180px;display:flex;align-items:center;gap:6px"><i style="display:block;width:13px;height:13px;transform:rotate(45deg);background:${theirs};box-shadow:0 0 0 2px #121a24, 0 0 0 3px var(--teal)"></i><b style="font-size:14px;text-shadow:0 1px 3px #000">2</b></div>`;
+    return `
+      <div class="night cut btn" style="left:48px;top:12px;width:44px;height:44px">${icon('f', 'menu')}</div>
+      <div class="night" style="${CENTER}top:10px;padding:8px 14px;display:flex;align-items:center;gap:10px">
+        <div class="side" style="color:${tYours}">${nY}<br>${pips(yours, 3, 2)}</div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:7px"><div class="clock">07:42</div><div class="bar"><i style="left:0;width:34%;background:${yours}"></i><i class="mid"></i></div></div>
+        <div class="side" style="color:${tTheirs}">${nT}<br>${pips(theirs, 3, 2, 1, 0)}</div>
+      </div>
+      ${banner}
+      <div class="btn chip cut" style="left:48px;bottom:21px;width:72px;height:44px">All</div>
+      <div class="night cut btn" style="right:48px;bottom:21px;width:44px;height:44px">${icon('f', 'full')}</div>`;
+  },
+  end(d) {
+    const v = d.voice;
+    return `
+      <div class="night" style="left:192px;top:22px;width:460px;height:346px;padding:14px 26px;text-align:center">
+        ${glyphs(7, 10, 1)}
+        <div class="disp" style="font-size:24px;line-height:1.2;margin-top:8px">${v.win}</div>
+        <div style="font-size:14px">${v.destroyed}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;margin:10px 0 14px;text-align:left;font-variant-numeric:tabular-nums">
+          <tr><td></td><td style="text-align:right;font-size:11px;letter-spacing:0.1em;color:${d.text[0]}">HOLDOUTS</td><td style="text-align:right;font-size:11px;letter-spacing:0.1em;color:${d.text[1]}">KINDLED</td></tr>
+          ${stats(d.word).map(([k, a, b]) => `<tr style="border-top:1px solid rgba(238,240,232,0.18)"><td style="padding:4px 0">${k}</td><td style="text-align:right">${a}</td><td style="text-align:right;width:90px">${b}</td></tr>`).join('')}
+        </table>
+        <div class="btn light cut" style="height:48px;font-size:15px">${v.rematch}</div>
+        <div style="display:flex;gap:6px;margin-top:8px">${F.chips(0, 0, 44)}</div>
+      </div>`;
+  },
+  loading(d) {
+    return `
+      <div style="left:404px;top:0;width:36px;height:300px;background:linear-gradient(rgba(92,240,220,0), rgba(92,240,220,0.55));filter:blur(5px)"></div>
+      <div style="left:322px;top:298px;width:200px;height:0;border-bottom:48px solid #2c2a22;border-left:44px solid transparent;border-right:44px solid transparent"></div>
+      <div class="disp" style="left:0;right:0;top:132px;text-align:center;font-size:32px;line-height:1;text-shadow:0 2px 12px rgba(0,0,0,0.9)">Strange <span style="color:var(--teal)">Light</span></div>
+      <div class="bar" style="${CENTER}top:190px;width:240px;height:3px"><i style="left:0;width:62%;background:var(--teal)"></i></div>
+      <div style="left:0;right:0;top:204px;text-align:center;font-size:14px;text-shadow:0 1px 6px #000">${d.voice.loading}</div>`;
+  },
+};
+
+const BUILD = { a: A, b: B, c: C, d: D, e: E, f: F };
+const LOAD_GROUND = { a: '#2b2f24', b: '#efe6cf', c: '#121518', d: '#2a2240', e: '#0d0e11', f: '#0b1118' };
 
 // ---------------------------------------------------------------- page sections
-function compare() {
+function compare(id, dirs, s = 0.48) {
   const col = (d) => `<div><h3>${d.key}: ${d.title}</h3>
-      ${fit(d, BUILD[d.id].start(d), { s: 0.48, bg: 'bg-wide' })}
-      ${fit(d, BUILD[d.id].match(d, 'fleet'), { s: 0.48, bg: 'bg-fight' })}
-      ${fit(d, BUILD[d.id].end(d), { s: 0.48, bg: 'bg-after' })}
+      ${fit(d, BUILD[d.id].start(d), { s, bg: 'bg-wide' })}
+      ${fit(d, BUILD[d.id].match(d, 'fleet'), { s, bg: 'bg-fight' })}
+      ${fit(d, BUILD[d.id].end(d), { s, bg: 'bg-after' })}
       <p class="small">${d.idea}</p></div>`;
   const voice = `<h3 style="margin-top:28px">The voice, side by side</h3>
-    <table class="plain voice"><tr><th>Today</th>${DIRS.map((d) => `<th>${d.key}: ${d.title}</th>`).join('')}</tr>
-    ${VOICE_ROWS.map(([k, today]) => `<tr><td>${today}</td>${DIRS.map((d) => `<td>${d.voice[k + 'Row'] ?? d.voice[k]}</td>`).join('')}</tr>`).join('')}</table>`;
-  document.getElementById('compare').innerHTML = DIRS.map(col).join('');
-  document.getElementById('compare').insertAdjacentHTML('afterend', voice);
+    <table class="plain voice"><tr><th>Today</th>${dirs.map((d) => `<th>${d.key}: ${d.title}</th>`).join('')}</tr>
+    ${VOICE_ROWS.map(([k, today]) => `<tr><td>${today}</td>${dirs.map((d) => `<td>${d.voice[k + 'Row'] ?? d.voice[k]}</td>`).join('')}</tr>`).join('')}</table>`;
+  document.getElementById(id).innerHTML = dirs.map(col).join('');
+  document.getElementById(id).insertAdjacentHTML('afterend', voice);
 }
 
 function paletteTable(d) {
@@ -452,7 +837,7 @@ function paletteTable(d) {
 
 function marks(d) {
   const tile = (ground, size) => `<div class="tile" style="background:${TILE[ground]}">${mark(d.id, size)}</div>`;
-  const wm = (ground) => `<div class="tile wmtile" style="background:${TILE[ground]}">${wordmark(d.id, ground === 'light' ? (d.id === 'a' ? '#2b2f24' : d.id === 'b' ? '#2a2620' : '#171b1e') : (d.id === 'b' ? '#efe6cf' : d.id === 'a' ? '#ece4cf' : '#f3f1ea'))}</div>`;
+  const wm = (ground) => `<div class="tile wmtile" style="background:${TILE[ground]}">${wordmark(d.id, WM_INK[d.id][ground === 'light' ? 0 : 1], 56, ground === 'dark')}</div>`;
   return `<div class="identity">
       ${tile('light', 180)}${tile('dark', 180)}
       <div class="smallmarks">${tile('light', 32)}${tile('dark', 32)}<span class="small">32 px, actual size</span></div>
@@ -464,15 +849,19 @@ function direction(d) {
   const b = BUILD[d.id];
   const specimen = d.fonts.map(([f]) => f);
   const typeHtml = `<div class="specimen ${d.id}">
-      <div class="big ${d.id === 'a' ? 'stencil' : d.id === 'b' ? 'serif' : 'wide'}" style="${d.id === 'c' ? 'font-size:30px' : ''}">${d.id === 'b' ? 'Tide &amp; Tor' : d.id === 'a' ? 'TEAM TANKY' : 'TABLELAND'}</div>
-      <div class="num ${d.clock.cls.replace('clock', '')}">10:00 07:42 01:59</div>
+      <div class="big ${TITLE[d.id][0]}" style="${'cdf'.includes(d.id) ? 'font-size:30px' : ''}">${TITLE[d.id][1]}</div>
+      <div class="num"><span class="${d.clock.cls}" style="font-size:30px;line-height:1.3">10:00 07:42 01:59</span></div>
       <div style="font-size:16px">${d.voice.waiting}<br>${d.voice.destroyed}</div>
       <p class="small clockcheck" data-dir="${d.id}"></p>
     </div>
     <ul class="small">${d.fonts.map(([f, use, lic]) => `<li><b>${f}</b>: ${use}. ${lic}, self-hosted from <code>art/brand/fonts/</code>.</li>`).join('')}</ul>`;
   return `<section class="dir" id="dir-${d.id}">
     <h2>${d.key}: ${d.title}</h2>
-    <p>${d.idea}</p>
+    <p>${d.idea}${d.tone ? `<span class="tone">${d.tone}</span>` : ''}</p>
+    ${d.story ? `<div class="story"><h3>Story</h3><p>${d.story}</p>
+      <h3>What the visitors left</h3><ul>${d.leftovers.map(([n, t]) => `<li><b>${n}</b>: ${t}.</li>`).join('')}</ul>
+      <p class="small">These live in the story and the interface only; the island and tanks on screen stay as they are. Image and model prompts for the owner: <code>art/prompts/alien-leftovers.md</code>, section ${d.key}.</p>
+      <h3>Which look-and-feel rules it bends</h3><ul class="bends">${d.bends.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : ''}
     <div class="facts">
       <div><h3>Name</h3>${d.names.map(([n, why]) => `<p><b>${n}</b>: ${why}</p>`).join('')}</div>
       <div><h3>Factions</h3>${d.factions.map(([n, w]) => `<p><b>${n}</b>: ${w}.</p>`).join('')}<p class="small">${d.factionWhy}</p></div>
@@ -508,7 +897,7 @@ function fitWordmarks() {
   }
 }
 function checkClocks() { // do the digits of each clock font have one width, so the clock never shifts?
-  for (const d of DIRS) {
+  for (const d of [...DIRS, ...DIRS2]) {
     const host = document.createElement('div');
     host.className = `fit ${d.id}`;
     host.style.cssText = 'position:absolute;left:-9999px;top:0';
@@ -525,10 +914,13 @@ function checkClocks() { // do the digits of each clock font have one width, so 
 }
 
 async function main() {
-  compare();
-  document.getElementById('directions').innerHTML = DIRS.map(direction).join('');
+  compare('compare', DIRS2);
+  document.getElementById('directions').innerHTML = DIRS2.map(direction).join('');
+  compare('compare1', DIRS, 0.48);
+  document.getElementById('directions1').innerHTML = DIRS.map(direction).join('');
   const pictures = ['bg-wide', 'bg-fight', 'bg-after'].map((n) => { const i = new Image(); i.src = `./img/${n}.jpg`; return i.decode(); });
-  const faces = ['24px "Saira Stencil One"', '500 24px "Barlow Condensed"', '600 24px "Barlow Condensed"', '24px Marcellus', '500 24px "Source Sans 3"', '800 24px Archivo', '600 24px Archivo'];
+  const faces = ['24px "Saira Stencil One"', '500 24px "Barlow Condensed"', '600 24px "Barlow Condensed"', '24px Marcellus', '500 24px "Source Sans 3"', '800 24px Archivo', '600 24px Archivo',
+    '700 24px Unbounded', '600 24px Unbounded', '700 24px Nunito', '700 24px "Space Grotesk"', '500 24px "Space Grotesk"', '700 24px "Space Mono"', '800 24px Syne', '500 24px "IBM Plex Sans"', '600 24px "IBM Plex Sans"'];
   await Promise.all([...faces.map((f) => document.fonts.load(f)), ...pictures]);
   await document.fonts.ready;
   fitWordmarks();

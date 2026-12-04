@@ -51,3 +51,14 @@ owner chose a direction, keep only the chosen families.
 | Marcellus | `Marcellus-Regular.ttf` | Brian J. Bonislawsky (Astigmatic) | B: titles |
 | Source Sans 3 | `SourceSans3-VF.ttf` (variable weight) | Adobe | B: text |
 | Archivo | `Archivo-VF.ttf` (variable weight and width) | The Archivo Project Authors (Omnibus-Type) | C: everything |
+
+Added for round 2 of task 10 (the alien directions D, E and F). These were downloaded on 4 December 2026 from the same repository and are under the same licence:
+
+| Family | Files | Authors | Used in direction |
+|---|---|---|---|
+| Unbounded | `Unbounded-VF.ttf` (variable weight) | The Unbounded Project Authors | D: wordmark, titles, clock |
+| Nunito | `Nunito-VF.ttf` (variable weight) | The Nunito Project Authors | D: text |
+| Space Grotesk | `SpaceGrotesk-VF.ttf` (variable weight) | The Space Grotesk Project Authors (Florian Karsten) | E: wordmark, titles, text |
+| Space Mono | `SpaceMono-Bold.ttf` | The Space Mono Project Authors (Colophon) | E: clock and numbers |
+| Syne | `Syne-VF.ttf` (variable weight) | The Syne Project Authors (Bonjour Monde) | F: wordmark, titles |
+| IBM Plex Sans | `IBMPlexSans-VF.ttf` (variable width and weight) | IBM Corp. | F: text, clock |
