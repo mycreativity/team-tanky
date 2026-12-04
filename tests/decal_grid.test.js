@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDecalGrid, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PATH_EDGE } from '../src/render/decal_grid.js';
+import { buildDecalGrid, compactRuns, decalLocal, stripRepeats, decalFamily, DECAL_ORDER, DECAL_STRIP, DECAL_PATH_EDGE } from '../src/render/decal_grid.js';
 
 const KINDS = {
   puddle_1: { x: 0.1, y: 0.2, w: 0.1, h: 0.1, strip: false, aspect: 1.05 },
@@ -77,4 +77,33 @@ test('strips repeat their cell a whole number of times along their length', () =
   const grid = buildDecalGrid([{ kind: 'path_edge_1', x: 5, z: 5, rot: 0.3, w: 9, d: 1.5 }], KINDS, LATTICE);
   assert.equal(grid.size[2], 2);
   assert.equal(grid.size[3], DECAL_STRIP | DECAL_PATH_EDGE);
+});
+
+test('each decal is one run of the index list, inside its circle; compactRuns keeps the kept runs in order', () => {
+  const decals = [
+    { kind: 'bare_2', x: 20, z: 5, rot: 0.4, w: 3, d: 2 },
+    { kind: 'puddle_1', x: 5, z: 5, rot: 0, w: 2, d: 2 },
+    { kind: 'path_edge_1', x: 40, z: 12, rot: 1.1, w: 9, d: 1.5 },
+  ];
+  const grid = buildDecalGrid(decals, KINDS, LATTICE);
+  assert.equal(grid.starts.length, grid.drawn + 1);
+  assert.equal(grid.starts[0], 0);
+  assert.equal(grid.starts[grid.drawn], grid.indices.length);
+  for (let i = 0; i < grid.drawn; i++) {
+    assert.ok(grid.starts[i + 1] > grid.starts[i], `decal ${i} has triangles`);
+    const [cx, cz, r] = grid.circles.subarray(i * 3, i * 3 + 3);
+    for (let k = grid.starts[i]; k < grid.starts[i + 1]; k++) {
+      const v = grid.indices[k];
+      assert.ok(Math.hypot(grid.positions[v * 3] - cx, grid.positions[v * 3 + 2] - cz) <= r, `vertex of decal ${i} in its circle`);
+      assert.ok(Math.abs(grid.frame[v * 4] - cx) < 1e-4, `decal ${i}'s run holds only its own vertices`);
+    }
+  }
+  const dst = new Uint32Array(grid.indices.length);
+  const n = compactRuns(grid.starts, (i) => i !== 1, grid.indices, dst);
+  const expect = [...grid.indices.subarray(grid.starts[0], grid.starts[1]), ...grid.indices.subarray(grid.starts[2], grid.starts[3])];
+  assert.equal(n, expect.length);
+  assert.deepEqual([...dst.subarray(0, n)], expect);
+  assert.equal(compactRuns(grid.starts, () => true, grid.indices, dst), grid.indices.length);
+  assert.deepEqual(dst, grid.indices);
+  assert.equal(compactRuns(grid.starts, () => false, grid.indices, dst), 0);
 });

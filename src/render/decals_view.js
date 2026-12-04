@@ -6,7 +6,13 @@
 // same ring, cell and triangle as the terrain), so decals follow the drawn surface exactly
 // at any zoom; a polygon offset keeps them on top without z-fighting. One mesh, one draw
 // call, decals in DECAL_ORDER; transparent and without depth writes, so props (opaque,
-// drawn first) cover them.
+// drawn first) cover them. With geometry:screen (the phone presets) only the decals in the
+// view frustum are drawn: whenever the camera has moved a few metres (the props' refill step
+// and margin, props_cull.js), the index runs of the decals in view are copied to the front of
+// the index list in DECAL_ORDER (decal_grid.js compactRuns). The same decals are drawn in the
+// same order, yet the high preset showed about 50 pixels off by one level in one channel
+// (even with every culled decal over 100 m outside the view; drawing all through the same path
+// was exact), so high keeps drawing all of them (its look stays pixel-identical).
 //
 // Colour: straight alpha from the atlas (its colour is bled under the transparent pixels, so
 // mipmaps keep no fringe), lit exactly like the ground (baked sun and sky, live shadow,
@@ -22,7 +28,9 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { makeAtlasTexture } from './textures.js';
-import { buildDecalGrid, decalFamily } from './decal_grid.js';
+import { buildDecalGrid, compactRuns, decalFamily } from './decal_grid.js';
+import { refillMargin, refillStep, sphereInFrustum } from './props_cull.js';
+import { sampleHeight } from '../world/level.js';
 
 // Atlas mip level at most: the gutters between cells are 8 px at 2048 (ATLAS_SIZE), so 3 there;
 // a smaller atlas (textures:medium, 1024) has 4 px gutters and stops one level earlier. The
@@ -115,7 +123,8 @@ export function createDecalsView(level, atlas, quality, terrain) {
   geometry.setAttribute('aFrame', new THREE.BufferAttribute(grid.frame, 4));
   geometry.setAttribute('aSize', new THREE.BufferAttribute(grid.size, 4));
   geometry.setAttribute('aRect', new THREE.BufferAttribute(grid.rect, 4));
-  geometry.setIndex(new THREE.BufferAttribute(grid.indices, 1));
+  const index = new THREE.BufferAttribute(grid.indices.slice(), 1); // the drawn runs, in front
+  geometry.setIndex(index);
 
   const uniforms = {
     uAtlas: { value: makeAtlasTexture(atlas) },
@@ -150,6 +159,38 @@ export function createDecalsView(level, atlas, quality, terrain) {
   mesh.matrixAutoUpdate = false;
   mesh.renderOrder = 1;
   group.add(mesh);
+
+  // Culling (geometry:screen): a sphere per decal (its circle on the ground at the height grid's
+  // height, widened for a 45 degree slope across it and the drawn surface's offset from the
+  // height grid).
+  const nd = grid.starts.length - 1;
+  const spheres = new Float32Array(nd * 4);
+  let minY = Infinity;
+  for (let i = 0; i < nd; i++) {
+    const x = grid.circles[i * 3], z = grid.circles[i * 3 + 1], r = grid.circles[i * 3 + 2];
+    const y = sampleHeight(level, x, z);
+    minY = Math.min(minY, y);
+    spheres.set([x, y, z, r * 1.5 + 2], i * 4);
+  }
+  const frustum = new THREE.Frustum(), planes = new Float64Array(24), pm = new THREE.Matrix4();
+  const last = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let lastProj = '';
+  if (quality.geometry === 'screen') mesh.onBeforeRender = (renderer, scene, camera) => {
+    const c = camera.position;
+    const height = Math.max(1, c.y - minY);
+    const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
+    if (proj === lastProj && last.distanceTo(c) <= refillStep(height)) return;
+    lastProj = proj;
+    last.copy(c);
+    frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frustum.planes.forEach((pl, i) => { planes[i * 4] = pl.normal.x; planes[i * 4 + 1] = pl.normal.y; planes[i * 4 + 2] = pl.normal.z; planes[i * 4 + 3] = pl.constant; });
+    const margin = refillMargin(height);
+    const n = compactRuns(grid.starts, (i) => sphereInFrustum(planes, spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2], spheres[i * 4 + 3], margin), grid.indices, index.array);
+    geometry.setDrawRange(0, n);
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, n);
+    index.needsUpdate = true;
+  };
 
   function rebuildTextures() {
     uniforms.uAtlas.value.dispose();
