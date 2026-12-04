@@ -1158,7 +1158,7 @@ function roundFour() {
     <p class="small"><b>Louder colour, measured:</b> a stronger blue on screen was tried (#4da3ff, #5ea8ff, #6f9fe0, #7fa6d6); every one of them falls together with the violet for red-green colour blindness (CIELAB difference 1 to 32), so the screen colours stay as they are. The extra contrast comes from the art instead: dark Brood, mid Bluejackets, light Strays, which survives every colour-vision type. The hot orange saucer (#ff6a1f) stands apart from all three island ground samples by at least 40 in every simulation.</p>
     <p class="small"><b>Today versus later:</b> the game today has two tank sides. The blue tanks are the Bluejackets; the rust tanks stand in for the Brood; the Strays and all new tanks are a future game-design step. The interface already works for any pair of the three teams.</p>
     <h3>Colour-vision check of the three teams</h3>${cvdBlock(['#8aa4bd', '#ff7a3d', '#bf7cff'])}
-    <h3>Final files (draft)</h3>
+    <h3>Final files</h3>
     <div class="files">
       <figure class="dark"><img class="sq" src="./mark.svg" alt="Mark" /><figcaption>mark.svg</figcaption></figure>
       <figure class="dark"><img src="./mark.svg" alt="Mark at 32 px" style="height:32px" /><figcaption>mark.svg at 32 px</figcaption></figure>
@@ -1167,7 +1167,7 @@ function roundFour() {
       <figure class="dark"><img src="./wordmark-dark.svg" alt="Wordmark on dark" /><figcaption>wordmark-dark.svg</figcaption></figure>
       <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>
     </div>
-    <p class="small">The wordmarks are outlined from Rubik Dirt. The full rules, tokens and string table are in <code>art/BRAND.md</code> (draft until the owner confirms).</p>`;
+    <p class="small">The wordmarks are outlined from Rubik Dirt. The full rules, tokens and string table are in <code>art/BRAND.md</code>.</p>`;
   document.getElementById('round4').innerHTML = direction(d).replace('<div class="facts">', `${units}<div class="facts">`);
 }
 

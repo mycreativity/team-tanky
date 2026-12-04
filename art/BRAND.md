@@ -1,7 +1,8 @@
 # Brand: Team Tanky
 
-> **Draft: owner to confirm** the look on the page (`art/brand/index.html`, "Round 4: Team Tanky, three teams").
-> Written on 4 December 2026 from the owner's round-4 answer in polish task 10: the name stays Team Tanky, every player picks one of three factions with their own tanks, and the factions must be clearly different. Tasks 11, 12 and 13 build from this document once the owner says yes. Until then, treat every value here as a proposal.
+> **Confirmed by the owner on 4 December 2026** ("ja, merk is goed, ga door"). Tasks 11, 12 and 13 build from this document.
+>
+> **How it got here (polish task 10):** round 1 showed three calm directions for the island; round 2 added the owner's wish for an alien invasion, dystopian and cheerful, in three new directions; in round 3 the owner picked a mix (E's colours, F's glow, D's rounded shapes, more hand-made, the island as the arena); in round 4 the owner kept the name Team Tanky and asked for three playable teams with their own tanks, clearly different from each other. The page `art/brand/index.html` shows every round.
 
 This document is the source for everything around the island: the name, the three teams, colours, type, the interface rules and the voice. `art/LOOK_AND_FEEL.md` still rules the island and the tanks. Where the two conflict (see "What this brand bends"), the owner's choice here wins. The look is the round-3 mix (studio black glass, show lime, a soft glow, rounded shapes, worn hand-made lettering, stickers and scribbles); round 4 changes the name back to Team Tanky and turns two sides into three teams.
 
@@ -139,7 +140,7 @@ Sizes at 844 x 390:
 | Body | 14 to 15 px |
 | HUD team labels | 12 px in capitals with 0.08 em tracking |
 
-## Marks (draft files in `art/brand/`)
+## Marks (files in `art/brand/`)
 
 | File | What | Use |
 |---|---|---|
@@ -150,6 +151,15 @@ Sizes at 844 x 390:
 | `wordmark-light.svg` | The same in glass black, with TANKY in `#56700a`. | On light grounds |
 
 `art/brand/make_svgs.py` writes all five, using fontTools. The wordmark leaves out the smallest dirt holes (`MIN_SPECK`), so it stays a solid shape at small sizes. The tank shapes are the same as `TANK_MARK` in `art/brand/directions.js`. The mark was checked at 180 px and 32 px on light and dark grounds; at 32 px the four wheels and the gun eye still read.
+
+## Team emblems
+
+The owner asked for bold emblems that burst off the screen ("de factions mogen eruit spatten") instead of the flat team icons. The owner makes them with Gemini from `art/prompts/team-tanky-key-art.md`, prompts 11 to 14.
+
+- **Source images:** `art/brand/factions/bluejackets.png`, `art/brand/factions/brood.png` and `art/brand/factions/strays.png`. Square, transparent background, at least 1024 x 1024 px. They are the masters; do not edit them in place.
+- **In the game:** when task 11 or 13 uses them, it writes optimised copies to `assets/ui/` (for example `assets/ui/faction-bluejackets.webp`, 256 x 256 px, with a 128 px version for the HUD), because the server serves only `assets/`, `src/`, `vendor/` and `levels/`. The team cards on the start screen show them at about 64 to 96 px.
+- **Fallback:** until the images exist, the flat SVG emblems and silhouettes in `art/brand/directions.js` (`EMBLEM`, `SILHOUETTE`) stay in use, in the team colour. The game must keep working if an image is missing.
+- **Never by colour alone:** the emblem never replaces the written team name or the pip shape.
 
 ## Interface rules
 
@@ -233,9 +243,9 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 - **"The fort is from the same era as the tanks":** the Podium, the pylons, the Host and the alien units come from elsewhere.
 - **Kept:** the warm sunlit island, stylised realism in the world, the low sun, no comic flashes, and a quiet HUD that frames the battle.
 
-## Open after the owner's yes
+## Next
 
-- **Key art:** the owner makes the images from `art/prompts/team-tanky-key-art.md` with Gemini; the best ones go into `art/boards/` (prefix `r9-`).
+- **Key art and emblems:** the owner makes the images from `art/prompts/team-tanky-key-art.md` with Gemini; key art goes into `art/boards/` (prefix `r9-`), the emblems into `art/brand/factions/`.
 - **Fonts:** remove the families no longer used. While `art/brand/index.html` shows every round, all thirteen are in use.
 - **Task 11:** add the tokens to `style.css` and restyle today's screens with them.
 - **Task 12:** render `mark.svg` to the app icons.

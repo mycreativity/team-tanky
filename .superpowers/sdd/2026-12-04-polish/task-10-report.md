@@ -335,3 +335,14 @@ Screenshots: `task-10-shots/31-round4-screens.png`, `32-round4-marks.png`, `33-r
 - **Kleur gemeten:** een fellere blauwe schermkleur viel samen met het paars voor kleurenblinden, dus het felle contrast zit in de plaatjes zelf. De vliegende schotel steekt wel lekker af.
 - **Prompts voor Gemini** staan in `art/prompts/team-tanky-key-art.md`, met bovenaan een Nederlandse uitleg: karakterbladen, tank-line-ups, een vrolijke teamfoto en een startscherm met ruimte voor de titel.
 - `art/BRAND.md` en de SVG's staan klaar als concept. Zeg ja tegen de look en de teams, dan kunnen taken 11 tot en met 13 beginnen.
+
+# Round 4 final
+
+The owner confirmed the brand on 4 December 2026 ("ja, merk is goed, ga door") and asked for bold team emblems instead of the flat icons ("de factions mogen eruit spatten").
+
+- `art/BRAND.md` is no longer a draft: it records the owner's confirmation, the date and the history of rounds 1 to 4 in one paragraph. The page header says the same.
+- New section "Team emblems" in `BRAND.md`: the masters go to `art/brand/factions/{bluejackets,brood,strays}.png` (square, transparent, at least 1024 px); tasks 11 and 13 write optimised copies to `assets/ui/`; the flat SVG emblems stay as the fallback until the images exist.
+- `art/prompts/team-tanky-key-art.md` has prompts 11 to 14: one sticker-like emblem per team (the Saucer bursts out of the Brood badge) and one with all three side by side for consistency. They ask for a flat `#00ff00` key background, with steps to remove it (remove.bg, Photopea or ImageMagick), in English and in the Dutch how-to.
+- Not checked: the prompts in Gemini itself.
+
+**Nederlands:** het merk is bevestigd en geen concept meer. Voor de vette team-emblemen staan vier nieuwe prompts klaar (11 tot en met 14), met uitleg hoe je de groene achtergrond weghaalt. Zet de plaatjes in `art/brand/factions/`; tot ze er zijn blijven de platte icoontjes staan.

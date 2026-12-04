@@ -10,6 +10,11 @@
 6. **Gaat het mis?** Kijk bij "When Gemini gets it wrong" onderaan de Engelse uitleg: tekst in het beeld, rare handen en kapotte rupsbanden zijn de bekende fouten, met een zin die je kunt nasturen.
 7. **Afgekeurd** is een beeld als: de drie teams op elkaar lijken, het een plastic speelgoed- of kinderboekstijl is, het nacht of neon is, er tekst of letters in staan, of iets aan de rand is afgesneden.
 
+**Team-emblemen (prompt 11 tot en met 14).** Dit zijn de vette logo's die de platte icoontjes op de teamkaarten vervangen. Gemini kan meestal geen echte doorzichtige achtergrond maken (soms tekent het een nep-schaakbord). Daarom vragen de prompts om een **effen felgroene achtergrond (#00ff00)**, die je daarna weghaalt:
+- makkelijk: upload het plaatje naar remove.bg of open het in Photopea (gratis, in de browser), toverstaf op het groen, Delete, exporteer als PNG;
+- of in de terminal: `magick in.png -fuzz 20% -transparent "#00ff00" uit.png` (ImageMagick).
+Het witte sticker-randje om elk embleem zorgt dat het uitknippen netjes blijft. Bewaar ze als `art/brand/factions/bluejackets.png`, `brood.png` en `strays.png`, vierkant en minstens 1024 x 1024. Maak eerst prompt 14 (alle drie naast elkaar) als je wilt zien of ze bij elkaar passen, en gebruik dat plaatje daarna als extra bijlage bij 11, 12 en 13.
+
 Het eigenlijke logo en app-icoon blijven de SVG-bestanden in `art/brand/`. Wat Gemini maakt bij 9 en 10 is alleen sfeer-referentie (bijvoorbeeld voor een store-afbeelding), geen vervanging.
 
 ---
@@ -181,3 +186,64 @@ Avoid: changing, adding or misspelling letters; any other text; extra logos.
 ```
 
 If Gemini changes the letters (it usually does), keep the image only for the faces and the mood and put the real wordmark from the SVG on top.
+
+---
+
+## Team emblems (prompts 11 to 14)
+
+The owner: "voor deze logo's wil ik vette visuals als vervanging. de factions mogen eruit spatten". These replace the flat team icons on the team cards. They must read at 64 px on a phone and look gorgeous at 512 px.
+
+**One shared frame for all three**, so they look like a set: a rounded shield-badge seen straight on, a thick white sticker outline around the whole emblem (about 4 % of the width), a dark inner outline, the signature vehicle or creature bursting out of the badge over its top edge, and the team colour exploding outwards behind it in a few big shapes. Light from the upper right, warm rim light. Each badge is built from its team's own material.
+
+**Clean cut-out:** Gemini rarely makes a real transparent background and sometimes paints a fake checkerboard. Every prompt asks for a flat pure-green key background (`#00ff00`), a colour none of the teams use. Remove it afterwards with remove.bg, Photopea (magic wand, delete, export PNG) or ImageMagick: `magick in.png -fuzz 20% -transparent "#00ff00" out.png`. The white sticker outline keeps the edge clean. Then save as `art/brand/factions/<team>.png` (see `art/BRAND.md`, "Team emblems").
+
+**Fails if:** the emblem has text or letters, it falls apart at 64 px (try it: shrink the image to 64 px wide), anything touches the image edge, the green leaks into the emblem as a glow or reflection, or two emblems could be swapped.
+
+## 11. Bluejackets emblem — `art/brand/factions/bluejackets.png`
+
+```
+Create a bold game team emblem, square 1:1, as large as possible, centred with a wide margin, nothing touching the edges.
+Background: one flat, even, pure green colour (#00ff00) everywhere, no gradient, no shadow on the background, no green reflections or glow on the emblem.
+Style: a sticker-like badge in stylised-realistic painted 3D, thick simple shapes, soft bevels, light from the upper right with a warm golden rim light. A thick white sticker outline around the whole emblem and a dark navy inner outline. It must read clearly when shrunk to 64 pixels and look gorgeous at 512.
+Frame: a rounded shield-badge made of cobalt-blue painted ship steel (#2f6db5) with a riveted brass rim (#c9a24a) and a simple rounded brass anchor shape in the middle.
+Bursting out: a chunky cobalt-blue Bluejackets tank (rounded naval hull, round turret, brass fittings, continuous tracks) smashes out over the top edge of the badge towards the viewer, gun pointing slightly up, a little pennant on the antenna. Behind the badge, big bold bursts of blue (#2f6db5 and lighter #8aa4bd) and brass sparks explode outwards like a splash, in a few large shapes, no fine particles.
+Mood: proud, tough, cheerful underdogs.
+Avoid: any text, letters, numbers or banners with words; orange or violet; camouflage; thin details; anything touching the edge.
+```
+
+## 12. Brood emblem — `art/brand/factions/brood.png`
+
+```
+Create a bold game team emblem, square 1:1, as large as possible, centred with a wide margin, nothing touching the edges.
+Background: one flat, even, pure green colour (#00ff00) everywhere, no gradient, no shadow on the background, no green reflections or glow on the emblem.
+Style: a sticker-like badge in stylised-realistic painted 3D, thick simple shapes, soft bevels, light from the upper right with a warm golden rim light. A thick white sticker outline around the whole emblem and a dark inner outline. It must read clearly when shrunk to 64 pixels and look gorgeous at 512.
+Frame: a rounded shield-badge grown, not made: ridged dark glossy chitin (#1d2b2e, wet highlights #3f6266), cracked open, with blazing hot orange light (#ff6a1f) glowing out of the cracks, and three glowing orange eyes in a triangle in the middle.
+Bursting out: a small alien flying saucer in loud glossy hot orange (#ff6a1f) with a dark chitin rim and a ring of bright light underneath swoops out over the top edge of the badge towards the viewer, tilted, the brightest thing in the image. A clawed chitin leg grips the side of the badge. Behind the badge, big bold bursts of hot orange and a touch of deep magenta explode outwards like a splash, in a few large shapes, no fine particles.
+Mood: loud, aggressive, invading, but fun.
+Avoid: any text, letters, numbers or banners with words; blue or violet; gore and slime; tentacles; thin details; anything touching the edge.
+```
+
+## 13. Strays emblem — `art/brand/factions/strays.png`
+
+```
+Create a bold game team emblem, square 1:1, as large as possible, centred with a wide margin, nothing touching the edges.
+Background: one flat, even, pure green colour (#00ff00) everywhere, no gradient, no shadow on the background, no green reflections or glow on the emblem.
+Style: a sticker-like badge in stylised-realistic painted 3D, thick simple shapes, soft bevels, light from the upper right with a warm golden rim light. A thick white sticker outline around the whole emblem and a dark grey inner outline (#3a3a40). It must read clearly when shrunk to 64 pixels and look gorgeous at 512.
+Frame: a rounded shield-badge patched together from scrap: bone-white plastic shell (#ece6d6) with dark seams, a riveted patch of blue steel, a patch of dark alien chitin, tape, and a few simple stickers (stars and hearts only).
+Bursting out: a round little Stray robot riding its round patchwork tank on mismatched wheels bounces out over the top edge of the badge towards the viewer, one wheel in the air, its big violet eye-screen (#bf7cff) showing a happy curve, one stubby arm waving. Behind the badge, big bold bursts of violet (#bf7cff) and soft white explode outwards like a splash, in a few large shapes, no fine particles.
+Mood: cheerful, curious, a bit chaotic.
+Avoid: any text, letters, numbers or banners with words; orange; chrome sci-fi; thin details; anything touching the edge.
+```
+
+## 14. All three emblems side by side — `art/boards/r9-14-emblems-set.png`
+
+```
+Create a wide 16:9 image showing three bold game team emblems side by side as one matching set, the same size, evenly spaced, each centred in its third, a wide margin around all of them, nothing touching the edges.
+Background: one flat, even, pure green colour (#00ff00) everywhere, no gradient, no green reflections on the emblems.
+Shared style for all three: sticker-like badges in stylised-realistic painted 3D, a rounded shield-badge seen straight on, a thick white sticker outline around each whole emblem, a dark inner outline, thick simple shapes, soft bevels, light from the upper right with a warm golden rim light; in each one the team's vehicle bursts out over the top edge and the team colour explodes outwards behind it. They must read at 64 pixels.
+Left, Bluejackets: badge of cobalt-blue riveted ship steel (#2f6db5) with a brass rim (#c9a24a) and a brass anchor; a chunky blue naval tank with tracks bursts out; blue and brass splash.
+Middle, Brood: badge of cracked dark glossy chitin (#1d2b2e) with hot orange light (#ff6a1f) in the cracks and three orange eyes; a loud glossy hot orange flying saucer swoops out; orange and deep magenta splash.
+Right, Strays: badge patched from bone-white plastic (#ece6d6) with dark seams, blue and chitin patches and star stickers; a round little robot with a violet eye-screen (#bf7cff) bounces out on a patchwork tank with odd wheels; violet and white splash.
+The three must be clearly different in material and colour but obviously one family in framing, outline weight, size and light.
+Avoid: any text, letters, numbers or banners with words; thin details; anything touching the edge.
+```
