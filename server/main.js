@@ -4,6 +4,9 @@
 //
 //   node server/main.js            PORT=8080 node server/main.js
 //
+// A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
+// (src/sim/bot.js, seeded like the match), see server/lobby.js.
+//
 // The match: island_01 (or LEVEL), loaded from disk once at start; each match and rematch
 // gets a navigation grid of its own (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
@@ -38,6 +41,7 @@ import { createLobby } from './lobby.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
+import { createBot } from '../src/sim/bot.js';
 import { SIM_DT, createClock } from '../src/sim/drive.js';
 import { MAX_MESSAGE_BYTES, parseClientMessage } from '../src/net/protocol.js';
 
@@ -46,6 +50,7 @@ export const HEARTBEAT_MS = 10000; // ping interval; a connection silent for one
 export const RATE = 20; // messages per second a client may send ...
 export const BURST = 40; // ... and at once
 const BACKLOG_BYTES = 1 << 20; // unsent bytes (besides a full) above which snaps to a socket are refused
+export const BOT_WAIT = 15; // seconds a lone player waits before the computer takes the other side
 export const IDLE_WAKE_MS = 250; // loop wake-up while no match runs (only the leaving check)
 const CLOSE_GRACE_MS = 500; // on shutdown, how long clients get to answer the close frame
 const KEEP_ALIVE_MS = 95000; // HTTP keep-alive: longer than Traefik keeps idle connections (90 s)
@@ -86,14 +91,16 @@ export function startLoop(lobby, { monotonic = defaultMonotonic, schedule = setT
  * the files and the level), `level` (a loaded Level; else `levelName` is loaded from disk),
  * `mode` ('duel'), `seed` (a number for every match; else random per match), `now` (seconds,
  * for the leaving rule; monotonic by default), `monotonic` (seconds, for the match loop and
- * the rate limit), `heartbeatMs`, `log`.
+ * the rate limit), `heartbeatMs`, `botWait` (seconds before a lone player plays the computer;
+ * null: never), `log`.
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
   port = 80, host, root = ROOT, level = null, levelName = 'island_01', mode = 'duel', seed = null,
-  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, log = console.log,
+  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log,
 } = {}) {
   const lvl = level ?? await loadLevelFromDisk(root, levelName);
+  const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
   const makeMatch = () => createMatch(lvl, buildNavGrid(lvl), {
     mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0,
   });
@@ -132,7 +139,7 @@ export async function startServer({
       return false;
     }
   };
-  const lobby = createLobby({ createMatch: makeMatch, now, send });
+  const lobby = createLobby({ createMatch: makeMatch, now, send, botWait, createBot: makeBot });
   const guard = (what, fn) => {
     try {
       fn();
@@ -224,7 +231,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exit(1);
   }
   try {
-    const server = await startServer({ port, levelName: process.env.LEVEL || 'island_01' });
+    const wait = process.env.BOT_WAIT;
+    const botWait = wait === undefined || wait === '' ? BOT_WAIT : wait === 'off' ? null : Number(wait);
+    if (botWait !== null && !(botWait >= 0)) {
+      console.error(`BOT_WAIT must be seconds or 'off', not ${wait}`);
+      process.exit(1);
+    }
+    const server = await startServer({ port, levelName: process.env.LEVEL || 'island_01', botWait });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;

@@ -734,3 +734,22 @@ test('shutdown closes clients with 1001 going away; HTTP keep-alive outlasts Tra
     if (!closedServer) await server.close();
   }
 });
+
+test('a lone player plays the computer after BOT_WAIT on the real server; the bot\'s tanks move', async () => {
+  await withServer({ botWait: 0.3 }, async (server) => {
+    const a = await Client.open(server.port);
+    a.send({ type: 'hello' });
+    await a.welcome('idle');
+    a.send({ type: 'play' });
+    await a.welcome('waiting');
+    const w = await a.welcome('playing');
+    assert.equal(w.side, 0);
+    const full = await a.full();
+    assert.equal(full.tanks.length, 10);
+    assert.equal(server.lobby.botSide, 1);
+    // Within a few seconds of match time the bot's tanks drive (seen in the snaps, as a player sees them).
+    const start = new Map(full.tanks.filter((t) => t[1] === 1).map((t) => [t[0], t]));
+    await a.snap((s) => s.tanks.some((t) => t[1] === 1 && Math.hypot(t[3] - start.get(t[0])[3], t[4] - start.get(t[0])[4]) > 3), 'a bot tank moving', 8000);
+    a.close();
+  });
+});

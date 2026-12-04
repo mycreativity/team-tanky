@@ -7,6 +7,10 @@
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one)
 //   {type: 'play'}                 take a side: the first player gets side 0, the second side 1
+//                                  (a player left waiting long enough plays the computer,
+//                                  which the messages never tell: server/lobby.js)
+//   {type: 'playBot'}              Play, then the match against the computer at once (sent only
+//                                  by a page opened with ?bot=now, for testing)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
 //   {type: 'rematch'}              on the end screen; a new match starts when both players ask
@@ -85,6 +89,7 @@ export function parseClientMessage(text) {
       if (m.token === undefined || m.token === null) return { type: 'hello', token: null };
       return typeof m.token === 'string' && TOKEN.test(m.token) ? { type: 'hello', token: m.token } : null;
     case 'play':
+    case 'playBot':
     case 'rematch':
       return { type: m.type };
     case 'move':
