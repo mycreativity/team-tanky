@@ -52,8 +52,11 @@
 // so of two overlapping craters the nearer centre wins: the younger bowl cuts into the older
 // rim and their aprons run into one) and wipes R and A wherever the shader draws it
 // (CRATER_WIPE, past CRATER_COVER), fading back over a short band. No two craters look alike
-// (craterShape, every number hashed from the crater's position, so an event, a snapshot, a
-// restamp and both players' pages give the same bytes): the radius varies around the sim's
+// (craterShape, every number hashed from the crater's position, so an event, a snapshot and a
+// restamp give the same shape: the same bytes within one JS engine; across browsers' engines
+// Math.sin / atan2 / exp may differ in the last bit, which can move a texel by 1, invisibly;
+// the position is snapped to 1/1000 m, the wire's rounding, before it is hashed, so a raw
+// sim value and its rounded copy never fall on two sides of a hash cell): the radius varies around the sim's
 // (CRATER_SIZE_JITTER), the bowl is a little longer one way (CRATER_STRETCH), the outline
 // wobbles (CRATER_WOBBLE: smooth lobes, so the profile stays smooth enough for the shader's
 // relief), the thrown earth reaches out in a few tongues (CRATER_RAYS: past the rim the
@@ -360,7 +363,9 @@ const RAY_MAX = 7; // CRATER_RAYS.count[1]
  * data for craterDistance.
  */
 export function craterShape(x, z, r) {
-  const qi = Math.round(x * 4), qj = Math.round(z * 4);
+  // Hash cells of 1/4 m, from the position snapped to 1/1000 m first (protocol.js r3): a raw
+  // 123.1249 and its wire copy 123.125 land in the same cell (whole numbers / 250, exact).
+  const qi = Math.round(Math.round(x * 1000) / 250), qj = Math.round(Math.round(z * 1000) / 250);
   const h = (salt) => hash3(qi, qj, salt);
   const size = h(11);
   const axis = h(12) * Math.PI;

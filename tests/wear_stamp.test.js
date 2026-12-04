@@ -379,6 +379,12 @@ test('every crater has its own shape, the same one each time it is stamped', () 
   assert.deepEqual(craterShape(123.45, 67.8, 2), craterShape(123.45, 67.8, 2), 'deterministic');
   // The same crater from an event and from a snapshot (rounded to 1/1000 m): the same shape.
   assert.deepEqual(craterShape(123.4504, 67.8003, 2).rays, craterShape(123.45, 67.8, 2).rays);
+  // On a hash cell's edge (1/8 m): a raw sim value just below it and its wire copy (1/1000 m)
+  // on it, both ways and negative too, still give one shape.
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  for (const [x, z] of [[123.1249996, 67.6250004], [100.375, 50.8749999], [-20.6250004, -3.1249997], [7.1255, 9.6245]]) {
+    assert.deepEqual(craterShape(x, z, 2), { ...craterShape(r3(x), r3(z), 2), x, z }, `one shape at ${x}, ${z}`);
+  }
 });
 
 test('overlapping craters merge: the nearer centre wins, in either order', () => {
