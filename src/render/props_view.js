@@ -31,7 +31,14 @@
 // undersides, about 70 % of the triangles): near up to the screen distance (where a tree is as
 // small on the phone as on the laptop at 300 m), mid from there to 300 m, far beyond, with a
 // short dithered band into the mid model (MID_BAND) and the usual one out of it. The mid model
-// draws no shadow: the near casters stand in for it until the sector casts far. Each sector mesh
+// draws no shadow: the near casters stand in for it until the sector casts far (geometry:full).
+// With geometry:screen the shadows come from shadow-only copies instead (fix round 2): per batch
+// one with the tree's mid model (the near model for kinds without one) and one with the far
+// model, whose instances are ordered so that those of the 128 m cells casting at that level
+// come first; a cell casts far by the same rule as a 128 m sector on the laptop (casterFar), so
+// the cached map never holds more near-model triangles than with 128 m sectors, and the trees
+// cast from their mid models, which differ from the near ones only in the clumps' undersides.
+// Each sector mesh
 // draws only its instances in its LOD range and in the view (props_cull.js: the instances are
 // reordered so those come first, whenever the camera has moved a few metres). Shadows come
 // from every instance in the shadow pass (stage.staticCaster): from the near models while a
@@ -696,7 +703,19 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const spheres = new Map(); // model -> its bounding sphere at scale 1
 
   for (const s of groupBySector(level, props, sectorSize)) {
-    const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [] };
+    const sector = { ...s, minY: Infinity, maxY: -Infinity, batches: [], castFar: false, nearCasters: [], farCasters: [],
+      cells: [], cellOf: new Map(), castersDirty: true, shadowFar: [] };
+    // geometry:screen: the 128 m cells of the sector, each deciding near or far shadow casters
+    const cellIndex = (x, z) => {
+      const key = `${Math.floor((x - s.minX) / SECTOR_SIZE)},${Math.floor((z - s.minZ) / SECTOR_SIZE)}`;
+      if (!sector.cellOf.has(key)) {
+        const [cx, cz] = key.split(',').map(Number);
+        const x0 = s.minX + cx * SECTOR_SIZE, z0 = s.minZ + cz * SECTOR_SIZE;
+        sector.cellOf.set(key, sector.cells.length);
+        sector.cells.push({ minX: x0, maxX: x0 + SECTOR_SIZE, minZ: z0, maxZ: z0 + SECTOR_SIZE, castFar: false, nearest: 0 });
+      }
+      return sector.cellOf.get(key);
+    };
     const reach = { center: new THREE.Vector3(), radius: 0, spheres: [] };
     for (const [kind, list] of s.kinds) {
       for (const p of list) { sector.minY = Math.min(sector.minY, p.y); sector.maxY = Math.max(sector.maxY, p.y); }
@@ -730,7 +749,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           if (foam && !modelFoam) continue;
           const mesh = buildInstances(part, list, data, material(foam ? 'foam' : family, role), { foam });
           mesh.name = `${kind}${role === 'far' ? '_far' : role === 'mid' ? '_mid' : ''}/${part.name} ${s.key}`;
-          mesh.castShadow = casts && !foam && role !== 'mid'; // the near casters stand in for the mid model
+          // the near casters stand in for the mid model; geometry:screen casts from shadow-only copies (below)
+          mesh.castShadow = casts && !foam && role !== 'mid' && !screen;
           if (mesh.castShadow) {
             mesh.customDepthMaterial = depthMaterial;
             opts.staticCaster?.(mesh);
@@ -745,6 +765,31 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           if (side === 0 || side === 1) stats.triangles += n * (part.geometry.index ? part.geometry.index.count : part.geometry.getAttribute('position').count) / 3;
         }
         if (lod.meshes.length) batch.lods.push(lod);
+      }
+      // geometry:screen: shadow-only copies, [mid (or near) model, far model]; their instances
+      // reordered whenever a cell switches (castCells), the casting ones first (shadowCount).
+      batch.casterSets = [];
+      if (screen && casts) {
+        batch.cellOfInstance = Int32Array.from(list, (p) => cellIndex(p.x, p.z));
+        const sets = far ? [[mid ?? near, false], [far, true]] : [[mid ?? near, false]];
+        for (const [model, isFar] of sets) {
+          const set = { isFar, meshes: [], order: Int32Array.from({ length: n }, (_, i) => i), slotOf: Int32Array.from({ length: n }, (_, i) => i) };
+          for (const part of model.parts) {
+            if (part.name === 'foam') continue;
+            const mesh = buildInstances(part, list, data, material(family, isFar ? 'far' : 'near'));
+            mesh.name = `${kind}${isFar ? '_far' : mid ? '_mid' : ''}/${part.name} ${s.key} shadow`;
+            mesh.count = 0; // shadow pass only (stage.staticCaster)
+            mesh.userData.shadowCount = isFar ? 0 : n;
+            mesh.castShadow = true;
+            mesh.receiveShadow = false;
+            mesh.customDepthMaterial = depthMaterial;
+            opts.staticCaster?.(mesh);
+            group.add(mesh);
+            set.meshes.push(mesh);
+            if (isFar) sector.shadowFar.push(mesh);
+          }
+          if (set.meshes.length) batch.casterSets.push(set);
+        }
       }
       list.forEach((p, i) => {
         if (!where.has(p.id)) where.set(p.id, []);
@@ -798,7 +843,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     if (!at) return;
     const v = hidden ? 0 : PART_MASK_ALL;
     for (const { batch, i } of at) {
-      for (const lod of batch.lods) {
+      for (const lod of [...batch.lods, ...batch.casterSets]) {
         for (const mesh of lod.meshes) {
           const a = mesh.geometry.getAttribute('aPartMask');
           mesh.userData.arrays.find(([attr]) => attr === a)[1][i] = v; // prop order
@@ -941,6 +986,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       switchCasters(true);
       opts.onChange?.();
     }
+    if (screen && castCells(c)) opts.onChange?.();
     const height = Math.max(1, c.y - minPropY);
     const proj = `${camera.projectionMatrix.elements[0]},${camera.projectionMatrix.elements[5]}`;
     if (listsDirty || proj !== lastProj || last.distanceTo(c) > refillStep(height)) {
@@ -953,6 +999,51 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   }
   let minPropY = Infinity;
   for (const s of sectors) minPropY = Math.min(minPropY, s.minY);
+
+  /**
+   * geometry:screen: which 128 m cells cast from their far models (casterFar, as a 128 m sector
+   * on the laptop), and the shadow-only copies reordered for the sectors whose cells switched.
+   * Returns true when the cached map must be drawn again (a cell back to its finer casters
+   * while the map holds its sector's far-model shadows); then every cell close to switching
+   * back does so in the same redraw (eager), as switchCasters does for the sectors.
+   */
+  function castCells(c) {
+    for (const s of sectors) {
+      const dy = Math.max(s.minY - c.y, 0, c.y - s.maxY);
+      for (const cell of s.cells) {
+        const dx = Math.max(cell.minX - c.x, 0, c.x - cell.maxX), dz = Math.max(cell.minZ - c.z, 0, c.z - cell.maxZ);
+        cell.nearest = Math.hypot(dx, dy, dz);
+      }
+    }
+    const pass = (eager) => {
+      let redraw = false;
+      for (const s of sectors) {
+        for (const cell of s.cells) {
+          const far = casterFar(cell.castFar, cell.nearest, lodDistance, LOD_BAND, eager, casterMargins);
+          if (far === cell.castFar) continue;
+          if (!far && (!opts.shadowPass || s.shadowFar.some((m) => m.userData.shadowPass === opts.shadowPass()))) redraw = true;
+          cell.castFar = far;
+          s.castersDirty = true;
+        }
+      }
+      return redraw;
+    };
+    const redraw = pass(false);
+    if (redraw) pass(true);
+    for (const s of sectors) {
+      if (!s.castersDirty) continue;
+      s.castersDirty = false;
+      for (const b of s.batches) {
+        for (const set of b.casterSets) {
+          const keep = (i) => s.cells[b.cellOfInstance[i]].castFar === set.isFar;
+          const k = partition(b.n, keep, set.order, set.slotOf);
+          applyOrder(set, set.order, b.n);
+          for (const m of set.meshes) m.userData.shadowCount = k;
+        }
+      }
+    }
+    return redraw;
+  }
 
   return {
     group, models, setHidden, update, stats,
