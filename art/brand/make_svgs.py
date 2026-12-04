@@ -4,6 +4,7 @@ the mark glyph alone, the Host's eye, and the wordmark outlined from Rubik Dirt 
 light grounds.
 Run: python3 art/brand/make_svgs.py (needs fontTools). Kerning is not applied (the font's
 capitals need none at this size); check the result by eye after changing the text."""
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -42,7 +43,7 @@ mark = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="
 '''
 glyph = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 152 162" width="152" height="162">
 <title>Team Tanky</title>
-<defs><mask id="cut"><rect x="0" y="0" width="180" height="180" fill="#fff"/>{tank('none', '#000').replace('fill="none"', 'fill="none" stroke="none"')}</mask></defs>
+<defs><mask id="cut"><rect x="0" y="0" width="180" height="180" fill="#fff"/>{tank('none', '#000')}</mask></defs>
 <g mask="url(#cut)">{tank('currentColor', 'currentColor')}</g>
 </svg>
 '''
@@ -103,4 +104,5 @@ def wordmark(ink, accent):
 (HERE / 'wordmark-dark.svg').write_text(wordmark(ON, LIME))
 (HERE / 'wordmark-light.svg').write_text(wordmark(GLASS, LIME_ON_LIGHT))
 for f in ['mark.svg', 'mark-glyph.svg', 'host.svg', 'wordmark-dark.svg', 'wordmark-light.svg']:
+    ET.parse(HERE / f)  # fails loudly on invalid XML, which browsers refuse to draw
     print(f, (HERE / f).stat().st_size, 'bytes')

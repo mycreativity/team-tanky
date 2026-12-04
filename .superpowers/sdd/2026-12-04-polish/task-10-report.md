@@ -346,3 +346,11 @@ The owner confirmed the brand on 4 December 2026 ("ja, merk is goed, ga door") a
 - Not checked: the prompts in Gemini itself.
 
 **Nederlands:** het merk is bevestigd en geen concept meer. Voor de vette team-emblemen staan vier nieuwe prompts klaar (11 tot en met 14), met uitleg hoe je de groene achtergrond weghaalt. Zet de plaatjes in `art/brand/factions/`; tot ze er zijn blijven de platte icoontjes staan.
+
+# Fix round (task review)
+
+- **`mark-glyph.svg` was invalid XML** (a duplicate `stroke` attribute in the mask), so browsers refused it. `make_svgs.py` no longer patches the mask string; `tank('none', '#000')` already sets every stroke once. The script now parses every SVG it writes with `xml.etree.ElementTree` and fails on invalid output. All five files regenerated; `xmllint --noout` passes on all of them.
+- **`BRAND.md`:**
+  - Task 11 copies only the four used font files and their four `OFL-*.txt` licences, which are now named, never the whole folder.
+  - The `:root` block gained font stacks with fallbacks and radius and motion tokens matching the rules in prose.
+  - The button-text line now says glass `#0d0e11` on lime measures 14.7 (pure black: 16.0). The page draws button text in `#0d0e11`, so 14.7 was right but the wording was wrong.

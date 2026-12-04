@@ -89,6 +89,18 @@ All values are sRGB. The interface sits on studio black glass; the island keeps 
   --team-blue: #8aa4bd;             /* Bluejackets, round pips */
   --team-brood: #ff7a3d;            /* Brood, diamond pips */
   --team-strays: #bf7cff;           /* Strays, square pips */
+  /* type: self-hosted families first, then system fallbacks */
+  --font-display: "Rubik Dirt", "Arial Black", system-ui, sans-serif;
+  --font-hand: "Caveat Brush", "Comic Sans MS", cursive;
+  --font-body: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* shape and motion (see "Interface rules") */
+  --radius-panel: 16px;
+  --radius-bubble: 24px;            /* bubbles and the end card, 22 to 26 px */
+  --radius-tile: 14px;
+  --radius-pill: 999px;             /* buttons and the island choice */
+  --enter: 200ms ease-out;          /* cards and bubbles: fade with an 8 px rise */
+  --glow-settle: 400ms ease-out;    /* glows appear once and settle, never loop */
 }
 ```
 
@@ -105,7 +117,7 @@ Contrast is measured in the page (WCAG 2). The island's lightest ground is `#9c9
 
 More measurements:
 - **Glass over the lightest ground:** at 92 % it becomes `#181919`, and text on it measures 15.7.
-- **Button text:** black on lime measures 14.7.
+- **Button text:** glass `#0d0e11` on lime measures 14.7 (pure black would measure 16.0).
 - **Wordmark on light:** `#56700a` on `#efece4` measures 4.8.
 
 Rules:
@@ -119,7 +131,7 @@ Rules:
 
 ## Type
 
-All four families are self-hosted. The font files and their licence texts are in `art/brand/fonts/`. For the game, task 11 copies them to `assets/fonts/`, because the server serves only `assets/`, `src/`, `vendor/` and `levels/`.
+All four families are self-hosted. The font files and their licence texts are in `art/brand/fonts/`. For the game, task 11 copies them to `assets/fonts/`, because the server serves only `assets/`, `src/`, `vendor/` and `levels/`. Copy only these eight files, never the whole folder (it still holds the other rounds' fonts): `RubikDirt-Regular.ttf`, `CaveatBrush-Regular.ttf`, `Nunito-VF.ttf`, `SpaceMono-Bold.ttf`, and their licences `OFL-rubikdirt.txt`, `OFL-caveatbrush.txt`, `OFL-nunito.txt`, `OFL-spacemono.txt`.
 
 | Family | File | Licence | Role |
 |---|---|---|---|
