@@ -23,46 +23,49 @@ const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', 
 const own = (m, owners) => owners.forEach((o, i) => { m.capture[i].owner = o; m.capture[i].progress = o === 0 ? 1 : o === 1 ? -1 : 0; });
 const bars = (owners) => owners.map((owner) => ({ owner, progress: 0 }));
 
-test('income: 5, 7, 14 and 16 a second with 0 to 3 points; 5 or 7 with a single point', () => {
-  assert.equal(incomeRate(bars([null, null, null]), 0), 5);
-  assert.equal(incomeRate(bars([0, null, 1]), 0), 7);
-  assert.equal(incomeRate(bars([0, null, 1]), 1), 7);
-  assert.equal(incomeRate(bars([0, 0, 1]), 0), 14);
-  assert.equal(incomeRate(bars([0, 0, 1]), 1), 7);
-  assert.equal(incomeRate(bars([1, 1, 1]), 1), 16);
-  assert.equal(incomeRate(bars([1, 1, 1]), 0), 5);
-  assert.equal(incomeRate(bars([null]), 0), 5);
-  assert.equal(incomeRate(bars([0]), 0), 7);
-  assert.equal(incomeRate(bars([0]), 1), 5);
+test('income: 2, 4, 11 and 13 a second with 0 to 3 points; 2 or 4 with a single point', () => {
+  const { income: I, incomePerPoint: P, incomeBonus2: B } = RULES;
+  assert.deepEqual([I, I + P, I + 2 * P + B, I + 3 * P + B], [2, 4, 11, 13]); // the owner's values, 5 December 2026
+  assert.equal(incomeRate(bars([null, null, null]), 0), I);
+  assert.equal(incomeRate(bars([0, null, 1]), 0), I + P);
+  assert.equal(incomeRate(bars([0, null, 1]), 1), I + P);
+  assert.equal(incomeRate(bars([0, 0, 1]), 0), I + 2 * P + B);
+  assert.equal(incomeRate(bars([0, 0, 1]), 1), I + P);
+  assert.equal(incomeRate(bars([1, 1, 1]), 1), I + 3 * P + B);
+  assert.equal(incomeRate(bars([1, 1, 1]), 0), I);
+  assert.equal(incomeRate(bars([null]), 0), I);
+  assert.equal(incomeRate(bars([0]), 0), I + P);
+  assert.equal(incomeRate(bars([0]), 1), I);
 });
 
-test('the step credits the rate every SIM_DT: ten seconds holding two points pays 140', () => {
+test('the step credits the rate every SIM_DT: ten seconds holding two points pays 110', () => {
   const m = duel(three);
   assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
-  assert.deepEqual(m.rate, [5, 5]);
+  assert.deepEqual(m.rate, [RULES.income, RULES.income]);
   own(m, [0, 0, null]);
   m.tanks = []; // nobody moves, nobody captures, the bars stay as set
   m.money = [100, 100]; // and nobody is out: both can buy a light tank
   for (let i = 0; i < Math.round(10 / SIM_DT); i++) stepMatch(m);
   assert.equal(m.result, null);
-  assert.deepEqual(m.rate, [14, 5]);
-  assert.ok(Math.abs(m.money[0] - 240) < 1e-6, String(m.money[0]));
-  assert.ok(Math.abs(m.money[1] - 150) < 1e-6, String(m.money[1]));
-  // A single point: 7 for its owner.
+  assert.deepEqual(m.rate, [11, 2]);
+  assert.ok(Math.abs(m.money[0] - 210) < 1e-6, String(m.money[0]));
+  assert.ok(Math.abs(m.money[1] - 120) < 1e-6, String(m.money[1]));
+  // A single point: 4 for its owner.
   const s = duel(single);
   own(s, [1]);
   for (let i = 0; i < Math.round(1 / SIM_DT); i++) stepMatch(s);
-  assert.deepEqual(s.rate, [5, 7]);
+  assert.deepEqual(s.rate, [2, 4]);
 });
 
 test('a buy takes the money and spawns in front of the base building, facing the centre', () => {
   const m = duel(withSites);
   drainEvents(m);
+  m.money = [300, 300];
   const before = m.tanks.length, id = m.nextId;
   const r = orderBuy(m, 0, 'heavy');
   assert.deepEqual(r, { ok: true, id });
-  assert.equal(m.money[0], RULES.startMoney - RULES.cost.heavy);
-  assert.equal(m.money[1], RULES.startMoney);
+  assert.equal(m.money[0], 300 - RULES.cost.heavy);
+  assert.equal(m.money[1], 300);
   assert.equal(m.tanks.length, before + 1);
   assert.equal(m.nextId, id + 1);
   const t = m.tanks.at(-1);
@@ -112,6 +115,7 @@ test('refusals: money, cap and a blocked spot; nothing changes', () => {
   assert.deepEqual(orderBuy(m, 1, 'tank'), { ok: false, reason: 'kind' });
   // Blocked: a body covers everything around the building.
   const site = withSites.baseSites[1];
+  m.money[1] = RULES.cost.light; // enough: only the spot refuses
   m.wrecks.push({ id: 999, side: 1, kind: 'heavy', x: site.x, z: site.z, r: 80 });
   const before = m.money[1];
   assert.deepEqual(orderBuy(m, 1, 'light'), { ok: false, reason: 'blocked' });
@@ -150,7 +154,7 @@ test('elimination waits while a light tank is affordable', () => {
   // In the step: income lifts a side over the light tank's price, and it is never out after.
   const s = duel(single);
   s.tanks = s.tanks.filter((t) => t.side === 0);
-  s.money[1] = RULES.cost.light - 0.1; // less than one step of income short: the step pays before the result
+  s.money[1] = RULES.cost.light - RULES.income * SIM_DT / 2; // less than one step of income short: the step pays before the result
   for (let i = 0; i < 30; i++) stepMatch(s);
   assert.equal(s.result, null);
   assert.ok(canAfford(s.money[1], 'light'));
@@ -158,6 +162,7 @@ test('elimination waits while a light tank is affordable', () => {
 
 test('a bought tank takes orders and drives', () => {
   const m = duel(withSites);
+  m.money[0] = RULES.cost.light;
   const { id } = orderBuy(m, 0, 'light');
   const t = m.tanks.find((k) => k.id === id);
   const r = orderMove(m, 0, [id], t.x + 40, t.z);

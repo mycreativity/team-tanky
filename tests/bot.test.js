@@ -204,8 +204,8 @@ test('against an idle player the bot takes the points, holds them and wins (isla
         assert.equal(new Set(events.filter((e) => e.type === 'captured').map((e) => e.point)).size, 2, `${name}: two points taken`);
       }
       assert.ok(longestStill < 30, `${name}: a flanker away from the ring never stands for 30 s (${longestStill.toFixed(0)} s)`);
-      // One point: the flanker keeps moving (one since task 17's start of 2 light + 1 heavy; bought
-      // tanks hold the ring). Three: every tank goes to its point and holds it, so a handful of
+      // One point: the flanker keeps moving (the lone light of task 20's start of 1 light + 1 heavy;
+      // bought tanks hold the ring). Three: every tank goes to its point and holds it, so a handful of
       // orders wins (on island_01 five, by about 240 s).
       const least = match.points.length === 3 ? 5 : 15;
       assert.ok(logs[botSide].length >= least, `it gives orders (${name}: ${logs[botSide].length} by ${match.time.toFixed(0)} s)`);
@@ -309,7 +309,10 @@ test('dead ends: a refused or halted move gets a different goal, never the same 
   assert.ok(a);
   bot.report(a, { ok: false, reason: 'unreachable' }, m);
   let b = null;
-  for (let i = 0; i < 200 && !b; i++) {
+  // 10 s: since task 20's start the first move is the lone light's, to a small point, whose ring
+  // slots all lie near the refused one (a bad goal covers 6 m): the jitter takes a few thinks
+  // to find one outside it (island_01 seed 2: 7.6 s)
+  for (let i = 0; i < 300 && !b; i++) {
     m.time += SIM_DT;
     b = bot.think(m).find((k) => k.type === 'move' && k.ids[0] === a.ids[0]);
   }
@@ -323,7 +326,7 @@ test('dead ends: a refused or halted move gets a different goal, never the same 
     bot.report(last, { ok: true, dests: { [t.id]: { x: last.x, z: last.z } } }, m);
     t.path = null; t.dest = null; t.haltedAt = m.time + SIM_DT; // gave up far from the goal
     let next = null;
-    for (let i = 0; i < 200 && !next; i++) {
+    for (let i = 0; i < 300 && !next; i++) {
       m.time += SIM_DT;
       next = bot.think(m).find((o) => o.type === 'move' && o.ids[0] === t.id);
     }
@@ -373,7 +376,9 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
     return null;
   };
   const add = (kind) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 120, z: 141 + 10 * m.nextId }));
-  m.money[0] = 300; // 2 light + 1 heavy: a light first
+  m.money[0] = RULES.cost.light; // 1 light + 1 heavy (the start): a light first
+  assert.equal(nextBuy()?.kind, 'light');
+  add('light'); // 2 light + 1 heavy: a light again
   assert.equal(nextBuy()?.kind, 'light');
   add('light'); m.money[0] = 200; // 3 light + 1 heavy: it wants a heavy and saves for it
   assert.equal(nextBuy(), null);
@@ -425,10 +430,11 @@ test('a bought tank joins the group that needs it: the hold group first, then th
     return best;
   };
   think(10);
-  const start = m.tanks.filter((t) => t.side === 0).map((t) => pointOf(t.id));
-  const holdPoint = start.find((p) => start.filter((q) => q === p).length === 2);
-  const lightsPoint = start.find((p) => p !== holdPoint);
-  assert.ok(holdPoint !== undefined && lightsPoint !== undefined, `two groups: ${start}`);
+  // The start (1 light + 1 heavy, task 20): the heavy holds the big point, the light takes the other.
+  const mine = m.tanks.filter((t) => t.side === 0);
+  const holdPoint = pointOf(mine.find((t) => t.kind === 'heavy').id);
+  const lightsPoint = pointOf(mine.find((t) => t.kind === 'light').id);
+  assert.ok(holdPoint === 0 && lightsPoint > 0, `two groups: ${holdPoint}, ${lightsPoint}`);
   const joins = [];
   for (let i = 0; i < 3; i++) {
     m.money[0] = RULES.cost.light;

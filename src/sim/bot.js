@@ -16,9 +16,10 @@
 // force to take and hold two points. At the first think it times the route from its base to
 // each point (findNavPath, the time a tank needs) and picks the two it reaches first (the big
 // point wins a near tie: it counts as first unless another is BIG_TIE quicker; two small points
-// within SMALL_TIE of each other are a tie the seed breaks). The HOLD group (the two heavies and the front light, below) goes to
-// the big point when it is one of the two, else to the nearer; the other two lights hold the
-// other point (role 'hold' at that point: slots there, leash, last stand there). There is no
+// within SMALL_TIE of each other are a tie the seed breaks). The HOLD group (the heavies and the front light, below) goes to
+// the big point when it is one of the two, else to the nearer; the other lights hold the
+// other point (a lone light goes there too: with task 20's start of 1 light + 1 heavy the heavy
+// holds alone, so both points are taken from the start) (role 'hold' at that point: slots there, leash, last stand there). There is no
 // flanking then: the lights' point is their flank. A group whose point is already the bot's
 // moves on: while the enemy holds 2 points (its score runs) to the enemy's point nearest to
 // it, and while nobody scores and the other group has no fighting tank left, to the nearest
@@ -38,9 +39,9 @@
 // group first, then the lights' point); with one point it holds the ring.
 //
 // One level, "fair but beatable":
-//   - Roles: the two heavies and the light nearest the front HOLD the capture ring, each at
-//     its own slot a few metres from the centre (so they do not clump). The other two lights
-//     are flankers. Until the ring is the bot's and no enemy is within SAFE_NEAR of it they
+//   - Roles: the heavies and the light nearest the front HOLD the capture ring, each at
+//     its own slot a few metres from the centre (so they do not clump). The other lights
+//     are flankers (a lone light beside a heavy too). Until the ring is the bot's and no enemy is within SAFE_NEAR of it they
 //     CONTEST it: they take the two remaining slots, so the whole side fights for the ring
 //     as one group (spread out, a few metres apart) instead of being picked off apart.
 //     Once it is safe they FLANK: each to a point FLANK_OFF metres beside the ring (one side
@@ -179,10 +180,11 @@ export function createBot(side, { seed = 1 } = {}) {
     const ahead = (t) => (t.x - geo.own.x) * geo.ux + (t.z - geo.own.z) * geo.uz;
     const lights = mine.filter((t) => t.kind === 'light').sort((a, b) => ahead(b) - ahead(a) || a.id - b.id);
     const heavies = mine.filter((t) => t.kind === 'heavy');
-    const holders = [...heavies, ...lights.slice(0, 1)];
+    const front = heavies.length && lights.length < 2 ? 0 : 1; // a lone light goes to the other group (task 20's start: 1 light + 1 heavy)
+    const holders = [...heavies, ...lights.slice(0, front)];
     holders.forEach((t, i) => mem.set(t.id, fresh('hold', i)));
-    groupSize = [holders.length, lights.length - 1];
-    lights.slice(1).forEach((t, i) => mem.set(t.id, geo.multi ? fresh('hold', i, 1) : fresh('flank', i))); // three points: group 1
+    groupSize = [holders.length, lights.length - front];
+    lights.slice(front).forEach((t, i) => mem.set(t.id, geo.multi ? fresh('hold', i, 1) : fresh('flank', i))); // three points: group 1
   }
 
   function fresh(role, slot, point = 0) {
