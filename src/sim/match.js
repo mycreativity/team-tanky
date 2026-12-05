@@ -57,7 +57,7 @@
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
 // clock advances, and in a duel the capture bar moves and the result is evaluated
-// (capture.js). Once match.result is set a step does nothing at all: the clock, the tanks,
+// (capture.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
 // the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
 // with the reason 'ended' (nothing changes).
 
@@ -68,6 +68,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepCapture, stepResult } from './capture.js';
+import { createStats, tallyStep } from './stats.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 
@@ -97,6 +98,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     tanks: [], wrecks: [], shells: [], craters: [],
     capture: { owner: null, progress: 0 },
     result: null,
+    stats: createStats(), // per side: destroyed, lost, shots, hits, plateau seconds (stats.js)
     tracks: createTrackLog(),
     events: [],
     rng: mulberry32(seed),
@@ -211,6 +213,7 @@ function endAttack(t) {
  */
 export function stepMatch(match) {
   if (match.result) return;
+  const from = match.events.length; // this step's events, for the statistics
   startPlans(match);
   const mayPlan = (t) => askPlan(match, t);
   if (match.combat) steerAttacks(match);
@@ -235,6 +238,7 @@ export function stepMatch(match) {
     stepCapture(match);
     stepResult(match);
   }
+  tallyStep(match, from);
 }
 
 /**
