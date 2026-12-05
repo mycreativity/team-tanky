@@ -1,6 +1,6 @@
 // The level build's copy of navigation's water rule (tools/blender/level_lib.py
 // nav_deep_water, used by nav_rule for the export's ramp checks) blocks exactly the cells
-// navgrid.js blocks as deep water, on every exported level (tools/blender/
+// navgrid.js blocks as the sea's water (inland water is drivable since polish task 18), on every exported level (tools/blender/
 // nav_water_selftest.py, run with the system python3 and numpy; skipped with a note where
 // they are missing, as the game itself never needs Python).
 
@@ -25,7 +25,7 @@ for (const name of LEVELS) {
     const py = out[name], bits = Buffer.from(py.deep, 'base64');
     const n = py.nx * py.nz;
     const js = new Uint8Array(n);
-    for (const b of waterBodies(level)) if (b.deep) for (const o of b.cells) js[o] = 1;
+    for (const b of waterBodies(level)) if (b.sea) for (const o of b.cells) js[o] = 1;
     assert.equal(js.length, n, 'the same grid');
     let differ = 0, deep = 0, first = null;
     for (let o = 0; o < n; o++) {
@@ -33,7 +33,7 @@ for (const name of LEVELS) {
       deep += js[o];
       if (p !== js[o]) { differ++; first ??= o; }
     }
-    assert.ok(deep > 0, 'the level has deep water');
+    assert.ok(deep > 0, 'the level has sea');
     assert.equal(differ, 0, `${differ} cells differ, the first at (${first % py.nx}, ${Math.floor(first / py.nx)})`);
   });
 }

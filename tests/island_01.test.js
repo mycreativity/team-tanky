@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
 import {
-  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, buildNavGrid, nearestDrivable, regionAt, speedAt,
+  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, waterSpeed, buildNavGrid, nearestDrivable, regionAt, speedAt,
 } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
@@ -191,9 +191,10 @@ test('island_01: the Ford is a shallow crossing at mud speed, the stream deep on
   assert.ok(joined(variant(nav, (c) => onlyRoutes(c, ['south'])), level), 'the south route joins the bases');
 });
 
-// Standing water (navgrid.js): the mire's pools lie in lows below WATER_LEVEL (lowest node
-// 0.00 m on the 2 m grid) that reach neither the sea nor ground below DEEP_WATER, so they are
-// drivable, slowly; the stream and the gorge (beds at -0.5 m) and the sea stay blocked.
+// Water (navgrid.js): the mire's pools lie in lows below WATER_LEVEL (lowest node 0.00 m on the
+// 2 m grid) that do not reach the sea: standing water, drivable at 2 m/s. Since polish task 18
+// the stream and the gorge (beds at -0.5 m) are inland water too, waded at down to 1.2 m/s
+// where their banks are not too steep; the sea and its beaches stay blocked.
 const MIRE_POOL = { x0: 546, x1: 572, z0: 426, z1: 468 }; // the big pool, about (559, 448)
 const MIRE_VALLEY = { x0: 480, x1: 572, z0: 420, z1: 470 }; // the big pool and the pools at the stream's head
 
@@ -226,7 +227,7 @@ test('island_01: the mire pools are shallow standing water: drivable at standing
   assert.ok(lowMud >= 20, `${lowMud} of them painted with little mud (weight 127 or less)`);
 });
 
-test('island_01: inland water keeps clear of DEEP_WATER: the mire\'s pools shallow, the stream and the gorge deep', async () => {
+test('island_01: inland water keeps clear of the sea: the mire\'s pools shallow, the stream and the gorge deep', async () => {
   const { level } = await island();
   const report = checkInlandWater(level, {
     shallow: [{ name: 'Mire Valley', ...MIRE_VALLEY }],
@@ -235,18 +236,23 @@ test('island_01: inland water keeps clear of DEEP_WATER: the mire\'s pools shall
   assert.equal(report.length, 6, 'the gorge, the stream above the Ford and the four mire pools');
 });
 
-test('island_01: only the mire\'s pools open: the sea, its beaches, the stream and the gorge stay blocked', async () => {
+test('island_01: the sea and its beaches stay blocked; the stream and the gorge are waded slowly', async () => {
   const { level, nav } = await island();
   assert.equal(speedAt(nav, 88, 296), 0, 'the bay');
-  let sea = 0;
+  let sea = 0, inland = 0;
   for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
     const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
     if (nodeHeight(level, x, z) >= WATER_LEVEL) continue;
     const v = nav.speed[iz * nav.nx + ix];
     if (shoreByte(level, x, z) < 128) { sea++; assert.equal(v, 0, `sea at (${x}, ${z})`); }
-    if (v > 0) assert.ok(inBox(MIRE_VALLEY, x, z), `water below WATER_LEVEL drivable outside Mire Valley at (${x}, ${z})`);
+    else if (v > 0 && !inBox(MIRE_VALLEY, x, z) && nodeHeight(level, x, z) < 0) {
+      // Inland water outside the mire, under the sea surface: the stream and the gorge, slower with depth.
+      inland++;
+      assert.ok(v <= waterSpeed(nodeHeight(level, x, z)) + 1e-6, `inland water at (${x}, ${z}) drives at ${v} m/s`);
+    }
   }
   assert.ok(sea > 10000, `${sea} sea cells`);
+  assert.ok(inland > 20, `${inland} cells of the stream and the gorge are waded`);
   // The wet beach just above the sea surface (the shore map calls it land) is part of the sea.
   for (const [x, z] of [[550, 482], [470, 88], [558, 482]]) {
     const h = nodeHeight(level, x, z);
@@ -255,7 +261,7 @@ test('island_01: only the mire\'s pools open: the sea, its beaches, the stream a
   }
 });
 
-test('island_01: the stream is crossed only at the Ford', async () => {
+test('island_01: the Ford is the quick way over the stream; without it the banks join only by wading', async () => {
   const { level, nav } = await island();
   // A box along the stream from just below its head to the sea, everything else closed.
   const box = { x0: 380, x1: 476, z0: 424, z1: 462 };
@@ -269,8 +275,12 @@ test('island_01: the stream is crossed only at the Ford', async () => {
   };
   const open = variant(nav, (c) => only(c, false)), shut = variant(nav, (c) => only(c, true));
   assert.ok(regionAt(open, west.x, west.z) > 0 && regionAt(open, west.x, west.z) === regionAt(open, east.x, east.z), 'over the Ford the banks are joined');
-  assert.notEqual(regionAt(shut, west.x, west.z), regionAt(shut, east.x, east.z), 'with the Ford closed the stream parts the banks');
   assert.ok(regionAt(shut, west.x, west.z) > 0 && regionAt(shut, east.x, east.z) > 0, 'both banks are drivable');
+  // Since polish task 18 the stream is waded (1.2 m/s at its bed), so closing the Ford leaves
+  // the wade; the Ford stays the quicker way.
+  const over = findNavPath(open, west, east)?.cost ?? Infinity, wade = findNavPath(shut, west, east)?.cost ?? Infinity;
+  console.log(`# the stream's banks: ${over.toFixed(0)} s over the Ford, ${wade.toFixed(0)} s wading`);
+  assert.ok(wade > over, 'with the Ford closed the crossing is no slower');
 });
 
 test('island_01: a tank drives into the mire pool and out the other side, slowly, gets muddy and leaves wet tracks', async () => {

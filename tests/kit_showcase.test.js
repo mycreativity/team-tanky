@@ -3,6 +3,7 @@
 // on the navigation grid, as tests/island_01.test.js does for the routes.
 
 import { test } from 'node:test';
+import { findNavPath } from '../src/sim/navpath.js';
 import assert from 'node:assert/strict';
 import { sampleHeight, sampleNormal, propColliders } from '../src/world/level.js';
 import { blockCircle, buildNavGrid, regionAt, relabelRegions, speedAt } from '../src/world/navgrid.js';
@@ -78,12 +79,18 @@ test('kit_showcase: the ford is drivable, at about mud speed', async () => {
   assert.ok(w > 0 && w === regionAt(local, EAST_BANK.x, EAST_BANK.z), 'the banks are joined across the ford');
 });
 
-test('kit_showcase: the stream beside the ford is not drivable', async () => {
+test('kit_showcase: the ford is the quick way over the stream; beside it the tanks only wade', async () => {
   const { nav } = await showcase();
+  const open = variant(nav, (c) => onlyWindow(c, STREAM_WINDOW));
   const closed = variant(nav, (c) => { onlyWindow(c, STREAM_WINDOW); blockCircle(c, FORD.x, FORD.z, 9); });
   const w = regionAt(closed, WEST_BANK.x, WEST_BANK.z), e = regionAt(closed, EAST_BANK.x, EAST_BANK.z);
   assert.ok(w > 0 && e > 0, 'both banks are drivable');
-  assert.notEqual(w, e, 'with the ford closed, no other crossing within 35 m up or down the stream');
+  // Since polish task 18 inland water is waded (down to 1.2 m/s), so with the ford closed the
+  // banks may still be joined through the stream, but slower.
+  const over = findNavPath(open, WEST_BANK, EAST_BANK)?.cost ?? Infinity;
+  const wade = w === e ? findNavPath(closed, WEST_BANK, EAST_BANK)?.cost ?? Infinity : Infinity;
+  console.log(`# kit_showcase: the stream's banks ${over.toFixed(0)} s over the ford, ${wade.toFixed(0)} s with it closed`);
+  assert.ok(wade > over, 'with the ford closed the crossing is no slower');
 });
 
 test('kit_showcase: one site of each kind, sorted, level and free of all but small detail', async () => {

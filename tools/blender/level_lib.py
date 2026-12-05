@@ -82,11 +82,11 @@ terrain casts a deeper sun shadow than that (it would be clipped, and props ther
 the shadow); bake_clear_max records the largest value and where it is.
 
 Navigation's rule in numpy (nav_rule): the same tests as src/world/navgrid.js. Deep water:
-the node lies in a navigation cell (NAV_CELL, nearest node) of a deep body of water, found
-on navigation's own grid exactly as navgrid.js does (cells below NAV_WATER_LEVEL joined side
-to side; a body is deep when it reaches the open sea, as the shore map counts it, or its
-ground dips below NAV_DEEP_WATER anywhere; a shallow body, such as a mire's pools, is
-drivable). Slope and rock on the node itself: the height box-smoothed over +-NAV_SMOOTH_HALF
+the node lies in a navigation cell (NAV_CELL, nearest node) of a body of water that reaches
+the open sea, found on navigation's own grid exactly as navgrid.js does (cells below
+NAV_WATER_LEVEL joined side to side; a body reaches the sea when one of its nodes is open
+sea, as the shore map counts it; every inland body, a mire's pools and a stream alike, is
+drivable, slowly). Slope and rock on the node itself: the height box-smoothed over +-NAV_SMOOTH_HALF
 metres (by central differences NAV_SLOPE_HALF metres either side) steeper than
 NAV_MAX_SLOPE, or rock weight above NAV_ROCK_LIMIT of 255. The export uses it on the ramp
 checks, so a plateau ramp is never silently undrivable.
@@ -182,7 +182,6 @@ OPEN_SEA_CORE = 6.0  # metres from land: water this far out, joined to the level
 # Navigation's rule (src/world/navgrid.js), for the build-time checks (nav_rule).
 NAV_CELL = 2.0  # metres, navigation's grid (NAV_CELL)
 NAV_WATER_LEVEL = 0.3  # ground lower than this is water
-NAV_DEEP_WATER = -0.25  # DEEP_WATER: a body of water with ground below this anywhere is deep (blocked)
 NAV_MAX_SLOPE = 0.95  # MAX_SLOPE_TAN: the steepest drivable smoothed slope
 NAV_SMOOTH_HALF = 2.0  # metres, half the width of the smoothing box
 NAV_SLOPE_HALF = 1.0  # metres either side of the node for the central differences
@@ -1547,17 +1546,18 @@ class _Shifter:
 def nav_deep_water(metres):
     """navgrid.js's water rule on navigation's grid, spread to every node of the 0.5 m grid:
     (nz, nx) bool, True where the node lies in a navigation cell (the nearest NAV_CELL node,
-    as cellIndex picks it) of a deep body of water. The cells are the 0.5 m nodes every
-    NAV_CELL metres from the origin; a cell is water when its node is below NAV_WATER_LEVEL;
-    water cells joined side to side form a body, which is deep when one of its nodes is open
-    sea (open_sea, exactly the nodes shore.png puts below 128) or below NAV_DEEP_WATER."""
+    as cellIndex picks it) of a body of water that reaches the sea (blocked). The cells are the
+    0.5 m nodes every NAV_CELL metres from the origin; a cell is water when its node is below
+    NAV_WATER_LEVEL; water cells joined side to side form a body, which is the sea's when one
+    of its nodes is open sea (open_sea, exactly the nodes shore.png puts below 128); inland
+    bodies are drivable (polish task 18)."""
     h = np.asarray(metres, dtype=np.float64)
     nz, nx = h.shape
     step = int(round(NAV_CELL / HEIGHT_CELL))
     cells = h[::step, ::step]
     sea = open_sea(h < SEA_LEVEL)[::step, ::step]
     water = cells < NAV_WATER_LEVEL
-    deep = flood_fill(water, water & (sea | (cells < NAV_DEEP_WATER)))
+    deep = flood_fill(water, water & sea)
     ci = np.minimum(deep.shape[1] - 1, (np.arange(nx) + step // 2) // step)
     cj = np.minimum(deep.shape[0] - 1, (np.arange(nz) + step // 2) // step)
     return deep[cj][:, ci]
@@ -1566,7 +1566,7 @@ def nav_deep_water(metres):
 def nav_rule(metres, ground):
     """Navigation's rule (src/world/navgrid.js) on every node of the 0.5 m grid: (water,
     slope, rock), (nz, nx) arrays. water: the node's navigation cell is deep water
-    (nav_deep_water: a shallow pool in a mire is not); slope: the tangent of the height
+    (nav_deep_water: the sea's; inland water is not); slope: the tangent of the height
     box-smoothed over +-NAV_SMOOTH_HALF metres, by central differences NAV_SLOPE_HALF metres
     either side, edges clipped (blocked above NAV_MAX_SLOPE); rock: rock weight above
     NAV_ROCK_LIMIT. `ground` is the (nz, nx, 8) uint8 export (ground_bytes). A node is

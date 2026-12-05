@@ -1,18 +1,19 @@
 // island_02, the small island (levels/island_02/build.py; the design in
 // docs/superpowers/specs/2026-12-03-island-02-small-level-design.md): it loads, passes the level
 // check, is about half island 01's length with a quarter of its props, three routes (north,
-// centre, south) each join the bases alone, the north route crosses the gorge only on the Old
-// Bridge and the south route the stream only at the Ford, the Tableland stands at 14 m and is
+// centre, south) each join the bases alone, the north route crosses the gorge on the Old
+// Bridge and the south route the stream at the Ford (the quicker ways: since polish task 18 a
+// tank may also wade them slowly where the banks allow), the Tableland stands at 14 m and is
 // reached only by its two ramps (16 % at most, entered at their feet and never up their sides),
 // the bases are equally far (within 5 %) from the capture ring, the ramps and the crossings, the
 // twins mirror about the centre, every wood is one tree family (Westwood tall pines, Eastwood
 // round-crowned), the sites are where the design wants them, and a tank drives base to base
 // along every route.
 //
-// Water is judged by body (navgrid.js waterBodies): a body that touches the sea or dips below
-// DEEP_WATER (-0.25 m) anywhere blocks, any other is shallow standing water (drivable, slowly,
-// in mud). The stream's and the gorge's beds and the mire's pools are checked against that
-// rule's margins, so the crossings stay where the design puts them.
+// Water is judged by body (navgrid.js waterBodies): a body that touches the sea blocks, any
+// other is inland water, drivable, slowly (standing water in mud at 2 m/s, deeper water down to
+// 1.2 m/s; polish task 18, before which a body dipping below -0.25 m blocked). The stream's and
+// the gorge's beds and the mire's pools are still checked as the design built them.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/dri
 import { findNavPath } from '../src/sim/navpath.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 import {
-  centre, centroidAbove, closeBox, emptyWindows, joined, median, onlyRoutes, plateauRise, variant, weight, woods,
+  centre, centroidAbove, closeBox, crossingTimes, emptyWindows, joined, median, onlyRoutes, plateauRise, variant, weight, woods,
 } from './helpers/island.js';
 
 const NAME = 'island_02';
@@ -167,7 +168,7 @@ test('island_02: three routes: with the island closed at its three gates except 
   }
 });
 
-test('island_02: the north route crosses the gorge only at the Old Bridge', async () => {
+test('island_02: the north route crosses the gorge at the Old Bridge, the quicker way', async () => {
   const { level, navs } = await island();
   const bridges = level.props.filter((p) => p.kind === 'bridge_old');
   assert.equal(bridges.length, 1);
@@ -178,8 +179,11 @@ test('island_02: the north route crosses the gorge only at the Old Bridge', asyn
       assert.ok(speedAt(nav, BRIDGE.x + dx, BRIDGE.z) > 0, `${name}: the deck is drivable at x ${BRIDGE.x + dx}`);
     }
     assert.ok(joined(only(nav, ['north']), level), `${name}: the north route joins the bases`);
-    assert.ok(!joined(variant(nav, (c) => { onlyRoutes(c, SECTIONS, ['north'], GAP); closeBox(c, BRIDGE_BOX); }), level),
-      `${name}: with the bridge closed the north route no longer joins the bases`);
+    // Inland water is drivable (polish task 18): with the bridge closed the tanks may wade the
+    // gorge where its banks allow, but the bridge stays the quicker way.
+    const t = crossingTimes(level, only(nav, ['north']), variant(nav, (c) => { onlyRoutes(c, SECTIONS, ['north'], GAP); closeBox(c, BRIDGE_BOX); }));
+    console.log(`# ${name}: the north route base to base ${t.open.toFixed(0)} s over the bridge, ${t.shut.toFixed(0)} s with it closed`);
+    assert.ok(t.shut > t.open, `${name}: with the bridge closed the north route is no quicker`);
   }
   let floor = Infinity;
   for (let dx = -4; dx <= 4; dx += 1) floor = Math.min(floor, sampleHeight(level, BRIDGE.x + dx, BRIDGE.z + 6));
@@ -187,7 +191,7 @@ test('island_02: the north route crosses the gorge only at the Old Bridge', asyn
   assert.ok(br.y - floor >= 4, `the gorge's floor ${(br.y - floor).toFixed(1)} m below the deck`);
 });
 
-test('island_02: the south route crosses the stream only at the Ford, a shallow crossing at mud speed', async () => {
+test('island_02: the south route crosses the stream at the Ford, the quicker way, a shallow crossing at mud speed', async () => {
   const { level, navs } = await island();
   const crest = [];
   for (let dx = -3; dx <= 3; dx += 1) crest.push(sampleHeight(level, FORD.x + dx, FORD.z));
@@ -200,8 +204,11 @@ test('island_02: the south route crosses the stream only at the Ford, a shallow 
     assert.ok(speeds.length >= 5, `${name}: ${speeds.length} drivable cells on the ford`);
     assert.ok(median(speeds) <= 4.5, `${name}: slow going on the ford (median ${median(speeds).toFixed(2)} m/s)`);
     assert.ok(joined(only(nav, ['south']), level), `${name}: the south route joins the bases`);
-    assert.ok(!joined(variant(nav, (c) => { onlyRoutes(c, SECTIONS, ['south'], GAP); closeBox(c, FORD_BOX); }), level),
-      `${name}: with the ford closed the south route no longer joins the bases`);
+    // Inland water is drivable (polish task 18): with the ford closed the tanks may wade the
+    // stream where its banks allow, but the ford stays the quicker way.
+    const t = crossingTimes(level, only(nav, ['south']), variant(nav, (c) => { onlyRoutes(c, SECTIONS, ['south'], GAP); closeBox(c, FORD_BOX); }));
+    console.log(`# ${name}: the south route base to base ${t.open.toFixed(0)} s over the ford, ${t.shut.toFixed(0)} s with it closed`);
+    assert.ok(t.shut > t.open, `${name}: with the ford closed the south route is no quicker`);
   }
 });
 
@@ -250,11 +257,10 @@ test('island_02: the stream and the gorge stay deep from their first water to th
     });
     console.log(`# the ${name}: ${checked} m checked, its bed at most ${shallowest.toFixed(2)} m; ${touched.size} water bodies along it`);
     assert.ok(checked > 60, `${checked} m of the ${name} checked`);
-    // Every body of water along it (the spring's pool too) is deep somewhere or joins the sea,
-    // so it stays blocked, with a margin below DEEP_WATER.
+    // Every body of water along it (the spring's pool too) is deep somewhere or joins the sea:
+    // inland, a tank wades it at the deep water's speed (polish task 18; before, it blocked).
     for (const k of touched) {
       assert.ok(bodies[k].sea || bodies[k].minGround <= -0.45, `a body of water along the ${name} only ${bodies[k].minGround.toFixed(2)} m deep`);
-      assert.ok(bodies[k].deep, `a body of water along the ${name} is not deep for the grid`);
     }
   }
   // Every water body in the mire (away from the stream's channel) is shallow, inland and not
@@ -269,7 +275,6 @@ test('island_02: the stream and the gorge stay deep from their first water to th
     pools++;
     lowest = Math.min(lowest, body.minGround);
     assert.ok(!body.sea, 'a mire pool joined to the sea');
-    assert.ok(!body.deep, 'a mire pool is deep for the grid');
     assert.ok(body.minGround >= -0.1, `a mire pool dips to ${body.minGround.toFixed(2)} m`);
     assert.ok(!pts.some((p) => nearStream(p.x, p.z, 3)), 'a mire pool joined to the stream');
   }
