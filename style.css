@@ -354,6 +354,17 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   touch-action: manipulation;
 }
 #match-end .match-end-rematch:active { background: var(--white); }
+/* A phone in landscape (about 340 to 390 px high): a tighter card, so the title, reason, statistics,
+   [Rematch] and the island choice fit without scrolling. */
+@media (max-height: 430px) {
+  #match-end .match-end-card { padding: var(--space-4) var(--space-6) var(--space-4); }
+  #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-title); }
+  #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
+  #match-end .match-end-stats { margin-bottom: var(--space-3); }
+  #match-end .match-end-stats td { padding-top: 1px; }
+  #match-end .match-end-rematch { height: var(--tap); line-height: var(--tap); }
+  #match-end .level-choice { margin-top: var(--space-3); }
+}
 /* Armed 0.7 s after the card appears (match_hud.js REMATCH_ARM_MS): it fades in meanwhile. */
 #match-end:not([hidden]) .match-end-rematch { animation: rematch-arm var(--dur-arm) ease-in both; }
 @keyframes rematch-arm { from { opacity: 0.4; } to { opacity: 1; } }
@@ -528,7 +539,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   position: relative;
   width: 96px;
   height: 3px;
-  margin: 0 auto var(--space-4);
+  margin: 0 auto;
   border-radius: var(--radius-xs);
   background: rgba(var(--ink-rgb), 0.15);
   overflow: hidden;

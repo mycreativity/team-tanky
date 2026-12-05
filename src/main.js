@@ -59,6 +59,7 @@
 //                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots;
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'plateau', 'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
+//                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
 //   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
 //                           of every combat sound and a volley, to pick them by ear
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground

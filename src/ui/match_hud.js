@@ -186,6 +186,8 @@ export function createMatchHud({ onRematch } = {}) {
         element.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
         element.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
         moments.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]);
+        end.style.setProperty('--you', SIDE_COLOR[v === 1 ? 1 : 0]); // the statistics' column marks
+        end.style.setProperty('--enemy', SIDE_COLOR[v === 1 ? 0 : 1]);
         const o = openingText(v === 1 ? 1 : 0);
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
