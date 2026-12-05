@@ -164,10 +164,10 @@ test('a level without capture_points.json keeps the single point and its rule', 
   assert.deepEqual(m.result, { winner: 0, reason: 'plateau' }, 'the owner wins on time, despite less health');
 });
 
-test('statistics: seconds on points count each point held', () => {
+test('statistics: seconds on points count once per side that holds a point', () => {
   const m = matchWith([{ side: 0, kind: 'light', ...WEST }, { side: 1, kind: 'light', ...EAST }]);
   own(m, [0, 0, 1]);
   run(m, steps(3));
-  assert.ok(Math.abs(m.stats[0].points - 6) < 1e-9, `two points for 3 s: 6 (${m.stats[0].points})`);
+  assert.ok(Math.abs(m.stats[0].points - 3) < 1e-9, `two points for 3 s: 3, not 6 (${m.stats[0].points})`);
   assert.ok(Math.abs(m.stats[1].points - 3) < 1e-9);
 });

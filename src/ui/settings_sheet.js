@@ -154,7 +154,9 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
 
   button.addEventListener('click', () => (api.isOpen() ? api.close() : api.open()));
   close.addEventListener('click', () => api.close());
-  root.addEventListener('click', (e) => { if (e.target === root) api.close(); });
+  let downOnRoot = false; // a drag from a slider that ends on the backdrop must not close the sheet
+  root.addEventListener('pointerdown', (e) => { downOnRoot = e.target === root; });
+  root.addEventListener('click', (e) => { if (e.target === root && downOnRoot) api.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.isOpen()) api.close(); });
   document.body.append(button, root);
   return api;
