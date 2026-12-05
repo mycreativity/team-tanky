@@ -30,3 +30,9 @@ test('sides: the paints and the marks differ in lightness (luminance ratio at le
   // the marks are lighter than their paints (thin rings on grass)
   for (const s of SIDES) assert.ok(luminance(s.mark) > luminance(s.paint), `${s.mark} lighter than ${s.paint}`);
 });
+
+test('style.css --you and --enemy mirror SIDE_COLOR', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/--you:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[0]);
+  assert.equal(css.match(/--enemy:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[1]);
+});

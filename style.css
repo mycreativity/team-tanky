@@ -14,8 +14,8 @@
   --white: #fff;
   --black: #111;
   --sky: #a9c2d2;                 /* the page ground before the first frame */
-  --you: #6d8398;                 /* the two sides (src/ui/sides.js) */
-  --enemy: #ad5f36;
+  --you: #7fb3bd;                 /* the two sides: SIDE_COLOR in src/ui/sides.js (tests/sides.test.js) */
+  --enemy: #c0612f;
   --late: #f0c27a;                /* the clock in the last minute */
   --win: #f2dfae;
   --lose: #e6b19a;
