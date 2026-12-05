@@ -28,7 +28,9 @@ export const RULES = {
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
-  captureTime: 15, // seconds to fill the capture bar with only one side in the ring
+  captureTime: 15, // seconds to fill the big point's bar with only one side in the ring
+  captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
+  scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)
   matchTime: 600, // seconds in a duel
   duelStart: { light: 3, heavy: 2 }, // tanks per side at the start of a duel
   abandonTime: 120, // seconds with both players gone before a match ends

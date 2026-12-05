@@ -4,8 +4,8 @@
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
 // the same match. Each tank drives by the rules in drive.js and fights by those in combat.js
 // (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also fills the
-// capture bar and decides the result by the rules in capture.js; a 'sandbox' match never does
-// either and never ends.
+// capture bars and the score meters and decides the result by the rules in capture.js and
+// score.js; a 'sandbox' match never does either and never ends.
 // Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
 // of its own.
 //
@@ -56,8 +56,8 @@
 //
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
-// clock advances, and in a duel the capture bar moves and the result is evaluated
-// (capture.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
+// clock advances, and in a duel the capture bars move, the score meters run and the result is
+// evaluated (capture.js, score.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
 // the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
 // with the reason 'ended' (nothing changes).
 
@@ -67,7 +67,8 @@ import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
-import { stepCapture, stepResult } from './capture.js';
+import { capturePoints, emptyBars, stepCapture, stepResult } from './capture.js';
+import { stepScore } from './score.js';
 import { createStats, tallyStep } from './stats.js';
 
 export { orderAttack, matchBusy } from './combat.js';
@@ -96,15 +97,20 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   const match = {
     level, nav, mode, combat, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [],
-    capture: { owner: null, progress: 0 },
+    points: null, // the capture points (capture.js capturePoints), set below
+    capture: null, // one bar {owner, progress} per point
+    score: [0, 0], // the score meters, seconds (score.js)
+    scoring: [false, false], // which meter runs
     result: null,
-    stats: createStats(), // per side: destroyed, lost, shots, hits, plateau seconds (stats.js)
+    stats: createStats(), // per side: destroyed, lost, shots, hits, seconds on points (stats.js)
     tracks: createTrackLog(),
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
+  match.points = capturePoints(level);
+  match.capture = emptyBars(match.points);
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -236,6 +242,7 @@ export function stepMatch(match) {
   match.time += SIM_DT;
   if (match.mode === 'duel') {
     stepCapture(match);
+    stepScore(match);
     stepResult(match);
   }
   tallyStep(match, from);

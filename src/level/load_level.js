@@ -7,10 +7,11 @@
 //     Error('Could not load level <name>: <file>: <reason>')
 //   - a level name other than letters, digits, '_' and '-' (only folders directly in levels/):
 //     Error('Could not load level <name>: not a level name')
+//   - capture_points.json is optional: HTTP 404 means the level has none (level.js)
 //   - a file that is there but wrong: Error('Invalid level: <what>'), from level.js, or
 //     'Invalid level: <file>: <reason>' for a PNG or JSON file that does not decode.
 
-import { parseLevelJson, buildLevel } from '../world/level.js';
+import { parseLevelJson, buildLevel, CAPTURE_POINTS } from '../world/level.js';
 import { decodePng } from '../world/png.js';
 
 const FETCH_ATTEMPTS = 4;
@@ -35,7 +36,7 @@ export async function loadLevel(name, opts = {}) {
   if (!/^[A-Za-z0-9_-]+$/.test(name)) throw new Error(`Could not load level ${name}: not a level name`);
   const dir = `${base}${name}/`;
 
-  async function get(file) {
+  async function get(file, optional = false) {
     let response;
     for (let attempt = 1; !response; attempt++) {
       try {
@@ -51,6 +52,7 @@ export async function loadLevel(name, opts = {}) {
         throw new Error(`Could not load level ${name}: ${file}: ${err && err.message ? err.message : err}`);
       }
     }
+    if (optional && response.status === 404) return null; // an optional file that is not there
     if (!response.ok) {
       throw new Error(`Could not load level ${name}: ${file}: HTTP ${response.status} ${response.statusText || ''}`.trim());
     }
@@ -84,8 +86,16 @@ export async function loadLevel(name, opts = {}) {
     }
   };
 
+  const optionalJson = async (file) => {
+    const response = await get(file, true);
+    if (!response) return null;
+    let t;
+    try { t = await response.text(); } catch (err) { throw new Error(`Could not load level ${name}: ${file}: ${err && err.message ? err.message : err}`); }
+    try { return JSON.parse(t); } catch (err) { throw new Error(`Invalid level: ${file} is not JSON (${err.message})`); }
+  };
+
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
-  const [height, groundA, groundB, bake, shore, props, decals, pathDir] = await Promise.all([
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir, capturePoints] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -94,6 +104,7 @@ export async function loadLevel(name, opts = {}) {
     json(meta.props),
     json(meta.decals),
     meta.pathDir ? png(meta.pathDir.file) : undefined, // optional: only when level.json names it
+    optionalJson(CAPTURE_POINTS), // optional: a 404 is no file (the single-point rule)
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, capturePoints });
 }

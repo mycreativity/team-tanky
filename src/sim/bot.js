@@ -254,7 +254,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
     // 3. The flankers flank only while the ring is the bot's and no enemy is near it;
     // otherwise they contest it with the holders.
-    const safe = match.capture.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR);
+    const safe = match.capture[0]?.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR);
     for (const t of fighting) {
       const m = mem.get(t.id);
       if (!safe && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }

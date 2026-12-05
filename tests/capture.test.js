@@ -64,19 +64,19 @@ test('alone in the ring fills in 15 s', () => {
       { side, kind: 'light', x: SITE.x, z: SITE.z },
       { side: 1 - side, kind: 'light', ...(side === 0 ? EAST : WEST) },
     ]);
-    assert.deepEqual(m.capture, { owner: null, progress: 0 });
+    assert.deepEqual(m.capture[0], { owner: null, progress: 0 });
     let events = run(m, FILL / 2);
-    assert.ok(Math.abs(m.capture.progress - full / 2) < EPS, `side ${side}: half full after 7.5 s (${m.capture.progress})`);
+    assert.ok(Math.abs(m.capture[0].progress - full / 2) < EPS, `side ${side}: half full after 7.5 s (${m.capture[0].progress})`);
     events.push(...run(m, FILL / 2 - 1));
-    assert.ok(Math.abs(m.capture.progress) < 1 && Math.abs(m.capture.progress - full) < 2 / FILL, `side ${side}: one step short`);
-    assert.equal(m.capture.owner, null, `side ${side}: no owner one step before 15 s`);
+    assert.ok(Math.abs(m.capture[0].progress) < 1 && Math.abs(m.capture[0].progress - full) < 2 / FILL, `side ${side}: one step short`);
+    assert.equal(m.capture[0].owner, null, `side ${side}: no owner one step before 15 s`);
     assert.deepEqual(outcome(events), []);
     events = run(m, 1);
-    assert.deepEqual(m.capture, { owner: side, progress: full }, `side ${side}: full and owned at 15 s`);
-    assert.deepEqual(outcome(events), [{ type: 'captured', side }]);
+    assert.deepEqual(m.capture[0], { owner: side, progress: full }, `side ${side}: full and owned at 15 s`);
+    assert.deepEqual(outcome(events), [{ type: 'captured', side, point: 0 }]);
     // Full stays full, with no second event.
     events = run(m, steps(5));
-    assert.deepEqual(m.capture, { owner: side, progress: full });
+    assert.deepEqual(m.capture[0], { owner: side, progress: full });
     assert.deepEqual(outcome(events), []);
     assert.equal(m.result, null);
   }
@@ -89,26 +89,26 @@ test('both sides in the ring: progress stands still', () => {
   ]);
   const [a, b] = m.tanks;
   run(m, FILL / 2);
-  const half = m.capture.progress;
+  const half = m.capture[0].progress;
   assert.ok(Math.abs(half - 0.5) < EPS);
 
   // An enemy just inside the ring (its centre within r): the bar stands still.
   place(b, { x: SITE.x + SITE.r - 0.05, z: SITE.z });
   let events = run(m, steps(10));
-  assert.deepEqual(m.capture, { owner: null, progress: half });
+  assert.deepEqual(m.capture[0], { owner: null, progress: half });
   assert.deepEqual(outcome(events), []);
 
   // Nobody in the ring: it stands still too (it does not drain back).
   place(a, WEST); place(b, EAST);
   events = run(m, steps(10));
-  assert.deepEqual(m.capture, { owner: null, progress: half });
+  assert.deepEqual(m.capture[0], { owner: null, progress: half });
 
   // An enemy just outside the ring does not count: side 0 fills on.
   place(a, { x: SITE.x, z: SITE.z - SITE.r + 0.05 });
   place(b, { x: SITE.x + SITE.r + 0.05, z: SITE.z });
   events = run(m, FILL / 2);
-  assert.deepEqual(m.capture, { owner: 0, progress: 1 });
-  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0 }]);
+  assert.deepEqual(m.capture[0], { owner: 0, progress: 1 });
+  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0, point: 0 }]);
 });
 
 test('retaking needs emptying first', () => {
@@ -118,31 +118,31 @@ test('retaking needs emptying first', () => {
   ]);
   const [a, b] = m.tanks;
   run(m, FILL);
-  assert.deepEqual(m.capture, { owner: 0, progress: 1 });
+  assert.deepEqual(m.capture[0], { owner: 0, progress: 1 });
 
   // Side 1 drains it half way and leaves; side 0 fills it again: no owner change, no event.
   place(a, WEST); place(b, { x: SITE.x, z: SITE.z });
   let events = run(m, FILL / 2);
-  assert.ok(Math.abs(m.capture.progress - 0.5) < EPS);
-  assert.equal(m.capture.owner, 0, 'still side 0\'s while the bar is on its side');
+  assert.ok(Math.abs(m.capture[0].progress - 0.5) < EPS);
+  assert.equal(m.capture[0].owner, 0, 'still side 0\'s while the bar is on its side');
   place(b, EAST); place(a, { x: SITE.x, z: SITE.z });
   events.push(...run(m, FILL / 2));
-  assert.deepEqual(m.capture, { owner: 0, progress: 1 });
+  assert.deepEqual(m.capture[0], { owner: 0, progress: 1 });
   assert.deepEqual(outcome(events), [], 'refilling without crossing 0 changes nothing');
 
   // Side 1 alone: 15 s to empty it (side 0 loses it at 0), 15 s more to fill it for side 1.
   place(a, WEST); place(b, { x: SITE.x, z: SITE.z });
   events = [];
-  let prev = m.capture.progress;
+  let prev = m.capture[0].progress;
   for (let i = 1; i <= 2 * FILL; i++) {
     events.push(...run(m, 1).map((e) => ({ ...e, step: i })));
-    const p = m.capture.progress;
+    const p = m.capture[0].progress;
     assert.ok(p <= prev && prev - p <= 1 / FILL + EPS, `step ${i}: moves down by at most one step's share (${prev} -> ${p})`);
     prev = p;
-    if (i < FILL) assert.ok(p > 0 && m.capture.owner === 0, `step ${i}: side 0 keeps it until the bar is empty`);
-    if (i >= FILL && i < 2 * FILL) assert.ok(p <= 0 && p > -1 && m.capture.owner === null, `step ${i}: emptied, not yet side 1's`);
+    if (i < FILL) assert.ok(p > 0 && m.capture[0].owner === 0, `step ${i}: side 0 keeps it until the bar is empty`);
+    if (i >= FILL && i < 2 * FILL) assert.ok(p <= 0 && p > -1 && m.capture[0].owner === null, `step ${i}: emptied, not yet side 1's`);
   }
-  assert.deepEqual(m.capture, { owner: 1, progress: -1 });
+  assert.deepEqual(m.capture[0], { owner: 1, progress: -1 });
   assert.deepEqual(events.filter((e) => e.type === 'lost' || e.type === 'captured').map(({ type, side, step }) => ({ type, side, step })), [
     { type: 'lost', side: 0, step: FILL },
     { type: 'captured', side: 1, step: 2 * FILL },
@@ -158,7 +158,7 @@ test('wrecks do not count', () => {
       { side: 1, kind: 'light', ...EAST },
     ]);
     run(m, FILL);
-    assert.deepEqual(m.capture, { owner: 0, progress: 1 });
+    assert.deepEqual(m.capture[0], { owner: 0, progress: 1 });
   }
   // A real wreck: a side 1 light with 1 hp in the ring is shot by a side 0 heavy beside it.
   // While both live the bar stands still; the wreck left in the ring does not stop side 0.
@@ -170,14 +170,14 @@ test('wrecks do not count', () => {
   let destroyedAt = null;
   for (let i = 1; i <= steps(10) && destroyedAt === null; i++) {
     for (const e of run(m, 1)) if (e.type === 'destroyed') destroyedAt = i;
-    if (destroyedAt === null) assert.equal(m.capture.progress, 0, `step ${i}: both in the ring, the bar stands still`);
+    if (destroyedAt === null) assert.equal(m.capture[0].progress, 0, `step ${i}: both in the ring, the bar stands still`);
   }
   assert.ok(destroyedAt !== null, 'the light was destroyed');
   assert.equal(m.wrecks.length, 1);
   assert.ok(Math.hypot(m.wrecks[0].x - SITE.x, m.wrecks[0].z - SITE.z) <= SITE.r, 'the wreck lies in the ring');
   const events = run(m, FILL);
-  assert.deepEqual(m.capture, { owner: 0, progress: 1 }, 'filled in 15 s beside the wreck');
-  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0 }]);
+  assert.deepEqual(m.capture[0], { owner: 0, progress: 1 }, 'filled in 15 s beside the wreck');
+  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0, point: 0 }]);
   assert.equal(m.result, null, 'side 1 still has a tank');
 });
 
@@ -216,7 +216,7 @@ test('eliminating all enemy tanks ends with eliminated', () => {
     { side: 0, kind: 'light', ...WEST },
     { side: 1, kind: 'light', x: SITE.x, z: SITE.z, hp: 0 },
   ]);
-  r.capture = { owner: 1, progress: -1 };
+  r.capture[0] = { owner: 1, progress: -1 };
   r.time = RULES.matchTime - SIM_DT;
   events = run(r, 1);
   assert.ok(Math.abs(r.time - RULES.matchTime) < 1e-6, 'the deciding step reaches 600 s');
@@ -245,7 +245,7 @@ test('at 600 s the plateau owner wins', () => {
   const total = steps(RULES.matchTime);
   let events = run(m, total - 1);
   assert.equal(m.result, null, 'not yet one step before 600 s');
-  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0 }]);
+  assert.deepEqual(outcome(events), [{ type: 'captured', side: 0, point: 0 }]);
   events = run(m, 1);
   assert.deepEqual(m.result, { winner: 0, reason: 'plateau' });
   assert.deepEqual(outcome(events), [{ type: 'ended', winner: 0, reason: 'plateau' }]);
@@ -260,9 +260,9 @@ test('at 600 s the plateau owner wins', () => {
   assert.ok(n.tanks[1].hp > n.tanks[0].hp, 'the plateau owner is behind on health');
   n.time = RULES.matchTime - 20;
   events = run(n, steps(20));
-  assert.deepEqual(n.capture, { owner: 1, progress: -1 });
+  assert.deepEqual(n.capture, [{ owner: 1, progress: -1 }]);
   assert.deepEqual(n.result, { winner: 1, reason: 'plateau' });
-  assert.deepEqual(outcome(events), [{ type: 'captured', side: 1 }, { type: 'ended', winner: 1, reason: 'plateau' }]);
+  assert.deepEqual(outcome(events), [{ type: 'captured', side: 1, point: 0 }, { type: 'ended', winner: 1, reason: 'plateau' }]);
 });
 
 test('the bar filling in the step that reaches 600 s counts: capture before result', () => {
@@ -274,13 +274,13 @@ test('the bar filling in the step that reaches 600 s counts: capture before resu
     ]);
     m.time = RULES.matchTime - RULES.captureTime;
     let events = run(m, FILL - 1);
-    assert.equal(m.capture.owner, null, `side ${side}: not yet full one step before the end`);
+    assert.equal(m.capture[0].owner, null, `side ${side}: not yet full one step before the end`);
     assert.equal(m.result, null);
     events = run(m, 1);
     assert.equal(events.at(-1).step, 1);
-    assert.deepEqual(m.capture.owner, side);
+    assert.deepEqual(m.capture[0].owner, side);
     assert.deepEqual(m.result, { winner: side, reason: 'plateau' }, `side ${side}: full in the last step wins`);
-    assert.deepEqual(outcome(events), [{ type: 'captured', side }, { type: 'ended', winner: side, reason: 'plateau' }]);
+    assert.deepEqual(outcome(events), [{ type: 'captured', side, point: 0 }, { type: 'ended', winner: side, reason: 'plateau' }]);
   }
 });
 
@@ -292,13 +292,13 @@ test('a bar drained to exactly 0 holds nothing when the clock runs out', () => {
     { side: 0, kind: 'light', ...WEST },
     { side: 1, kind: 'heavy', x: SITE.x, z: SITE.z },
   ]);
-  m.capture = { owner: 0, progress: 1 };
+  m.capture[0] = { owner: 0, progress: 1 };
   m.time = RULES.matchTime - RULES.captureTime;
   const events = run(m, FILL);
-  assert.deepEqual(m.capture, { owner: null, progress: 0 });
+  assert.deepEqual(m.capture[0], { owner: null, progress: 0 });
   assert.deepEqual(m.result, { winner: 1, reason: 'health' });
   assert.deepEqual(events.filter((e) => ['lost', 'ended'].includes(e.type)), [
-    { step: FILL, type: 'lost', side: 0 },
+    { step: FILL, type: 'lost', side: 0, point: 0 },
     { step: FILL, type: 'ended', winner: 1, reason: 'health' },
   ]);
 });
@@ -315,8 +315,8 @@ test('no owner at 600 s: more total health wins', () => {
   place(m.tanks[0], { x: WEST.x, z: WEST.z + 20 });
   m.time = RULES.matchTime - 1; // the clock jumped on: the last second
   const events = run(m, steps(1));
-  assert.deepEqual(m.capture.owner, null);
-  assert.ok(Math.abs(m.capture.progress - 0.5) < EPS);
+  assert.deepEqual(m.capture[0].owner, null);
+  assert.ok(Math.abs(m.capture[0].progress - 0.5) < EPS);
   // Side 0: 100 + 100 = 200; side 1: 150 + 60 = 210.
   assert.deepEqual(m.result, { winner: 1, reason: 'health' });
   assert.deepEqual(outcome(events), [{ type: 'ended', winner: 1, reason: 'health' }]);
@@ -371,7 +371,7 @@ test('after the result, steps change nothing', () => {
   assert.equal(matchBusy(m), false, 'nothing to step once the match has ended');
 
   const snapshot = () => structuredClone({
-    tanks: m.tanks, wrecks: m.wrecks, shells: m.shells, craters: m.craters, capture: m.capture,
+    tanks: m.tanks, wrecks: m.wrecks, shells: m.shells, craters: m.craters, capture: m.capture[0],
     result: m.result, time: m.time, speed: m.nav.speed, region: m.nav.region, tracks: m.tracks.count, plans: m.plans,
   });
   const before = snapshot();
@@ -398,7 +398,7 @@ test('sandbox: no capture and no result', () => {
     { side: 1, kind: 'light', ...EAST },
   ], { mode: 'sandbox' });
   let events = run(m, steps(20));
-  assert.deepEqual(m.capture, { owner: null, progress: 0 });
+  assert.deepEqual(m.capture[0], { owner: null, progress: 0 });
   assert.equal(m.result, null);
   // One side gone, and past 600 s: still no result.
   m.tanks.pop();
@@ -421,12 +421,12 @@ test('matchBusy: a duel runs its clock until the result', () => {
   assert.equal(matchBusy(m), false);
 });
 
-test('no capture site: the bar stays empty and health decides at 600 s', () => {
+test('no capture site: no bar, and health decides at 600 s', () => {
   const plain = fixtureLevel();
   const m = createMatch(plain, buildNavGrid(plain), { mode: 'duel', seed: 1, combat: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 240, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', ...EAST })];
   run(m, FILL);
-  assert.deepEqual(m.capture, { owner: null, progress: 0 });
+  assert.deepEqual(m.capture, []);
   m.time = RULES.matchTime - 1;
   run(m, steps(1));
   assert.deepEqual(m.result, { winner: 1, reason: 'health' });

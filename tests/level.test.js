@@ -274,6 +274,36 @@ test('sites: rejects a site outside the level', () => {
   assert.throws(() => parseLevelJson(withSites([t])), /^Error: Invalid level: sites\[0\]\.z/);
 });
 
+// capture_points.json: the two small capture points beside the capture site (optional).
+
+test('points: without capture_points.json the capture site is the one big point; without a site none', () => {
+  const [a, b] = goodMeta.bases;
+  const big = { kind: 'capture', x: (a.x + b.x) / 2, z: a.z, r: 12.5 };
+  assert.deepEqual(buildLevel(parseLevelJson(withSites([big])), goodBuffers).points, [{ x: big.x, z: big.z, r: 12.5, size: 'big' }]);
+  assert.deepEqual(buildLevel(parseLevelJson(withSites(undefined)), goodBuffers).points, []);
+});
+
+test('points: capture_points.json adds the small points, north (lower z) before south', () => {
+  const [a, b] = goodMeta.bases;
+  const big = { kind: 'capture', x: (a.x + b.x) / 2, z: a.z, r: 12.5 };
+  const south = { x: big.x + 5, z: big.z + 10, r: 8, size: 'small' }, north = { x: big.x - 5, z: big.z - 10, r: 8, size: 'small' };
+  const level = buildLevel(parseLevelJson(withSites([big])), { ...goodBuffers, capturePoints: { points: [south, north] } });
+  assert.deepEqual(level.points, [{ x: big.x, z: big.z, r: 12.5, size: 'big' }, north, south]);
+});
+
+test('points: a bad capture_points.json is refused with a clear message', () => {
+  const [a, b] = goodMeta.bases;
+  const big = { kind: 'capture', x: (a.x + b.x) / 2, z: a.z, r: 12.5 };
+  const p = { x: big.x, z: big.z - 10, r: 8, size: 'small' };
+  const build = (file, sites = [big]) => buildLevel(parseLevelJson(withSites(sites)), { ...goodBuffers, capturePoints: file });
+  assert.throws(() => build({ points: [p] }), /^Error: Invalid level: capture_points\.json must hold 2 points/);
+  assert.throws(() => build({ points: [p, { ...p, r: 0 }] }), /^Error: Invalid level: capture_points\.json point 1 r/);
+  assert.throws(() => build({ points: [p, { ...p, size: 'big' }] }), /size must be "small"/);
+  assert.throws(() => build({ points: [p, { ...p, x: -50 }] }), /lies off the level/);
+  assert.throws(() => build({ nope: [] }), /must hold a list "points"/);
+  assert.throws(() => build({ points: [p, p] }, []), /needs a capture site/);
+});
+
 // ---------------------------------------------------------------------------
 // Height, picking and navigation
 
