@@ -10,9 +10,10 @@
 //                                 held it back (the same cue within MIN_GAP_MS) or the name is unknown.
 //   cues.select(ids)              a tap's {select: ids}: 'select' once; a double-tap that grows the first
 //                                 tank into its kind gives no second cue; an emptied selection none.
-//   cues.onEvents(events, side)   match events: 'captured' by `side` -> plateau_taken, by the other side ->
-//                                 plateau_lost, `destroyed` of one of `side`'s tanks -> tank_lost (once per
-//                                 batch). A batch with 'ended' gives none of these: the end phrase has it.
+//   cues.onEvents(events, side)   match events: 'captured' (any of the capture points) by `side` ->
+//                                 plateau_taken, by the other side -> plateau_lost (the cue names are
+//                                 older than the three points), `destroyed` of one of `side`'s tanks ->
+//                                 tank_lost (once per batch: two points taken at once sound once). A batch with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
 //                                 'last_minute' once; the first frame with a result gives win / lose / draw.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch]); it is not cut.

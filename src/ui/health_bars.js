@@ -7,7 +7,7 @@
 // pixels (healthBarInto gives fill and tone). A fixed pool of BAR_MAX elements is made once;
 // an element's transform and fill are written only when they change. A bar that would lie
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
-// hidden) is hidden, so it never crosses the plateau labels; the bars stay under the HUD.
+// hidden) is hidden, so it never crosses the points row's labels; the bars stay under the HUD.
 
 import { RULES } from '../sim/rules.js';
 

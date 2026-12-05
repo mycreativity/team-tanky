@@ -6,7 +6,8 @@
 //   select   until a tank is selected
 //   move     while something is selected, until a move order (an attack order ends it too)
 //   attack   once an enemy has come into view, while something is selected, until an attack order
-//   plateau  once the capture bar has moved, or after PLATEAU_AFTER_S of match time
+//   plateau  "Hold 2 of the 3 points to win on time", once a capture
+//            bar has moved, or after PLATEAU_AFTER_S of match time
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
@@ -20,7 +21,7 @@ export const HINTS = {
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
   move: { text: 'Tap the ground to send it there', ms: 20000 },
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
-  plateau: { text: 'Hold the plateau in the middle to win on time', ms: 8000 },
+  plateau: { text: 'Hold 2 of the 3 points to win on time', ms: 8000 },
   tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
 };
 export const PLATEAU_AFTER_S = 120;
@@ -35,9 +36,14 @@ export function enemyInView(units, side, view) {
   return false;
 }
 
-/** Whether the plateau's capture has begun: the bar has moved off the middle or somebody holds it. */
+/** Whether a capture has begun: a bar of `capture` ([{owner, progress}]) has moved off the middle or somebody holds it. */
 export function captureMoved(capture) {
-  return !!capture && (capture.progress !== 0 || capture.owner === 0 || capture.owner === 1);
+  if (!Array.isArray(capture)) return false;
+  for (let i = 0; i < capture.length; i++) {
+    const c = capture[i];
+    if (c.progress !== 0 || c.owner === 0 || c.owner === 1) return true;
+  }
+  return false;
 }
 
 export function createHints({ seen = [], enabled = () => true, onSeen = () => {}, onChange = () => {} } = {}) {

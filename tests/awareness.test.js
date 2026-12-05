@@ -155,18 +155,30 @@ test('a lost tank: a marker where it died, lingering LOSS_LINGER seconds', () =>
   assert.equal(frame(createAwareness(), { now: 3, events: [{ ...dead, side: 1 }] }).length, 0, "the enemy's losses are not marked");
 });
 
-test('the plateau: marked while the enemy holds or takes it and it is out of view', () => {
-  const plateau = { x: FX, z: FZ - 3 * HH };
+test('a point (one level point): marked while the enemy holds or takes it and it is out of view', () => {
+  const points = [{ x: FX, z: FZ - 3 * HH }];
   const aw = createAwareness();
-  assert.equal(frame(aw, { now: 0, plateau, capture: { owner: null, progress: 0 } }).length, 0, 'nobody on it');
-  assert.equal(frame(aw, { now: 0.1, plateau, capture: { owner: null, progress: -0.1 } })[0]?.kind, 'plateau', 'side 1 taking it (progress towards -1)');
-  assert.equal(frame(aw, { now: 0.1 + TAKING_HOLD - 0.05, plateau, capture: { owner: null, progress: -0.1 } }).length, 1, 'held between snapshots');
-  assert.equal(frame(aw, { now: 0.1 + TAKING_HOLD + 0.05, plateau, capture: { owner: null, progress: -0.1 } }).length, 0, 'the bar stopped: gone');
-  assert.equal(frame(aw, { now: 5, plateau, capture: { owner: 1, progress: -1 } }).length, 1, 'held by the enemy');
-  assert.equal(frame(aw, { now: 8, plateau, capture: { owner: 0, progress: 1 } }).length, 0, 'held by you');
-  assert.equal(frame(aw, { now: 9, plateau: { x: FX, z: FZ }, capture: { owner: 1, progress: -1 } }).length, 0, 'in view');
+  assert.equal(frame(aw, { now: 0, points, capture: [{ owner: null, progress: 0 }] }).length, 0, 'nobody on it');
+  assert.equal(frame(aw, { now: 0.1, points, capture: [{ owner: null, progress: -0.1 }] })[0]?.kind, 'plateau', 'side 1 taking it (progress towards -1)');
+  assert.equal(frame(aw, { now: 0.1 + TAKING_HOLD - 0.05, points, capture: [{ owner: null, progress: -0.1 }] }).length, 1, 'held between snapshots');
+  assert.equal(frame(aw, { now: 0.1 + TAKING_HOLD + 0.05, points, capture: [{ owner: null, progress: -0.1 }] }).length, 0, 'the bar stopped: gone');
+  assert.equal(frame(aw, { now: 5, points, capture: [{ owner: 1, progress: -1 }] }).length, 1, 'held by the enemy');
+  assert.equal(frame(aw, { now: 8, points, capture: [{ owner: 0, progress: 1 }] }).length, 0, 'held by you');
+  assert.equal(frame(aw, { now: 9, points: [{ x: FX, z: FZ }], capture: [{ owner: 1, progress: -1 }] }).length, 0, 'in view');
   const aw1 = createAwareness();
-  assert.equal(frame(aw1, { now: 0, side: 1, plateau, capture: { owner: 0, progress: 1 } }).length, 1, 'from side 1: side 0 holds it');
+  assert.equal(frame(aw1, { now: 0, side: 1, points, capture: [{ owner: 0, progress: 1 }] }).length, 1, 'from side 1: side 0 holds it');
+});
+
+test('three points: each marked on its own, with its own taking timer', () => {
+  const points = [{ x: FX, z: FZ - 3 * HH }, { x: FX - 3 * HW, z: FZ }, { x: FX + 3 * HW, z: FZ }];
+  const free = { owner: null, progress: 0 };
+  const aw = createAwareness();
+  assert.equal(frame(aw, { now: 0, points, capture: [free, free, free] }).length, 0);
+  let m = frame(aw, { now: 0.1, points, capture: [free, { owner: 1, progress: -1 }, { owner: null, progress: -0.2 }] });
+  assert.deepEqual(m.map((k) => k.kind), ['plateau', 'plateau'], 'held (north) and being taken (south)');
+  assert.deepEqual(m.map((k) => k.key).sort((a, b) => a - b), [-3, -2], 'one key per point');
+  m = frame(aw, { now: 0.1 + TAKING_HOLD + 0.05, points, capture: [free, { owner: 1, progress: -1 }, { owner: null, progress: -0.2 }] });
+  assert.deepEqual(m.map((k) => k.key), [-2], 'the south bar stopped: only the held one stays');
 });
 
 test('selected tanks out of view: a quiet marker; a selected tank under fire shows only the alert', () => {

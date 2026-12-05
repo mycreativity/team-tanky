@@ -31,7 +31,7 @@
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
 //   setWrecks), the wear map (stampNew; restampAll after a full state, which also follows a
 //   reconnect), the combat view (render/combat_view.js), the match HUD (ui/match_hud.js) and
-//   the health bars (ui/health_bars.js); main.js reads units, events, capture and markSide for the edge markers.
+//   the health bars (ui/health_bars.js); main.js reads units, events, capture, points and markSide for the edge markers.
 // - Orders: a tap with a selection sends move or attack at once and the ring shows at once
 //   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
 //   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
@@ -47,7 +47,7 @@
 // - Combat view (createCombatView(stage, level, {terrain, wear, kindOf}), as the sandbox's):
 //   every frame onEvents(the due events, 'crater' ones included: it stamps them into the wear
 //   map), update(shells, t, undefined, camera) with t the render time in match seconds (what a
-//   shell's t0 counts in), no shells once there is a result, and setCapture(capture).
+//   shell's t0 counts in), no shells once there is a result, setPoints(points) after a full state and setCapture(capture).
 // - Craters (online_view.js createSceneSync, as wrecks): the combat view's ledger stamps each crater once, from the events
 //   and from syncCraters(the snapshot's list), which runs after every full state and whenever
 //   the list grows (a snapshot pushed out of online_view's queue hands out no events, but its
@@ -60,7 +60,7 @@
 //   changes; a new match empties them first (wreck ids repeat across matches). A wreck from
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
-//   hud.update({time: t, capture, side, result}) with `time` the elapsed match time. Shown only
+//   hud.update({time: t, points, capture, score, side, result}) with `time` the elapsed match time. Shown only
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
@@ -98,7 +98,7 @@ const NO_SHELLS = [];
  *   moveTo: opens the page on another level (location.replace); audio: the sound (src/audio/engine.js),
  *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
  *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps; onHowToPlay: the Play card's [How to play]
- *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, plateau and
+ *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, point and
  *   tank events, the last minute and the end card
  */
 export function createOnline(level, stage, terrain, models, wear, {
@@ -261,8 +261,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null, stats: null }; // reused every frame
-  let events = [], capture = null, newMatch = false; // the last frame's, for the edge markers
+  const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame
+  let events = [], capture = null, points = null, newMatch = false; // the last frame's, for the edge markers
   const _v = new THREE.Vector3();
 
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
@@ -301,6 +301,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     get events() { return events; },
     get capture() { return capture; },
+    get points() { return points; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
@@ -311,17 +312,17 @@ export function createOnline(level, stage, terrain, models, wear, {
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
       tracks = f.tracks;
-      sync.apply(f); // wear map, effects, craters, wrecks and the capture ring (online_view.js createSceneSync)
+      sync.apply(f); // wear map, effects, craters, wrecks and the capture rings (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
-      events = f.events; capture = f.capture; newMatch = f.newMatch;
+      events = f.events; capture = f.capture; points = f.points; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       tanks.update(units, 1, viewRect);
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
+        hudArgs.time = f.t; hudArgs.points = f.points; hudArgs.capture = f.capture; hudArgs.score = f.score; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
         hud.update(hudArgs);
       }
       if (hints) hintFrame(time, viewRect, f.capture, f.t);

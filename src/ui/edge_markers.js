@@ -1,7 +1,7 @@
 // The edge markers (task 07; style.css #edge-markers): the page side of src/ui/awareness.js. A
 // fixed pool of MARKER_MAX buttons, each a 44 px tap target with a small pill in it: a dot in the
 // kind's colour (alert for a tank under fire or lost, your side's colour for a selected group,
-// the enemy's for the plateau) and a count when it stands for more than one tank. No text, no
+// the enemy's for a point it takes or holds) and a count when it stands for more than one tank. No text, no
 // icons. A tap glides the camera there (onTap(x, z)); the buttons sit over the canvas, so the
 // tap never reaches the map and never orders the selected tanks.
 //
@@ -15,7 +15,7 @@
 import { MARKER_MAX, MARKER_R } from './awareness.js';
 import { SIDE_COLOR } from './sides.js';
 
-const LABEL = { hit: 'Your tank under fire', lost: 'Your tank lost', plateau: 'The enemy on the plateau', selected: 'Your selected tanks' };
+const LABEL = { hit: 'Your tank under fire', lost: 'Your tank lost', plateau: 'The enemy on a point', selected: 'Your selected tanks' };
 const KEEP_OUT = ['#match-hud', '#menu-button', '#select-all', '#side-switch', '#hud'];
 
 /**

@@ -33,7 +33,7 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   const end = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, false], result: { winner: 1, reason: 'eliminated' } });
   assert.equal(end.card.title, 'You win');
   assert.deepEqual(end.card.button, { label: 'Rematch', action: 'rematch', disabled: false });
-  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'plateau' } });
+  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'points' } });
   assert.equal(asked.card.title, 'You lose');
   assert.equal(asked.card.button.disabled, true);
   assert.match(asked.card.text, /Waiting for the other player/);
@@ -141,8 +141,8 @@ test('a page reloaded mid-match announces nothing: the lobby\'s hide call leaves
   const model = createMoments();
   const hud = { element: {}, endElement: null, update: (a) => model.update(a.time, a.capture, a.side, a.result) };
   syncMatchHud(hud, { seated: false, state: null, side: null, connected: false }); // page load, before the welcome
-  // the full state of a match in its last minute, with this side-0 player holding the plateau
-  const s = model.update(570, { owner: 0, progress: 1 }, 0, null);
+  // the full state of a match in its last minute, with this side-0 player holding 2 points
+  const s = model.update(570, [{ owner: 0, progress: 1 }, { owner: 0, progress: 1 }, { owner: null, progress: 0 }], 0, null);
   assert.equal(s.line, null, 'no "You hold the Podium" and no "One minute left" for what happened before');
   assert.equal(s.banner, false);
 });

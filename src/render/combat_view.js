@@ -24,11 +24,13 @@
 //     craters of a list that are not in the ground yet (a snapshot after joining late).
 //     Both go through one ledger by position (combat_fx.js createCraterLedger), so events
 //     and snapshots may come in any order and each crater is stamped once.
-//   - The capture ring (setCapture): at the level's 'capture' site, draped on the ground
-//     like the selection rings (tank_view.js createGroundMarks): a thin ring in the
-//     holder's colour (a warm grey when nobody holds it, unlike the cream order marks), and
-//     an arc from the top of the ring clockwise, as long as the bar's progress, in the
-//     colour of the side it leans to, over a dark edge.
+//   - The capture rings (setCapture(bars)): one at each capture point (capture.js
+//     capturePoints: the big one at the level's 'capture' site, r 12.5, and the two small
+//     ones, r 8; setPoints(points) replaces them, the online page with the server's), draped
+//     on the ground like the selection rings (tank_view.js createGroundMarks): a thin ring in
+//     the holder's colour (a warm grey when nobody holds it, unlike the cream order marks),
+//     and an arc from the top of the ring clockwise, as long as that bar's progress, in the
+//     colour of the side it leans to, over a dark edge. All rings share one mark mesh.
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
@@ -44,7 +46,7 @@
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
-import { captureSite } from '../sim/capture.js';
+import { capturePoints } from '../sim/capture.js';
 import { createGroundMarks } from './tank_view.js';
 import { SIDE_COLOR } from '../ui/sides.js';
 import {
@@ -87,7 +89,7 @@ const RING = {
   base: { halfPx: 1.1, alpha: 0.85, neutral: '#b8ad95', neutralAlpha: 0.45, minPx: 18 },
   arc: { halfPx: 2.4, alpha: 0.95, minPx: 18 },
   edge: { halfPx: 3.4, color: '#1e1914', alpha: 0.45 }, // a dark edge under the arc, so its colour stands out on the base ring
-  verts: 1024, // the mark mesh's room: base ring, edge and arc of RING_SEGMENTS each
+  verts: 1024 * 3, // the mark mesh's room: base ring, edge and arc of RING_SEGMENTS each, for three points
   start: -Math.PI / 2, // the top of the ring on screen (the camera looks along -z)
   steps: 240, // the ring is rebuilt when the progress moves by 1/steps
 };
@@ -374,28 +376,45 @@ export function createCombatView(stage, level, opts = {}) {
     tGeometry.setDrawRange(0, n * 12);
   }
 
-  // ---- The capture ring
-  const site = captureSite(level);
-  const marks = site && opts.terrain ? createGroundMarks(opts.terrain.uniforms, RING.verts) : null;
+  // ---- The capture rings
+  const MAX_POINTS = 3;
+  let rings = capturePoints(level).slice(0, MAX_POINTS);
+  const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms, RING.verts) : null;
   if (marks) group.add(marks.mesh);
-  let ringOwner = -2, ringSide = -2, ringStep = -1; // what the ring shows now (-2: nothing built yet)
-  const arc = { owner: -1, side: -1, fraction: 0 };
-  function setCapture(capture) {
+  // What each ring shows now (-2: nothing built yet); fixed arrays, nothing allocated per frame.
+  const ringOwner = new Int8Array(MAX_POINTS).fill(-2), ringSide = new Int8Array(MAX_POINTS).fill(-2), ringStep = new Int16Array(MAX_POINTS).fill(-1);
+  const arcs = Array.from({ length: MAX_POINTS }, () => ({ owner: -1, side: -1, fraction: 0 }));
+  let redraw = true; // the next setCapture builds the mesh again (new rings, a reset)
+  function setCapture(bars) {
     if (!marks) return;
-    const { owner, side, fraction } = captureArcInto(capture, arc); // nothing allocated: this runs every frame
-    const step = Math.round(fraction * RING.steps);
-    if (owner === ringOwner && side === ringSide && step === ringStep) return;
-    ringOwner = owner; ringSide = side; ringStep = step;
+    let changed = redraw;
+    redraw = false;
+    for (let i = 0; i < rings.length; i++) {
+      const { owner, side, fraction } = captureArcInto(bars ? bars[i] : null, arcs[i]);
+      const step = Math.round(fraction * RING.steps);
+      if (owner !== ringOwner[i] || side !== ringSide[i] || step !== ringStep[i]) changed = true;
+      ringOwner[i] = owner; ringSide[i] = side; ringStep[i] = step;
+    }
+    if (!changed) return;
     const m = marks.builder;
     m.begin();
-    const owned = owner >= 0;
-    m.ring(site.x, site.z, site.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
-    if (side >= 0 && step > 0) {
-      const a1 = RING.start + fraction * Math.PI * 2;
-      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.edge.halfPx, RING.edge.color, RING.edge.alpha, RING.start, a1);
-      m.arc(site.x, site.z, site.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, a1);
+    for (let i = 0; i < rings.length; i++) {
+      const p = rings[i], owner = ringOwner[i], side = ringSide[i], fraction = arcs[i].fraction;
+      const owned = owner >= 0;
+      m.ring(p.x, p.z, p.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
+      if (side >= 0 && ringStep[i] > 0) {
+        const a1 = RING.start + fraction * Math.PI * 2;
+        m.arc(p.x, p.z, p.r, RING.arc.minPx, RING.edge.halfPx, RING.edge.color, RING.edge.alpha, RING.start, a1);
+        m.arc(p.x, p.z, p.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, a1);
+      }
     }
     m.end();
+  }
+  /** The rings' places (the online page: the server's rings); the rings are drawn again. */
+  function setPoints(list) {
+    rings = (list ?? []).slice(0, MAX_POINTS);
+    redraw = true;
+    setCapture(null);
   }
   setCapture(null);
 
@@ -510,6 +529,7 @@ export function createCombatView(stage, level, opts = {}) {
     group,
     update,
     onEvents,
+    setPoints,
     setCapture,
     /** Stamps the craters of `craters` ({x, z, r}) not in the ground yet (any order with the events). */
     syncCraters(craters) {
@@ -519,7 +539,7 @@ export function createCombatView(stage, level, opts = {}) {
     reset() {
       clearFx(fx);
       stamped.clear();
-      ringOwner = -2;
+      redraw = true;
       setCapture(null);
       tracers.visible = false;
       for (const c of clouds) c.obj.visible = false;

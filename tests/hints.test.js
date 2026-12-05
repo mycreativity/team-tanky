@@ -186,8 +186,11 @@ test('enemyInView and captureMoved', () => {
   assert.equal(enemyInView(units, 0, view), true);
   assert.equal(enemyInView(units, 1, view), true, 'from side 1 the own tank of side 0 is the enemy');
   assert.equal(enemyInView([], 0, view), false);
-  assert.equal(captureMoved({ owner: null, progress: 0 }), false);
-  assert.equal(captureMoved({ owner: null, progress: -0.1 }), true);
-  assert.equal(captureMoved({ owner: 0, progress: 0 }), true);
+  const free = { owner: null, progress: 0 };
+  assert.equal(captureMoved([free, free, free]), false);
+  assert.equal(captureMoved([free, free, { owner: null, progress: -0.1 }]), true, 'any of the three');
+  assert.equal(captureMoved([{ owner: 0, progress: 0 }]), true);
   assert.equal(captureMoved(null), false);
+  assert.equal(captureMoved([]), false);
+  assert.equal(HINTS.plateau.text, 'Hold 2 of the 3 points to win on time');
 });

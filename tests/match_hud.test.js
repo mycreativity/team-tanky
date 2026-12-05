@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, timeLeft, plateauBar, plateauBarInto, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
+import { formatClock, timeLeft, pointMarkInto, markOrder, meterInto, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
 import { healthBar, healthBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -16,13 +16,35 @@ test('the clock counts down from 10:00 in whole seconds, rounded up', () => {
   assert.equal(formatClock(NaN), '0:00');
 });
 
-test('the plateau bar from each side\'s view', () => {
-  assert.deepEqual(plateauBar({ owner: null, progress: 0 }, 0), { yours: 0, theirs: 0, holder: null });
-  assert.deepEqual(plateauBar({ owner: null, progress: 0.5 }, 0), { yours: 0.5, theirs: 0, holder: null });
-  assert.deepEqual(plateauBar({ owner: null, progress: 0.5 }, 1), { yours: 0, theirs: 0.5, holder: null });
-  assert.deepEqual(plateauBar({ owner: 1, progress: -1 }, 1), { yours: 1, theirs: 0, holder: 'you' });
-  assert.deepEqual(plateauBar({ owner: 1, progress: -1 }, 0), { yours: 0, theirs: 1, holder: 'enemy' });
-  assert.deepEqual(plateauBar(null, 0), { yours: 0, theirs: 0, holder: null });
+test('a point mark from each side\'s view: who holds it, which way it leans and how full', () => {
+  const mark = (bar, side) => ({ ...pointMarkInto(bar, side, { holder: 'x', lean: 'x', fill: 9 }) });
+  assert.deepEqual(mark({ owner: null, progress: 0 }, 0), { holder: null, lean: null, fill: 0 });
+  assert.deepEqual(mark({ owner: null, progress: 0.5 }, 0), { holder: null, lean: 'you', fill: 0.5 });
+  assert.deepEqual(mark({ owner: null, progress: 0.5 }, 1), { holder: null, lean: 'enemy', fill: 0.5 });
+  assert.deepEqual(mark({ owner: 1, progress: -1 }, 1), { holder: 'you', lean: 'you', fill: 1 });
+  assert.deepEqual(mark({ owner: 1, progress: -0.4 }, 0), { holder: 'enemy', lean: 'enemy', fill: 0.4 });
+  assert.deepEqual(mark(null, 0), { holder: null, lean: null, fill: 0 });
+  const out = {};
+  assert.equal(pointMarkInto({ owner: 0, progress: 1 }, 0, out), out, 'written into out');
+});
+
+test('the marks\' order: the big point in the middle, the small one on your side of the island on your end', () => {
+  const pts = [{ x: 558, z: 300, size: 'big' }, { x: 622, z: 278, size: 'small' }, { x: 498, z: 326, size: 'small' }];
+  assert.deepEqual(markOrder(pts, 0), [2, 0, 1], 'side 0 (the west bay): the western small point on the left');
+  assert.deepEqual(markOrder(pts, 1), [1, 0, 2], 'side 1 (the east massif): the eastern one on the left');
+  assert.deepEqual(markOrder([pts[0]], 0), [0], 'one point: one mark');
+  assert.deepEqual(markOrder([], 1), []);
+});
+
+test('the score meters from each side\'s view: shares of scoreTarget and which one runs', () => {
+  const T = RULES.scoreTarget;
+  const bars = (owners) => owners.map((o) => ({ owner: o, progress: 0 }));
+  const out = { yours: 9, theirs: 9, running: 'x' };
+  assert.equal(meterInto([T / 2, T / 4], bars([0, 0, 1]), 0, out), out);
+  assert.deepEqual(out, { yours: 0.5, theirs: 0.25, running: 'you' });
+  assert.deepEqual({ ...meterInto([T / 2, T / 4], bars([0, 0, 1]), 1, out) }, { yours: 0.25, theirs: 0.5, running: 'enemy' });
+  assert.deepEqual({ ...meterInto([0, T], bars([0, 1, null]), 0, out) }, { yours: 0, theirs: 1, running: null });
+  assert.deepEqual({ ...meterInto(null, null, 0, out) }, { yours: 0, theirs: 0, running: null });
 });
 
 test('the end screen\'s title and reason', () => {
@@ -33,11 +55,15 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /enemy tank is destroyed/);
   assert.match(reasonText(won, 1, 100), /your tanks are destroyed/);
-  assert.match(reasonText({ winner: 1, reason: 'plateau' }, 1, 600), /you holding the plateau/);
-  assert.match(reasonText({ winner: 1, reason: 'plateau' }, 0, 600), /enemy holding the plateau/);
-  assert.match(reasonText({ winner: 0, reason: 'health' }, 0, 600), /your tanks had more health/);
+  assert.match(reasonText({ winner: 1, reason: 'points' }, 1, 300), /Your score filled/);
+  assert.match(reasonText({ winner: 1, reason: 'points' }, 0, 300), /enemy.s score filled/);
+  assert.match(reasonText({ winner: 0, reason: 'points' }, 0, 600), /Time ran out with your score ahead/);
+  assert.match(reasonText({ winner: 0, reason: 'points' }, 1, 600), /Time ran out with the enemy.s score ahead/);
+  assert.match(reasonText({ winner: 1, reason: 'plateau' }, 1, 600), /you holding the point/);
+  assert.match(reasonText({ winner: 1, reason: 'plateau' }, 0, 600), /enemy holding the point/);
+  assert.match(reasonText({ winner: 0, reason: 'health' }, 0, 600), /level scores, and your tanks had more health/);
   assert.match(reasonText({ winner: 0, reason: 'health' }, 1, 600), /enemy.s tanks had more health/);
-  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 600), /equal health/);
+  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 600), /level scores and equal health/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'The match is over.');
 });
@@ -61,13 +87,7 @@ test('healthBarInto writes into the slot it is given and says whether a bar show
   assert.equal(healthBarInto({ kind: 'light', hp: 0 }, true, slot), false);
 });
 
-test('plateauBarInto reuses its object', () => {
-  const out = { yours: 9, theirs: 9, holder: 'x' };
-  assert.equal(plateauBarInto({ owner: 0, progress: 0.25 }, 0, out), out);
-  assert.deepEqual(out, { yours: 0.25, theirs: 0, holder: 'you' });
-});
-
-test('a health bar under the match HUD is hidden (it would cross the plateau labels)', () => {
+test('a health bar under the match HUD is hidden (it would cross the HUD labels)', () => {
   // The HUD at the top centre of an 844 x 390 phone.
   const hud = { left: 340, top: 8, right: 504, bottom: 62 };
   assert.equal(barUnder(422, 40, hud), true, 'in the middle of it');

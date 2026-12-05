@@ -34,10 +34,10 @@ export const HOW_TO_PLAY = [
       + '<g class="htp-note"><text x="20" y="56">go</text><text x="60" y="56">attack</text><text x="100" y="56">refused</text></g>'),
   },
   {
-    title: 'The plateau',
-    text: 'Hold the plateau in the middle. When time runs out, whoever holds it wins.',
-    art: svg('<rect class="htp-bar" x="8" y="26" width="104" height="10" rx="3"/><rect class="htp-fill-you" x="30" y="26" width="30" height="10"/>'
-      + '<path class="htp-mid" d="M60 20V42"/><g class="htp-note"><text x="22" y="56">you</text><text x="98" y="56">enemy</text></g>'),
+    title: 'The points',
+    text: 'Hold 2 of the 3 points and your score runs. A full score wins at once; when time runs out, the higher score wins.',
+    art: svg('<circle class="htp-fill-you" cx="24" cy="28" r="8"/><circle class="htp-fill-you" cx="60" cy="28" r="12"/><circle class="htp-bar" cx="96" cy="28" r="8"/>'
+      + '<g class="htp-note"><text x="24" y="56">point</text><text x="60" y="56">Podium</text><text x="96" y="56">point</text></g>'),
   },
   {
     title: 'Many tanks',
@@ -65,7 +65,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   const title = document.createElement('h2');
   title.textContent = 'How to play';
   const goal = document.createElement('p');
-  goal.textContent = 'Destroy every enemy tank, or hold the plateau when time runs out.';
+  goal.textContent = 'Destroy every enemy tank, or hold 2 of the 3 points until your score is full.';
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';

@@ -29,7 +29,8 @@
 const TITLE = 'Team Tanky';
 const REASONS = {
   eliminated: 'Every tank of one side was destroyed.',
-  plateau: 'The plateau was held when the time ran out.',
+  points: 'A score meter filled, or was ahead when the time ran out.',
+  plateau: 'The point was held when the time ran out.',
   health: 'Time is up: the side with more armour left wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The match was ended.',
@@ -153,7 +154,7 @@ const ASKED = 'Waiting…';
 
 /**
  * Task 7's match HUD (src/ui/match_hud.js: {element, endElement, update}) beside the lobby:
- *   - the clock and plateau bar (`element`) only for a seated player while playing or at the end;
+ *   - the clock, point marks and score meters (`element`) only for a seated player while playing or at the end;
  *   - otherwise the end screen (`endElement`) is put away: update() with no result (the HUD
  *     hides its end screen only that way, and remembers what it showed) and endElement hidden,
  *     so an old "You win" card never covers [Play] after the lobby went back to idle;
