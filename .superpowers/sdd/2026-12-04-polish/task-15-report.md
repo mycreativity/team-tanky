@@ -53,9 +53,9 @@ Picked by `node tools/capture_points.mjs` and checked by `node tools/capture_poi
 
 | Island | Big | North | South |
 |---|---|---|---|
-| island_01 | (from the level) | (622, 278) | (498, 326) |
-| island_02 | (from the level) | (326, 98) | (308, 284) |
-| island_03 | (from the level) | (206, 78) | (246, 202) |
+| island_01 | (558, 300) | (622, 278) | (498, 326) |
+| island_02 | (320, 192) | (326, 98) | (308, 284) |
+| island_03 | (225, 140) | (206, 78) | (246, 202) |
 
 Route lengths (metres along the fastest route, with route time) from each base's start point:
 
@@ -64,6 +64,14 @@ Route lengths (metres along the fastest route, with route time) from each base's
 | island_01 | 519.7 m (65.1 s) | 450.3 m (56.7 s) | 470.6 m (58.2 s) | 542.9 m (67.5 s) | 4.32 % |
 | island_02 | 264.2 m (30.7 s) | 241.7 m (30.5 s) | 245.5 m (29.2 s) | 263.4 m (31.4 s) | 1.53 % |
 | island_03 | 138.0 m (16.4 s) | 174.8 m (22.0 s) | 175.9 m (20.5 s) | 137.1 m (16.1 s) | 0.65 % |
+
+Route lengths from each base's start point to the big point (this point comes from the level; it is not picked by the tool):
+
+| Island | Base 0 to big | Base 1 to big |
+|---|---|---|
+| island_01 | 467.2 m (57.4 s) | 496.5 m (60.2 s) |
+| island_02 | 259.4 m (31.5 s) | 250.9 m (30.4 s) |
+| island_03 | 170.3 m (21.3 s) | 170.1 m (21.3 s) |
 
 Fairness compares each base's near point with the other base's near point (0 to N with 1 to S, 0 to S with 1 to N) and the two sums. Each side has a "near" small point and a "far" small point at mirrored cost.
 
@@ -150,7 +158,7 @@ An earlier online run seemed to show the bot on the big point only. That server 
 - `t15-end-ontime-phone.png`, `t15-end-ontime-laptop.png`: "You lose", with "Time ran out with the enemy's score ahead." The score is 88 / 131, with the three rings of island_03 behind the card.
 - `t15-online-phone.png`: the online duel against the bot on island_03 at about 50 s. The rings come from the full state. The enemy holds the big point and the south point. Their pill is lit and their meter fills. The fps readout at the top right comes from `?debug`, which was needed to read the state.
 
-Not shot: How to play on a phone. The card text and SVG are covered by the tests, but nobody has looked at the card on a phone.
+- `t15-howto-phone.png`, `t15-howto-laptop.png`: How to play. The goal line reads "Destroy every enemy tank, or hold 2 of the 3 points until your score is full." The card "The points" shows a small dot, a large dot and an open circle, labelled "point / Podium / point". The labels do not overlap, and the card fits 844 x 390 with its three-line text. The opening banner shows faintly through the translucent card; that was already so before this task.
 
 ## Files changed
 
