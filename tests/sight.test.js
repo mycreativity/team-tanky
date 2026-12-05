@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { sampleHeight } from '../src/world/level.js';
+import { BASE_HQ, sampleHeight } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
@@ -88,7 +88,25 @@ test('blockers: boxes with a height (the hook for buildings), and wrecks', () =>
   // A wreck hides a hull right behind it from a muzzle at its height, not one far beyond.
   const wreck = [{ x: 240, z: Z, kind: 'heavy' }];
   assert.equal(canSee(flat, tank('light', 220), tank('light', 243), wreck), false, 'right behind the wreck: hidden');
-  assert.equal(canSee(flat, tank('heavy', 200), tank('heavy', 300), wreck), true, 'far beyond it, seen over it');
+  // Far beyond it, seen over it from a muzzle above its top (the light's, 2.25 m; since the task 16
+  // models the heavy's muzzle is 1.8 m, level with a wreck's top, so a wreck blocks its line).
+  assert.equal(canSee(flat, tank('light', 200), tank('heavy', 300), wreck), true, 'far beyond it, seen over it');
+  assert.equal(canSee(flat, tank('heavy', 200), tank('heavy', 300), wreck), false, 'not from a heavy\'s lower muzzle');
+});
+
+test('a base building blocks the line: its footprint along its heading, up to its roof', () => {
+  // A base (BASE_HQ 12 m long, 16 m wide, 3.6 m high) turned to face +z: its length runs along z.
+  const level = fixtureLevel({ rise: false, pocket: false });
+  level.baseSites = [{ side: 0, x: 240, z: Z, heading: Math.PI / 2, ...BASE_HQ }];
+  assert.equal(blockerShapes(level).length, 1, 'one box');
+  for (const kind of ['light', 'heavy']) {
+    assert.equal(canSee(level, tank(kind, 215), tank(kind, 265)), false, `${kind}: the building hides the tanks`);
+    assert.equal(canSee(level, tank(kind, 215, Z + 5), tank(kind, 265, Z + 5)), false, `${kind}: 5 m off its centre along its length: still hidden`);
+    assert.equal(canSee(level, tank(kind, 215, Z + 7), tank(kind, 265, Z + 7)), true, `${kind}: past its end (6 m): clear`);
+  }
+  // From high up a line clears its roof.
+  const g = sampleHeight(level, 240, Z);
+  assert.equal(lineClear(level, { x: 200, y: g + 4, z: Z }, { x: 280, y: g + 4, z: Z }), true, 'over the roof');
 });
 
 test('PROP_TOP is the height of every blocking model above its origin', () => {

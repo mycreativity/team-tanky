@@ -20,12 +20,14 @@
 //   - wrecks (the `wrecks` passed in): a circle of WRECK_R x the kind's body radius with its
 //     top WRECK_TOP above the ground under it, so a wreck hides a hull right behind it, not a
 //     tank beyond it seen from a muzzle above it.
+//   - the base buildings (level.baseSites, polish task 16): each footprint as a box (length
+//     along its heading, width across) with its top BASE_HQ height above the highest ground
+//     under it, where the view stands the building (level.js baseGroundRange).
 // Live tanks never block.
 //
-// Adding blockers (the base buildings of polish task 16): blockerShapes(level) is the one list
-// every line is tested against: level.sightShapes (optional, shapes as above) and then the
-// props. Give the level the footprints there as boxes or circles with their top (ground under
-// the building + its height), or append them in blockerShapes; the grid and the cache below
+// Adding blockers: blockerShapes(level) is the one list every line is tested against:
+// level.sightShapes (optional, shapes as above), the base buildings and then the props. Give
+// the level more shapes there, or append them in blockerShapes; the grid and the cache below
 // take them as they are. A level's shapes are read once, on its first line.
 //
 // Cost: the shapes are sorted once per level into a grid of BIN metres (cached on the level
@@ -33,7 +35,7 @@
 // costs one sampleHeight per metre. Combat asks at most a few times a second per tank pair
 // (combat.js SIGHT_EVERY).
 
-import { propColliders, sampleHeight } from '../world/level.js';
+import { baseGroundRange, propColliders, sampleHeight } from '../world/level.js';
 import { RULES } from './rules.js';
 
 export const TREES_BLOCK = false; // the ruling: trees give cover, they do not block the line
@@ -63,6 +65,10 @@ export const PROP_TOP = {
  */
 export function blockerShapes(level) {
   const out = [...(level.sightShapes ?? [])];
+  for (const b of level.baseSites ?? []) {
+    // The box's local x is the building's length along its heading (rot turns the other way, as for a prop).
+    out.push({ x: b.x, z: b.z, hw: b.length / 2, hd: b.width / 2, rot: -b.heading, top: baseGroundRange(level, b)[1] + b.height });
+  }
   for (const p of level.props) {
     if (!p.blocks || (!TREES_BLOCK && p.kind.startsWith(TREE_PREFIX))) continue;
     const top = (p.y ?? 0) + (PROP_TOP[p.kind] ?? DEFAULT_TOP) * (p.scale ?? 1);
