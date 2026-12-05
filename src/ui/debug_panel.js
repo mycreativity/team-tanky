@@ -4,7 +4,7 @@
 // (choosing another level calls onQuality, which reloads with it) and a switch for the grid
 // overlay (render/grid_overlay.js). The frame rate is in the always-visible readout (main.js).
 // With a tank selected, a `tank` line: its speed, the grade along its heading, the uphill factor
-// and whether it sees its attack target (main.js tankLine).
+// and whether it sees its attack target, with the chance a shot hits it now (main.js tankLine).
 
 import { QUALITY_LAYERS, PRESET_NAMES } from '../render/quality.js';
 

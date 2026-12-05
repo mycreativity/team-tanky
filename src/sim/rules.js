@@ -27,12 +27,16 @@
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
 
 export const RULES = {
-  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 1.3, uphillK: 1.6 },
-  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2 },
+  light: { hp: 110, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 1.3, uphillK: 1.6 },
+  heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2 },
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
+  // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
+  // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.
+  movingDodge: 0.35,
+  dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
   captureTime: 15, // seconds to fill the big point's bar with only one side in the ring
   captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
   scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)

@@ -72,8 +72,8 @@ test('health bars: only damaged or selected tanks, tone by what is left', () => 
   const full = { kind: 'light', hp: RULES.light.hp };
   assert.equal(healthBar(full, false), null);
   assert.deepEqual(healthBar(full, true), { fill: 1, tone: 'ok' });
-  assert.deepEqual(healthBar({ kind: 'heavy', hp: 195 }, false), { fill: 0.75, tone: 'ok' });
-  assert.equal(healthBar({ kind: 'heavy', hp: 130 }, false).tone, 'low');
+  assert.deepEqual(healthBar({ kind: 'heavy', hp: 0.75 * RULES.heavy.hp }, false), { fill: 0.75, tone: 'ok' });
+  assert.equal(healthBar({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }, false).tone, 'low');
   assert.equal(healthBar({ kind: 'light', hp: 25 }, false).tone, 'critical');
   assert.equal(healthBar({ kind: 'light', hp: 0 }, true), null, 'a destroyed tank has none');
   assert.equal(healthBar({ kind: 'mystery', hp: 5 }, true), null);
@@ -81,7 +81,7 @@ test('health bars: only damaged or selected tanks, tone by what is left', () => 
 
 test('healthBarInto writes into the slot it is given and says whether a bar shows', () => {
   const slot = { x: 7, y: 8, fill: 0, tone: '' };
-  assert.equal(healthBarInto({ kind: 'heavy', hp: 130 }, false, slot), true);
+  assert.equal(healthBarInto({ kind: 'heavy', hp: 0.5 * RULES.heavy.hp }, false, slot), true);
   assert.deepEqual(slot, { x: 7, y: 8, fill: 0.5, tone: 'low' });
   assert.equal(healthBarInto({ kind: 'light', hp: RULES.light.hp }, false, slot), false, 'full and not selected');
   assert.equal(healthBarInto({ kind: 'light', hp: 0 }, true, slot), false);

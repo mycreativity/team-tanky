@@ -309,7 +309,7 @@ test('no owner at 600 s: more total health wins', () => {
   const m = matchWith([
     { side: 0, kind: 'light', x: SITE.x, z: SITE.z },
     { side: 0, kind: 'light', ...WEST },
-    { side: 1, kind: 'heavy', ...EAST, hp: 150 },
+    { side: 1, kind: 'heavy', ...EAST, hp: 2 * RULES.light.hp - 50 },
     { side: 1, kind: 'light', x: EAST.x, z: EAST.z + 20, hp: 60 },
   ]);
   run(m, FILL / 2);
@@ -318,7 +318,7 @@ test('no owner at 600 s: more total health wins', () => {
   const events = run(m, steps(1));
   assert.deepEqual(m.capture[0].owner, null);
   assert.ok(Math.abs(m.capture[0].progress - 0.5) < EPS);
-  // Side 0: 100 + 100 = 200; side 1: 150 + 60 = 210.
+  // Side 0: two full lights (220); side 1: 170 + 60 = 230.
   assert.deepEqual(m.result, { winner: 1, reason: 'health' });
   assert.deepEqual(outcome(events), [{ type: 'ended', winner: 1, reason: 'health' }]);
 
