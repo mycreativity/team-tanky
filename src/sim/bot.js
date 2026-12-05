@@ -15,7 +15,8 @@
 // Three capture points (a level with capture_points.json; polish task 15): it splits its
 // force to take and hold two points. At the first think it times the route from its base to
 // each point (findNavPath, the time a tank needs) and picks the two it reaches first (the big
-// point wins a near tie: it counts as first unless another is BIG_TIE quicker). The HOLD group (the two heavies and the front light, below) goes to
+// point wins a near tie: it counts as first unless another is BIG_TIE quicker; two small points
+// within SMALL_TIE of each other are a tie the seed breaks). The HOLD group (the two heavies and the front light, below) goes to
 // the big point when it is one of the two, else to the nearer; the other two lights hold the
 // other point (role 'hold' at that point: slots there, leash, last stand there). There is no
 // flanking then: the lights' point is their flank. A group whose point is already the bot's
@@ -103,6 +104,7 @@ const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
 const BIG_TIE = 0.1; // three points: the big one counts as reached first unless another is this much (10 %) quicker
+const SMALL_TIE = 0.1; // three points: small points within this much (10 %) of each other are a tie, broken by the seed
 const JITTER = { hold: 1.5, flank: 5, retreat: 6, contest: 2, harass: 0 }; // metres of noise on a move point
 
 /**
@@ -136,6 +138,8 @@ export function createBot(side, { seed = 1 } = {}) {
       // The two points it reaches first (see the header); the hold group's first.
       const from = planStart(match.nav, own);
       const time = points.map((p) => (from ? findNavPath(match.nav, from, p)?.cost : null) ?? Infinity);
+      // Small points in a near tie: the seed picks one, so two bots do not always race to the same flank.
+      if (Math.abs(time[1] - time[2]) <= SMALL_TIE * Math.min(time[1], time[2]) && rng() < 0.5) [time[1], time[2]] = [time[2], time[1]];
       const eta = (i) => (i === 0 ? time[i] / (1 + BIG_TIE) : time[i]);
       const two = points.map((p, i) => i).sort((a, b) => eta(a) - eta(b) || a - b).slice(0, 2);
       if (two[1] === 0) two.reverse(); // the big point to the hold group

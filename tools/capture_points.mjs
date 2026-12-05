@@ -13,16 +13,18 @@
 //   - it is level: the height varies at most FLAT_RANGE metres across the ring and no slope
 //     is steeper than FLAT_SLOPE (the runtime data has no ramps, so this keeps a point off
 //     every ramp and hillside);
-//   - it lies at least MIN_APART metres (centre to centre) from the big point and from the
-//     other small point, so one group cannot hold two at once.
+//   - no tank in its ring can hit a tank in another ring: the gap between the rings (centre
+//     distance minus both radii) is more than the longest gun range with the full height bonus
+//     plus MARGIN (owner, 5 December 2026: "het moet niet mogelijk zijn om van de ene cirkel
+//     naar de andere te kunnen schieten"). That also keeps one group from holding two at once.
 // The pair is fair when the route length (metres along the fastest route, findNavPath, from
 // each base's start point) of each small point from base 0 is within FAIR of its partner's
 // from base 1, and the two together are within FAIR as far from both bases.
 // Search: the north point (lower z) on the nav cells of the north half, its partner first at
 // the half turn about the midpoint of the bases (2c - p; island_01 is half-turn symmetric)
 // and else the passing cell near it with the fairest routes. Candidates are tried nearest
-// first to TARGET_FRAC of the base distance from the big point (clamped to TARGET_MIN..
-// TARGET_MAX metres), and close to the line through the big point square to the bases' axis.
+// first to TARGET_FRAC of the base distance from the big point (at least 8 m past the
+// out-of-range distance, at most TARGET_MAX metres), and close to the line through the big point square to the bases' axis.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,6 +35,7 @@ import { sampleHeight, sampleNormal, CAPTURE_POINTS } from '../src/world/level.j
 import { findNavPath } from '../src/sim/navpath.js';
 import { planStart } from '../src/sim/drive.js';
 import { baseOf } from '../src/sim/match.js';
+import { RULES } from '../src/sim/rules.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SMALL_R = 8; // metres, a small point's ring
@@ -40,9 +43,12 @@ const DRY = 0.2; // metres above the water level, everywhere in the ring
 const MUD_MAX = 64; // mud weight (0-255) at most: no mud patch or standing water
 const FLAT_RANGE = 1.2; // metres of height difference across the ring at most
 const FLAT_SLOPE = 0.15; // steepest slope (rise over run) in the ring
-const MIN_APART = 45; // metres between point centres at least
+const MARGIN = 5; // metres beyond the longest range, between ring edges
+/** Metres between ring edges at least: the longest gun range (src/sim/combat.js) plus MARGIN. */
+export const OUT_OF_RANGE = Math.max(RULES.light.range, RULES.heavy.range) * (1 + RULES.heightBonusMax) + MARGIN;
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - (a.r ?? SMALL_R) - (b.r ?? SMALL_R);
 export const FAIR = 0.05; // route lengths within 5 %
-const TARGET_FRAC = 0.18, TARGET_MIN = 50, TARGET_MAX = 90; // metres from the big point
+const TARGET_FRAC = 0.18, TARGET_MAX = 130; // metres from the big point (at least the out-of-range distance + 8)
 const BAND = 30; // metres either side of the target distance searched
 const PARTNER_SEARCH = 16; // metres around the half-turn point searched for the partner
 
@@ -105,9 +111,9 @@ export function checkPair(level, nav, pair) {
   pair.forEach((p, i) => {
     const why = groundProblem(level, nav, g.region, p, p.r ?? SMALL_R);
     if (why) problems.push(`point ${i}: ${why}`);
-    if (Math.hypot(p.x - big.x, p.z - big.z) < MIN_APART) problems.push(`point ${i}: closer than ${MIN_APART} m to the big point`);
+    if (gap(p, big) <= OUT_OF_RANGE) problems.push(`point ${i}: within gun range of the big point (rings ${gap(p, big).toFixed(0)} m apart, need over ${OUT_OF_RANGE.toFixed(1)})`);
   });
-  if (Math.hypot(pair[0].x - pair[1].x, pair[0].z - pair[1].z) < MIN_APART) problems.push(`the small points are closer than ${MIN_APART} m`);
+  if (gap(pair[0], pair[1]) <= OUT_OF_RANGE) problems.push(`the small points are within gun range of each other (rings ${gap(pair[0], pair[1]).toFixed(0)} m apart, need over ${OUT_OF_RANGE.toFixed(1)})`);
   const f = fairness(nav, g.starts, pair);
   if (!f.ok) problems.push(`routes not within ${FAIR * 100} % (worst ${(f.worst * 100).toFixed(1)} %)`);
   return problems;
@@ -118,20 +124,21 @@ export function pickPair(level, nav) {
   const g = geometry(level, nav);
   const big = level.points[0];
   if (!big) throw new Error(`${level.name}: no capture site`);
-  const target = Math.min(TARGET_MAX, Math.max(TARGET_MIN, TARGET_FRAC * g.baseDist));
+  const near = OUT_OF_RANGE + (big.r ?? SMALL_R) + SMALL_R; // centre metres at least
+  const target = Math.min(TARGET_MAX, Math.max(near + 8, TARGET_FRAC * g.baseDist));
   const cands = [];
   for (let iz = 0; iz < nav.nz; iz++) {
     for (let ix = 0; ix < nav.nx; ix++) {
       const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
       if (z >= big.z) continue; // the north half
       const d = Math.hypot(x - big.x, z - big.z);
-      if (Math.abs(d - target) > BAND || d < MIN_APART) continue;
+      if (Math.abs(d - target) > BAND || d <= near) continue;
       const along = Math.abs((x - big.x) * g.ux + (z - big.z) * g.uz);
       cands.push({ x, z, score: Math.abs(d - target) + along });
     }
   }
   cands.sort((a, b) => a.score - b.score);
-  const passes = (p) => !groundProblem(level, nav, g.region, p) && Math.hypot(p.x - big.x, p.z - big.z) >= MIN_APART;
+  const passes = (p) => !groundProblem(level, nav, g.region, p) && gap({ ...p, r: SMALL_R }, big) > OUT_OF_RANGE;
   for (const n of cands) {
     if (!passes(n)) continue;
     const north = { x: n.x, z: n.z, r: SMALL_R, size: 'small' };
@@ -146,7 +153,7 @@ export function pickPair(level, nav) {
     tries.sort((a, b) => a.k - b.k);
     let best = null;
     for (const s of tries.slice(0, 40)) {
-      if (s.z <= big.z || !passes(s) || Math.hypot(s.x - north.x, s.z - north.z) < MIN_APART) continue;
+      if (s.z <= big.z || !passes(s) || gap({ ...s, r: SMALL_R }, north) <= OUT_OF_RANGE) continue;
       const south = { x: s.x, z: s.z, r: SMALL_R, size: 'small' };
       const f = fairness(nav, g.starts, [north, south]);
       if (f.ok && (!best || f.worst < best.f.worst)) best = { south, f };
