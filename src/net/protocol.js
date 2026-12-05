@@ -38,7 +38,7 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    capture, result, stamps}
+//    capture, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
 //   {type: 'snap', t, tanks, routes, shells, capture, time, events, stamps}
@@ -63,6 +63,11 @@
 //            tell a crater it got as an event from the same one in a later full state
 //   capture  {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0)
 //   result   null | {winner: 0 | 1 | null, reason}
+//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, plateau} (src/sim/stats.js,
+//            plateau in seconds rounded to 1/1000): in every full state, and on the 'ended'
+//            event of the snap that ends the match, so both players and a page reconnecting
+//            at the end read the same numbers. Null from a match without them (an older
+//            server: the page then shows no table)
 //   events   the match's events (match.js, combat.js) as they are, numbers rounded
 //   stamps   {from, stride, data}: track stamps number `from` onwards, `stride` numbers each
 //            (STAMP_FLOATS of src/sim/drive.js, so a stamp that grows a field needs no change
@@ -169,6 +174,12 @@ function clock(match) {
   return match.mode === 'duel' ? r3(Math.max(0, RULES.matchTime - match.time)) : null;
 }
 
+/** The statistics as sent (see the header), or null. */
+function statsOf(match) {
+  if (!Array.isArray(match.stats)) return null;
+  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, plateau: r3(s.plateau) }));
+}
+
 function captureOf(match) {
   const c = match.capture ?? { owner: null, progress: 0 };
   return { owner: c.owner ?? null, progress: r3(c.progress ?? 0) };
@@ -202,6 +213,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
     capture: captureOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
+    stats: statsOf(match),
     stamps: stampsFrom(match, 0),
   };
 }
@@ -218,7 +230,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     routes: routesOf(match, side),
     shells: match.shells.map(shellTuple),
     capture: captureOf(match),
-    events: (events ?? []).map(roundDeep),
+    events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };
 }

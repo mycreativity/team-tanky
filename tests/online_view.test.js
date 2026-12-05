@@ -315,3 +315,26 @@ test('scene sync: onEvents (the interface cues) gets the same event list, only w
   assert.equal(got.length, 1);
   assert.equal(got[0], f.events);
 });
+
+test('the statistics come with the result: from the ending snap, or from a full state after a reconnect', () => {
+  const S = [{ destroyed: 3, lost: 0, shots: 12, hits: 7, plateau: 21.667 }, { destroyed: 0, lost: 3, shots: 13, hits: 6, plateau: 0 }];
+  const v = createOnlineView();
+  v.applyFull(full({ stats: [{ destroyed: 0, lost: 0, shots: 1, hits: 0, plateau: 0 }, { destroyed: 0, lost: 0, shots: 0, hits: 0, plateau: 0 }] }), 100);
+  v.applySnap(snap(5.2, { events: [{ type: 'ended', winner: 0, reason: 'eliminated', stats: S }] }), 100.2);
+  const f = v.frame(100.31);
+  assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });
+  assert.deepEqual(f.stats, S);
+  // a page that reconnects at the end sees the same numbers in the full state
+  const w = createOnlineView();
+  w.applyFull(full({ t: 36.6, result: { winner: 0, reason: 'eliminated' }, stats: S }), 200);
+  assert.deepEqual(w.frame(200.1).stats, S);
+  // an older server without statistics: null, and nothing breaks
+  const o = createOnlineView();
+  o.applyFull(full(), 300);
+  o.applySnap(snap(5.2, { events: [{ type: 'ended', winner: 1, reason: 'eliminated' }] }), 300.2);
+  const g = o.frame(300.31);
+  assert.deepEqual(g.result, { winner: 1, reason: 'eliminated' });
+  assert.equal(g.stats, null);
+  o.clear();
+  assert.equal(o.frame(301).stats, null, 'cleared with the match');
+});

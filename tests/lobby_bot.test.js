@@ -325,3 +325,22 @@ test('the player gone 120 s ends a bot match as today (not at 119 s); reconnecti
   assert.equal(env.last(v).side, 0);
   assert.equal(env.lobby.state, 'waiting');
 });
+
+test('both players and a page reconnecting at the end read the same statistics with the result', () => {
+  const env = setup();
+  const a = env.join(), b = env.join();
+  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(b, { type: 'play' });
+  assert.equal(env.lobby.state, 'playing');
+  const m = env.lobby.match;
+  m.stats[0].shots = 7; m.stats[0].hits = 3; m.stats[1].shots = 5; // as if they had fought
+  m.time = RULES.matchTime - 0.05; // the clock runs out within a few steps
+  for (let i = 0; i < 5 && env.lobby.state === 'playing'; i++) env.lobby.step();
+  assert.equal(env.lobby.state, 'ended');
+  const endedOf = (c) => env.sent.get(c).filter((msg) => msg.type === 'snap').flatMap((s) => s.events).find((e) => e.type === 'ended');
+  const sa = endedOf(a).stats, sb = endedOf(b).stats;
+  assert.ok(sa && sa[0].shots === 7 && sa[0].hits === 3 && sa[1].shots === 5, JSON.stringify(sa));
+  assert.deepEqual(sb, sa, 'the same numbers for both players');
+  const a2 = env.join(env.token(a)); // a reconnect on the end screen
+  assert.deepEqual(env.last(a2, 'full').stats, sa);
+});

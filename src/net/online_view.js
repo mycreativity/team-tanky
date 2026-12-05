@@ -19,6 +19,8 @@
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   result    null | {winner, reason}
+//   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, plateau},
+//             src/net/protocol.js) from the last full state or the 'ended' event; null without
 //   events    the match events that became due this frame (their snapshot's time passed),
 //             without the effects (shot, hit, miss, destroyed) of snapshots more than
 //             STALE_EFFECTS (0.5 s) behind render time: after the page was hidden while
@@ -103,6 +105,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
+  let stats = null;
   let side = null;
   let rebuild = false;
   let newMatch = false;
@@ -122,6 +125,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     time = null;
     lastT = null;
     result = null;
+    stats = null;
     lastDrawn.clear();
     hasMatch = false;
     rebuild = true;
@@ -146,6 +150,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       craters.push({ x: e.x, z: e.z, r: e.r });
     } else if (e.type === 'ended') {
       result = { winner: e.winner ?? null, reason: e.reason };
+      if (e.stats) stats = e.stats;
     }
   }
 
@@ -175,6 +180,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
+      stats = f.stats ?? null;
       side = f.side ?? side;
       if (fresh) lastDrawn.clear();
       hasMatch = true;
@@ -222,7 +228,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, capture, shells: flying, wrecks, craters, result, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, capture, shells: flying, wrecks, craters, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;

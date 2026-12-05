@@ -128,3 +128,21 @@ test('a crater reads the same in its event and in a later full state (the page m
   const e = snap.events[0];
   assert.deepEqual(full.craters, [{ x: e.x, z: e.z, r: e.r }]);
 });
+
+test('the statistics ride in every full state and with the result in the snap that ends the match', () => {
+  const match = freshMatch();
+  match.stats[0] = { destroyed: 2, lost: 1, shots: 14, hits: 9, plateau: 31.03333333 };
+  match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, plateau: 0 };
+  const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, plateau: 31.033 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, plateau: 0 }];
+  // the same numbers for both players
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, want);
+  // the ending snap's 'ended' event carries them; other events and snaps stay as they were
+  const snap = decodeSnap(wire(encodeSnap(match, [{ type: 'captured', side: 0 }, { type: 'ended', winner: 0, reason: 'eliminated' }], 0, 1)));
+  assert.deepEqual(snap.events[0], { type: 'captured', side: 0 });
+  assert.deepEqual(snap.events[1], { type: 'ended', winner: 0, reason: 'eliminated', stats: want });
+  assert.equal(snap.stats, undefined, 'not in every snap');
+  // a match object without statistics (an older server's) encodes null
+  delete match.stats;
+  assert.equal(decodeFull(wire(encodeFull(match, 0))).stats, null);
+});
