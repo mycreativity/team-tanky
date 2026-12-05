@@ -4,7 +4,7 @@
 // randomness. Buying (orderBuy) and the spawn spot live in match.js, beside the other orders.
 //
 // The rule (the owner's words, 5 December 2026; values in RULES):
-//   - every side earns RULES.income (5) a second, always;
+//   - every side earns RULES.income (2) a second, always;
 //   - plus RULES.incomePerPoint (2) for each capture point it owns (capture.js owner);
 //   - plus RULES.incomeBonus2 (5) while it owns at least HOLD_TO_SCORE (2) points, the same
 //     condition that runs the score meter (score.js).
