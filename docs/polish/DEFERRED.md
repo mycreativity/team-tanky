@@ -27,3 +27,4 @@ Small findings from the task reviews and the final review that were left open on
 - Bot: both groups can go to the same enemy point. This is not documented.
 - `tests/capture_points.test.js` recognises the fairness warning by its message prefix. Rewording that message in `tools/capture_points.mjs` turns the warning back into a failure.
 - `art/brand`: 9 font families (3.6 MB) are not used.
+- Group moves (task 18): a tank parked on its slot never gives way within 15 m of the arriving tank's slot, so after uphill slowing a heavy in the Tableland gully can stop up to 15 m short (`tests/island_01.test.js` allows it). Fix: re-deal slots as tanks arrive. Dealing them by expected arrival, and a give-way rule, were both tried and broke the Old Bridge case.
