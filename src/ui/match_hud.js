@@ -94,13 +94,14 @@ export function markOrder(points, side) {
   return side === 1 ? [east, 0, west] : [west, 0, east];
 }
 
+const share = (v) => Math.max(0, Math.min(1, v / RULES.scoreTarget));
+
 /**
  * The score meters from `side`'s view, into `out`: `yours` and `theirs` (shares of
  * RULES.scoreTarget, 0 to 1) and `running` 'you' | 'enemy' | null (the side holding 2 points).
  */
 export function meterInto(score, capture, side, out) {
   const s0 = Number.isFinite(score?.[0]) ? score[0] : 0, s1 = Number.isFinite(score?.[1]) ? score[1] : 0;
-  const share = (v) => Math.max(0, Math.min(1, v / RULES.scoreTarget));
   out.yours = share(side === 1 ? s1 : s0);
   out.theirs = share(side === 1 ? s0 : s1);
   const runs = Array.isArray(capture) ? scoringSide(capture) : null;
