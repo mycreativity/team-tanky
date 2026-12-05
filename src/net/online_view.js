@@ -5,8 +5,8 @@
 // frame(now) gives, at the interpolation buffer's render time (src/net/interp.js, 100 ms behind
 // the newest snapshot):
 //   units     the live tanks, interpolated ({id, side, kind, x, z, heading, turret, hp, mud,
-//             speed, prev*}); the player's own carry `path`, `dest` and `target` from the
-//             newest snapshot's routes
+//             speed, prev*}); the player's own carry `path`, `dest`, `target` and `sight` from
+//             the newest snapshot's routes
 //   t         render time in match seconds (what the match HUD's clock and the shells read);
 //             once there is a result, never past the newest snapshot's time: the server stops
 //             sending at the end, and the clock must stop with it instead of running on while
@@ -238,7 +238,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       due.data = log.data;
       for (const u of units) {
         const r = routes[u.id];
-        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; }
+        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null; }
         lastDrawn.set(u.id, u);
       }
       const flying = [];

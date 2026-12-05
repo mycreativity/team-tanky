@@ -10,8 +10,11 @@
 //     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
 //     it plans again from where it stands. The nose turns at most TURN_RATE rad/s.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
-//     kind's, see rules.js), scaled down linearly as the heading error grows and zero above
-//     STOP_ERROR rad: the tank then turns on the spot.
+//     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
+//     from sampleHeight at the nose and the tail of its hull, 2 x bodyRadius apart, through
+//     navpath.js uphillFactor with the kind's uphillK: uphill slower, flat and downhill 1),
+//     scaled down linearly as the heading error grows and zero above STOP_ERROR rad: the tank
+//     then turns on the spot.
 //   - Speed changes by at most ACCEL m/s^2 either way, and never exceeds
 //     sqrt(2 * ACCEL * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
@@ -67,8 +70,11 @@
 //   TANK_RADIUS instead of the two radii (reach): the clearance of its footprint on the grid.
 //   A stranded tank's exit is the nearest drivable cell centre that no body covers (at least
 //   that far from every circle).
-//   Held up: a tank below HELD_SPEED because of others is held. Once held, every step below
-//   HELD_SPEED counts, turning on the spot included, until it drives on. `held` is those
+//   Held up: a tank below HELD_SPEED because of others is held. Once held, every step counts,
+//   turning on the spot included, until it has come HELD_PROGRESS metres nearer its
+//   destination along its route than where it was held (speed alone is no progress: a tank
+//   rocking on a ramp beside a jam drives fast both ways; a new route sets that mark afresh,
+//   and a stranded tank counts straight to its destination). `held` is those
 //   seconds and `blocker` the id of the tank or wreck that held it last (null when not
 //   held; a wreck keeps the id of its tank, which is no live tank any more). After
 //   GIVE_UP_NEAR seconds within NEAR metres of its destination along its route (its place
@@ -90,8 +96,9 @@
 // would be smoother in big crowds but cost more, and with at most 16 tanks the local rules
 // keep them apart and moving.
 
+import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
-import { findNavPath } from './navpath.js';
+import { findNavPath, uphillFactor } from './navpath.js';
 import { RULES } from './rules.js';
 
 export const SIM_DT = 1 / 30; // seconds per step
@@ -123,6 +130,7 @@ const GAP = 0.4; // metres; the speed cap stops a tank this far short of touchin
 const FOLLOW_SPEED = 0.5; // m/s; a tank moving at least this fast the same way is followed
 const FOLLOW_COS = 0.5; // the same way: headings within 60 degrees
 const HELD_SPEED = 0.5; // m/s; slower than this while others are in the way counts as held
+const HELD_PROGRESS = 2; // metres nearer the destination along the route: a held tank drives on
 const GIVE_UP_NEAR = 2.5; // seconds held within NEAR of the destination: the tank stops there
 const GIVE_UP_FAR = 8; // seconds held anywhere: the tank stops
 const NEAR = 15; // metres
@@ -136,7 +144,8 @@ const NEAR = 15; // metres
  * match time, kept by the match). Combat (src/sim/combat.js) keeps the id of an ordered
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
- * chase was last planned (`chase`, {x, z, time} or null).
+ * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
+ * (`sight`, null without one).
  */
 export function createTank({ id, side, kind, x, z, heading = 0 }) {
   return {
@@ -146,9 +155,9 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     hp: RULES[kind].hp,
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: heading,
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
-    held: 0, blocker: null,
+    held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
-    target: null, attackAngle: null, reload: 0, chase: null, // combat (combat.js)
+    target: null, attackAngle: null, reload: 0, chase: null, sight: null, // combat (combat.js)
   };
 }
 
@@ -212,7 +221,7 @@ export function planRoute(nav, tank, x, z) {
   if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - tank.x, dest.z - tank.z) <= SAME_SPOT) {
     return { ok: true, dest };
   }
-  const route = findNavPath(nav, start, dest);
+  const route = findNavPath(nav, start, dest, RULES[tank.kind].uphillK);
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.dest = { x: dest.x, z: dest.z };
@@ -292,7 +301,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (stranded && error > STOP_ERROR) tank.speed = 0;
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
-  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor;
+  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor * uphillAt(nav, tank);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * left));
   if (waiting) wanted = 0;
@@ -325,14 +334,33 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) { stop(tank); return false; }
 
   // Held up by others: give up the order after a while, sooner close (along the route) to
-  // the destination. Once held, every slow step counts until the tank drives on.
-  if (tank.speed >= HELD_SPEED) { tank.held = 0; tank.blocker = null; }
-  else if (heldBy || avoiding || tank.held > 0) {
-    tank.held += SIM_DT;
+  // the destination. Once held, every step counts until the tank has made HELD_PROGRESS.
+  const togo = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
+  if (tank.held > 0) {
+    if (tank.path !== tank.heldPath) { tank.heldPath = tank.path; tank.heldLeft = togo; }
+    if (togo <= tank.heldLeft - HELD_PROGRESS) { tank.held = 0; tank.blocker = null; tank.heldPath = null; }
+    else { tank.held += SIM_DT; if (holder) tank.blocker = holder.id ?? null; }
+  } else if (tank.speed < HELD_SPEED && (heldBy || avoiding)) {
+    tank.held = SIM_DT; tank.heldPath = tank.path; tank.heldLeft = togo;
     if (holder) tank.blocker = holder.id ?? null;
   }
   if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) return halt(tank);
   return false;
+}
+
+/**
+ * The grade under `tank` along its heading: the rise per metre from the tail to the nose of its
+ * hull (2 x bodyRadius apart, sampleHeight on the grid's height); 0 on a grid without heights.
+ */
+export function gradeAt(nav, tank) {
+  if (!nav.height) return 0;
+  const half = bodyRadius(tank), c = Math.cos(tank.heading) * half, s = Math.sin(tank.heading) * half;
+  return (sampleHeight(nav, tank.x + c, tank.z + s) - sampleHeight(nav, tank.x - c, tank.z - s)) / (2 * half);
+}
+
+/** The tank's uphill speed factor where it stands, along its heading (see the header). */
+export function uphillAt(nav, tank) {
+  return uphillFactor(gradeAt(nav, tank), RULES[tank.kind].uphillK);
 }
 
 /**
@@ -539,7 +567,7 @@ function replan(nav, tank) {
     if (!dest) return false;
     tank.dest = dest;
   }
-  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest);
+  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, RULES[tank.kind].uphillK);
   if (!route) return false;
   tank.path = route.points.slice(1);
   return true;

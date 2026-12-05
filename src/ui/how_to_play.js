@@ -19,17 +19,17 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Move',
-    text: 'Tap the ground to send the selected tanks there.',
+    text: 'Tap the ground to send the selected tanks there. Hills slow you down.',
     art: svg(`${RING('htp-pale', 24, 40, 20)}${TANK('htp-you', 24, 40)}<path class="htp-route" d="M50 40H94"/>${RING('htp-pale', 104, 40, 9)}${TAP(104, 40)}`),
   },
   {
     title: 'Attack',
-    text: 'Tap an enemy to attack it.',
+    text: 'Tap an enemy to attack it. You can only hit what you can see.',
     art: svg(`${TANK('htp-you', 20, 40)}${RING('htp-amber', 92, 40, 22)}${TANK('htp-enemy', 92, 38, -1)}${TAP(104, 42)}`),
   },
   {
     title: 'Rings',
-    text: 'Pale: on its way. Amber: attacking. Red: no route there.',
+    text: 'Pale: on its way. Amber: attacking; dashed: no sight. Red: no route there.',
     art: svg(`${RING('htp-pale', 20, 30, 15)}${RING('htp-amber', 60, 30, 15)}${RING('htp-red', 100, 30, 15)}`
       + '<g class="htp-note"><text x="20" y="56">go</text><text x="60" y="56">attack</text><text x="100" y="56">refused</text></g>'),
   },

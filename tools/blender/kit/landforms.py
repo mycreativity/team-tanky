@@ -1871,11 +1871,11 @@ def _coast_outcrop(level, x, z, rand, log):
 # A plateau is raised ground with a flattish top behind a face nobody can drive (a rock cliff
 # lined with cliff pieces, or a steep earth bank), climbed only by its ramps. A gorge is a
 # steep-sided ravine cut down to a stream. A stream is a shallow channel below the water,
-# crossed by tanks only at its fords. All three keep navigation's rule (level_lib.nav_rule):
-# faces are steeper than NAV_MAX_SLOPE once smoothed and their steep core is painted rock
-# above the blocking share, a stream's bed lies below NAV_DEEP_WATER (deep water, blocked
-# whole; a shallow body away from the sea, such as a mire's pools, is drivable), and every
-# ramp is checked again on the finished ground at export.
+# built to be crossed at its fords (since polish task 18 a tank may also wade it slowly where
+# its banks are not too steep: navigation blocks only water joined to the sea). All three keep
+# navigation's rule (level_lib.nav_rule): faces are steeper than NAV_MAX_SLOPE once smoothed
+# and their steep core is painted rock above the blocking share, and every ramp is checked
+# again on the finished ground at export.
 
 PLATEAU_CLIFF_TAN = 2.6  # the steepest part of a plateau's cliff face (cliff_wall lines faces above CLIFF_MIN_SLOPE)
 PLATEAU_BANK_TAN = 1.6  # the steepest part of a plateau's earth bank

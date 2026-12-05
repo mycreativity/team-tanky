@@ -303,7 +303,7 @@ export function spawnSpot(match, side, kind) {
 
 /** A move order ends an attack order. */
 function endAttack(t) {
-  t.target = null; t.attackAngle = null; t.chase = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
 }
 
 /**

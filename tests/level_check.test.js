@@ -56,25 +56,28 @@ test('fair is a factor of 1.25, both ways', () => {
   assert.equal(ratioBroken(45, 90), true); // bay side
 });
 
-test('water-depth: an inland pool whose lowest ground lies within DEPTH_MARGIN of DEEP_WATER breaks the rule', () => {
-  // A round mud pool off the route (floor 0.1 m) with one node at `low`. The fixture's shore
-  // map is a stand-in from the height (below about -0.13 m reads as sea); the island's inland
-  // ground is marked land, as a real shore map would have it (the deep pocket by the bay base
-  // then is inland water too, far below DEEP_WATER).
-  const withPool = (low) => {
+test('inland-water: an inland pool that comes within SEA_GAP cells of the sea\'s water breaks the rule', () => {
+  // A channel of sea (ground -1 m) runs in from the west coast to x 60 at z 194-200; a square
+  // mud pool (floor 0.1 m, nodes x0..x0 + 8, z 202..210) lies north-east of its end. The
+  // fixture's shore map is a stand-in from the height (below about -0.13 m reads as sea); the
+  // island's inland ground is marked land, as a real shore map would have it, so the channel
+  // is the sea's only because it is joined to the open sea.
+  const withPool = (x0) => {
     const L = fixtureLevel({
-      shape: (x, z, h) => (x === 240 && z === 210 ? low : Math.hypot(x - 240, z - 210) < 8 ? Math.min(h, 0.1) : h),
-      paint: [{ ground: 'mud', x: 240, z: 210, r: 10 }],
+      shape: (x, z, h) => (x <= 60 && z >= 194 && z <= 200 ? Math.min(h, -1) : x >= x0 && x <= x0 + 8 && z >= 202 && z <= 210 ? 0.1 : h),
+      paint: [{ ground: 'mud', x0: x0 - 2, z0: 200, x1: x0 + 10, z1: 212 }],
     });
     const s = L.shore;
     for (let j = 44; j <= 236; j++) for (let i = 44; i <= 436; i++) s.data[j * s.nx + i] = Math.max(s.data[j * s.nx + i], 129);
     return L;
   };
-  assert.deepEqual(check(withPool(0.05)), []); // 0.30 m above DEEP_WATER: a shallow pool
-  assert.deepEqual(check(withPool(-0.2)), ['water-depth']); // 0.05 m above: too close
-  assert.deepEqual(check(withPool(-0.3)), ['water-depth']); // 0.05 m below: too close
-  assert.deepEqual(check(withPool(-0.6)), []); // 0.35 m below: plainly deep
-  const pool = waterReport(withPool(-0.2)).find((b) => b.x0 <= 240 && b.x1 >= 240 && b.z0 <= 210 && b.z1 >= 210);
-  assert.ok(pool && pool.tooClose && !pool.deep && pool.muddy && pool.cells > 20, 'the report flags the pool');
-  assert.ok(Math.abs(pool.minGround - -0.2) < 0.01, `its lowest ground ${pool.minGround}`);
+  const poolOf = (L) => waterReport(L).find((b) => b.z0 >= 200 && b.z1 <= 212);
+  assert.deepEqual(check(withPool(62)), ['inland-water']); // its corner cell touches the channel's end at a corner
+  assert.deepEqual(check(withPool(64)), []); // one dry cell between: 2 cells apart
+  const near = poolOf(withPool(62)), apart = poolOf(withPool(64));
+  assert.ok(near && near.gap === 1 && near.tooClose && near.muddy && near.cells === 25, 'the report flags the pool');
+  assert.ok(apart && apart.gap === 2 && !apart.tooClose, 'two cells apart is enough');
+  // Far from the sea the gap is Infinity: the report looks only SEA_GAP + 4 cells around.
+  const L = fixtureLevel({ shape: (x, z, h) => (Math.hypot(x - 240, z - 210) < 8 ? Math.min(h, 0.1) : h), paint: [{ ground: 'mud', x: 240, z: 210, r: 10 }] });
+  assert.equal(waterReport(L).find((b) => b.x0 <= 240 && b.x1 >= 240 && b.z0 <= 210 && b.z1 >= 210).gap, Infinity);
 });

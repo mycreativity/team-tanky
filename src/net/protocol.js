@@ -58,9 +58,10 @@
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
 //   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud]
 //            (kind 'light' | 'heavy', angles in radians as atan2(dz, dx), mud 0-1)
-//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null}} for each of
-//            the receiving player's own live tanks (none for the enemy's): the route ahead,
-//            thinned to at most ROUTE_POINTS points, the destination and the attack target
+//   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
+//            for each of the receiving player's own live tanks (none for the enemy's): the
+//            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
+//            target and whether the tank sees it (combat.js; the ring is dashed while false)
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
@@ -157,6 +158,7 @@ function routesOf(match, side) {
       dest: t.dest ? { x: r2(t.dest.x), z: r2(t.dest.z) } : null,
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
       target: t.target ?? null,
+      sight: t.sight ?? null,
     };
   }
   return routes;

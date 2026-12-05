@@ -3,6 +3,7 @@
 // regions), ground weights, plateau heights, woods as tree clusters and the C4 empty-window
 // scan. Not a test file itself.
 
+import { findNavPath } from '../../src/sim/navpath.js';
 import { propColliders, sampleHeight, sampleNormal } from '../../src/world/level.js';
 import { regionAt, relabelRegions } from '../../src/world/navgrid.js';
 
@@ -53,6 +54,18 @@ export function joined(nav, level) {
   const [a, b] = level.bases;
   const ra = regionAt(nav, a.x, a.z);
   return ra > 0 && ra === regionAt(nav, b.x, b.z);
+}
+
+/**
+ * The base-to-base travel times (findNavPath cost, seconds) on the grid `open` and on `shut`,
+ * a copy with a crossing closed; Infinity where the bases are not joined. Since polish task 18
+ * inland water is drivable, slowly, so closing a bridge or a ford may leave a wade through the
+ * water: the crossing must then still be the quicker way.
+ */
+export function crossingTimes(level, open, shut) {
+  const [a, b] = level.bases;
+  const time = (nav) => (joined(nav, level) ? findNavPath(nav, a, b)?.cost ?? Infinity : Infinity);
+  return { open: time(open), shut: time(shut) };
 }
 
 export function median(values) {

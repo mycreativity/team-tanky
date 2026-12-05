@@ -48,7 +48,11 @@
 //     enemy comes near the ring again they go back to contesting it.
 //   - Focus fire: the enemy with the lowest health share that some of its tanks have in range
 //     (sometimes, FOCUS_SLOPPY of the time, another enemy in range) gets an attack order from
-//     every tank that has it in range. Ring holders only fire from where they stand (a
+//     every tank that has it in range. Enemies some of its tanks also see (line of sight,
+//     sight.js; polish task 18) come first. It fires by the same rules as a player (combat.js):
+//     never through a hill, and a tank ordered onto an enemy it cannot see drives until it sees
+//     it, so a ring holder with only hidden enemies in range moves to a firing spot with sight
+//     (its leash, HOLD_LEASH, still brings it back). Ring holders only fire from where they stand (a
 //     target in range stops them; a holder pulled more than HOLD_LEASH metres off the ring is
 //     sent back to its slot).
 //   - Harass: a flanker with nothing in sight for a while goes after the nearest enemy within
@@ -88,6 +92,7 @@ import { scoringSide } from './score.js';
 import { findNavPath } from './navpath.js';
 import { planStart } from './drive.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
+import { canSee } from './sight.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
@@ -97,7 +102,7 @@ const SLOT_R = 5.5; // metres from the ring centre to a holder's slot
 const FLANK_OFF = 35; // metres beside the ring to a flank point
 const FLANK_AHEAD = 10; // metres towards the enemy from the ring to a flank point
 const RETREAT_AHEAD = 45; // metres from the own base towards the ring to the retreat point
-const RETREAT_SHARE = { light: 0.35, heavy: 0.3 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3 }; // health share below which a tank pulls back
 const NOTICE = 0.65; // chance per think of noticing that a tank should pull back
 const FOCUS_SLOPPY = 0.2; // chance of picking another enemy in range than the weakest
 const SKIP = 0.08; // chance per think of skipping a non-urgent decision
@@ -323,7 +328,9 @@ export function createBot(side, { seed = 1 } = {}) {
     const inRange = (t, e) => Math.hypot(e.x - t.x, e.z - t.z) <= effectiveRange(match, t, e);
     const candidates = foes.filter((e) => fighting.some((t) => inRange(t, e)));
     if (candidates.length) {
-      candidates.sort((a, b) => a.share - b.share || a.id - b.id);
+      // Enemies in sight of one of its tanks in range first, then the weakest.
+      const hidden = new Map(candidates.map((e) => [e.id, fighting.some((t) => inRange(t, e) && canSee(match.level, t, e, match.wrecks)) ? 0 : 1]));
+      candidates.sort((a, b) => hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < FOCUS_SLOPPY ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];
       const ids = fighting.filter((t) => !used.has(t.id) && t.target !== pick.id && inRange(t, pick)
         && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, siteOf(mem.get(t.id))) > siteOf(mem.get(t.id)).r)) // a holder on its way keeps going

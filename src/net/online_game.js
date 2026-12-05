@@ -75,7 +75,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, captureMoved } from '../ui/hints.js';
+import { enemyInView, captureMoved, groundEvent } from '../ui/hints.js';
 import { baseOf } from '../sim/match.js';
 import { buyStateInto, liveOf } from '../ui/buy_panel.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
@@ -263,7 +263,11 @@ export function createOnline(level, stage, terrain, models, wear, {
   function hintFrame(now, viewRect, capture, matchT) {
     const on = state === 'playing' && seated() && view.hasMatch && !result;
     if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
-    if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
+    if (on && hints.remaining() > 0) {
+      const ground = groundEvent(units, side, level); // no sight, or up a hill
+      if (ground) hints.event(ground);
+      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
+    }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame

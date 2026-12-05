@@ -4,7 +4,10 @@
 // checkLevel(level, nav) returns the names of the broken rules, in this order:
 //   bases       each base's start area (every cell centre within startRadius of the base) is
 //               drivable, lies inside the grid, and no blocking prop reaches into it
-//               (prop centre closer than startRadius + prop radius);
+//               (prop centre closer than startRadius + prop radius); cells blocked by a base
+//               building (navgrid.js blockBases: within TANK_RADIUS of its footprint) count as
+//               clear: the building stands beside its start block on purpose
+//               (tools/base_sites.mjs keeps every start slot clear of it);
 //   connected   the two bases lie in one drivable region;
 //   two-routes  after blocking every cell within CORRIDOR (6 m) of the fastest base-to-base
 //               route, except cells in either start area, a route between the bases remains;
@@ -14,27 +17,30 @@
 //               of the bay base, for the later harbour;
 //   massif      ground at least MASSIF_RISE (8 m) above the massif base within SITE_RADIUS of
 //               it, for the later fort;
-//   water-depth every inland body of water (navgrid.js waterBodies: one that does not reach
-//               the sea) has its lowest ground at least DEPTH_MARGIN (0.1 m) away from
-//               DEEP_WATER (-0.25 m), above it (a shallow pool, drivable) or below it (a
-//               stream or gorge, blocked whole). So no small edit of the height, by hand or
-//               by a noise pass, silently opens a stream or closes a pool. waterReport lists
-//               the bodies with their lowest ground and which ones are too close.
+//   inland-water every inland body of water (navgrid.js waterBodies: one that does not reach
+//               the sea; drivable, slowly) keeps at least SEA_GAP (2) navigation cells, side
+//               or corner, between its cells and the sea's water. A body that joins the sea
+//               blocks whole, so no small edit of the height, by hand or by a noise pass,
+//               silently closes a stream or a pool by joining it to the sea. waterReport
+//               lists the bodies with their gap and which ones are too close. (Until polish
+//               task 18 this was water-depth: a body's lowest ground kept 0.1 m from -0.25 m,
+//               where inland water turned from drivable to blocked. Water no longer blocks by
+//               its depth, so nothing flips there.)
 // Routes start at the base itself, or at the nearest drivable cell within its start area when
 // the base's own cell is blocked. two-routes and fair are only judged when the bases are
 // connected; otherwise `connected` already says what is wrong and those two have no meaning.
 // The check never changes `nav` (two-routes works on a copy).
 
-import { DEEP_WATER, forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt, waterBodies } from './navgrid.js';
+import { NAV_CELL, TANK_RADIUS, forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt, waterBodies } from './navgrid.js';
 import { findNavPath } from '../sim/navpath.js';
-import { sampleHeight } from './level.js';
+import { baseDistance, sampleHeight } from './level.js';
 
 export const CORRIDOR = 6; // metres either side of the fastest route
 export const FAIR = 1.25; // largest ratio of the two travel times to the middle
 export const BAY_DEPTH = 3; // metres of water next to the bay base
 export const MASSIF_RISE = 8; // metres of rise next to the massif base
 export const SITE_RADIUS = 40; // metres around a base for the bay and massif rules
-export const DEPTH_MARGIN = 0.1; // metres an inland body's lowest ground keeps from DEEP_WATER
+export const SEA_GAP = 2; // navigation cells between an inland body of water and the sea's water at least
 
 /** Names of the broken rules (see the header); empty when the level is playable. */
 export function checkLevel(level, nav) {
@@ -58,22 +64,40 @@ export function checkLevel(level, nav) {
     const floor = sampleHeight(level, massif.x, massif.z) + MASSIF_RISE;
     if (!anyHeightWithin(level, massif, (h) => h >= floor)) broken.push('massif');
   }
-  if (waterReport(level).some((b) => b.tooClose)) broken.push('water-depth');
+  if (waterReport(level).some((b) => b.tooClose)) broken.push('inland-water');
   return broken;
 }
 
 /**
  * The inland bodies of water (those that do not reach the sea), largest first:
- * [{cells (count), minGround, deep, muddy, x0, z0, x1, z1, tooClose}], tooClose when the
- * lowest ground lies within DEPTH_MARGIN of DEEP_WATER (the water-depth rule).
+ * [{cells (count), minGround, muddy, x0, z0, x1, z1, gap, tooClose}], gap the fewest
+ * navigation cells (Chebyshev: side or corner) from one of its cells to the sea's water
+ * (Infinity when farther than `minGap` + 4, or with no sea), tooClose when gap < minGap
+ * (the inland-water rule).
  */
-export function waterReport(level, margin = DEPTH_MARGIN) {
-  return waterBodies(level)
+export function waterReport(level, minGap = SEA_GAP) {
+  const bodies = waterBodies(level);
+  const nx = Math.floor(level.width / NAV_CELL + 1e-9) + 1, nz = Math.floor(level.depth / NAV_CELL + 1e-9) + 1;
+  const sea = new Uint8Array(nx * nz);
+  for (const b of bodies) if (b.sea) for (const o of b.cells) sea[o] = 1;
+  const look = minGap + 4;
+  const gapOf = (b) => {
+    let gap = Infinity;
+    for (const o of b.cells) {
+      const ix = o % nx, iz = (o - ix) / nx;
+      for (let dz = -look; dz <= look; dz++) for (let dx = -look; dx <= look; dx++) {
+        const jx = ix + dx, jz = iz + dz;
+        if (jx >= 0 && jz >= 0 && jx < nx && jz < nz && sea[jz * nx + jx]) gap = Math.min(gap, Math.max(Math.abs(dx), Math.abs(dz)));
+      }
+    }
+    return gap;
+  };
+  return bodies
     .filter((b) => !b.sea)
-    .map((b) => ({
-      cells: b.cells.length, minGround: b.minGround, deep: b.deep, muddy: b.muddy,
-      x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, tooClose: Math.abs(b.minGround - DEEP_WATER) < margin,
-    }))
+    .map((b) => {
+      const gap = gapOf(b);
+      return { cells: b.cells.length, minGround: b.minGround, muddy: b.muddy, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, gap, tooClose: gap < minGap };
+    })
     .sort((p, q) => q.cells - p.cells);
 }
 
@@ -81,7 +105,12 @@ function startAreaClear(level, nav, base) {
   const r = base.startRadius;
   const maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   if (base.x - r < nav.minX || base.z - r < nav.minZ || base.x + r > maxX || base.z + r > maxZ) return false;
-  if (!forEachCellInCircle(nav, base.x, base.z, r, (o) => nav.speed[o] > 0)) return false;
+  const sites = level.baseSites ?? [];
+  const building = (o) => {
+    const x = nav.minX + (o % nav.nx) * nav.cell, z = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+    return sites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS);
+  };
+  if (!forEachCellInCircle(nav, base.x, base.z, r, (o) => nav.speed[o] > 0 || building(o))) return false;
   return level.props.every((p) => !p.blocks || Math.hypot(p.x - base.x, p.z - base.z) >= r + p.radius);
 }
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHints, HINTS, HINT_ORDER, enemyInView, captureMoved } from '../src/ui/hints.js';
+import { createHints, HINTS, HINT_ORDER, HILL_GRADE, enemyInView, captureMoved, groundEvent } from '../src/ui/hints.js';
+import { fixtureLevel } from './helpers/level_fixture.js';
 
 /** A hints model with a log of what it showed and what it saved. */
 function make(opts = {}) {
@@ -193,4 +194,34 @@ test('enemyInView and captureMoved', () => {
   assert.equal(captureMoved(null), false);
   assert.equal(captureMoved([]), false);
   assert.equal(HINTS.plateau.text, 'Hold 2 of the 3 points to win on time');
+});
+
+test('the ground hints (polish task 18): no sight, then hills, each once a tank of yours meets it', () => {
+  assert.equal(HINTS.sight.text, 'You can only hit what you can see');
+  assert.equal(HINTS.hills.text, 'Hills slow you down');
+  const { h, f } = make({ seen: ['select', 'move', 'attack'] });
+  h.start();
+  assert.equal(f(0, { selected: 1 }), null, 'nothing to say yet');
+  h.event('uphill');
+  assert.equal(h.current, 'hills');
+  h.event('noSight');
+  assert.equal(h.current, 'sight', 'no sight first: it explains a held fire');
+  for (let at = 250; at <= HINTS.sight.ms + 500; at += 250) f(at, { selected: 1 });
+  assert.equal(h.current, 'hills', 'then the hills');
+});
+
+test('groundEvent: a tank of yours holding fire without sight, or driving up a hill', () => {
+  // A ramp of 20 % along x between x 150 and 250 on the fixture.
+  const level = fixtureLevel({ shape: (x, z, g) => g + 0.2 * (Math.min(250, Math.max(150, x)) - 150) });
+  const up = { side: 0, hp: 50, kind: 'light', x: 200, z: 141, heading: 0, speed: 3, target: null };
+  assert.equal(groundEvent([up], 0, level), 'uphill');
+  assert.equal(groundEvent([{ ...up, heading: Math.PI }], 0, level), null, 'downhill');
+  assert.equal(groundEvent([{ ...up, speed: 0 }], 0, level), null, 'standing');
+  assert.equal(groundEvent([{ ...up, x: 300 }], 0, level), null, 'flat');
+  assert.equal(groundEvent([up], 1, level), null, 'the enemy\'s tank');
+  assert.ok(HILL_GRADE < 0.2);
+  const blind = { ...up, x: 300, speed: 0, target: 7, sight: false };
+  assert.equal(groundEvent([up, blind], 0, level), 'noSight', 'no sight comes first');
+  assert.equal(groundEvent([{ ...blind, sight: true }], 0, level), null);
+  assert.equal(groundEvent([{ ...blind, sight: null }], 0, level), null, 'not known: nothing');
 });

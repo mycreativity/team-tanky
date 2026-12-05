@@ -26,5 +26,8 @@ export async function loadLevelFolder(name) {
     decals: JSON.parse(fs.readFileSync(path.join(dir, meta.decals), 'utf8')),
   };
   if (meta.pathDir) files.pathDir = await png(meta.pathDir.file);
+  // The base buildings, as the page and the server read them (level.js; optional: the test levels have none).
+  const sites = path.join(dir, 'base_sites.json');
+  if (fs.existsSync(sites)) files.baseSites = JSON.parse(fs.readFileSync(sites, 'utf8'));
   return { meta, files, level: buildLevel(meta, files) };
 }

@@ -39,7 +39,10 @@
 // shader lays it on the drawn terrain (terrain_view.js terrainSurface), so it follows the
 // ground at every zoom. Widths are in screen pixels and rings have a smallest size in pixels,
 // so a selection still shows at overview. An accepted attack order gets a short amber ring on
-// the target tank (showTarget), a refused one the red ring (showOrder). A soft dark contact
+// the target tank (showTarget), a refused one the red ring (showOrder). While a selected tank
+// has an attack target, the target wears an amber ring: solid while the tank sees it, dashed
+// (ATTACK_RING.dashes arcs) while it does not (`sight` false: it turns its turret but holds
+// fire; line of sight, polish task 18). A soft dark contact
 // blob under every tank and wreck (as under the props) keeps it on the ground when the live
 // shadows fade at wide zoom.
 //
@@ -88,6 +91,7 @@ const ROUTE = { halfPx: 1.0, alpha: 0.55, step: 3 }; // resampled every `step` m
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
+const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const RING_SEGMENTS = 40;
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
@@ -565,6 +569,8 @@ export function createTankView(stage, level, models, opts = {}) {
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
+  const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
+  let attackCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
@@ -750,6 +756,16 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       if (t) m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
+    for (let i = 0; i < attackCount; i++) {
+      const a = attacks[i], t = tanks.get(a.target);
+      if (!t || !selection.has(a.id)) continue;
+      const r = t.radius + ATTACK_RING.margin;
+      if (a.sight !== false) m.ring(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha);
+      else {
+        const step = (Math.PI * 2) / ATTACK_RING.dashes;
+        for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+      }
+    }
     for (const o of orders) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
@@ -792,11 +808,17 @@ export function createTankView(stage, level, models, opts = {}) {
     /**
      * The routes to draw for the next update: units with `path` ([{x, z}], the points still to
      * drive) and `dest`; one with no path (arrived, or gave up: 'halted') shows none. Only
-     * selected tanks show their route and destination ring.
+     * selected tanks show their route and destination ring. A unit with a `target` also puts
+     * the attack ring on that tank, dashed while its `sight` is false.
      */
     showRoutes(units) {
-      routeCount = 0;
+      routeCount = 0; attackCount = 0;
       for (const u of units) {
+        if (u.target !== null && u.target !== undefined) {
+          const a = attacks[attackCount] ?? (attacks[attackCount] = { id: 0, target: 0, sight: null });
+          a.id = u.id; a.target = u.target; a.sight = u.sight ?? null;
+          attackCount++;
+        }
         if (!u.path || !u.path.length) continue;
         const r = routes[routeCount] ?? (routes[routeCount] = { id: 0, path: null, dest: null });
         r.id = u.id; r.path = u.path; r.dest = u.dest ?? u.path[u.path.length - 1];

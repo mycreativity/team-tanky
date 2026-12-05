@@ -6,27 +6,53 @@
 //   select   until a tank is selected
 //   move     while something is selected, until a move order (an attack order ends it too)
 //   attack   once an enemy has come into view, while something is selected, until an attack order
+//   sight    "You can only hit what you can see", once a tank of yours holds fire on a target it
+//            cannot see (event 'noSight', from groundEvent; line of sight, polish task 18)
+//   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
+//            (event 'uphill', from groundEvent)
 //   plateau  "Hold 2 of the 3 points to win on time", once a capture
 //            bar has moved, or after PLATEAU_AFTER_S of match time
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
-// Events: 'select' (one tank selected), 'selectMany' ([All], a double tap), 'move', 'attack', 'refused'.
+// Events: 'select' (one tank selected), 'selectMany' ([All], a double tap), 'move', 'attack', 'refused',
+// 'noSight', 'uphill'.
 // frame(now ms, selected count, enemy in view, capture moved, match time s) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
-export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'plateau', 'tips'];
+import { gradeAt } from '../sim/drive.js';
+export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'plateau', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
   move: { text: 'Tap the ground to send it there', ms: 20000 },
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
+  sight: { text: 'You can only hit what you can see', ms: 6000 },
+  hills: { text: 'Hills slow you down', ms: 5000 },
   plateau: { text: 'Hold 2 of the 3 points to win on time', ms: 8000 },
   tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
 };
 export const PLATEAU_AFTER_S = 120;
 export const TIPS_AFTER_SINGLES = 3;
 const MAX_GAP_MS = 250; // a longer gap between frames (hidden tab, idle page) counts as this much shown time
+export const HILL_GRADE = 0.15; // a grade (rise per metre along the heading) this steep or more counts as a hill
+const HILL_SPEED = 0.5; // m/s; a tank this fast or faster is driving
+
+/**
+ * The ground event a frame of `units` gives for the player of `side`, or null (nothing
+ * allocated): 'noSight' when one of its tanks has an attack target it does not see (`sight`
+ * false), else 'uphill' when one drives (speed at least HILL_SPEED) up a grade of HILL_GRADE
+ * or more on `level` (drive.js gradeAt works on a level as on a navigation grid).
+ */
+export function groundEvent(units, side, level) {
+  let uphill = false;
+  for (const u of units) {
+    if (u.side !== side || !(u.hp > 0)) continue;
+    if (u.target !== null && u.target !== undefined && u.sight === false) return 'noSight';
+    if (!uphill && u.speed >= HILL_SPEED && gradeAt(level, u) >= HILL_GRADE) uphill = true;
+  }
+  return uphill ? 'uphill' : null;
+}
 
 /** Whether a live tank of the other side than `side` is within `view` {x, z, radius} (nothing allocated). */
 export function enemyInView(units, side, view) {
@@ -51,7 +77,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   const shown = {}; // id -> ms shown this match
   let running = false, current = null, last = null;
   let selected = 0, enemy = false, capture = false, matchTime = 0;
-  let singles = 0, refused = false;
+  let singles = 0, refused = false, noSight = false, uphill = false;
 
   const eligible = (id) => {
     switch (id) {
@@ -59,6 +85,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       case 'select': return selected === 0;
       case 'move': return selected > 0;
       case 'attack': return enemy && selected > 0;
+      case 'sight': return noSight;
+      case 'hills': return uphill;
       case 'plateau': return capture || matchTime >= PLATEAU_AFTER_S;
       default: return singles >= TIPS_AFTER_SINGLES;
     }
@@ -83,7 +111,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     get current() { return current; },
     /** A match this player plays begins: counters afresh, the seen list kept. */
     start() {
-      running = true; last = null; selected = 0; enemy = false; capture = false; matchTime = 0; singles = 0; refused = false;
+      running = true; last = null; selected = 0; enemy = false; capture = false; matchTime = 0; singles = 0; refused = false; noSight = false; uphill = false;
       for (const id of HINT_ORDER) shown[id] = 0;
       evaluate();
     },
@@ -95,6 +123,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       else if (name === 'move') markSeen('move');
       else if (name === 'attack') { markSeen('attack'); markSeen('move'); }
       else if (name === 'refused') refused = !done.has('noRoute');
+      else if (name === 'noSight') noSight = true;
+      else if (name === 'uphill') uphill = true;
       evaluate();
     },
     frame(now, selectedCount, enemyVisible, captureHasMoved, time) {
