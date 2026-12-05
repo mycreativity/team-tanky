@@ -247,6 +247,38 @@ test('hit chance falls off with distance between 0.95 and 0.1', () => {
   }
 });
 
+test('a moving target is harder to hit: the hit chance falls with its speed, the same per seed, never below 0.1', () => {
+  const dodge = (v) => 1 - RULES.movingDodge * Math.min(1, Math.abs(v) / RULES.dodgeSpeed);
+  // Hits out of 2000 shells from a heavy 20 m away at a light driving at `speed`, seed 3.
+  const hits = (speed) => {
+    const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 220, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }], 3);
+    const [shooter, target] = m.tanks;
+    target.speed = speed;
+    const base = 0.95 - (0.5 * 20) / RULES.heavy.range;
+    assert.ok(Math.abs(hitChance(m, shooter, target) - base * dodge(speed)) < 1e-12, `${speed} m/s`);
+    let n = 0;
+    for (let k = 0; k < 2000; k++) if (fireShell(m, shooter, target).hit) n++;
+    return n;
+  };
+  const still = hits(0), full = hits(RULES.dodgeSpeed), half = hits(RULES.dodgeSpeed / 2);
+  console.log(`# hits out of 2000: standing ${still}, half speed ${half}, full speed ${full}`);
+  assert.ok(full < half && half < still, 'faster is harder to hit');
+  assert.ok(Math.abs(full / still - (1 - RULES.movingDodge)) < 0.05, `full speed: ${RULES.movingDodge * 100} % fewer hits`);
+  assert.equal(hits(RULES.dodgeSpeed), full, 'the same seed gives the same hits');
+  assert.equal(hits(-RULES.dodgeSpeed), full, 'reversing counts as moving');
+  assert.ok(Math.abs(dodge(2 * RULES.dodgeSpeed) - (1 - RULES.movingDodge)) < 1e-12, 'no more than movingDodge above dodgeSpeed');
+  // The shooter's own speed does not count.
+  const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 220, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }]);
+  const before = hitChance(m, m.tanks[0], m.tanks[1]);
+  m.tanks[0].speed = 5;
+  assert.equal(hitChance(m, m.tanks[0], m.tanks[1]), before);
+  // Far, among trees and at full speed: 0.1 * 0.6 * 0.65 would be 0.039; the floor holds it at 0.1.
+  const ring = Array.from({ length: 4 }, (_, k) => ({ kind: 'pine_dense_a', x: 240 + 5 * Math.cos((k * Math.PI) / 2), z: 141 + 5 * Math.sin((k * Math.PI) / 2) }));
+  const far = matchWith(fixtureLevel({ props: ring }), [{ side: 0, kind: 'light', x: 140, z: 141 }, { side: 1, kind: 'light', x: 240, z: 141 }]);
+  far.tanks[1].speed = RULES.dodgeSpeed;
+  assert.equal(hitChance(far, far.tanks[0], far.tanks[1]), 0.1);
+});
+
 test('damage per hit as RULES', () => {
   for (const [kind, other] of [['light', 'heavy'], ['heavy', 'light']]) {
     const m = matchWith(flatLevel, [

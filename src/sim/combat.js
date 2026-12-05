@@ -31,7 +31,9 @@
 //
 // A shot (fireShell): the outcome is decided at launch with match.rng: one draw, a hit when
 // below the hit chance
-//     clamp(0.95 - 0.5 * d / range, 0.1, 0.95), times (1 - treeCover) among trees,
+//     clamp(0.95 - 0.5 * d / range, 0.1, 0.95), times (1 - treeCover) among trees, times
+//     1 - movingDodge * min(1, |target.speed| / dodgeSpeed) (a moving target; polish task 19),
+//     and never below 0.1 in the end,
 // d the distance and `range` the effective range (with the height bonus). The shell leaves
 // from the muzzle (RULES muzzleForward along the turret, muzzleHeight above the ground) and
 // flies in a straight line at shellSpeed. A hit is aimed HIT_HEIGHT above the ground where the
@@ -401,8 +403,10 @@ export function fireShell(match, shooter, target) {
 /** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */
 export function hitChance(match, shooter, target) {
   const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
-  const p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / effectiveRange(match, shooter, target)));
-  return amongTrees(match.level, target.x, target.z) ? p * (1 - RULES.treeCover) : p;
+  let p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / effectiveRange(match, shooter, target)));
+  if (amongTrees(match.level, target.x, target.z)) p *= 1 - RULES.treeCover;
+  p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
+  return Math.max(0.1, p);
 }
 
 /** The range of `shooter` at `target`: its level-ground range plus the height bonus. */

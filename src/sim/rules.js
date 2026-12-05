@@ -33,6 +33,10 @@ export const RULES = {
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
+  // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
+  // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.
+  movingDodge: 0.35,
+  dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
   captureTime: 15, // seconds to fill the big point's bar with only one side in the ring
   captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
   scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)

@@ -139,6 +139,7 @@ import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
 import { enemyInView, captureMoved, groundEvent } from './ui/hints.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
+import { hitChance } from './sim/combat.js';
 import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
@@ -566,7 +567,10 @@ async function main() {
     const u = units.find((t) => play.selection.has(t.id));
     if (!u) return null;
     const grade = gradeAt(level, u), k = uphillFactor(grade, RULES[u.kind].uphillK);
-    const sight = u.target === null || u.target === undefined ? '' : `, target ${u.target} ${u.sight === false ? 'out of sight' : 'in sight'}`;
+    const foe = u.target === null || u.target === undefined ? null : units.find((t) => t.id === u.target);
+    // The chance a shot of this tank hits its target where both stand now (distance, trees, the target's speed).
+    const hit = foe ? `, hit ${Math.round(100 * hitChance({ level }, u, foe))} %` : '';
+    const sight = u.target === null || u.target === undefined ? '' : `, target ${u.target} ${u.sight === false ? 'out of sight' : 'in sight'}${hit}`;
     return `#${u.id} ${u.kind} ${Math.abs(u.speed ?? 0).toFixed(2)} m/s, grade ${grade >= 0 ? '+' : ''}${(grade * 100).toFixed(0)} %, x${k.toFixed(2)}${sight}`;
   };
   // The debug panel opens with ?debug at load, or from the sheet's Developer row.
