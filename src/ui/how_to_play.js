@@ -1,6 +1,6 @@
 // The How to play card (style.css #how-to-play): the controls on one screen with small line
 // drawings (inline SVG, drawn in the interface's tokens by the .htp-* rules), no scrolling at
-// 844 x 390. Opened from the settings sheet's "How to play" row and from the Play card; closes with
+// 844 x 390, and the tanks' roles in one line under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
 // [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
 // reaches the map. DOM only; no canvas frames are asked for.
 // Also makeHintsSwitch: the settings row "Show hints again" (see there).
@@ -10,6 +10,9 @@ const TANK = (cls, x, y, flip = 1) =>
 const TAP = (x, y) => `<g class="htp-tap"><circle cx="${x}" cy="${y}" r="7"/><circle cx="${x}" cy="${y}" r="2.2" class="htp-dot"/></g>`;
 const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.62}"/>`;
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
+
+/** The two tanks' roles (polish task 19), one line under the cards. */
+export const ROLES = 'Heavy: long range, holds ground. Light: fast, strikes up close and from the side.';
 
 export const HOW_TO_PLAY = [
   {
@@ -87,7 +90,10 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     cell.append(art, h, p);
     grid.append(cell);
   }
-  panel.append(head, grid);
+  const roles = document.createElement('p');
+  roles.className = 'htp-roles';
+  roles.textContent = ROLES;
+  panel.append(head, grid, roles);
   root.append(panel);
   document.body.append(root);
 

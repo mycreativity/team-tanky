@@ -4,7 +4,7 @@
 // that has no live target is ordered onto the nearest enemy; a group that holds (the heavies
 // of `far`) gets no orders and fires at what comes in range.
 //
-//   node tools/balance.mjs [seeds]           default 20 seeds per case
+//   node tools/balance.mjs [seeds]           default 40 seeds per case (at 20 a win share swings by about 10 points)
 //   node tools/balance.mjs --bots [seeds]    bot against bot duels on the three islands, default 8
 //
 // Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500
@@ -153,7 +153,7 @@ async function bots(seeds) {
 
 async function main() {
   if (process.argv[2] === '--bots') return bots(Number(process.argv[3]) || 8);
-  const seeds = Number(process.argv[2]) || 20;
+  const seeds = Number(process.argv[2]) || 40;
   const t0 = performance.now();
   console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death`);
   console.log('| arena | case | win 0 | win 1 | draw | left 0 | left 1 | length s | first death s |');

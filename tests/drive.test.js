@@ -366,9 +366,9 @@ test('createTank: the documented shape, at rest, with the health of its kind', (
     assert.ok(k in t, `${k} missing`);
   }
   assert.equal(t.id, 7); assert.equal(t.side, 1); assert.equal(t.kind, 'heavy');
-  assert.equal(t.hp, 260); assert.equal(t.speed, 0); assert.equal(t.path, null); assert.equal(t.stranded, null);
+  assert.equal(t.hp, RULES.heavy.hp); assert.equal(t.speed, 0); assert.equal(t.path, null); assert.equal(t.stranded, null);
   assert.equal(t.turret, 1); assert.equal(t.prevX, 10); assert.equal(t.prevZ, 20); assert.equal(t.prevHeading, 1); assert.equal(t.prevTurret, 1);
-  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 }).hp, 100);
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 }).hp, RULES.light.hp);
 });
 
 test('the speed factor scales the ground speed', () => {
