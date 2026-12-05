@@ -1,0 +1,29 @@
+# Deferred findings from the polish run (tasks 01–10, 15)
+
+Small findings from the task reviews and the final review that were left open on purpose. None blocks play. Pick them up with tasks 11–14 or when the owner's sound picks arrive.
+
+## Waiting on the owner
+- Task 05 interface cue picks: apply them in `tools/audio/sounds.json` and remove the unchosen candidates (about 517 KB).
+- Phone audio budget: 23 sources against a budget of 16 (task 04). Measure on the OnePlus 7 before changing anything.
+
+## Interface (tasks 11 and 14)
+- The opening banner overlaps the top hint and the moment line in the first 3 s (`style.css` banner against `#hint.hint-top`).
+- The sheet switch sizes, the `#loading-retry` height (52px) and the focus ring after a tap use literal values instead of `var(--tap)`.
+- The "Show hints again" switch also turns hints on and off (`how_to_play.js`).
+- Hints: the `refused` flag latches while hints are off (`hints.js`).
+- Edge markers: `getBoundingClientRect` runs after a resize; a merge across kinds hides the lower count; the hot path uses `for…of`.
+- After a reconnect into an ended match, the end card waits 1.2 s.
+- The end card floors the meters, so a win by less than 1 s shows equal scores.
+
+## Audio
+- Engine (`src/audio/engine.js`): nodes are built before the budget check; `setTargetAtTime` has no cancel after a ramp; the `startWaiting` warning is misleading; `new URL` sits outside the try; there are no Node tests for the engine or for pending loops.
+- Cues: a double tap with one tank of a kind plays two select cues; the rematch fade runs twice; an island move cuts the phrase; the first click is silent before loading.
+- Sound board (`?sounds`): the status timer never stops on a decode failure.
+- `tools/audio/sounds.mjs` rewrites `manifest.json` and deletes any `.m4a` that is not listed, and its header has no warning about this.
+
+## Other
+- Settings: `key in` accepts `toString` (`Object.hasOwn` would not); there is no test for a `localStorage` that throws.
+- Loading: `expectSizes` adds one round trip before the first fetch.
+- Bot: both groups can go to the same enemy point. This is not documented.
+- `tests/capture_points.test.js` recognises the fairness warning by its message prefix. Rewording that message in `tools/capture_points.mjs` turns the warning back into a failure.
+- `art/brand`: 9 font families (3.6 MB) are not used.
