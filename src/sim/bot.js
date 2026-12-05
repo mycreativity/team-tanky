@@ -9,8 +9,22 @@
 // player's orders go through (createBotDriver below, used by the lobby and the tests). What
 // it reads is what a player sees on screen: every live tank's place, kind and health (both
 // sides see the whole island), its own tanks' routes and attack targets (the page draws
-// them), the capture bar, the clock, and the island itself (drivable ground, heights). It
+// them), the capture bars, the clock, and the island itself (drivable ground, heights). It
 // never reads the enemy's routes, targets or reload.
+//
+// Three capture points (a level with capture_points.json; polish task 15): it splits its
+// force to take and hold two points. At the first think it times the route from its base to
+// each point (findNavPath, the time a tank needs) and picks the two it reaches first (the big
+// point wins a near tie: it counts as first unless another is BIG_TIE quicker). The HOLD group (the two heavies and the front light, below) goes to
+// the big point when it is one of the two, else to the nearer; the other two lights hold the
+// other point (role 'hold' at that point: slots there, leash, last stand there). There is no
+// flanking then: the lights' point is their flank. A group whose point is already the bot's
+// moves on: while the enemy holds 2 points (its score runs) to the enemy's point nearest to
+// it, and while nobody scores and the other group has no fighting tank left, to the nearest
+// point that is not the bot's (an owned point stays owned while empty, so leaving it costs
+// nothing until an enemy steps in).
+// Focus fire, retreat, the dead-end rules and the reaction delay are the same. On a level with
+// one point everything below holds as it is.
 //
 // One level, "fair but beatable":
 //   - Roles: the two heavies and the light nearest the front HOLD the capture ring, each at
@@ -57,7 +71,10 @@ import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, orderMove } from './match.js';
 import { effectiveRange, orderAttack } from './combat.js';
-import { captureSite } from './capture.js';
+import { capturePoints } from './capture.js';
+import { scoringSide } from './score.js';
+import { findNavPath } from './navpath.js';
+import { planStart } from './drive.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
@@ -85,6 +102,7 @@ const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres d
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
+const BIG_TIE = 0.1; // three points: the big one counts as reached first unless another is this much (10 %) quicker
 const JITTER = { hold: 1.5, flank: 5, retreat: 6, contest: 2, harass: 0 }; // metres of noise on a move point
 
 /**
@@ -109,10 +127,23 @@ export function createBot(side, { seed = 1 } = {}) {
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
   function setup(match) {
-    const site = captureSite(match.level) ?? midpoint(baseOf(match.level, 0), baseOf(match.level, 1));
+    const points = capturePoints(match.level);
+    const site = points[0] ?? midpoint(baseOf(match.level, 0), baseOf(match.level, 1));
     const own = baseOf(match.level, side), enemy = baseOf(match.level, foe);
     const ux0 = enemy.x - own.x, uz0 = enemy.z - own.z, len = Math.hypot(ux0, uz0) || 1;
-    geo = { site, r: site.r ?? 12.5, own, enemy, ux: ux0 / len, uz: uz0 / len, nx: -uz0 / len, nz: ux0 / len };
+    geo = { site, r: site.r ?? 12.5, own, enemy, ux: ux0 / len, uz: uz0 / len, nx: -uz0 / len, nz: ux0 / len, sites: [site], multi: false };
+    if (points.length >= 3) {
+      // The two points it reaches first (see the header); the hold group's first.
+      const from = planStart(match.nav, own);
+      const time = points.map((p) => (from ? findNavPath(match.nav, from, p)?.cost : null) ?? Infinity);
+      const eta = (i) => (i === 0 ? time[i] / (1 + BIG_TIE) : time[i]);
+      const two = points.map((p, i) => i).sort((a, b) => eta(a) - eta(b) || a - b).slice(0, 2);
+      if (two[1] === 0) two.reverse(); // the big point to the hold group
+      geo.points = points;
+      geo.targets = two; // per group (0 the hold group, 1 the lights): the index of its point
+      geo.site = points[two[0]]; geo.r = geo.site.r;
+      geo.multi = true;
+    }
     const a = rng() < 0.5 ? -1 : 1;
     flankSides = rng() < 0.6 ? [a, -a] : [a, a];
     nextAt = FIRST_THINK[0] + rng() * (FIRST_THINK[1] - FIRST_THINK[0]);
@@ -125,11 +156,11 @@ export function createBot(side, { seed = 1 } = {}) {
     const heavies = mine.filter((t) => t.kind === 'heavy');
     const holders = [...heavies, ...lights.slice(0, 1)];
     holders.forEach((t, i) => mem.set(t.id, fresh('hold', i)));
-    lights.slice(1).forEach((t, i) => mem.set(t.id, fresh('flank', i)));
+    lights.slice(1).forEach((t, i) => mem.set(t.id, geo.multi ? fresh('hold', i, 1) : fresh('flank', i))); // three points: group 1
   }
 
-  function fresh(role, slot) {
-    return { role, home: role, slot, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, quietSince: null, flankStep: 0, lastStand: false, restUntil: null };
+  function fresh(role, slot, point = 0) {
+    return { role, home: role, slot, point, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, quietSince: null, flankStep: 0, lastStand: false, restUntil: null };
   }
 
   /** A drivable point near p in the region of tank t, not marked bad; null when none. */
@@ -141,10 +172,37 @@ export function createBot(side, { seed = 1 } = {}) {
     return q;
   }
 
-  function slotPoint(i) {
-    const { site, ux, uz, nx, nz } = geo;
+  /** The point a tank's group holds ({x, z, r}). */
+  const siteOf = (m) => (geo.multi ? geo.points[geo.targets[m.point]] : geo.site);
+
+  /**
+   * Three points: a group on a point the bot already owns moves on (see the header): while the
+   * enemy scores, to the enemy's point nearest to it; while nobody scores and the other group
+   * has no fighting tank left, to the nearest point that is not the bot's.
+   */
+  function retarget(match, mine) {
+    const scoring = scoringSide(match.capture);
+    if (scoring === side) return;
+    const groups = [0, 1].map((g) => mine.filter((t) => mem.get(t.id)?.point === g && mem.get(t.id).role !== 'retreat'));
+    for (let g = 0; g < 2; g++) {
+      const group = groups[g];
+      if (!group.length || match.capture[geo.targets[g]].owner !== side) continue;
+      const want = scoring === foe ? (i) => match.capture[i].owner === foe
+        : groups[1 - g].length ? null : (i) => match.capture[i].owner !== side;
+      if (!want) continue;
+      const c = { x: group.reduce((a, t) => a + t.x, 0) / group.length, z: group.reduce((a, t) => a + t.z, 0) / group.length };
+      let best = -1;
+      geo.points.forEach((p, i) => { if (want(i) && (best < 0 || distTo(c, p) < distTo(c, geo.points[best]))) best = i; });
+      if (best < 0) continue;
+      geo.targets[g] = best;
+      for (const t of group) { const m = mem.get(t.id); m.goal = null; m.fails = 0; }
+    }
+  }
+
+  function slotPoint(i, site = geo.site) {
+    const { ux, uz, nx, nz } = geo;
     const rel = [[-0.6, 0], [0, 1], [0, -1], [0.6, 0], [-0.4, 0.6]][i % 5]; // along the axis, beside it
-    const s = SLOT_R * (1 + Math.floor(i / 5) * 0.5);
+    const s = SLOT_R * Math.min(1, (site.r ?? 12.5) / 12.5) * (1 + Math.floor(i / 5) * 0.5); // a small point's slots closer in
     return { x: site.x + (ux * rel[0] + nx * rel[1]) * s, z: site.z + (uz * rel[0] + nz * rel[1]) * s };
   }
 
@@ -164,7 +222,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
   /** The goal point of a tank's role now (before jitter), or null when it has none. */
   function roleGoal(t, m) {
-    if (m.role === 'hold' || m.role === 'contest') return slotPoint(m.role === 'hold' ? m.slot : m.slot + 3);
+    if (m.role === 'hold' || m.role === 'contest') return slotPoint(m.role === 'hold' ? m.slot : m.slot + 3, siteOf(m));
     if (m.role === 'flank') return flankPoint(m.slot, m.flankStep);
     if (m.role === 'retreat') return retreatPoint();
     return null;
@@ -216,6 +274,7 @@ export function createBot(side, { seed = 1 } = {}) {
     for (const id of [...mem.keys()]) if (!mine.some((t) => t.id === id)) mem.delete(id);
     for (const t of mine) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
 
+    if (geo.multi) retarget(match, mine);
     const used = new Set(); // tanks with an order this think
     const fighting = mine.filter((t) => mem.get(t.id).role !== 'retreat');
 
@@ -244,7 +303,7 @@ export function createBot(side, { seed = 1 } = {}) {
       candidates.sort((a, b) => a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < FOCUS_SLOPPY ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];
       const ids = fighting.filter((t) => !used.has(t.id) && t.target !== pick.id && inRange(t, pick)
-        && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, geo.site) > geo.r)) // a holder on its way keeps going
+        && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, siteOf(mem.get(t.id))) > siteOf(mem.get(t.id)).r)) // a holder on its way keeps going
         .map((t) => t.id);
       if (ids.length) {
         orders.push({ type: 'attack', ids, target: pick.id, why: 'focus' });
@@ -254,7 +313,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
     // 3. The flankers flank only while the ring is the bot's and no enemy is near it;
     // otherwise they contest it with the holders.
-    const safe = match.capture[0]?.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR);
+    const safe = match.capture[0]?.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR); // flankers exist with one point only
     for (const t of fighting) {
       const m = mem.get(t.id);
       if (!safe && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }
@@ -268,7 +327,7 @@ export function createBot(side, { seed = 1 } = {}) {
       const m = mem.get(t.id);
       const goalOk = m.goal && m.kind === m.role;
       // A holder (or contester) chasing a fight too far off the ring goes back to its slot.
-      if (t.target !== null && (m.role === 'hold' || m.role === 'contest') && distTo(t, geo.site) > geo.r + HOLD_LEASH) {
+      if (t.target !== null && (m.role === 'hold' || m.role === 'contest') && distTo(t, siteOf(m)) > siteOf(m).r + HOLD_LEASH) {
         if (sendHome(match, t, m, 'leash')) used.add(t.id);
         continue;
       }

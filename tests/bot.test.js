@@ -1,7 +1,7 @@
 // The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
 // an idle player on island_01 and on the open fixture, a few bot duels on each level a match
 // can be chosen on (src/net/levels.js: island_02 and island_03 besides island_01), the orders it gives, its behaviours
-// (taking the ring, focus fire, pulling back, dead ends, never idle) and its cost.
+// (taking the ring, three points: splitting over two and moving on, focus fire, pulling back, dead ends, never idle) and its cost.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -121,6 +121,32 @@ test('bot against bot on every level of the level choice: island_02 and island_0
   }
 });
 
+test('three points: in seeded bot-against-bot duels both sides take small points, and no side sits whole in the middle ring', async () => {
+  for (const { name } of LEVELS) {
+    const level = name === 'island_01' ? island : await loadLevelFromDisk(ROOT, name);
+    for (let seed = 1; seed <= 4; seed++) {
+      const inMiddle = [0, 0], longest = [0, 0];
+      const { match, events } = duel(level, seed, {
+        onStep(m) {
+          const big = m.points[0];
+          for (const s of [0, 1]) {
+            const live = m.tanks.filter((t) => t.side === s && t.hp > 0);
+            const all = live.length > 0 && live.every((t) => Math.hypot(t.x - big.x, t.z - big.z) <= big.r);
+            inMiddle[s] = all ? inMiddle[s] + SIM_DT : 0;
+            longest[s] = Math.max(longest[s], inMiddle[s]);
+          }
+        },
+      });
+      assert.equal(match.points.length, 3, `${name}: three points`);
+      for (const s of [0, 1]) {
+        const small = events.filter((e) => e.type === 'captured' && e.side === s && e.point > 0);
+        assert.ok(small.length > 0, `${name} seed ${seed}: side ${s} takes a small point`);
+        assert.ok(longest[s] < 60, `${name} seed ${seed}: side ${s} never sits whole in the middle ring for a minute (${longest[s].toFixed(0)} s)`);
+      }
+    }
+  }
+});
+
 test('bot against bot on the open fixture: seeded duels end with valid orders', () => {
   for (let seed = 1; seed <= 4; seed++) {
     const { match, events } = duel(fixture, seed);
@@ -136,28 +162,36 @@ test('the bot is deterministic: the same seeds give the same match', () => {
   assert.deepEqual(a.logs, b.logs);
 });
 
-test('against an idle player the bot takes the ring, holds it and wins (island_01 and fixture)', () => {
+test('against an idle player the bot takes the points, holds them and wins (island_01 on points, the one-point fixture on the plateau)', () => {
   for (const [level, name] of [[island, 'island_01'], [fixture, 'fixture']]) {
     for (const botSide of [0, 1]) {
       let stillSince = new Map(), longestStill = 0;
       const { match, events, logs } = duel(level, 3 + botSide, {
         sides: [botSide],
         onStep(m) {
-          // Never idle: a flanker never stands still for long.
+          // Never idle: a light tank away from every point never stands still for long.
           for (const t of m.tanks) {
             if (t.side !== botSide || t.hp <= 0) continue;
             const was = stillSince.get(t.id);
             if (!was || Math.hypot(t.x - was.x, t.z - was.z) > 1) stillSince.set(t.id, { x: t.x, z: t.z, time: m.time });
-            else if (t.kind === 'light' && Math.hypot(t.x - captureSite(level).x, t.z - captureSite(level).z) > 20) longestStill = Math.max(longestStill, m.time - was.time);
+            else if (t.kind === 'light' && m.points.every((p) => Math.hypot(t.x - p.x, t.z - p.z) > 20)) longestStill = Math.max(longestStill, m.time - was.time);
           }
         },
       });
       const captured = events.find((e) => e.type === 'captured');
-      assert.ok(captured && captured.side === botSide, `${name}: the bot (side ${botSide}) captures the ring`);
+      assert.ok(captured && captured.side === botSide, `${name}: the bot (side ${botSide}) captures a point`);
       assert.ok(captured.time < 150, `${name}: within 150 s (${captured.time.toFixed(0)} s)`);
-      assert.deepEqual(match.result, { winner: botSide, reason: 'plateau' }, `${name}: the bot wins on the plateau`);
+      const reason = match.points.length === 3 ? 'points' : 'plateau';
+      assert.deepEqual(match.result, { winner: botSide, reason }, `${name}: the bot wins (${reason})`);
+      if (reason === 'points') {
+        assert.ok(match.time < RULES.matchTime, `${name}: early, its score full (${match.time.toFixed(0)} s)`);
+        assert.equal(new Set(events.filter((e) => e.type === 'captured').map((e) => e.point)).size, 2, `${name}: two points taken`);
+      }
       assert.ok(longestStill < 30, `${name}: a flanker away from the ring never stands for 30 s (${longestStill.toFixed(0)} s)`);
-      assert.ok(logs[botSide].length > 20, 'it keeps giving orders');
+      // One point: the flankers keep moving. Three: every tank goes to its point and holds it, so
+      // a handful of orders wins (on island_01 five, by about 240 s).
+      const least = match.points.length === 3 ? 5 : 21;
+      assert.ok(logs[botSide].length >= least, `it gives orders (${name}: ${logs[botSide].length} by ${match.time.toFixed(0)} s)`);
     }
   }
 });
