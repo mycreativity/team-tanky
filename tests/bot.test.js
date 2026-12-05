@@ -13,7 +13,7 @@ import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { captureSite } from '../src/sim/capture.js';
-import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { RETREAT_SHARE, createBot, createBotDriver } from '../src/sim/bot.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { LEVELS } from '../src/net/levels.js';
@@ -137,7 +137,7 @@ test('three points: in seeded bot-against-bot duels both sides take small points
             // a lone survivor holding the middle is fine: the rule is about a whole group racing there;
             // so is a last stand, the badly damaged reserves back on the ring (bot.js; since line of
             // sight, polish task 18, island_01 seed 2 ends with two of them there for a minute)
-            const lastStand = live.every((t) => t.hp / RULES[t.kind].hp < 0.35);
+            const lastStand = live.every((t) => t.hp / RULES[t.kind].hp < RETREAT_SHARE[t.kind]);
             const all = live.length >= 2 && !lastStand && live.every((t) => Math.hypot(t.x - big.x, t.z - big.z) <= big.r);
             inMiddle[s] = all ? inMiddle[s] + SIM_DT : 0;
             longest[s] = Math.max(longest[s], inMiddle[s]);
