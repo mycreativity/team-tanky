@@ -61,9 +61,9 @@ test('the end screen\'s title and reason', () => {
   assert.match(reasonText({ winner: 0, reason: 'points' }, 1, 600), /Time ran out with the enemy.s score ahead/);
   assert.match(reasonText({ winner: 1, reason: 'plateau' }, 1, 600), /you holding the point/);
   assert.match(reasonText({ winner: 1, reason: 'plateau' }, 0, 600), /enemy holding the point/);
-  assert.match(reasonText({ winner: 0, reason: 'health' }, 0, 600), /level scores, and your tanks had more health/);
+  assert.match(reasonText({ winner: 0, reason: 'health' }, 0, 600), /equal scores, and your tanks had more health/);
   assert.match(reasonText({ winner: 0, reason: 'health' }, 1, 600), /enemy.s tanks had more health/);
-  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 600), /level scores and equal health/);
+  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 600), /equal scores and equal health/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'The match is over.');
 });

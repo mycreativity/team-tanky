@@ -130,11 +130,11 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
       return won ? 'Time ran out with you holding the point.' : 'Time ran out with the enemy holding the point.';
     case 'health':
       return won
-        ? 'Time ran out with level scores, and your tanks had more health left.'
-        : 'Time ran out with level scores, and the enemy’s tanks had more health left.';
+        ? 'Time ran out with equal scores, and your tanks had more health left.'
+        : 'Time ran out with equal scores, and the enemy’s tanks had more health left.';
     case 'draw':
       return time >= matchTime - TIME_SLACK
-        ? 'Time ran out with level scores and equal health on both sides.'
+        ? 'Time ran out with equal scores and equal health on both sides.'
         : 'The last tanks of both sides were destroyed at the same moment.';
     default:
       return 'The match is over.';

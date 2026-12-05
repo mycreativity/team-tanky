@@ -215,9 +215,9 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 | reason, points early (won / lost) | Your score filled: you held 2 of the 3 points long enough. / The enemy's score filled: they held 2 of the 3 points long enough. | (task 15; no brand line yet) |
 | reason, points on time (won / lost) | Time ran out with your score ahead. / Time ran out with the enemy's score ahead. | (task 15; no brand line yet) |
 | reason, plateau (won / lost; a level with one point) | Time ran out with you / the enemy holding the point. | Time! You held the Podium. / Time! They held the Podium. |
-| reason, health (won) | Time ran out with level scores, and your tanks had more health left. | Time! Nobody held the Podium, and your units had more fight left. (to rewrite for three points) |
-| reason, health (lost) | Time ran out with level scores, and the enemy's tanks had more health left. | Time! Nobody held the Podium, and their units had more fight left. (to rewrite for three points) |
-| reason, draw on time | Time ran out with level scores and equal health on both sides. | Time! Nobody held the Podium, and it is dead even. (to rewrite for three points) |
+| reason, health (won) | Time ran out with equal scores, and your tanks had more health left. | Time! Nobody held the Podium, and your units had more fight left. (to rewrite for three points) |
+| reason, health (lost) | Time ran out with equal scores, and the enemy's tanks had more health left. | Time! Nobody held the Podium, and their units had more fight left. (to rewrite for three points) |
+| reason, draw on time | Time ran out with equal scores and equal health on both sides. | Time! Nobody held the Podium, and it is dead even. (to rewrite for three points) |
 | reason, both destroyed at once | The last tanks of both sides were destroyed at the same moment. | Both sides went down at the same moment. What a finish. |
 | reason, other | The match is over. | That's the show. |
 | reason short (play overlay): eliminated / points / plateau / health / draw / ended | Every tank of one side was destroyed. / A score meter filled, or was ahead when the time ran out. / The point was held when the time ran out. / Time is up: the side with more armour left wins. / Nobody came out ahead. / The match was ended. | Knocked out. / (task 15; none yet) / The Podium was held at the bell. / Time! More fight left wins. / Nobody came out ahead. / The show was stopped. |
