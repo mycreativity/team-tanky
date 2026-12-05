@@ -10,7 +10,7 @@
 //   - A file that arrives bigger than announced counts as what arrived. A retry that starts its
 //     byte count again keeps the largest count. A file registered late grows the total; the
 //     fraction then waits instead of going back.
-//   - stalled(): no byte, file or step for STALL_MS.
+//   - stalled(): no byte, file or step for STALL_MS while the download is not complete.
 
 export const DOWNLOAD_SHARE = 0.85;
 export const STEPS = 3; // marked steps after the download (main.js)
@@ -83,7 +83,7 @@ export function createProgress({ now = () => Date.now() } = {}) {
       return null;
     },
     stepText: () => stepText,
-    stalled: () => !finished && now() - last > STALL_MS,
+    stalled: () => !finished && download() < 1 && now() - last > STALL_MS,
     get finished() { return finished; },
     get hasFiles() { return files.size > 0; },
   };

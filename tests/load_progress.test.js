@@ -197,3 +197,11 @@ test('expectSizes registers the level, its models, the tanks and (painted) the g
   assert.equal(await expectSizes('nope', { fetchFn: async () => { throw new Error('offline'); }, into: none }), false);
   assert.equal(none.hasFiles, false);
 });
+
+test('stalled: false once the download is complete, however long the steps take', () => {
+  let t = 1000;
+  const p = createProgress({ now: () => t });
+  p.expect('a', 100); p.done('a');
+  t += STALL_MS + 1;
+  assert.equal(p.stalled(), false);
+});

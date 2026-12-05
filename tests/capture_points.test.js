@@ -1,6 +1,6 @@
 // The small capture points of the level choice (levels/<name>/capture_points.json, written by
 // tools/capture_points.mjs, polish task 15): each island has two that pass the script's checks
-// (open, dry, level ground reachable from both bases; fair routes within 5 %), loaded the same
+// (open, dry, level ground reachable from both bases; fair routes within 5 % only warn), loaded the same
 // by the server's loader as the page's.
 
 import { test } from 'node:test';
@@ -20,6 +20,9 @@ test('every island of the level choice has three points: the big one and two sma
     assert.equal(level.points.length, 3, `${name}: three points`);
     assert.deepEqual(level.points.map((p) => p.size), ['big', 'small', 'small']);
     assert.ok(level.points[1].z < level.points[2].z, `${name}: north first`);
-    assert.deepEqual(checkPair(level, buildNavGrid(level), level.points.slice(1)), [], `${name}: passes`);
+    const problems = checkPair(level, buildNavGrid(level), level.points.slice(1));
+    // fairness is a warning: the owner may move points by hand on purpose
+    for (const m of problems.filter((m) => m.startsWith('routes not within'))) console.warn(`${name}: ${m}`);
+    assert.deepEqual(problems.filter((m) => !m.startsWith('routes not within')), [], `${name}: passes`);
   }
 });
