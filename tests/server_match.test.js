@@ -150,6 +150,11 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     }
     assert.equal(fa.side, 0);
     assert.equal(fb.side, 1);
+    // The three capture points of island_01 (capture_points.json, loaded by the server) and their bars, alike for both.
+    assert.deepEqual(fa.points, server.lobby.match.points.map((p) => ({ ...p })));
+    assert.deepEqual(fa.points.map((p) => p.size), ['big', 'small', 'small']);
+    assert.deepEqual(fb.points, fa.points);
+    assert.equal(fa.capture.length, 3);
     // Own routes only: a sees its five tanks' routes, b its own.
     assert.deepEqual(Object.keys(fa.routes).map(Number).sort((p, q) => p - q), fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]));
     assert.deepEqual(Object.keys(fb.routes).map(Number).sort((p, q) => p - q), fb.tanks.filter((t) => t[1] === 1).map((t) => t[0]));
@@ -169,7 +174,15 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     const rate = (last.t - first.t) / wall;
     assert.ok(rate > 0.5 && rate < 1.3, `${rate} match seconds per second`);
     assert.equal(last.tanks.length, 10);
-    await b.snap();
+    // Both pages see the same three bars and meters in the snaps of one step.
+    const match = server.lobby.match;
+    match.capture[1].owner = 1; match.capture[1].progress = -1;
+    match.capture[2].progress = 0.5;
+    const sa = await a.snap((m) => m.capture[1].owner === 1, 'the bars');
+    const sb = await b.snap((m) => m.t === sa.t, 'the same step');
+    assert.deepEqual(sb.capture, sa.capture);
+    assert.deepEqual(sb.score, sa.score);
+    assert.deepEqual(sa.capture.slice(1), [{ owner: 1, progress: -1 }, { owner: null, progress: 0.5 }]);
     a.close(); b.close();
   });
 });
@@ -300,6 +313,9 @@ test('a dropped client reconnects with its token to the same side and receives f
     await a.snap((m) => m.events.some((e) => e.type === 'destroyed'), 'the wreck');
     assert.ok(match.craters.length >= 1, 'a crater');
 
+    match.capture[0].owner = 0; match.capture[0].progress = 1;
+    match.capture[2].owner = 1; match.capture[2].progress = -1;
+    match.score[1] = 42;
     // a drops mid-match and comes back with its token.
     a.drop();
     await sleep(300);
@@ -314,6 +330,9 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.ok(f.craters.length >= 1);
     assert.equal(f.tanks.length, 9);
     assert.ok(f.routes[own[0]], 'own routes in the full state');
+    assert.equal(f.points.length, 3, 'the three points restored');
+    assert.deepEqual(f.capture.map((c) => c.owner), [0, null, 1], 'and their bars');
+    assert.equal(f.score[1], 42, 'and the meters');
     // Then snaps carry on from where the full state ended.
     const s = await a2.snap();
     assert.equal(s.stamps.from, count);

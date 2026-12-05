@@ -38,10 +38,10 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    capture, result, stats, stamps}
+//    points, capture, score, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
-//   {type: 'snap', t, tanks, routes, shells, capture, time, events, stamps}
+//   {type: 'snap', t, tanks, routes, shells, capture, score, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //   {type: 'refused', reason, x, z}
@@ -61,10 +61,14 @@
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
-//   capture  {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0)
+//   points   [{x, z, r, size: 'big' | 'small'}] the match's capture points (src/sim/capture.js,
+//            big, north, south; one on a level without capture_points.json), in the full
+//            state only: the page draws the rings where the server counts them
+//   capture  one bar {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0) per point
+//   score    [side 0, side 1] the score meters in seconds (src/sim/score.js)
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, plateau} (src/sim/stats.js,
-//            plateau in seconds rounded to 1/1000): in every full state, and on the 'ended'
+//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, points} (src/sim/stats.js,
+//            points in seconds rounded to 1/1000): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -177,12 +181,15 @@ function clock(match) {
 /** The statistics as sent (see the header), or null. */
 function statsOf(match) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, plateau: r3(s.plateau) }));
+  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, points: r3(s.points) }));
 }
 
 function captureOf(match) {
-  const c = match.capture ?? { owner: null, progress: 0 };
-  return { owner: c.owner ?? null, progress: r3(c.progress ?? 0) };
+  return (match.capture ?? []).map((c) => ({ owner: c.owner ?? null, progress: r3(c.progress ?? 0) }));
+}
+
+function scoreOf(match) {
+  return (match.score ?? [0, 0]).map(r3);
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
@@ -211,7 +218,9 @@ export function encodeFull(match, side = null, state = null, level = null) {
     wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
     shells: match.shells.map(shellTuple),
     craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
+    points: (match.points ?? []).map((p) => ({ x: r2(p.x), z: r2(p.z), r: r2(p.r), size: p.size })),
     capture: captureOf(match),
+    score: scoreOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match),
     stamps: stampsFrom(match, 0),
@@ -230,6 +239,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     routes: routesOf(match, side),
     shells: match.shells.map(shellTuple),
     capture: captureOf(match),
+    score: scoreOf(match),
     events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };

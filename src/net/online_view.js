@@ -12,14 +12,16 @@
 //             sending at the end, and the clock must stop with it instead of running on while
 //             the smoke is drawn (during play a late snapshot must not hold the shells)
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
-//   capture   {owner, progress}, the newest snapshot's
+//   points    [{x, z, r, size}] the capture points from the last full state ([] before one)
+//   capture   [{owner, progress}] one bar per point, the newest snapshot's
+//   score     [side 0, side 1] the score meters in seconds, the newest snapshot's
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   result    null | {winner, reason}
-//   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, plateau},
+//   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, points},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
 //   events    the match events that became due this frame (their snapshot's time passed),
 //             without the effects (shot, hit, miss, destroyed) of snapshots more than
@@ -101,7 +103,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let routes = {};
-  let capture = { owner: null, progress: 0 };
+  let points = [];
+  let capture = [];
+  let score = [0, 0];
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -121,7 +125,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     routes = {};
-    capture = { owner: null, progress: 0 };
+    points = [];
+    capture = [];
+    score = [0, 0];
     time = null;
     lastT = null;
     result = null;
@@ -176,7 +182,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       routes = f.routes ?? {};
+      points = f.points ?? points;
       capture = f.capture ?? capture;
+      score = f.score ?? score;
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -198,6 +206,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       for (const sh of s.shells) shells.set(sh.id, sh);
       routes = s.routes ?? {};
       capture = s.capture ?? capture;
+      score = s.score ?? score;
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count });
@@ -228,7 +237,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, capture, shells: flying, wrecks, craters, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, points, capture, score, shells: flying, wrecks, craters, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
@@ -243,7 +252,7 @@ const NO_WRECKS = [];
 /**
  * Hands a frame (createOnlineView().frame) to the views that draw the match: the wear map
  * (`wear`: stampNew, restampAll, clear), the combat view (`combat`: onEvents, syncCraters,
- * setCapture, reset; createCombatView), the tank view's wrecks (`tanks`: setWrecks) and,
+ * setPoints, setCapture, reset; createCombatView), the tank view's wrecks (`tanks`: setWrecks) and,
  * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
  * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound) and `onEvents(events)`
  * (the interface cues, src/audio/cues.js: the same lists).
@@ -257,6 +266,8 @@ const NO_WRECKS = [];
  *   pushed out of the pending queue hands out no events, but its craters are in the list).
  *   The combat view's ledger stamps each crater once.
  * - Wrecks: setWrecks after every full state and whenever their number changes.
+ * - The capture rings: setPoints after every full state (a reconnect restores all three),
+ *   setCapture every frame.
  */
 export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
   let craterCount = -1;
@@ -276,6 +287,7 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.wrecks.length !== wreckCount) { wreckCount = f.wrecks.length; tanks.setWrecks(f.wrecks); }
+      if (f.rebuild) combat.setPoints(f.points); // the rings where the server counts them
       combat.setCapture(f.capture);
     },
   };
