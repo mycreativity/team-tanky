@@ -113,7 +113,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const kindOf = (id) => kinds.get(id) ?? 'light';
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   stage.scene.add(combat.group);
-  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => cues.onEvents(events, side) : null });
+  const sync = createSceneSync({ wear, combat, tanks, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
   const nowS = () => performance.now() / 1000;
