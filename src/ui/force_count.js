@@ -3,7 +3,10 @@
 // small and a heavy's larger (the kind by size: pip shape is the team's, art/BRAND.md). A tank
 // lost dims its pip over a moment (a CSS transition), so the loss is seen and nothing shifts.
 // The count comes from the live tanks every frame, never from events, so it is right at the
-// start, after every loss and after a reconnect alike. The DOM is written only when a side's
+// start, after every loss and after a reconnect alike. A side with more live tanks of a kind than
+// it has pips (it bought them, task 17) gets a pip more, so a kind shows as many pips as it ever
+// had live at once, the lost ones dimmed; a tank bought after a loss lights a dimmed pip again.
+// At most RULES.unitCap tanks a side, so the row stays short. The DOM is written only when a side's
 // live count of a kind changes. forceCountInto is pure (Node tests); createForceCount makes DOM.
 
 import { RULES } from '../sim/rules.js';
@@ -64,6 +67,14 @@ export function createForceCount({ start = RULES.duelStart } = {}) {
           shown[who][kind] = live;
           changed = true;
           const list = pips[who][kind];
+          while (list.length < live) { // a bought tank beyond the pips: one more, lights before heavies
+            const p = document.createElement('span');
+            p.className = `pip pip-${kind}`;
+            const heavy0 = pips[who].heavy[0];
+            if (kind === 'light' && heavy0) heavy0.before(p);
+            else groups[who].appendChild(p);
+            list.push(p);
+          }
           for (let i = 0; i < list.length; i++) list[i].classList.toggle('pip-lost', i >= live);
         }
         if (changed) groups[who].setAttribute('aria-label', `${who === 'you' ? 'Your' : 'Enemy'} tanks: ${count[who].light} light, ${count[who].heavy} heavy`);

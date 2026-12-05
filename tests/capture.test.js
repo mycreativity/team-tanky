@@ -34,6 +34,7 @@ function matchWith(specs, { mode = 'duel', combat = false, seed = 1 } = {}) {
     if (hp !== undefined) t.hp = hp;
     return t;
   });
+  m.money = [-1e9, -1e9]; // never enough for a tank: a side without tanks is out at once (the money rule has tests/money.test.js)
   return m;
 }
 

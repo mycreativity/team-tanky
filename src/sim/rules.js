@@ -33,6 +33,13 @@ export const RULES = {
   captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
   scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)
   matchTime: 600, // seconds in a duel
-  duelStart: { light: 3, heavy: 2 }, // tanks per side at the start of a duel
+  duelStart: { light: 2, heavy: 1 }, // tanks per side at the start of a duel (task 17: the spec's starting tanks)
+  // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
+  income: 5, // money a second every side earns, always
+  incomePerPoint: 2, // money a second on top for each capture point the side owns
+  incomeBonus2: 5, // money a second on top while the side owns at least 2 points
+  startMoney: 300, // money per side at the start
+  cost: { light: 100, heavy: 250 }, // the price of a tank
+  unitCap: 8, // live tanks a side may have at most (wrecks do not count)
   abandonTime: 120, // seconds with both players gone before a match ends
 };

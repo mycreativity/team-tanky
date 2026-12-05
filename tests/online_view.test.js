@@ -349,3 +349,23 @@ test('the statistics come with the result: from the ending snap, or from a full 
   o.clear();
   assert.equal(o.frame(301).stats, null, 'cleared with the match');
 });
+
+test('money and rates: from the full state, then the newest snapshot; a reconnect\'s full state restores them; a bought tank appears', () => {
+  const v = createOnlineView({ delay: 0.1 });
+  v.applyFull(full({ money: [300, 300], rate: [5, 5] }), 100);
+  let f = v.frame(100);
+  assert.deepEqual(f.money, [300, 300]);
+  assert.deepEqual(f.rate, [5, 5]);
+  v.applySnap(snap(5.1, { money: [55.17, 312.5], rate: [14, 5], tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50), T(9, 0, 12, 30)], events: [{ type: 'bought', side: 0, kind: 'light', id: 9 }] }), 100.1);
+  f = v.frame(100.3);
+  assert.deepEqual(f.money, [55.17, 312.5]);
+  assert.deepEqual(f.rate, [14, 5]);
+  assert.ok(f.units.some((u) => u.id === 9 && u.side === 0), 'the bought tank is drawn');
+  assert.ok(f.events.some((e) => e.type === 'bought' && e.id === 9));
+  v.applyFull(full({ t: 6, money: [80, 330], rate: [7, 7] }), 101); // a reconnect
+  f = v.frame(101.2);
+  assert.deepEqual(f.money, [80, 330]);
+  assert.deepEqual(f.rate, [7, 7]);
+  v.clear();
+  assert.deepEqual(v.frame(102).money, [0, 0]);
+});

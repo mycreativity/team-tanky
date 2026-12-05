@@ -1,8 +1,10 @@
-// The match statistics: per side, tanks destroyed, tanks lost, shots fired, hits, and seconds
-// on the capture points. Pure JavaScript (no DOM, no Three.js), part of the match's step
+// The match statistics: per side, tanks destroyed, tanks lost, shots fired, hits, seconds on
+// the capture points, and tanks bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, points}. tallyStep runs
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, points, bought}.
+// `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
+// the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
 // match.events), so it reads exactly what the page is told:
 //   - 'shot': one shot for the shooter's side;
@@ -22,7 +24,7 @@ import { SIM_DT } from './drive.js';
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, points: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, points: 0, bought: 0 }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */

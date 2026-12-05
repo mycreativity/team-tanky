@@ -29,6 +29,8 @@ test('malformed or unknown messages parse to null', () => {
     // attack
     '{"type":"attack","ids":[1]}', '{"type":"attack","ids":[1],"target":"6"}', '{"type":"attack","ids":[1],"target":6.5}',
     '{"type":"attack","ids":"all","target":6}',
+    // buy: only the two kinds
+    '{"type":"buy"}', '{"type":"buy","kind":"tank"}', '{"type":"buy","kind":["light"]}', '{"type":"buy","kind":"__proto__"}',
     // too long, even when it would parse
     `{"type":"play","pad":"${'x'.repeat(MAX_MESSAGE_BYTES)}"}`,
   ];
@@ -41,6 +43,8 @@ test('malformed or unknown messages parse to null', () => {
   assert.deepEqual(parseClientMessage('{"type":"rematch"}'), { type: 'rematch' });
   assert.deepEqual(parseClientMessage('{"type":"move","ids":[1,2],"x":10.5,"z":-3}'), { type: 'move', ids: [1, 2], x: 10.5, z: -3 });
   assert.deepEqual(parseClientMessage('{"type":"attack","ids":[1],"target":6}'), { type: 'attack', ids: [1], target: 6 });
+  assert.deepEqual(parseClientMessage('{"type":"buy","kind":"heavy","side":1}'), { type: 'buy', kind: 'heavy' });
+  assert.deepEqual(parseClientMessage('{"type":"buy","kind":"light"}'), { type: 'buy', kind: 'light' });
   const proto = parseClientMessage('{"type":"play","__proto__":{"polluted":true}}');
   assert.deepEqual(proto, { type: 'play' });
   assert.equal({}.polluted, undefined);
@@ -141,8 +145,8 @@ test('a crater reads the same in its event and in a later full state (the page m
 test('the statistics ride in every full state and with the result in the snap that ends the match', () => {
   const match = freshMatch();
   match.stats[0] = { destroyed: 2, lost: 1, shots: 14, hits: 9, points: 31.03333333 };
-  match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, points: 0 };
-  const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, points: 31.033 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, points: 0 }];
+  match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, points: 0, bought: 3 };
+  const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, points: 31.033, bought: 0 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, points: 0, bought: 3 }];
   // the same numbers for both players
   assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);
   assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, want);
@@ -154,4 +158,18 @@ test('the statistics ride in every full state and with the result in the snap th
   // a match object without statistics (an older server's) encodes null
   delete match.stats;
   assert.equal(decodeFull(wire(encodeFull(match, 0))).stats, null);
+});
+
+test('both sides\' money and rates ride in every full state and snap', () => {
+  const match = freshMatch();
+  match.money = [123.456789, 47.1];
+  match.rate = [14, 5];
+  for (const side of [0, 1]) {
+    const full = decodeFull(wire(encodeFull(match, side)));
+    assert.deepEqual(full.money, [123.46, 47.1]);
+    assert.deepEqual(full.rate, [14, 5]);
+    const snap = decodeSnap(wire(encodeSnap(match, [], 0, side)));
+    assert.deepEqual(snap.money, [123.46, 47.1]);
+    assert.deepEqual(snap.rate, [14, 5]);
+  }
 });

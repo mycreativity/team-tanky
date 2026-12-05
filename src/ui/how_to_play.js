@@ -35,7 +35,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'The points',
-    text: 'Hold 2 of the 3 points and your score runs. A full score wins at once; when time runs out, the higher score wins.',
+    text: 'Hold 2 of the 3 points: your score runs, and a full score wins. Points earn money for new tanks (bottom right).',
     art: svg('<circle class="htp-fill-you" cx="24" cy="28" r="8"/><circle class="htp-fill-you" cx="60" cy="28" r="12"/><circle class="htp-bar" cx="96" cy="28" r="8"/>'
       + '<g class="htp-note"><text x="24" y="56">point</text><text x="60" y="56">Podium</text><text x="96" y="56">point</text></g>'),
   },

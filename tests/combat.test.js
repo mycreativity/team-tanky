@@ -773,6 +773,7 @@ test('same seed, same orders gives the same match', () => {
   const play = (seed) => {
     const level = bridgeLevel;
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    m.money = [-1e9, -1e9]; // nobody can buy: losing the last tank ends it
     const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
     orderMove(m, 0, ids(0), 200, 120); orderMove(m, 1, ids(1), 215, 135);
     const events = run(m, 30);
