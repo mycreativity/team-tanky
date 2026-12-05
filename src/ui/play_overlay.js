@@ -7,7 +7,9 @@
 //                        player joins that match's level and the choice is hidden)
 //   loading              "Loading the island…" (the page is moving to the match's level)
 //   (Play tapped)        [Play] greyed, "Joining…", until the server answers
-//   waiting              "Waiting for the other player…"
+//   waiting              "Waiting for the other player…" over a quiet progress mark (`wait`; style.css
+//                        .play-wait, CSS only): it moves without filling, so it tells nothing about
+//                        when or whether anyone joins
 //   full (lobby state)   "Match in progress" as a small banner: a third visitor watches the island
 //   playing              nothing; "Reconnecting…" as a small banner while the connection is lost
 //   ended                the end screen. With Task 7's match HUD (src/ui/match_hud.js, its own end
@@ -70,7 +72,7 @@ export function overlayModel(s) {
       };
     }
     case 'waiting':
-      return { card: { title: TITLE, text: lost ? 'Reconnecting…' : 'Waiting for the other player…', button: null }, banner: null };
+      return { card: { title: TITLE, text: lost ? 'Reconnecting…' : 'Waiting for the other player…', button: null, wait: !lost }, banner: null };
     case 'full':
       return banner('Match in progress');
     case 'playing':
@@ -164,6 +166,7 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
   if (!hud) return false;
   const on = !!seated && (state === 'playing' || state === 'ended');
   if (hud.element) hud.element.hidden = !on;
+  if (hud.momentsElement) hud.momentsElement.hidden = !on; // the opening banner and turn line (task 08) with it
   if (!on) {
     try { hud.update?.({ time: 0, capture: null, side: side === 1 ? 1 : 0, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
     if (hud.endElement) hud.endElement.hidden = true;
@@ -203,7 +206,11 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
   how.textContent = 'How to play';
   how.hidden = true;
   how.addEventListener('click', () => onHowToPlay?.());
-  card.append(title, text, button, choiceRow, how);
+  const wait = document.createElement('div'); // the waiting card's progress mark (style.css .play-wait)
+  wait.className = 'play-wait';
+  wait.setAttribute('aria-hidden', 'true');
+  wait.hidden = true;
+  card.append(title, text, wait, button, choiceRow, how);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
   banner.setAttribute('role', 'status');
@@ -246,6 +253,7 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
         }
         fillChoices(choiceRow, c.choices ?? null);
         how.hidden = !onHowToPlay || c.button?.action !== 'play';
+        wait.hidden = !c.wait;
       }
       banner.hidden = !model.banner;
       banner.textContent = model.banner ?? '';

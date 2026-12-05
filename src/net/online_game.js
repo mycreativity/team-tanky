@@ -261,7 +261,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null }; // reused every frame
+  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null, stats: null }; // reused every frame
   let events = [], capture = null, newMatch = false; // the last frame's, for the edge markers
   const _v = new THREE.Vector3();
 
@@ -321,7 +321,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(units, 1, viewRect);
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units;
+        hudArgs.time = f.t; hudArgs.capture = f.capture; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
         hud.update(hudArgs);
       }
       if (hints) hintFrame(time, viewRect, f.capture, f.t);

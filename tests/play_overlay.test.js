@@ -126,3 +126,12 @@ test('the level choice under [Play]: Large / Small / Tiny while the level is ope
   assert.deepEqual(loading, { card: { title: 'Team Tanky', text: 'Loading the island…', button: null }, banner: null });
   assert.equal(overlayModel({ ...s, state: 'playing', side: 1, loading: true }).card.text, 'Loading the island…');
 });
+
+test('the waiting card carries a quiet progress mark and today\'s text, nothing about who or when', () => {
+  const waiting = overlayModel({ connected: true, state: 'waiting', side: 0 });
+  assert.equal(waiting.card.wait, true);
+  assert.equal(waiting.card.text, 'Waiting for the other player…');
+  assert.ok(!/computer|bot|second|minute|soon/i.test(JSON.stringify(waiting)), JSON.stringify(waiting));
+  assert.notEqual(overlayModel({ connected: false, state: 'waiting', side: 0 }).card.wait, true, 'not while reconnecting');
+  assert.notEqual(overlayModel({ connected: true, state: 'idle' }).card.wait, true);
+});

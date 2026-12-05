@@ -600,6 +600,9 @@ async function main() {
         model: awareness, glideTo,
         inject(kind, x, z, seconds) { awareness.inject(kind, x, z, performance.now() / 1000, seconds); requestRender(); },
       },
+      // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
+      // turn lines and end card come from the match itself (sandbox: tanky.sandbox.rematch / place / skip / setSide)
+      moments: { get state() { return play.hud?.moments ?? null; } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
@@ -748,7 +751,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const NO_SHELLS = [];
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null }; // reused every frame
+  const hudArgs = { time: 0, capture: null, side: 0, result: null, units: null, stats: null }; // reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -851,7 +854,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
       combat.setCapture(match.capture);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks;
+        hudArgs.time = match.time; hudArgs.capture = match.capture; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
         play.hud.update(hudArgs);
       }
       hintFrame(time, view);
