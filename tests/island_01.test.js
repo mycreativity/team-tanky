@@ -551,13 +551,13 @@ test('island_01: a tank drives from the bay base to the massif base and back on 
   }
 });
 
-test('island_01: the duel starts with 3 light + 2 heavy per side in front of their base, facing the centre', async () => {
+test('island_01: the duel starts with RULES.duelStart per side in front of their base, facing the centre', async () => {
   const { level, nav } = await island();
   const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
   for (const [side, kind] of [[0, 'bay'], [1, 'massif']]) {
     const base = level.bases.find((b) => b.kind === kind), mine = m.tanks.filter((t) => t.side === side);
-    assert.equal(mine.filter((t) => t.kind === 'light').length, 3);
-    assert.equal(mine.filter((t) => t.kind === 'heavy').length, 2);
+    assert.equal(mine.filter((t) => t.kind === 'light').length, RULES.duelStart.light);
+    assert.equal(mine.filter((t) => t.kind === 'heavy').length, RULES.duelStart.heavy);
     for (const t of mine) {
       const where = `${kind} tank ${t.id} at (${t.x.toFixed(1)}, ${t.z.toFixed(1)})`;
       assert.ok(speedAt(nav, t.x, t.z) > 0, `${where}: not drivable`);
