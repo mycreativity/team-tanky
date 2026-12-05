@@ -15,16 +15,17 @@
 //   turretRate  rad/s the turret turns relative to the ground (builder's value: the light
 //               turret is quicker)
 //   muzzleForward, muzzleHeight  metres from the hull centre along the turret and above the
-//               ground to where a shell leaves (builder's values, measured roughly on the tank
-//               models of src/render/tank_view.js; the turret pivot offset is left out)
+//               ground to where a shell leaves: the muzzle of the tank models
+//               (tools/blender/kit/tanks.py, task 16) with the turret facing forward, checked by
+//               tests/tanks_kit.test.js (the turret pivot offset is left out)
 //   crater      metres, the radius of the crater a miss of this gun leaves on land (the bowl's
 //               edge; the thrown earth reaches about half as far again): the heavy gun's shell
 //               digs a clearly bigger hole than the light one's. Picture only: a crater never
 //               changes the navigation grid. The view varies each crater a little around it.
 
 export const RULES = {
-  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.6, muzzleHeight: 2, crater: 1.3 },
-  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 2.4, crater: 1.9 },
+  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 1.3 },
+  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9 },
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees

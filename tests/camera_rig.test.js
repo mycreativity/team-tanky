@@ -38,7 +38,7 @@ const WIDE_PHONE = 2.4; // a tall modern phone in landscape (the widest view: lo
 const LAPTOP = 1600 / 900;
 const SIN_T = Math.sin(50 * Math.PI / 180), COS_T = Math.cos(50 * Math.PI / 180);
 const TAN_HALF_V = Math.tan(15 * Math.PI / 180);
-const TANK_TOP = 4.7; // the tallest tank model (tank_fleet_heavy), metres
+const TANK_TOP = 4.7; // above the tallest tank model (tank_heavy, 3.9 m with its antennas), metres
 
 const LEVELS = fs.readdirSync(path.join(ROOT, 'levels'))
   .filter((n) => fs.existsSync(path.join(ROOT, 'levels', n, 'level.json')))

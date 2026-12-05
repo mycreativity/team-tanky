@@ -12,8 +12,8 @@ Pass `-- --only <kind>[,<kind>...]` to build just those kinds (near and far), e.
 The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/structures.py (with
 their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
-Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py and the
-tanks of tanks.py):
+Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py, the
+tanks of tanks.py and the base building of base_hq.py):
     near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
     _mid:        pine_tall_a..c, pine_dense_a..c (the phone presets draw them between the screen
@@ -2129,8 +2129,9 @@ def verify_all(names, full=True):
     print("\n%-16s %6s %6s %8s %8s  %s" % ("file", "tris", "limit", "ymin", "ymax", "meshes / _PART values"))
     ok = True
     import structures  # noqa: E402  (the ruin and the bridge: structures.py builds, checks and exports them)
-    import tanks  # noqa: E402  (the faction tanks: tanks.py builds, checks and exports them; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES)
+    import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
+    import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2224,7 +2225,10 @@ def setup_scene():
     sc = bpy.context.scene
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
-    sc.render.engine = "BLENDER_EEVEE"
+    try:
+        sc.render.engine = "BLENDER_EEVEE"
+    except TypeError:  # Blender 4.2 to 4.5 call it EEVEE Next
+        sc.render.engine = "BLENDER_EEVEE_NEXT"
     try:
         sc.eevee.taa_render_samples = 32
     except Exception:
@@ -2556,9 +2560,10 @@ def main():
     jobs = ([(k, False, False) for k in KINDS] + [(k, True, False) for k in KINDS] + [(k, False, False) for k in SINGLE]
             + [(k, False, True) for k in MID_KINDS])
     import structures  # noqa: E402  (imports this file as the module `props` for its helpers)
-    import tanks  # noqa: E402  (the faction tanks, built by tanks.py: kept, not built here)
+    import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
+    import base_hq  # noqa: E402  (the base building, built by base_hq.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
-                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES])
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES])
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [job for job in jobs if job[0] in ONLY]

@@ -1,15 +1,20 @@
 // The tanks on the island, their wrecks, and the marks the player's orders leave on the
 // ground: selection rings, route lines, destination rings and the ring at a tapped point.
 //
-// Models (tools/blender/kit/tanks.py): side 0 drives tank_fleet_<kind>, side 1
-// tank_mountain_<kind>, each a near and a _far GLB with the nodes hull > turret > gun (the
-// muzzle empty is not kept by loadKitModel; shells will need it). The gun does not move on its
-// own yet, so it is merged into the turret's geometry: two meshes (two draw calls, and two in
-// the shadow pass) per tank. A three.js LOD per tank shows the near model within LOD_DISTANCE
-// (300 m, the props' distance) of the camera and the far model beyond; their boxes match
-// (tanks_kit.test.js), so the switch does not jump. A model that cannot be loaded warns once
-// and its tanks are drawn as boxes (hull, tracks, turret, gun) in the faction colour, fleet
-// blue-grey #5d6f80, mountain ochre #b07a3a.
+// Models (tools/blender/kit/tanks.py): both sides drive tank_<kind> (tank_light, tank_heavy),
+// each a near and a _far GLB with the nodes hull > turret > gun (the muzzle empty is not kept by
+// loadKitModel; shells will need it). The gun does not move on its own yet, so it is merged into
+// the turret's geometry: two meshes (two draw calls, and two in the shadow pass) per tank. A
+// three.js LOD per tank shows the near model within LOD_DISTANCE (300 m, the props' distance) of
+// the camera and the far model beyond; their boxes match (tanks_kit.test.js), so the switch does
+// not jump. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
+// tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
+//
+// Side paint (src/ui/sides.js SIDES): the models carry a neutral paint, marked by _part (tanks.py:
+// 0 hull, 2 turret, 3 gun), which the shader multiplies by the side's paint colour; _part 4
+// (stowage, racks) by the side's fittings colour, _part 6 (the base's flag) by its mark colour.
+// Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
+// this material too.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
 // and tilted with the ground under the hull's footprint. The turret is a world angle in the
@@ -19,8 +24,7 @@
 //   albedo * (sun * wrap(N.L) * min(lit, liveShadow) + mix(coolShadow, sky, N.y * 0.5 + 0.5) * sky)
 // where lit and sky come from the bake under the tank (bakeAt), per vertex by its height above
 // the ground as for a prop, so a tank in a hill's shade is in shade. albedo is the vertex colour
-// times a faction tint (FACTION_TINT: the mountain ochre toned towards board r6-A's rusty brown)
-// times the family's lift. Mud darkens the lower hull:
+// times the side paint of its part (above) times the family's lift. Mud darkens the lower hull:
 // a band MUD_BAND metres high darkens towards the ground by up to MUD_DARK times min(mud, 1),
 // and the tracks (_part 1) darken as a whole. Every tank has its own material (one program), so
 // its bake and mud are uniforms.
@@ -55,10 +59,10 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose } from './tank_pose.js';
 import { sampleHeight } from '../world/level.js';
 import { RULES } from '../sim/rules.js';
+import { SIDES } from '../ui/sides.js';
 
-export const FACTIONS = ['fleet', 'mountain']; // by side
 export const KINDS = ['light', 'heavy'];
-const FACTION_COLOR = { fleet: '#5d6f80', mountain: '#b07a3a' }; // the placeholder boxes
+const NEUTRAL = '#ececec'; // the placeholder boxes' paint (tinted by the side, as the models')
 const TRACK_COLOR = '#3b3631';
 const LOD_HYSTERESIS = 0.05; // the far model stays until 5 % nearer than LOD_DISTANCE
 const MOVER_MARGIN = 12; // metres beyond the view radius: a 3 m tank's shadow at the island's low sun
@@ -68,10 +72,6 @@ const SKY_FADE_HEIGHT = 6; // as props_view.js
 // Painted steel: a little wrap (the hull's soft rounding), the vertex colours lifted as the
 // props' are for the calibrated sun, the sky's blue mostly kept on the shade side.
 const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.75 };
-// Per faction, over the model's vertex colours (the GLBs stay as built): [r, g, b] multiplier
-// and how far towards grey first. The mountain models' ochre read as a clean, saturated orange
-// under the game's sun; board r6-A's plates are a darker, rusty, weathered brown.
-const FACTION_TINT = { fleet: [1, 1, 1, 0], mountain: [0.8, 0.67, 0.56, 0.45] };
 // Wrecks: soot and burnt-off rust colours (linear albedo, over the vertex colours), how far the
 // hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
 // id), the turret knocked askew (rad), the contact blob's darkness.
@@ -96,15 +96,15 @@ const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull
 // ---------------------------------------------------------------------------
 // Models
 
-/** The model names a tank view needs: near and far for every faction and kind. */
+/** The model names a tank view needs: near and far for every kind. */
 export function tankModelNames() {
-  return FACTIONS.flatMap((f) => KINDS.flatMap((k) => [`tank_${f}_${k}`, `tank_${f}_${k}_far`]));
+  return KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]);
 }
 
 /** Box stand-in in the model format of loadKitModel: hull (with tracks), turret, gun. */
-function placeholderModel(faction, kind) {
-  const L = kind === 'heavy' ? 7.5 : 6, W = kind === 'heavy' ? 3.8 : 3.2;
-  const colour = new THREE.Color(FACTION_COLOR[faction]), track = new THREE.Color(TRACK_COLOR);
+function placeholderModel(kind) {
+  const L = kind === 'heavy' ? 7.2 : 5.6, W = kind === 'heavy' ? 3.7 : 3.0;
+  const colour = new THREE.Color(NEUTRAL), track = new THREE.Color(TRACK_COLOR);
   const box = (w, h, d, x, y, z, c, part) => {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
     g.translate(x, y, z);
@@ -128,7 +128,7 @@ function placeholderModel(faction, kind) {
   for (const g of [hull, turret, gun]) g.computeBoundingSphere();
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
   return {
-    name: `placeholder_${faction}_${kind}`,
+    name: `placeholder_${kind}`,
     parts: [
       { name: 'hull', geometry: hull, matrix: at(0, 0, 0) },
       { name: 'turret', geometry: turret, matrix: at(-L * 0.08, ty, 0) },
@@ -164,7 +164,7 @@ function hullSize(parts, kind) {
   if (!g.boundingBox) g.computeBoundingBox();
   const b = g.boundingBox;
   const length = b.max.x - b.min.x, width = b.max.z - b.min.z;
-  return length > 1 && width > 1 ? { length, width } : { length: kind === 'heavy' ? 7.5 : 6, width: kind === 'heavy' ? 3.8 : 3.2 };
+  return length > 1 && width > 1 ? { length, width } : { length: kind === 'heavy' ? 7.2 : 5.6, width: kind === 'heavy' ? 3.7 : 3.0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -179,6 +179,7 @@ varying vec3 vTankP;
 varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
+varying vec3 vTankPaint; // painted, fittings, flag (0 or 1 each; tanks.py _PART)
 `;
 
 const TANK_VERTEX_MAIN = /* glsl */ `
@@ -190,6 +191,8 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankSky = mix(uBake.w, 1.0, smoothstep(0.0, ${SKY_FADE_HEIGHT.toFixed(1)}, above));
     float track = 1.0 - step(0.5, abs(_part - 1.0));
     vTankMud = uMud.y * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
+    float part = floor(_part + 0.5);
+    vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
   }
 `;
 
@@ -197,13 +200,14 @@ const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
-uniform vec4 uTint;   // faction: rgb multiplier, share towards grey first
+uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and mark colours (linear)
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
 varying float vTankLit;
 varying vec3 vTankP;
 varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
+varying vec3 vTankPaint;
 float wHash(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
@@ -220,7 +224,7 @@ float wNoise(vec3 p) {
 
 const TANK_LIGHT = /* glsl */ `
   vec3 tankN = normalize(vTankN);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), uTint.w) * uTint.rgb;
+  diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (uPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   if (uChar > 0.0) {
     // Burnt out (board r6-B): cool soot black over the paint, ash grey streaks on the faces
@@ -247,10 +251,16 @@ const TANK_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
-/** One tank's material: vertex colours, the props' light, its faction tint, its own bake and mud uniforms, haze. */
-function createTankMaterial(shared, tint = FACTION_TINT.fleet) {
+/**
+ * One tank's (or a base's) material: vertex colours, the props' light, the paint of side `side`
+ * (SIDES; THREE.Color converts the sRGB hex to linear), its own bake and mud uniforms, haze.
+ */
+export function createTankMaterial(shared, side = 0) {
+  const colours = SIDES[side] ?? SIDES[0];
   const own = {
-    uTint: { value: new THREE.Vector4(...tint) },
+    uPaint: { value: new THREE.Color(colours.paint) },
+    uFit: { value: new THREE.Color(colours.fittings) },
+    uFlag: { value: new THREE.Color(colours.mark) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uChar: { value: 0 },
@@ -532,16 +542,16 @@ export function createTankView(stage, level, models, opts = {}) {
   const shadows = stage.shadows !== 'off';
   const heightAt = (x, z) => sampleHeight(level, x, z);
 
-  // Per faction and kind: near and far parts (models or boxes) and the hull size.
+  // Per kind: near and far parts (models or boxes) and the hull size.
   const kits = new Map();
-  for (const faction of FACTIONS) for (const kind of KINDS) {
-    const name = `tank_${faction}_${kind}`;
+  for (const kind of KINDS) {
+    const name = `tank_${kind}`;
     let near = tankParts(models?.get(name)), far = tankParts(models?.get(`${name}_far`));
     if (!near || !far) {
       console.warn(`tanks: model ${!near ? name : `${name}_far`} is not available; ${name} tanks are drawn as boxes`);
-      near = far = tankParts(placeholderModel(faction, kind));
+      near = far = tankParts(placeholderModel(kind));
     }
-    kits.set(`${faction}_${kind}`, { near, far, size: hullSize(near, kind) });
+    kits.set(kind, { near, far, size: hullSize(near, kind) });
   }
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
@@ -559,8 +569,8 @@ export function createTankView(stage, level, models, opts = {}) {
 
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
   function buildTank(unit, burnt = false) {
-    const kit = kits.get(`${FACTIONS[unit.side] ?? 'fleet'}_${unit.kind}`) ?? kits.get('fleet_light');
-    const material = createTankMaterial(shared, FACTION_TINT[FACTIONS[unit.side]] ?? FACTION_TINT.fleet);
+    const kit = kits.get(unit.kind) ?? kits.get('light');
+    const material = createTankMaterial(shared, unit.side);
     if (burnt) material.userData.own.uChar.value = 1;
     const lod = new THREE.LOD();
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
