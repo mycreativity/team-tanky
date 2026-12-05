@@ -119,6 +119,7 @@ import { createMatch, orderMove, orderAttack, matchBusy, stepMatch, drainEvents,
 import { createClock, SIM_DT } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
+import { createBaseView, baseModelNames } from './render/base_view.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
@@ -185,7 +186,7 @@ async function main() {
   const level = await loadLevel(levelName);
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
-  progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames()].map((n) => `assets/models/${n}.glb`));
+  progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`));
   const models = loadKitModels(level, kitOpts);
   const { ground, atlas } = await art;
   await loading.step('Preparing the ground');
@@ -212,7 +213,8 @@ async function main() {
   if (decals) stage.scene.add(decals.group);
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   // The tank models load alongside the props (a missing one is drawn as boxes).
-  const tankModels = loadTankModels();
+  const tankModels = loadModels(tankModelNames());
+  const baseModels = loadModels(baseModelNames(level)); // the base buildings (base_sites.json), with any match
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
@@ -222,6 +224,8 @@ async function main() {
   stage.scene.add(props.group);
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
+  const bases = createBaseView(stage, level, await baseModels);
+  stage.scene.add(bases.group);
   // The sound (audio/engine.js): no AudioContext until a tap on [Play], [Rematch] or the map; the files
   // load in the background after the first frame.
   const audio = createAudio({ phone, settings: { getSetting, onSettingChange } });
@@ -728,9 +732,8 @@ function applyViewParam(rig, level, view, fallback = null) {
   rig.update();
 }
 
-/** Every tank model (tank_view.js tankModelNames): Map(name -> model|null); a missing one warns and is drawn as boxes. */
-async function loadTankModels() {
-  const names = tankModelNames();
+/** The models `names` (the tanks', tank_view.js tankModelNames; the bases', base_view.js): Map(name -> model|null); the views warn about a missing one. */
+async function loadModels(names) {
   const models = await Promise.all(names.map(loadKitModel));
   return new Map(names.map((n, i) => [n, models[i]]));
 }

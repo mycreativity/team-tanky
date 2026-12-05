@@ -9,12 +9,15 @@
 // LOOK_AND_FEEL.md describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
+// The base building (tools/blender/kit/base_hq.py, base_hq near and far) gets the same file
+// checks and its footprint is level.js BASE_HQ.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RULES } from '../src/sim/rules.js';
+import { BASE_HQ } from '../src/world/level.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const KINDS = {
@@ -189,5 +192,28 @@ test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForwar
 test('tanks: no faction models are left', () => {
   for (const f of ['fleet', 'mountain']) for (const k of Object.keys(KINDS)) {
     assert.ok(!existsSync(`${MODELS}tank_${f}_${k}.glb`), `tank_${f}_${k}.glb is still there`);
+  }
+});
+
+test('base: base_hq (near and far) is one mesh node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
+  const near = model('base_hq'), far = model('base_hq_far');
+  for (const [name, m, limit] of [['base_hq', near, 3500], ['base_hq_far', far, 700]]) {
+    assert.deepEqual(Object.keys(m.nodes), ['base'], `${name} nodes`);
+    assert.equal(m.materials, 1, `${name} materials`);
+    assert.equal(m.textures, 0, `${name} textures`);
+    for (const a of m.nodes.base.mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} attributes`);
+    assert.ok(m.tris <= limit, `${name}: ${m.tris} triangles`);
+    console.log(`# ${name}: ${m.tris} triangles`);
+  }
+  // the floor's footprint: 12 m along x (front +X), 16 m along z, centred; the plinth's earth
+  // sides spread under it, below y = 0
+  for (const [i, size] of [[0, BASE_HQ.length], [2, BASE_HQ.width]]) {
+    assert.ok(near.max[i] - near.min[i] >= size && near.max[i] - near.min[i] <= size + 2, `${'xyz'[i]} extent ${(near.max[i] - near.min[i]).toFixed(2)} vs ${size}`);
+    assert.ok(Math.abs(near.max[i] + near.min[i]) <= 0.05, `centred along ${'xyz'[i]}`);
+  }
+  assert.ok(near.min[1] < -1, `the plinth reaches below the floor (${near.min[1].toFixed(2)})`);
+  for (let i = 0; i < 3; i++) {
+    const sn = near.max[i] - near.min[i], sf = far.max[i] - far.min[i];
+    assert.ok(Math.abs(sf - sn) <= 0.05 * sn && Math.abs(far.min[i] - near.min[i]) <= 0.05 * sn, `${'xyz'[i]} far [${far.min[i].toFixed(2)}, ${far.max[i].toFixed(2)}] vs near [${near.min[i].toFixed(2)}, ${near.max[i].toFixed(2)}]`);
   }
 });

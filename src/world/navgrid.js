@@ -45,12 +45,16 @@
 // level.js) blocks every cell whose centre lies within radius + TANK_RADIUS of it, or for a
 // rock pile with colliders within r + TANK_RADIUS of each collider circle (applyObstacles). Bushes, loose boulders, stones, tufts and rubble do not block.
 //
+// Base buildings (level.baseSites, base_sites.json): every cell whose centre lies within
+// TANK_RADIUS of a building's footprint (level.js baseDistance) is blocked (blockBases), so
+// tanks drive round it, on the page and the server alike.
+//
 // segmentClear checks every cell the segment touches, exactly (a cell touched only at a
 // corner or along an edge counts, up to 1e-6 m). That is a strict superset of sampling
 // every 0.5 m, so it never calls a segment clear that the sampled check would refuse.
 // A tank moving along a clear segment therefore never enters a blocked cell.
 
-import { GROUND, GROUND_SPEED, propColliders } from './level.js';
+import { GROUND, GROUND_SPEED, propColliders, baseDistance } from './level.js';
 
 export const NAV_CELL = 2; // metres
 export const TANK_RADIUS = 1.9; // metres, the tank as a circle for obstacles
@@ -114,7 +118,21 @@ export function buildNavGrid(level) {
       else if (b.muddy) { nav.speed[o] = Math.min(nav.speed[o], STANDING_WATER_SPEED); nav.mud[o] = 255; }
     }
   }
+  blockBases(nav, level.baseSites ?? []);
   applyObstacles(nav, level.props);
+  return nav;
+}
+
+/** Blocks every cell within TANK_RADIUS of a base building's footprint (see the header). Call relabelRegions after. */
+export function blockBases(nav, sites) {
+  for (const b of sites) {
+    const reach = Math.hypot(b.length, b.width) / 2 + TANK_RADIUS;
+    forEachCellInCircle(nav, b.x, b.z, reach, (o) => {
+      const x = nav.minX + (o % nav.nx) * nav.cell, z = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+      if (baseDistance(b, x, z) <= TANK_RADIUS) nav.speed[o] = 0;
+      return true;
+    });
+  }
   return nav;
 }
 
