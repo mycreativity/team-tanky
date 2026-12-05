@@ -21,7 +21,7 @@ const narrowLevel = fixtureLevel({ channel: { x: 240, bridge: { z: 141, width: 6
 /** richLevel's bridge: 14 m wide, across a sea channel at x = 260, at z = 100. */
 const bridgeLevel = richLevel();
 
-/** A column `h` metres high and 12 m across at (150, 141) on the open fixture. */
+/** A column `h` metres high and 24 m across (radius 12) at (150, 141) on the open fixture. */
 const raised = (h) => fixtureLevel({ shape: (x, z, g) => (Math.hypot(x - 150, z - 141) < 12 ? g + h : g) });
 
 const radius = (t) => RULES[t.kind].bodyRadius;
@@ -177,8 +177,10 @@ test('height bonus extends range by 1% per metre up to 30%', () => {
     const range = RULES.heavy.range * (1 + bonus);
     for (const { d, fires } of [{ d: range - 1, fires: true }, { d: range + 1, fires: false }]) {
       const m = matchWith(level, [
-        { side: 0, kind: 'heavy', x: 150, z: 141, heading: 0 }, // on the column
-        { side: 1, kind: 'heavy', x: 150 + d, z: 141, heading: Math.PI, hp: 1e9 },
+        // On the column near its east edge, so its muzzle looks over the edge: from its middle
+        // the column's own top would hide a tank below (line of sight, polish task 18).
+        { side: 0, kind: 'heavy', x: 158, z: 141, heading: 0 },
+        { side: 1, kind: 'heavy', x: 158 + d, z: 141, heading: Math.PI, hp: 1e9 },
       ]);
       const [high, low] = m.tanks;
       const dh = sampleHeight(level, high.x, high.z) - sampleHeight(level, low.x, low.z);
@@ -785,10 +787,11 @@ test('same seed, same orders gives the same match', () => {
   const shots = a.events.filter((e) => e.type === 'shot').length;
   assert.ok(shots > 10, `the sides fought (${shots} shots)`);
   assert.ok(a.events.some((e) => e.type === 'miss') && a.events.some((e) => e.type === 'hit'));
-  // The duel is decided before the 70 s are up (side 1 eliminated); the steps after the
-  // result are no-ops, so the twins are compared up to and including the result.
+  // The duel is decided before the 70 s are up (one side eliminated: side 0 before line of
+  // sight and slopes, side 1 since, polish task 18; which one is not the point); the steps
+  // after the result are no-ops, so the twins are compared up to and including the result.
   console.log(`# seeded duel: ${shots} shots, ${a.m.wrecks.length} wrecks, ${a.m.craters.length} craters, result ${JSON.stringify(a.m.result)} at ${a.m.time.toFixed(1)} s`);
-  assert.deepEqual(a.m.result, { winner: 0, reason: 'eliminated' });
+  assert.equal(a.m.result?.reason, 'eliminated');
   assert.deepEqual(a.m.result, b.m.result);
   assert.deepEqual(a.m.capture, b.m.capture);
   assert.deepEqual(a.events, b.events);

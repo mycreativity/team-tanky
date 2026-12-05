@@ -134,8 +134,11 @@ test('three points: in seeded bot-against-bot duels both sides take small points
           const big = m.points[0];
           for (const s of [0, 1]) {
             const live = m.tanks.filter((t) => t.side === s && t.hp > 0);
-            // a lone survivor holding the middle is fine: the rule is about a whole group racing there
-            const all = live.length >= 2 && live.every((t) => Math.hypot(t.x - big.x, t.z - big.z) <= big.r);
+            // a lone survivor holding the middle is fine: the rule is about a whole group racing there;
+            // so is a last stand, the badly damaged reserves back on the ring (bot.js; since line of
+            // sight, polish task 18, island_01 seed 2 ends with two of them there for a minute)
+            const lastStand = live.every((t) => t.hp / RULES[t.kind].hp < 0.35);
+            const all = live.length >= 2 && !lastStand && live.every((t) => Math.hypot(t.x - big.x, t.z - big.z) <= big.r);
             inMiddle[s] = all ? inMiddle[s] + SIM_DT : 0;
             longest[s] = Math.max(longest[s], inMiddle[s]);
           }

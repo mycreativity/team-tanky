@@ -140,7 +140,8 @@ const NEAR = 15; // metres
  * match time, kept by the match). Combat (src/sim/combat.js) keeps the id of an ordered
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
- * chase was last planned (`chase`, {x, z, time} or null).
+ * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
+ * (`sight`, null without one).
  */
 export function createTank({ id, side, kind, x, z, heading = 0 }) {
   return {
@@ -152,7 +153,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null,
     haltedAt: null, // match time of the last order given up (set by the match)
-    target: null, attackAngle: null, reload: 0, chase: null, // combat (combat.js)
+    target: null, attackAngle: null, reload: 0, chase: null, sight: null, // combat (combat.js)
   };
 }
 

@@ -7,13 +7,24 @@
 // Range: a tank's range on level ground is RULES[kind].range. Standing higher than its target
 // adds heightBonusPerMetre of it per metre of ground height (sampleHeight) between the two,
 // at most heightBonusMax; standing lower takes nothing off. Distances are on the ground plane.
-// There is no line of sight: hills and trees do not stop a shell (trees give cover, below).
+//
+// Line of sight (polish task 18; sight.js): a tank fires only at a target it sees, the straight
+// line from its muzzle to the target's hull clear of the terrain, the blocking rocks and
+// structures and the wrecks; trees do not block (they give cover, below). High ground matters
+// twice: more range and a view over crests. Combat asks sees(), which keeps each tank pair's
+// answer for SIGHT_EVERY seconds of match time (match.sight, a Map; a pair asked for the first
+// time is looked at at once), so a tank looks at most a few times a second at each enemy in
+// range. orderAttack and matchBusy ask sight.js directly and never write the cache, so asking
+// them cannot change a fight. A tank with an attack order keeps whether it sees its target in
+// `sight` (true, false, or null without a target; the page draws the attack ring dashed while
+// it is false).
 //
 // Aiming and firing, every step, for every live tank (match.tanks order):
 //   - Its gun reloads: `reload` counts down to 0 (loaded).
-//   - What it aims at: its ordered target when that is in range; else the nearest enemy in
-//     range; else (an ordered target out of range) it keeps its turret on the ordered target;
-//     else the turret turns back along the hull.
+//   - What it aims at: its ordered target when that is in range and in sight; else the
+//     nearest enemy in range and in sight; else (an ordered target out of range or out of
+//     sight) it keeps its turret on the ordered target, without firing; else the turret turns
+//     back along the hull.
 //   - The turret turns at RULES[kind].turretRate rad/s (turnTurret in drive.js). It fires
 //     when loaded, the target is in range and the turret points within AIM_TOLERANCE of it.
 //     So in range and aimed, a tank fires every `reload` seconds, standing or driving.
@@ -60,7 +71,9 @@
 // path (around it, or onto the nearest point of their region), and stop ('halted') when
 // their destination is cut off (drive.js); a wreck that closes a bridge splits the regions.
 //
-// Attack orders (orderAttack): the tanks' `target` is the enemy's id. A tank with a target:
+// Attack orders (orderAttack): the tanks' `target` is the enemy's id. A target out of sight
+// counts as out of range everywhere below: the tank chases until it is in range and sees it.
+// A tank with a target:
 //   - out of range: it chases. Its firing spot lies ATTACK_RING of its level-ground range
 //     from the target, in the direction `attackAngle`. orderAttack gives the angles: one fan
 //     centred on the side of the target the group comes from (the line from the target to
@@ -69,7 +82,8 @@
 //     fans out instead of queuing for one spot, and the heavy tanks, whose ring lies farther
 //     out, never stand on the line a light tank drives in on (one tank: straight towards
 //     itself). A chase plan makes one route search: to the firing spot, or else to the target
-//     itself, whichever first snaps (as an order does) to drivable ground in the tank's region
+//     itself (straight to the target when it is in range but out of sight: the tank drives
+//     towards it until it sees it), whichever first snaps (as an order does) to drivable ground in the tank's region
 //     within its effective range of the target, less CHASE_END_SPARE (twice ARRIVE: a tank
 //     stops up to ARRIVE short of its destination, and the range changes a little with the
 //     ground height where it stops). Neither (the target is beyond water, or behind
@@ -109,6 +123,7 @@ import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from 
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
+import { canSee } from './sight.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
@@ -126,6 +141,7 @@ const CHASE_MOVED_SHARE = 0.2; // ... or this share of the distance to it, which
 const CHASE_REPLAN = 1; // seconds between two chase plans of a tank at least
 const CHASE_END_SPARE = 2 * ARRIVE; // metres a chase's end lies inside the range at least
 const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
+const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before it is looked at again
 
 /**
  * Orders the side's tanks `ids` to attack the enemy tank `targetId`. Ids that are not live
@@ -153,7 +169,7 @@ export function orderAttack(match, side, ids, targetId) {
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
     const d = Math.hypot(target.x - t.x, target.z - t.z);
-    if (d <= effectiveRange(match, t, target)) stopSoon(match.nav, t);
+    if (d <= effectiveRange(match, t, target) && canSee(match.level, t, target, match.wrecks)) stopSoon(match.nav, t);
   }
   return { ok: true };
 }
@@ -188,12 +204,13 @@ function follow(match, t) {
   const target = liveTank(match, t.target);
   if (!target) {
     const chasing = t.chase !== null;
-    t.target = null; t.attackAngle = null; t.chase = null;
+    t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
     if (chasing) stopSoon(match.nav, t);
     return;
   }
   const d = Math.hypot(target.x - t.x, target.z - t.z), range = effectiveRange(match, t, target);
-  if (d > range) {
+  t.sight = sees(match, t, target);
+  if (d > range || !t.sight) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
     if (since >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
@@ -223,25 +240,46 @@ function chase(match, t, target) {
     return Math.hypot(p.x - target.x, p.z - target.z) <= reach - CHASE_END_SPARE ? p : null;
   };
   const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
-  const p = usable(target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range)
+  // In range but out of sight: straight towards the target until it comes into view.
+  const hidden = Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target);
+  const p = (hidden ? null : usable(target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range))
     ?? usable(target.x, target.z);
   if (p && planRoute(nav, t, p.x, p.z).ok) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }
-  t.target = null; t.attackAngle = null; t.chase = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
   stopSoon(nav, t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
 }
 
 /**
- * True while `t` has an attack target that is alive and in its range. The match keeps the
- * attack order of a tank that gives up its route in range (it stands and fires on).
+ * True while `t` has an attack target that is alive, in its range and in sight. The match keeps
+ * the attack order of a tank that gives up its route there (it stands and fires on).
  */
 export function attackInRange(match, t) {
   const target = t.target === null ? null : liveTank(match, t.target);
-  return !!target && Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target);
+  return !!target && Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target) && sees(match, t, target);
+}
+
+/**
+ * Whether `t` sees `o` now (sight.js canSee with the match's wrecks), kept per pair for
+ * SIGHT_EVERY seconds of match time in match.sight (see the header).
+ */
+export function sees(match, t, o) {
+  const cache = match.sight ?? (match.sight = new Map());
+  const key = t.id * 65536 + o.id, kept = cache.get(key);
+  if (kept && match.time - kept.at < SIGHT_EVERY - EPS) return kept.clear;
+  const clear = canSee(match.level, t, o, match.wrecks);
+  if (kept) { kept.at = match.time; kept.clear = clear; } else cache.set(key, { at: match.time, clear });
+  return clear;
+}
+
+/** Whether `t` sees `o`: the kept answer when there is one, else sight.js; never writes the cache. */
+function seesNow(match, t, o) {
+  const kept = match.sight?.get(t.id * 65536 + o.id);
+  return kept ? kept.clear : canSee(match.level, t, o, match.wrecks);
 }
 
 /** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
@@ -274,6 +312,7 @@ export function stepCombat(match) {
       if (o.id === t.target) ordered = o;
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
       if (d > rangeOver(rule.range, ground[i] - ground[j])) continue;
+      if (!sees(match, t, o)) continue;
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
@@ -290,6 +329,8 @@ export function stepCombat(match) {
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
     }
     relabelRegions(match.nav);
+    // Forget the lines of sight of the destroyed (ids are never reused).
+    if (match.sight) for (const key of match.sight.keys()) if (dead.some(({ tank }) => tank.id === Math.floor(key / 65536) || tank.id === key % 65536)) match.sight.delete(key);
     let keep = 0;
     for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
     match.tanks.length = keep;
@@ -417,8 +458,8 @@ export function amongTrees(level, x, z) {
  * True while stepping the match would change something the page shows: a duel that has not
  * ended (its clock runs towards RULES.matchTime and its capture bar may move, even with
  * nobody driving), a shell in flight, a live tank with a path, speed, an attack order or a
- * turret off its hull, or two enemies in range of each other (computed from where they
- * stand, so a match that was never stepped, or restored, wakes too). With combat off
+ * turret off its hull, or two enemies in range and in sight of each other (computed from
+ * where they stand, so a match that was never stepped, or restored, wakes too). With combat off
  * (createMatch {combat: false}) only driving and the duel's clock count. Always false once
  * match.result is set: stepMatch does nothing more. False means the page may stop stepping
  * until the next order.
@@ -435,7 +476,7 @@ export function matchBusy(match) {
     const a = live[i], b = live[j];
     if (a.side === b.side) continue;
     const d = Math.hypot(a.x - b.x, a.z - b.z);
-    if (d <= effectiveRange(match, a, b) || d <= effectiveRange(match, b, a)) return true;
+    if ((d <= effectiveRange(match, a, b) && seesNow(match, a, b)) || (d <= effectiveRange(match, b, a) && seesNow(match, b, a))) return true;
   }
   return false;
 }
