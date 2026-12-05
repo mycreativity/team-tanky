@@ -4,7 +4,10 @@
 // checkLevel(level, nav) returns the names of the broken rules, in this order:
 //   bases       each base's start area (every cell centre within startRadius of the base) is
 //               drivable, lies inside the grid, and no blocking prop reaches into it
-//               (prop centre closer than startRadius + prop radius);
+//               (prop centre closer than startRadius + prop radius); cells blocked by a base
+//               building (navgrid.js blockBases: within TANK_RADIUS of its footprint) count as
+//               clear: the building stands beside its start block on purpose
+//               (tools/base_sites.mjs keeps every start slot clear of it);
 //   connected   the two bases lie in one drivable region;
 //   two-routes  after blocking every cell within CORRIDOR (6 m) of the fastest base-to-base
 //               route, except cells in either start area, a route between the bases remains;
@@ -28,9 +31,9 @@
 // connected; otherwise `connected` already says what is wrong and those two have no meaning.
 // The check never changes `nav` (two-routes works on a copy).
 
-import { NAV_CELL, forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt, waterBodies } from './navgrid.js';
+import { NAV_CELL, TANK_RADIUS, forEachCellInCircle, nearestDrivable, regionAt, relabelRegions, speedAt, waterBodies } from './navgrid.js';
 import { findNavPath } from '../sim/navpath.js';
-import { sampleHeight } from './level.js';
+import { baseDistance, sampleHeight } from './level.js';
 
 export const CORRIDOR = 6; // metres either side of the fastest route
 export const FAIR = 1.25; // largest ratio of the two travel times to the middle
@@ -102,7 +105,12 @@ function startAreaClear(level, nav, base) {
   const r = base.startRadius;
   const maxX = nav.minX + (nav.nx - 1) * nav.cell, maxZ = nav.minZ + (nav.nz - 1) * nav.cell;
   if (base.x - r < nav.minX || base.z - r < nav.minZ || base.x + r > maxX || base.z + r > maxZ) return false;
-  if (!forEachCellInCircle(nav, base.x, base.z, r, (o) => nav.speed[o] > 0)) return false;
+  const sites = level.baseSites ?? [];
+  const building = (o) => {
+    const x = nav.minX + (o % nav.nx) * nav.cell, z = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+    return sites.some((b) => baseDistance(b, x, z) <= TANK_RADIUS);
+  };
+  if (!forEachCellInCircle(nav, base.x, base.z, r, (o) => nav.speed[o] > 0 || building(o))) return false;
   return level.props.every((p) => !p.blocks || Math.hypot(p.x - base.x, p.z - base.z) >= r + p.radius);
 }
 
