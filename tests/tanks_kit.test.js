@@ -1,5 +1,5 @@
-// Faction tank models (tools/blender/kit/tanks.py): a light and a heavy tank for the fleet and
-// the mountain faction, each a near and a far GLB in the kit conventions (glTF Y-up, metres, one
+// The tank models (tools/blender/kit/tanks.py): a light and a heavy tank, the same for both sides
+// (painted per side at runtime), each a near and a far GLB in the kit conventions (glTF Y-up, metres, one
 // material, vertex colours, no textures, POSITION, NORMAL, COLOR_0, _PART). The nodes: `hull`
 // (hull, tracks and everything fixed to them), `turret` (a child of `hull`, its origin on the
 // turret ring), `gun` (a child of `turret`, its origin at the mantlet) and the empty `muzzle` (a
@@ -8,17 +8,21 @@
 // "Length" in the brief's table is the hull's length with its tracks (what the 7 m tank of
 // LOOK_AND_FEEL.md describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
+// The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
+// The base building (tools/blender/kit/base_hq.py, base_hq near and far) gets the same file
+// checks and its footprint is level.js BASE_HQ.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { RULES } from '../src/sim/rules.js';
+import { BASE_HQ } from '../src/world/level.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
-const FACTIONS = ['fleet', 'mountain'];
 const KINDS = {
-  light: { length: [5.5, 6.5], maxWidth: 3.4, near: 3000, far: 600 },
-  heavy: { length: [7.0, 7.5], maxWidth: 3.8, near: 3000, far: 600 },
+  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 3000, far: 600 },
+  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -87,9 +91,9 @@ function model(name) {
 
 const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps);
 
-for (const faction of FACTIONS) {
+{
   for (const [kind, spec] of Object.entries(KINDS)) {
-    const base = `tank_${faction}_${kind}`;
+    const base = `tank_${kind}`;
 
     test(`tanks: ${base} (near and far) has hull, turret on the hull, gun on the turret and an empty muzzle`, () => {
       for (const name of [base, `${base}_far`]) {
@@ -161,9 +165,9 @@ for (const faction of FACTIONS) {
     });
   }
 
-  test(`tanks: the ${faction} heavy is bigger than the light and has the long gun, overhanging the nose by about 1.2 m`, () => {
-    const light = model(`tank_${faction}_light`);
-    const heavy = model(`tank_${faction}_heavy`);
+  test('tanks: the heavy is bigger than the light and has the long gun, overhanging the nose by about 1.2 m', () => {
+    const light = model('tank_light');
+    const heavy = model('tank_heavy');
     const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
     const overhang = (m) => m.nodes.muzzle.world[0] - m.nodes.hull.mesh.max[0];
     assert.ok(reach(heavy) >= 1.5 * reach(light), `gun reach heavy ${reach(heavy).toFixed(2)} vs light ${reach(light).toFixed(2)} m`);
@@ -177,12 +181,39 @@ for (const faction of FACTIONS) {
   });
 }
 
-test('tanks: the mountain tanks stand taller than the fleet tanks (tall and angular against low and round)', () => {
+test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
   for (const kind of Object.keys(KINDS)) {
-    // the gun's height (its mantlet) stands for the body: the fleet's mast and pennant top it
-    const gunHeight = (name) => model(name).nodes.gun.world[1];
-    const m = gunHeight(`tank_mountain_${kind}`);
-    const f = gunHeight(`tank_fleet_${kind}`);
-    assert.ok(m >= f + 0.15, `${kind}: mountain gun height ${m.toFixed(2)} vs fleet ${f.toFixed(2)} m`);
+    const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
+    assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
+    assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
+  }
+});
+
+test('tanks: no faction models are left', () => {
+  for (const f of ['fleet', 'mountain']) for (const k of Object.keys(KINDS)) {
+    assert.ok(!existsSync(`${MODELS}tank_${f}_${k}.glb`), `tank_${f}_${k}.glb is still there`);
+  }
+});
+
+test('base: base_hq (near and far) is one mesh node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
+  const near = model('base_hq'), far = model('base_hq_far');
+  for (const [name, m, limit] of [['base_hq', near, 3500], ['base_hq_far', far, 700]]) {
+    assert.deepEqual(Object.keys(m.nodes), ['base'], `${name} nodes`);
+    assert.equal(m.materials, 1, `${name} materials`);
+    assert.equal(m.textures, 0, `${name} textures`);
+    for (const a of m.nodes.base.mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} attributes`);
+    assert.ok(m.tris <= limit, `${name}: ${m.tris} triangles`);
+    console.log(`# ${name}: ${m.tris} triangles`);
+  }
+  // the floor's footprint: 12 m along x (front +X), 16 m along z, centred; the plinth's earth
+  // sides spread under it, below y = 0
+  for (const [i, size] of [[0, BASE_HQ.length], [2, BASE_HQ.width]]) {
+    assert.ok(near.max[i] - near.min[i] >= size && near.max[i] - near.min[i] <= size + 2, `${'xyz'[i]} extent ${(near.max[i] - near.min[i]).toFixed(2)} vs ${size}`);
+    assert.ok(Math.abs(near.max[i] + near.min[i]) <= 0.05, `centred along ${'xyz'[i]}`);
+  }
+  assert.ok(near.min[1] < -1, `the plinth reaches below the floor (${near.min[1].toFixed(2)})`);
+  for (let i = 0; i < 3; i++) {
+    const sn = near.max[i] - near.min[i], sf = far.max[i] - far.min[i];
+    assert.ok(Math.abs(sf - sn) <= 0.05 * sn && Math.abs(far.min[i] - near.min[i]) <= 0.05 * sn, `${'xyz'[i]} far [${far.min[i].toFixed(2)}, ${far.max[i].toFixed(2)}] vs near [${near.min[i].toFixed(2)}, ${near.max[i].toFixed(2)}]`);
   }
 });

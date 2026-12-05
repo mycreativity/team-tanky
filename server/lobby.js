@@ -48,7 +48,9 @@
 // stalls the loop; a person tapping orders never notices the limit. Only while playing, only for the
 // sender's side; orders for tanks that are not its live tanks change nothing (orderMove and
 // orderAttack ignore them), and only a move refused as 'blocked' or 'unreachable' is answered
-// ('refused').
+// ('refused'). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
+// and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
+// for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -91,7 +93,7 @@
 //     two players.
 
 import { RULES } from '../src/sim/rules.js';
-import { orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -290,6 +292,9 @@ export function createLobby({
     if (o.type === 'move') {
       const r = orderMove(match, c.side, o.ids, o.x, o.z);
       if (!r.ok && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: o.x, z: o.z });
+    } else if (o.type === 'buy') {
+      const r = orderBuy(match, c.side, o.kind);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, buy: o.kind });
     } else orderAttack(match, c.side, o.ids, o.target);
   }
 
@@ -319,7 +324,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

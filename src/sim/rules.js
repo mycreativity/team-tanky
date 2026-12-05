@@ -15,8 +15,9 @@
 //   turretRate  rad/s the turret turns relative to the ground (builder's value: the light
 //               turret is quicker)
 //   muzzleForward, muzzleHeight  metres from the hull centre along the turret and above the
-//               ground to where a shell leaves (builder's values, measured roughly on the tank
-//               models of src/render/tank_view.js; the turret pivot offset is left out)
+//               ground to where a shell leaves: the muzzle of the tank models
+//               (tools/blender/kit/tanks.py, task 16) with the turret facing forward, checked by
+//               tests/tanks_kit.test.js (the turret pivot offset is left out)
 //   crater      metres, the radius of the crater a miss of this gun leaves on land (the bowl's
 //               edge; the thrown earth reaches about half as far again): the heavy gun's shell
 //               digs a clearly bigger hole than the light one's. Picture only: a crater never
@@ -26,8 +27,8 @@
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
 
 export const RULES = {
-  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.6, muzzleHeight: 2, crater: 1.3, uphillK: 1.6 },
-  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 2.4, crater: 1.9, uphillK: 2 },
+  light: { hp: 100, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 1.3, uphillK: 1.6 },
+  heavy: { hp: 260, speedFactor: 0.8, range: 55, damage: 50, reload: 3, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2 },
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
@@ -36,6 +37,13 @@ export const RULES = {
   captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
   scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)
   matchTime: 600, // seconds in a duel
-  duelStart: { light: 3, heavy: 2 }, // tanks per side at the start of a duel
+  duelStart: { light: 2, heavy: 1 }, // tanks per side at the start of a duel (task 17: the spec's starting tanks)
+  // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
+  income: 5, // money a second every side earns, always
+  incomePerPoint: 2, // money a second on top for each capture point the side owns
+  incomeBonus2: 5, // money a second on top while the side owns at least 2 points
+  startMoney: 300, // money per side at the start
+  cost: { light: 100, heavy: 250 }, // the price of a tank
+  unitCap: 8, // live tanks a side may have at most (wrecks do not count)
   abandonTime: 120, // seconds with both players gone before a match ends
 };

@@ -1,0 +1,38 @@
+// The side colours (src/ui/sides.js): one table for the paint, the fittings and the marks
+// (SIDE_COLOR), and the two sides apart in lightness as well as hue, for colour-blind players.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SIDES, SIDE_COLOR } from '../src/ui/sides.js';
+
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** Relative luminance (WCAG) of an sRGB hex. */
+const luminance = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.2126 * lin((n >> 16) / 255) + 0.7152 * lin(((n >> 8) & 255) / 255) + 0.0722 * lin((n & 255) / 255);
+};
+const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+
+test('sides: two sides, each with a paint, a fittings and a mark colour as #rrggbb; SIDE_COLOR is the marks', () => {
+  assert.equal(SIDES.length, 2);
+  for (const s of SIDES) for (const k of ['paint', 'fittings', 'mark']) assert.match(s[k], /^#[0-9a-f]{6}$/i, k);
+  assert.deepEqual(SIDE_COLOR, SIDES.map((s) => s.mark));
+});
+
+test('sides: the paints and the marks differ in lightness (luminance ratio at least 1.6), side 0 is the green-blue one', () => {
+  assert.ok(ratio(SIDES[0].paint, SIDES[1].paint) >= 1.6, `paints ${ratio(SIDES[0].paint, SIDES[1].paint).toFixed(2)}`);
+  assert.ok(ratio(SIDES[0].mark, SIDES[1].mark) >= 1.6, `marks ${ratio(SIDES[0].mark, SIDES[1].mark).toFixed(2)}`);
+  const rgb = (hex) => [0, 8, 16].map((k) => (parseInt(hex.slice(1), 16) >> (16 - k)) & 255);
+  for (const k of ['paint', 'mark']) {
+    const [r0, , b0] = rgb(SIDES[0][k]), [r1, , b1] = rgb(SIDES[1][k]);
+    assert.ok(b0 > r0 && r1 > b1, `${k}: side 0 leans blue, side 1 red`);
+  }
+  // the marks are lighter than their paints (thin rings on grass)
+  for (const s of SIDES) assert.ok(luminance(s.mark) > luminance(s.paint), `${s.mark} lighter than ${s.paint}`);
+});
+
+test('style.css --you and --enemy mirror SIDE_COLOR', async () => {
+  const css = (await import('node:fs')).readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/--you:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[0]);
+  assert.equal(css.match(/--enemy:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[1]);
+});

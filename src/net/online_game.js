@@ -35,7 +35,10 @@
 // - Orders: a tap with a selection sends move or attack at once and the ring shows at once
 //   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
 //   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
-//   refused point.
+//   refused point. A buy button sends {type: 'buy', kind} (task 17) when the snapshot's money
+//   and tanks say it can buy; a refused buy has only the refused cue.
+// - Money and buy buttons (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
+//   the newest snapshot's money and rate for this player's side.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
 //   camera stays where ?view put it until the first match state has come (so the debug
@@ -74,6 +77,7 @@ import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, captureMoved, groundEvent } from '../ui/hints.js';
 import { baseOf } from '../sim/match.js';
+import { buyStateInto, liveOf } from '../ui/buy_panel.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
@@ -244,6 +248,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       requestRender();
     },
     onRefused(msg) {
+      if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -267,6 +272,9 @@ export function createOnline(level, stage, terrain, models, wear, {
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame
   let events = [], capture = null, points = null, newMatch = false; // the last frame's, for the edge markers
+  let money = [0, 0];
+  const buyArgs = { money: 0, rate: 0, side: 0, capture: null, units: null }; // reused every frame
+  const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
@@ -296,6 +304,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     set hud(h) { hud = h; showLobby(); },
     /** The health bars (main.js sets them). */
     bars: null,
+    /** Money and the buy buttons (main.js sets them). */
+    buyPanel: null,
     get side() { return side; },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
@@ -328,6 +338,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.points = f.points; hudArgs.capture = f.capture; hudArgs.score = f.score; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
         hud.update(hudArgs);
+      }
+      money = f.money;
+      if (play.buyPanel && seated()) {
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.capture = f.capture; buyArgs.units = units;
+        play.buyPanel.update(buyArgs);
       }
       if (hints) hintFrame(time, viewRect, f.capture, f.t);
       if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
@@ -364,6 +379,16 @@ export function createOnline(level, stage, terrain, models, wear, {
           if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
         }
       }
+    },
+    /**
+     * A buy button: sends {type: 'buy', kind} when the picture says it can buy (the buy cue at once,
+     * as a move's); otherwise, or when it could not be sent, the refused cue. The server may
+     * still refuse (a blocked spawn spot): then its answer gives the refused cue.
+     */
+    buy(kind) {
+      if (!seated() || state !== 'playing' || result) return;
+      const ok = buyStateInto(money[side], liveOf(units, side), kind, _buy).state === 'ready' && client.send({ type: 'buy', kind });
+      cues?.fire(ok ? 'buy' : 'refused');
     },
     selectAll() {
       if (!seated()) return;

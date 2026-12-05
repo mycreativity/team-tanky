@@ -17,6 +17,8 @@
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
+//   {type: 'buy', kind}            the sender's side buys a tank, `kind` 'light' | 'heavy'
+//                                  (src/sim/match.js orderBuy)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -38,15 +40,18 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    points, capture, score, result, stats, stamps}
+//    points, capture, score, money, rate, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
-//   {type: 'snap', t, tanks, routes, shells, capture, score, time, events, stamps}
+//   {type: 'snap', t, tanks, routes, shells, capture, score, money, rate, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //   {type: 'refused', reason, x, z}
 //       A move order nobody could carry out ('blocked' or 'unreachable') at the ordered point.
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
+//   {type: 'refused', reason, buy}
+//       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'blocked' (orderBuy;
+//       no x or z: there is no point to mark).
 //
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
@@ -67,8 +72,10 @@
 //            state only: the page draws the rings where the server counts them
 //   capture  one bar {owner: 0 | 1 | null, progress: -1..1} (+1 is fully side 0) per point
 //   score    [side 0, side 1] the score meters in seconds (src/sim/score.js)
+//   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100
+//   rate     [side 0, side 1] the money each side earns a second
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, points} (src/sim/stats.js,
+//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, points, bought} (src/sim/stats.js,
 //            points in seconds rounded to 1/1000): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
@@ -121,6 +128,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'attack':
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
+    case 'buy':
+      return m.kind === 'light' || m.kind === 'heavy' ? { type: 'buy', kind: m.kind } : null;
     default:
       return null;
   }
@@ -183,7 +192,7 @@ function clock(match) {
 /** The statistics as sent (see the header), or null. */
 function statsOf(match) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, points: r3(s.points) }));
+  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, points: r3(s.points), bought: s.bought ?? 0 }));
 }
 
 function captureOf(match) {
@@ -192,6 +201,14 @@ function captureOf(match) {
 
 function scoreOf(match) {
   return (match.score ?? [0, 0]).map(r3);
+}
+
+function moneyOf(match) {
+  return (match.money ?? [0, 0]).map(r2);
+}
+
+function rateOf(match) {
+  return (match.rate ?? [0, 0]).map(r3);
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
@@ -223,6 +240,8 @@ export function encodeFull(match, side = null, state = null, level = null) {
     points: (match.points ?? []).map((p) => ({ x: r2(p.x), z: r2(p.z), r: r2(p.r), size: p.size })),
     capture: captureOf(match),
     score: scoreOf(match),
+    money: moneyOf(match),
+    rate: rateOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match),
     stamps: stampsFrom(match, 0),
@@ -242,6 +261,8 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     shells: match.shells.map(shellTuple),
     capture: captureOf(match),
     score: scoreOf(match),
+    money: moneyOf(match),
+    rate: rateOf(match),
     events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };

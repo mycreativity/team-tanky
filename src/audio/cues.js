@@ -4,7 +4,7 @@
 // (tests/cues.test.js).
 //
 // API (task 08's match moments use the same object):
-//   cues.fire(name)               one cue by name (CUES): 'select' 'move' 'attack' 'refused' 'button'
+//   cues.fire(name)               one cue by name (CUES): 'select' 'move' 'attack' 'refused' 'buy' 'button'
 //                                 'plateau_taken' 'plateau_lost' 'tank_lost' 'last_minute' 'win' 'lose'
 //                                 'draw'. True when it sounded or buzzed; false when the repeat guard
 //                                 held it back (the same cue within MIN_GAP_MS) or the name is unknown.
@@ -31,6 +31,7 @@ export const CUES = {
   move: { sound: 'cue_move', haptic: 'tick' },
   attack: { sound: 'cue_attack', haptic: 'tick' },
   refused: { sound: 'cue_refused', haptic: 'double' },
+  buy: { sound: 'cue_move', haptic: 'tick' }, // task 17: a tank bought; the order sound until a buy sound of its own is chosen
   button: { sound: 'cue_button', haptic: null },
   plateau_taken: { sound: 'cue_plateau_taken', haptic: 'long' },
   plateau_lost: { sound: 'cue_plateau_lost', haptic: 'long' },

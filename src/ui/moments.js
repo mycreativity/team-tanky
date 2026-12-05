@@ -1,7 +1,7 @@
 // The match's moments (task 08), pure so the rules of which text shows when have Node tests
 // (tests/moments.test.js); the DOM is src/ui/match_hud.js.
 //   - The opening: while the match clock is under OPENING_S seconds and there is no result, a
-//     banner names your team and side of the island ("Bluejackets · west bay") over the goal.
+//     banner names your side by its colour and base ("Green · west bay") over the goal.
 //     Driven by match time, not by events: a reconnect in the middle of a match comes in with
 //     a later time and sees no banner; a rematch (the clock back at 0, also while the server
 //     holds the new match for pages moving to another island) opens again; the sandbox, the
@@ -18,8 +18,9 @@
 //     announced that happened before. The result clears the line. The sounds for these turns
 //     are task 05's cues (src/audio/cues.js), fired from the events and the clock already.
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js).
-// TEXTS holds every string, from art/BRAND.md's string table where it has them (team names,
-// "· west bay", the Podium lines); the rest is plain. Player text calls them "points", the big
+// TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay", the
+// Podium lines); the rest is plain. The factions are paused (task 16): a side is its colour
+// (src/ui/sides.js) and its base. Player text calls them "points", the big
 // one the Podium. Task 11 swaps them here.
 // The computer opponent is never named.
 
@@ -32,8 +33,8 @@ const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new ma
 
 export const TEXTS = {
   opening: [
-    { team: 'Bluejackets', place: 'west bay' }, // side 0: the bay base, blue
-    { team: 'Brood', place: 'east massif' }, // side 1: the massif base; the rust tanks stand in for the Brood (BRAND.md)
+    { team: 'Green', place: 'west bay' }, // side 0: the bay base, green / dark blue
+    { team: 'Red', place: 'east massif' }, // side 1: the massif base, red / brown
   ],
   goal: 'Knock them out, or hold 2 of the 3 points.',
   goalOne: 'Knock them out, or hold the Podium.', // a level with a single point
@@ -46,7 +47,7 @@ export const TEXTS = {
     twoEnemy: 'The enemy holds 2 points: their score runs',
     lastMinute: 'One minute left',
   },
-  stats: { you: 'You', enemy: 'Enemy', score: 'Score', destroyed: 'Tanks destroyed', hitRate: 'Hit rate', points: 'Time on points' },
+  stats: { you: 'You', enemy: 'Enemy', score: 'Score', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', points: 'Time on points' },
 };
 
 const isSide = (s) => s === 0 || s === 1;
@@ -120,6 +121,7 @@ export function endStats(stats, side, score = null) {
   const L = TEXTS.stats;
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
+    ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
     { label: L.hitRate, you: rate(you), enemy: rate(enemy) },
     { label: L.points, you: minSec(you.points), enemy: minSec(enemy.points) },
   ];

@@ -14,8 +14,8 @@
   --white: #fff;
   --black: #111;
   --sky: #a9c2d2;                 /* the page ground before the first frame */
-  --you: #6d8398;                 /* the two sides (src/ui/sides.js) */
-  --enemy: #ad5f36;
+  --you: #7fb3bd;                 /* the two sides: SIDE_COLOR in src/ui/sides.js (tests/sides.test.js) */
+  --enemy: #c0612f;
   --late: #f0c27a;                /* the clock in the last minute */
   --win: #f2dfae;
   --lose: #e6b19a;
@@ -220,9 +220,10 @@ body {
   pointer-events: none;
 }
 
-/* The game's buttons (ui/hud.js): [All] at the bottom left, the sandbox's West / East switch at
-   the bottom right (where milestone 3's buy buttons go later). Thumb-sized (44 px and more),
-   inside the safe area; the layer itself catches no taps, only its buttons do. */
+/* The game's buttons (ui/hud.js): [All] at the bottom left, the sandbox's West / East switch beside
+   it, the buy buttons at the bottom right and the money at the top left (ui/buy_panel.js).
+   Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
+   buttons do. */
 #controls {
   position: fixed;
   inset: 0;
@@ -254,7 +255,7 @@ body {
 html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #side-switch {
   position: absolute;
-  right: max(var(--edge), env(safe-area-inset-right));
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + 64px + var(--space-3)); /* right of [All] (min-width 64 px) */
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   gap: 2px;
@@ -263,6 +264,82 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-l) 0 0 var(--radius-l); }
 #side-switch button:last-child { border-radius: 0 var(--radius-l) var(--radius-l) 0; }
 #side-switch button[aria-pressed="true"] { background: rgba(var(--ink-rgb), 0.88); color: var(--ink-dark); box-shadow: inset 0 -3px 0 var(--side, transparent); }
+
+/* Money (ui/buy_panel.js): top left, beside the menu button, as tall as it; catches no taps.
+   "340 · +14/s"; the rate pulses once when the two-point bonus starts (opacity only). */
+#money {
+  position: absolute;
+  top: max(var(--edge), env(safe-area-inset-top));
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-3));
+  height: var(--tap);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-l);
+  background: rgba(var(--panel-rgb), 0.45);
+  color: var(--ink);
+  font: 600 var(--text-body)/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#money .money-sep { opacity: 0.6; }
+#money .money-rate { font-size: var(--text-m); opacity: 0.85; }
+#money .money-rate[data-pulse="a"] { animation: money-pulse-a var(--dur-pulse) ease-out 2; }
+#money .money-rate[data-pulse="b"] { animation: money-pulse-b var(--dur-pulse) ease-out 2; }
+@keyframes money-pulse-a { 0%, 100% { opacity: 0.85; } 50% { opacity: 0.2; } }
+@keyframes money-pulse-b { 0%, 100% { opacity: 0.85; } 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) {
+  #money .money-rate[data-pulse] { animation: none; }
+}
+/* The buy buttons (ui/buy_panel.js): bottom right, a picture of the tank over its price and a
+   bar along the foot that fills with the money. 'short': dimmed until the money covers the
+   price; 'full': at the cap, the bar hidden. */
+#buy {
+  position: absolute;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  display: flex;
+  gap: var(--space-3);
+}
+#controls .buy-button {
+  position: relative;
+  width: 84px;
+  height: 64px;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  font: 700 var(--text-m)/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+#controls .buy-button .buy-picture { width: 64px; height: 32px; object-fit: contain; pointer-events: none; }
+#controls .buy-button .buy-bar {
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-1);
+  height: 3px;
+  border-radius: var(--radius-xs);
+  background: rgba(var(--black-rgb), 0.35);
+  overflow: hidden;
+}
+#controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(0); transform-origin: left center; }
+#controls .buy-button[data-state="ready"] .buy-fill { background: var(--win); }
+#controls .buy-button[data-state="short"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#controls .buy-button[data-state="short"] .buy-picture { opacity: 0.45; }
+#controls .buy-button[data-state="short"] .buy-fill { background: rgba(var(--ink-rgb), 0.7); }
+#controls .buy-button[data-state="full"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#controls .buy-button[data-state="full"] .buy-picture { opacity: 0.45; }
+#controls .buy-button[data-state="full"] .buy-bar { visibility: hidden; }
+/* Online: money and buying only while this player's match is playing, as [All]. */
+html[data-lobby]:not([data-lobby="playing"]) #money,
+html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 
 /* The match HUD (ui/match_hud.js): top centre, between the menu button (left) and the frame-rate
    line (right); catches no taps. The clock over the points row: your end on the left in your

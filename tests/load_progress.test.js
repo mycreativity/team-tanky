@@ -179,7 +179,7 @@ test('expectSizes registers the level, its models, the tanks and (painted) the g
   const lists = {
     'levels/z/sizes.json': { files: { 'levels/z/level.json': 10, 'levels/z/height.u16': 90 }, models: ['pine_a'] },
     'assets/sizes.json': { files: {
-      'assets/models/pine_a.glb': 100, 'assets/models/rock_x.glb': 5000, 'assets/models/tank_fleet_light.glb': 50,
+      'assets/models/pine_a.glb': 100, 'assets/models/rock_x.glb': 5000, 'assets/models/tank_light.glb': 50,
       'assets/textures/grass.jpg': 200, 'assets/decals/atlas.png': 300,
     } },
   };

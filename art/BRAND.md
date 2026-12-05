@@ -1,5 +1,7 @@
 # Brand: Team Tanky
 
+> **Factions are paused in the game (owner, 5 December 2026):** both sides drive the same two tanks and have the same base, told apart by colour (side 0 green / dark blue, side 1 red / brown; `src/ui/sides.js`). The faction names, tanks and art below stay here for later; the game's text does not use them (polish task 16).
+
 > **Confirmed by the owner on 4 December 2026** ("ja, merk is goed, ga door"). Tasks 11, 12 and 13 build from this document.
 >
 > **How it got here (polish task 10):** round 1 showed three calm directions for the island; round 2 added the owner's wish for an alien invasion, dystopian and cheerful, in three new directions; in round 3 the owner picked a mix (E's colours, F's glow, D's rounded shapes, more hand-made, the island as the arena); in round 4 the owner kept the name Team Tanky and asked for three playable teams with their own tanks, clearly different from each other. The page `art/brand/index.html` shows every round.

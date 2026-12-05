@@ -15,6 +15,8 @@
 //   points    [{x, z, r, size}] the capture points from the last full state ([] before one)
 //   capture   [{owner, progress}] one bar per point, the newest snapshot's
 //   score     [side 0, side 1] the score meters in seconds, the newest snapshot's
+//   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
+//   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
@@ -106,6 +108,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let points = [];
   let capture = [];
   let score = [0, 0];
+  let money = [0, 0];
+  let rate = [0, 0];
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -128,6 +132,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     points = [];
     capture = [];
     score = [0, 0];
+    money = [0, 0];
+    rate = [0, 0];
     time = null;
     lastT = null;
     result = null;
@@ -185,6 +191,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       points = f.points ?? points;
       capture = f.capture ?? capture;
       score = f.score ?? score;
+      money = f.money ?? money;
+      rate = f.rate ?? rate;
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -207,6 +215,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = s.routes ?? {};
       capture = s.capture ?? capture;
       score = s.score ?? score;
+      money = s.money ?? money;
+      rate = s.rate ?? rate;
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count });
@@ -237,7 +247,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, points, capture, score, shells: flying, wrecks, craters, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, points, capture, score, money, rate, shells: flying, wrecks, craters, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
