@@ -88,9 +88,9 @@ test('a scripted duel: the statistics match the events and add up', () => {
     // the invariants of the brief
     assert.equal(got.destroyed, m.stats[1 - side].lost, 'one side\'s destroyed is the other\'s lost');
     assert.ok(got.hits <= got.shots, 'hits never exceed shots');
-    assert.ok(got.points <= m.time + 1e-6, 'points time at most (one point) the match time');
+    assert.ok(got.points <= m.time + 1e-6, 'time on points at most the match time');
   }
-  assert.ok(m.stats[0].points + m.stats[1].points <= m.time + 1e-6, 'one owner at a time');
+  assert.ok(m.stats[0].points + m.stats[1].points <= m.time + 1e-6, 'one owner at a time (single point)');
   assert.ok(m.stats[0].shots > 5 && m.stats[1].shots > 0, `they fought (${m.stats[0].shots} / ${m.stats[1].shots} shots)`);
   assert.ok(m.stats[0].points > 0, 'side 0 held the point for a while');
   assert.equal(m.stats[0].lost + m.stats[1].lost, m.wrecks.length, 'every wreck is one tank lost');

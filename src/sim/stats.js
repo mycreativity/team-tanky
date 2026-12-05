@@ -13,9 +13,9 @@
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
-//   - points: SIM_DT seconds for each point a side owns after the step (capture.js owner, not
-//     the bar's lean), so two points held for 10 s count 20. On a single-point level this is
-//     the time on the plateau; the score meters (score.js) say how long a side held two.
+//   - points: SIM_DT seconds, once per step for each side that owns at least one point after the
+//     step (capture.js owner, not the bar's lean), so a side's time never exceeds the match
+//     length however many points it holds; the score meters (score.js) say how long it held two.
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
 import { SIM_DT } from './drive.js';
@@ -53,5 +53,8 @@ export function tallyStep(match, from) {
     }
   }
   const bars = match.capture ?? [];
-  for (let i = 0; i < bars.length; i++) if (isSide(bars[i].owner)) stats[bars[i].owner].points += SIM_DT;
+  let has0 = false, has1 = false;
+  for (let i = 0; i < bars.length; i++) { if (bars[i].owner === 0) has0 = true; else if (bars[i].owner === 1) has1 = true; }
+  if (has0) stats[0].points += SIM_DT;
+  if (has1) stats[1].points += SIM_DT;
 }
