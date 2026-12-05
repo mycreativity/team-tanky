@@ -138,4 +138,8 @@ test('the end statistics from your side: score, tanks destroyed, hit rate and ti
   assert.deepEqual(theirs.map((r) => [r.you, r.enemy]), [['41', '180'], ['1', '3'], ['–', '58%'], ['0:00', '1:22']]);
   assert.equal(endStats(stats, 0).length, 3, 'no meters (one point): no score row');
   assert.equal(endStats(null, 0), null, 'no statistics (an older server): no table');
+  // Task 17: tanks bought, after tanks destroyed.
+  const bought = endStats([{ ...stats[0], bought: 4 }, { ...stats[1], bought: 2 }], 1, [180, 41.7]);
+  assert.deepEqual(bought.map((r) => r.label), ['Score', 'Tanks destroyed', 'Tanks bought', 'Hit rate', 'Time on points']);
+  assert.deepEqual(bought[2], { label: 'Tanks bought', you: '2', enemy: '4' });
 });

@@ -46,7 +46,7 @@ export const TEXTS = {
     twoEnemy: 'The enemy holds 2 points: their score runs',
     lastMinute: 'One minute left',
   },
-  stats: { you: 'You', enemy: 'Enemy', score: 'Score', destroyed: 'Tanks destroyed', hitRate: 'Hit rate', points: 'Time on points' },
+  stats: { you: 'You', enemy: 'Enemy', score: 'Score', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', points: 'Time on points' },
 };
 
 const isSide = (s) => s === 0 || s === 1;
@@ -120,6 +120,7 @@ export function endStats(stats, side, score = null) {
   const L = TEXTS.stats;
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
+    ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
     { label: L.hitRate, you: rate(you), enemy: rate(enemy) },
     { label: L.points, you: minSec(you.points), enemy: minSec(enemy.points) },
   ];

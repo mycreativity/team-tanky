@@ -44,7 +44,7 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
-//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setPoints,
+//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setPoints / setMoney / buy,
 //                           test hooks that drive the duel;
 //                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
 //                           ?debug also shows the frame-rate readout);
@@ -115,7 +115,7 @@ import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
 import { createSettingsSheet } from './ui/settings_sheet.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
-import { createMatch, orderMove, orderAttack, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
+import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, SIM_DT } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
@@ -125,6 +125,7 @@ import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { createMatchHud } from './ui/match_hud.js';
+import { createBuyPanel } from './ui/buy_panel.js';
 import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
@@ -239,10 +240,11 @@ async function main() {
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). [All] has the
-  // select cue instead. After the button's own handler (which unlocks the audio), so the first click may be silent.
+  // select cue instead, a buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
+  // unlocks the audio), so the first click may be silent.
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && b.id !== 'select-all') cues.fire('button');
+    if (b && !b.disabled && b.id !== 'select-all' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -518,6 +520,10 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
+    // Money top left and the buy buttons bottom right (ui/buy_panel.js), in the buttons' layer.
+    play.buyPanel = createBuyPanel(controls.element, {
+      onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
+    });
     // The match HUD (clock, point marks and score meters, end screen with [Rematch]) and the health bars, for
     // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
     // back to your side's tanks (at their bases again), as the side switch does, since the new
@@ -767,6 +773,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, capture: null, units: null }; // reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -810,6 +817,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     tanks, selection, wear, spray, combat,
     hud: null,
     bars: null,
+    buyPanel: null, // money and the buy buttons (main.js sets it)
     /** The match events drained in the last frame (oldest first), and an optional listener for them. */
     events: [],
     onEvents: null,
@@ -872,6 +880,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.points = match.points; hudArgs.capture = match.capture; hudArgs.score = match.score; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
         play.hud.update(hudArgs);
+      }
+      if (play.buyPanel) {
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.capture = match.capture; buyArgs.units = match.tanks;
+        play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);
       cues.clock(match.time, match.result, side); // the last minute, and the end phrase with the end card
@@ -946,6 +958,19 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       cues.select(ids);
       hintSelect(ids);
       showSelection();
+    },
+    /** A buy button (and tanky.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
+    buy(kind, s = side) {
+      const result = orderBuy(match, s, kind);
+      cues.fire(result.ok ? 'buy' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** Debug: sets the side's money (for the buy buttons' states in the screenshots). */
+    setMoney(s, money) {
+      match.money[s] = money;
+      wake();
+      return match.money;
     },
     setSide(s) {
       side = s;

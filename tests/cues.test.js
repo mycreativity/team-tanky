@@ -17,7 +17,7 @@ function rig({ sound = true } = {}) {
 test('the table: every row of the spec, sound and haptic', () => {
   const want = {
     select: ['cue_select', 'tick'], move: ['cue_move', 'tick'], attack: ['cue_attack', 'tick'],
-    refused: ['cue_refused', 'double'], button: ['cue_button', null],
+    refused: ['cue_refused', 'double'], buy: ['cue_move', 'tick'], button: ['cue_button', null],
     plateau_taken: ['cue_plateau_taken', 'long'], plateau_lost: ['cue_plateau_lost', 'long'],
     tank_lost: ['cue_tank_lost', 'long'], last_minute: ['cue_last_minute', null],
     win: ['cue_win', 'long'], lose: ['cue_lose', 'long'], draw: ['cue_draw', 'long'],

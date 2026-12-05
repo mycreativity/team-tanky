@@ -495,8 +495,9 @@ export function createBot(side, { seed = 1 } = {}) {
 }
 
 /**
- * Carries out a bot's orders the way the server carries out a player's: think() about every
- * second, then at most one order a step, from the bot's side only, with a player's order
+ * Carries out a bot's orders the way the server carries out a player's (a buy too: orderBuy):
+ * think() about every second, then at most one order a step (one whose tanks or target died
+ * since the think is dropped), from the bot's side only, with a player's order
  * credit (`every` steps per order, `burst` saved up), never in a step where `busy` (a player's
  * order was carried out, or chases wait in the route-search queue for more than a few steps).
  * step(match, {busy}) once per match step, before stepMatch. Returns {bot, step, stats}.

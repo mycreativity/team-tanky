@@ -1,7 +1,8 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
 // #controls): [All] at the bottom left selects all your tanks. The sandbox adds a West / East
-// switch at the bottom right (which side you order; the pressed one has a line in its side's
-// colour). The buy buttons of milestone 3 take the bottom right; the switch then moves. The fps readout (main.js), the debug gear, the match
+// switch right of it (which side you order; the pressed one has a line in its side's colour).
+// The money and the buy buttons (ui/buy_panel.js, task 17) live in this layer too: top left and
+// bottom right. The fps readout (main.js), the debug gear, the match
 // HUD at the top centre (match_hud.js) and the health bars (health_bars.js) are not part of it.
 
 import { SIDE_COLOR } from './sides.js';
