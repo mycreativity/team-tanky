@@ -77,9 +77,10 @@ import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_DISTANCE, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
+export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
 import {
   BLOB_NOT_DRAWN, buildCells, CASTER_MARGINS, casterFar, lodKeepRange, lodRangeOut, partition, refillMargin, refillStep,
   reorderInPlace, selectBlobs, sphereInFrustum,
@@ -202,20 +203,6 @@ export function loadKitModel(name) {
     }));
   }
   return modelCache.get(name);
-}
-
-/**
- * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
- * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
- */
-export function kitModelNames(level, { mid = false } = {}) {
-  const names = new Set();
-  for (const p of level.props) {
-    names.add(p.kind);
-    if (!isDetail(p) && hasFarModel(p.kind)) names.add(`${p.kind}_far`);
-    if (mid && !isDetail(p) && hasMidModel(p.kind)) names.add(`${p.kind}_mid`);
-  }
-  return [...names].sort();
 }
 
 /** Loads every model the level needs (opts as kitModelNames): Map(name -> model|null). */

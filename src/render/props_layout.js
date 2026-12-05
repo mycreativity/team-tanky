@@ -81,6 +81,20 @@ export function hasFarModel(kind) {
   return !NO_FAR.some((p) => kind.startsWith(p));
 }
 
+/**
+ * The model files a level needs: every prop kind, plus `<kind>_far` where the kit has one, and
+ * with `mid` (geometry:screen) `<kind>_mid` where the kit has one.
+ */
+export function kitModelNames(level, { mid = false } = {}) {
+  const names = new Set();
+  for (const p of level.props) {
+    names.add(p.kind);
+    if (!isDetail(p) && hasFarModel(p.kind)) names.add(`${p.kind}_far`);
+    if (mid && !isDetail(p) && hasMidModel(p.kind)) names.add(`${p.kind}_mid`);
+  }
+  return [...names].sort();
+}
+
 /** True when the detail view (near the camera only) draws the prop: fill_detail's tufts, pebbles, stones. */
 export function isDetail(p) {
   return p.detail === true;
