@@ -70,8 +70,11 @@
 //   TANK_RADIUS instead of the two radii (reach): the clearance of its footprint on the grid.
 //   A stranded tank's exit is the nearest drivable cell centre that no body covers (at least
 //   that far from every circle).
-//   Held up: a tank below HELD_SPEED because of others is held. Once held, every step below
-//   HELD_SPEED counts, turning on the spot included, until it drives on. `held` is those
+//   Held up: a tank below HELD_SPEED because of others is held. Once held, every step counts,
+//   turning on the spot included, until it has come HELD_PROGRESS metres nearer its
+//   destination along its route than where it was held (speed alone is no progress: a tank
+//   rocking on a ramp beside a jam drives fast both ways; a new route sets that mark afresh,
+//   and a stranded tank counts straight to its destination). `held` is those
 //   seconds and `blocker` the id of the tank or wreck that held it last (null when not
 //   held; a wreck keeps the id of its tank, which is no live tank any more). After
 //   GIVE_UP_NEAR seconds within NEAR metres of its destination along its route (its place
@@ -127,6 +130,7 @@ const GAP = 0.4; // metres; the speed cap stops a tank this far short of touchin
 const FOLLOW_SPEED = 0.5; // m/s; a tank moving at least this fast the same way is followed
 const FOLLOW_COS = 0.5; // the same way: headings within 60 degrees
 const HELD_SPEED = 0.5; // m/s; slower than this while others are in the way counts as held
+const HELD_PROGRESS = 2; // metres nearer the destination along the route: a held tank drives on
 const GIVE_UP_NEAR = 2.5; // seconds held within NEAR of the destination: the tank stops there
 const GIVE_UP_FAR = 8; // seconds held anywhere: the tank stops
 const NEAR = 15; // metres
@@ -151,7 +155,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     hp: RULES[kind].hp,
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: heading,
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
-    held: 0, blocker: null,
+    held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
     target: null, attackAngle: null, reload: 0, chase: null, sight: null, // combat (combat.js)
   };
@@ -330,10 +334,14 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (Math.hypot(tank.x - d.x, tank.z - d.z) < ARRIVE && speedAt(nav, tank.x, tank.z) > 0) { stop(tank); return false; }
 
   // Held up by others: give up the order after a while, sooner close (along the route) to
-  // the destination. Once held, every slow step counts until the tank drives on.
-  if (tank.speed >= HELD_SPEED) { tank.held = 0; tank.blocker = null; }
-  else if (heldBy || avoiding || tank.held > 0) {
-    tank.held += SIM_DT;
+  // the destination. Once held, every step counts until the tank has made HELD_PROGRESS.
+  const togo = stranded ? Math.hypot(tank.x - d.x, tank.z - d.z) : left;
+  if (tank.held > 0) {
+    if (tank.path !== tank.heldPath) { tank.heldPath = tank.path; tank.heldLeft = togo; }
+    if (togo <= tank.heldLeft - HELD_PROGRESS) { tank.held = 0; tank.blocker = null; tank.heldPath = null; }
+    else { tank.held += SIM_DT; if (holder) tank.blocker = holder.id ?? null; }
+  } else if (tank.speed < HELD_SPEED && (heldBy || avoiding)) {
+    tank.held = SIM_DT; tank.heldPath = tank.path; tank.heldLeft = togo;
     if (holder) tank.blocker = holder.id ?? null;
   }
   if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) return halt(tank);
