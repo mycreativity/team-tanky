@@ -801,6 +801,7 @@ test('buying online: both pages see the same money and the new tank, a reconnect
     assert.deepEqual(fa.money, [RULES.startMoney, RULES.startMoney]);
     assert.deepEqual(fb.money, fa.money);
     assert.deepEqual(fa.rate, [RULES.income, RULES.income]);
+    match.money = [300, 300]; // the start holds no money: give both sides enough for a heavy
     // a buys a heavy: the tank shows on both pages, and both see side 0's money drop.
     a.send({ type: 'buy', kind: 'heavy' });
     const sa = await a.snap((m) => m.events.some((e) => e.type === 'bought'), 'the buy on a');
@@ -811,7 +812,7 @@ test('buying online: both pages see the same money and the new tank, a reconnect
     assert.ok(!fa.tanks.some((t) => t[0] === ev.id), 'a new id');
     assert.ok(sa.tanks.some((t) => t[0] === ev.id && t[1] === 0 && t[2] === 'heavy'));
     assert.ok(sb.tanks.some((t) => t[0] === ev.id));
-    assert.ok(sa.money[0] < RULES.startMoney - RULES.cost.heavy + 10, `side 0 paid (${sa.money[0]})`);
+    assert.ok(sa.money[0] < 300 - RULES.cost.heavy + 10, `side 0 paid (${sa.money[0]})`);
     assert.deepEqual(sa.money, sb.money, 'the same money on both pages');
     // Refused: not enough money left for a heavy.
     a.send({ type: 'buy', kind: 'heavy' });

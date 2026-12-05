@@ -624,7 +624,7 @@ test('orderAttack refuses bad orders without a change', () => {
   assert.deepEqual(orderAttack(m, 0, [mine[1].id], theirs[0].id), bad, 'a dead attacker');
   assert.deepEqual(orderAttack(m, 7, [mine[0].id], theirs[0].id), bad, 'no such side');
   assert.ok(m.tanks.every((t) => t.target === null && t.path === null));
-  const r = orderAttack(m, 0, [theirs[2].id, mine[0].id, 9999, mine[1].id, mine[0].id], theirs[0].id);
+  const r = orderAttack(m, 0, [theirs[0].id, mine[0].id, 9999, mine[1].id, mine[0].id], theirs[0].id);
   assert.deepEqual(r, { ok: true });
   assert.deepEqual(m.tanks.filter((t) => t.target !== null).map((t) => t.id), [mine[0].id]);
 });

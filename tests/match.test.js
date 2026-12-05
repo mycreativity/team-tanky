@@ -53,7 +53,7 @@ function run(m, seconds) {
 // ---------------------------------------------------------------------------
 // Start
 
-test('duel start places RULES.duelStart (2 light + 1 heavy) per side on drivable ground near their base', () => {
+test('duel start places RULES.duelStart (RULES.duelStart per side) per side on drivable ground near their base', () => {
   for (const level of [flatLevel, bridgeLevel]) {
     const nav = buildNavGrid(level);
     const m = createMatch(level, nav, { mode: 'duel', seed: 3 });

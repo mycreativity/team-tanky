@@ -28,7 +28,7 @@ export function wholeMoney(money) {
   return Number.isFinite(money) ? Math.max(0, Math.floor(money + SLACK)) : 0;
 }
 
-/** "340 · +14/s" for `money` and `rate` a second. */
+/** "120 · +11/s" for `money` and `rate` a second. */
 export function moneyText(money, rate) {
   return `${wholeMoney(money)} · +${Number.isFinite(rate) ? Math.round(rate) : 0}/s`;
 }
