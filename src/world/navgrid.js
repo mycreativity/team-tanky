@@ -70,8 +70,11 @@ const EPS = 1e-6; // cells within this distance of a segment count as under it
 
 /**
  * Builds the navigation grid of a level, with its blocking props applied.
- * Returns {minX, minZ, cell, nx, nz, speed, mud, region}: speed in m/s (0 is blocked), mud
- * weight 0-255 (255 in standing water in mud), region numbers of connected drivable areas from 1 (0 for blocked cells).
+ * Returns {minX, minZ, cell, nx, nz, speed, mud, region, gx, gz, height}: speed in m/s (0 is
+ * blocked), mud weight 0-255 (255 in water), region numbers of connected drivable areas from 1
+ * (0 for blocked cells), gx and gz the smoothed ground's slope at each node (rise per metre
+ * along x and z, as the too-steep rule measures it; the router's uphill cost, navpath.js), and
+ * the level's height grid (so sampleHeight(nav, x, z) works: the tank's uphill speed, drive.js).
  */
 export function buildNavGrid(level) {
   const h = level.height, g = level.ground;
@@ -83,6 +86,8 @@ export function buildNavGrid(level) {
     speed: new Float32Array(n),
     mud: new Uint8Array(n),
     region: new Int32Array(n),
+    gx: new Float32Array(n), gz: new Float32Array(n),
+    height: h,
   };
   const samples = waterSamples(level, nx, nz);
   const box = boxMean(h, Math.round(SMOOTH_HALF / h.cell));
@@ -95,6 +100,7 @@ export function buildNavGrid(level) {
     const j0 = Math.max(0, hj - d), j1 = Math.min(h.nz - 1, hj + d);
     const gx = (box(i1, hj) - box(i0, hj)) / ((i1 - i0) * h.cell);
     const gz = (box(hi, j1) - box(hi, j0)) / ((j1 - j0) * h.cell);
+    nav.gx[o] = gx; nav.gz[o] = gz;
     const steep = Math.hypot(gx, gz) > MAX_SLOPE_TAN;
     const gi = Math.min(g.nx - 1, Math.round(x / g.cell)), gj = Math.min(g.nz - 1, Math.round(z / g.cell));
     const t = (gj * g.nx + gi) * 8;

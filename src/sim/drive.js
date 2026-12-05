@@ -10,8 +10,11 @@
 //     its next waypoint while the leg after that waypoint is no longer clear (a wreck on it),
 //     it plans again from where it stands. The nose turns at most TURN_RATE rad/s.
 //   - The wanted speed is the ground speed under the tank times its speed factor (the tank
-//     kind's, see rules.js), scaled down linearly as the heading error grows and zero above
-//     STOP_ERROR rad: the tank then turns on the spot.
+//     kind's, see rules.js) times its uphill factor (uphillAt: the grade along its heading,
+//     from sampleHeight at the nose and the tail of its hull, 2 x bodyRadius apart, through
+//     navpath.js uphillFactor with the kind's uphillK: uphill slower, flat and downhill 1),
+//     scaled down linearly as the heading error grows and zero above STOP_ERROR rad: the tank
+//     then turns on the spot.
 //   - Speed changes by at most ACCEL m/s^2 either way, and never exceeds
 //     sqrt(2 * ACCEL * remaining), so it brakes in time for its destination.
 //   - It has arrived within ARRIVE metres of its destination: speed 0, path null.
@@ -90,8 +93,9 @@
 // would be smoother in big crowds but cost more, and with at most 16 tanks the local rules
 // keep them apart and moving.
 
+import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
-import { findNavPath } from './navpath.js';
+import { findNavPath, uphillFactor } from './navpath.js';
 import { RULES } from './rules.js';
 
 export const SIM_DT = 1 / 30; // seconds per step
@@ -212,7 +216,7 @@ export function planRoute(nav, tank, x, z) {
   if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - tank.x, dest.z - tank.z) <= SAME_SPOT) {
     return { ok: true, dest };
   }
-  const route = findNavPath(nav, start, dest);
+  const route = findNavPath(nav, start, dest, RULES[tank.kind].uphillK);
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.dest = { x: dest.x, z: dest.z };
@@ -292,7 +296,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (stranded && error > STOP_ERROR) tank.speed = 0;
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
-  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor;
+  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor * uphillAt(nav, tank);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * left));
   if (waiting) wanted = 0;
@@ -333,6 +337,21 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   }
   if (tank.held >= GIVE_UP_FAR || (tank.held >= GIVE_UP_NEAR && !stranded && left <= NEAR)) return halt(tank);
   return false;
+}
+
+/**
+ * The grade under `tank` along its heading: the rise per metre from the tail to the nose of its
+ * hull (2 x bodyRadius apart, sampleHeight on the grid's height); 0 on a grid without heights.
+ */
+export function gradeAt(nav, tank) {
+  if (!nav.height) return 0;
+  const half = bodyRadius(tank), c = Math.cos(tank.heading) * half, s = Math.sin(tank.heading) * half;
+  return (sampleHeight(nav, tank.x + c, tank.z + s) - sampleHeight(nav, tank.x - c, tank.z - s)) / (2 * half);
+}
+
+/** The tank's uphill speed factor where it stands, along its heading (see the header). */
+export function uphillAt(nav, tank) {
+  return uphillFactor(gradeAt(nav, tank), RULES[tank.kind].uphillK);
 }
 
 /**
@@ -539,7 +558,7 @@ function replan(nav, tank) {
     if (!dest) return false;
     tank.dest = dest;
   }
-  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest);
+  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, RULES[tank.kind].uphillK);
   if (!route) return false;
   tank.path = route.points.slice(1);
   return true;
