@@ -168,7 +168,8 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
   if (hud.element) hud.element.hidden = !on;
   if (hud.momentsElement) hud.momentsElement.hidden = !on; // the opening banner and turn line (task 08) with it
   if (!on) {
-    try { hud.update?.({ time: 0, capture: null, side: side === 1 ? 1 : 0, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
+    // side null: the match moments (ui/moments.js) start over, so a page reloaded mid-match announces nothing old
+    try { hud.update?.({ time: 0, capture: null, side: null, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
     if (hud.endElement) hud.endElement.hidden = true;
   }
   const button = hud.endElement?.querySelector?.('.match-end-rematch');

@@ -171,3 +171,10 @@ Taken with headless Chrome. Port 8080 is taken on this Mac, so the game server r
 
    These paths are covered in Node (online view, lobby) and by the match-time rule. The phone fit was checked with an injected choice row.
 6. **Task 11:** the glass, lime and team-glow styling of the banner, line and table is left for the reskin. They use the current tokens.
+
+## Fix (found in the final self-check): stale turn line after a mid-match reload
+
+- **Bug:** on page load, `syncMatchHud` called `hud.update` with `side: side === 1 ? 1 : 0` while the player was not yet seated. That primed the moments model as side 0 at t = 0. When the full state of a running match then came in (side 0, holding the plateau, last minute), the model treated it as a change and showed "You hold the Podium!" and "One minute left" for things that had happened before the reload. Side 1 escaped, because its side switch re-primes.
+- **RED:** a new test in `tests/play_overlay.test.js` forwards the fake HUD's `update` to a real `createMoments()`, calls `syncMatchHud` unseated, then sends one frame at t = 570 with owner 0 and side 0. It failed with line `held`.
+- **Fix:** the hide call now passes `side: null` (`src/ui/play_overlay.js`). The model un-primes without a side.
+- **GREEN:** `npm test` gave 762 tests, 762 pass. In the browser, an online `?bot=now` page still shows the opening banner at the start (`{"banner":true}`).

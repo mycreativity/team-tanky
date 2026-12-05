@@ -135,3 +135,14 @@ test('the waiting card carries a quiet progress mark and today\'s text, nothing 
   assert.notEqual(overlayModel({ connected: false, state: 'waiting', side: 0 }).card.wait, true, 'not while reconnecting');
   assert.notEqual(overlayModel({ connected: true, state: 'idle' }).card.wait, true);
 });
+
+test('a page reloaded mid-match announces nothing: the lobby\'s hide call leaves the moments model unprimed', async () => {
+  const { createMoments } = await import('../src/ui/moments.js');
+  const model = createMoments();
+  const hud = { element: {}, endElement: null, update: (a) => model.update(a.time, a.capture, a.side, a.result) };
+  syncMatchHud(hud, { seated: false, state: null, side: null, connected: false }); // page load, before the welcome
+  // the full state of a match in its last minute, with this side-0 player holding the plateau
+  const s = model.update(570, { owner: 0, progress: 1 }, 0, null);
+  assert.equal(s.line, null, 'no "You hold the Podium" and no "One minute left" for what happened before');
+  assert.equal(s.banner, false);
+});
