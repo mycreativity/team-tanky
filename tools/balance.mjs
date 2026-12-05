@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+// Measures the balance between the light and the heavy tank (polish task 19): seeded fights in
+// the real sim (createMatch, stepMatch, orderAttack), with no bot strategy. Each fighting tank
+// that has no live target is ordered onto the nearest enemy; a group that holds (the heavies
+// of `far`) gets no orders and fires at what comes in range.
+//
+//   node tools/balance.mjs [seeds]           default 20 seeds per case
+//   node tools/balance.mjs --bots [seeds]    bot against bot duels on the three islands, default 8
+//
+// Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500
+// against 500, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
+// of kinds at 50 m, and 3 light + 1 heavy against the same mix at 50 m. The groups stand in
+// lines across the axis between them, facing each other. Each case runs on the open fixture
+// (flat grass, no trees: tests/helpers/level_fixture.js) and on island_01's open ground round
+// the big capture point (flat to 0.8 m over 100 x 30 m, no trees, no blocked ground). Per
+// seed the sides swap ends (odd seeds: side 0 east) and every tank stands up to JITTER metres
+// off its spot, so the seeds differ in more than the hit rolls. A fight ends when a side has no
+// tank left, or after MAX_TIME (a draw).
+//
+// The table: win % per side (and draws: both gone in the same step, or MAX_TIME), the value left (the price of each surviving tank
+// times its health share, mean over the seeds) per side, the mean fight length, and the
+// shortest life of a tank that died (seconds from the first shot of the fight).
+//
+// --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
+// of the level choice: wins per side, the end reasons, the mean length and the tanks each side
+// bought by kind.
+
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { orderAttack } from '../src/sim/combat.js';
+import { RULES } from '../src/sim/rules.js';
+import { mulberry32 } from '../src/sim/rng.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { LEVELS } from '../src/net/levels.js';
+import { fixtureLevel } from '../tests/helpers/level_fixture.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MAX_TIME = 180; // seconds before a fight counts as a draw
+const JITTER = 2; // metres a tank stands off its spot at most
+const GAP = { light: 8, heavy: 10 }; // metres between neighbours in a line
+
+/** side: [kinds], d: metres between the two lines, hold: kinds of side 1 that hold (no orders). */
+export const CASES = [
+  { name: '5L v 2H, 50 m', sides: [lights(5), heavies(2)], d: 50 },
+  { name: '5L v 2H, 25 m', sides: [lights(5), heavies(2)], d: 25 },
+  { name: '5L v 2H, 70 m, H hold', sides: [lights(5), heavies(2)], d: 70, hold: true },
+  { name: '1L v 1L, 50 m', sides: [lights(1), lights(1)], d: 50 },
+  { name: '1H v 1H, 50 m', sides: [heavies(1), heavies(1)], d: 50 },
+  { name: '1L v 1H, 50 m', sides: [lights(1), heavies(1)], d: 50 },
+  { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
+];
+
+function lights(n) { return Array(n).fill('light'); }
+function heavies(n) { return Array(n).fill('heavy'); }
+
+/** The open fixture and island_01's open ground: {name, level, x, z} with (x, z) the middle. */
+export async function arenas() {
+  return [
+    { name: 'fixture', level: fixtureLevel(), x: 240, z: 141 },
+    { name: 'island_01', level: await loadLevelFromDisk(ROOT, 'island_01'), x: 555, z: 300 },
+  ];
+}
+
+/**
+ * One seeded fight of `c` on `arena`. Returns {winner: 0 | 1 | null, value: [left 0, left 1],
+ * time, firstDeath} (firstDeath: seconds from the first shot to the first tank destroyed, or null).
+ */
+export function fight(arena, c, seed) {
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed });
+  const jitter = mulberry32(seed * 7919 + 13);
+  const flip = seed % 2 === 1;
+  m.tanks = [];
+  for (const side of [0, 1]) {
+    const dir = (side === 0) !== flip ? -1 : 1; // side 0 west on even seeds
+    const kinds = c.sides[side];
+    let y = -kinds.reduce((s, k) => s + GAP[k], -GAP[kinds[0]]) / 2;
+    for (const kind of kinds) {
+      const x = arena.x + dir * c.d / 2 + (jitter() * 2 - 1) * JITTER;
+      const z = arena.z + y + (jitter() * 2 - 1) * JITTER;
+      m.tanks.push(createTank({ id: m.nextId++, side, kind, x, z, heading: dir < 0 ? 0 : Math.PI }));
+      y += GAP[kind];
+    }
+  }
+  if (flip) m.tanks.reverse(); // the first in match.tanks fires first in a step: that swaps too
+  const holds = (t) => c.hold && t.side === 1 && t.kind === 'heavy';
+  let firstShot = null, firstDeath = null;
+  const live = (s) => m.tanks.filter((t) => t.side === s && t.hp > 0);
+  while (live(0).length && live(1).length && m.time < MAX_TIME) {
+    for (const t of m.tanks) {
+      if (t.hp <= 0 || holds(t) || (t.target !== null && m.tanks.some((o) => o.id === t.target && o.hp > 0))) continue;
+      let best = null, bd = Infinity;
+      for (const o of m.tanks) {
+        if (o.side === t.side || o.hp <= 0) continue;
+        const d = Math.hypot(o.x - t.x, o.z - t.z);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (best) orderAttack(m, t.side, [t.id], best.id);
+    }
+    stepMatch(m);
+    for (const e of drainEvents(m)) {
+      if (e.type === 'shot' && firstShot === null) firstShot = m.time;
+      if (e.type === 'destroyed' && firstDeath === null) firstDeath = m.time - (firstShot ?? 0);
+    }
+  }
+  const value = [0, 1].map((s) => live(s).reduce((v, t) => v + RULES.cost[t.kind] * t.hp / RULES[t.kind].hp, 0));
+  const winner = live(0).length && !live(1).length ? 0 : live(1).length && !live(0).length ? 1 : null;
+  return { winner, value, time: m.time, firstDeath };
+}
+
+/** `seeds` fights of `c` on `arena`: {win: [% 0, % 1], draw %, value: [mean 0, mean 1], time, firstDeath}. */
+export function measure(arena, c, seeds) {
+  const win = [0, 0], value = [0, 0];
+  let draw = 0, time = 0, firstDeath = Infinity;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const r = fight(arena, c, seed);
+    if (r.winner === null) draw++; else win[r.winner]++;
+    value[0] += r.value[0]; value[1] += r.value[1];
+    time += r.time;
+    if (r.firstDeath !== null) firstDeath = Math.min(firstDeath, r.firstDeath);
+  }
+  const pct = (n) => Math.round((100 * n) / seeds);
+  return { win: win.map(pct), draw: pct(draw), value: value.map((v) => Math.round(v / seeds)), time: time / seeds, firstDeath };
+}
+
+/** `seeds` bot-against-bot duels on each level of the level choice; prints one line per level. */
+async function bots(seeds) {
+  console.log('| level | wins 0 / 1 | reasons | length s | bought light / heavy, side 0 | side 1 |');
+  console.log('|---|---|---|---|---|---|');
+  for (const { name } of LEVELS) {
+    const level = await loadLevelFromDisk(ROOT, name);
+    const wins = [0, 0], reasons = {}, bought = [{ light: 0, heavy: 0 }, { light: 0, heavy: 0 }];
+    let time = 0;
+    for (let seed = 1; seed <= seeds; seed++) {
+      const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+      const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
+      while (!m.result && m.time < RULES.matchTime + 1) {
+        for (const d of drivers) d.step(m);
+        stepMatch(m);
+        for (const e of drainEvents(m)) if (e.type === 'bought') bought[e.side][e.kind]++;
+      }
+      if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
+      reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
+      time += m.time;
+    }
+    const b = (s) => `${bought[s].light} / ${bought[s].heavy}`;
+    console.log(`| ${name} | ${wins[0]} / ${wins[1]} | ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${(time / seeds).toFixed(0)} | ${b(0)} | ${b(1)} |`);
+  }
+}
+
+async function main() {
+  if (process.argv[2] === '--bots') return bots(Number(process.argv[3]) || 8);
+  const seeds = Number(process.argv[2]) || 20;
+  const t0 = performance.now();
+  console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death`);
+  console.log('| arena | case | win 0 | win 1 | draw | left 0 | left 1 | length s | first death s |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  for (const arena of await arenas()) {
+    for (const c of CASES) {
+      const r = measure(arena, c, seeds);
+      console.log(`| ${arena.name} | ${c.name} | ${r.win[0]} | ${r.win[1]} | ${r.draw} | ${r.value[0]} | ${r.value[1]} | ${r.time.toFixed(1)} | ${Number.isFinite(r.firstDeath) ? r.firstDeath.toFixed(1) : '-'} |`);
+    }
+  }
+  console.log(`(${((performance.now() - t0) / 1000).toFixed(1)} s)`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
