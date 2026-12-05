@@ -69,6 +69,7 @@
 // the world is.
 
 import * as THREE from 'three';
+import { progress, track } from '../level/loading.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyHaze, GROUND_LIGHT, hazeUniforms, LIVE_SHADOW_GLSL } from './stage.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
@@ -161,7 +162,7 @@ async function fetchModel(url) {
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
-        return await response.arrayBuffer();
+        return await track(response, url).arrayBuffer();
       } catch (err) {
         if (err.final || attempt >= FETCH_ATTEMPTS) throw err;
         await new Promise((r) => setTimeout(r, 250 * attempt));
@@ -198,6 +199,7 @@ export function loadKitModel(name) {
       });
       return { name, parts };
     }).catch((err) => {
+      progress.done(`assets/models/${name}.glb`); // the loading bar does not wait for it
       console.warn(`props: model ${MODEL_DIR}${name}.glb could not be loaded (${err.message || err}); its props are not drawn`);
       return null;
     }));

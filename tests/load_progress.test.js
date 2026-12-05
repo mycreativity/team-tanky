@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProgress, groupOf, STALL_MS, STEPS } from '../src/level/load_progress.js';
-import { track, progress as pageProgress } from '../src/level/loading.js';
+import { track, expectSizes, progress as pageProgress } from '../src/level/loading.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 
@@ -173,4 +173,27 @@ test('a body that fails half way fails the read, not the bar', async () => {
   const stream = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(5)); c.error(new Error('reset')); } });
   const r = track(new Response(stream, { status: 200 }), 'y');
   await assert.rejects(r.arrayBuffer(), /reset/);
+});
+
+test('expectSizes registers the level, its models, the tanks and (painted) the ground; a missing list registers nothing', async () => {
+  const lists = {
+    'levels/z/sizes.json': { files: { 'levels/z/level.json': 10, 'levels/z/height.u16': 90 }, models: ['pine_a'] },
+    'assets/sizes.json': { files: {
+      'assets/models/pine_a.glb': 100, 'assets/models/rock_x.glb': 5000, 'assets/models/tank_fleet_light.glb': 50,
+      'assets/textures/grass.jpg': 200, 'assets/decals/atlas.png': 300,
+    } },
+  };
+  const fetchFn = async (url) => (lists[url] ? new Response(JSON.stringify(lists[url])) : new Response('no', { status: 404 }));
+  const into = createProgress();
+  assert.equal(await expectSizes('z', { textures: false, fetchFn, into }), true);
+  // level 100 + pine_a 100 + tank 50 = 250 announced; the unused rock and (textures off) the ground are not counted
+  into.done('levels/z/level.json'); into.done('levels/z/height.u16');
+  near(into.fraction(), 0.85 * 100 / 250);
+  const withGround = createProgress();
+  await expectSizes('z', { fetchFn, into: withGround });
+  withGround.done('levels/z/level.json'); withGround.done('levels/z/height.u16');
+  near(withGround.fraction(), 0.85 * 100 / 750);
+  const none = createProgress();
+  assert.equal(await expectSizes('nope', { fetchFn: async () => { throw new Error('offline'); }, into: none }), false);
+  assert.equal(none.hasFiles, false);
 });

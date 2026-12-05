@@ -22,6 +22,7 @@
 
 import * as THREE from 'three';
 import { GROUND } from '../world/level.js';
+import { track } from '../level/loading.js';
 
 export const TEXTURE_SIZE = 1024;
 export const ATLAS_SIZE = 2048; // the delivered 4096 atlas, halved: a 1.5 m strip keeps 210 px across
@@ -89,7 +90,7 @@ async function fetchBlob(url) {
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { final: true });
-        return await response.blob();
+        return await track(response, url).blob();
       } catch (err) {
         if (!err.final && attempt < FETCH_ATTEMPTS) {
           await new Promise((r) => setTimeout(r, 250 * attempt));

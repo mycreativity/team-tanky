@@ -13,6 +13,7 @@
 
 import { parseLevelJson, buildLevel, CAPTURE_POINTS } from '../world/level.js';
 import { decodePng } from '../world/png.js';
+import { progress, track } from './loading.js';
 
 const FETCH_ATTEMPTS = 4;
 const FETCH_TIMEOUT_MS = 120000; // generous: jarvis serves over WiFi at a few hundred KB/s
@@ -52,11 +53,11 @@ export async function loadLevel(name, opts = {}) {
         throw new Error(`Could not load level ${name}: ${file}: ${err && err.message ? err.message : err}`);
       }
     }
-    if (optional && response.status === 404) return null; // an optional file that is not there
+    if (optional && response.status === 404) { progress.done(dir + file); return null; } // an optional file that is not there
     if (!response.ok) {
       throw new Error(`Could not load level ${name}: ${file}: HTTP ${response.status} ${response.statusText || ''}`.trim());
     }
-    return response;
+    return track(response, dir + file); // the loading bar counts its bytes
   }
   // The body can still fail after the headers arrived (a dropped connection mid-download).
   async function body(file, read) {
@@ -95,6 +96,9 @@ export async function loadLevel(name, opts = {}) {
   };
 
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
+  // the size list may name files this level does not fetch (path_dir.png): they leave the total
+  progress.only('level', ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals,
+    ...(meta.pathDir ? [meta.pathDir.file] : []), CAPTURE_POINTS].map((f) => dir + f));
   const [height, groundA, groundB, bake, shore, props, decals, pathDir, capturePoints] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),

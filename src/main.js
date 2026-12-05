@@ -89,6 +89,8 @@
 
 import * as THREE from 'three';
 import { loadLevel } from './level/load_level.js';
+import { progress, expectSizes } from './level/loading.js';
+import { createLoadingScreen } from './ui/loading_screen.js';
 import { raycastLevel, sampleHeight } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
@@ -97,7 +99,7 @@ import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor } from './render/props_layout.js';
+import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
@@ -159,14 +161,17 @@ const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
+const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
+
 main().catch((err) => {
-  showMessage(err.message || String(err));
+  if (!loading.fail(err.message || String(err))) showMessage(err.message || String(err));
   document.documentElement.dataset.state = 'error'; // tools/screenshot.sh waits for a state
 });
 
 async function main() {
   if (params.has('sounds')) { // the sound board in place of the game: nothing else loads
     const { openSoundBoard } = await import('./ui/sound_board.js');
+    loading.finish();
     await openSoundBoard({ phone });
     return;
   }
@@ -174,12 +179,16 @@ async function main() {
   // The painted ground and the decal atlas load alongside (textures:high or medium); if they cannot
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
-  const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
+  await expectSizes(levelName, { textures: painted }); // the totals before the first byte (size lists; none: no total)
+  const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(levelName);
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
-  const models = loadKitModels(level, { mid: quality.geometry === 'screen' });
+  const kitOpts = { mid: quality.geometry === 'screen' };
+  progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames()].map((n) => `assets/models/${n}.glb`));
+  const models = loadKitModels(level, kitOpts);
   const { ground, atlas } = await art;
+  await loading.step('Preparing the ground');
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
   // With effects:on the MSAA of the effects target follows the ratio (effects.js resize), so the
@@ -204,8 +213,10 @@ async function main() {
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   // The tank models load alongside the props (a missing one is drawn as boxes).
   const tankModels = loadTankModels();
+  const kitModels = await models;
+  await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
-    terrain, models: await models, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
+    terrain, models: kitModels, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
     shadowPass: () => stage.shadowPass,
   });
   stage.scene.add(props.group);
@@ -284,6 +295,7 @@ async function main() {
     else if (!soundscape.settling && soundTimer) { clearInterval(soundTimer); soundTimer = 0; }
   }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
+  await loading.step('Getting the tanks ready');
   const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
@@ -293,6 +305,7 @@ async function main() {
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
       levelName, // the match's level may differ: the page then moves to it
+      moveTo: (href) => { loading.show('Building the arena…'); location.replace(href); }, // the loading screen, then the reload
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       audio,
       cues,
@@ -419,6 +432,7 @@ async function main() {
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
     document.documentElement.dataset.state = 'ready';
+    loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
     updateHud(performance.now());
     if (panelOpen) {
@@ -675,6 +689,7 @@ async function loadArt(level) {
     return { ground, atlas };
   } catch (err) {
     console.warn(`Painted ground not available, flat colours are used: ${err.message || err}`);
+    progress.settle('ground'); // the loading bar does not wait for the files it gave up on
     return { ground: null, atlas: null };
   }
 }
@@ -1060,5 +1075,8 @@ function bindPointerEvents(el, gestures) {
 function showMessage(text) {
   const el = document.getElementById('message');
   el.textContent = text;
+  const retry = el.appendChild(document.createElement('button')); // a failed file after the first frame
+  retry.textContent = 'Try again';
+  retry.addEventListener('click', () => location.reload());
   el.hidden = false;
 }

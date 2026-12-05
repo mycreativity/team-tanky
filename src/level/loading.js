@@ -27,3 +27,30 @@ export function track(response, path) {
   });
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
+
+/**
+ * Registers what the page will fetch, with the sizes from the size lists (levels/<name>/sizes.json,
+ * assets/sizes.json; tools/write_sizes.mjs), before the first byte. `textures`: whether the painted
+ * ground loads (not with textures:low). A missing or broken list registers nothing for that part:
+ * the files then count as they start (an equal weight each), and the page loads all the same.
+ */
+export async function expectSizes(levelName, { textures = true, fetchFn = globalThis.fetch.bind(globalThis), into = progress } = {}) {
+  const list = async (url) => {
+    try {
+      const r = await fetchFn(url);
+      return r.ok ? await r.json() : null;
+    } catch {
+      return null;
+    }
+  };
+  const [level, assets] = await Promise.all([list(`levels/${levelName}/sizes.json`), list('assets/sizes.json')]);
+  if (level?.files) for (const [path, n] of Object.entries(level.files)) into.expect(path, n);
+  if (assets?.files) {
+    for (const [path, n] of Object.entries(assets.files)) {
+      const ground = path.startsWith('assets/textures/') || path.startsWith('assets/decals/');
+      const own = path.startsWith('assets/models/tank_') || (level?.models ?? []).some((m) => `assets/models/${m}.glb` === path);
+      if ((ground && textures) || own) into.expect(path, n);
+    }
+  }
+  return !!(level?.files || assets?.files);
+}
