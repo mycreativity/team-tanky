@@ -64,7 +64,7 @@ All units are a game-design step; nothing is built yet. The image prompts are in
 
 None of these objects is built yet. The prompts are in `art/prompts/alien-leftovers.md` (section E).
 
-- **The Podium:** a black glass monolith on the plateau. Its ring of light glows in the colour of the team holding it. The plateau rule becomes the arena's rule: hold the Podium.
+- **The Podium:** a black glass monolith on the plateau. Its ring of light glows in the colour of the team holding it. The plateau rule becomes the arena's rule: hold the Podium. (Task 15: the Podium is now the big one of three capture points; player text calls them "points" and keeps "the Podium" for the big one.)
 - **Broadcast pylons:** black masts on the ridges and the coast, each with one lime lens. They mark the edge of the arena.
 - **The Host:** a floating eye the size of a car (`art/brand/host.svg`). In the interface it speaks in a bubble, with its eye as the avatar. It belongs to no team.
 
@@ -212,13 +212,15 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 | draw | Draw | Nobody wins tonight |
 | reason, all destroyed | Every enemy tank is destroyed. | Every rival tank is out of the arena. |
 | reason, own destroyed | All your tanks are destroyed. | Your last unit is out of the arena. |
-| reason, plateau (won / lost) | Time ran out with you / the enemy holding the plateau. | Time! You held the Podium. / Time! They held the Podium. |
-| reason, health (won) | Time ran out with nobody holding the plateau, and your tanks had more health left. | Time! Nobody held the Podium, and your units had more fight left. |
-| reason, health (lost) | Time ran out with nobody holding the plateau, and the enemy's tanks had more health left. | Time! Nobody held the Podium, and their units had more fight left. |
-| reason, draw on time | Time ran out with nobody holding the plateau and equal health on both sides. | Time! Nobody held the Podium, and it is dead even. |
+| reason, points early (won / lost) | Your score filled: you held 2 of the 3 points long enough. / The enemy's score filled: they held 2 of the 3 points long enough. | (task 15; no brand line yet) |
+| reason, points on time (won / lost) | Time ran out with your score ahead. / Time ran out with the enemy's score ahead. | (task 15; no brand line yet) |
+| reason, plateau (won / lost; a level with one point) | Time ran out with you / the enemy holding the point. | Time! You held the Podium. / Time! They held the Podium. |
+| reason, health (won) | Time ran out with level scores, and your tanks had more health left. | Time! Nobody held the Podium, and your units had more fight left. (to rewrite for three points) |
+| reason, health (lost) | Time ran out with level scores, and the enemy's tanks had more health left. | Time! Nobody held the Podium, and their units had more fight left. (to rewrite for three points) |
+| reason, draw on time | Time ran out with level scores and equal health on both sides. | Time! Nobody held the Podium, and it is dead even. (to rewrite for three points) |
 | reason, both destroyed at once | The last tanks of both sides were destroyed at the same moment. | Both sides went down at the same moment. What a finish. |
 | reason, other | The match is over. | That's the show. |
-| reason short (play overlay): eliminated / plateau / health / draw / ended | Every tank of one side was destroyed. / The plateau was held when the time ran out. / Time is up: the side with more armour left wins. / Nobody came out ahead. / The match was ended. | Knocked out. / The Podium was held at the bell. / Time! More fight left wins. / Nobody came out ahead. / The show was stopped. |
+| reason short (play overlay): eliminated / points / plateau / health / draw / ended | Every tank of one side was destroyed. / A score meter filled, or was ahead when the time ran out. / The point was held when the time ran out. / Time is up: the side with more armour left wins. / Nobody came out ahead. / The match was ended. | Knocked out. / (task 15; none yet) / The Podium was held at the bell. / Time! More fight left wins. / Nobody came out ahead. / The show was stopped. |
 | connecting | Connecting… | Tuning in… |
 | joining | Joining… | Taking your seat… |
 | reconnecting | Reconnecting… | Lost the signal. Tuning back in… |
@@ -231,13 +233,16 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 | fullscreen button title | Fullscreen | unchanged |
 | debug panel | Debug panel, frame-rate line | unchanged (developer tools, not branded) |
 | page title | team-tanky / Team Tanky | Team Tanky |
-| plateau taken | (new) | You hold the Podium! The crowd goes wild. |
-| plateau lost | (new) | The Podium changes hands! |
+| plateau taken (the big point, the Podium) | (new) | You hold the Podium! The crowd goes wild. |
+| plateau lost (the big point, the Podium) | (new) | The Podium changes hands! |
+| small point taken / lost (task 15) | You took a point / The enemy took a point | (none yet) |
+| 2 points held (task 15) | You hold 2 points: your score runs / The enemy holds 2 points: their score runs | (none yet) |
+| first-match hint, points (task 15) | Hold 2 of the 3 points to win on time | (none yet) |
 | rematch | Rematch | Rematch! |
 | loading | Loading the island… | Building the arena… |
 | opening, west | (task 08) | team name · west bay (for example Bluejackets · west bay) |
 | opening, east | (task 08) | team name · east massif (for example Strays · east massif) |
-| goal | Destroy the enemy or hold the plateau | Knock them out, or hold the Podium. |
+| goal | Destroy the enemy or hold 2 of the 3 points (task 15) | Knock them out, or hold 2 of the 3 points. (task 15; with one point: Knock them out, or hold the Podium.) |
 | side labels | You / Enemy | the two team names in capitals, for example BLUEJACKETS / BROOD (your own on the left) |
 | tagline | (none) | The island is the arena. |
 | loading aside | (none) | Stay tuned. |
