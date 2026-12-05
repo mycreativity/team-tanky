@@ -84,6 +84,10 @@ test('snap round-trips tank tuples', () => {
   assert.ok(ra.dest && Math.abs(ra.dest.x - a.dest.x) < 0.05 && Math.abs(ra.dest.z - a.dest.z) < 0.05);
   assert.ok(Array.isArray(ra.path) && ra.path.length >= 1 && ra.path.every((p) => Number.isFinite(p.x) && Number.isFinite(p.z)));
   assert.equal(ra.target, null);
+  assert.equal(ra.sight, null, 'no target, no sight to tell');
+  a.target = 999; a.sight = false; // whether it sees its attack target (combat.js; the ring is dashed while false)
+  assert.equal(decodeSnap(wire(encodeSnap(match, [], count, 0))).routes[a.id].sight, false);
+  a.target = null; a.sight = null;
   const enemyView = decodeSnap(wire(encodeSnap(match, [], count, 1)));
   assert.ok(Object.keys(enemyView.routes).every((id) => match.tanks.find((t) => t.id === Number(id)).side === 1));
   assert.deepEqual(decodeSnap(wire(encodeSnap(match, [], count, null))).routes, {});

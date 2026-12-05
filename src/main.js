@@ -116,7 +116,7 @@ import { createSettingsSheet } from './ui/settings_sheet.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
-import { createClock, SIM_DT } from './sim/drive.js';
+import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
 import { createWearMap } from './render/wear_map.js';
@@ -134,7 +134,9 @@ import { createHintsView } from './ui/hints_view.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, captureMoved } from './ui/hints.js';
+import { enemyInView, captureMoved, groundEvent } from './ui/hints.js';
+import { uphillFactor } from './sim/navpath.js';
+import { RULES } from './sim/rules.js';
 import { createHaptics } from './ui/haptics.js';
 import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
@@ -441,6 +443,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
+        tank: tankLine(),
       });
     }
     if (drawnContinuously) {
@@ -546,6 +549,16 @@ async function main() {
   }
   canvas.addEventListener('wheel', () => { wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
 
+  // The debug panel's tank line: the first selected tank's speed, the grade along its heading
+  // and the uphill factor that gives (drive.js, polish task 18), and whether it sees its target.
+  const tankLine = () => {
+    const units = play.units ?? [];
+    const u = units.find((t) => play.selection.has(t.id));
+    if (!u) return null;
+    const grade = gradeAt(level, u), k = uphillFactor(grade, RULES[u.kind].uphillK);
+    const sight = u.target === null || u.target === undefined ? '' : `, target ${u.target} ${u.sight === false ? 'out of sight' : 'in sight'}`;
+    return `#${u.id} ${u.kind} ${Math.abs(u.speed ?? 0).toFixed(2)} m/s, grade ${grade >= 0 ? '+' : ''}${(grade * 100).toFixed(0)} %, x${k.toFixed(2)}${sight}`;
+  };
   // The debug panel opens with ?debug at load, or from the sheet's Developer row.
   // While the panel is open every frame is drawn, so the frame rate on screen is real; closed,
   // the game draws only when something asks for a frame again.
@@ -776,7 +789,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   function hintFrame(now, view) {
     const on = !match.result;
     if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
-    if (on && hints.remaining() > 0) hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), captureMoved(match.capture), match.time);
+    if (on && hints.remaining() > 0) {
+      const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
+      if (ground) hints.event(ground);
+      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), captureMoved(match.capture), match.time);
+    }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
   const showSelection = () => tanks.setSelection(selection.ids());

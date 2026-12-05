@@ -3,6 +3,8 @@
 // choosing one calls onPreset, which reloads with it), a row of buttons per quality layer
 // (choosing another level calls onQuality, which reloads with it) and a switch for the grid
 // overlay (render/grid_overlay.js). The frame rate is in the always-visible readout (main.js).
+// With a tank selected, a `tank` line: its speed, the grade along its heading, the uphill factor
+// and whether it sees its attack target (main.js tankLine).
 
 import { QUALITY_LAYERS, PRESET_NAMES } from '../render/quality.js';
 
@@ -47,7 +49,7 @@ export function createDebugPanel({
   return {
     element: el,
     setGrid(on) { box.checked = on; },
-    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted }) {
+    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted, tank = null }) {
       // The GPU's largest texture, and the wear map's cell (?sandbox) with the one asked for
       // when it did not fit (wear_stamp.js wearLayout).
       const wear = wearCell ? `, tracks ${wearCell} m${wearWanted && wearWanted !== wearCell ? ` (wanted ${wearWanted} m)` : ''}` : '';
@@ -55,7 +57,8 @@ export function createDebugPanel({
         `preset    ${preset} (${SOURCE_TEXT[presetSource] ?? presetSource})\n` +
         `pixels    ${ratio.toFixed(2)}x of ${maxRatio.toFixed(2)}x (screen ${devicePixelRatio.toFixed(2)}x)\n` +
         `calls     ${drawCalls}\ntriangles ${triangles}\n` +
-        `texture   max ${maxTextureSize ?? '?'}${wear}`;
+        `texture   max ${maxTextureSize ?? '?'}${wear}` +
+        (tank ? `\ntank      ${tank}` : '');
     },
   };
 }
