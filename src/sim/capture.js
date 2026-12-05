@@ -36,9 +36,11 @@
 // The result: match.result = null or {winner: 0 | 1 | null, reason}, evaluated after every
 // step (after combat, the bars and the meters, with match.time already advanced), the duel
 // win rules in order:
-//   1. a side without live tanks loses: the other wins, reason 'eliminated'. Both sides
-//      without live tanks in the same step (shells outlive their shooters, so both can die at
-//      once): a draw, {winner: null, reason: 'draw'};
+//   1. a side without live tanks and with too little money for a light tank (RULES.cost,
+//      src/sim/money.js) is out: the other wins, reason 'eliminated'. As long as it can buy
+//      one, play goes on (task 17; the money only grows, so a side that can buy one is never
+//      out until it buys). Both sides out in the same step (shells outlive their shooters, so
+//      both can die at once): a draw, {winner: null, reason: 'draw'};
 //   2. a side whose meter reached scoreTarget wins at once, reason 'points' (an early win);
 //   3. at RULES.matchTime (match.time >= matchTime, with TIME_SLACK for the float sum of the
 //      steps): the side with the higher meter wins, reason 'points';
@@ -63,6 +65,7 @@
 import { SIM_DT } from './drive.js';
 import { RULES } from './rules.js';
 import { scoreReached } from './score.js';
+import { canAfford } from './money.js';
 
 const SNAP = 1e-9; // a progress this close to 0, +1 or -1 is set to it
 const TIME_SLACK = 1e-6; // seconds; the float sum of SIM_DT steps may fall this short of matchTime
@@ -131,8 +134,9 @@ export function duelResult(match) {
   for (const t of match.tanks) {
     if (t.hp > 0 && (t.side === 0 || t.side === 1)) { alive[t.side]++; hp[t.side] += t.hp; }
   }
-  if (!alive[0] && !alive[1]) return { winner: null, reason: 'draw' };
-  if (!alive[0] || !alive[1]) return { winner: alive[0] ? 0 : 1, reason: 'eliminated' };
+  const out = [0, 1].map((s) => !alive[s] && !canAfford(match.money?.[s] ?? 0, 'light'));
+  if (out[0] && out[1]) return { winner: null, reason: 'draw' };
+  if (out[0] || out[1]) return { winner: out[0] ? 1 : 0, reason: 'eliminated' };
   const [s0, s1] = match.score;
   if (scoreReached(s0) || scoreReached(s1)) return { winner: scoreReached(s0) ? 0 : 1, reason: 'points' };
   if (match.time < RULES.matchTime - TIME_SLACK) return null;

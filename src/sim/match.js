@@ -2,7 +2,7 @@
 // them. Pure JavaScript (no DOM, no Three.js), so the Node server and the page run the same
 // rules. The state changes only through orderMove, orderAttack and stepMatch, and all
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
-// the same match. Each tank drives by the rules in drive.js and fights by those in combat.js
+// the same match (orderBuy, below, is the fourth way in: a bought tank). Each tank drives by the rules in drive.js and fights by those in combat.js
 // (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also fills the
 // capture bars and the score meters and decides the result by the rules in capture.js and
 // score.js; a 'sandbox' match never does either and never ends.
@@ -56,10 +56,30 @@
 //
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
-// clock advances, and in a duel the capture bars move, the score meters run and the result is
-// evaluated (capture.js, score.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
+// clock advances, and in a duel the capture bars move, the score meters run, the money comes
+// in (money.js: after the bars, so a point taken in this step pays in it, and before the
+// result, so a side whose last tank died with a light tank's price just reached stays in) and
+// the result is evaluated (capture.js, score.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
 // the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
 // with the reason 'ended' (nothing changes).
+//
+// Money and buying (polish task 17): match.money and match.rate per side (money.js; income
+// only in a duel). orderBuy(match, side, kind) is the order {type: 'buy', kind}: refused with
+// 'ended' once there is a result, 'kind' for anything but 'light' or 'heavy', 'cap' when the
+// side has RULES.unitCap live tanks (wrecks do not count), 'money' when it cannot pay
+// RULES.cost[kind], 'blocked' when there is no spawn spot (checked in that order; nothing
+// changes). Accepted, it takes the money, adds the tank at once at the spawn spot with the next
+// id (match.nextId only grows, so ids stay unique through the match and the order of
+// match.tanks stays by id), counts it in match.stats (bought) and adds the event
+// {type: 'bought', side, kind, id}. The new tank stands and waits, facing the island centre.
+// The spawn spot (spawnSpot; the spec's "Spawning" rule): in front of the side's base building
+// (level.baseSites, task 16: {side, x, z} of a building about 16 x 12 m), SPAWN_AHEAD metres
+// from its centre towards the island centre; on a level without one, the side's start point
+// (the middle of the start block, START_AHEAD in front of the base). From there the nearest
+// free drivable spot: rings SPAWN_RING metres apart out to SPAWN_SEARCH, each tried from
+// straight ahead outwards to both sides, the first point that is drivable, in the base's
+// region, at least BUILDING_R plus the tank's radius from the building's centre, and at least
+// the two radii plus SPAWN_GAP from every live tank and wreck. No randomness.
 
 import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
@@ -70,6 +90,7 @@ import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { capturePoints, emptyBars, stepCapture, stepResult } from './capture.js';
 import { stepScore } from './score.js';
 import { createStats, tallyStep } from './stats.js';
+import { canAfford, incomeRate, stepMoney } from './money.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 
@@ -86,6 +107,11 @@ const YIELD_STEP = 2; // metres between the points tried along the mover's route
 const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
+const BUILDING_R = 10; // metres; the base building (about 16 x 12 m) fits in this circle around its centre
+const SPAWN_AHEAD = BUILDING_R + RULES.heavy.bodyRadius + 0.4; // metres from the building's centre to where the search for a spawn spot starts
+const SPAWN_RING = 2; // metres between the rings searched for a spawn spot
+const SPAWN_SEARCH = 30; // metres from the start of the search to its last ring
+const SPAWN_GAP = 0.6; // metres between a new tank's body and any other
 
 /**
  * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
@@ -102,6 +128,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     score: [0, 0], // the score meters, seconds (score.js)
     scoring: [false, false], // which meter runs
     result: null,
+    money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
+    rate: [0, 0], // money a second per side, as last credited (money.js)
     stats: createStats(), // per side: destroyed, lost, shots, hits, seconds on points (stats.js)
     tracks: createTrackLog(),
     events: [],
@@ -111,6 +139,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   };
   match.points = capturePoints(level);
   match.capture = emptyBars(match.points);
+  match.rate = [incomeRate(match.capture, 0), incomeRate(match.capture, 1)];
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -207,6 +236,69 @@ export function orderMove(match, side, ids, x, z) {
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
 
+/**
+ * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
+ * {ok: false, reason: 'ended' | 'kind' | 'cap' | 'money' | 'blocked'} (nothing changes).
+ */
+export function orderBuy(match, side, kind) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  if ((kind !== 'light' && kind !== 'heavy') || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (liveCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
+  if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
+  const spot = spawnSpot(match, side, kind);
+  if (!spot) return { ok: false, reason: 'blocked' };
+  match.money[side] = Math.max(0, match.money[side] - RULES.cost[kind]);
+  const t = createTank({ id: match.nextId++, side, kind, x: spot.x, z: spot.z, heading: spot.heading });
+  match.tanks.push(t);
+  if (match.stats) match.stats[side].bought++; // here, not from the event: a buy between steps lands before the step's events
+  match.events.push({ type: 'bought', side, kind, id: t.id });
+  return { ok: true, id: t.id };
+}
+
+/** Live tanks of `side`. */
+export function liveCount(match, side) {
+  let n = 0;
+  for (const t of match.tanks) if (t.side === side && t.hp > 0) n++;
+  return n;
+}
+
+/**
+ * Where a tank of `kind` bought by `side` appears (see the header): {x, z, heading} facing the
+ * island centre, or null when no spot within the search is free.
+ */
+export function spawnSpot(match, side, kind) {
+  const { level, nav } = match;
+  const centre = islandCentre(level);
+  const base = baseOf(level, side);
+  const site = (level.baseSites ?? []).find((s) => s.side === side) ?? null;
+  const from = site ?? base;
+  const facing = Math.atan2(centre.z - from.z, centre.x - from.x);
+  const ahead = site ? SPAWN_AHEAD : START_AHEAD;
+  const ax = from.x + Math.cos(facing) * ahead, az = from.z + Math.sin(facing) * ahead;
+  const start = planStart(nav, base);
+  const region = start ? regionAt(nav, start.x, start.z) : 0;
+  const r = RULES[kind].bodyRadius;
+  const free = (x, z) => {
+    if (!(speedAt(nav, x, z) > 0) || (region && regionAt(nav, x, z) !== region)) return false;
+    if (site && Math.hypot(x - site.x, z - site.z) < BUILDING_R + r) return false;
+    for (const o of match.tanks) if (o.hp > 0 && Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + SPAWN_GAP) return false;
+    for (const o of match.wrecks) if (Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + SPAWN_GAP) return false;
+    return true;
+  };
+  for (let rad = 0; rad <= SPAWN_SEARCH; rad += SPAWN_RING) {
+    const n = rad ? Math.max(8, Math.round((2 * Math.PI * rad) / SPAWN_RING)) : 1;
+    // Straight ahead first, then outwards to both sides (left before right).
+    for (let k = 0; k <= n / 2; k++) {
+      for (const sgn of k && k < n / 2 ? [1, -1] : [1]) {
+        const a = facing + sgn * (k * 2 * Math.PI) / n;
+        const x = ax + Math.cos(a) * rad, z = az + Math.sin(a) * rad;
+        if (free(x, z)) return { x, z, heading: Math.atan2(centre.z - z, centre.x - x) };
+      }
+    }
+  }
+  return null;
+}
+
 /** A move order ends an attack order. */
 function endAttack(t) {
   t.target = null; t.attackAngle = null; t.chase = null;
@@ -243,6 +335,7 @@ export function stepMatch(match) {
   if (match.mode === 'duel') {
     stepCapture(match);
     stepScore(match);
+    stepMoney(match);
     stepResult(match);
   }
   tallyStep(match, from);

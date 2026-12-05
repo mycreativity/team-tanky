@@ -27,6 +27,16 @@
 // Focus fire, retreat, the dead-end rules and the reaction delay are the same. On a level with
 // one point everything below holds as it is.
 //
+// Buying (task 17): it reads its own money (on the player's screen too) and buys at most one
+// tank a think, as the first order: about MIX lights for each heavy (one for one while it is
+// losing the fight: its live health below LOSING of the enemy's), and the kind it wants, saving
+// up for a heavy rather than buying a light instead. Before RESERVE_AFTER seconds it spends all;
+// after that it keeps RESERVE back, unless it has no tank left (then it buys what it can, a
+// light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap,
+// the money and a free spawn spot are checked first). A bought tank joins the group that needs
+// it: the one furthest below its size at the first think, the hold group on a tie (so the hold
+// group first, then the lights' point); with one point it holds the ring.
+//
 // One level, "fair but beatable":
 //   - Roles: the two heavies and the light nearest the front HOLD the capture ring, each at
 //     its own slot a few metres from the centre (so they do not clump). The other two lights
@@ -70,7 +80,8 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, orderMove } from './match.js';
+import { baseOf, orderMove, orderBuy, spawnSpot } from './match.js';
+import { canAfford } from './money.js';
 import { effectiveRange, orderAttack } from './combat.js';
 import { capturePoints } from './capture.js';
 import { scoringSide } from './score.js';
@@ -105,6 +116,10 @@ const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
 const BIG_TIE = 0.1; // three points: the big one counts as reached first unless another is this much (10 %) quicker
 const SMALL_TIE = 0.1; // three points: small points within this much (10 %) of each other are a tie, broken by the seed
+const MIX = 2; // lights bought for each heavy
+const LOSING = 0.8; // own live health below this share of the enemy's: losing the fight, a heavy for each light
+const RESERVE = 50; // money kept back after RESERVE_AFTER seconds, while it has tanks
+const RESERVE_AFTER = 60; // seconds into the match
 const JITTER = { hold: 1.5, flank: 5, retreat: 6, contest: 2, harass: 0 }; // metres of noise on a move point
 
 /**
@@ -125,6 +140,7 @@ export function createBot(side, { seed = 1 } = {}) {
   let geo = null; // per match: site, bases, axis
   let flankSides = null;
   let decisions = 0; // thinks that decided (the others returned [] at once)
+  let groupSize = [0, 0]; // three points: the size of each group at the first think
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
@@ -160,6 +176,7 @@ export function createBot(side, { seed = 1 } = {}) {
     const heavies = mine.filter((t) => t.kind === 'heavy');
     const holders = [...heavies, ...lights.slice(0, 1)];
     holders.forEach((t, i) => mem.set(t.id, fresh('hold', i)));
+    groupSize = [holders.length, lights.length - 1];
     lights.slice(1).forEach((t, i) => mem.set(t.id, geo.multi ? fresh('hold', i, 1) : fresh('flank', i))); // three points: group 1
   }
 
@@ -276,7 +293,9 @@ export function createBot(side, { seed = 1 } = {}) {
     prev = seenNow;
     if (!mem.size) assignRoles(mine);
     for (const id of [...mem.keys()]) if (!mine.some((t) => t.id === id)) mem.delete(id);
-    for (const t of mine) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
+    for (const t of mine) if (!mem.has(t.id)) mem.set(t.id, joinGroup(mine));
+    const buy = buyOrder(match, mine);
+    if (buy) orders.push(buy);
 
     if (geo.multi) retarget(match, mine);
     const used = new Set(); // tanks with an order this think
@@ -400,6 +419,29 @@ export function createBot(side, { seed = 1 } = {}) {
     return orders.splice(0, MAX_ORDERS);
   }
 
+  /** The memory of a tank new to the bot (bought): the group that needs it (see the header). */
+  function joinGroup(mine) {
+    if (!geo.multi) return fresh('hold', mem.size);
+    const n = [0, 0];
+    for (const t of mine) { const m = mem.get(t.id); if (m && m.role !== 'retreat') n[m.point]++; }
+    const g = n[0] - groupSize[0] <= n[1] - groupSize[1] ? 0 : 1;
+    return fresh('hold', n[g], g);
+  }
+
+  /** The buy order of this think, or null (see the header). */
+  function buyOrder(match, mine) {
+    if (mine.length >= RULES.unitCap) return null;
+    const money = match.money?.[side] ?? 0;
+    let lights = 0, heavies = 0, hp = 0, foeHp = 0;
+    for (const t of mine) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
+    for (const t of match.tanks) if (t.side === foe && t.hp > 0) foeHp += t.hp;
+    let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
+    if (!mine.length && !canAfford(money, kind)) kind = 'light';
+    const reserve = mine.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
+    if (!canAfford(money - reserve, kind) || !spawnSpot(match, side, kind)) return null;
+    return { type: 'buy', kind, why: 'buy' };
+  }
+
   /** The nearest enemy within HARASS_RANGE that is not among more of its own than `t` has friends near. */
   function harassTarget(t, foes, mine) {
     const friends = mine.filter((k) => distTo(k, t) <= FRIENDS_NEAR).length; // t included
@@ -469,7 +511,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
 
   function carry(match, o) {
     const t0 = clock();
-    const r = o.type === 'move' ? orderMove(match, bot.side, o.ids, o.x, o.z) : orderAttack(match, bot.side, o.ids, o.target);
+    const r = o.type === 'move' ? orderMove(match, bot.side, o.ids, o.x, o.z)
+      : o.type === 'buy' ? orderBuy(match, bot.side, o.kind) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);
@@ -496,6 +539,9 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
         stats.thinks++; stats.thinkMs += dt; stats.thinkMaxMs = Math.max(stats.thinkMaxMs, dt);
         queue = fresh; // what the bot sees now replaces what it had not sent yet
       }
+      // An order whose tanks (or target) died since the think is dropped: the bot would not give it now.
+      const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && gone(queue[0].target)))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;

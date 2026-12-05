@@ -53,7 +53,7 @@ function run(m, seconds) {
 // ---------------------------------------------------------------------------
 // Start
 
-test('duel start places 3 light + 2 heavy per side on drivable ground near their base', () => {
+test('duel start places RULES.duelStart (2 light + 1 heavy) per side on drivable ground near their base', () => {
   for (const level of [flatLevel, bridgeLevel]) {
     const nav = buildNavGrid(level);
     const m = createMatch(level, nav, { mode: 'duel', seed: 3 });
@@ -61,9 +61,10 @@ test('duel start places 3 light + 2 heavy per side on drivable ground near their
     assert.deepEqual(m.wrecks, []); assert.deepEqual(m.shells, []); assert.deepEqual(m.craters, []);
     assert.deepEqual(m.capture, m.points.map(() => ({ owner: null, progress: 0 }))); assert.deepEqual(m.score, [0, 0]); assert.equal(m.result, null);
     assert.deepEqual(m.events, []); assert.equal(typeof m.rng, 'function'); assert.equal(m.tracks.count, 0);
-    assert.equal(m.tanks.length, 10);
+    const perSide = RULES.duelStart.light + RULES.duelStart.heavy;
+    assert.equal(m.tanks.length, 2 * perSide);
     const ids = new Set(m.tanks.map((t) => t.id));
-    assert.equal(ids.size, 10);
+    assert.equal(ids.size, 2 * perSide);
     assert.ok(m.tanks.every((t) => t.id < m.nextId));
     const centre = { x: (level.bases[0].x + level.bases[1].x) / 2, z: (level.bases[0].z + level.bases[1].z) / 2 };
     for (const side of [0, 1]) {
