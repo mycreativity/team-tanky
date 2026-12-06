@@ -75,7 +75,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
-        if (e.type === 'destroyed' && e.side === side) tank = true;
+        if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) tank = true;
       }
       if (tank) fire('tank_lost');
     },

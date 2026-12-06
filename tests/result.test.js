@@ -1,5 +1,5 @@
 // The duel result (src/sim/result.js) and what the rings' removal left behind: no capture or
-// score keys in RULES or in a match, a flat income, elimination, the clock, the 'ended' freeze.
+// score keys in RULES or in a match, a flat income, the base kill, the clock, the 'ended' freeze.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
@@ -29,40 +29,43 @@ test('income is RULES.income for both sides, always', () => {
   assert.equal(incomeRate(), 2);
 });
 
-test('a side with no tank and too little money is eliminated', () => {
+test('a side with no tank and no money is not eliminated: the HQ is the life', () => {
   const m = duel();
   kill(m, 1);
-  m.money[1] = RULES.cost.light;
-  assert.equal(duelResult(m), null, 'it can still buy');
-  m.money[1] = RULES.cost.light - 1;
-  assert.deepEqual(duelResult(m), { winner: 0, reason: 'eliminated' });
-  stepMatch(m);
-  assert.deepEqual(m.result, { winner: 0, reason: 'eliminated' });
-  assert.equal(drainEvents(m).filter((e) => e.type === 'ended').length, 1);
-});
-
-test('both out at once is a draw', () => {
-  const m = duel();
-  for (const t of m.tanks) t.hp = 0;
   m.money = [0, 0];
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' });
+  assert.equal(duelResult(m), null);
+  for (let i = 0; i < 30; i++) stepMatch(m);
+  assert.equal(m.result, null);
 });
 
-test('at matchTime more tank hp wins (health), equal hp is a draw', () => {
+test('an HQ at 0 hp loses (base), both at once is a draw, and the "ended" event comes once', () => {
+  const m = duel();
+  m.hqs[1].hp = 0;
+  assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
+  stepMatch(m);
+  assert.deepEqual(m.result, { winner: 0, reason: 'base' });
+  assert.equal(drainEvents(m).filter((e) => e.type === 'ended').length, 1);
+  const both = duel();
+  both.hqs[0].hp = 0; both.hqs[1].hp = 0;
+  assert.deepEqual(duelResult(both), { winner: null, reason: 'draw' });
+});
+
+test('at matchTime the HQ with less hp loses (damage), equal hp is a draw; the HQ kill wins over the clock', () => {
   const m = duel();
   assert.equal(duelResult(m), null);
   m.time = RULES.matchTime;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' }, 'equal start blocks');
-  m.tanks.find((t) => t.side === 1).hp -= 5;
-  assert.deepEqual(duelResult(m), { winner: 0, reason: 'health' });
-  m.tanks.find((t) => t.side === 0).hp -= 10;
-  assert.deepEqual(duelResult(m), { winner: 1, reason: 'health' });
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' }, 'equal start');
+  m.hqs[1].hp -= 5;
+  assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
+  m.hqs[0].hp -= 10;
+  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
+  m.hqs[1].hp = 0;
+  assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
 });
 
 test('once result is set a step changes nothing and orders refuse with ended', () => {
   const m = duel();
-  kill(m, 1);
-  m.money[1] = 0;
+  m.hqs[1].hp = 0;
   stepMatch(m);
   assert.ok(m.result);
   const time = m.time, money = [...m.money];

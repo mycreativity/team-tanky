@@ -104,22 +104,22 @@ test('events: several of your tanks in one batch give one cue; the batch that en
 test('clock: one warning when the clock passes 1:00, not at a load inside the last minute, again in a new match', () => {
   const r = rig();
   r.cues.clock(0, null, 0);
-  r.cues.clock(538, null, 0);
+  r.cues.clock(838, null, 0);
   assert.deepEqual(r.played, []);
-  r.cues.clock(540, null, 0);
+  r.cues.clock(840, null, 0);
   assert.deepEqual(r.played, ['cue_last_minute'], 'passes 1:00 left');
   r.advance(500);
-  r.cues.clock(541, null, 0);
-  r.cues.clock(599, null, 0);
+  r.cues.clock(841, null, 0);
+  r.cues.clock(899, null, 0);
   assert.equal(r.played.length, 1, 'once');
   const late = rig();
-  late.cues.clock(570, null, 0); // a page that loaded into the last minute
-  late.cues.clock(571, null, 0);
+  late.cues.clock(870, null, 0); // a page that loaded into the last minute
+  late.cues.clock(871, null, 0);
   assert.deepEqual(late.played, []);
-  r.cues.clock(600, { winner: 0, reason: 'plateau' }, 0);
+  r.cues.clock(900, { winner: 0, reason: 'plateau' }, 0);
   r.cues.clock(0, null, 0); // rematch
   r.advance(500);
-  r.cues.clock(541, null, 0);
+  r.cues.clock(841, null, 0);
   assert.equal(r.played.filter((n) => n === 'cue_last_minute').length, 2);
 });
 

@@ -24,9 +24,9 @@ test('a duel starts at RULES.duelStart a side, and a loss takes one off', () => 
   const c = forceCountInto(units, 0, forceCount());
   assert.deepEqual(c.you, start);
   assert.deepEqual(c.enemy, start);
-  const victim = units.find((t) => t.side === 1 && t.kind === 'heavy');
+  const victim = units.find((t) => t.side === 1 && t.kind === 'light');
   victim.hp = 0;
-  assert.deepEqual(forceCountInto(units, 0, forceCount()).enemy, { light: start.light, heavy: start.heavy - 1 });
+  assert.deepEqual(forceCountInto(units, 0, forceCount()).enemy, { light: start.light - 1, heavy: start.heavy });
 });
 
 test('after a reconnect mid-match the count comes from the full state', () => {

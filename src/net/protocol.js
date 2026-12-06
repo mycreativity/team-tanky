@@ -40,10 +40,10 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, result, stats, stamps}
+//    money, rate, hq, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
-//   {type: 'snap', t, tanks, routes, shells, money, rate, time, events, stamps}
+//   {type: 'snap', t, tanks, routes, shells, money, rate, hq, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //   {type: 'refused', reason, x, z}
@@ -69,6 +69,7 @@
 //            tell a crater it got as an event from the same one in a later full state
 //   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100
 //   rate     [side 0, side 1] the money each side earns a second
+//   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1], each {destroyed, lost, shots, hits, bought} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
@@ -197,6 +198,11 @@ function rateOf(match) {
   return (match.rate ?? [0, 0]).map(r3);
 }
 
+/** The hit points of both HQs, rounded to 1/100. */
+function hqOf(match) {
+  return match.hqs.map((h) => r2(h.hp));
+}
+
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
 function roundDeep(v) {
   if (typeof v === 'number') return Number.isInteger(v) || !Number.isFinite(v) ? v : r3(v);
@@ -225,6 +231,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
     money: moneyOf(match),
     rate: rateOf(match),
+    hq: hqOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match),
     stamps: stampsFrom(match, 0),
@@ -244,6 +251,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     shells: match.shells.map(shellTuple),
     money: moneyOf(match),
     rate: rateOf(match),
+    hq: hqOf(match),
     events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };

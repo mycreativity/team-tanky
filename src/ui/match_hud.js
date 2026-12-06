@@ -1,7 +1,7 @@
 // The match HUD over the canvas (style.css #match-hud, #match-end), driven by plain data so
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - top centre: the clock (a small stopwatch drawn as SVG, never the emoji, then "m:ss")
-//     counting down from RULES.matchTime (10:00) and the side row under it: your label on the
+//     counting down from RULES.matchTime (15:00) and the side row under it: your label on the
 //     left in your side's colour, the enemy's on the right. Each label always carries a line in
 //     its side's colour, so you can tell which colour is yours (fixed widths: nothing shifts).
 //     The middle of the row is free (salvage task 7 puts the HQ hit points there). The top
@@ -51,7 +51,7 @@ export function timeLeft(time, matchTime = RULES.matchTime) {
   return Math.max(0, matchTime - (Number.isFinite(time) ? time : 0));
 }
 
-/** "m:ss" of `seconds` left, rounded up (10:00 at the start, 0:00 only at the end). */
+/** "m:ss" of `seconds` left, rounded up (15:00 at the start, 0:00 only at the end). */
 export function formatClock(seconds) {
   const s = clockSeconds(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -69,16 +69,16 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
   if (!result) return '';
   const won = result.winner === side;
   switch (result.reason) {
-    case 'eliminated':
-      return won ? 'Every enemy tank is destroyed.' : 'All your tanks are destroyed.';
-    case 'health':
+    case 'base':
+      return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.';
+    case 'damage':
       return won
-        ? 'Time ran out, and your tanks had more health left.'
-        : 'Time ran out, and the enemy’s tanks had more health left.';
+        ? 'Time ran out; the enemy base had taken more damage.'
+        : 'Time ran out; your base had taken more damage.';
     case 'draw':
       return time >= matchTime - TIME_SLACK
-        ? 'Time ran out with equal health on both sides.'
-        : 'The last tanks of both sides were destroyed at the same moment.';
+        ? 'Time ran out with equal damage on both bases.'
+        : 'Both bases were destroyed at the same moment.';
     default:
       return 'The match is over.';
   }
@@ -94,7 +94,7 @@ export function createMatchHud({ onRematch } = {}) {
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">10:00</span></div>
+    <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">15:00</span></div>
     <div class="match-sides" aria-label="Sides">
       <span class="side-label side-you">You</span>
       <span class="side-label side-enemy">Enemy</span>

@@ -28,8 +28,8 @@
 
 const TITLE = 'Team Tanky';
 const REASONS = {
-  eliminated: 'Every tank of one side was destroyed.',
-  health: 'Time is up: the side with more armour left wins.',
+  base: 'A base was destroyed.',
+  damage: 'Time is up: the base that took less damage wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The match was ended.',
 };

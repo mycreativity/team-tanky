@@ -90,7 +90,7 @@ test('bot against bot on island_01: seeded duels end, with fights, buying, valid
   for (let seed = 1; seed <= N; seed++) {
     const { match, events, drivers } = duel(island, seed);
     assert.ok(match.result, `seed ${seed} ends`);
-    wins[match.result.winner] = (wins[match.result.winner] ?? 0) + 1;
+    if (match.result.winner !== null) wins[match.result.winner]++;
     reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
     length += match.time;
     assert.ok(events.filter((e) => e.type === 'shot').length > 20, `seed ${seed}: they fight`);
@@ -98,10 +98,9 @@ test('bot against bot on island_01: seeded duels end, with fights, buying, valid
     for (const d of drivers) assert.equal(d.stats.invalid, 0, 'no order is ignored as invalid');
     for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `seed ${seed}: side ${s} buys tanks`);
   }
-  // Without rings a duel runs to the clock (or to an elimination), and island_01 is half-turn
-  // symmetric, so neither side wins nearly all.
-  assert.ok(length / N <= RULES.matchTime + 1, `no longer than the clock (${JSON.stringify(reasons)})`);
-  assert.ok(wins[0] >= 2 && wins[1] >= 2, `wins ${wins} (${JSON.stringify(reasons)})`);
+  // Without rings a duel runs to the clock or a base kill. The temporary bot does not attack
+  // the HQ yet (salvage task 8 teaches it), so the duels end as draws and no win balance is checked.
+  assert.ok(length / N <= RULES.matchTime + 1, `no longer than the clock (${JSON.stringify(reasons)}, wins ${wins})`);
 });
 
 test('bot against bot on every level of the level choice: island_02 and island_03 duels end in fights, no order refused or invalid', async () => {
@@ -111,9 +110,8 @@ test('bot against bot on every level of the level choice: island_02 and island_0
     for (let seed = 1; seed <= 3; seed++) {
       const { match, events, drivers } = duel(level, seed);
       assert.ok(match.result, `${name} seed ${seed} ends`);
-      // a duel may run to the clock and be won there on health
-      assert.ok(match.result.winner === 0 || match.result.winner === 1, `${name} seed ${seed}: has a winner (${match.result.reason})`);
-      wins[match.result.winner]++;
+      // the temporary bot does not attack the HQ yet (salvage task 8): a draw at the clock is fine
+      if (match.result.winner !== null) wins[match.result.winner]++;
       assert.ok(events.filter((e) => e.type === 'shot').length > 20, `${name} seed ${seed}: they fight`);
       assert.ok(events.filter((e) => e.type === 'destroyed').length >= 1, `${name} seed ${seed}: tanks are destroyed`);
       for (const d of drivers) {
@@ -294,6 +292,7 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
 test('buying: about two lights for each heavy, saving for the heavy, a reserve after the first minute, and the wiped side buys', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 4 });
   const bot = createBot(0, { seed: 5 });
+  m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
   /** The buy of the next think that decides (the clock moved on to it), or null. */
   const nextBuy = () => {
     const before = bot.decisions;
@@ -305,6 +304,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
     return null;
   };
   const add = (kind) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 120, z: 141 + 10 * m.nextId }));
+  add('light'); add('heavy');
   m.money[0] = RULES.cost.light; // 1 light + 1 heavy (the start): a light first
   assert.equal(nextBuy()?.kind, 'light');
   add('light'); // 2 light + 1 heavy: a light again

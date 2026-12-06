@@ -807,24 +807,24 @@ test('same seed, same orders gives the same match', () => {
   const play = (seed) => {
     const level = bridgeLevel;
     const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
-    m.money = [-1e9, -1e9]; // nobody can buy: losing the last tank ends it
     const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
     orderMove(m, 0, ids(0), 200, 120); orderMove(m, 1, ids(1), 215, 135);
     const events = run(m, 30);
     const enemy = m.tanks.find((t) => t.side === 1);
     if (enemy) orderAttack(m, 0, ids(0), enemy.id);
     events.push(...run(m, 40, 900));
+    m.hqs[0].hp = 100; m.hqs[1].hp = 50; m.time = RULES.matchTime - SIM_DT; // the clock decides: the more damaged base loses
+    events.push(...run(m, 0.1, 2000));
     return { m, events };
   };
   const a = play(42), b = play(42);
   const shots = a.events.filter((e) => e.type === 'shot').length;
   assert.ok(shots > 10, `the sides fought (${shots} shots)`);
   assert.ok(a.events.some((e) => e.type === 'miss') && a.events.some((e) => e.type === 'hit'));
-  // The duel is decided before the 70 s are up (one side eliminated: side 0 before line of
-  // sight and slopes, side 1 since, polish task 18; which one is not the point); the steps
-  // after the result are no-ops, so the twins are compared up to and including the result.
+  // The clock decides the duel at the end (the base-kill rules, result.js); the steps after
+  // the result are no-ops, so the twins are compared up to and including the result.
   console.log(`# seeded duel: ${shots} shots, ${a.m.wrecks.length} wrecks, ${a.m.craters.length} craters, result ${JSON.stringify(a.m.result)} at ${a.m.time.toFixed(1)} s`);
-  assert.equal(a.m.result?.reason, 'eliminated');
+  assert.deepEqual(a.m.result, { winner: 0, reason: 'damage' });
   assert.deepEqual(a.m.result, b.m.result);
   assert.deepEqual(a.events, b.events);
   assert.deepEqual(a.m.tanks, b.m.tanks);

@@ -107,6 +107,13 @@
 //     the target is out of range. Giving up in range keeps the order: it stands and fires on.
 //   - a tank with a target is busy: it does not give way to its own side (match.js).
 //
+// An HQ as the target (src/sim/hq.js): the ordered target may be the enemy's HQ (negative id; own
+// or destroyed HQ: 'invalid'). It is never picked by auto-aim, only by an explicit order. Range
+// counts to its footprint (hqGap), not its centre; line of sight is sight.js canSeeBase (the aim
+// point just outside the footprint). The firing spots lie ATTACK_RING of the range from the
+// footprint's edge (ring radius plus half its length from the centre). Every shell at an HQ hits,
+// with no match.rng draw, aimed at that point at HIT_HEIGHT; land() damages it (hq.js damageHq).
+//
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
@@ -125,7 +132,8 @@ import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from 
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
-import { canSee } from './sight.js';
+import { baseAimPoint, canSee, canSeeBase } from './sight.js';
+import { damageHq, hqGap, targetOf } from './hq.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
@@ -146,17 +154,17 @@ const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before it is looked at again
 
 /**
- * Orders the side's tanks `ids` to attack the enemy tank `targetId`. Ids that are not live
+ * Orders the side's tanks `ids` to attack the enemy tank or HQ `targetId`. Ids that are not live
  * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason}:
  * 'ended' once match.result is set, 'invalid' when no id is a live tank of the side or the
- * target is not a live tank of another side; nothing changes then. See the header for what
+ * target is not a live tank or HQ of another side; nothing changes then. See the header for what
  * the tanks do.
  */
 export function orderAttack(match, side, ids, targetId) {
   if (match.result) return { ok: false, reason: 'ended' };
   const invalid = { ok: false, reason: 'invalid' };
   if (!Array.isArray(ids)) return invalid;
-  const target = liveTank(match, targetId);
+  const target = targetOf(match, targetId);
   if (!target || target.side === side) return invalid;
   const tanks = [];
   for (const id of ids) {
@@ -170,8 +178,7 @@ export function orderAttack(match, side, ids, targetId) {
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
-    const d = Math.hypot(target.x - t.x, target.z - t.z);
-    if (d <= effectiveRange(match, t, target) && canSee(match.level, t, target, match.wrecks)) stopSoon(match.nav, t);
+    if (gap(target, t) <= effectiveRange(match, t, target) && canLook(match, t, target)) stopSoon(match.nav, t);
   }
   return { ok: true };
 }
@@ -188,8 +195,18 @@ function attackAngles(target, tanks) {
   const base = Math.atan2(cz - target.z, cx - target.x);
   const around = (t) => wrapAngle(Math.atan2(t.z - target.z, t.x - target.x) - base);
   const fan = [...tanks].sort((a, b) => around(a) - around(b) || a.id - b.id);
-  const step = Math.min(ATTACK_SPACING / (ATTACK_RING * RULES.light.range), (2 * Math.PI) / fan.length);
+  const step = Math.min(ATTACK_SPACING / ring(target, RULES.light.range), (2 * Math.PI) / fan.length);
   fan.forEach((t, i) => { t.attackAngle = wrapAngle(base + (i - (fan.length - 1) / 2) * step); });
+}
+
+/** Metres from `target`'s centre to a firing spot for a gun of `range` (an HQ: from its edge). */
+function ring(target, range) {
+  return ATTACK_RING * range + (target.kind === 'hq' ? target.length / 2 : 0);
+}
+
+/** Metres from `from` to `target`: to the footprint for an HQ, to the centre for a tank. */
+function gap(target, from) {
+  return target.kind === 'hq' ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
 }
 
 function wrapAngle(a) {
@@ -203,14 +220,14 @@ export function steerAttacks(match) {
 
 /** One tank's attack order (see the header). */
 function follow(match, t) {
-  const target = liveTank(match, t.target);
+  const target = targetOf(match, t.target);
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
     if (chasing) stopSoon(match.nav, t);
     return;
   }
-  const d = Math.hypot(target.x - t.x, target.z - t.z), range = effectiveRange(match, t, target);
+  const d = gap(target, t), range = effectiveRange(match, t, target);
   t.sight = sees(match, t, target);
   if (d > range || !t.sight) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
@@ -239,12 +256,12 @@ function chase(match, t, target) {
     if (!p.ok) return null;
     const reach = rangeOver(range, sampleHeight(level, p.x, p.z) - hTarget);
     // A tank stops within ARRIVE of its destination, so the end needs that much to spare.
-    return Math.hypot(p.x - target.x, p.z - target.z) <= reach - CHASE_END_SPARE ? p : null;
+    return gap(target, p) <= reach - CHASE_END_SPARE ? p : null;
   };
   const a = t.attackAngle ?? Math.atan2(t.z - target.z, t.x - target.x);
   // In range but out of sight: straight towards the target until it comes into view.
-  const hidden = Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target);
-  const p = (hidden ? null : usable(target.x + Math.cos(a) * ATTACK_RING * range, target.z + Math.sin(a) * ATTACK_RING * range))
+  const hidden = gap(target, t) <= effectiveRange(match, t, target);
+  const p = (hidden ? null : usable(target.x + Math.cos(a) * ring(target, range), target.z + Math.sin(a) * ring(target, range)))
     ?? usable(target.x, target.z);
   if (p && planRoute(nav, t, p.x, p.z).ok) {
     t.chase = { x: target.x, z: target.z, time: match.time };
@@ -261,8 +278,8 @@ function chase(match, t, target) {
  * the attack order of a tank that gives up its route there (it stands and fires on).
  */
 export function attackInRange(match, t) {
-  const target = t.target === null ? null : liveTank(match, t.target);
-  return !!target && Math.hypot(target.x - t.x, target.z - t.z) <= effectiveRange(match, t, target) && sees(match, t, target);
+  const target = t.target === null ? null : targetOf(match, t.target);
+  return !!target && gap(target, t) <= effectiveRange(match, t, target) && sees(match, t, target);
 }
 
 /**
@@ -271,17 +288,27 @@ export function attackInRange(match, t) {
  */
 export function sees(match, t, o) {
   const cache = match.sight ?? (match.sight = new Map());
-  const key = t.id * 65536 + o.id, kept = cache.get(key);
+  const key = sightKey(t, o), kept = cache.get(key);
   if (kept && match.time - kept.at < SIGHT_EVERY - EPS) return kept.clear;
-  const clear = canSee(match.level, t, o, match.wrecks);
+  const clear = canLook(match, t, o);
   if (kept) { kept.at = match.time; kept.clear = clear; } else cache.set(key, { at: match.time, clear });
   return clear;
 }
 
+/** The cache key of a pair: a tank pair as before, a tank and an HQ (negative id) in a key space of its own (negative). */
+function sightKey(t, o) {
+  return o.id < 0 ? -(t.id * 4 - o.id) : t.id * 65536 + o.id;
+}
+
+/** sight.js for `o` a tank or an HQ, uncached. */
+function canLook(match, t, o) {
+  return o.kind === 'hq' ? canSeeBase(match.level, t, o, match.wrecks) : canSee(match.level, t, o, match.wrecks);
+}
+
 /** Whether `t` sees `o`: the kept answer when there is one, else sight.js; never writes the cache. */
 function seesNow(match, t, o) {
-  const kept = match.sight?.get(t.id * 65536 + o.id);
-  return kept ? kept.clear : canSee(match.level, t, o, match.wrecks);
+  const kept = match.sight?.get(sightKey(t, o));
+  return kept ? kept.clear : canLook(match, t, o);
 }
 
 /** After the tanks drove: shells land, tanks aim and fire, the destroyed become wrecks. */
@@ -318,6 +345,12 @@ export function stepCombat(match) {
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
+    // An ordered HQ (never auto-aimed): in range and in sight it is the target before any tank.
+    const hq = t.target !== null && t.target < 0 ? targetOf(match, t.target) : null;
+    if (hq) {
+      ordered = hq;
+      if (gap(hq, t) <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && sees(match, t, hq)) aim = hq;
+    }
     const at = aim ?? ordered;
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
@@ -332,7 +365,12 @@ export function stepCombat(match) {
     }
     relabelRegions(match.nav);
     // Forget the lines of sight of the destroyed (ids are never reused).
-    if (match.sight) for (const key of match.sight.keys()) if (dead.some(({ tank }) => tank.id === Math.floor(key / 65536) || tank.id === key % 65536)) match.sight.delete(key);
+    if (match.sight) {
+      for (const key of match.sight.keys()) {
+        const gone = key < 0 ? (id) => id === Math.floor(-key / 4) : (id) => id === Math.floor(key / 65536) || id === key % 65536;
+        if (dead.some(({ tank }) => gone(tank.id))) match.sight.delete(key);
+      }
+    }
     let keep = 0;
     for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
     match.tanks.length = keep;
@@ -344,6 +382,13 @@ export function stepCombat(match) {
 /** A shell lands (see the header); a target it destroys goes on `dead`. */
 function land(match, s, dead) {
   const { level, events } = match;
+  if (s.hit && s.target < 0) {
+    const hq = match.hqs[-1 - s.target];
+    const damage = hq.hp > 0 ? s.damage : 0; // a shell landing after the HQ fell strikes the ruin
+    damageHq(match, hq, s.damage, s.shooter);
+    events.push({ type: 'hit', id: hq.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: hq.hp });
+    return;
+  }
   if (s.hit) {
     const t = liveTank(match, s.target);
     if (t) {
@@ -375,15 +420,17 @@ function land(match, s, dead) {
 export function fireShell(match, shooter, target) {
   const { level } = match;
   const rule = RULES[shooter.kind];
-  const hit = match.rng() < hitChance(match, shooter, target);
+  const atHq = target.kind === 'hq';
+  const hit = atHq || match.rng() < hitChance(match, shooter, target); // every shell at an HQ hits, no draw
   const from = {
     x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
     y: sampleHeight(level, shooter.x, shooter.z) + rule.muzzleHeight,
     z: shooter.z + Math.sin(shooter.turret) * rule.muzzleForward,
   };
-  // Where the target will be when the shell gets there, at its speed over the last step.
-  const lead = Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
-  const ax = target.x + (target.x - target.prevX) * lead, az = target.z + (target.z - target.prevZ) * lead;
+  // Where the target will be when the shell gets there, at its speed over the last step (an HQ stands still: its aim point).
+  const lead = atHq ? 0 : Math.hypot(target.x - from.x, target.z - from.z) / rule.shellSpeed / SIM_DT;
+  const aimed = atHq ? baseAimPoint(target, shooter.x, shooter.z) : target;
+  const ax = aimed.x + (atHq ? 0 : (target.x - target.prevX) * lead), az = aimed.z + (atHq ? 0 : (target.z - target.prevZ) * lead);
   let to;
   if (hit) to = { x: ax, y: sampleHeight(level, ax, az) + HIT_HEIGHT, z: az };
   else {
