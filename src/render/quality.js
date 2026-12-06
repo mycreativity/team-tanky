@@ -6,7 +6,7 @@ export const QUALITY_LAYERS = [
   { name: 'shadows', levels: ['off', 'low', 'high'], default: 'high' },
   { name: 'detail', levels: ['off', 'low', 'high'], default: 'high' },
   { name: 'effects', levels: ['off', 'on'], default: 'on' },
-  { name: 'textures', levels: ['low', 'medium', 'high'], default: 'high' },
+  { name: 'textures', levels: ['low', 'lite', 'medium', 'high'], default: 'high' },
   { name: 'water', levels: ['low', 'high'], default: 'high' },
   { name: 'resolution', levels: ['low', 'medium', 'high'], default: 'high' },
   { name: 'tracks', levels: ['low', 'high'], default: 'high' },
