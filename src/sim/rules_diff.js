@@ -2,6 +2,8 @@
 // Shared by the ?admin page (src/admin/overrides.js), the server's published rules (server/rules_store.js)
 // and the online client (src/net/online_game.js). Pure data: no DOM, no Three.js.
 
+import { limitError } from './rules_limits.js';
+
 export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Every editable number in `obj`: [[path array, value], ...]; arrays and other types are skipped. */
@@ -14,22 +16,23 @@ export function numberPaths(obj, prefix = []) {
   return out;
 }
 
-/** Whether `v` may replace default `d`: a finite number, not negative where the default is positive. */
-export const validValue = (v, d) => typeof v === 'number' && Number.isFinite(v) && !(d > 0 && v < 0);
+/** Whether `v` is allowed for the number at dotted `path` (src/sim/rules_limits.js). */
+export const validValue = (v, path) => limitError(path, v) === null;
 
 /** Writes the valid, known numbers of `diff` into `rules` (in place). Returns how many it applied. */
 export function applyDiff(rules, defaults, diff) {
   let n = 0;
-  const walk = (r, d, f) => {
+  const walk = (r, d, f, at) => {
     if (!isObj(f)) return;
     for (const [k, v] of Object.entries(f)) {
       if (!Object.hasOwn(d, k)) continue;
+      const where = at ? `${at}.${k}` : k;
       if (typeof d[k] === 'number') {
-        if (validValue(v, d[k])) { r[k] = v; n++; }
-      } else if (isObj(d[k])) walk(r[k], d[k], v);
+        if (validValue(v, where)) { r[k] = v; n++; }
+      } else if (isObj(d[k])) walk(r[k], d[k], v, where);
     }
   };
-  walk(rules, defaults, diff);
+  walk(rules, defaults, diff, '');
   return n;
 }
 
@@ -48,33 +51,36 @@ export function setRules(rules, defaults, diff) {
   return applyDiff(rules, defaults, diff);
 }
 
-export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
-
 /**
- * Checks an untrusted diff against the defaults, strictly (the server's trust boundary): only known
- * paths, finite numbers within MAX_VALUE, the page's sign rule, objects where the defaults have
- * objects. Values equal to the default and empty branches are dropped.
- * Returns {diff} or {error: text}.
+ * Checks a diff against the defaults, collecting every problem: unknown paths, values outside the limits of
+ * src/sim/rules_limits.js, objects where the defaults have objects. Returns {diff, problems}: `diff` holds the
+ * good numbers only (values equal to the default and empty branches dropped), `problems` says what was left out.
  */
-export function validateDiff(diff, defaults) {
-  if (!isObj(diff)) return { error: 'the diff must be an object' };
-  let error = null;
+export function checkDiff(diff, defaults) {
+  const problems = [];
   const walk = (f, d, at) => {
     const out = {};
     for (const [k, v] of Object.entries(f)) {
       const where = [...at, k].join('.');
-      if (!Object.hasOwn(d, k)) { error ??= `unknown rule ${where}`; continue; }
+      if (!Object.hasOwn(d, k)) { problems.push(`unknown rule ${where}`); continue; }
       if (typeof d[k] === 'number') {
-        if (!validValue(v, d[k]) || Math.abs(v) > MAX_VALUE) { error ??= `${where} must be a finite number${d[k] > 0 ? ' that is not negative' : ''}, at most ${MAX_VALUE}`; continue; }
+        const bad = limitError(where, v);
+        if (bad) { problems.push(`${where} ${bad}`); continue; }
         if (v !== d[k]) out[k] = v;
       } else if (isObj(d[k])) {
-        if (!isObj(v)) { error ??= `${where} must be an object`; continue; }
+        if (!isObj(v)) { problems.push(`${where} must be an object`); continue; }
         const sub = walk(v, d[k], [...at, k]);
         if (Object.keys(sub).length) out[k] = sub;
-      } else error ??= `${where} cannot be changed`;
+      } else problems.push(`${where} cannot be changed`);
     }
     return out;
   };
-  const clean = walk(diff, defaults, []);
-  return error ? { error } : { diff: clean };
+  return { diff: walk(diff, defaults, []), problems };
+}
+
+/** The server's trust boundary: {diff} when every part of `diff` is allowed, else {error: text}. */
+export function validateDiff(diff, defaults) {
+  if (!isObj(diff)) return { error: 'the diff must be an object' };
+  const { diff: clean, problems } = checkDiff(diff, defaults);
+  return problems.length ? { error: problems[0] } : { diff: clean };
 }

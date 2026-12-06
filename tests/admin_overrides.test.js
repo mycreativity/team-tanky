@@ -17,8 +17,8 @@ test('applyDiff merges known numbers, also nested', () => {
 test('applyDiff ignores unknown paths, non-numbers, non-finite and negative-for-positive', () => {
   const { rules, defaults } = fresh();
   const bad = { nope: 1, light: { hp: '9', nope: 2, damage: -5, range: NaN, reload: Infinity }, cost: 'x', startMoney: -5 };
-  assert.equal(applyDiff(rules, defaults, bad), 1); // startMoney default 0 may go negative: only that one passes
-  assert.deepEqual(diffOf(rules, defaults), { startMoney: -5 });
+  assert.equal(applyDiff(rules, defaults, bad), 0); // startMoney may not go negative either
+  assert.deepEqual(diffOf(rules, defaults), {});
   assert.equal(applyDiff(rules, defaults, 'junk'), 0);
   assert.equal(applyDiff(rules, defaults, null), 0);
   assert.equal(Object.hasOwn(rules, 'nope'), false);

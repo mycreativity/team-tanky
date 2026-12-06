@@ -98,6 +98,8 @@ const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const NO_SHELLS = [];
 
+const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
+
 /**
  * @param {object} level
  * @param {object} stage
@@ -118,7 +120,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
 }) {
-  const syncRules = createRulesSync(RULES, structuredClone(RULES)); // the server's published values, applied before the match's first message is used
+  const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
 
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }

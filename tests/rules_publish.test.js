@@ -9,13 +9,15 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 import { RULES } from '../src/sim/rules.js';
-import { validateDiff } from '../src/sim/rules_diff.js';
+import { validateDiff, numberPaths } from '../src/sim/rules_diff.js';
+import { LIMITS, limitError, describeLimit } from '../src/sim/rules_limits.js';
 import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS } from '../server/rules_store.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
 import { startServer } from '../server/main.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const TOKEN = 'secret-token-of-at-least-32-characters-long';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rules-'));
 
 test('validateDiff keeps known finite numbers and rejects the rest', () => {
@@ -26,7 +28,8 @@ test('validateDiff keeps known finite numbers and rejects the rest', () => {
     { light: { hp: -1 } }, { treeCover: -0.1 }, { light: { hp: Infinity } }, { light: { hp: NaN } }, { light: { hp: 1e9 } },
     JSON.parse('{"__proto__": {"hp": 1}}'), JSON.parse('{"light": {"__proto__": 1}}'), { constructor: 1 },
   ]) assert.ok(validateDiff(bad, DEFAULTS).error, JSON.stringify(bad));
-  assert.equal(validateDiff({ startMoney: 0 }, DEFAULTS).error, undefined); // zero default: negative sign rule does not apply
+  assert.equal(validateDiff({ startMoney: 0 }, DEFAULTS).error, undefined);
+  assert.ok(validateDiff({ startMoney: -5 }, DEFAULTS).error); // a default of 0 may not go negative
   assert.equal(({}).hp, undefined); // nothing leaked into Object.prototype
 });
 
@@ -54,6 +57,7 @@ test('a corrupt history file starts empty without throwing; the oldest versions 
   const s = createRulesStore({ dir, log: (m) => logs.push(m) });
   assert.equal(s.current(), null);
   assert.equal(logs.length, 1);
+  assert.deepEqual(fs.readdirSync(dir).map((f) => f.replace(/corrupt-.*/, 'corrupt-')), ['history.json.corrupt-']); // renamed, not overwritten
   const mem = createRulesStore();
   for (let i = 0; i < MAX_VERSIONS + 3; i++) mem.publish({}, '');
   assert.equal(mem.versions().length, MAX_VERSIONS);
@@ -66,7 +70,9 @@ test('the client sync applies a published diff and takes it off again', () => {
   assert.equal(apply({ type: 'welcome' }), false); // no rules: nothing changes
   assert.equal(apply({ rules: { version: 1, diff: { light: { hp: 150 } } } }), true);
   assert.equal(rules.light.hp, 150);
-  assert.equal(apply({ rules: { version: 1, diff: { light: { hp: 150 } } } }), false); // same version
+  assert.equal(apply({ rules: { version: 1, diff: { light: { hp: 150 } } } }), false); // same version and diff
+  assert.equal(apply({ rules: { version: 1, diff: { light: { hp: 160 } } } }), true); // same version, other diff (a restarted server)
+  assert.equal(rules.light.hp, 160);
   assert.equal(apply({ rules: { version: 2, diff: {} } }), true); // reverted
   assert.equal(rules.light.hp, DEFAULTS.light.hp);
 });
@@ -96,15 +102,15 @@ test('publishing is disabled without ADMIN_TOKEN, and needs the token with it', 
     assert.equal((await request(s.port, 'GET')).json.enabled, false);
     assert.equal((await request(s.port, 'POST', { diff: {} }, 'x')).status, 503);
   });
-  await withServer({ rulesDir: tmp(), adminToken: 'secret' }, async (s) => {
+  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
     assert.equal((await request(s.port, 'GET')).json.enabled, true);
     assert.equal((await request(s.port, 'POST', { diff: {} })).status, 401);
     assert.equal((await request(s.port, 'POST', { diff: {} }, 'wrong')).status, 401);
-    assert.equal((await request(s.port, 'PUT', {}, 'secret')).status, 405);
-    assert.equal((await request(s.port, 'POST', 'not json', 'secret')).status, 400);
-    assert.equal((await request(s.port, 'POST', { diff: { nope: 1 } }, 'secret')).status, 400);
-    assert.equal((await request(s.port, 'POST', { diff: { x: 'y'.repeat(20000) } }, 'secret')).status, 413);
-    const ok = await request(s.port, 'POST', { diff: { light: { hp: 150 } }, note: 'more hp' }, 'secret');
+    assert.equal((await request(s.port, 'PUT', {}, TOKEN)).status, 405);
+    assert.equal((await request(s.port, 'POST', 'not json', TOKEN)).status, 400);
+    assert.equal((await request(s.port, 'POST', { diff: { nope: 1 } }, TOKEN)).status, 400);
+    assert.equal((await request(s.port, 'POST', { diff: { x: 'y'.repeat(20000) } }, TOKEN)).status, 413);
+    const ok = await request(s.port, 'POST', { diff: { light: { hp: 150 } }, note: 'more hp' }, TOKEN);
     assert.equal(ok.status, 200);
     const got = (await request(s.port, 'GET')).json;
     assert.deepEqual([got.current.id, got.current.note, got.history.length], [1, 'more hp', 1]);
@@ -122,20 +128,23 @@ function open(port) {
 }
 
 test('a publish reaches new matches only; welcome and full carry the match\'s rules', async () => {
-  await withServer({ rulesDir: tmp(), adminToken: 't' }, async (s) => {
-    await request(s.port, 'POST', { diff: { light: { hp: 150 } } }, 't');
+  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+    await request(s.port, 'POST', { diff: { light: { hp: 150 } } }, TOKEN);
     const c = await open(s.port);
     c.ws.send(JSON.stringify({ type: 'hello' }));
-    assert.deepEqual((await c.wait((m) => m.type === 'welcome')).rules, { version: 1, diff: { light: { hp: 150 } } }); // idle: the published one
+    const welcome = (await c.wait((m) => m.type === 'welcome')).rules;
+    const boot = welcome.version.split('.')[0];
+    assert.match(welcome.version, /^[0-9a-f]{8}\.1$/); // boot id . history id
+    assert.deepEqual(welcome, { version: `${boot}.1`, diff: { light: { hp: 150 } } }); // idle: the published one
     c.ws.send(JSON.stringify({ type: 'playBot' }));
     const full = await c.wait((m) => m.type === 'full');
-    assert.deepEqual(full.rules, { version: 1, diff: { light: { hp: 150 } } });
+    assert.deepEqual(full.rules, { version: `${boot}.1`, diff: { light: { hp: 150 } } });
     assert.equal(RULES.light.hp, 150);
-    await request(s.port, 'POST', { diff: { light: { hp: 90 } } }, 't'); // while the match runs
+    await request(s.port, 'POST', { diff: { light: { hp: 90 } } }, TOKEN); // while the match runs
     assert.equal(RULES.light.hp, 150);
     c.msgs.length = 0;
     c.ws.send(JSON.stringify({ type: 'hello' }));
-    assert.equal((await c.wait((m) => m.type === 'welcome')).rules.version, 1); // still the match's own
+    assert.equal((await c.wait((m) => m.type === 'welcome')).rules.version, `${boot}.1`); // still the match's own
     c.ws.close();
   });
 });
@@ -147,4 +156,76 @@ test('a server without a rules directory leaves RULES alone and sends no rules',
     assert.equal((await c.wait((m) => m.type === 'welcome')).rules, undefined);
     c.ws.close();
   });
+});
+
+// ---- review fixes ----
+
+test('every RULES number has a limit, and every limit is for a RULES number', () => {
+  const paths = numberPaths(DEFAULTS).map(([p]) => p.join('.'));
+  assert.deepEqual(paths.filter((p) => !LIMITS[p]), []);
+  assert.deepEqual(Object.keys(LIMITS).filter((p) => !paths.includes(p)), []);
+  for (const [p, d] of numberPaths(DEFAULTS)) assert.equal(limitError(p.join('.'), d), null, `default of ${p.join('.')} is allowed`);
+});
+
+test('divisors stay above 0, counts whole, shares within 0 and 1, reload and build time above their floor', () => {
+  const bad = [
+    { dodgeSpeed: 0 }, { exitSpeed: 0 }, { doorTime: 0 }, { hq: { hp: 0 } }, { light: { hp: 0 } }, { heavy: { hp: 0 } }, { salvage: { hp: 0 } },
+    { light: { speedFactor: 0 } }, { light: { turretRate: 0 } }, { light: { shellSpeed: 0 } }, { light: { bodyRadius: 0 } }, { light: { range: 0 } },
+    { hq: { defence: { shellSpeed: 0 } } }, { salvage: { pushSpeed: 0 } }, { salvage: { towSpeedFactor: 0 } }, { matchTime: 0 }, { cost: { light: 0 } },
+    { light: { reload: 0.05 } }, { heavy: { reload: 0 } }, { hq: { defence: { reload: 0 } } }, { salvage: { reload: 0.5 } }, { salvage: { range: 1 } },
+    { buildTime: { light: 0.4 } }, { buildTime: { heavy: 0 } }, { unitCap: 0 }, { unitCap: 2.5 }, { buildQueueMax: 0 }, { duelStart: { light: 1.5 } },
+    { treeCover: 1.1 }, { movingDodge: -0.1 }, { reloadJitter: 2 }, { salvage: { ownShare: 1.5 } }, { salvage: { enemyShare: -0.1 } }, { uphillMin: 3 },
+    { startMoney: -1 }, { income: -1 }, { light: { damage: -1 } },
+  ];
+  for (const b of bad) assert.ok(validateDiff(b, DEFAULTS).error, JSON.stringify(b));
+  for (const good of [{ salvage: { reload: 0 } }, { light: { reload: 0.1 } }, { buildTime: { light: 0.5 } }, { unitCap: 1 }, { treeCover: 1 }, { startMoney: 0 }, { duelStart: { light: 0 } }])
+    assert.equal(validateDiff(good, DEFAULTS).error, undefined, JSON.stringify(good));
+  assert.match(describeLimit('light.hp'), /more than 0/);
+  assert.match(describeLimit('treeCover'), /0 to 1/);
+  assert.match(describeLimit('unitCap'), /whole number/);
+});
+
+test('the client applies only what the limits allow', () => {
+  const rules = structuredClone(DEFAULTS);
+  const apply = createRulesSync(rules, DEFAULTS);
+  apply({ rules: { version: 1, diff: { dodgeSpeed: 0, light: { hp: 150 } } } });
+  assert.deepEqual([rules.dodgeSpeed, rules.light.hp], [DEFAULTS.dodgeSpeed, 150]);
+});
+
+test('a corrupt history is renamed, ids continue after it, and stored versions lose only their bad paths', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'history.json'), '[{"id":7,"diff":{"light":{"hp":150}}},{"id":8,"dif');
+  const logs = [];
+  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+  assert.equal(fs.existsSync(path.join(dir, 'history.json')), false);
+  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('history.json.corrupt-')));
+  assert.ok(logs.some((m) => /corrupt/.test(m)));
+  assert.equal(s.publish({}).version.id, 9); // never reuses 7 or 8
+
+  const dir2 = tmp();
+  const stored = [{ id: 3, time: 't', note: '', diff: { light: { hp: 150, nope: 1 }, gone: 2, dodgeSpeed: 0, treeCover: 0.5 } }, { id: 4, time: 't', note: '', diff: 'junk' }];
+  fs.writeFileSync(path.join(dir2, 'history.json'), JSON.stringify(stored));
+  const logs2 = [];
+  const t = createRulesStore({ dir: dir2, log: (m) => logs2.push(m) });
+  assert.deepEqual(t.versions().map((v) => [v.id, v.diff]), [[3, { light: { hp: 150 }, treeCover: 0.5 }]]);
+  assert.ok(logs2.length >= 2);
+  assert.equal(t.publish({}).version.id, 5); // 4 was dropped but not reused
+});
+
+test('an over-long request is refused up front, a wrong token without reading the body', async () => {
+  await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
+    assert.equal((await request(s.port, 'POST', { diff: { light: { hp: 0 } } }, TOKEN)).status, 400); // a divisor of 0
+    assert.equal((await request(s.port, 'POST', { diff: { note: 'y'.repeat(20000) } }, TOKEN)).status, 413);
+    assert.equal((await request(s.port, 'POST', { diff: {}, pad: 'y'.repeat(20000) }, 'wrong')).status, 401);
+    assert.equal((await request(s.port, 'GET')).status, 200);
+  });
+});
+
+test('a token under 32 characters disables publishing and says so', async () => {
+  const logs = [];
+  await withServer({ rulesDir: tmp(), adminToken: 'short', log: (m) => logs.push(m) }, async (s) => {
+    assert.equal((await request(s.port, 'GET')).json.enabled, false);
+    assert.equal((await request(s.port, 'POST', { diff: {} }, 'short')).status, 503);
+  });
+  assert.ok(logs.some((m) => /ADMIN_TOKEN is shorter than 32/.test(m)));
 });

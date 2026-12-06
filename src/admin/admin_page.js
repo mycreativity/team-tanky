@@ -6,8 +6,9 @@
 // localStorage 'tanky.admin.token', asked once); the history of versions comes from GET /admin/api/rules.
 import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
-import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, validValue } from './overrides.js';
+import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff } from './overrides.js';
 import { setRules } from '../sim/rules_diff.js';
+import { describeLimit, limitError } from '../sim/rules_limits.js';
 import { groupOf, EXPLAIN } from './groups.js';
 
 // The top-level sections of the app. Each owns the sidebar (`nav.side`), the `main` pane and the drawer
@@ -129,7 +130,7 @@ export function openAdminPage({ storage, fetchFn = (...a) => fetch(...a), ask = 
     input.type = 'text'; input.inputMode = 'decimal'; input.dataset.path = key; input.id = `f-${key}`;
     input.setAttribute('aria-describedby', `w-${key}`);
     const label = document.createElement('label'); label.className = 'name'; label.htmlFor = input.id; label.textContent = path.join(' ');
-    const dflt = document.createElement('span'); dflt.className = 'def'; dflt.textContent = `default ${def}`;
+    const dflt = document.createElement('span'); dflt.className = 'def'; dflt.textContent = `default ${def}, allowed: ${describeLimit(key)}`;
     const why = document.createElement('p'); why.className = 'why'; why.id = `w-${key}`; why.textContent = EXPLAIN[key] ?? '';
     row.append(label, input, dflt, why);
     fields.push({ input, row, path, def, group: name, text: `${key} ${path.join(' ')} ${EXPLAIN[key] ?? ''}`.toLowerCase() });
@@ -155,9 +156,10 @@ export function openAdminPage({ storage, fetchFn = (...a) => fetch(...a), ask = 
     f.input.addEventListener('input', () => {
       const t = f.input.value.trim();
       const v = t === '' ? NaN : Number(t);
-      const ok = validValue(v, f.def);
-      f.input.classList.toggle('bad', !ok);
-      if (!ok) { note(`${f.path.join(' ')}: needs a number${f.def > 0 ? ' that is not negative' : ''}`); return; }
+      const key = f.path.join('.');
+      const bad = t === '' ? 'needs a number' : limitError(key, v);
+      f.input.classList.toggle('bad', !!bad);
+      if (bad) { note(`${f.path.join(' ')} ${bad} (allowed: ${describeLimit(key)})`); return; }
       note('');
       let o = rules;
       for (const k of f.path.slice(0, -1)) o = o[k];
