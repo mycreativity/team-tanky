@@ -38,8 +38,8 @@ export const RULES = {
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
   // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only.
-  damageSlow: 0.35,
-  damageReload: 0.5,
+  damageSlow: 0.2,
+  damageReload: 0.25,
   damageSmoke: { wisp: 0.5, thick: 0.25 },
   reloadJitter: 0.08, // each reload is reload x (1 +- up to this share), drawn from match.rng, so guns do not fire in unison
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
