@@ -116,12 +116,12 @@ export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name))
  * `mode` ('duel'), `seed` (a number for every match; else random per match), `now` (seconds,
  * for the leaving rule; monotonic by default), `monotonic` (seconds, for the match loop and
  * the rate limit), `heartbeatMs`, `botWait` (seconds before a lone player plays the computer;
- * null: never), `log`.
+ * null: never), `log`, `random` (the first player's side: < 0.5 is west).
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
-  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log,
+  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random,
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
@@ -167,7 +167,7 @@ export async function startServer({
     }
   };
   const lobby = createLobby({
-    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, defaultLevel: levelName, hasLevel: (name) => all.has(name),
+    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, random, defaultLevel: levelName, hasLevel: (name) => all.has(name),
   });
   const guard = (what, fn) => {
     try {

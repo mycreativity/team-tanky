@@ -105,7 +105,7 @@ function setup({ botWait = WAIT } = {}) {
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
     createMatch: (name) => { env.made.push(name); return createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); },
-    now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }),
+    random: () => 0, now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }),
     defaultLevel: 'island_02', hasLevel: isLevel,
   });
   env.join = (token = null, level) => { // level: the page's (absent: an old client, never held)
@@ -419,7 +419,7 @@ test('nextLevel: an invalid level reaching the lobby is the same level; kept for
 const levels = new Map(LEVELS.map((l) => [l.name, fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] })]));
 
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, seed: 1, log: () => {}, botWait: null, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, seed: 1, log: () => {}, botWait: null, random: () => 0, ...opts });
   try {
     await fn(server);
   } finally {

@@ -7,8 +7,9 @@
 //   - A connection counts after its hello. Its token (the client's own, or a new one) is the
 //     player; a token on a seat gets that seat's side back on any connection, also while an
 //     older connection of it is still open (a phone that dropped without a close).
-//   - Play: the first player gets side 0 ('waiting'), the second side 1, and the match starts
-//     ('playing'). With both seats taken, anyone else is told 'full'.
+//   - Play: the first player gets a random side (`random() < 0.5`: 0, west; else 1, east;
+//     'waiting'), the second the other one, and the match starts ('playing'). Sides stay as
+//     they are in a rematch. With both seats taken, anyone else is told 'full'.
 //   - The match ends with its result (match.result set by the rules): 'ended'. Rematch on the
 //     end screen: when both players have asked, a new match starts (createMatch gives it a
 //     navigation grid of its own).
@@ -18,7 +19,7 @@
 //   - Every change of standing sends each connection its 'welcome' again; a seated player also
 //     gets the 'full' state whenever a match starts or after it reconnects.
 //
-// The level: the first Play (the one that takes side 0) names it (`level`, checked by
+// The level: the first Play (the one that takes the first seat) names it (`level`, checked by
 // `hasLevel`; an absent or unknown one gives `defaultLevel`). From then on it is the lobby's
 // level: the second player, the computer opponent, a takeover of its side and every rematch
 // play it, and a later Play's level is ignored. Every welcome and full state carries it, also
@@ -121,10 +122,11 @@ function randomToken() {
  * `log(text)` reports a bot that failed (it is dropped and the match goes on without it).
  * `defaultLevel`: the level when the first Play names none (or one `hasLevel` refuses);
  * `createMatch(level)` is then called with the lobby's level for every match.
+ * `random()`: [0, 1) for the first player's side (tests inject it).
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {},
-  defaultLevel = null, hasLevel = (name) => name === defaultLevel,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel,
 }) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
@@ -138,7 +140,7 @@ export function createLobby({
   let rematch = [false, false];
   const FULL_CREDIT = ORDER_BURST * ORDER_EVERY;
   let credit = [FULL_CREDIT, FULL_CREDIT]; // in steps: ORDER_EVERY of them buy one order (see the header)
-  let waitingSince = null; // now() when the lone player took side 0
+  let waitingSince = null; // now() when the lone player took a seat
   let botSide = null; // the bot's side while its seat is taken
   let driver = null; // the bot of the current match (createBotDriver)
 
@@ -244,17 +246,17 @@ export function createLobby({
 
   function play(conn, c, wanted) {
     if (c.side !== null) return welcome(conn); // seated already: it has the full state
-    if (!seats[0]) {
-      seats[0] = { token: c.token, goneSince: null };
+    if (!seats[0] && !seats[1]) {
+      seats[random() < 0.5 ? 0 : 1] = { token: c.token, goneSince: null };
       level = wanted !== undefined && wanted !== null && hasLevel(wanted) ? wanted : defaultLevel;
       state = 'waiting';
       waitingSince = now();
-    } else if (!seats[1] && state === 'waiting') {
-      seats[1] = { token: c.token, goneSince: null };
+    } else if (state === 'waiting' && !(seats[0] && seats[1])) {
+      seats[seats[0] ? 1 : 0] = { token: c.token, goneSince: null };
     } else if (botSide !== null) return takeOver(conn, c);
     else return welcome(conn); // full
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
-    if (seats[1]) startMatch();
+    if (seats[0] && seats[1]) startMatch();
     else broadcast();
   }
 
@@ -386,7 +388,7 @@ export function createLobby({
     tick() {
       if (state === 'ended') retryStale();
       if (state === 'idle') return;
-      if (state === 'waiting' && botWait !== null && waitingSince !== null && present(0) && now() - waitingSince >= botWait) {
+      if (state === 'waiting' && botWait !== null && waitingSince !== null && present(seats[0] ? 0 : 1) && now() - waitingSince >= botWait) {
         startBotMatch();
         return;
       }
