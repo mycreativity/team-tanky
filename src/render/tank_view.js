@@ -51,7 +51,11 @@
 // units (update drops it) and its wreck appears in the same place: the same model with the
 // char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
 // into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
-// A wreck in tow (a salvage tank's unit.tow {id, side, kind, x, z, heading}) is drawn the same way
+// A wreck being picked up (tow.lift 0..1, salvage.js: the sim moves it from where it lay to the tow point) is the same
+// mesh: the jib lowers over the first LIFT_LAG of the lift, the cable runs from the hook at once, the wreck rises up to
+// LIFT_RISE m (a sine over the lift) and turns from its lying tilt to the tow tilt, so nothing jumps. A tank wholly
+// inside a base door (unit.exit.hid bit 1) is not drawn, nor its load (bit 2).
+// A wreck in tow (a salvage tank's unit.tow {id, side, kind, x, z, heading, turret, lift}) is drawn the same way
 // at the sim's trailer pose (towedPose; it lags the tank in turns), its front lifted TOW_LIFT, reposed
 // every frame, and removed when the tank loses the tow or dies (the sim then lists the dropped wreck
 // in setWrecks). While a salvage tank tows, its jib (the gun node, a mesh of its own on that kind only)
@@ -88,6 +92,8 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // id), the turret knocked askew (rad), the contact blob's darkness.
 // Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
 const TOW_LIFT = 0.105; // rad (6 degrees): a towed wreck's front end is lifted by the hook
+const LIFT_RISE = 1.1; // metres a wreck rises while the crane swings it
+const LIFT_LAG = 0.15; // the share of the lift the hook takes to come down (as salvage.js)
 const TOW_JIB = 0.35; // rad: the jib pitches down this much while towing
 const HOOK = { fwd: 2.95, up: 1.35 }; // the hook (muzzle) from the jib's pivot, tanks.py SPECS tank_salvage barrel and rise
 const CABLE = { radius: 0.08, colour: 0x1c1b1a }; // metres, sRGB
@@ -679,7 +685,9 @@ export function createTankView(stage, level, models, opts = {}) {
       const tp = towedPose(u, alpha);
       // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
       // is still turning (turretRate), so the jib lowers and the cable shows only as it comes round.
-      const align = tp ? Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x))) : 0;
+      const lifting = tp !== null && tp.lift < 1;
+      const align = tp ? (lifting ? Math.min(1, tp.lift / LIFT_LAG) : Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x)))) : 0;
+      t.lod.visible = !(u.exit && (u.exit.hid & 1));
       if (t.jibs.length) { // the crane: the jib hangs down over the load while towing
         for (const j of t.jibs) j.rotation.z = -TOW_JIB * align;
         if (tp) t.lod.updateMatrixWorld(true);
@@ -691,12 +699,14 @@ export function createTankView(stage, level, models, opts = {}) {
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.sky = b.sky;
       if (tp) {
-        const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.heading };
+        const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
+        const blend = lifting ? Math.min(1, tp.lift / (1 - LIFT_LAG)) : 1, rise = lifting ? LIFT_RISE * Math.sin(Math.PI * tp.lift) : 0;
         towSeen.add(w.id);
         let tw = towed.get(w.id);
         if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
-        if (tw) poseWreck(tw, w, TOW_LIFT); else { tw = buildWreck(w, TOW_LIFT); towed.set(w.id, tw); }
-        if (t.hook && align > CABLE_ALIGN) drawCable(t, tw);
+        if (tw) poseWreck(tw, w, TOW_LIFT, blend, rise); else { tw = buildWreck(w, TOW_LIFT, blend, rise); towed.set(w.id, tw); }
+        tw.lod.visible = !(u.exit && (u.exit.hid & 2));
+        if (t.hook && tw.lod.visible && (lifting ? tp.lift > 0 : align > CABLE_ALIGN)) drawCable(t, tw);
         else if (tw.cable) tw.cable.visible = false;
       }
     }
@@ -734,10 +744,10 @@ export function createTankView(stage, level, models, opts = {}) {
    * into the ground and tilted (either way by its id), the turret at its last angle and
    * knocked askew. Posed again only when a salvage tank shoves it (setWrecks).
    */
-  function buildWreck(w, lift) {
+  function buildWreck(w, lift, blend, rise) {
     const t = buildTank(w, true);
     t.wreck = true;
-    poseWreck(t, w, lift);
+    poseWreck(t, w, lift, blend, rise);
     t.wx = w.x; t.wz = w.z;
     return t;
   }
@@ -766,13 +776,14 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
-  function poseWreck(t, w, lift) {
+  function poseWreck(t, w, lift, blend = 1, rise = 0) {
     const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
     const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
-    t.lod.position.set(pose.x, pose.y - WRECK.sink, pose.z);
+    t.lod.position.set(pose.x, pose.y - WRECK.sink + rise, pose.z);
     _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
     _qy.setFromAxisAngle(_up, -pose.heading);
-    _qt.setFromEuler(lift ? _e.set(0, 0, lift) : _e.set(sign(3) * WRECK.roll, 0, sign(7) * WRECK.pitch)); // in tow: front up
+    const lr = sign(3) * WRECK.roll, lp = sign(7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
+    _qt.setFromEuler(lift ? _e.set(lr * (1 - blend), 0, lp + (lift - lp) * blend) : _e.set(lr, 0, lp));
     t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
     for (const p of t.pivots) { p.rotation.set(sign(11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
     t.lod.updateMatrixWorld(true);

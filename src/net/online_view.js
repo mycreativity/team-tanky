@@ -47,7 +47,7 @@
 // at most MAX_PENDING snapshots wait; older ones are applied as they are pushed out (their
 // events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
-import { doorWanted } from '../sim/build.js';
+import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
@@ -296,7 +296,7 @@ const NO_WRECKS = [];
  * - Wrecks: setWrecks every frame (it returns at once when the ids are unchanged).
  */
 export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null }) {
-  const doors = [0, 0]; // reused every frame
+  const doors = newDoorFlags(); // reused every frame
   let craterCount = -1;
   let sootCount = -1;
   return {
