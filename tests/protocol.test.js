@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { STAMP_FLOATS } from '../src/sim/drive.js';
+import { STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import {
   MAX_MESSAGE_BYTES, MAX_IDS, parseClientMessage, encodeFull, encodeSnap, decodeSnap, decodeFull,
@@ -141,14 +141,14 @@ test('the statistics ride in every full state and with the result in the snap th
   const match = freshMatch();
   match.stats[0] = { destroyed: 2, lost: 1, shots: 14, hits: 9 };
   match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3 };
-  const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, bought: 0 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3 }];
+  const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, bought: 0, salvaged: 0 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3, salvaged: 0 }];
   // the same numbers for both players
   assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);
   assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, want);
   // the ending snap's 'ended' event carries them; other events and snaps stay as they were
   const snap = decodeSnap(wire(encodeSnap(match, [{ type: 'halted', id: 5 }, { type: 'ended', winner: 0, reason: 'eliminated' }], 0, 1)));
   assert.deepEqual(snap.events[0], { type: 'halted', id: 5 });
-  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'shots']);
+  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'salvaged', 'shots']);
   assert.deepEqual(snap.events[1], { type: 'ended', winner: 0, reason: 'eliminated', stats: want });
   assert.equal(snap.stats, undefined, 'not in every snap');
   // a match object without statistics (an older server's) encodes null
@@ -168,4 +168,36 @@ test('both sides\' money and rates ride in every full state and snap', () => {
     assert.deepEqual(snap.money, [123.46, 47.1]);
     assert.deepEqual(snap.rate, [14, 5]);
   }
+});
+
+test('tank tuple carries tow and auto; decodeFull restores them; full wrecks exclude the towed one', () => {
+  const m = freshMatch();
+  m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 100, z: 141, heading: 0 }));
+  const s = m.tanks.at(-1);
+  s.auto = true;
+  s.tow = { id: 900, side: 1, kind: 'heavy', x: 90, z: 141, heading: 0, turret: 0 };
+  m.wrecks.push({ id: 901, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0 });
+  const full = decodeFull(wire(encodeFull(m, 0)));
+  const t = full.tanks.find((k) => k.id === s.id);
+  assert.deepEqual(t.tow, { id: 900, side: 1, kind: 'heavy' });
+  assert.equal(t.auto, true);
+  assert.equal(full.tanks.find((k) => k.id !== s.id).tow, null);
+  assert.equal(full.tanks.find((k) => k.id !== s.id).auto, false);
+  assert.deepEqual(full.wrecks.map((w) => w.id), [901]);
+  assert.equal(full.stats[0].salvaged, 0);
+  const snap = decodeSnap(wire(encodeSnap(m, [], 0, 0)));
+  assert.deepEqual(snap.tanks.find((k) => k.id === s.id).tow, { id: 900, side: 1, kind: 'heavy' });
+});
+
+test('parseClientMessage accepts salvage and auto, rejects on:"yes", wreck:0 and ids over MAX_IDS', () => {
+  assert.deepEqual(parseClientMessage('{"type":"salvage","ids":[3,4],"wreck":9,"x":1}'), { type: 'salvage', ids: [3, 4], wreck: 9 });
+  assert.deepEqual(parseClientMessage('{"type":"auto","ids":[3],"on":true}'), { type: 'auto', ids: [3], on: true });
+  assert.deepEqual(parseClientMessage('{"type":"auto","ids":[3],"on":false}'), { type: 'auto', ids: [3], on: false });
+  assert.deepEqual(parseClientMessage('{"type":"buy","kind":"salvage"}'), { type: 'buy', kind: 'salvage' });
+  const many = Array.from({ length: MAX_IDS + 1 }, (_, i) => i + 1);
+  for (const bad of [
+    '{"type":"auto","ids":[3],"on":"yes"}', '{"type":"auto","ids":[3],"on":1}', '{"type":"auto","ids":[3]}',
+    '{"type":"salvage","ids":[3],"wreck":0}', '{"type":"salvage","ids":[3],"wreck":-4}', '{"type":"salvage","ids":[3],"wreck":1.5}', '{"type":"salvage","ids":[3]}',
+    `{"type":"salvage","ids":[${many}],"wreck":4}`, `{"type":"auto","ids":[${many}],"on":true}`,
+  ]) assert.equal(parseClientMessage(bad), null, bad);
 });

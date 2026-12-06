@@ -51,6 +51,9 @@
 // Tanks are stepped in the order of match.tanks (by id); that order is fixed, so the result
 // is deterministic. A tank that gives up its order adds {type: 'halted', id} to match.events;
 // giving up ends an attack order too, unless its target is in range (it stands and fires on).
+// Salvage (src/sim/salvage.js): the salvage tank has no gun; it tows wrecks home for money. orderSalvage, orderAuto
+// and orderBuy 'salvage' are its orders, stepSalvage its step (after the tanks drove, before combat), and a
+// loaded tank drives at RULES.salvage.towSpeedFactor of its speed. A move order turns its automatic mode off.
 // Route searches made in the step (chases, routes planned again) share the match's budget of
 // one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
 //
@@ -64,7 +67,7 @@
 //
 // Money and buying (polish task 17): match.money and match.rate per side (money.js; income
 // only in a duel). orderBuy(match, side, kind) is the order {type: 'buy', kind}: refused with
-// 'ended' once there is a result, 'kind' for anything but 'light' or 'heavy', 'cap' when the
+// 'ended' once there is a result, 'kind' for anything but 'light', 'heavy' or 'salvage', 'cap' when the
 // side has RULES.unitCap live tanks (wrecks do not count), 'money' when it cannot pay
 // RULES.cost[kind], 'blocked' when there is no spawn spot (checked in that order; nothing
 // changes). Accepted, it takes the money, adds the tank at once at the spawn spot with the next
@@ -89,6 +92,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
+import { stepSalvage } from './salvage.js';
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -182,7 +186,7 @@ export function orderMove(match, side, ids, x, z) {
   const { nav } = match;
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
-    if (r.ok) endAttack(tanks[0]);
+    if (r.ok) endOrders(tanks[0]);
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
 
@@ -227,7 +231,7 @@ export function orderMove(match, side, ids, x, z) {
   for (const t of tanks) {
     const p = slotOf.get(t);
     const r = planRoute(nav, t, p.x, p.z);
-    if (r.ok) { dests[t.id] = r.dest; any = true; endAttack(t); } else refused ??= r.reason;
+    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(t); } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
@@ -238,7 +242,7 @@ export function orderMove(match, side, ids, x, z) {
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
-  if ((kind !== 'light' && kind !== 'heavy') || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if ((kind !== 'light' && kind !== 'heavy' && kind !== 'salvage') || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (liveCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
   const spot = spawnSpot(match, side, kind);
@@ -295,7 +299,13 @@ export function spawnSpot(match, side, kind) {
   return null;
 }
 
-/** A move order ends an attack order. */
+/** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
+function endOrders(t) {
+  endAttack(t);
+  t.auto = false; t.fetch = null;
+}
+
+/** An attack order ends. */
 function endAttack(t) {
   t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
 }
@@ -316,7 +326,7 @@ export function stepMatch(match) {
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0) continue;
-    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor, bodies, match.tracks, mayPlan)) {
+    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1), bodies, match.tracks, mayPlan)) {
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.
       if (match.combat && attackInRange(match, t)) t.chase = null;
@@ -325,6 +335,7 @@ export function stepMatch(match) {
     }
     else if (t.path && t.held >= YIELD_AFTER && t.blocker !== null) giveWay(match, t, bodies);
   }
+  stepSalvage(match);
   if (match.combat) stepCombat(match);
   endPlans(match);
   match.time += SIM_DT;

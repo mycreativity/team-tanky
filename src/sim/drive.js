@@ -36,7 +36,7 @@
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
-//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (1 light, 2 heavy)
+//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (1 light, 2 heavy, 3 salvage)
 //     plus STAMP_PIVOT when it was made turning on the spot. The view draws the tracks from
 //     it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
 //
@@ -118,7 +118,7 @@ const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
-export const KIND_CODE = { light: 1, heavy: 2 }; // a stamp's flags & 3
+export const KIND_CODE = { light: 1, heavy: 2, salvage: 3 }; // a stamp's flags & 3
 export const STAMP_PIVOT = 4; // a stamp's flags bit: made turning on the spot
 
 // Avoidance (see the header).
@@ -158,6 +158,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
     target: null, attackAngle: null, reload: 0, chase: null, sight: null, // combat (combat.js)
+    tow: null, auto: false, fetch: null, autoAt: 0, skip: {}, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
   };
 }
 

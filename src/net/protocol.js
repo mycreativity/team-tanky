@@ -17,8 +17,11 @@
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
-//   {type: 'buy', kind}            the sender's side buys a tank, `kind` 'light' | 'heavy'
+//   {type: 'buy', kind}            the sender's side buys a tank, `kind` 'light' | 'heavy' | 'salvage'
 //                                  (src/sim/match.js orderBuy)
+//   {type: 'salvage', ids, wreck}  the sender's salvage tanks `ids` fetch the wreck `wreck` (a positive
+//                                  id; src/sim/salvage.js orderSalvage)
+//   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -48,6 +51,7 @@
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //   {type: 'refused', reason, x, z}
 //       A move order nobody could carry out ('blocked' or 'unreachable') at the ordered point.
+//       A salvage order refused 'blocked' or 'unreachable' is answered the same way at the wreck.
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'blocked' (orderBuy;
@@ -56,13 +60,15 @@
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
-//   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud]
-//            (kind 'light' | 'heavy', angles in radians as atan2(dz, dx), mud 0-1)
+//   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud, tow, auto]
+//            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
+//            tow null or [wreck id, wreck side, wreck kind] for a salvage tank with a load,
+//            auto 0 | 1: automatic mode)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false)
-//   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank
+//   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
@@ -71,7 +77,7 @@
 //   rate     [side 0, side 1] the money each side earns a second
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, bought} (src/sim/stats.js): in every full state, and on the 'ended'
+//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -124,7 +130,11 @@ export function parseClientMessage(text) {
     case 'attack':
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
     case 'buy':
-      return m.kind === 'light' || m.kind === 'heavy' ? { type: 'buy', kind: m.kind } : null;
+      return m.kind === 'light' || m.kind === 'heavy' || m.kind === 'salvage' ? { type: 'buy', kind: m.kind } : null;
+    case 'salvage':
+      return validIds(m.ids) && Number.isSafeInteger(m.wreck) && m.wreck > 0 ? { type: 'salvage', ids: [...m.ids], wreck: m.wreck } : null;
+    case 'auto':
+      return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'auto', ids: [...m.ids], on: m.on } : null;
     default:
       return null;
   }
@@ -140,7 +150,7 @@ function coord(v) {
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud)];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind] : null, t.auto ? 1 : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -187,7 +197,7 @@ function clock(match) {
 /** The statistics as sent (see the header), or null. */
 function statsOf(match) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0 }));
+  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
 function moneyOf(match) {
@@ -257,9 +267,10 @@ export function encodeSnap(match, events, fromStamp, side = null) {
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud}. */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto} (tow null or {id, side, kind}). */
 export function decodeTank(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8] };
+  const w = a[9];
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2] } : null, auto: a[10] === 1 };
 }
 
 function decodeShell(a) {

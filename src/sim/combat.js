@@ -122,6 +122,10 @@
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
 //
+// A tank without a gun (hasGun: RULES[kind].range 0, the salvage tank) takes no attack order, never
+// aims or fires (its turret follows its hull), has effectiveRange 0, and is shot at like any tank.
+// A destroyed tank's load in tow drops where it hung (salvage.js dropTow, 'dropped' event).
+//
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
 // first, then every tank aims and fires, then the destroyed tanks become wrecks. matchBusy
 // tells the page whether stepping would change anything (always in a duel until its result,
@@ -134,6 +138,7 @@ import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { damageHq, hqGap, targetOf } from './hq.js';
+import { dropTow, salvageable } from './salvage.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
@@ -153,10 +158,15 @@ const CHASE_END_SPARE = 2 * ARRIVE; // metres a chase's end lies inside the rang
 const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before it is looked at again
 
+/** Whether tanks of `kind` have a gun (the salvage tank has none: range 0). */
+export function hasGun(kind) {
+  return RULES[kind].range > 0;
+}
+
 /**
  * Orders the side's tanks `ids` to attack the enemy tank or HQ `targetId`. Ids that are not live
  * tanks of that side are ignored (as are repeats). Returns {ok: true}, or {ok: false, reason}:
- * 'ended' once match.result is set, 'invalid' when no id is a live tank of the side or the
+ * 'ended' once match.result is set, 'invalid' when no id is a live tank with a gun of the side or the
  * target is not a live tank or HQ of another side; nothing changes then. See the header for what
  * the tanks do.
  */
@@ -169,7 +179,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t)) tanks.push(t);
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
@@ -215,7 +225,7 @@ function wrapAngle(a) {
 
 /** Before the tanks drive: every tank with an attack order chases or stops (see the header). */
 export function steerAttacks(match) {
-  for (const t of match.tanks) if (t.hp > 0 && t.target !== null) follow(match, t);
+  for (const t of match.tanks) if (t.hp > 0 && t.target !== null && hasGun(t.kind)) follow(match, t);
 }
 
 /** One tank's attack order (see the header). */
@@ -332,6 +342,7 @@ export function stepCombat(match) {
   const ground = live.map((t) => sampleHeight(level, t.x, t.z));
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
+    if (!hasGun(t.kind)) { turnTurret(t, t.heading, rule.turretRate); continue; } // the turret follows the hull
     t.reload = Math.max(0, t.reload - SIM_DT);
     let aim = null, ordered = null, best = Infinity;
     for (let j = 0; j < live.length; j++) {
@@ -362,6 +373,7 @@ export function stepCombat(match) {
       match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret });
       blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
+      dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
     }
     relabelRegions(match.nav);
     // Forget the lines of sight of the destroyed (ids are never reused).
@@ -458,6 +470,7 @@ export function hitChance(match, shooter, target) {
 
 /** The range of `shooter` at `target`: its level-ground range plus the height bonus. */
 export function effectiveRange(match, shooter, target) {
+  if (!hasGun(shooter.kind)) return 0;
   const dh = sampleHeight(match.level, shooter.x, shooter.z) - sampleHeight(match.level, target.x, target.z);
   return rangeOver(RULES[shooter.kind].range, dh);
 }
@@ -521,11 +534,12 @@ export function matchBusy(match) {
   if (match.shells.length) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
+  const wreckLeft = match.wrecks.some(salvageable);
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
   if (!combat) return false;
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
-    if (a.side === b.side) continue;
+    if (a.side === b.side || !hasGun(a.kind) && !hasGun(b.kind)) continue;
     const d = Math.hypot(a.x - b.x, a.z - b.z);
     if ((d <= effectiveRange(match, a, b) && seesNow(match, a, b)) || (d <= effectiveRange(match, b, a) && seesNow(match, b, a))) return true;
   }

@@ -1,0 +1,327 @@
+// The salvage tank in the sim (src/sim/salvage.js): towing, delivery, automatic mode, its orders,
+// and the gunless rules in combat.js.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, speedAt } from '../src/world/navgrid.js';
+import { RULES } from '../src/sim/rules.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
+import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, towPoint, wreckValue } from '../src/sim/salvage.js';
+import { fixtureLevel } from './helpers/level_fixture.js';
+
+const level = fixtureLevel();
+
+/** A match (default: duel) with only the `specs` tanks ({side, kind, x, z, heading}) and the `wrecks`. */
+function setup(specs, wrecks = [], mode = 'sandbox', lvl = level) {
+  const m = createMatch(lvl, buildNavGrid(lvl), { mode, seed: 1 });
+  m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
+  for (const w of wrecks) addWreck(m, w);
+  return m;
+}
+
+function addWreck(m, { id, side = 1, kind = 'light', x, z }) {
+  m.wrecks.push({ id, side, kind, x, z, heading: 0, turret: 0 });
+  blockCircle(m.nav, x, z, RULES[kind].bodyRadius + TANK_RADIUS);
+  relabelRegions(m.nav);
+}
+
+function run(m, n) {
+  const ev = [];
+  for (let i = 0; i < n; i++) { stepMatch(m); ev.push(...drainEvents(m)); }
+  return ev;
+}
+
+const home = (side) => baseOf(level, side);
+const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
+const salvageAt = (side, p, extra = {}) => ({ side, kind: 'salvage', x: p.x, z: p.z, heading: side === 0 ? 0 : Math.PI, ...extra });
+
+test('RULES.salvage values: cost 150, ownShare 0.30, enemyShare 0.50, towSpeedFactor < 1, hp equals light hp', () => {
+  assert.equal(RULES.cost.salvage, 150);
+  assert.equal(RULES.salvage.ownShare, 0.3);
+  assert.equal(RULES.salvage.enemyShare, 0.5);
+  assert.ok(RULES.salvage.towSpeedFactor < 1);
+  assert.equal(RULES.salvage.hp, RULES.light.hp);
+  assert.equal(RULES.salvage.range, 0);
+});
+
+test('orderBuy salvage: costs 150, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
+  const m = setup([]);
+  m.money[0] = 150;
+  const r = orderBuy(m, 0, 'salvage');
+  assert.ok(r.ok);
+  assert.equal(m.money[0], 0);
+  const t = m.tanks.find((k) => k.id === r.id);
+  assert.equal(t.kind, 'salvage');
+  assert.ok(Math.hypot(t.x - home(0).x, t.z - home(0).z) < 40, 'spawns at the base');
+  assert.equal(orderBuy(m, 0, 'salvage').reason, 'money');
+  m.money[0] = 10000;
+  while (m.tanks.filter((k) => k.side === 0).length < RULES.unitCap) assert.ok(orderBuy(m, 0, 'salvage').ok);
+  assert.equal(orderBuy(m, 0, 'salvage').reason, 'cap');
+});
+
+test('orderAttack ignores a salvage tank; a lone salvage tank selection is invalid; it never fires; effectiveRange is 0', () => {
+  const m = setup([salvageAt(0, near(0)), { side: 0, kind: 'light', ...near(0, 40) }, { side: 1, kind: 'light', ...near(0, 55) }]);
+  const [s, l, e] = m.tanks;
+  assert.equal(hasGun('salvage'), false);
+  assert.equal(hasGun('light'), true);
+  assert.deepEqual(orderAttack(m, 0, [s.id], e.id), { ok: false, reason: 'invalid' });
+  assert.equal(s.target, null);
+  assert.ok(orderAttack(m, 0, [s.id, l.id], e.id).ok);
+  assert.equal(s.target, null, 'only the gun tank got the order');
+  assert.equal(l.target, e.id);
+  assert.equal(effectiveRange(m, s, e), 0);
+  const shots = run(m, 90).filter((ev) => ev.type === 'shot' && ev.id === s.id);
+  assert.equal(shots.length, 0);
+});
+
+test('orderSalvage: the tank drives to the wreck, picks it up, the wreck leaves match.wrecks and the grid cells around it drive again', () => {
+  const w = near(0, 80);
+  const other = near(0, 80, 60);
+  const m = setup([salvageAt(0, near(0))], [{ id: 900, x: w.x, z: w.z }, { id: 901, x: other.x, z: other.z }]);
+  const s = m.tanks[0];
+  assert.equal(speedAt(m.nav, w.x, w.z), 0);
+  assert.deepEqual(orderSalvage(m, 0, [s.id], 900), { ok: true });
+  assert.equal(s.fetch, 900);
+  const ev = run(m, 30 * 40);
+  assert.ok(ev.some((e) => e.type === 'towed' && e.id === s.id && e.wreck === 900 && e.kind === 'light'));
+  assert.ok(!m.wrecks.some((k) => k.id === 900), 'the wreck left');
+  assert.ok(m.wrecks.some((k) => k.id === 901), 'the other stays');
+  assert.ok(speedAt(m.nav, w.x, w.z) > 0, 'its cells drive again');
+  assert.equal(speedAt(m.nav, other.x, other.z), 0, 'the other wreck still blocks');
+});
+
+test('reblockWrecks keeps wrecks blocked and gives cells of a removed wreck back', () => {
+  const p = near(0, 80), q = near(0, 80, 40);
+  const m = setup([], [{ id: 900, x: p.x, z: p.z }, { id: 901, x: q.x, z: q.z }]);
+  m.wrecks.splice(0, 1);
+  reblockWrecks(m);
+  assert.ok(speedAt(m.nav, p.x, p.z) > 0);
+  assert.equal(speedAt(m.nav, q.x, q.z), 0);
+});
+
+test('a loaded tank is slower by towSpeedFactor', () => {
+  const dist = (loaded) => {
+    const m = setup([salvageAt(0, near(0, 40))]);
+    const s = m.tanks[0];
+    if (loaded) s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
+    orderMove(m, 0, [s.id], near(0, 160).x, near(0, 160).z);
+    run(m, 60); // get up to speed
+    const x0 = s.x;
+    run(m, 90);
+    return s.x - x0;
+  };
+  const ratio = dist(true) / dist(false);
+  assert.ok(Math.abs(ratio - RULES.salvage.towSpeedFactor) < 0.05 * RULES.salvage.towSpeedFactor, `ratio ${ratio}`);
+});
+
+test('after pickup it drives home itself and delivers: money += 30 for an own light wreck, 50 for an enemy light, 125 for an enemy heavy', () => {
+  for (const [side, kind, value] of [[0, 'light', 30], [1, 'light', 50], [1, 'heavy', 125]]) {
+    const w = near(0, 70);
+    const m = setup([salvageAt(0, near(0, 40))], [{ id: 900, side, kind, x: w.x, z: w.z }]);
+    const s = m.tanks[0];
+    orderSalvage(m, 0, [s.id], 900);
+    const ev = run(m, 30 * 90);
+    const e = ev.find((x) => x.type === 'salvaged');
+    assert.ok(e, `${side} ${kind} delivered`);
+    assert.equal(e.value, value);
+    assert.equal(m.money[0], value);
+    assert.equal(m.stats[0].salvaged, value, 'stats.salvaged carries the value');
+    assert.equal(s.tow, null);
+    assert.equal(wreckValue({ side, kind }, 0), value);
+    assert.equal(ev.filter((x) => x.type === 'salvaged').length, 1, 'paid once');
+    // It waits at the base: no path, inside the zone.
+    assert.equal(s.path, null);
+    assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius);
+  }
+});
+
+test('the delivery point lies inside deliverRadius of the HQ, on drivable ground', () => {
+  const m = setup([]);
+  for (const side of [0, 1]) {
+    const p = deliveryPoint(m, side);
+    assert.ok(speedAt(m.nav, p.x, p.z) > 0);
+    assert.ok(Math.hypot(p.x - m.hqs[side].x, p.z - m.hqs[side].z) <= RULES.salvage.deliverRadius);
+  }
+});
+
+test('the tow hangs straight behind the tank', () => {
+  const t = createTank({ id: 1, side: 0, kind: 'salvage', x: 100, z: 100, heading: Math.PI / 2 });
+  const p = towPoint(t, 'heavy');
+  assert.ok(Math.abs(p.x - 100) < 1e-9);
+  assert.ok(Math.abs(p.z - (100 - (RULES.salvage.bodyRadius + RULES.heavy.bodyRadius + 0.6))) < 1e-9);
+});
+
+test('killed while towing: the wreck is back in match.wrecks behind the tank, grid blocked, dropped event, no money', () => {
+  const p = near(0, 100);
+  const m = setup([salvageAt(0, p), { side: 1, kind: 'light', ...near(0, 118) }]);
+  const [s, e] = m.tanks;
+  s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
+  s.hp = 1;
+  s.heading = 0; s.turret = 0;
+  e.heading = Math.PI; e.turret = Math.PI;
+  const ev = run(m, 30 * 15);
+  assert.ok(ev.some((x) => x.type === 'destroyed' && x.id === s.id));
+  const d = ev.find((x) => x.type === 'dropped');
+  assert.ok(d, 'dropped event');
+  assert.equal(d.id, s.id);
+  assert.equal(d.wreck, 900);
+  const w = m.wrecks.find((k) => k.id === 900);
+  assert.ok(w, 'back among the wrecks');
+  assert.ok(w.x < p.x, 'behind the tank (it faced +x)');
+  assert.equal(speedAt(m.nav, w.x, w.z), 0, 'grid blocked again');
+  assert.equal(m.money[0], 0);
+  assert.equal(m.stats[0].salvaged, 0);
+});
+
+test('killed while idle: no dropped event', () => {
+  const m = setup([salvageAt(0, near(0, 100)), { side: 1, kind: 'light', ...near(0, 118) }]);
+  m.tanks[0].hp = 1;
+  const ev = run(m, 30 * 15);
+  assert.ok(ev.some((x) => x.type === 'destroyed' && x.kind === 'salvage'));
+  assert.ok(!ev.some((x) => x.type === 'dropped'));
+});
+
+test('dropTow with no load does nothing', () => {
+  const m = setup([salvageAt(0, near(0))]);
+  dropTow(m, m.tanks[0]);
+  assert.equal(m.wrecks.length, 0);
+});
+
+test('two salvage tanks on auto pick different wrecks; the nearest first', () => {
+  const w1 = near(0, 90), w2 = near(0, 90, 30), w3 = near(0, 90, -30);
+  const m = setup([salvageAt(0, near(0, 40, 5)), salvageAt(0, near(0, 40, -5))],
+    [{ id: 900, x: w1.x, z: w1.z }, { id: 901, x: w2.x, z: w2.z }, { id: 902, x: w3.x, z: w3.z }]);
+  assert.deepEqual(orderAuto(m, 0, m.tanks.map((t) => t.id), true), { ok: true, ids: m.tanks.map((t) => t.id) });
+  run(m, 40);
+  const [a, b] = m.tanks;
+  assert.notEqual(a.fetch, null);
+  assert.notEqual(b.fetch, null);
+  assert.notEqual(a.fetch, b.fetch);
+  assert.equal(a.fetch, 900, 'the first tank (lower id) takes the nearest');
+});
+
+test('auto skips a wreck with an enemy tank within dangerRange and waits at the base when none is left', () => {
+  const w = near(0, 120);
+  const m = setup([salvageAt(0, near(0, 20)), { side: 1, kind: 'light', x: w.x + 30, z: w.z }], [{ id: 900, x: w.x, z: w.z }]);
+  const s = m.tanks[0];
+  orderAuto(m, 0, [s.id], true);
+  run(m, 30 * 12);
+  assert.equal(s.fetch, null, 'the wreck is guarded');
+  assert.equal(s.path, null);
+  assert.ok(Math.hypot(s.x - m.hqs[0].x, s.z - m.hqs[0].z) <= RULES.salvage.deliverRadius + 15, 'at the base');
+});
+
+test('a manual move turns auto off; orderAuto true switches it on; orderAuto ignores non-salvage and enemy tanks', () => {
+  const m = setup([salvageAt(0, near(0)), { side: 0, kind: 'light', ...near(0, 40) }, salvageAt(1, near(1))]);
+  const [s, l, en] = m.tanks;
+  assert.deepEqual(orderAuto(m, 0, [s.id, l.id, en.id], true), { ok: true, ids: [s.id] });
+  assert.equal(s.auto, true);
+  assert.equal(l.auto, false);
+  assert.equal(en.auto, false);
+  assert.deepEqual(orderAuto(m, 0, [l.id], true), { ok: false, reason: 'invalid' });
+  assert.deepEqual(orderAuto(m, 0, [s.id], 'yes'), { ok: false, reason: 'invalid' });
+  s.fetch = 900;
+  assert.ok(orderMove(m, 0, [s.id], near(0, 60).x, near(0, 60).z).ok);
+  assert.equal(s.auto, false);
+  assert.equal(s.fetch, null);
+});
+
+test('a fetch whose wreck was taken by the enemy salvage tank first clears and nobody is paid twice', () => {
+  const w = near(0, 100); // nearer to side 0's start? put the enemy close
+  const m = setup([salvageAt(0, near(0, 30)), salvageAt(1, { x: w.x + 12, z: w.z })], [{ id: 900, side: 1, x: w.x, z: w.z }]);
+  const [a, b] = m.tanks;
+  orderSalvage(m, 1, [b.id], 900);
+  orderSalvage(m, 0, [a.id], 900);
+  const ev = run(m, 30 * 120);
+  assert.equal(ev.filter((e) => e.type === 'towed').length, 1);
+  assert.equal(ev.filter((e) => e.type === 'salvaged').length, 1);
+  assert.equal(a.fetch, null);
+  assert.equal(m.money[0] + m.money[1], 30, 'own light wreck for side 1: paid once to its taker');
+});
+
+test('an unreachable nearest wreck: auto searches at most 3 routes per AUTO_EVERY and goes for the next', () => {
+  // Wrecks inside a pocket walled off by cliffs are unreachable; one farther away is not.
+  const cl = fixtureLevel({ cliffs: [{ x0: 150, z0: 60, x1: 190, z1: 64 }, { x0: 150, z0: 96, x1: 190, z1: 100 }, { x0: 150, z0: 60, x1: 154, z1: 100 }, { x0: 186, z0: 60, x1: 190, z1: 100 }] });
+  const inside = [[165, 80], [170, 80], [175, 80], [160, 80]];
+  const far = near(0, 180);
+  const build = (n) => {
+    const m = setup([salvageAt(0, near(0, 40))],
+      [...inside.slice(0, n).map(([x, z], i) => ({ id: 900 + i, x, z })), { id: 950, x: far.x, z: far.z }], 'sandbox', cl);
+    orderAuto(m, 0, [m.tanks[0].id], true);
+    return m;
+  };
+  const two = build(2);
+  run(two, 1);
+  assert.equal(two.tanks[0].fetch, 950, 'two failures, then the reachable one, in one decision');
+  const four = build(4);
+  run(four, 1);
+  assert.equal(four.tanks[0].fetch, null, 'a decision gives up after 3 searches');
+});
+
+test('auto remembers wrecks it failed to route to for a while, so a reachable 4th is reached', () => {
+  const cl = fixtureLevel({ cliffs: [{ x0: 150, z0: 60, x1: 190, z1: 64 }, { x0: 150, z0: 96, x1: 190, z1: 100 }, { x0: 150, z0: 60, x1: 154, z1: 100 }, { x0: 186, z0: 60, x1: 190, z1: 100 }] });
+  const far = near(0, 180);
+  const m = setup([salvageAt(0, near(0, 40))],
+    [[165, 80], [170, 80], [175, 80], [160, 80]].map(([x, z], i) => ({ id: 900 + i, x, z })).concat({ id: 950, x: far.x, z: far.z }), 'sandbox', cl);
+  orderAuto(m, 0, [m.tanks[0].id], true);
+  run(m, 30 * 15); // the first decision fails 3 searches and goes home; later ones skip those 3
+  assert.equal(m.tanks[0].fetch, 950, 'the reachable wreck is fetched');
+});
+
+test('an HQ ruin in match.wrecks is never a wreck to salvage: refused by order, skipped by auto', () => {
+  const m = setup([salvageAt(0, near(0))], [{ id: 900, x: near(0, 80).x, z: near(0, 80).z }]);
+  const s = m.tanks[0];
+  m.wrecks.push({ id: -2, side: 1, kind: 'hq', x: near(0, 50).x, z: near(0, 50).z, heading: 0, turret: 0 });
+  assert.deepEqual(orderSalvage(m, 0, [s.id], -2), { ok: false, reason: 'invalid' });
+  assert.equal(s.fetch, null);
+  orderAuto(m, 0, [s.id], true);
+  run(m, 20);
+  assert.equal(s.fetch, 900, 'auto goes past the ruin (which is nearer)');
+  assert.ok(m.wrecks.some((w) => w.id === -2));
+});
+
+test('orderSalvage and orderAuto refuse with ended once there is a result; the match ending mid-tow breaks nothing', () => {
+  const m = setup([salvageAt(0, near(0, 40)), { side: 1, kind: 'light', ...near(1) }], [], 'duel');
+  const s = m.tanks[0];
+  s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
+  m.hqs[1].hp = 0;
+  m.hqs[1].hp = 1; // keep it alive, then end the match by the clock
+  m.time = RULES.matchTime;
+  run(m, 2);
+  assert.ok(m.result);
+  const money = [...m.money];
+  assert.deepEqual(orderSalvage(m, 0, [s.id], 900), { ok: false, reason: 'ended' });
+  assert.deepEqual(orderAuto(m, 0, [s.id], true), { ok: false, reason: 'ended' });
+  const t = m.time;
+  run(m, 5);
+  assert.equal(m.time, t);
+  assert.ok(s.tow, 'the load stays, nobody is paid');
+  assert.deepEqual(m.money, money, 'no money moved');
+});
+
+test('the same seed, orders and steps give the same match', () => {
+  const play = () => {
+    const w = near(0, 80);
+    const m = setup([salvageAt(0, near(0, 30)), salvageAt(1, near(1, 30)), { side: 1, kind: 'light', ...near(1, 90) }],
+      [{ id: 900, x: w.x, z: w.z }, { id: 901, side: 0, kind: 'heavy', x: near(1, 80).x, z: near(1, 80).z }]);
+    orderAuto(m, 1, [m.tanks[1].id], true);
+    orderSalvage(m, 0, [m.tanks[0].id], 900);
+    run(m, 30 * 60);
+    return JSON.stringify({ t: m.tanks.map((t) => [t.id, t.x, t.z, t.tow && t.tow.id, t.fetch, t.auto]), money: m.money, wrecks: m.wrecks.map((w) => [w.id, w.x, w.z]), s: m.stats });
+  };
+  assert.equal(play(), play());
+});
+
+test('matchBusy: a salvage tank on auto keeps a sandbox stepping only while a wreck is left', () => {
+  const m = setup([salvageAt(0, near(0))]);
+  assert.equal(matchBusy(m), false);
+  orderAuto(m, 0, [m.tanks[0].id], true);
+  assert.equal(matchBusy(m), false, 'auto with nothing to salvage is idle');
+  m.wrecks.push({ id: 900, side: 1, kind: 'light', x: near(0, 80).x, z: near(0, 80).z, heading: 0, turret: 0 });
+  assert.equal(matchBusy(m), true, 'auto with a wreck to take');
+});
+
+test('SIM_DT is what the step uses (sanity for the tow-speed test)', () => {
+  assert.equal(SIM_DT, 1 / 30);
+});
