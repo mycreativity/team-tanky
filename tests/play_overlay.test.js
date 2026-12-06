@@ -29,8 +29,11 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   const connecting = overlayModel({ connected: false, state: null });
   assert.equal(connecting.card.button.disabled, true);
   const idle = overlayModel({ connected: true, state: 'idle' });
-  assert.deepEqual(idle.card.button, { label: 'Play', action: 'play', disabled: false });
+  assert.deepEqual(idle.card.button, { label: 'Play online', action: 'play', disabled: false });
   assert.equal(overlayModel({ connected: true, state: 'idle', joining: true }).card.button.disabled, true);
+  assert.deepEqual(idle.card.button2, { label: 'Play the computer', action: 'playBot', disabled: false });
+  assert.equal(overlayModel({ connected: true, state: 'idle', joining: true }).card.button2.disabled, true);
+  assert.equal(overlayModel({ connected: true, state: 'waiting', side: 0 }).card.button2, undefined);
   assert.match(overlayModel({ connected: true, state: 'waiting', side: 0 }).card.text, /Waiting for the other player/);
   const full = overlayModel({ connected: true, state: 'full' });
   assert.equal(full.card, null, 'a third visitor keeps viewing the island');
@@ -87,7 +90,7 @@ test("Task 7's end card is put away when the lobby resets to idle, so [Play] is 
   assert.equal(syncMatchHud(hud, lobby), false);
   assert.equal(hud.endElement.hidden, true, 'no old "You win" card over [Play]');
   assert.equal(hud.element.hidden, true, 'no clock on the lobby');
-  assert.deepEqual(overlayModel({ ...lobby, endHud: true }).card.button, { label: 'Play', action: 'play', disabled: false });
+  assert.deepEqual(overlayModel({ ...lobby, endHud: true }).card.button, { label: 'Play online', action: 'play', disabled: false });
   // the next match ending with the same result shows the card again (the HUD's memory was reset)
   syncMatchHud(hud, { seated: true, state: 'playing', side: 0, connected: true });
   hud.update({ side: 0, result: null });
@@ -123,7 +126,7 @@ test('the level choice under [Play]: Large / Small / Tiny while the level is ope
     { name: 'island_02', label: 'Small', selected: true, disabled: false },
     { name: 'island_03', label: 'Tiny', selected: false, disabled: false },
   ]);
-  assert.deepEqual(open.card.button, { label: 'Play', action: 'play', disabled: false });
+  assert.deepEqual(open.card.button, { label: 'Play online', action: 'play', disabled: false });
   assert.ok(overlayModel({ ...s, joining: true }).card.choices.every((c) => c.disabled), 'greyed while joining');
   assert.ok(overlayModel({ ...s, connected: false }).card.choices.every((c) => c.disabled), 'greyed while reconnecting');
   const joiner = overlayModel({ ...s, locked: true });

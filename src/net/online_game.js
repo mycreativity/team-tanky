@@ -6,8 +6,9 @@
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
 // - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
-//   screen and [Rematch], which sends {type: 'rematch'}). With ?bot=now (`playBot`) [Play]
-//   sends {type: 'playBot'} instead (a test hook, see the README).
+//   screen and [Rematch], which sends {type: 'rematch'}). [Play online] sends {type: 'play'},
+//   [Play the computer] {type: 'playBot'} (a closed match, server/lobby.js; the README). ?bot=now
+//   makes [Play online] send playBot too (a test hook).
 // - Level (src/net/levels.js): under [Play] the level choice (Large / Small / Tiny), while
 //   the welcome's `level` is null (nobody has tapped Play). It starts on the island this page
 //   shows (`levelName`) when that is one of them, else on the device's last choice; a tap
@@ -151,14 +152,18 @@ export function createOnline(level, stage, terrain, models, wear, {
   let nextLevel = null; // the 'ended' welcome's nextLevel: decided by the first rematch ask
 
   const overlay = createPlayOverlay({
-    onPlay() {
-      audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
-      if (client.send({ type: playBot ? 'playBot' : 'play', level: choice })) { joining = true; client.keepAwake(); showLobby(); } // the tap is a user gesture
-    },
+    onPlay: () => join(playBot ? 'playBot' : 'play'), // ?bot=now: [Play online] asks for the computer too
+    onPlayBot: () => join('playBot'),
     onRematch: askRematch,
     onChoose: chooseLevel,
     onHowToPlay,
   });
+
+  /** [Play online] ('play') or [Play the computer] ('playBot'). */
+  function join(type) {
+    audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
+    if (client.send({ type, level: choice })) { joining = true; client.keepAwake(); showLobby(); }
+  }
 
   /** A level button: on the Play card (idle) or the end screen (ended). */
   function chooseLevel(name) {

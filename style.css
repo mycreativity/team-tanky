@@ -583,6 +583,17 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
   touch-action: manipulation;
 }
 #play-overlay button:disabled { opacity: 0.45; cursor: default; }
+/* [Play the computer] under [Play online]: the same size, outlined so [Play online] stays the main one. */
+#play-overlay .play-bot {
+  display: block;
+  margin: var(--space-3) auto 0;
+  border: 1px solid rgba(var(--ink-rgb), 0.5);
+  background: rgba(var(--ink-rgb), 0.12);
+  color: var(--ink);
+}
+#play-overlay #play-button { display: block; margin: 6px auto 0; }
+#play-overlay #play-button,
+#play-overlay .play-bot { min-width: 220px; }
 /* The level choice under [Play] and under [Rematch] on the end screen (src/ui/play_overlay.js):
    three thumb-sized buttons, the chosen one filled; on the Play card only while the match's
    level is still open. */
