@@ -15,7 +15,7 @@ const ratio = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.mi
 
 test('sides: two sides, each with a paint, a fittings and a mark colour as #rrggbb; SIDE_COLOR is the marks', () => {
   assert.equal(SIDES.length, 2);
-  for (const s of SIDES) for (const k of ['paint', 'fittings', 'mark']) assert.match(s[k], /^#[0-9a-f]{6}$/i, k);
+  for (const s of SIDES) for (const k of ['paint', 'fittings', 'mark', 'accent']) assert.match(s[k], /^#[0-9a-f]{6}$/i, k);
   assert.deepEqual(SIDE_COLOR, SIDES.map((s) => s.mark));
 });
 
@@ -27,6 +27,9 @@ test('sides: the paints and the marks differ in lightness (luminance ratio at le
     const [r0, , b0] = rgb(SIDES[0][k]), [r1, , b1] = rgb(SIDES[1][k]);
     assert.ok(b0 > r0 && r1 > b1, `${k}: side 0 leans blue, side 1 red`);
   }
+  // the accents (tank bands and plates) differ in lightness too, and are brighter than the paint
+  assert.ok(ratio(SIDES[0].accent, SIDES[1].accent) >= 1.5, `accents ${ratio(SIDES[0].accent, SIDES[1].accent).toFixed(2)}`);
+  for (const s of SIDES) assert.ok(ratio(s.accent, s.paint) >= 1.5, `${s.accent} against ${s.paint}`);
   // the marks are lighter than their paints (thin rings on grass)
   for (const s of SIDES) assert.ok(luminance(s.mark) > luminance(s.paint), `${s.mark} lighter than ${s.paint}`);
 });

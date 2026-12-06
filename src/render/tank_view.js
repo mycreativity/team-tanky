@@ -12,7 +12,7 @@
 //
 // Side paint (src/ui/sides.js SIDES): the models carry a neutral paint, marked by _part (tanks.py:
 // 0 hull, 2 turret, 3 gun), which the shader multiplies by the side's paint colour; _part 4
-// (stowage, racks) by the side's fittings colour, _part 6 (the base's flag) by its mark colour.
+// (stowage, racks) by the side's fittings colour, _part 6 (the base's flag, a tank's turret band and roof plate) by its accent colour.
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
 // this material too.
 //
@@ -204,7 +204,7 @@ const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
-uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and mark colours (linear)
+uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
 varying float vTankLit;
 varying vec3 vTankP;
@@ -264,7 +264,7 @@ export function createTankMaterial(shared, side = 0) {
   const own = {
     uPaint: { value: new THREE.Color(colours.paint) },
     uFit: { value: new THREE.Color(colours.fittings) },
-    uFlag: { value: new THREE.Color(colours.mark) },
+    uFlag: { value: new THREE.Color(colours.accent) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uChar: { value: 0 },
