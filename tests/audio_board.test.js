@@ -21,7 +21,7 @@ test('volley: ten seconds of a battle, deterministic, in time order, every comba
   for (const n of ['shot_light', 'shot_heavy', 'hit_armour', 'hit_wreck', 'miss_land', 'miss_water', 'destroyed']) {
     assert.ok(names.has(n), `the volley has ${n}`);
   }
-  assert.ok(shots >= 12 && shots <= 40, `a firefight, not a wall of noise: ${shots} shots`);
+  assert.ok(shots >= 12 && shots <= 60, `a firefight, not a wall of noise: ${shots} shots`);
 });
 
 test('volley: most of it in view, some just off screen and some far off (distance is heard)', () => {

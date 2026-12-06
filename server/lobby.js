@@ -136,7 +136,7 @@ function randomToken() {
  * `random()`: [0, 1) for the first player's side (tests inject it).
  */
 export function createLobby({
-  createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {},
+  createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
   random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel,
 }) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
@@ -215,6 +215,24 @@ export function createLobby({
     for (const c of conns.values()) c.queue.length = 0;
     if (!onLevel()) holdUntil = now() + LEVEL_GRACE; // decided before the broadcast that moves the pages
     broadcast(true);
+  }
+
+  /** One line to the game log for the match as it stands (finished, or abandoned with `reason`). Never throws. */
+  function logMatch(reason) {
+    try {
+      const r = match.result, st = match.stats;
+      gameLog({
+        ended: new Date().toISOString(), level, mode: botSide === null ? 'online' : closed ? 'computer' : 'auto-bot',
+        seed: match.seed, duration: Math.round(match.time * 10) / 10,
+        winner: r ? r.winner : null, reason: reason ?? r.reason,
+        sides: [0, 1].map((s) => ({
+          player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
+          salvaged: st[s].salvaged, spent: st[s].spent,
+        })),
+      });
+    } catch (err) {
+      log(`game log failed: ${err && err.message ? err.message : err}`);
+    }
   }
 
   /** Whether every seated player has a connection whose page shows the match's level. */
@@ -392,6 +410,7 @@ export function createLobby({
       }
       if (match.result) {
         snaps(); // the last steps' events, the 'ended' among them
+        logMatch();
         state = 'ended';
         for (const c of conns.values()) c.queue.length = 0;
         broadcast();
@@ -413,6 +432,7 @@ export function createLobby({
       const taken = seats.filter((s) => s && !s.bot); // only the players count for leaving
       if (taken.some((s) => s.goneSince === null)) return;
       if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
+      if (state === 'playing' && match) logMatch('abandoned');
       seats = [null, null];
       level = null; // the next first Play chooses again
       nextLevel = null;

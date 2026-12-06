@@ -108,8 +108,10 @@ test('in range and aimed, a tank fires every reload seconds', () => {
     const shots = run(m, 20).filter((e) => e.type === 'shot' && e.id === shooter.id);
     assert.equal(shots[0].step, 0, `${kind}: loaded and aimed, the first shot comes at once`);
     const every = Math.round(RULES[kind].reload / SIM_DT);
-    for (let k = 1; k < shots.length; k++) assert.equal(shots[k].step - shots[k - 1].step, every, `${kind}: shot ${k}`);
-    assert.equal(shots.length, Math.floor((Math.round(20 / SIM_DT) - 1) / every) + 1);
+    // each reload is reload x (1 +- RULES.reloadJitter), so gaps differ a little (and not all the same)
+    const gaps = shots.slice(1).map((s, k) => s.step - shots[k].step);
+    for (const g of gaps) assert.ok(Math.abs(g - every) <= every * RULES.reloadJitter + 1, `${kind}: gap ${g} against ${every}`);
+    assert.ok(new Set(gaps).size > 1, `${kind}: the gaps are jittered`);
     for (const s of shots) {
       assert.equal(s.target, target.id);
       assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.z) && Number.isInteger(s.shell));

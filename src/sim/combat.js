@@ -463,7 +463,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater };
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight });
-  shooter.reload = rule.reload;
+  shooter.reload = rule.reload * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
   return shell;
 }
 

@@ -18,11 +18,11 @@ const WAIT = 15;
 
 /** A lobby with the bot after WAIT seconds, on the clock env.t. */
 function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }), newToken, random = () => 0 } = {}) {
-  const env = { t: 0, sent: new Map(), logs: [] };
+  const env = { t: 0, sent: new Map(), logs: [], games: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
     createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
-    random, now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), defaultLevel: 'fixture',
+    random, now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
     ...(newToken ? { newToken } : {}),
   });
   env.join = (token = null) => {
@@ -434,4 +434,33 @@ test('closed flag resets: an auto-bot match after a cleared closed one is open t
   env.lobby.message(v, { type: 'play' });
   assert.equal(env.lobby.botSide, null, 'the auto-bot seat is taken over');
   assert.equal(env.last(v).side, 1 - env.last(b).side);
+});
+
+test('a finished match calls the game log once with its shape; an abandoned one logs reason abandoned', () => {
+  const env = setup();
+  const a = env.join();
+  env.lobby.message(a, { type: 'playBot', level: 'fixture' });
+  env.lobby.match.stats[0].boughtBy.light = 2;
+  env.lobby.match.stats[0].spent = 200;
+  env.lobby.match.result = { winner: 0, reason: 'base' };
+  env.lobby.match.hqs[1].hp = 0;
+  env.lobby.step();
+  assert.equal(env.games.length, 1);
+  const g = env.games[0];
+  assert.equal(g.mode, 'computer');
+  assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
+  assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
+  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, salvage: 0 });
+  assert.equal(g.sides[0].spent, 200);
+  assert.ok(!Number.isNaN(Date.parse(g.ended)));
+  env.lobby.close(a);
+  env.games.length = 0;
+  env.at(1000);
+  assert.equal(env.games.length, 0, 'an ended match is not logged again');
+  const b = env.join();
+  env.lobby.message(b, { type: 'playBot', level: 'fixture' });
+  env.lobby.close(b);
+  env.at(2000 + RULES.abandonTime + 1);
+  assert.equal(env.games.length, 1);
+  assert.deepEqual([env.games[0].reason, env.games[0].winner], ['abandoned', null]);
 });
