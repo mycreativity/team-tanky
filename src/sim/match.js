@@ -127,7 +127,7 @@ const SPAWN_GAP = 0.6; // metres between a new tank's body and any other
 export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true } = {}) {
   const match = {
     level, nav, mode, combat, time: 0,
-    tanks: [], wrecks: [], shells: [], craters: [],
+    tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
     result: null,
     hqs: createHqs(level), // the two HQs, attackable targets with negative ids (hq.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)

@@ -24,6 +24,9 @@
 //     craters of a list that are not in the ground yet (a snapshot after joining late).
 //     Both go through one ledger by position (combat_fx.js createCraterLedger), so events
 //     and snapshots may come in any order and each crater is stamped once.
+//   - A soot event stamps a soot mark (wear_map.js stampSoot) the same way: syncSoot(list) after
+//     every full state, its own ledger by position, reset() forgets it. The 'destroyed' effect of
+//     an HQ is the tank's at scale HQ_BLAST_SCALE.
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
@@ -71,6 +74,7 @@ const COLORS = {
   metal: ['#262321', '#262321'],
   drop: ['#dbe5e7', '#eef2f2'],
 };
+const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
 const POINT_VERTEX = /* glsl */ `
@@ -197,7 +201,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?), onEvents(events), syncCraters(craters),
+ * @returns {{group, update(shells, now, dt?), onEvents(events), syncCraters(craters), syncSoot(soot),
  *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -358,6 +362,8 @@ export function createCombatView(stage, level, opts = {}) {
   // ---- Events
   const stamped = createCraterLedger();
   const stampCrater = (x, z, r) => { if (stamped.add(x, z) && wear) wear.stampCrater(x, z, r); };
+  const sooted = createCraterLedger(); // soot marks, by position: an event and a full state stamp each once
+  const stampSoot = (x, z, r) => { if (sooted.add(x, z) && wear) wear.stampSoot(x, z, r); };
   function onEvents(events) {
     markLanes();
     for (let k = 0; k < events.length; k++) {
@@ -380,9 +386,12 @@ export function createCombatView(stage, level, opts = {}) {
         case 'crater':
           stampCrater(e.x, e.z, e.r);
           break;
+        case 'soot':
+          stampSoot(e.x, e.z, e.r);
+          break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
-          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random);
+          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' ? HQ_BLAST_SCALE : 1);
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;
         }
@@ -470,10 +479,15 @@ export function createCombatView(stage, level, opts = {}) {
     syncCraters(craters) {
       for (let k = 0; k < craters.length; k++) stampCrater(craters[k].x, craters[k].z, craters[k].r);
     },
+    /** Stamps the soot marks of `list` ({x, z, r}) not in the ground yet (after every full state). */
+    syncSoot(list) {
+      for (let k = 0; k < list.length; k++) stampSoot(list[k].x, list[k].z, list[k].r);
+    },
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
       stamped.clear();
+      sooted.clear();
       tracers.visible = false;
       for (const c of clouds) c.obj.visible = false;
     },

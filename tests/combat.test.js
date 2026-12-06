@@ -885,3 +885,18 @@ test('createMatch combat: false leaves combat out (driving tests)', () => {
   assert.deepEqual(run(m, 5), []);
   assert.deepEqual(m.shells, []);
 });
+
+// ---- Soot (src/sim/hq.js addSoot): one permanent mark per explosion
+test('a destroyed tank adds one soot mark at its place with r = soot.factor * bodyRadius and a soot event', () => {
+  const m = matchWith(fixtureLevel(), [{ side: 0, kind: 'heavy', x: 100, z: 100 }, { side: 1, kind: 'light', x: 140, z: 100 }]);
+  m.tanks[0].hp = 1;
+  m.shells.push({ id: 900, from: { x: 140, y: 5, z: 100 }, to: { x: 100, y: 1, z: 100 }, t0: 0, flight: 0, hit: true, shooter: m.tanks[1].id, target: m.tanks[0].id, damage: 50 });
+  stepMatch(m);
+  const ev = drainEvents(m);
+  assert.deepEqual(m.soot, [{ x: 100, z: 100, r: RULES.soot.factor * RULES.heavy.bodyRadius }]);
+  assert.deepEqual(ev.filter((e) => e.type === 'soot'), [{ type: 'soot', x: 100, z: 100, r: RULES.soot.factor * RULES.heavy.bodyRadius }]);
+});
+
+test('RULES.soot has factor 1.3 and hq 14', () => {
+  assert.deepEqual(RULES.soot, { factor: 1.3, hq: 14 });
+});

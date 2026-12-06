@@ -19,6 +19,9 @@
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
+//   soot      [{x, z, r}] the permanent soot marks, likewise
+//   hq        [side 0, side 1] hit points of the HQs: the last full state's, a side set to 0 when
+//             its HQ's 'destroyed' event is due (the ruin shows with the explosion)
 //   result    null | {winner, reason}
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
@@ -101,6 +104,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let shells = new Map(); // id -> shell
   let wrecks = [];
   let craters = [];
+  let soot = [];
+  const hq = [1, 1]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
@@ -122,6 +127,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     shells = new Map();
     wrecks = [];
     craters = [];
+    soot = [];
+    hq[0] = hq[1] = 1;
     routes = {};
     money = [0, 0];
     rate = [0, 0];
@@ -146,11 +153,14 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   function applyEvent(e) {
     if (e.type === 'destroyed') {
+      if (e.kind === 'hq') { hq[e.side] = 0; return; } // a ruin, drawn by the base view: never a tank wreck
       if (wrecks.some((w) => w.id === e.id)) return;
       const last = lastDrawn.get(e.id);
       wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
     } else if (e.type === 'crater') {
       craters.push({ x: e.x, z: e.z, r: e.r });
+    } else if (e.type === 'soot') {
+      soot.push({ x: e.x, z: e.z, r: e.r });
     } else if (e.type === 'ended') {
       result = { winner: e.winner ?? null, reason: e.reason };
       if (e.stats) stats = e.stats;
@@ -178,6 +188,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       shells = new Map(f.shells.map((s) => [s.id, s]));
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
+      soot = f.soot.map((c) => ({ ...c }));
+      hq[0] = f.hq?.[0] ?? 1; hq[1] = f.hq?.[1] ?? 1;
       routes = f.routes ?? {};
       money = f.money ?? money;
       rate = f.rate ?? rate;
@@ -233,7 +245,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, shells: flying, wrecks, craters, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, shells: flying, wrecks, craters, soot, hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
@@ -261,11 +273,14 @@ const NO_WRECKS = [];
  *   syncCraters(the list) after every full state and whenever the list grows (a snapshot
  *   pushed out of the pending queue hands out no events, but its craters are in the list).
  *   The combat view's ledger stamps each crater once.
+ * - Soot: syncSoot(the list) after every full state and whenever the list grows, as the craters; the
+ *   combat view's ledger stamps each mark once. `bases` (base_view.js update(hq)) shows a destroyed HQ's ruin.
  * - Wrecks: setWrecks after every full state and whenever their number changes.
  */
-export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
+export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null }) {
   let craterCount = -1;
   let wreckCount = -1;
+  let sootCount = -1;
   return {
     apply(f) {
       if (f.rebuild) {
@@ -280,6 +295,8 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       }
       if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
+      if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
+      if (bases) bases.update(f.hq);
       if (f.rebuild || f.wrecks.length !== wreckCount) { wreckCount = f.wrecks.length; tanks.setWrecks(f.wrecks); }
     },
   };

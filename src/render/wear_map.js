@@ -31,7 +31,7 @@
 import * as THREE from 'three';
 import {
   WEAR_TILE, landBounds, wearLayout, createWearGrid, takeDirty, stampNewTracks,
-  stampCraterNow, restampAllTracks, wearBytes, clearWear,
+  stampCraterNow, stampSootNow, SOOT_CELL, restampAllTracks, wearBytes, clearWear,
 } from './wear_stamp.js';
 
 const TREAD_W = 512; // texels along a tread band
@@ -53,7 +53,7 @@ export const TREAD_Q = 0.43;
  * @param {{renderer: THREE.WebGLRenderer, cell: number, atlas?: object|null}} options
  *   `cell` metres per texel (wear_stamp.js WEAR_CELL), `atlas` textures.js loadDecalAtlas or null
  * @returns {{texture: THREE.DataTexture, uniforms: object, layout: object,
- *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void, clear(): void,
+ *   stampNew(tracks): number, restampAll(tracks): void, stampCrater(x, z, r): void, stampSoot(x, z, r): void, clear(): void,
  *   stats(): {stamps, craters, cpuBytes, gpuBytes, uploads, cell, wantedCell, maxTextureSize, size}}}
  */
 export function createWearMap(level, { renderer, cell, atlas = null }) {
@@ -69,6 +69,14 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
   texture.generateMipmaps = false;
   texture.onUpdate = () => { texture.image.data = null; }; // the tiles are the CPU copy
   zeroFill();
+
+  // The soot map: one byte a texel (wear_stamp.js SOOT_CELL), uploaded whole when it changed (soot is rare).
+  const sootTexture = new THREE.DataTexture(grid.soot.data, grid.soot.nx, grid.soot.nz, THREE.RedFormat, THREE.UnsignedByteType);
+  sootTexture.magFilter = sootTexture.minFilter = THREE.LinearFilter;
+  sootTexture.wrapS = sootTexture.wrapT = THREE.ClampToEdgeWrapping;
+  sootTexture.generateMipmaps = false;
+  sootTexture.needsUpdate = true;
+  const sootUpload = () => { if (grid.sootDirty) { grid.sootDirty = false; sootTexture.needsUpdate = true; } };
 
   const staging = new THREE.DataTexture(new Uint8Array(WEAR_TILE * WEAR_TILE * 4), WEAR_TILE, WEAR_TILE, THREE.RGBAFormat, THREE.UnsignedByteType);
   const at = new THREE.Vector2();
@@ -101,6 +109,9 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
     uWear: { value: texture },
     uWearGrid: { value: new THREE.Vector4(layout.minX, layout.minZ, layout.cell, 0) },
     uWearSize: { value: new THREE.Vector2(layout.nx, layout.nz) },
+    uSoot: { value: sootTexture },
+    uSootGrid: { value: new THREE.Vector4(layout.minX, layout.minZ, SOOT_CELL, 0) },
+    uSootSize: { value: new THREE.Vector2(grid.soot.nx, grid.soot.nz) },
     uTread: { value: tread.texture },
     uTreadLen: { value: new THREE.Vector2(tread.lengths[0], tread.lengths[1]) },
   };
@@ -118,6 +129,12 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
       zeroFill();
       restampAllTracks(grid, tracks);
       upload();
+      sootUpload();
+    },
+    /** A soot mark at (x, z), radius r metres (the ground there goes black, permanently). */
+    stampSoot(x, z, r) {
+      stampSootNow(grid, x, z, r);
+      sootUpload();
     },
     /** A crater at (x, z), radius r metres: scorched bowl and rim (G), tracks inside wiped. */
     stampCrater(x, z, r) {
@@ -131,6 +148,7 @@ export function createWearMap(level, { renderer, cell, atlas = null }) {
     clear() {
       clearWear(grid);
       upload();
+      sootUpload();
     },
     stats() {
       return { stamps: grid.stamped, craters: grid.craters.length, cpuBytes: wearBytes(grid), gpuBytes: layout.nx * layout.nz * 4, uploads, cell: layout.cell, wantedCell: layout.wanted, maxTextureSize, size: [layout.nx, layout.nz] };

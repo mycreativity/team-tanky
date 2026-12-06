@@ -11,6 +11,10 @@
 // model's plinth reaches 1.2 m below it, tools/base_sites.mjs allows 1 m of height difference),
 // turned by the site's heading as a tank (the model's front +X, rotation.y = -heading).
 //
+// A destroyed HQ is a ruin (update(hqHp), setRuin(side, on)): the material's uChar is 1 (burnt, as a
+// wreck), the building sinks RUIN_SINK metres and tilts RUIN_TILT rad. Only a change of state
+// touches anything (and redraws the cached sun map); the scorch on the ground is the soot map's.
+//
 // A three.js LOD swaps the near and the far model at LOD_DISTANCE (300 m), as the props and the
 // tanks do. The buildings never move, so they cast into the cached sun map (stage.staticCaster)
 // and the stage redraws that map once they are in place.
@@ -22,6 +26,8 @@ import { createTankMaterial } from './tank_view.js';
 import { baseGroundRange } from '../world/level.js';
 
 const LOD_HYSTERESIS = 0.05; // as tank_view.js
+const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
+const RUIN_TILT = 0.04; // radians it leans
 
 /** The models the level's base buildings need: base_hq near and far, or none without base sites. */
 export function baseModelNames(level) {
@@ -32,7 +38,7 @@ export function baseModelNames(level) {
  * @param {object} stage createStage's stage (staticCaster, invalidateShadow)
  * @param {object} level the Level (baseSites, heights, bake)
  * @param {Map<string, object|null>} models loadKitModel results by name (baseModelNames())
- * @returns {{group: THREE.Group, dispose(): void}}
+ * @returns {{group: THREE.Group, setRuin(side, on): void, update(hqHp): void, dispose(): void}}
  */
 export function createBaseView(stage, level, models) {
   const group = new THREE.Group();
@@ -40,7 +46,8 @@ export function createBaseView(stage, level, models) {
   const materials = [];
   const near = models.get('base_hq')?.parts[0]?.geometry, far = models.get('base_hq_far')?.parts[0]?.geometry;
   if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
-  if (!near || !far) return { group, dispose() {} };
+  if (!near || !far) return { group, setRuin() {}, update() {}, dispose() {} };
+  const bySide = [null, null]; // {lod, material, y, ruin} per side
   const shared = lightUniforms(level);
   for (const b of level.baseSites) {
     const y = baseGroundRange(level, b)[1];
@@ -61,10 +68,24 @@ export function createBaseView(stage, level, models) {
     lod.rotation.y = -b.heading;
     lod.updateMatrixWorld(true);
     group.add(lod);
+    bySide[b.side] = { lod, material, y, ruin: false };
   }
   stage.invalidateShadow();
+  function setRuin(side, on) {
+    const b = bySide[side];
+    if (!b || b.ruin === on) return;
+    b.ruin = on;
+    b.material.userData.own.uChar.value = on ? 1 : 0;
+    b.lod.position.y = b.y - (on ? RUIN_SINK : 0);
+    b.lod.rotation.z = on ? RUIN_TILT : 0;
+    b.lod.updateMatrixWorld(true);
+    stage.invalidateShadow();
+  }
   return {
     group,
+    setRuin,
+    /** `hqHp` [side 0, side 1]: a side at 0 or less is a ruin; a full one is whole again (a rematch). */
+    update(hqHp) { for (let s = 0; s < 2; s++) if (hqHp[s] !== undefined) setRuin(s, hqHp[s] <= 0); },
     dispose() {
       for (const m of materials) m.dispose();
       group.clear();

@@ -137,7 +137,7 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
-import { damageHq, hqGap, targetOf } from './hq.js';
+import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { dropTow, salvageable } from './salvage.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -373,6 +373,7 @@ export function stepCombat(match) {
       match.wrecks.push({ id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, turret: t.turret });
       blockCircle(match.nav, t.x, t.z, RULES[t.kind].bodyRadius + TANK_RADIUS);
       events.push({ type: 'destroyed', id: t.id, side: t.side, kind: t.kind, x: t.x, z: t.z, heading: t.heading, by });
+      addSoot(match, t.x, t.z, RULES.soot.factor * bodyRadius(t));
       dropTow(match, t); // a load in tow goes back among the wrecks (salvage.js)
     }
     relabelRegions(match.nav);

@@ -391,6 +391,26 @@ test('a reconnect late in a busy match (a full of megabytes) gets snaps again ri
   });
 });
 
+test('a client joining mid-match receives the soot of earlier explosions in its full state', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, tokenA, fa } = await twoPlayers(server);
+    const match = server.lobby.match;
+    const enemy = fa.tanks.filter((t) => t[1] === 1).map((t) => t[0]);
+    strike(match, enemy[0]);
+    await a.snap((m) => m.events.some((e) => e.type === 'soot'), 'the soot event');
+    assert.equal(match.soot.length, 1);
+    a.drop();
+    await sleep(300);
+    const a2 = await Client.open(server.port);
+    a2.send({ type: 'hello', token: tokenA });
+    await a2.welcome();
+    const f = await a2.full();
+    assert.equal(f.soot.length, 1);
+    assert.ok(Math.abs(f.soot[0][2] - RULES.soot.factor * RULES.light.bodyRadius) < 0.01);
+    a2.close(); b.close();
+  });
+});
+
 test('third visitor gets full', async () => {
   await withServer({}, async (server) => {
     const { a, b } = await twoPlayers(server);

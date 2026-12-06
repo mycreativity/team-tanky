@@ -11,7 +11,7 @@ const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   uphillMin: 'Slopes',
-  matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
+  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
 const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
 

@@ -11,7 +11,7 @@ const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50)],
   routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: null } },
-  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]],
+  wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]], soot: [], hq: [1500, 1500],
   result: null, stamps: stamps(0, 3), ...o,
 });
 const snap = (t, o = {}) => ({
@@ -196,18 +196,23 @@ function fakeViews() {
   const log = [];
   const wear = {
     craters: [], restamps: 0, clears: 0,
-    clear() { wear.craters = []; wear.clears++; },
+    clear() { wear.craters = []; wear.soot = []; wear.clears++; },
     restampAll() { wear.restamps++; },
     stampNew() {},
     stampCrater(x, z, r) { wear.craters.push({ x, z, r }); },
+    soot: [],
+    stampSoot(x, z, r) { wear.soot.push({ x, z, r }); },
   };
   const ledger = createCraterLedger();
   const stamp = (c) => { if (ledger.add(c.x, c.z)) wear.stampCrater(c.x, c.z, c.r); };
+  const sootLedger = createCraterLedger();
+  const stampSoot = (c) => { if (sootLedger.add(c.x, c.z)) wear.stampSoot(c.x, c.z, c.r); };
   const combat = {
     resets: 0, effects: [],
-    onEvents(events) { for (const e of events) { if (e.type === 'crater') stamp(e); else combat.effects.push(e.type); } },
+    syncSoot(list) { for (const c of list) stampSoot(c); },
+    onEvents(events) { for (const e of events) { if (e.type === 'crater') stamp(e); else if (e.type === 'soot') stampSoot(e); else combat.effects.push(e.type); } },
     syncCraters(list) { for (const c of list) stamp(c); },
-    reset() { ledger.clear(); combat.resets++; },
+    reset() { ledger.clear(); sootLedger.clear(); combat.resets++; },
   };
   const tanks = { wrecks: null, setWrecks(w) { tanks.wrecks = w.map((x) => x.id); log.push(tanks.wrecks); } };
   return { wear, combat, tanks, log };
@@ -355,4 +360,57 @@ test('money and rates: from the full state, then the newest snapshot; a reconnec
   assert.deepEqual(f.rate, [7, 7]);
   v.clear();
   assert.deepEqual(v.frame(102).money, [0, 0]);
+});
+
+test('a full state calls syncSoot with every mark; a second identical full state stamps no duplicate (ledger)', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const sync = createSceneSync({ wear, combat, tanks });
+  const marks = [[10, 20, 3.7], [30, 40, 14]];
+  v.applyFull(full({ soot: marks }), 100);
+  sync.apply(v.frame(100.1));
+  assert.deepEqual(wear.soot, [{ x: 10, z: 20, r: 3.7 }, { x: 30, z: 40, r: 14 }]);
+  v.applyFull(full({ soot: marks }), 101);
+  sync.apply(v.frame(101.1));
+  assert.equal(wear.soot.length, 2, 'no duplicate soot');
+  v.applyFull(full({ soot: [...marks, [50, 60, 3.7]] }), 102);
+  sync.apply(v.frame(102.1));
+  assert.equal(wear.soot.length, 3, 'only the new mark is added');
+});
+
+test('a soot event stamps once, and a full state afterwards does not stamp it again', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const sync = createSceneSync({ wear, combat, tanks });
+  v.applyFull(full(), 100);
+  sync.apply(v.frame(100.1));
+  v.applySnap(snap(5.1, { events: [{ type: 'soot', x: 7, z: 8, r: 3.7 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  sync.apply(v.frame(100.21));
+  assert.deepEqual(wear.soot, [{ x: 7, z: 8, r: 3.7 }]);
+  v.applyFull(full({ t: 8, stamps: stamps(0, 9), soot: [[7, 8, 3.7]] }), 103);
+  sync.apply(v.frame(103.1));
+  assert.equal(wear.soot.length, 1);
+});
+
+test('a destroyed HQ is a ruin, never a tank wreck; its side shows as 0 hp, also from a full state; a rematch restores it', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const shown = [];
+  const bases = { update(hq) { shown.push([hq[0], hq[1]]); } };
+  const sync = createSceneSync({ wear, combat, tanks, bases });
+  v.applyFull(full(), 100);
+  sync.apply(v.frame(100.1));
+  assert.deepEqual(shown.at(-1), [1500, 1500]);
+  v.applySnap(snap(5.1, { events: [{ type: 'destroyed', id: -2, side: 1, kind: 'hq', x: 90, z: 90, heading: 0, by: 1 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  const f = v.frame(100.21);
+  sync.apply(f);
+  assert.deepEqual(shown.at(-1), [1500, 0]);
+  assert.deepEqual(tanks.wrecks, [3], 'no wreck for the HQ');
+  assert.equal(f.wrecks.some((w) => w.kind === 'hq'), false);
+  v.applyFull(full({ t: 8, stamps: stamps(0, 9), hq: [1500, 0] }), 103);
+  sync.apply(v.frame(103.1));
+  assert.deepEqual(shown.at(-1), [1500, 0], 'a reconnect restores the ruin');
+  v.applyFull(full({ t: 0, stamps: stamps(0, 0) }), 110);
+  sync.apply(v.frame(110.1));
+  assert.deepEqual(shown.at(-1), [1500, 1500]);
 });
