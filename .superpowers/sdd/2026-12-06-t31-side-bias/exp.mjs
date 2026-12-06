@@ -3,7 +3,7 @@ import { buildNavGrid } from '../../../src/world/navgrid.js';
 import { createMatch, drainEvents, stepMatch } from '../../../src/sim/match.js';
 import { RULES } from '../../../src/sim/rules.js';
 import { createBot, createBotDriver } from '../../../src/sim/bot.js';
-const R='../../..';
+const R=new URL('../../../', import.meta.url).pathname;
 const [n,order,from]=[+process.argv[2]||100, process.argv[3]||'01', +process.argv[4]||1];
 const level = await loadLevelFromDisk(R,'island_03');
 if(process.env.SWAP){level.bases.forEach(b=>b.kind=b.kind==='bay'?'massif':'bay'); level.baseSites.forEach(s=>s.side=1-s.side); console.log('swapped');}
