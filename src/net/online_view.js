@@ -290,7 +290,7 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
   let craterCount = -1;
   let sootCount = -1;
   return {
-    apply(f) {
+    apply(f, dt = 0) {
       if (f.rebuild) {
         if (f.newMatch) {
           wear.clear();
@@ -304,7 +304,10 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
-      if (bases) bases.update(f.hq);
+      if (bases) {
+        for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
+        bases.update(f.hq, dt);
+      }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },
   };

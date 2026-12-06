@@ -78,6 +78,7 @@ test('a light tank in range and sight of the HQ shoots it: hp falls by RULES.lig
     const m = matchWith(level, [{ side: 0, kind: 'light', x: 0, z: 0 }]);
     const hq = m.hqs[1];
     const t = m.tanks[0];
+    hq.reload = Infinity; // its own launcher stays quiet here
     t.x = t.prevX = hq.x - hq.length / 2 - 20; t.z = t.prevZ = hq.z;
     assert.deepEqual(orderAttack(m, 0, [t.id], hq.id), { ok: true });
     const ev = run(m, 600);
@@ -116,6 +117,7 @@ test('a tank without line of sight to the HQ (a cliff between) chases until it s
 test('auto-aim never fires at an HQ', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 0, z: 0 }]);
   const hq = m.hqs[1], t = m.tanks[0];
+  hq.reload = Infinity; // its own launcher stays quiet here
   t.x = t.prevX = hq.x - hq.length / 2 - 10; t.z = t.prevZ = hq.z;
   const ev = run(m, 300);
   assert.equal(ev.filter((e) => e.type === 'shot').length, 0);
@@ -210,4 +212,49 @@ test('a destroyed HQ adds one soot mark of RULES.soot.hq at its footprint centre
   const h = m.hqs[1];
   assert.deepEqual(m.soot, [{ x: h.x, z: h.z, r: RULES.soot.hq }]);
   assert.deepEqual(m.events.filter((e) => e.type === 'soot'), [{ type: 'soot', x: h.x, z: h.z, r: RULES.soot.hq }]);
+});
+
+// ---- the HQ's rocket launcher (hq_defence.js) ----
+
+/** A side 0 tank standing `gap` metres in front of side 1's HQ, a match around it. */
+function underFire(gap, { opts = {}, seed = 1, extra = [] } = {}) {
+  const l = sited(opts);
+  const hq = createHqs(l)[1];
+  const m = matchWith(l, [{ side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }, ...extra]);
+  m.rng = createMatch(l, buildNavGrid(l), { mode: 'sandbox', seed }).rng;
+  return m;
+}
+const hqShots = (ev) => ev.filter((e) => e.type === 'shot' && e.id < 0);
+
+test('the HQ fires at an enemy tank within RULES.hq.defence.range and sight, at most once per reload', () => {
+  const d = RULES.hq.defence;
+  const m = underFire(d.range - 5);
+  const steps = [];
+  for (let i = 0; i < 400; i++) { stepMatch(m); if (hqShots(drainEvents(m)).length) steps.push(i); }
+  assert.ok(steps.length >= 2, 'it fired repeatedly');
+  assert.ok(steps.length <= Math.ceil(20 / d.reload) + 1);
+  for (let i = 1; i < steps.length; i++) assert.ok((steps[i] - steps[i - 1]) * 0.05 >= d.reload - 1e-6, 'never faster than the reload');
+});
+
+test('the HQ does not fire at a tank out of range, out of sight, own side, or after it is destroyed', () => {
+  const d = RULES.hq.defence;
+  assert.equal(hqShots(run(underFire(d.range + 6), 400)).length, 0, 'out of range');
+  const hqx = createHqs(sited())[1].x;
+  const blocked = underFire(20, { opts: { cliffs: [{ x0: hqx - 18, z0: 40, x1: hqx - 14, z1: 230 }] } });
+  assert.equal(hqShots(run(blocked, 400)).length, 0, 'a cliff between');
+  const own = underFire(20);
+  own.tanks[0].side = 1;
+  assert.equal(hqShots(run(own, 400)).length, 0, 'own side');
+  const dead = underFire(20);
+  damageHq(dead, dead.hqs[1], RULES.hq.hp, 0);
+  assert.equal(hqShots(run(dead, 400)).length, 0, 'destroyed');
+});
+
+test('HQ shots are deterministic per seed and deal RULES.hq.defence.damage per hit', () => {
+  const a = run(underFire(8), 600), b = run(underFire(8), 600);
+  assert.deepEqual(a, b);
+  const hits = a.filter((e) => e.type === 'hit' && e.id > 0 && e.damage > 0);
+  assert.ok(hits.length >= 1);
+  for (const h of hits) assert.equal(h.damage, RULES.hq.defence.damage);
+  assert.notDeepEqual(run(underFire(8, { seed: 7 }), 600), a);
 });

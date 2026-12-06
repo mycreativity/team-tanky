@@ -124,6 +124,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset });
   stage.scene.add(combat.group);
   const sync = createSceneSync({ wear, combat, tanks, bases, audio, kindOf, onEvents: cues ? (events) => { if (seated()) cues.onEvents(events, side); } : null });
+  let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
   const nowS = () => performance.now() / 1000;
@@ -350,7 +351,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
       tracks = f.tracks;
-      sync.apply(f); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
+      const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
+      sync.apply(f, dt); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
       wrecks = f.wrecks;

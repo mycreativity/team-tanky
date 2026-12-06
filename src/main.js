@@ -944,6 +944,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       play.events = drainEvents(match);
       if (play.events.length) {
         combat.onEvents(play.events);
+        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
         if (play.onEvents) play.onEvents(play.events);
@@ -954,7 +955,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(match.tanks, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp);
+      bases.update(hqHp, dt);
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
