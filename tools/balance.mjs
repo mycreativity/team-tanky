@@ -73,7 +73,7 @@ export async function arenas() {
  * time, firstDeath} (firstDeath: seconds from the first shot to the first tank destroyed, or null).
  */
 export function fight(arena, c, seed) {
-  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', seed });
+  const m = createMatch(arena.level, buildNavGrid(arena.level), { mode: 'sandbox', opening: false, seed });
   const jitter = mulberry32(seed * 7919 + 13);
   const flip = seed % 2 === 1;
   m.tanks = [];
@@ -143,7 +143,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
         for (const d of drivers) d.step(m);
         stepMatch(m);
         for (const e of drainEvents(m)) {
-          if (e.type === 'bought') bought[e.side][e.kind]++;
+          if (e.type === 'queued') bought[e.side][e.kind]++;
           if (e.type === 'salvaged') salvaged[e.side] += e.value;
         }
       }

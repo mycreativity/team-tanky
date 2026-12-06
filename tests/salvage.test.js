@@ -9,12 +9,13 @@ import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, wreckValue } from '../src/sim/salvage.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
+import { buyOut } from './helpers/queue.js';
 
 const level = fixtureLevel();
 
 /** A match (default: duel) with only the `specs` tanks ({side, kind, x, z, heading}) and the `wrecks`. */
 function setup(specs, wrecks = [], mode = 'sandbox', lvl = level) {
-  const m = createMatch(lvl, buildNavGrid(lvl), { mode, seed: 1 });
+  const m = createMatch(lvl, buildNavGrid(lvl), { mode, opening: false, seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   for (const w of wrecks) addWreck(m, w);
   return m;
@@ -48,15 +49,13 @@ test('RULES.salvage values: cost 150, ownShare 0.30, enemyShare 0.50, towSpeedFa
 test('orderBuy salvage: costs 150, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
   const m = setup([]);
   m.money[0] = 150;
-  const r = orderBuy(m, 0, 'salvage');
-  assert.ok(r.ok);
-  assert.equal(m.money[0], 0);
-  const t = m.tanks.find((k) => k.id === r.id);
+  const t = buyOut(m, 0, 'salvage');
+  assert.ok(m.money[0] < 150, "paid 150 when queued (only the income since is left)");
   assert.equal(t.kind, 'salvage');
   assert.ok(Math.hypot(t.x - home(0).x, t.z - home(0).z) < 40, 'spawns at the base');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'money');
   m.money[0] = 10000;
-  while (m.tanks.filter((k) => k.side === 0).length < RULES.unitCap) assert.ok(orderBuy(m, 0, 'salvage').ok);
+  while (m.tanks.filter((k) => k.side === 0).length < RULES.unitCap) buyOut(m, 0, 'salvage');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'cap');
 });
 

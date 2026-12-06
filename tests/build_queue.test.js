@@ -1,0 +1,260 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { baseDistance } from '../src/world/level.js';
+import { SIM_DT } from '../src/sim/drive.js';
+import { RULES } from '../src/sim/rules.js';
+import { createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
+import { buildBusy, doorWanted, pendingCount } from '../src/sim/build.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
+import { buyStateInto, pendingOf, queueInfoInto } from '../src/ui/buy_panel.js';
+import { stepUntil } from './helpers/queue.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let level;
+before(async () => { level = await loadLevelFromDisk(ROOT, 'island_03'); });
+
+const fresh = (opts = {}) => {
+  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...opts });
+  m.money = [10000, 10000];
+  return m;
+};
+const live = (m, side) => m.tanks.filter((t) => t.side === side && t.hp > 0);
+const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
+const wire = (msg) => JSON.parse(JSON.stringify(msg));
+
+test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
+  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15 });
+  assert.equal(RULES.buildQueueMax, 5);
+});
+
+test('a buy pays at once, queues, and spawns nothing until its build time is over', () => {
+  const m = fresh({ opening: false });
+  drainEvents(m);
+  assert.deepEqual(orderBuy(m, 0, 'light'), { ok: true, queued: 1 });
+  assert.equal(m.money[0], 10000 - RULES.cost.light);
+  assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'light' }]);
+  const before = live(m, 0).length;
+  const secs = stepUntil(m, () => live(m, 0).length > before, 30);
+  assert.ok(Math.abs(secs - RULES.buildTime.light) < 2 * SIM_DT, `built after ${secs.toFixed(2)} s`);
+  assert.equal(m.build[0].queue.length, 0);
+});
+
+test('first in first out, one unit builds at a time: the times add up', () => {
+  const m = fresh({ opening: false });
+  for (const k of ['heavy', 'light', 'salvage']) assert.ok(orderBuy(m, 0, k).ok);
+  assert.deepEqual(m.build[0].queue, ['heavy', 'light', 'salvage']);
+  assert.equal(m.build[0].left, RULES.buildTime.heavy);
+  const order = [], at = [];
+  for (let i = 0; i < 40 / SIM_DT && order.length < 3; i++) {
+    stepMatch(m);
+    for (const e of drainEvents(m)) if (e.type === 'built') { order.push(e.kind); at.push(m.time); }
+  }
+  assert.deepEqual(order, ['heavy', 'light', 'salvage']);
+  const T = RULES.buildTime;
+  // Each unit is finished at the sum of the times so far; it leaves at once when the bay is free (the next exit waits for the door).
+  assert.ok(Math.abs(at[0] - T.heavy) < 2 * SIM_DT);
+  assert.ok(at[1] >= T.heavy + T.light - 2 * SIM_DT);
+  assert.ok(at[2] >= T.heavy + T.light + T.salvage - 2 * SIM_DT);
+});
+
+test('the queue holds RULES.buildQueueMax: the next buy is refused \'queue\', nothing changes', () => {
+  const m = fresh({ opening: false });
+  for (let i = 0; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'light').ok);
+  const money = m.money[0], bought = m.stats[0].bought;
+  assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'queue' });
+  assert.equal(m.money[0], money);
+  assert.equal(m.stats[0].bought, bought);
+  assert.ok(orderBuy(m, 1, 'light').ok, 'each side has its own queue');
+});
+
+test('unitCap counts live tanks and queued units; a finished unit waiting inside counts too', () => {
+  const m = fresh({ opening: false });
+  const have = live(m, 0).length;
+  const room = RULES.unitCap - have;
+  let bought = 0;
+  while (bought < room) {
+    if (m.build[0].queue.length >= RULES.buildQueueMax) { stepUntil(m, () => m.build[0].queue.length < RULES.buildQueueMax); continue; }
+    assert.ok(orderBuy(m, 0, 'light').ok);
+    bought++;
+  }
+  assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
+  assert.equal(live(m, 0).length + pendingCount(m, 0), RULES.unitCap);
+});
+
+test('the match starts with the opening units inside the bases; they drive out one after the other', () => {
+  const m = fresh();
+  assert.equal(m.tanks.length, 0);
+  assert.deepEqual(m.build[0].ready, ['light', 'light']);
+  assert.equal(m.build[0].queue.length, 0);
+  const site = level.baseSites[0];
+  stepMatch(m);
+  assert.equal(live(m, 0).length, 1, 'only one at a time');
+  const first = live(m, 0)[0];
+  assert.ok(first.exit && !first.exit.arrived);
+  assert.ok(baseDistance(site, first.x, first.z) === 0, 'it starts inside the building footprint');
+  let secondAt = null;
+  for (let i = 0; i < 30 / SIM_DT; i++) {
+    stepMatch(m);
+    if (secondAt === null && live(m, 0).length === 2) secondAt = m.time;
+    if (live(m, 0).length === 2 && live(m, 1).length === 2 && live(m, 0).every((t) => !t.exit) && live(m, 1).every((t) => !t.exit)) break;
+  }
+  assert.ok(secondAt > 2 * RULES.doorTime, `the second unit leaves after the first one's door cycle (${secondAt})`);
+  for (const s of [0, 1]) {
+    assert.equal(live(m, s).length, RULES.duelStart.light + RULES.duelStart.heavy);
+    for (const t of live(m, s)) {
+      assert.ok(baseDistance(level.baseSites[s], t.x, t.z) > 0, 'out of the building');
+      assert.equal(t.exit, null);
+    }
+  }
+  assert.equal(m.build[0].ready.length + m.build[1].ready.length, 0);
+});
+
+test('a unit rolls out of the bay: inside while the door opens, then out along the heading, the door open until it has cleared', () => {
+  const m = fresh({ opening: false });
+  assert.ok(orderBuy(m, 0, 'light').ok);
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0), site = level.baseSites[0];
+  const x0 = t.x, z0 = t.z;
+  assert.equal(baseDistance(site, x0, z0), 0);
+  const along = (p) => (p.x - site.x) * Math.cos(site.heading) + (p.z - site.z) * Math.sin(site.heading);
+  const tanks = [t], out = [0, 0];
+  assert.deepEqual(doorWanted(tanks, out), [1, 0], 'the door is wanted open');
+  // Standing still while the door opens.
+  for (let i = 0; i < Math.round(RULES.doorTime / SIM_DT) - 2; i++) stepMatch(m);
+  assert.ok(Math.hypot(t.x - x0, t.z - z0) < 1e-9, 'no move while the door opens');
+  // Then it rolls out at exitSpeed along the heading.
+  let prev = along(t);
+  while (t.exit && !t.exit.arrived) {
+    stepMatch(m);
+    assert.ok(along(t) >= prev - 1e-9 || Math.abs(t.x - t.exit.to.x) < 5, 'forward');
+    prev = along(t);
+  }
+  assert.ok(t.exit === null || t.exit.arrived);
+  assert.ok(along(t) > site.length / 2, 'on the apron or beyond');
+  // The door closes once it has cleared, and the exit ends after doorTime more.
+  stepUntil(m, () => !t.exit, 10);
+  assert.equal(t.exit, null);
+  assert.deepEqual(doorWanted(live(m, 0), out), [0, 0]);
+});
+
+test('a tank still driving out takes no move order; once out it does', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'light');
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0);
+  assert.ok(t.exit);
+  assert.deepEqual(orderMove(m, 0, [t.id], t.x + 40, t.z), { ok: false, reason: 'no tanks' });
+  stepUntil(m, () => t.exit === null || t.exit.arrived, 20);
+  const r = orderMove(m, 0, [t.id], t.x + 20, t.z);
+  assert.ok(r.ok, JSON.stringify(r));
+});
+
+test('a blocked exit makes the finished unit wait inside; the next build goes on, and it leaves when the way is clear', () => {
+  const m = fresh({ opening: false });
+  const site = level.baseSites[0];
+  const wall = { id: 9999, side: 1, kind: 'heavy', x: site.x + Math.cos(site.heading) * 14, z: site.z + Math.sin(site.heading) * 14, r: 60 }; // covers the apron's front
+  m.wrecks.push(wall);
+  const have = live(m, 0).length;
+  orderBuy(m, 0, 'light'); orderBuy(m, 0, 'light');
+  stepUntil(m, () => false, RULES.buildTime.light + 1);
+  assert.equal(live(m, 0).length, have, 'nobody left through the wreck');
+  assert.deepEqual(m.build[0].ready, ['light'], 'the finished unit waits inside');
+  assert.equal(m.build[0].queue.length, 1, 'the next is being built');
+  assert.equal(pendingCount(m, 0), 2);
+  stepUntil(m, () => false, RULES.buildTime.light + 1);
+  assert.deepEqual(m.build[0].ready, ['light', 'light'], 'the second waits too (the build went on)');
+  m.wrecks.length = 0; // the way is clear
+  stepUntil(m, () => live(m, 0).length === have + 2 && live(m, 0).every((t) => !t.exit), 30);
+  assert.equal(live(m, 0).length, have + 2);
+  assert.equal(m.build[0].ready.length, 0);
+});
+
+test('a unit that dies while driving out frees the bay for the next one', () => {
+  const m = fresh({ opening: false });
+  const have = live(m, 0).length;
+  orderBuy(m, 0, 'light'); orderBuy(m, 0, 'light');
+  stepUntil(m, () => exiting(m, 0), 30);
+  exiting(m, 0).hp = 0;
+  stepMatch(m);
+  assert.equal(m.build[0].exitId, null);
+  stepUntil(m, () => live(m, 0).length === have + 1 && !exiting(m, 0), 40);
+  assert.equal(live(m, 0).length, have + 1, 'the second unit came out');
+});
+
+test('the queue is deterministic: the same buys and steps give the same match', () => {
+  const run = () => {
+    const m = fresh();
+    const out = [];
+    for (let i = 0; i < 25 / SIM_DT; i++) {
+      if (i === 30) orderBuy(m, 0, 'heavy');
+      if (i === 90) orderBuy(m, 1, 'light');
+      if (i === 120) orderBuy(m, 0, 'salvage');
+      stepMatch(m);
+      for (const e of drainEvents(m)) out.push(e);
+    }
+    return { tanks: m.tanks.map((t) => [t.id, t.side, t.kind, t.x, t.z, t.heading, !!t.exit]), build: m.build, out };
+  };
+  assert.deepEqual(run(), run());
+});
+
+test('buildBusy: a queue or an exit keeps a match stepping; an idle one does not', () => {
+  const m = fresh({ opening: false });
+  assert.equal(buildBusy(m), false);
+  orderBuy(m, 1, 'light');
+  assert.equal(buildBusy(m), true);
+});
+
+test('the protocol carries the own queue and the exit of a unit; a reconnect gets it back', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'heavy'); orderBuy(m, 0, 'light');
+  stepUntil(m, () => false, 3);
+  const f0 = decodeFull(wire(encodeFull(m, 0)));
+  assert.deepEqual(f0.build.queue, ['heavy', 'light']);
+  assert.ok(Math.abs(f0.build.left - (RULES.buildTime.heavy - 3)) < 0.1);
+  assert.equal(f0.build.ready, 0);
+  assert.equal(decodeFull(wire(encodeFull(m, 1))).build.queue.length, 0, 'the other side sees its own queue only');
+  assert.equal(decodeFull(wire(encodeFull(m, null))).build, null);
+  assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.queue, ['heavy', 'light']);
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0);
+  const tuple = wire(encodeSnap(m, [], 0, 1)).tanks.find((a) => a[0] === t.id);
+  const u = decodeSnap(wire(encodeSnap(m, [], 0, 1))).tanks.find((k) => k.id === t.id);
+  assert.ok(Array.isArray(tuple[11]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'the enemy sees the exit (the door follows it)');
+  assert.deepEqual(doorWanted([u], [0, 0]), [1, 0]);
+});
+
+test('buy panel helpers: counts per kind, the head\'s progress, a full queue and the limit', () => {
+  const out = { light: 0, heavy: 0, salvage: 0, head: null, progress: 0 };
+  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, head: null, progress: 0 });
+  queueInfoInto({ queue: ['heavy', 'light', 'light'], left: RULES.buildTime.heavy / 4, ready: 1 }, out);
+  assert.deepEqual([out.light, out.heavy, out.salvage, out.head], [2, 1, 0, 'heavy']);
+  assert.ok(Math.abs(out.progress - 0.75) < 1e-9);
+  assert.equal(pendingOf({ queue: ['light'], left: 1, ready: 2 }), 3);
+  assert.equal(pendingOf({ queue: ['light'], left: 1, ready: ['light', 'heavy'] }), 3, 'the match\'s own build state works too');
+  assert.equal(pendingOf(null), 0);
+  const s = { state: '', fill: 0 };
+  assert.equal(buyStateInto(1000, 2, 'light', s, RULES.buildQueueMax).state, 'queue');
+  assert.equal(buyStateInto(1000, 2, 'light', s, RULES.buildQueueMax - 1).state, 'ready');
+  assert.equal(buyStateInto(1000, RULES.unitCap, 'light', s, RULES.buildQueueMax).state, 'full', 'the limit comes first');
+});
+
+test('the bot uses the same queue: it buys through orderBuy, one unit in the queue at a time, and stays within the cap', () => {
+  const m = fresh();
+  m.money = [0, 0];
+  const driver = createBotDriver(createBot(1, { seed: 5 }));
+  let maxPending = 0, queued = 0;
+  for (let i = 0; i < 400 / SIM_DT && !m.result; i++) {
+    driver.step(m);
+    stepMatch(m);
+    for (const e of drainEvents(m)) if (e.type === 'queued' && e.side === 1) queued++;
+    maxPending = Math.max(maxPending, m.build[1].queue.length);
+    assert.ok(live(m, 1).length + pendingCount(m, 1) <= RULES.unitCap);
+  }
+  assert.ok(queued >= 2, `the bot queued ${queued} units`);
+  assert.ok(maxPending <= 1);
+});

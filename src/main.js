@@ -133,6 +133,7 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
+import { doorWanted } from './sim/build.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
@@ -841,7 +842,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false }; // reused every frame
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
+  const doors = [0, 0]; // the garage doors wanted open, reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -922,7 +924,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || combat.active; },
+    busy() { return awake || tanks.animating || spray.active || combat.active || bases.animating; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -955,7 +957,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(match.tanks, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp, dt);
+      bases.update(hqHp, dt, doorWanted(match.tanks, doors));
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
@@ -969,7 +971,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         play.optionsBar.update(selUnits);
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);

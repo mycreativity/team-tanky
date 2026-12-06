@@ -135,6 +135,7 @@
 // tells the page whether stepping would change anything (always in a duel until its result,
 // never after it; result.js).
 
+import { buildBusy } from './build.js';
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
@@ -539,7 +540,7 @@ export function amongTrees(level, x, z) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length) return true;
+  if (match.shells.length || buildBusy(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);

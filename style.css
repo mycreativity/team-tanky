@@ -351,6 +351,34 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #controls .buy-button[data-state="full"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
 #controls .buy-button[data-state="full"] .buy-picture { opacity: 0.45; }
 #controls .buy-button[data-state="full"] .buy-bar { visibility: hidden; }
+#controls .buy-button[data-state="queue"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#controls .buy-button[data-state="queue"] .buy-picture { opacity: 0.45; }
+#controls .buy-button[data-state="queue"] .buy-bar { visibility: hidden; }
+/* The build queue: the count of queued units of the kind at the top right, and a thin bar along the top
+   that fills while this kind's unit is being built. */
+#controls .buy-button .buy-queued { position: absolute; top: var(--space-1); right: var(--space-2); font-size: var(--text-s); color: var(--win); pointer-events: none; }
+#controls .buy-button .buy-build {
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  top: 0;
+  height: 3px;
+  border-radius: var(--radius-xs);
+  background: rgba(var(--black-rgb), 0.35);
+  overflow: hidden;
+  visibility: hidden;
+}
+#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--warn); transform: scaleX(0); transform-origin: left center; }
+#buy-note {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  white-space: nowrap;
+  font: 600 var(--text-m)/1 var(--font-ui);
+  color: var(--lose);
+  pointer-events: none;
+}
+#buy-note:empty { display: none; }
 /* Online: money and buying only while this player's match is playing, as [All]. */
 html[data-lobby]:not([data-lobby="playing"]) #money,
 html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }

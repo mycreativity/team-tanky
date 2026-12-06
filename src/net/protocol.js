@@ -19,7 +19,7 @@
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`
 //   {type: 'buy', kind}            the sender's side buys a tank, `kind` 'light' | 'heavy' | 'salvage'
-//                                  (src/sim/match.js orderBuy)
+//                                  (src/sim/match.js orderBuy: it queues the unit, src/sim/build.js)
 //   {type: 'salvage', ids, wreck}  the sender's salvage tanks `ids` fetch the wreck `wreck` (a positive
 //                                  id; src/sim/salvage.js orderSalvage)
 //   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
@@ -55,7 +55,7 @@
 //       A salvage order refused 'blocked' or 'unreachable' is answered the same way at the wreck.
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
-//       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'blocked' (orderBuy;
+//       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'queue' (orderBuy;
 //       no x or z: there is no point to mark).
 //
 // The fields:
@@ -64,7 +64,8 @@
 //   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud, tow, auto]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
 //            tow null or [wreck id, wreck side, wreck kind, x, z, heading] (the wreck's pose, it trails the tank) for a salvage tank with a load,
-//            auto 0 | 1: automatic mode)
+//            auto 0 | 1: automatic mode, exit 0 or [t, clear]: a unit driving out of its base's bay, seconds since
+//            the door began to open and when it starts to close (src/sim/build.js; the door state comes from it))
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
@@ -78,6 +79,8 @@
 //            tell a crater it got as an event from the same one in a later full state
 //   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100
 //   rate     [side 0, side 1] the money each side earns a second
+//   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
+//            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
@@ -153,7 +156,7 @@ function coord(v) {
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading)] : null, t.auto ? 1 : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear)] : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -203,6 +206,12 @@ function statsOf(match) {
   return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
+/** The receiver's own build queue {queue, left, ready} (see the header), or null (no side, or a match without one). */
+function buildOf(match, side) {
+  const b = match.build?.[side];
+  return b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null;
+}
+
 function moneyOf(match) {
   return (match.money ?? [0, 0]).map(r2);
 }
@@ -245,6 +254,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     soot: match.soot.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'soot' events
     money: moneyOf(match),
     rate: rateOf(match),
+    build: buildOf(match, side),
     hq: hqOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match),
@@ -265,16 +275,17 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     shells: match.shells.map(shellTuple),
     money: moneyOf(match),
     rate: rateOf(match),
+    build: buildOf(match, side),
     hq: hqOf(match),
     events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto} (tow null or {id, side, kind, x, z, heading}: the wreck's pose). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit} (tow null or {id, side, kind, x, z, heading}: the wreck's pose). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5] } : null, auto: a[10] === 1 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1] } : null };
 }
 
 function decodeShell(a) {

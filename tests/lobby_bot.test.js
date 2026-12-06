@@ -21,7 +21,7 @@ function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }
   const env = { t: 0, sent: new Map(), logs: [], games: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
-    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
+    createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
     random, now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
     ...(newToken ? { newToken } : {}),
   });
@@ -70,7 +70,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.ok(env.lobby.match.tanks.some((t) => t.side === 1 && (t.dest || t.target !== null)), 'the bot gave orders');
   assert.ok(env.lobby.bot.stats.orders > 0);
   const snap = env.last(a, 'snap');
-  assert.deepEqual(Object.keys(snap).sort(), ['events', 'hq', 'money', 'rate', 'routes', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
+  assert.deepEqual(Object.keys(snap).sort(), ['build', 'events', 'hq', 'money', 'rate', 'routes', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
   for (const id of Object.keys(snap.routes)) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
 });
 

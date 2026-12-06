@@ -14,6 +14,7 @@
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
+//   build     the own side's build queue {queue, left, ready} (protocol.js), the newest snapshot's, or null
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
@@ -46,6 +47,7 @@
 // at most MAX_PENDING snapshots wait; older ones are applied as they are pushed out (their
 // events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
+import { doorWanted } from '../sim/build.js';
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
@@ -111,6 +113,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
+  let build = null; // the own side's build queue (protocol.js), the newest snapshot's
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -134,6 +137,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     routes = {};
     money = [0, 0];
     rate = [0, 0];
+    build = null;
     time = null;
     lastT = null;
     result = null;
@@ -202,6 +206,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = f.routes ?? {};
       money = f.money ?? money;
       rate = f.rate ?? rate;
+      build = f.build ?? null;
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -224,6 +229,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = s.routes ?? {};
       money = s.money ?? money;
       rate = s.rate ?? rate;
+      build = s.build ?? build;
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null });
@@ -254,7 +260,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, shells: flying, wrecks, craters, soot, hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
@@ -287,6 +293,7 @@ const NO_WRECKS = [];
  * - Wrecks: setWrecks every frame (it returns at once when the ids are unchanged).
  */
 export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null }) {
+  const doors = [0, 0]; // reused every frame
   let craterCount = -1;
   let sootCount = -1;
   return {
@@ -306,7 +313,7 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (bases) {
         for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
-        bases.update(f.hq, dt);
+        bases.update(f.hq, dt, doorWanted(f.units, doors));
       }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },

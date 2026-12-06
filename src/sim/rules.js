@@ -58,6 +58,11 @@ export const RULES = {
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
   startMoney: 0, // money per side at the start (owner: 300 made the start too easy)
   cost: { light: 100, heavy: 250, salvage: 150 }, // the price of a tank
-  unitCap: 8, // live tanks a side may have at most (wrecks do not count)
+  unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
+  // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
+  buildTime: { light: 8, salvage: 10, heavy: 15 }, // seconds to build one unit of a kind
+  buildQueueMax: 5, // units a side may have in its queue (being built or waiting to be built) at most
+  doorTime: 1, // seconds the garage door takes to open, and to close
+  exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   abandonTime: 120, // seconds with both players gone before a match ends
 };

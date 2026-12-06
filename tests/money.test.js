@@ -7,6 +7,7 @@ import { createMatch, orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, ba
 import { incomeRate, canAfford } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
+import { buyOut, stepUntil } from './helpers/queue.js';
 
 const BIG = { kind: 'capture', x: 240, z: 141, r: 12.5 };
 const single = fixtureLevel({ sites: [BIG] });
@@ -17,7 +18,7 @@ withSites.baseSites = [
   { side: 1, x: baseOf(withSites, 1).x + 30, z: baseOf(withSites, 1).z, heading: Math.PI },
 ];
 
-const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
+const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
 
 test('income is RULES.income (2) a second for both sides, always', () => {
   assert.equal(RULES.income, 2);
@@ -37,19 +38,22 @@ test('the step credits the rate every SIM_DT: ten seconds pays 20', () => {
   assert.ok(Math.abs(m.money[1] - 120) < 1e-6, String(m.money[1]));
 });
 
-test('a buy takes the money and spawns in front of the base building, facing the centre', () => {
+test('a buy takes the money, queues, and the tank appears at the spawn spot in front of the base building after its build time', () => {
   const m = duel(withSites);
   drainEvents(m);
   m.money = [300, 300];
   const before = m.tanks.length, id = m.nextId;
-  const r = orderBuy(m, 0, 'heavy');
-  assert.deepEqual(r, { ok: true, id });
+  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: true, queued: 1 });
   assert.equal(m.money[0], 300 - RULES.cost.heavy);
   assert.equal(m.money[1], 300);
-  assert.equal(m.tanks.length, before + 1);
-  assert.equal(m.nextId, id + 1);
+  assert.equal(m.tanks.length, before); // nothing spawns at once
+  assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'heavy' }]);
+  assert.equal(m.stats[0].bought, 1);
+  assert.equal(m.stats[1].bought, 0);
+  const secs = stepUntil(m, () => m.tanks.length > before);
+  assert.ok(Math.abs(secs - RULES.buildTime.heavy) < 0.2, `built after ${secs.toFixed(2)} s`);
   const t = m.tanks.at(-1);
-  assert.equal(t.id, id); assert.equal(t.side, 0); assert.equal(t.kind, 'heavy'); assert.equal(t.hp, RULES.heavy.hp);
+  assert.ok(t.id >= id); assert.equal(t.side, 0); assert.equal(t.kind, 'heavy'); assert.equal(t.hp, RULES.heavy.hp);
   assert.equal(t.path, null); assert.equal(t.target, null);
   const site = withSites.baseSites[0], centre = islandCentre(withSites);
   const d = Math.hypot(t.x - site.x, t.z - site.z);
@@ -59,14 +63,10 @@ test('a buy takes the money and spawns in front of the base building, facing the
   const face = Math.atan2(centre.z - t.z, centre.x - t.x);
   assert.ok(Math.abs(t.heading - face) < 1e-9);
   for (const o of m.tanks) if (o !== t) assert.ok(Math.hypot(o.x - t.x, o.z - t.z) >= RULES.heavy.bodyRadius + RULES[o.kind].bodyRadius);
-  assert.deepEqual(drainEvents(m), [{ type: 'bought', side: 0, kind: 'heavy', id }]);
-  assert.equal(m.stats[0].bought, 1);
-  assert.equal(m.stats[1].bought, 0);
-  // A second buy stands beside the first, not on it.
+  assert.ok(drainEvents(m).some((e) => e.type === 'built' && e.id === t.id && e.kind === 'heavy'));
+  // A second unit stands beside the first, not on it.
   m.money[0] = RULES.cost.light;
-  const r2 = orderBuy(m, 0, 'light');
-  assert.ok(r2.ok);
-  const u = m.tanks.at(-1);
+  const u = buyOut(m, 0, 'light');
   assert.ok(Math.hypot(u.x - t.x, u.z - t.z) >= RULES.heavy.bodyRadius + RULES.light.bodyRadius);
 });
 
@@ -81,35 +81,31 @@ test('without a base building the tank spawns at the side\'s start point', () =>
   assert.equal(regionAt(m.nav, p.x, p.z), regionAt(m.nav, base.x, base.z));
 });
 
-test('refusals: money, cap and a blocked spot; nothing changes', () => {
+test('refusals: money, cap, a full queue; nothing changes', () => {
   const m = duel(withSites);
   drainEvents(m);
   m.money[0] = RULES.cost.heavy - 0.01;
   assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'money' });
   assert.ok(orderBuy(m, 0, 'light').ok); // a light is affordable
   m.money[0] = 10000;
-  while (m.tanks.filter((t) => t.side === 0).length < RULES.unitCap) assert.ok(orderBuy(m, 0, 'light').ok);
-  const n = m.tanks.length, money = m.money[0];
-  assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'cap' });
-  assert.equal(m.tanks.length, n); assert.equal(m.money[0], money);
+  for (let i = 1; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'light').ok);
+  const money = m.money[0];
+  assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'queue' });
+  assert.equal(m.money[0], money);
+  assert.equal(m.stats[0].bought, RULES.buildQueueMax);
   assert.deepEqual(orderBuy(m, 1, 'tank'), { ok: false, reason: 'kind' });
-  // Blocked: a body covers everything around the building.
-  const site = withSites.baseSites[1];
-  m.money[1] = RULES.cost.light; // enough: only the spot refuses
-  m.wrecks.push({ id: 999, side: 1, kind: 'heavy', x: site.x, z: site.z, r: 80 });
-  const before = m.money[1];
-  assert.deepEqual(orderBuy(m, 1, 'light'), { ok: false, reason: 'blocked' });
-  assert.equal(m.money[1], before);
-  assert.equal(m.stats[1].bought, 0);
-  assert.ok(drainEvents(m).every((e) => e.type === 'bought' && e.side === 0));
   m.result = { winner: 0, reason: 'eliminated' };
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'ended' });
 });
 
-test('the cap counts live tanks only: a wreck frees a place', () => {
+test('the cap counts live tanks and queued units: a wreck frees a place', () => {
   const m = duel(withSites);
   m.money[0] = 10000;
-  while (m.tanks.filter((t) => t.side === 0).length < RULES.unitCap) assert.ok(orderBuy(m, 0, 'light').ok);
+  const live = m.tanks.filter((t) => t.side === 0).length;
+  for (let i = 0; i < RULES.unitCap - live; i++) {
+    assert.ok(orderBuy(m, 0, 'light').ok, String(i));
+    if (m.build[0].queue.length >= RULES.buildQueueMax) stepUntil(m, () => m.build[0].queue.length < RULES.buildQueueMax);
+  }
   assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
   const t = m.tanks.find((k) => k.side === 0);
   t.hp = 0; // destroyed (still in the list until combat moves it, and it does not count either)
@@ -129,8 +125,7 @@ test('a side without tanks or money is not out: income comes on and it can buy a
 test('a bought tank takes orders and drives', () => {
   const m = duel(withSites);
   m.money[0] = RULES.cost.light;
-  const { id } = orderBuy(m, 0, 'light');
-  const t = m.tanks.find((k) => k.id === id);
+  const t = buyOut(m, 0, 'light'), id = t.id;
   const r = orderMove(m, 0, [id], t.x + 40, t.z);
   assert.ok(r.ok, JSON.stringify(r));
   const x0 = t.x;
@@ -145,8 +140,8 @@ test('a buy is deterministic and its id never repeats a wreck\'s', () => {
   a.wrecks.push({ ...wreck, hp: undefined });
   b.tanks = b.tanks.filter((t) => t.id !== wreck.id);
   b.wrecks.push({ ...wreck, hp: undefined });
-  const ra = orderBuy(a, 1, 'light'), rb = orderBuy(b, 1, 'light');
-  assert.deepEqual(ra, rb);
-  assert.notEqual(ra.id, wreck.id);
-  assert.deepEqual(a.tanks.at(-1), b.tanks.at(-1));
+  a.money[1] = b.money[1] = 100;
+  const ta = buyOut(a, 1, 'light'), tb = buyOut(b, 1, 'light');
+  assert.notEqual(ta.id, wreck.id);
+  assert.deepEqual(ta, tb);
 });

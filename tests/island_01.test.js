@@ -563,7 +563,7 @@ test('island_01: a tank drives from the bay base to the massif base and back on 
 
 test('island_01: the duel starts with RULES.duelStart per side in front of their base, facing the centre', async () => {
   const { level, nav } = await island();
-  const m = createMatch(level, nav, { mode: 'duel', seed: 1 });
+  const m = createMatch(level, nav, { mode: 'duel', opening: false, seed: 1 });
   for (const [side, kind] of [[0, 'bay'], [1, 'massif']]) {
     const base = level.bases.find((b) => b.kind === kind), mine = m.tanks.filter((t) => t.side === side);
     assert.equal(mine.filter((t) => t.kind === 'light').length, RULES.duelStart.light);
@@ -591,7 +591,7 @@ test('island_01: the duel starts with RULES.duelStart per side in front of their
  */
 async function groupThrough(from, to, passes) {
   const { level, nav } = await island();
-  const m = createMatch(level, nav, { mode: 'sandbox', seed: 1 });
+  const m = createMatch(level, nav, { mode: 'sandbox', opening: false, seed: 1 });
   const home = level.bases[0];
   const block = groupSlots(nav, regionAt(nav, home.x, home.z), from.x, from.z, 8, 0, 2 * RULES.heavy.bodyRadius + 0.4);
   assert.equal(block.points.length, 8);

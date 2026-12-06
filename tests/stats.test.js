@@ -11,7 +11,7 @@ const level = fixtureLevel();
 
 /** A match with the tanks `specs` in place of the starting ones (combat on). */
 function matchWith(specs, { mode = 'duel', seed = 3 } = {}) {
-  const m = createMatch(level, buildNavGrid(level), { mode, seed });
+  const m = createMatch(level, buildNavGrid(level), { mode, opening: false, seed });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, heading: 0, ...s }));
   return m;
 }
@@ -64,7 +64,7 @@ function fromEvents(events, sideOf) {
 }
 
 test('a new match starts with zero statistics for both sides', () => {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'duel' });
+  const m = createMatch(level, buildNavGrid(level), { mode: 'duel' , opening: false});
   const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0 } };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
