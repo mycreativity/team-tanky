@@ -167,6 +167,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     } else if (e.type === 'towed') {
       const i = wrecks.findIndex((w) => w.id === e.wreck); // picked up: drawn behind its salvage tank now
       if (i >= 0) wrecks.splice(i, 1);
+    } else if (e.type === 'wreckMoved') {
+      const w = wrecks.find((k) => k.id === e.wreck); // shoved by a salvage tank
+      if (w) { w.x = e.x; w.z = e.z; }
     } else if (e.type === 'dropped') {
       if (wrecks.some((w) => w.id === e.wreck)) return;
       wrecks.push({ id: e.wreck, side: e.wreckSide, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: e.turret });

@@ -732,12 +732,13 @@ export function createTankView(stage, level, models, opts = {}) {
   /**
    * A wreck {id, side, kind, x, z, heading, turret}: the tank's model burnt out, sunk a little
    * into the ground and tilted (either way by its id), the turret at its last angle and
-   * knocked askew. Posed once: a wreck never moves.
+   * knocked askew. Posed again only when a salvage tank shoves it (setWrecks).
    */
   function buildWreck(w, lift) {
     const t = buildTank(w, true);
     t.wreck = true;
     poseWreck(t, w, lift);
+    t.wx = w.x; t.wz = w.z;
     return t;
   }
 
@@ -790,9 +791,13 @@ export function createTankView(stage, level, models, opts = {}) {
   function setWrecks(list) {
     // The usual frame: the same wrecks as before (checked without allocating).
     if (list.length === wrecks.size) {
-      let same = true;
-      for (let i = 0; i < list.length && same; i++) same = wrecks.has(list[i].id);
-      if (same) return;
+      let same = true, shoved = false;
+      for (let i = 0; i < list.length && same; i++) {
+        const t = wrecks.get(list[i].id);
+        same = !!t;
+        if (t && (t.wx !== list[i].x || t.wz !== list[i].z)) { poseWreck(t, list[i]); t.wx = list[i].x; t.wz = list[i].z; shoved = true; }
+      }
+      if (same) { if (shoved) { updateMovers(); drawGround(); } return; }
     }
     let changed = false;
     const seen = new Set();

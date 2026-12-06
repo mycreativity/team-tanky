@@ -411,3 +411,50 @@ test('a tank dying while towing adds exactly one mark (its own), not one for the
   assert.equal(ev.filter((x) => x.type === 'soot').length, 1);
   assert.equal(m.soot[0].r, RULES.soot.factor * RULES.salvage.bodyRadius);
 });
+
+/** 9 wrecks packed round the HQ front and the road to a wreck to fetch; one auto salvage tank. */
+function packed() {
+  const wrecks = [{ id: 900, kind: 'light', ...near(0, 90) }];
+  let id = 901;
+  for (const dx of [14, 20, 26, 32, 40]) for (const dz of dx < 30 ? [-4, 4] : [0]) wrecks.push({ id: id++, kind: 'light', ...near(0, dx, dz) });
+  const m = setup([salvageAt(0, near(0, 60))], wrecks);
+  m.tanks[0].auto = true;
+  return m;
+}
+
+test('a salvage tank pushes through a pack of wrecks, delivers, and no wreck ends on blocked ground', () => {
+  const m = packed();
+  const before = m.wrecks.length;
+  assert.ok(before >= 9);
+  const ev = run(m, 30 * 240);
+  assert.ok(ev.some((x) => x.type === 'salvaged'), 'delivered');
+  assert.ok(ev.some((x) => x.type === 'wreckMoved'), 'announced the shoves');
+  const base = buildNavGrid(level);
+  for (const w of m.wrecks) assert.ok(speedAt(base, w.x, w.z) > 0, `wreck ${w.id} on drivable ground`);
+  assert.ok(m.wrecks.length < before);
+});
+
+test('wreck pushing is deterministic', () => {
+  const go = () => { const m = packed(); const ev = run(m, 30 * 120); return JSON.stringify([m.wrecks, m.tanks[0].x, m.tanks[0].z, ev.length, m.money]); };
+  assert.equal(go(), go());
+});
+
+test('a salvage tank pushes a wreck aside slowly (pushSpeed)', () => {
+  const p = near(0, 60);
+  const m = setup([salvageAt(0, p)], [{ id: 900, kind: 'light', x: p.x + 8, z: p.z }]);
+  orderMove(m, 0, [m.tanks[0].id], p.x + 40, p.z);
+  const w = m.wrecks[0], x0 = w.x;
+  run(m, 60);
+  assert.ok(w.x > x0 || Math.abs(w.z - p.z) > 0.1, 'shoved');
+  assert.ok(Math.hypot(w.x - x0, w.z - p.z) <= RULES.salvage.pushSpeed * 2 + 0.01, 'at pushSpeed');
+});
+
+test('a shoved wreck is never moved closer to a tank', () => {
+  const p = near(0, 60);
+  const m = setup([salvageAt(0, p), { side: 0, kind: 'light', x: p.x + 10.7, z: p.z }], [{ id: 900, kind: 'light', x: p.x + 5, z: p.z }]);
+  m.tanks[0].speed = 5; m.tanks[0].path = [{ x: p.x + 30, z: p.z }]; m.tanks[0].dest = m.tanks[0].path[0];
+  const w = m.wrecks[0], k = m.tanks[1], d0 = Math.hypot(w.x - k.x, w.z - k.z);
+  let min = d0;
+  for (let i = 0; i < 30; i++) { stepMatch(m); min = Math.min(min, Math.hypot(w.x - k.x, w.z - k.z)); }
+  assert.ok(min >= d0 - 1e-9, `closest ${min} vs start ${d0}`);
+});
