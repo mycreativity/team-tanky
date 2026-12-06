@@ -42,6 +42,7 @@ const SALVAGE = {
   dangerRange: 'Metres from a wreck within which an enemy tank makes automatic mode skip it. Higher: auto mode is more careful; lower: it takes more risks.',
   pickupSlack: 'Metres beyond touching at which the crane still picks up a wreck. Higher: pickup is more forgiving; lower: it must line up closely.',
   skipTime: 'Seconds automatic mode keeps trying a wreck it found no route to before it leaves it alone. Higher: more patience; lower: gives up sooner.',
+  liftTime: 'Seconds, at least, the crane takes to hoist a wreck and swing it behind the tank (a long swing takes longer). Higher: slower, more exposed pickups; lower: quicker ones.',
   hookReach: 'Metres behind the hull\'s rear edge where the crane hook hangs. It moves where the tow starts and how the load trails; it does not change income.',
   pushSpeed: 'Speed in m/s at which the salvage tank shoves aside a wreck its body overlaps (wrecks never block it). Higher: wrecks are pushed away faster.',
   pushSlow: 'Share of its speed it keeps while shoving a wreck (0.5 = half). Higher: shoving barely slows it; lower: it crawls through wrecks.',
