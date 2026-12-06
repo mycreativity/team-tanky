@@ -142,7 +142,7 @@ import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
-import { dropTow, salvageable } from './salvage.js';
+import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepHqDefence } from './hq_defence.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -395,7 +395,7 @@ export function stepCombat(match) {
     for (const t of match.tanks) if (t.hp > 0) match.tanks[keep++] = t;
     match.tanks.length = keep;
     // Tanks standing where the grid is blocked now drive out (stranded rules).
-    for (const t of match.tanks) leaveBlocked(match.nav, t);
+    for (const t of match.tanks) leaveBlocked(navOf(match, t), t);
   }
 }
 
