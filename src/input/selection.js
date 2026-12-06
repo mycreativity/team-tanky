@@ -16,10 +16,20 @@
 //   tank of the first tap wins when it is hit at all (an enemy overlapping it cannot turn the
 //   double-tap into an attack). Otherwise the tap selects only that tank, or clears the
 //   selection when it is the only one selected.
-// - Enemy tank, with a selection: attack it with the selected tanks.
+// - Enemy tank, with a selection: attack it with the selected tanks that have a gun (hasGun);
+//   none left (only salvage tanks selected): nothing happens. An enemy HQ (a pseudo-unit
+//   {id: -1 - side, kind: 'hq'}, a disc like a tank) is attacked the same way. The own HQ is
+//   never a candidate: a tap on it falls through to the ground (move). HQs are never selected.
+// - Wreck (wrecks + wreckScreenOf, discs like tanks), only when no unit is hit and the selection
+//   holds an own salvage tank: {salvage: {ids: the selected salvage tanks, wreck}}. Otherwise a
+//   wreck is just ground.
 // - Ground, with a selection: the selected tanks drive there. Without a selection, or without
 //   a ground point (above the horizon), nothing happens.
 // - The selection keeps only live tanks of the side tapping (pruned at every tap and by all()).
+
+import { hasGun } from '../sim/combat.js';
+
+const gun = (u) => !!u && u.kind !== 'hq' && hasGun(u.kind);
 
 /**
  * @param {{hitRadiusPx?: number, doubleTapMs?: number}} [opts]
@@ -30,7 +40,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
 
   /** Keeps the selected ids that are live tanks of `side`, in their order. */
   function prune(units, side) {
-    const live = new Set(units.filter((u) => u.side === side && u.hp > 0).map((u) => u.id));
+    const live = new Set(units.filter((u) => u.side === side && u.kind !== 'hq' && u.hp > 0).map((u) => u.id));
     selected = selected.filter((id) => live.has(id));
   }
 
@@ -58,12 +68,13 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
      * A tap at (x, y) CSS px. `units` [{id, side, kind, hp, ...}], `side` the player's side,
      * `screenOf(unit) -> {x, y, r?}` (r: the tank's radius on screen in px; null when behind
      * the camera), `visibleIds` the ids on
-     * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms.
-     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} | null.
+     * screen (array or Set), `ground` {x, z} under the tap or null, `now` in ms, `wrecks` the
+     * wrecks [{id, ...}] with `wreckScreenOf(wreck)` as screenOf.
+     * Returns {select: ids} | {move: {ids, x, z}} | {attack: {ids, target}} | {salvage: {ids, wreck}} | null.
      */
-    tap({ x, y, units, side, screenOf, visibleIds, ground, now }) {
+    tap({ x, y, units, side, screenOf, visibleIds, ground, now, wrecks = [], wreckScreenOf = null }) {
       prune(units, side);
-      const live = units.filter((u) => u.hp > 0);
+      const live = units.filter((u) => u.hp > 0 && !(u.kind === 'hq' && u.side === side));
       let target = hit(x, y, selected.length ? live : live.filter((u) => u.side === side), screenOf);
       if (lastTap && now - lastTap.now <= doubleTapMs && target?.id !== lastTap.id) {
         const first = live.find((u) => u.id === lastTap.id && u.side === side);
@@ -82,7 +93,15 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
         return { select: selected.slice() };
       }
       lastTap = null;
-      if (target) return { attack: { ids: selected.slice(), target: target.id } };
+      if (target) {
+        const ids = selected.filter((id) => gun(live.find((u) => u.id === id)));
+        return ids.length ? { attack: { ids, target: target.id } } : null;
+      }
+      if (selected.length && wreckScreenOf && wrecks.length) {
+        const w = hit(x, y, wrecks, wreckScreenOf);
+        const ids = w ? selected.filter((id) => live.find((u) => u.id === id)?.kind === 'salvage') : [];
+        if (ids.length) return { salvage: { ids, wreck: w.id } };
+      }
       if (!selected.length || !ground) return null;
       return { move: { ids: selected.slice(), x: ground.x, z: ground.z } };
     },
@@ -95,7 +114,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
     box({ x0, y0, x1, y1, units, side, screenOf }) {
       const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
       const ids = units.filter((u) => {
-        if (u.side !== side || !(u.hp > 0)) return false;
+        if (u.side !== side || u.kind === 'hq' || !(u.hp > 0)) return false;
         const p = screenOf(u);
         return p && p.x >= l && p.x <= r && p.y >= t && p.y <= b;
       }).map((u) => u.id);
@@ -107,7 +126,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
 
     /** Selects every live tank of `side` ([All]); returns their ids. */
     all(units, side) {
-      selected = units.filter((u) => u.side === side && u.hp > 0).map((u) => u.id);
+      selected = units.filter((u) => u.side === side && u.kind !== 'hq' && u.hp > 0).map((u) => u.id);
       lastTap = null;
       return selected.slice();
     },
