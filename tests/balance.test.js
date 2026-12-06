@@ -39,3 +39,13 @@ test('a fight is deterministic: the same seed gives the same result', () => {
   const c = byName('3L1H');
   assert.deepEqual(fight(arena, c, 4), fight(arena, c, 4));
 });
+
+test('balance table has reasons from {base, damage, draw} only and a salvaged column', async () => {
+  const { botDuels, botTable } = await import('../tools/balance.mjs');
+  const rows = await botDuels(2, ['island_03']);
+  assert.equal(rows.length, 1);
+  for (const k of Object.keys(rows[0].reasons)) assert.ok(['base', 'damage', 'draw'].includes(k), `reason ${k}`);
+  assert.equal(rows[0].salvaged.length, 2);
+  assert.ok(rows[0].salvaged.every((v) => Number.isFinite(v)));
+  assert.match(botTable(rows), /salvaged/);
+});
