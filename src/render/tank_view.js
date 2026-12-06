@@ -672,8 +672,11 @@ export function createTankView(stage, level, models, opts = {}) {
       t.lod.updateMatrixWorld(true);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
       const tp = towedPose(u, alpha);
+      // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
+      // is still turning (turretRate), so the jib lowers and the cable shows only as it comes round.
+      const align = tp ? Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x))) : 0;
       if (t.jibs.length) { // the crane: the jib hangs down over the load while towing
-        for (const j of t.jibs) j.rotation.z = tp ? -TOW_JIB : 0;
+        for (const j of t.jibs) j.rotation.z = -TOW_JIB * align;
         if (tp) t.lod.updateMatrixWorld(true);
       }
       t.drawn.set(pose.x, pose.y, pose.z);
@@ -688,7 +691,8 @@ export function createTankView(stage, level, models, opts = {}) {
         let tw = towed.get(w.id);
         if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
         if (tw) poseWreck(tw, w, TOW_LIFT); else { tw = buildWreck(w, TOW_LIFT); towed.set(w.id, tw); }
-        if (t.hook) drawCable(t, tw);
+        if (t.hook && align > CABLE_ALIGN) drawCable(t, tw);
+        else if (tw.cable) tw.cable.visible = false;
       }
     }
     for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); }
@@ -732,6 +736,7 @@ export function createTankView(stage, level, models, opts = {}) {
     return t;
   }
 
+  const CABLE_ALIGN = 0.9; // the cable shows once the crane points within about 25 degrees of its load
   let cableGeo = null, cableMat = null;
   const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3();
   /** The cable from the tank's hook to the front of the wreck `tw` in its tow (one shared mesh pair, reused vectors). */
@@ -750,6 +755,7 @@ export function createTankView(stage, level, models, opts = {}) {
     tw.cable.position.copy(_hook);
     tw.cable.quaternion.setFromUnitVectors(_up, _n.divideScalar(len));
     tw.cable.scale.set(1, len, 1);
+    tw.cable.visible = true;
     tw.cable.updateMatrixWorld();
   }
 
