@@ -33,8 +33,8 @@ export const RULES = {
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
-  // mode skip, pickupSlack metres beyond touching at which a fetched wreck is picked up.
-  salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.30, enemyShare: 0.50, dangerRange: 60, pickupSlack: 2 },
+  // mode skip, pickupSlack metres beyond touching at which a fetched wreck is picked up, skipTime seconds auto leaves a wreck it found no route to alone.
+  salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.30, enemyShare: 0.50, dangerRange: 60, pickupSlack: 2, skipTime: 10 },
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most

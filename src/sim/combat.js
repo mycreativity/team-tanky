@@ -138,7 +138,7 @@ import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { damageHq, hqGap, targetOf } from './hq.js';
-import { dropTow } from './salvage.js';
+import { dropTow, salvageable } from './salvage.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
@@ -534,7 +534,8 @@ export function matchBusy(match) {
   if (match.shells.length) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
-  for (const t of live) if (t.auto || t.fetch !== null || t.tow || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
+  const wreckLeft = match.wrecks.some(salvageable);
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
   if (!combat) return false;
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];

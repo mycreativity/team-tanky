@@ -21,7 +21,8 @@
 // Automatic mode (`auto`): every AUTO_EVERY s of match time (`autoAt`) an idle tank (no load, no
 // claim, no path) picks the nearest wreck that no other live salvage tank of its side has claimed
 // and that has no live enemy tank within dangerRange (both sides see the whole island); a wreck
-// with no route is skipped for that decision (at most MAX_SEARCHES route searches). With none it
+// with no route is skipped for skipTime s (`skip`: wreck id -> match time, decision memory only,
+// not in snapshots; at most MAX_SEARCHES route searches per decision). With none it
 // waits at the base. While fetching, the claim is dropped (and the tank goes home) when an enemy
 // comes within dangerRange of the wreck.
 
@@ -183,8 +184,9 @@ function automatic(match, t) {
   if (t.path || match.time < t.autoAt) return;
   const claimed = new Set();
   for (const o of match.tanks) if (o !== t && o.side === t.side && o.hp > 0 && o.kind === 'salvage' && o.fetch !== null) claimed.add(o.fetch);
+  for (const id of Object.keys(t.skip)) if (t.skip[id] <= match.time || !match.wrecks.some((w) => w.id === +id)) delete t.skip[id];
   const candidates = match.wrecks
-    .filter((w) => salvageable(w) && !claimed.has(w.id) && !enemyNear(match, t.side, w))
+    .filter((w) => salvageable(w) && !(w.id in t.skip) && !claimed.has(w.id) && !enemyNear(match, t.side, w))
     .map((w) => ({ w, d: Math.hypot(w.x - t.x, w.z - t.z) }))
     .sort((a, b) => a.d - b.d || a.w.id - b.w.id);
   if (!candidates.length) { t.autoAt = match.time + AUTO_EVERY; goHome(match, t); return; }
@@ -192,6 +194,7 @@ function automatic(match, t) {
   t.autoAt = match.time + AUTO_EVERY;
   for (const { w } of candidates.slice(0, MAX_SEARCHES)) {
     if (planRoute(match.nav, t, w.x, w.z).ok) { t.fetch = w.id; return; }
+    t.skip[w.id] = match.time + RULES.salvage.skipTime;
   }
   goHome(match, t);
 }

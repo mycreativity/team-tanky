@@ -259,6 +259,16 @@ test('an unreachable nearest wreck: auto searches at most 3 routes per AUTO_EVER
   assert.equal(four.tanks[0].fetch, null, 'a decision gives up after 3 searches');
 });
 
+test('auto remembers wrecks it failed to route to for a while, so a reachable 4th is reached', () => {
+  const cl = fixtureLevel({ cliffs: [{ x0: 150, z0: 60, x1: 190, z1: 64 }, { x0: 150, z0: 96, x1: 190, z1: 100 }, { x0: 150, z0: 60, x1: 154, z1: 100 }, { x0: 186, z0: 60, x1: 190, z1: 100 }] });
+  const far = near(0, 180);
+  const m = setup([salvageAt(0, near(0, 40))],
+    [[165, 80], [170, 80], [175, 80], [160, 80]].map(([x, z], i) => ({ id: 900 + i, x, z })).concat({ id: 950, x: far.x, z: far.z }), 'sandbox', cl);
+  orderAuto(m, 0, [m.tanks[0].id], true);
+  run(m, 30 * 15); // the first decision fails 3 searches and goes home; later ones skip those 3
+  assert.equal(m.tanks[0].fetch, 950, 'the reachable wreck is fetched');
+});
+
 test('an HQ ruin in match.wrecks is never a wreck to salvage: refused by order, skipped by auto', () => {
   const m = setup([salvageAt(0, near(0))], [{ id: 900, x: near(0, 80).x, z: near(0, 80).z }]);
   const s = m.tanks[0];
@@ -280,12 +290,14 @@ test('orderSalvage and orderAuto refuse with ended once there is a result; the m
   m.time = RULES.matchTime;
   run(m, 2);
   assert.ok(m.result);
+  const money = [...m.money];
   assert.deepEqual(orderSalvage(m, 0, [s.id], 900), { ok: false, reason: 'ended' });
   assert.deepEqual(orderAuto(m, 0, [s.id], true), { ok: false, reason: 'ended' });
   const t = m.time;
   run(m, 5);
   assert.equal(m.time, t);
   assert.ok(s.tow, 'the load stays, nobody is paid');
+  assert.deepEqual(m.money, money, 'no money moved');
 });
 
 test('the same seed, orders and steps give the same match', () => {
@@ -301,11 +313,13 @@ test('the same seed, orders and steps give the same match', () => {
   assert.equal(play(), play());
 });
 
-test('matchBusy: a salvage tank on auto keeps a sandbox stepping', () => {
+test('matchBusy: a salvage tank on auto keeps a sandbox stepping only while a wreck is left', () => {
   const m = setup([salvageAt(0, near(0))]);
   assert.equal(matchBusy(m), false);
   orderAuto(m, 0, [m.tanks[0].id], true);
-  assert.equal(matchBusy(m), true);
+  assert.equal(matchBusy(m), false, 'auto with nothing to salvage is idle');
+  m.wrecks.push({ id: 900, side: 1, kind: 'light', x: near(0, 80).x, z: near(0, 80).z, heading: 0, turret: 0 });
+  assert.equal(matchBusy(m), true, 'auto with a wreck to take');
 });
 
 test('SIM_DT is what the step uses (sanity for the tow-speed test)', () => {
