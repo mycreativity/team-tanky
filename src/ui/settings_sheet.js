@@ -1,12 +1,13 @@
 // The menu button (top left) and the settings sheet it opens: Sound and Ambience sliders, a
 // Haptics switch (only where navigator.vibrate exists), Quality (Auto, High, Medium, Low), a
-// "Show frame rate" switch, a Fullscreen row (where the browser has it) and, last, a Developer
+// "Show frame rate" switch, a Full screen row (where the browser has it) and, last, a Developer
 // row that opens the debug panel. The values live in settings.js; the sheet only shows them.
 // Later tasks add rows with sheet.addRow(element) (they land above the Developer row); they do
 // not add corner buttons. The sheet closes with [x], a tap outside it and Escape. It is DOM
 // only and never asks for a canvas frame: the match keeps running behind it, and the backdrop
 // is a sibling of the canvas, so a tap on the sheet never reaches the map's gestures.
 
+import { fullscreenActive, fullscreenSupported, toggleFullscreen } from './fullscreen.js';
 import { QUALITY_CHOICES, qualityPressed } from './settings.js';
 
 const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
@@ -97,20 +98,15 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   if (typeof navigator !== 'undefined' && navigator.vibrate) toggle('Haptics', 'haptics');
   toggle('Show frame rate', 'showFps');
 
-  if (document.fullscreenEnabled) {
+  if (fullscreenSupported(document)) {
     const row = el('button', 'sheet-row sheet-switch');
     row.type = 'button';
     row.setAttribute('role', 'switch');
-    row.append(el('span', 'sheet-label', 'Fullscreen'), el('span', 'sheet-track'));
-    const show = () => row.setAttribute('aria-checked', String(!!document.fullscreenElement));
-    row.addEventListener('click', async () => {
-      try {
-        if (document.fullscreenElement) { await document.exitFullscreen(); return; }
-        await document.documentElement.requestFullscreen();
-        try { await screen.orientation.lock('landscape'); } catch { /* not supported everywhere */ }
-      } catch { /* refused: the switch keeps showing the real state */ }
-    });
+    row.append(el('span', 'sheet-label', 'Full screen'), el('span', 'sheet-track'));
+    const show = () => row.setAttribute('aria-checked', String(fullscreenActive(document)));
+    row.addEventListener('click', () => { toggleFullscreen(document, screen); });
     document.addEventListener('fullscreenchange', show);
+    document.addEventListener('webkitfullscreenchange', show);
     show();
     rows.append(row);
   }
