@@ -387,3 +387,51 @@ test('a bot match on fixtureLevel reaches a result within matchTime + 1 s withou
   assert.deepEqual(env.logs, [], 'the bot did not throw');
   assert.ok(m.stats[env.lobby.botSide].salvaged >= 0);
 });
+
+test('closed computer match (playBot): visitor is told full, Play/playBot/rematch never take the seat, the owner returns', () => {
+  const env = setup({ botWait: null });
+  const a = env.join('owner');
+  env.lobby.message(a, { type: 'playBot' });
+  assert.equal(env.lobby.state, 'playing');
+  const v = env.join();
+  assert.equal(env.last(v).state, 'full', 'a visitor is told full, not idle');
+  for (const type of ['play', 'playBot', 'rematch']) {
+    env.lobby.message(v, { type });
+    assert.equal(env.lobby.botSide, 1, `${type} leaves the bot's seat`);
+    assert.equal(env.last(v).side, null);
+    assert.equal(env.last(v).state, 'full');
+  }
+  end(env.lobby);
+  assert.equal(env.last(v).state, 'full', 'also on the end screen');
+  for (const type of ['play', 'playBot', 'rematch']) {
+    env.lobby.message(v, { type });
+    assert.equal(env.lobby.botSide, 1);
+    assert.equal(env.last(v).side, null);
+  }
+  env.lobby.message(a, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'playing', 'the owner\'s rematch is still a computer match');
+  assert.equal(env.lobby.botSide, 1);
+  env.lobby.message(v, { type: 'play' });
+  assert.equal(env.lobby.botSide, 1, 'still closed after the rematch');
+  const back = env.join('owner');
+  assert.equal(env.last(back).side, 0, 'the owner reconnects to its side');
+  assert.equal(env.last(back).state, 'playing');
+});
+
+test('closed flag resets: an auto-bot match after a cleared closed one is open to takeover', () => {
+  const env = setup();
+  const a = env.join('o1');
+  env.lobby.message(a, { type: 'playBot' });
+  env.lobby.close(a);
+  env.at(RULES.abandonTime + 1);
+  assert.equal(env.lobby.state, 'idle');
+  const b = env.join('o2');
+  env.lobby.message(b, { type: 'play' });
+  env.at(env.t + WAIT);
+  assert.equal(env.lobby.botSide !== null, true);
+  const v = env.join();
+  assert.equal(env.last(v).state, 'idle');
+  env.lobby.message(v, { type: 'play' });
+  assert.equal(env.lobby.botSide, null, 'the auto-bot seat is taken over');
+  assert.equal(env.last(v).side, 1 - env.last(b).side);
+});

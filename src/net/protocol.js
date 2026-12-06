@@ -13,7 +13,8 @@
 //                                  first player's `level` (one of src/net/levels.js LEVELS; an
 //                                  unknown or absent one: the server's default) is the match's
 //                                  level; a later player's is ignored
-//   {type: 'playBot', level?}      Play without waiting for a second player (a test hook, see
+//   {type: 'playBot', level?}      Play the computer: Play, and a closed match against the bot at
+//                                  once (the player's choice [Play the computer]; no takeover, see
 //                                  server/lobby.js and the README)
 //   {type: 'move', ids, x, z}      the sender's tanks `ids` drive to (x, z)
 //   {type: 'attack', ids, target}  the sender's tanks `ids` attack the enemy tank `target`

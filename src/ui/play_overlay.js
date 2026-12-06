@@ -1,7 +1,8 @@
 // The online page's lobby layer over the island (style.css #play-overlay): a card in the middle
 // that never blocks the rest of the screen, so the island can be panned and zoomed behind it.
 //   connecting           "Connecting…", [Play] greyed
-//   idle                 [Play], and, only when src/net/levels.js lists two or more
+//   idle                 [Play online] and [Play the computer] (a closed match against the bot,
+//                        server/lobby.js), and, only when src/net/levels.js lists two or more
 //                        levels (today one: Tiny, so none), under it the level choice: one button
 //                        per level, the chosen one pressed, while no level is set yet (`locked`:
 //                        somebody tapped Play already, so the choice is hidden)
@@ -58,7 +59,7 @@ export function overlayModel(s) {
   const banner = (text) => ({ card: null, banner: lost ? 'Reconnecting…' : text });
   if (loading) return { card: { title: TITLE, text: 'Loading the island…', button: null }, banner: null };
   if (state === null) {
-    return { card: { title: TITLE, text: 'Connecting…', button: { label: 'Play', action: 'play', disabled: true } }, banner: null };
+    return { card: { title: TITLE, text: 'Connecting…', button: { label: 'Play online', action: 'play', disabled: true } }, banner: null };
   }
   switch (state) {
     case 'idle': {
@@ -66,7 +67,8 @@ export function overlayModel(s) {
       const choices = locked || levels.length < 2 ? null
         : levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === choice, disabled: off }));
       return {
-        card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play', action: 'play', disabled: off }, choices },
+        card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play online', action: 'play', disabled: off },
+          button2: { label: 'Play the computer', action: 'playBot', disabled: off }, choices },
         banner: null,
       };
     }
@@ -183,12 +185,13 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
 }
 
 /**
- * @param {{onPlay: () => void, onRematch: () => void, onChoose?: (name: string) => void, onHowToPlay?: () => void}} handlers
+ * @param {{onPlay: () => void, onPlayBot?: () => void, onRematch: () => void, onChoose?: (name: string) => void, onHowToPlay?: () => void}} handlers
+ *   onPlayBot: [Play the computer];
  *   onChoose: a level button was tapped (on the Play card or the overlay's own end card);
  *   onHowToPlay: the Play card's [How to play] (shown only when given)
  * @returns {{element: HTMLElement, set(s): void, readonly model: object}}
  */
-export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHowToPlay = null }) {
+export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onChoose = () => {}, onHowToPlay = null }) {
   const element = document.createElement('div');
   element.id = 'play-overlay';
   const card = document.createElement('div');
@@ -198,6 +201,9 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
   const text = document.createElement('p');
   const button = document.createElement('button');
   button.type = 'button';
+  const button2 = document.createElement('button'); // [Play the computer], beside [Play online] on the idle card
+  button2.type = 'button';
+  button2.className = 'play-bot';
   const choiceRow = choiceRowElement((name) => onChoose(name));
   // [How to play] under the choice, on the Play card only (while its button is [Play])
   const how = document.createElement('button');
@@ -210,7 +216,7 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
   wait.className = 'play-wait';
   wait.setAttribute('aria-hidden', 'true');
   wait.hidden = true;
-  card.append(title, text, wait, button, choiceRow, how);
+  card.append(title, text, wait, button, button2, choiceRow, how);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
   banner.setAttribute('role', 'status');
@@ -223,6 +229,8 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
     if (action === 'play') onPlay();
     else if (action === 'rematch') onRematch();
   });
+
+  button2.addEventListener('click', () => { if (!button2.disabled) onPlayBot(); });
 
   let key = '';
   let model = null;
@@ -251,6 +259,8 @@ export function createPlayOverlay({ onPlay, onRematch, onChoose = () => {}, onHo
           action = c.button.action;
           button.id = `${c.button.action}-button`;
         }
+        button2.hidden = !c.button2;
+        if (c.button2) { button2.textContent = c.button2.label; button2.disabled = c.button2.disabled; button2.id = 'playbot-button'; }
         fillChoices(choiceRow, c.choices ?? null);
         how.hidden = !onHowToPlay || c.button?.action !== 'play';
         wait.hidden = !c.wait;
