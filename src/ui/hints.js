@@ -10,16 +10,18 @@
 //            cannot see (event 'noSight', from groundEvent; line of sight, polish task 18)
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
 //            (event 'uphill', from groundEvent)
+//   base     "Destroy the enemy base to win", once BASE_AFTER_S seconds of the match have passed
+//   salvage  "Buy a salvage tank ...", while a wreck lies on the map and you have no salvage tank
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
 // Events: 'select' (one tank selected), 'selectMany' ([All], a double tap), 'move', 'attack', 'refused',
 // 'noSight', 'uphill'.
-// frame(now ms, selected count, enemy in view, match time s) once per drawn frame
+// frame(now ms, selected count, enemy in view, wrecks lying, you have a salvage tank, match time s) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
 import { gradeAt } from '../sim/drive.js';
-export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'tips'];
+export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
   select: { text: 'Tap one of your tanks to select it', ms: 30000 },
@@ -27,9 +29,12 @@ export const HINTS = {
   attack: { text: 'Tap an enemy to attack it', ms: 20000 },
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
+  base: { text: 'Destroy the enemy base to win', ms: 8000 },
+  salvage: { text: 'Buy a salvage tank to tow wrecks home for money', ms: 8000 },
   tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
 };
 export const TIPS_AFTER_SINGLES = 3;
+export const BASE_AFTER_S = 120; // seconds of match time before the base hint
 const MAX_GAP_MS = 250; // a longer gap between frames (hidden tab, idle page) counts as this much shown time
 export const HILL_GRADE = 0.15; // a grade (rise per metre along the heading) this steep or more counts as a hill
 const HILL_SPEED = 0.5; // m/s; a tank this fast or faster is driving
@@ -50,6 +55,12 @@ export function groundEvent(units, side, level) {
   return uphill ? 'uphill' : null;
 }
 
+/** Whether `side` has a live salvage tank (nothing allocated). */
+export function haveSalvage(units, side) {
+  for (const u of units) if (u.side === side && u.kind === 'salvage' && u.hp > 0) return true;
+  return false;
+}
+
 /** Whether a live tank of the other side than `side` is within `view` {x, z, radius} (nothing allocated). */
 export function enemyInView(units, side, view) {
   for (const u of units) {
@@ -62,7 +73,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
   const done = new Set(seen.filter((id) => HINTS[id]));
   const shown = {}; // id -> ms shown this match
   let running = false, current = null, last = null;
-  let selected = 0, enemy = false;
+  let selected = 0, enemy = false, wrecks = false, salvager = false, matchTime = 0;
   let singles = 0, refused = false, noSight = false, uphill = false;
 
   const eligible = (id) => {
@@ -73,6 +84,8 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       case 'attack': return enemy && selected > 0;
       case 'sight': return noSight;
       case 'hills': return uphill;
+      case 'base': return matchTime >= BASE_AFTER_S;
+      case 'salvage': return wrecks && !salvager;
       default: return singles >= TIPS_AFTER_SINGLES;
     }
   };
@@ -96,7 +109,7 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
     get current() { return current; },
     /** A match this player plays begins: counters afresh, the seen list kept. */
     start() {
-      running = true; last = null; selected = 0; enemy = false; singles = 0; refused = false; noSight = false; uphill = false;
+      running = true; last = null; selected = 0; enemy = false; wrecks = false; salvager = false; matchTime = 0; singles = 0; refused = false; noSight = false; uphill = false;
       for (const id of HINT_ORDER) shown[id] = 0;
       evaluate();
     },
@@ -112,11 +125,13 @@ export function createHints({ seen = [], enabled = () => true, onSeen = () => {}
       else if (name === 'uphill') uphill = true;
       evaluate();
     },
-    frame(now, selectedCount, enemyVisible, time) {
+    frame(now, selectedCount, enemyVisible, wrecksLying, haveSalvageTank, time) {
       if (!running) return null;
       const dt = last === null ? 0 : Math.min(now - last, MAX_GAP_MS);
       last = now;
-      selected = selectedCount; // `time` (match seconds) is no hint's trigger now
+      selected = selectedCount;
+      wrecks = wrecksLying; salvager = haveSalvageTank; matchTime = time;
+      if (salvager) markSeen('salvage'); // it knows
       if (enemyVisible) enemy = true; // once seen, kept for the match
       if (selected > 0) markSeen('select');
       if (current && enabled() && (shown[current] += dt) >= HINTS[current].ms) {

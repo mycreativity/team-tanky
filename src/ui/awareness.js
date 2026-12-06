@@ -4,6 +4,8 @@
 // Sources, in priority order (KINDS):
 //   'hit'       one of your tanks hit in the last HIT_LINGER seconds (a 'hit' event on it); the
 //               marker follows the tank and pulses once per hit (marker.pulse in that frame)
+//   'hq'        your HQ hit (a 'hit' event on it with damage > 0): at the hit, lingers HIT_LINGER
+//               seconds and pulses once per hit; one spot, so a barrage is one marker
 //   'lost'      one of your tanks destroyed (a 'destroyed' event of your side): where it died,
 //               for LOSS_LINGER seconds
 //   'selected'  each selected tank of yours (a quiet marker, so you can find what you order)
@@ -27,7 +29,7 @@
 // Per frame nothing is allocated: fixed pools for the sources, the tank records, the losses
 // and the markers.
 
-export const KINDS = ['hit', 'lost', 'selected']; // priority: the first is the most urgent
+export const KINDS = ['hit', 'hq', 'lost', 'selected']; // priority: the first is the most urgent
 export const HIT_LINGER = 4; // seconds a marker stays after the last hit on a tank
 export const LOSS_LINGER = 5; // seconds a lost tank's marker stays
 export const MERGE_PX = 44; // markers closer than this (centre to centre) are one
@@ -237,7 +239,13 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
       // This frame's events: hits on your live tanks, losses of yours.
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
-        if (e.type === 'hit') {
+        if (e.type === 'hit' && e.id < 0) { // an HQ hit (ids are negative): only your own, only while it still takes damage
+          if (e.id !== -1 - side || !(e.damage > 0)) continue;
+          let s = null;
+          for (const k of spots) if (k.kind === 'hq') { s = k; break; }
+          if (!s) { addSpot('hq', e.x, e.z, now + HIT_LINGER, true); continue; }
+          s.x = e.x; s.z = e.z; s.until = now + HIT_LINGER; s.pulse = true;
+        } else if (e.type === 'hit') {
           const u = findUnit(units, e.id);
           if (!u || u.side !== side || !(u.hp > 0)) continue; // not yours, or a wreck
           const r = tankRecord(e.id);
@@ -256,6 +264,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
         for (const t of tanks) if (t.id === u.id && now - t.t <= HIT_LINGER) { source('hit', u.x, u.z, t.pulse, u.id); break; }
       }
       for (const s of spots) if (s.kind === 'hit' && now <= s.until) source('hit', s.x, s.z, s.pulse, s.key);
+      for (const s of spots) if (s.kind === 'hq' && now <= s.until) source('hq', s.x, s.z, s.pulse, s.key);
       for (const s of spots) if (s.kind === 'lost' && now <= s.until) source('lost', s.x, s.z, false, s.key);
       if (selected) {
         for (let i = 0; i < units.length; i++) {

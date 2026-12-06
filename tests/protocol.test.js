@@ -111,7 +111,7 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   match.wrecks.push({ id: 99, side: 1, kind: 'heavy', x: 200.123, z: 130.456, heading: 0.5, turret: 1.5 });
   match.craters.push({ x: 210.5, z: 133.25, r: 1.2 });
   match.shells.push({ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, hit: true, shooter: 1, target: 6, damage: 15 });
-  match.result = { winner: 0, reason: 'eliminated' };
+  match.result = { winner: 0, reason: 'base' };
   const full = decodeFull(wire(encodeFull(match, 0)));
   assert.equal(full.type, 'full');
   assert.equal(full.mode, 'duel');
@@ -121,7 +121,7 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5 }]);
   for (const k of ['points', 'capture', 'score']) assert.equal(k in full, false, `full has no ${k}`);
   const snap = decodeSnap(wire(encodeSnap(match, [], 0, 0)));
-  assert.deepEqual(full.result, { winner: 0, reason: 'eliminated' });
+  assert.deepEqual(full.result, { winner: 0, reason: 'base' });
   assert.equal(full.stamps.from, 0);
   assert.equal(full.stamps.data.length, match.tracks.count * STAMP_FLOATS);
   assert.ok(Object.keys(full.routes).length > 0);
@@ -156,10 +156,10 @@ test('the statistics ride in every full state and with the result in the snap th
   assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);
   assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, want);
   // the ending snap's 'ended' event carries them; other events and snaps stay as they were
-  const snap = decodeSnap(wire(encodeSnap(match, [{ type: 'halted', id: 5 }, { type: 'ended', winner: 0, reason: 'eliminated' }], 0, 1)));
+  const snap = decodeSnap(wire(encodeSnap(match, [{ type: 'halted', id: 5 }, { type: 'ended', winner: 0, reason: 'base' }], 0, 1)));
   assert.deepEqual(snap.events[0], { type: 'halted', id: 5 });
   assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'salvaged', 'shots']);
-  assert.deepEqual(snap.events[1], { type: 'ended', winner: 0, reason: 'eliminated', stats: want });
+  assert.deepEqual(snap.events[1], { type: 'ended', winner: 0, reason: 'base', stats: want });
   assert.equal(snap.stats, undefined, 'not in every snap');
   // a match object without statistics (an older server's) encodes null
   delete match.stats;

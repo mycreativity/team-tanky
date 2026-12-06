@@ -1,21 +1,22 @@
 // The match HUD over the canvas (style.css #match-hud, #match-end), driven by plain data so
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - top centre: the clock (a small stopwatch drawn as SVG, never the emoji, then "m:ss")
-//     counting down from RULES.matchTime (15:00) and the side row under it: your label on the
+//     counting down from RULES.matchTime (15:00), with the two HQ health meters beside it (yours
+//     on the left, the enemy's on the right, RULES.hq.hp full; the filling shrinks as damage
+//     comes; update's `hq` is [hp0, hp1]); and the side row under it: your label on the
 //     left in your side's colour, the enemy's on the right. Each label always carries a line in
 //     its side's colour, so you can tell which colour is yours (fixed widths: nothing shifts).
-//     The middle of the row is free (salvage task 7 puts the HQ hit points there). The top
-//     corners stay free (debug gear left, frame-rate line right).
+//     The top corners stay free (debug gear left, frame-rate line right).
 //   - the force count (ui/force_count.js) between each label and the middle: a pip per tank,
 //     dimmed when lost; fed by update's `units` (the live tanks), skipped without them.
 //   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the
 //     HUD's box, an edge-marker keep-out, never changes): the opening banner in the upper
 //     middle (your team and side in your colour, the goal under it) and the turn line under
-//     the HUD, which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
+//     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
 //   - the end screen once there is a result: "You win" / "You lose" / "Draw", the reason in
 //     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
-//     hit rate; left out without them), and [Rematch] (calls onRematch). The card appears
+//     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
 //     END_DELAY_MS after the result (a timer, since frames stop once the smoke is gone), so it
 //     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
@@ -39,6 +40,15 @@ const CLOCK_ICON = '<svg class="match-clock-icon" viewBox="0 0 14 14" width="14"
 /** Whether [Rematch] takes a tap at `now` (ms) for an end card shown at `shownAt` (ms; null: not shown). */
 export function rematchArmed(shownAt, now, delay = REMATCH_ARM_MS) {
   return shownAt !== null && Number.isFinite(shownAt) && now - shownAt >= delay;
+}
+
+/** Whole percent (0..100) of full hit points for `hp`; 100 without a number. */
+const hqPercent = (hp) => (Number.isFinite(hp) ? Math.round(100 * Math.min(1, Math.max(0, hp / RULES.hq.hp))) : 100);
+
+/** The HQ hit point shares {you, enemy} (0..1) from `hq` [hp0, hp1] seen by `side`; full without data. */
+export function hqShares(hq, side) {
+  const me = side === 1 ? 1 : 0;
+  return { you: hqPercent(hq?.[me]) / 100, enemy: hqPercent(hq?.[1 - me]) / 100 };
 }
 
 /** Whole seconds shown on the clock for `seconds` left (as formatClock rounds). */
@@ -87,14 +97,18 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
 /**
  * @param {{onRematch?: () => void}} [opts]
  * @returns {{element: HTMLElement, endElement: HTMLElement, momentsElement: HTMLElement,
- *   update({time, side, result, units, stats}): void}}
+ *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
 export function createMatchHud({ onRematch } = {}) {
   const element = document.createElement('div');
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">15:00</span></div>
+    <div class="match-top">
+      <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+      <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">15:00</span></div>
+      <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+    </div>
     <div class="match-sides" aria-label="Sides">
       <span class="side-label side-you">You</span>
       <span class="side-label side-enemy">Enemy</span>
@@ -116,6 +130,8 @@ export function createMatchHud({ onRematch } = {}) {
     </div>`;
   const $ = (root, c) => root.querySelector(c);
   const clock = $(element, '.match-clock'), clockText = $(element, '.match-time');
+  const meterYou = $(element, '.hq-you'), meterEnemy = $(element, '.hq-enemy');
+  const fillYou = $(meterYou, '.hq-fill'), fillEnemy = $(meterEnemy, '.hq-fill');
   const labelYou = $(element, '.side-you'), labelEnemy = $(element, '.side-enemy');
   const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason');
   const table = $(end, '.match-end-stats'), tableBody = $(table, 'tbody');
@@ -151,8 +167,12 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false } = {}) {
       if (units) force.update(units, side);
+      const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
+      const pYou = hqPercent(hq?.[mine]), pEnemy = hqPercent(hq?.[1 - mine]);
+      set('hqYou', pYou, (v) => { fillYou.style.transform = `scaleX(${v / 100})`; meterYou.setAttribute('aria-valuenow', v); meterYou.classList.toggle('hq-low', v <= 25); });
+      set('hqEnemy', pEnemy, (v) => { fillEnemy.style.transform = `scaleX(${v / 100})`; meterEnemy.setAttribute('aria-valuenow', v); meterEnemy.classList.toggle('hq-low', v <= 25); });
       const left = timeLeft(time);
       set('clock', clockSeconds(left), () => { clockText.textContent = formatClock(left); });
       set('warm', left <= LAST_MINUTE && !result, (v) => clock.classList.toggle('match-clock-late', v));
@@ -168,7 +188,7 @@ export function createMatchHud({ onRematch } = {}) {
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
-      const m = model.update(time, side, result);
+      const m = model.update(time, side, result, hqHit);
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;

@@ -20,8 +20,9 @@
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   soot      [{x, z, r}] the permanent soot marks, likewise
-//   hq        [side 0, side 1] hit points of the HQs: the last full state's, a side set to 0 when
-//             its HQ's 'destroyed' event is due (the ruin shows with the explosion)
+//   hq        [side 0, side 1] hit points of the HQs: the last full state's, then each snapshot's as it
+//             falls due (the page's HQ meters and bars), a side set to 0 when its HQ's 'destroyed'
+//             event is due (the ruin shows with the explosion)
 //   result    null | {winner, reason}
 //   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
@@ -48,6 +49,7 @@
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
+import { RULES } from '../sim/rules.js';
 
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
@@ -105,7 +107,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let soot = [];
-  const hq = [1, 1]; // see the header; one array, rewritten in place
+  const hq = [RULES.hq.hp, RULES.hq.hp]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
   let rate = [0, 0];
@@ -128,7 +130,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     soot = [];
-    hq[0] = hq[1] = 1;
+    hq[0] = hq[1] = RULES.hq.hp;
     routes = {};
     money = [0, 0];
     rate = [0, 0];
@@ -144,6 +146,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   /** Applies a due snapshot's events and stamps; its events go to `out` (effects only when `effects`). */
   function release(p, out, effects) {
+    if (p.hq) { hq[0] = p.hq[0]; hq[1] = p.hq[1]; } // before the events: a destroyed HQ's 0 is the same
     for (const e of p.events) {
       applyEvent(e);
       if (out && (effects || !EFFECTS.has(e.type))) out.push(e);
@@ -195,7 +198,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       soot = f.soot.map((c) => ({ ...c }));
-      hq[0] = f.hq?.[0] ?? 1; hq[1] = f.hq?.[1] ?? 1;
+      hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
       routes = f.routes ?? {};
       money = f.money ?? money;
       rate = f.rate ?? rate;
@@ -223,7 +226,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       rate = s.rate ?? rate;
       time = s.time ?? null;
       lastT = s.t;
-      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count });
+      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null });
       if (pending.length > MAX_PENDING) release(pending.shift(), null, false); // no frames for a while
     },
 

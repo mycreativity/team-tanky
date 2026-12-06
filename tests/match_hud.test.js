@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
-import { healthBar, healthBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
+import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
+import { healthBar, healthBarInto, hqBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
 test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
@@ -96,4 +96,27 @@ test('health bars avoid a HUD that was hidden when they were first drawn (the on
     globalThis.document = saved.document;
     globalThis.addEventListener = saved.addEventListener;
   }
+});
+
+test('hqBarInto is hidden at full hp and not targeted, visible when damaged or targeted, share and low', () => {
+  const out = { visible: true, share: 0, low: true };
+  const full = { hp: RULES.hq.hp };
+  hqBarInto(full, false, out);
+  assert.equal(out.visible, false);
+  hqBarInto(full, true, out);
+  assert.deepEqual(out, { visible: true, share: 1, low: false });
+  hqBarInto({ hp: 0.6 * RULES.hq.hp }, false, out);
+  assert.deepEqual([out.visible, out.share, out.low], [true, 0.6, false]);
+  hqBarInto({ hp: 0.25 * RULES.hq.hp }, false, out);
+  assert.equal(out.low, true);
+  hqBarInto({ hp: 0 }, true, out);
+  assert.equal(out.visible, false, 'hidden at 0 hp, even targeted');
+});
+
+test('the meters show hp shares per side from the viewer\'s side', () => {
+  const hp = [RULES.hq.hp, 0.5 * RULES.hq.hp];
+  assert.deepEqual(hqShares(hp, 0), { you: 1, enemy: 0.5 });
+  assert.deepEqual(hqShares(hp, 1), { you: 0.5, enemy: 1 });
+  assert.deepEqual(hqShares([-5, 9e9], 0), { you: 0, enemy: 1 }, 'clamped');
+  assert.deepEqual(hqShares(null, 0), { you: 1, enemy: 1 }, 'no data: full');
 });

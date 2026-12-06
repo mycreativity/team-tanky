@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoments, openingText, endStats, TEXTS, OPENING_S } from '../src/ui/moments.js';
+import { createMoments, openingText, endStats, TEXTS, OPENING_S, HQ_ALERT_GAP, ownHqHit } from '../src/ui/moments.js';
 import { RULES } from '../src/sim/rules.js';
 
-const END = { winner: 0, reason: 'eliminated' };
+const END = { winner: 0, reason: 'base' };
 
 test('the opening names your team and side of the island, in the string table', () => {
   assert.deepEqual(openingText(0), { name: 'Green · west bay', goal: TEXTS.goal });
   assert.deepEqual(openingText(1), { name: 'Red · east massif', goal: TEXTS.goal });
-  assert.equal(TEXTS.goal, 'Destroy every enemy tank.');
+  assert.equal(TEXTS.goal, 'Destroy the enemy base.');
   assert.equal(openingText(null), null);
   const all = JSON.stringify(TEXTS).toLowerCase();
   for (const word of ['computer', 'bot', 'ai ']) assert.ok(!all.includes(word), `no "${word}" anywhere`);
@@ -43,7 +43,7 @@ test('turns of the match: the last minute, once; the result clears the line', ()
   assert.equal(TEXTS.lines.lastMinute, 'One minute left');
   assert.equal(s.seq, seq0 + 1);
   assert.equal(m.update(RULES.matchTime - 50, 0, null).seq, seq0 + 1, 'the last minute once');
-  assert.equal(m.update(RULES.matchTime, 0, { winner: 1, reason: 'health' }).line, null, 'the result clears the line');
+  assert.equal(m.update(RULES.matchTime, 0, { winner: 1, reason: 'damage' }).line, null, 'the result clears the line');
 });
 
 test('a new match (time back to the start) or a side switch starts over silently', () => {
@@ -72,11 +72,47 @@ test('the end statistics from your side: tanks destroyed, hit rate', () => {
   assert.deepEqual(rows, [
     { label: 'Tanks destroyed', you: '3', enemy: '1' },
     { label: 'Hit rate', you: '58%', enemy: '–' },
+    { label: 'Salvage earned', you: '0', enemy: '0' },
   ]);
-  assert.deepEqual(endStats(stats, 1).map((r) => [r.you, r.enemy]), [['1', '3'], ['–', '58%']]);
+  assert.deepEqual(endStats(stats, 1).map((r) => [r.you, r.enemy]), [['1', '3'], ['–', '58%'], ['0', '0']]);
   assert.equal(endStats(null, 0), null, 'no statistics (an older server): no table');
   // Task 17: tanks bought, after tanks destroyed.
   const bought = endStats([{ ...stats[0], bought: 4 }, { ...stats[1], bought: 2 }], 1);
-  assert.deepEqual(bought.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate']);
+  assert.deepEqual(bought.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate', 'Salvage earned']);
   assert.deepEqual(bought[1], { label: 'Tanks bought', you: '2', enemy: '4' });
+});
+
+test('hqHit raises the line, and not again within 10 s', () => {
+  assert.equal(HQ_ALERT_GAP, 10);
+  assert.equal(TEXTS.lines.hqHit, 'Your base is under attack');
+  const m = createMoments();
+  m.update(20, 0, null, false);
+  assert.equal(m.update(21, 0, null, true).line, 'hqHit');
+  const seq = m.state.seq;
+  m.update(25, 0, null, true);
+  assert.equal(m.state.seq, seq, 'within 10 s: no new line');
+  m.update(31, 0, null, true);
+  assert.equal(m.state.seq, seq + 1, '10 s later: again');
+  assert.equal(m.update(40, 0, END, true).line, null, 'the result clears it');
+  assert.equal(m.update(10, 0, null, false).line, null);
+  m.update(11, 0, null, true);
+  assert.equal(m.state.line, 'hqHit', 'a new match starts the gap afresh');
+});
+
+test('ownHqHit: only a damaging hit on your own HQ counts', () => {
+  const hit = (id, damage) => ({ type: 'hit', id, damage });
+  assert.equal(ownHqHit([hit(-1, 10)], 0), true);
+  assert.equal(ownHqHit([hit(-2, 10)], 0), false, 'the enemy HQ');
+  assert.equal(ownHqHit([hit(-2, 10)], 1), true, 'side 1 owns -2');
+  assert.equal(ownHqHit([hit(-1, 0)], 0), false, 'a shell on the ruin');
+  assert.equal(ownHqHit([hit(5, 10)], 0), false);
+  assert.equal(ownHqHit([], 0), false);
+});
+
+test('endStats rows are destroyed, bought, hit rate, salvage earned (no score, no points)', () => {
+  const s = (x) => ({ destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3, ...x });
+  const rows = endStats([s({ salvaged: 120.7 }), s({ salvaged: 40 })], 0);
+  assert.deepEqual(rows.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate', 'Salvage earned']);
+  assert.deepEqual(rows[3], { label: 'Salvage earned', you: '120', enemy: '40' });
+  assert.ok(!JSON.stringify(rows).match(/score|point/i));
 });

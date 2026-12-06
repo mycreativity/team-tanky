@@ -18,7 +18,7 @@ test('the table: every row of the spec, sound and haptic', () => {
   const want = {
     select: ['cue_select', 'tick'], move: ['cue_move', 'tick'], attack: ['cue_attack', 'tick'],
     refused: ['cue_refused', 'double'], buy: ['cue_move', 'tick'], button: ['cue_button', null],
-    tank_lost: ['cue_tank_lost', 'long'], last_minute: ['cue_last_minute', null],
+    tank_lost: ['cue_tank_lost', 'long'], hq_hit: ['cue_plateau_lost', 'long'], last_minute: ['cue_last_minute', null],
     win: ['cue_win', 'long'], lose: ['cue_lose', 'long'], draw: ['cue_draw', 'long'],
   };
   assert.deepEqual(Object.keys(CUES).sort(), Object.keys(want).sort());
@@ -116,7 +116,7 @@ test('clock: one warning when the clock passes 1:00, not at a load inside the la
   late.cues.clock(870, null, 0); // a page that loaded into the last minute
   late.cues.clock(871, null, 0);
   assert.deepEqual(late.played, []);
-  r.cues.clock(900, { winner: 0, reason: 'plateau' }, 0);
+  r.cues.clock(900, { winner: 0, reason: 'damage' }, 0);
   r.cues.clock(0, null, 0); // rematch
   r.advance(500);
   r.cues.clock(841, null, 0);
@@ -125,9 +125,9 @@ test('clock: one warning when the clock passes 1:00, not at a load inside the la
 
 test('clock: the result gives win, lose or draw once, with the end card', () => {
   for (const [result, side, name] of [
-    [{ winner: 0, reason: 'eliminated' }, 0, 'cue_win'],
-    [{ winner: 1, reason: 'eliminated' }, 0, 'cue_lose'],
-    [{ winner: 0, reason: 'plateau' }, 1, 'cue_lose'],
+    [{ winner: 0, reason: 'base' }, 0, 'cue_win'],
+    [{ winner: 1, reason: 'base' }, 0, 'cue_lose'],
+    [{ winner: 0, reason: 'damage' }, 1, 'cue_lose'],
     [{ winner: null, reason: 'draw' }, 0, 'cue_draw'],
   ]) {
     const r = rig();
@@ -138,10 +138,10 @@ test('clock: the result gives win, lose or draw once, with the end card', () => 
     assert.deepEqual(r.buzzed, ['long']);
   }
   const r = rig();
-  r.cues.clock(600, { winner: 0, reason: 'plateau' }, 0);
+  r.cues.clock(600, { winner: 0, reason: 'damage' }, 0);
   r.advance(500);
   r.cues.clock(0, null, 0);
-  r.cues.clock(400, { winner: 1, reason: 'eliminated' }, 0);
+  r.cues.clock(400, { winner: 1, reason: 'base' }, 0);
   assert.deepEqual(r.played, ['cue_win', 'cue_lose'], 'a new match ends with its own phrase');
 });
 
@@ -152,4 +152,24 @@ test('the end phrase is not held back by the repeat guard of an earlier cue, and
   cues.fire('win');
   cues.fadePhrases();
   assert.ok(faded > 0 && faded <= 1);
+});
+
+test('own HQ hit fires hq_hit once per 10 s; an enemy HQ hit and a destroyed hq do not fire tank_lost', () => {
+  assert.deepEqual([CUES.hq_hit.sound, CUES.hq_hit.haptic], ['cue_plateau_lost', 'long']);
+  const r = rig();
+  const own = [{ type: 'hit', id: -1, damage: 5 }];
+  r.cues.onEvents(own, 0);
+  assert.deepEqual(r.played, ['cue_plateau_lost']);
+  r.advance(9000);
+  r.cues.onEvents(own, 0);
+  assert.equal(r.played.length, 1, 'within 10 s');
+  r.advance(1500);
+  r.cues.onEvents(own, 0);
+  assert.equal(r.played.length, 2, 'after 10 s');
+  r.advance(20000);
+  r.cues.onEvents([{ type: 'hit', id: -2, damage: 5 }], 0);
+  r.cues.onEvents([{ type: 'hit', id: -1, damage: 0 }], 0);
+  r.cues.onEvents([{ type: 'destroyed', id: -1, side: 0, kind: 'hq' }], 0);
+  assert.equal(r.played.length, 2, 'enemy HQ, ruin hit and destroyed hq: silent');
+  assert.ok(!r.played.includes('cue_tank_lost'));
 });

@@ -132,7 +132,7 @@ import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
-import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
+import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
@@ -141,7 +141,8 @@ import { createHintsView } from './ui/hints_view.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, groundEvent } from './ui/hints.js';
+import { enemyInView, groundEvent, haveSalvage } from './ui/hints.js';
+import { ownHqHit } from './ui/moments.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
 import { hitChance } from './sim/combat.js';
@@ -840,7 +841,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
@@ -854,7 +855,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), match.time);
+      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -864,7 +865,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const wake = () => { awake = true; stillAt(match, still); };
   if (matchBusy(match)) wake(); // a duel's clock runs from the start
 
-  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false };
+  const _p = { x: 0, y: 0, z: 0 }, _s = { x: 0, y: 0, r: 0, onScreen: false }, _hq = { visible: false, share: 1, low: false };
+  const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
   /** The health bars over damaged and selected tanks, at their screen positions. */
   function drawBars(camera, size) {
     if (!play.bars) return;
@@ -880,7 +882,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       it.x = _s.x; it.y = _s.y;
       n++;
     }
-    play.bars.update(barItems, n);
+    let h = 0;
+    for (const hq of match.hqs) {
+      hqBarInto(hq, hqTargeted(match.tanks, selection.has, hq), _hq);
+      if (!_hq.visible) continue;
+      _p.x = hq.x; _p.y = sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE; _p.z = hq.z;
+      if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
+      const it = hqItems[h++];
+      it.x = _s.x; it.y = _s.y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
+    }
+    play.bars.update(barItems, n, hqItems, h);
   }
 
   const play = {
@@ -949,7 +960,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
+        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {

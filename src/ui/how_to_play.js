@@ -1,6 +1,6 @@
 // The How to play card (style.css #how-to-play): the controls on one screen with small line
 // drawings (inline SVG, drawn in the interface's tokens by the .htp-* rules), no scrolling at
-// 844 x 390, and the tanks' roles in one line under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
+// 844 x 390 (six cards), and the ring legend and the tanks' roles under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
 // [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
 // reaches the map. DOM only; no canvas frames are asked for.
 // Also makeHintsSwitch: the settings row "Show hints again" (see there).
@@ -13,6 +13,14 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
 export const ROLES = 'Heavy: long range, holds ground. Light: fast, strikes up close and from the side.';
+
+/** The goal line under the title. */
+export const GOAL = 'Destroy the enemy base. If 15 minutes run out first, the side whose base took more damage loses.';
+/** The ring legend, one line under the cards (it was a card of its own). */
+export const RINGS_NOTE = 'Rings: pale, on its way. Amber, attacking (dashed: no sight). Red, no route there.';
+
+const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
+const WRECK = (x, y) => `<g class="htp-wreck" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><path d="M-5 -3L5 3M5 -3L-5 3"/></g>`;
 
 export const HOW_TO_PLAY = [
   {
@@ -31,16 +39,20 @@ export const HOW_TO_PLAY = [
     art: svg(`${TANK('htp-you', 20, 40)}${RING('htp-amber', 92, 40, 22)}${TANK('htp-enemy', 92, 38, -1)}${TAP(104, 42)}`),
   },
   {
-    title: 'Rings',
-    text: 'Pale: on its way. Amber: attacking; dashed: no sight. Red: no route there.',
-    art: svg(`${RING('htp-pale', 20, 30, 15)}${RING('htp-amber', 60, 30, 15)}${RING('htp-red', 100, 30, 15)}`
-      + '<g class="htp-note"><text x="20" y="56">go</text><text x="60" y="56">attack</text><text x="100" y="56">refused</text></g>'),
-  },
-  {
     title: 'Many tanks',
     text: '[All] selects every tank. A double tap selects one kind in view. Hold [Box] and drag to select a few.',
     art: svg(`${RING('htp-pale', 22, 28, 19)}${TANK('htp-you', 22, 26)}${RING('htp-pale', 60, 46, 19)}${TANK('htp-you', 60, 44)}${RING('htp-pale', 98, 28, 19)}${TANK('htp-you', 98, 26)}`
       + `<g class="htp-tap"><circle cx="76" cy="44" r="6"/><circle cx="76" cy="44" r="10"/></g>`),
+  },
+  {
+    title: 'The base',
+    text: 'Tap the enemy base to attack it. You must see it to hit it.',
+    art: svg(`${TANK('htp-you', 20, 44)}${BASE_ART(92, 36, 'htp-enemy')}<path class="htp-hp" d="M74 18H110"/><path class="htp-hp htp-hp-left" d="M74 18H96"/>${TAP(98, 42)}`),
+  },
+  {
+    title: 'Salvage',
+    text: 'Wrecks are worth money. A salvage tank tows one home to your base. Tap Automatic to let it work alone.',
+    art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
   },
 ];
 
@@ -62,7 +74,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   const title = document.createElement('h2');
   title.textContent = 'How to play';
   const goal = document.createElement('p');
-  goal.textContent = 'Destroy every enemy tank.';
+  goal.textContent = GOAL;
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';
@@ -86,7 +98,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   }
   const roles = document.createElement('p');
   roles.className = 'htp-roles';
-  roles.textContent = ROLES;
+  roles.textContent = `${RINGS_NOTE} ${ROLES}`;
   panel.append(head, grid, roles);
   root.append(panel);
   document.body.append(root);
