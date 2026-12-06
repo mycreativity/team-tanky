@@ -358,8 +358,9 @@ function giveWay(match, mover, bodies) {
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.path || idle.target !== null) return;
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) return;
-  const p = yieldPoint(match.nav, mover, idle, bodies);
-  if (p) planRoute(match.nav, idle, p.x, p.z);
+  const nav = navOf(match, idle);
+  const p = yieldPoint(nav, mover, idle, idle.kind === 'salvage' ? bodies.filter((o) => o.hp !== undefined) : bodies);
+  if (p) planRoute(nav, idle, p.x, p.z);
 }
 
 /** Where `idle` goes to clear the route of `mover`, or null (see the header). */

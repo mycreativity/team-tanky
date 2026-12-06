@@ -32,9 +32,9 @@
 // waits at the base. While fetching, the claim is dropped (and the tank goes home) when an enemy
 // comes within dangerRange of the wreck.
 
-import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, speedAt } from '../world/navgrid.js';
+import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, speedAt, cellIndex } from '../world/navgrid.js';
 import { baseOf } from './match.js';
-import { SIM_DT, bodyRadius, planRoute, planStart, stopSoon } from './drive.js';
+import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
 
@@ -156,6 +156,7 @@ export function stepSalvage(match) {
   if (moved?.size && match.time >= (match.pushAt ?? 0)) {
     match.pushAt = match.time + PUSH_EVERY;
     reblockWrecks(match);
+    for (const k of match.tanks) if (k.hp > 0 && k.kind !== 'salvage') leaveBlocked(match.nav, k); // a footprint may have grown under it
     for (const w of moved) if (match.wrecks.includes(w)) match.events.push({ type: 'wreckMoved', wreck: w.id, x: w.x, z: w.z });
     moved.clear();
   }
@@ -179,10 +180,12 @@ const SHOVE_TURNS = [0, 0.9, -0.9, Math.PI / 2, -Math.PI / 2]; // radians off st
 function shove(match, w, away) {
   const nav = salvageNav(match), step = RULES.salvage.pushSpeed * SIM_DT, r = bodyRadius(w);
   const free = (x, z) => match.wrecks.every((o) => o === w || Math.hypot(x - o.x, z - o.z) >= (r + bodyRadius(o)) * 0.8);
+  const onTank = (x, z) => match.tanks.some((k) => k.hp > 0 && k.kind !== 'salvage' && Math.hypot(x - k.x, z - k.z) < r + bodyRadius(k));
+  const wet = (x, z) => nav.mud[cellIndex(nav, x, z)] === 255; // ponds and standing water
   let fallback = null;
   for (const a of SHOVE_TURNS) {
     const x = w.x + Math.cos(away + a) * step, z = w.z + Math.sin(away + a) * step;
-    if (speedAt(nav, x, z) <= 0) continue;
+    if (speedAt(nav, x, z) <= 0 || wet(x, z) || onTank(x, z)) continue;
     if (free(x, z)) { fallback = { x, z }; break; }
     fallback ??= { x, z }; // a crowd: overlapping wrecks beat a deadlock
   }
@@ -193,7 +196,7 @@ function shove(match, w, away) {
 
 function fetching(match, t) {
   const w = match.wrecks.find((k) => k.id === t.fetch);
-  if (!w) { t.fetch = null; if (t.path) stopSoon(match.nav, t); return; }
+  if (!w) { t.fetch = null; if (t.path) stopSoon(salvageNav(match), t); return; }
   const near = Math.hypot(w.x - t.x, w.z - t.z) <= bodyRadius(t) + bodyRadius(w) + TANK_RADIUS + RULES.salvage.pickupSlack;
   if (near && !t.tow) {
     match.wrecks.splice(match.wrecks.indexOf(w), 1);
@@ -246,7 +249,7 @@ function trail(t) {
 
 /** Drives to the delivery point when outside deliverRadius of the HQ. */
 function goHome(match, t) {
-  if (homeGap(match, t) <= RULES.salvage.deliverRadius) { if (t.path) stopSoon(match.nav, t); return; }
+  if (homeGap(match, t) <= RULES.salvage.deliverRadius) { if (t.path) stopSoon(salvageNav(match), t); return; }
   const p = deliveryPoint(match, t.side);
   planRoute(salvageNav(match), t, p.x, p.z);
 }
