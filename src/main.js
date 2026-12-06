@@ -152,7 +152,7 @@ import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
-const DEFAULT_LEVEL = 'island_01'; // the sandbox's; online: net/levels.js
+const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
