@@ -1031,3 +1031,18 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #loading.is-moving #loading-fill { animation: none; left: 35%; }
 }
+
+/* The options bar (ui/options_bar.js): bottom centre, clear of #buy (right) and [All]/box (left).
+   A toggle is pressed (aria-pressed) when it is on for every selected tank it applies to. */
+#options {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  display: flex;
+  gap: var(--space-3);
+}
+#options[hidden] { display: none; }
+#controls .option-button { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--space-4); font: 700 var(--text-m)/1 var(--font-ui); }
+#controls .option-button[aria-pressed="true"] { background: var(--you); color: var(--ink-dark); }
+html[data-lobby]:not([data-lobby="playing"]) #options { display: none; }

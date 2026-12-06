@@ -77,6 +77,9 @@ import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent } from '../ui/hints.js';
 import { baseOf } from '../sim/match.js';
+import { createHqs } from '../sim/hq.js';
+import { sampleHeight } from '../world/level.js';
+import { createOptionsBar } from '../ui/options_bar.js';
 import { buyStateInto, liveOf } from '../ui/buy_panel.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
@@ -129,7 +132,10 @@ export function createOnline(level, stage, terrain, models, wear, {
   let rematch = null;
   let result = null;
   let units = [];
+  let wrecks = []; // the picture's wrecks, for taps
+  const selUnits = []; // the selected tanks, for the options bar, reused every frame
   let tracks = view.log;
+  const hqs = createHqs(level); // the HQ footprints for taps (hit points are not in the picture yet: alive until the result)
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
   let focusedSide = null;
@@ -306,6 +312,10 @@ export function createOnline(level, stage, terrain, models, wear, {
     bars: null,
     /** Money and the buy buttons (main.js sets them). */
     buyPanel: null,
+    /** The options bar (main.js sets it). */
+    optionsBar: null,
+    /** The options bar's Automatic: sends {type: 'auto', ids, on}. */
+    auto(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'auto', ids, on }) ? 'move' : 'refused'); },
     get side() { return side; },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
@@ -327,6 +337,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       sync.apply(f); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
+      wrecks = f.wrecks;
       events = f.events; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
@@ -338,6 +349,11 @@ export function createOnline(level, stage, terrain, models, wear, {
         hud.update(hudArgs);
       }
       money = f.money;
+      if (play.optionsBar) {
+        selUnits.length = 0;
+        if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
+        play.optionsBar.update(selUnits);
+      }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units;
         play.buyPanel.update(buyArgs);
@@ -353,13 +369,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap (as the sandbox's): select, or order the selected tanks at once. */
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
-      const screen = new Map();
-      for (const u of units) {
+      const all = units.concat(result ? [] : hqs);
+      const screen = new Map(), wreckScreen = new Map();
+      for (const u of all) {
+        if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
+      for (const w of wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
       if (r.select) { showSelection(); cues?.select(r.select); hintSelect(r.select); }
       if (r.move) {
@@ -368,12 +387,23 @@ export function createOnline(level, stage, terrain, models, wear, {
         hints?.event(sent ? 'move' : 'refused');
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: sent }); // before any answer; 'refused' adds the red ring
       }
+      if (r.salvage) {
+        const sent = client.send({ type: 'salvage', ids: r.salvage.ids, wreck: r.salvage.wreck });
+        cues?.fire(sent ? 'move' : 'refused');
+        hints?.event(sent ? 'move' : 'refused');
+        const w = wrecks.find((x) => x.id === r.salvage.wreck);
+        if (w) tanks.showOrder({ x: w.x, z: w.z, ok: sent });
+      }
       if (r.attack) {
-        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) { cues?.fire('attack'); hints?.event('attack'); tanks.showTarget(r.attack.target); }
+        if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
+          cues?.fire('attack'); hints?.event('attack');
+          const hq = hqs.find((h) => h.id === r.attack.target);
+          if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
+        }
         else {
           cues?.fire('refused'); // not sent (connection lost): the red ring on the target, as for a move
           hints?.event('refused');
-          const t = units.find((u) => u.id === r.attack.target);
+          const t = all.find((u) => u.id === r.attack.target);
           if (t) tanks.showOrder({ x: t.x, z: t.z, ok: false });
         }
       }

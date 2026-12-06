@@ -130,6 +130,8 @@ import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
 import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
+import { createOptionsBar } from './ui/options_bar.js';
+import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { createHealthBars, healthBarInto, BAR_MAX, BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { createCombatView } from './render/combat_view.js';
@@ -566,6 +568,10 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
     });
+    // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
+    play.optionsBar = createOptionsBar(controls.element, {
+      onToggle(id, ids, on) { if (id === 'auto') { play.auto(ids, on); requestRender(); } },
+    });
     // The match HUD (clock, side row, end screen with [Rematch]) and the health bars, for
     // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
     // back to your side's tanks (at their bases again), as the side switch does, since the new
@@ -830,6 +836,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const NO_SHELLS = [];
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
+  const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
@@ -941,6 +948,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
         play.hud.update(hudArgs);
       }
+      if (play.optionsBar) {
+        selUnits.length = 0;
+        for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
+        play.optionsBar.update(selUnits);
+      }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
         play.buyPanel.update(buyArgs);
@@ -981,15 +993,17 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
-      const units = match.tanks;
-      const screen = new Map();
+      const units = match.tanks.concat(match.hqs.filter((h) => h.hp > 0));
+      const screen = new Map(), wreckScreen = new Map();
       for (const u of units) {
+        if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
+      for (const w of match.wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now });
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: match.wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
       if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {
@@ -999,6 +1013,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         tanks.showOrder({ x: r.move.x, z: r.move.z, ok: result.ok });
         if (result.ok) wake();
       }
+      if (r.salvage) {
+        const result = orderSalvage(match, side, r.salvage.ids, r.salvage.wreck);
+        cues.fire(result.ok ? 'move' : 'refused');
+        hints.event(result.ok ? 'move' : 'refused');
+        const w = match.wrecks.find((x) => x.id === r.salvage.wreck);
+        if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
+        if (result.ok) wake();
+      }
       if (r.attack) {
         // An accepted attack: the amber ring on the target; refused (the match has ended):
         // the red ring under it.
@@ -1006,13 +1028,21 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         cues.fire(result.ok ? 'attack' : 'refused');
         hints.event(result.ok ? 'attack' : 'refused');
         if (result.ok) {
-          tanks.showTarget(r.attack.target);
+          const hq = match.hqs.find((h) => h.id === r.attack.target);
+          if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
           wake();
         } else {
-          const p = tanks.centreOf(r.attack.target);
+          const p = tanks.centreOf(r.attack.target) ?? match.hqs.find((h) => h.id === r.attack.target);
           if (p) tanks.showOrder({ x: p.x, z: p.z, ok: false });
         }
       }
+    },
+    /** The options bar's Automatic: the salvage tanks `ids` go automatic or not (sim/salvage.js orderAuto). */
+    auto(ids, on) {
+      const result = orderAuto(match, side, ids, on);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {

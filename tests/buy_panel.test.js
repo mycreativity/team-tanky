@@ -37,3 +37,11 @@ test('BUY_KINDS is light, heavy, salvage; every kind has a price in RULES.cost, 
     assert.ok(BUY_IMAGE[k] && existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url)), `${k} image ${BUY_IMAGE[k]} exists`);
   }
 });
+
+test('the salvage button: ready at its price, short below with a fill, full at the cap', () => {
+  const out = {}, c = RULES.cost.salvage;
+  assert.deepEqual(buyStateInto(c, 2, 'salvage', out), { state: 'ready', fill: 1 });
+  assert.equal(buyStateInto(c / 2, 2, 'salvage', out).state, 'short');
+  assert.equal(buyStateInto(c / 2, 2, 'salvage', out).fill, 0.5);
+  assert.equal(buyStateInto(c, RULES.unitCap, 'salvage', out).state, 'full');
+});
