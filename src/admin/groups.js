@@ -50,8 +50,8 @@ const SALVAGE = {
 };
 
 const E = {
-  damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.35: 35 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
-  damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.5: half as slow again near death). Higher: hurt tanks fire much less; 0: no effect.',
+  damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
+  damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect.',
   'damageSmoke.wisp': 'Share of its hp below which a tank trails light grey smoke (picture only). Higher: smokes sooner.',
   'damageSmoke.thick': 'Share of its hp below which a tank pours thick dark smoke (picture only). Higher: smokes heavily sooner.',
   reloadJitter: 'Each reload is randomly longer or shorter by up to this share (0.08 = 8 %), so guns do not fire in unison. Higher: more random firing rhythm; 0: every gun fires on a fixed beat.',
