@@ -51,7 +51,7 @@ export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {}
 
     pointerDown(id, x, y, timeMs, shift = false) {
       if (box) return; // one rectangle at a time
-      if (boxHeld || shift) { box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
+      if (boxHeld || shift) { pointers.clear(); multi = false; moved = false; box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
       if (pointers.size >= 2) { multi = true; startPinch(); }
     },

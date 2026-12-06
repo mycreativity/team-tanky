@@ -116,3 +116,22 @@ test('box mode: a drag draws a rectangle, no pan or tap; ending box mode mid-dra
   g.pointerUp(5, 30, 30, 320);
   assert.equal(log.at(-1)[1], true);
 });
+
+test('box starting while a pan finger is down leaves no stuck pointer or phantom pinch', () => {
+  const log = [];
+  const g = createGestures({ onPan: () => log.push('pan'), onZoom: () => log.push('zoom'), onTap: () => log.push('tap'), onHover: () => {}, onBox: () => {} });
+  g.pointerDown(1, 100, 100, 0);
+  g.setBoxHeld(true);
+  g.pointerDown(2, 10, 10, 10);
+  g.pointerUp(1, 100, 100, 20);
+  g.pointerUp(2, 50, 50, 30);
+  g.setBoxHeld(false);
+  g.pointerDown(3, 200, 200, 100);
+  g.pointerMove(3, 230, 200, 110);
+  g.pointerUp(3, 230, 200, 120);
+  assert.ok(log.includes('pan') && !log.includes('zoom'), 'a single finger pans, no pinch');
+  log.length = 0;
+  g.pointerDown(4, 5, 5, 200);
+  g.pointerUp(4, 5, 5, 220);
+  assert.deepEqual(log, ['tap'], 'multi is not stuck');
+});

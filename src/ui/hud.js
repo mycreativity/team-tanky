@@ -27,7 +27,7 @@ export function createHud({ onAll, onSide, onBox = () => {} }) {
   // Held: pointer capture keeps the release coming here wherever the finger is.
   const box = button('Box', 'Hold, then drag with another finger to select tanks in a rectangle');
   box.id = 'select-box';
-  box.addEventListener('pointerdown', (e) => { box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
+  box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
   for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { delete box.dataset.held; onBox(false); });
   element.appendChild(box);
 

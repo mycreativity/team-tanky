@@ -517,7 +517,8 @@ async function main() {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
         boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
       }
-      if (done && r) { audio.unlock(); play.box(r, (p, rad) => projectToScreen(rig.camera, p, size, rad)); }
+      if (done && r && Math.max(Math.abs(r.x1 - r.x0), Math.abs(r.y1 - r.y0)) >= 8) { audio.unlock(); // smaller than 8 px is a shift-tap, not a box
+         play.box(r, (p, rad) => projectToScreen(rig.camera, p, size, rad)); }
       requestRender();
     },
   });
