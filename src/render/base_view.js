@@ -66,12 +66,12 @@ export function createBaseView(stage, level, models) {
     lod.name = `base ${b.side}`;
     const pivots = [];
     for (const [geometry, launcher, distance] of [[near, nearL, 0], [far, farL, LOD_DISTANCE]]) {
-      const level = new THREE.Group();
+      const node = new THREE.Group();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = stage.shadows !== 'off';
       mesh.receiveShadow = true;
       stage.staticCaster(mesh);
-      level.add(mesh);
+      node.add(mesh);
       if (launcher) {
         const pivot = new THREE.Group();
         pivot.position.setFromMatrixPosition(launcher.matrix);
@@ -79,10 +79,10 @@ export function createBaseView(stage, level, models) {
         lm.castShadow = stage.shadows !== 'off';
         lm.receiveShadow = true;
         pivot.add(lm);
-        level.add(pivot);
+        node.add(pivot);
         pivots.push(pivot);
       }
-      lod.addLevel(level, distance, distance > 0 ? LOD_HYSTERESIS : 0);
+      lod.addLevel(node, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     lod.position.set(b.x, y, b.z);
     lod.rotation.y = -b.heading;

@@ -438,3 +438,19 @@ test('a wreck picked up for tow leaves the ground list, and a dropped load comes
   v.applySnap(snap(5.3, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.3);
   assert.equal(v.frame(100.41).wrecks.filter((x) => x.id === 3).length, 1, 'a repeated drop adds no second wreck');
 });
+
+test('an HQ shot aims that HQ\'s launcher at the target and update gets the frame dt', () => {
+  const v = createOnlineView();
+  const { wear, combat, tanks } = fakeViews();
+  const aims = [], dts = [];
+  const bases = { aim(side, angle) { aims.push([side, angle]); }, update(hq, dt) { dts.push(dt); } };
+  const sync = createSceneSync({ wear, combat, tanks, bases });
+  v.applyFull(full(), 100);
+  v.applySnap(snap(5.1, { events: [
+    { type: 'shot', id: -2, shell: 9, target: 1, x: 10, y: 3, z: 20, to: { x: 10, y: 0, z: 50 }, flight: 1 },
+    { type: 'shot', id: 1, shell: 10, target: 2, x: 0, y: 1, z: 0, to: { x: 5, y: 0, z: 5 }, flight: 1 },
+  ], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  sync.apply(v.frame(100.21), 0.016);
+  assert.deepEqual(aims, [[1, Math.PI / 2]], 'only the HQ shot (id -2 is HQ 1) aims');
+  assert.equal(dts.at(-1), 0.016);
+});
