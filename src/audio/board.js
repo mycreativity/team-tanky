@@ -14,7 +14,7 @@ import { RULES } from '../sim/rules.js';
 
 export const VOLLEY_VIEW = 60; // metres: a close-up, so sounds in view play at full level (mix.js place)
 const SECONDS = 10;
-const SHELL_SPEED = RULES.light.shellSpeed; // m/s, both guns
+const shellSpeed = () => RULES.light.shellSpeed; // m/s, both guns
 const MUZZLE_Y = 2, HIT_Y = 1.5;
 const HIT_CHANCE = 0.4, WATER_CHANCE = 0.25;
 const TANKS = [
@@ -39,7 +39,7 @@ export function volley(seed) {
   let n = 0; // hash index
   const rnd = () => hash2(seed, n++, 7);
   const fire = (t, from, to, outcome) => {
-    const flight = Math.hypot(to.x - from.x, to.z - from.z) / SHELL_SPEED;
+    const flight = Math.hypot(to.x - from.x, to.z - from.z) / shellSpeed();
     steps.push({ t: t - flight, events: [{ type: 'shot', id: from.id, target: to.id, x: from.x, y: MUZZLE_Y, z: from.z, to: { x: to.x, y: HIT_Y, z: to.z }, flight }] });
     steps.push({ t, events: outcome(to) });
   };
@@ -64,7 +64,7 @@ export function volley(seed) {
       if (from.id === KILL.target && t >= KILL.t) break; // a wreck does not shoot
       const foes = FOES[from.id];
       const to = tank(foes[Math.floor(rnd() * foes.length)]);
-      const flight = Math.hypot(to.x - from.x, to.z - from.z) / SHELL_SPEED;
+      const flight = Math.hypot(to.x - from.x, to.z - from.z) / shellSpeed();
       if (to.id === KILL.target && t + flight >= KILL.t - 0.3) continue; // after the kill only the scripted wreck hit
       const r = rnd();
       fire(t + flight, from, to, (target) => (r < HIT_CHANCE ? [hit(target, RULES[from.kind].damage)] : miss(from, target, rnd() < WATER_CHANCE)));

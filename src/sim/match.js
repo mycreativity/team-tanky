@@ -101,7 +101,7 @@ const SLOT_SPACING = 8; // metres between neighbouring slots of a group
 const SLOT_GAP = 7; // metres between two slots at least, after snapping
 const SLOT_SNAP = 3; // metres; a lattice point on blocked ground moves at most this far
 const SLOT_RINGS = 3; // lattice rings searched beyond the ones the group needs
-const START_GAP = 2 * Math.max(RULES.light.bodyRadius, RULES.heavy.bodyRadius) + 0.4; // metres between start tanks
+const startGap = () => 2 * Math.max(RULES.light.bodyRadius, RULES.heavy.bodyRadius) + 0.4; // metres between start tanks (read at use: ?admin overrides RULES after load)
 const YIELD_AFTER = 1; // seconds a tank is held by an idle tank of its side before that one gives way
 const YIELD_NEAR_DEST = 15; // metres; an idle tank this close to the mover's destination stays put
 const YIELD_CLEAR = 1; // metres beyond the two radii between a yield point and the mover's route
@@ -110,7 +110,7 @@ const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
 const BUILDING_R = 10; // metres; a base site without a footprint (length/width) counts as this circle round its centre
-const SPAWN_CLEAR = RULES.heavy.bodyRadius + 0.4; // metres from the building's front to where the search for a spawn spot starts
+const spawnClear = () => RULES.heavy.bodyRadius + 0.4; // metres from the building's front to where the search for a spawn spot starts
 const SPAWN_RING = 2; // metres between the rings searched for a spawn spot
 const SPAWN_SEARCH = 30; // metres from the start of the search to its last ring
 const SPAWN_GAP = 0.6; // metres between a new tank's body and any other
@@ -151,8 +151,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     const region = from ? regionAt(nav, from.x, from.z) : 0;
     const kinds = [...Array(RULES.duelStart.light).fill('light'), ...Array(RULES.duelStart.heavy).fill('heavy')];
     // In front of the base, or around the base itself when there is no room in front.
-    let slots = groupSlots(nav, region, block.x, block.z, kinds.length, facing, START_GAP);
-    if (!slots.ok || slots.points.length < kinds.length) slots = groupSlots(nav, region, base.x, base.z, kinds.length, facing, START_GAP);
+    let slots = groupSlots(nav, region, block.x, block.z, kinds.length, facing, startGap());
+    if (!slots.ok || slots.points.length < kinds.length) slots = groupSlots(nav, region, base.x, base.z, kinds.length, facing, startGap());
     if (!slots.ok || slots.points.length < kinds.length) throw new Error(`createMatch: no room for the start block at the ${base.kind} base`);
     // The light tanks in front.
     const ahead = (p) => (p.x - base.x) * Math.cos(facing) + (p.z - base.z) * Math.sin(facing);
@@ -275,7 +275,7 @@ export function spawnSpot(match, side, kind) {
   const site = (level.baseSites ?? []).find((s) => s.side === side) ?? null;
   const from = site ?? base;
   const facing = Math.atan2(centre.z - from.z, centre.x - from.x);
-  const ahead = site ? (site.length ? site.length / 2 : BUILDING_R) + SPAWN_CLEAR : START_AHEAD;
+  const ahead = site ? (site.length ? site.length / 2 : BUILDING_R) + spawnClear() : START_AHEAD;
   const ax = from.x + Math.cos(facing) * ahead, az = from.z + Math.sin(facing) * ahead;
   const start = planStart(nav, base);
   const region = start ? regionAt(nav, start.x, start.z) : 0;

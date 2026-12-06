@@ -36,6 +36,9 @@
 //                           the point marks, the score meters and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
+//   ?admin                  the balance page (src/admin) in place of the game: edit RULES values, then
+//                           [Test starten] opens ?sandbox&vsbot&level=<name> (the computer plays east)
+//                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
 //                           online page opens on the level last chosen on this device, else
 //                           island_02 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
@@ -145,6 +148,7 @@ import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
+import { applyStored, snapshot } from './admin/overrides.js';
 
 const DEFAULT_LEVEL = 'island_01'; // the sandbox's; online: net/levels.js
 const RAY_MAX = 20000; // metres
@@ -166,6 +170,7 @@ const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
+let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
 
 main().catch((err) => {
@@ -178,6 +183,12 @@ async function main() {
     const { openSoundBoard } = await import('./ui/sound_board.js');
     loading.finish();
     await openSoundBoard({ phone });
+    return;
+  }
+  if (params.has('admin')) { // the balance page in place of the game (src/admin): nothing else loads
+    const { openAdminPage } = await import('./admin/admin_page.js');
+    loading.finish();
+    openAdminPage({ storage: defaultStorage() });
     return;
   }
   // The whole level is loaded and checked before anything is drawn: never half a world.
@@ -208,6 +219,11 @@ async function main() {
   // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
   // `tracks` layer's resolution, for the sandbox and the online match alike.
   const sandbox = params.has('sandbox');
+  // ?admin's balance values: the offline match only (online play and the server never read them).
+  // Constants derived from RULES at module load would not see them: match.js START_GAP and
+  // SPAWN_CLEAR, audio/board.js SHELL_SPEED and audio/mix.js CRATER_* now read RULES at use.
+  if (params.has('vsbot')) botMod = await import('./sim/bot.js'); // only the test match needs the computer
+  const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear });
   stage.scene.add(terrain.group);
@@ -324,6 +340,11 @@ async function main() {
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
   } // ---- end of the online block
+  if (overridden) { // ?admin's values are in use: say so, with the way back
+    const b = document.body.appendChild(document.createElement('a'));
+    b.href = `${location.pathname}?admin`; b.textContent = 'Testwaarden actief';
+    b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;padding:3px 12px;border-radius:12px;background:#f2c200;color:#222;font:600 13px system-ui,sans-serif;text-decoration:none';
+  }
 
   let size = stage.resize();
   // geometry:screen: the distance where a prop is as small on this canvas (at the preset's
@@ -783,7 +804,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
-  let clock = createClock(stepMatch);
+  // ?vsbot (the ?admin test start): the computer plays the east side, the page the west
+  let driver = null;
+  const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1, { seed: (Math.random() * 2 ** 32) >>> 0 })) : null; };
+  newDriver();
+  const stepBot = (m) => { driver?.step(m); stepMatch(m); };
+  let clock = createClock(stepBot);
   let side = 0;
   let awake = false; // the match steps
   let lastAt = 0; // rAF time of the previous ticking frame; 0 while nothing ticks, so waking starts without a jump
@@ -925,7 +951,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     rematch() {
       nav = buildNavGrid(level);
       match = createMatch(level, nav, { mode: 'duel' });
-      clock = createClock(stepMatch);
+      newDriver();
+      clock = createClock(stepBot);
       selection.clear();
       showSelection();
       wear.clear();
