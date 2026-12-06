@@ -9,9 +9,9 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
-import { orderSalvage, salvageDoor } from '../src/sim/salvage.js';
+import { orderAuto, orderSalvage, salvageDoor } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -53,9 +53,10 @@ test('the pickup takes liftTime: the tank stands, the wreck goes from where it l
   }
   assert.ok(towedAt !== null && doneAt !== null, 'picked up and lifted');
   const took = (doneAt - towedAt) * SIM_DT;
-  assert.ok(took >= RULES.salvage.liftTime - 2 * SIM_DT && took <= RULES.salvage.liftTime + 3 + SIM_DT, `lift took ${took.toFixed(2)} s`); // plus the crane's turn, at most 3 s
+  assert.ok(took >= RULES.salvage.liftTime - 2 * SIM_DT && took <= RULES.salvage.liftTime + 6 + SIM_DT, `lift took ${took.toFixed(2)} s`); // plus the crane's turn, at most 3 s
   assert.ok(closest >= RULES.salvage.bodyRadius + RULES.light.bodyRadius, `the wreck swung through the hull (${closest.toFixed(2)} m from its centre)`);
   assert.ok(max < 1, `largest step of the wreck ${max.toFixed(3)} m`);
+  assert.ok(max / SIM_DT <= 8.5, `wreck peak speed ${(max / SIM_DT).toFixed(1)} m/s`);
   assert.ok(maxTurn < 0.2, `largest turn of the wreck ${maxTurn.toFixed(3)} rad`);
   assert.ok(Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) > 8, 'it was carried behind the tank');
 });
@@ -197,4 +198,27 @@ test('without a base building a load is still paid within deliverRadius of the H
   orderSalvage(m, 0, [m.tanks[0].id], 900);
   const log = deliver(m);
   assert.ok(log[log.length - 1].paid && !log[log.length - 1].exit, 'paid at the HQ, no door');
+});
+
+test('a lifting tank refuses move, salvage and auto orders as busy', () => {
+  const m = setup();
+  const s = m.tanks[0];
+  orderSalvage(m, 0, [s.id], 900);
+  while (!(s.tow?.lift > 0.2)) stepMatch(m);
+  m.wrecks.push({ id: 950, side: 1, kind: 'light', x: s.x + 20, z: s.z, heading: 0, turret: 0 });
+  assert.deepEqual(orderMove(m, 0, [s.id], s.x - 30, s.z), { ok: false, reason: 'busy' });
+  assert.deepEqual(orderSalvage(m, 0, [s.id], 950), { ok: false, reason: 'busy' });
+  assert.deepEqual(orderAuto(m, 0, [s.id], true), { ok: false, reason: 'busy' });
+  assert.equal(s.path, null);
+});
+
+test('a loaded tank resting in the sliver beside the door wall still gets a route to the approach point', () => {
+  const m = setup();
+  const s = m.tanks[0], p = salvageDoor(m, 0);
+  s.tow = { id: 900, side: 1, kind: 'light', x: s.x, z: s.z, heading: 0, turret: 0, prevX: s.x, prevZ: s.z, prevHeading: 0 };
+  s.x = p.x + p.nx * 9 - p.tx * 0 + p.nx * -7; s.z = p.z + p.nz * 9 + p.nz * -7; // 2 m out: near the approach point, not on its outer side
+  s.prevX = s.x; s.prevZ = s.z;
+  s.path = null;
+  for (let i = 0; i < secs(30) && !s.exit; i++) stepMatch(m);
+  assert.ok(s.exit, 'it docked instead of resting in the sliver');
 });

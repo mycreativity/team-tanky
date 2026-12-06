@@ -706,7 +706,7 @@ export function createTankView(stage, level, models, opts = {}) {
         if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
         if (tw) poseWreck(tw, w, TOW_LIFT, blend, rise); else { tw = buildWreck(w, TOW_LIFT, blend, rise); towed.set(w.id, tw); }
         tw.lod.visible = !(u.exit && (u.exit.hid & 2));
-        if (t.hook && tw.lod.visible && (lifting ? tp.lift > 0 : align > CABLE_ALIGN)) drawCable(t, tw);
+        if (t.hook && tw.lod.visible && !(u.exit && (u.exit.hid & 1)) && (lifting ? tp.lift > 0 : align > CABLE_ALIGN)) drawCable(t, tw);
         else if (tw.cable) tw.cable.visible = false;
       }
     }

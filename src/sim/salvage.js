@@ -61,6 +61,7 @@ const UNLOAD_WAIT = 0.6; // seconds a tank stands inside before it drives out
 const OUT_SIDE = 5; // metres along the wall the tank leaves to, clear of the next one waiting in front of the door
 const CRANE_ALIGN = 0.4; // rad: the lift starts once the crane points this close to the wreck (or after MAX_AIM s)
 const MAX_AIM = 3;
+const SWING_SPEED = 8; // m/s: the most the swinging wreck moves at
 const LIFT_LAG = 0.15, LIFT_SWING = 0.75; // the lift's shares: the hook goes down and takes up the slack, then the swing, then it settles
 
 /** The grid a salvage tank plans and drives on: the level as built (props, sea, bases) with no wrecks on it. */
@@ -108,6 +109,14 @@ const liveSalvage = (match, side, id) => {
   return t && t.side === side && t.hp > 0 && t.kind === 'salvage' && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out
 };
 
+/** Whether the tank is in the lift phase: it takes no orders until the wreck hangs behind it. */
+export const lifted = (t) => t.tow?.lift !== undefined;
+/** Whether the side's live tank `id` is in the lift phase. */
+export const isLifting = (match, side, id) => {
+  const t = match.tanks.find((k) => k.id === id);
+  return !!t && t.side === side && t.hp > 0 && lifted(t);
+};
+
 /**
  * The side's salvage tanks `ids` without a load fetch wreck `wreckId`. {ok: true}, or
  * {ok: false, reason}: 'ended' once match.result is set, 'invalid' (no such tank, or the wreck is
@@ -122,6 +131,7 @@ export function orderSalvage(match, side, ids, wreckId) {
     if (t && t.tow === null && !tanks.includes(t)) tanks.push(t);
   }
   const wreck = match.wrecks.find((w) => w.id === wreckId);
+  if (!tanks.length && ids.some((id) => isLifting(match, side, id))) return { ok: false, reason: 'busy' };
   if (!tanks.length || !wreck || !salvageable(wreck)) return { ok: false, reason: 'invalid' };
   let refused = null, any = false;
   for (const t of tanks) {
@@ -138,9 +148,10 @@ export function orderAuto(match, side, ids, on) {
   const set = [];
   for (const id of ids) {
     const t = liveSalvage(match, side, id);
-    if (t && !set.includes(t)) { t.auto = on; set.push(t); }
+    if (t && !set.includes(t) && !lifted(t)) { t.auto = on; set.push(t); }
   }
-  return set.length ? { ok: true, ids: set.map((t) => t.id) } : { ok: false, reason: 'invalid' };
+  if (set.length) return { ok: true, ids: set.map((t) => t.id) };
+  return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'invalid' };
 }
 
 /** The grid as built plus a block for every wreck (see the header: a wreck leaving gives its cells back). */
@@ -236,7 +247,7 @@ function fetching(match, t) {
 }
 
 function towing(match, t) {
-  if (t.tow.lift !== undefined) { lifting(match, t); return; }
+  if (lifted(t)) { lifting(match, t); return; }
   trail(t);
   if (dockSite(match, t.side)) {
     if (canDock(match, t)) startDock(match, t);
@@ -263,13 +274,17 @@ const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3
 /** The pickup: the crane turns to the wreck, then over liftTime the wreck is lifted and swung to the tow point (see the header). */
 function lifting(match, t) {
   const w = t.tow, f = t.liftFrom;
-  t.path = null; t.dest = null; // a move order during the lift waits for it
+  t.path = null; t.dest = null;
   if (w.lift === 0 && t.liftWait < MAX_AIM && Math.abs(angDiff(t.turret, Math.atan2(f.z - t.z, f.x - t.x))) > CRANE_ALIGN) { t.liftWait += SIM_DT; return; }
   w.prevX = w.x; w.prevZ = w.z; w.prevHeading = w.heading;
-  w.lift = Math.min(1, w.lift + SIM_DT / RULES.salvage.liftTime);
   // The load swings round the tank (the crane's slew), the shorter way, so it never passes through the hull: polar about the tank.
-  const q = towPoint(t, w.kind), s = smooth((w.lift - LIFT_LAG) / LIFT_SWING);
+  const q = towPoint(t, w.kind);
   const a0 = Math.atan2(f.z - t.z, f.x - t.x), r0 = Math.hypot(f.x - t.x, f.z - t.z), r1 = Math.hypot(q.x - t.x, q.z - t.z);
+  // The swing's peak speed is capped at SWING_SPEED (smoothstep peaks at 1.5x the mean), so liftTime is a minimum.
+  const dA = Math.abs(angDiff(Math.atan2(q.z - t.z, q.x - t.x), a0));
+  const swingTime = Math.max(RULES.salvage.liftTime * LIFT_SWING, 1.5 * Math.hypot(dA * Math.max(r0, r1), r1 - r0) / SWING_SPEED);
+  w.lift = Math.min(1, w.lift + SIM_DT * LIFT_SWING / swingTime);
+  const s = smooth((w.lift - LIFT_LAG) / LIFT_SWING);
   const a = a0 + angDiff(Math.atan2(q.z - t.z, q.x - t.x), a0) * s, r = r0 + (r1 - r0) * s;
   w.x = t.x + Math.cos(a) * r; w.z = t.z + Math.sin(a) * r;
   w.heading = f.heading + angDiff(t.heading, f.heading) * s;
@@ -299,8 +314,11 @@ const approachRaw = (p) => ({ x: p.x + p.nx * APPROACH, z: p.z + p.nz * APPROACH
 function canDock(match, t) {
   if (match.build[t.side].dockId !== null || t.exit) return false;
   const p = salvageDoor(match, t.side), a = approachRaw(p);
-  return Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && (t.x - p.x) * p.nx + (t.z - p.z) * p.nz >= 3;
+  return Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t);
 }
+
+/** On the outer side of the door plane (3 m out), so a tank never starts or rests in the sliver beside the wall. */
+const outerSide = (p, t) => (t.x - p.x) * p.nx + (t.z - p.z) * p.nz >= 3;
 
 /** Starts the trip through the door: the tank turns to it while the door opens, then rolls in until its load is wholly inside. */
 function startDock(match, t) {
@@ -348,7 +366,7 @@ function trail(t) {
 function goHome(match, t) {
   if (t.tow && dockSite(match, t.side)) {
     const p = salvageDoor(match, t.side), a = approachRaw(p);
-    if (Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR) { if (t.path) stopSoon(salvageNav(match), t); return; }
+    if (Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { if (t.path) stopSoon(salvageNav(match), t); return; }
     const nav = salvageNav(match), start = planStart(nav, t), region = start ? regionAt(nav, start.x, start.z) : 0;
     const q = nearestDrivable(nav, a.x, a.z, 6, region) ?? a;
     planRoute(nav, t, q.x, q.z);
