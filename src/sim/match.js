@@ -3,9 +3,9 @@
 // rules. The state changes only through orderMove, orderAttack and stepMatch, and all
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
 // the same match (orderBuy, below, is the fourth way in: a bought tank). Each tank drives by the rules in drive.js and fights by those in combat.js
-// (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also fills the
-// capture bars and the score meters and decides the result by the rules in capture.js and
-// score.js; a 'sandbox' match never does either and never ends.
+// (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also pays the
+// income and decides the result by the rules in result.js; a 'sandbox' match never does either
+// and never ends.
 // Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
 // of its own.
 //
@@ -56,11 +56,10 @@
 //
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
-// clock advances, and in a duel the capture bars move, the score meters run, the money comes
-// in (money.js: after the bars, so a point taken in this step pays in it, and before the
-// result, so a side whose last tank died with a light tank's price just reached stays in) and
-// the result is evaluated (capture.js, score.js), and the statistics count the step (stats.js). Once match.result is set a step does nothing at all: the clock, the tanks,
-// the shells in flight and the bar stay as they were, and orderMove and orderAttack refuse
+// clock advances, and in a duel the money comes in (money.js: before the result, so a side
+// whose last tank died with a light tank's price just reached stays in) and the result is
+// evaluated (result.js), and the statistics count the step (stats.js). Once match.result is
+// set a step does nothing at all: the clock, the tanks, the shells in flight stay as they were, and orderMove and orderAttack refuse
 // with the reason 'ended' (nothing changes).
 //
 // Money and buying (polish task 17): match.money and match.rate per side (money.js; income
@@ -89,8 +88,7 @@ import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
-import { capturePoints, emptyBars, stepCapture, stepResult } from './capture.js';
-import { stepScore } from './score.js';
+import { stepResult } from './result.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 
@@ -125,23 +123,17 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   const match = {
     level, nav, mode, combat, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [],
-    points: null, // the capture points (capture.js capturePoints), set below
-    capture: null, // one bar {owner, progress} per point
-    score: [0, 0], // the score meters, seconds (score.js)
-    scoring: [false, false], // which meter runs
     result: null,
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
     rate: [0, 0], // money a second per side, as last credited (money.js)
-    stats: createStats(), // per side: destroyed, lost, shots, hits, seconds on points (stats.js)
+    stats: createStats(), // per side: destroyed, lost, shots, hits, tanks bought (stats.js)
     tracks: createTrackLog(),
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
   };
-  match.points = capturePoints(level);
-  match.capture = emptyBars(match.points);
-  match.rate = [incomeRate(match.capture, 0), incomeRate(match.capture, 1)];
+  match.rate = [incomeRate(), incomeRate()];
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -309,7 +301,7 @@ function endAttack(t) {
 /**
  * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
  * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
- * mode 'duel' the capture bar and the result (capture.js). Nothing once match.result is set.
+ * mode 'duel' the money and the result (result.js). Nothing once match.result is set.
  */
 export function stepMatch(match) {
   if (match.result) return;
@@ -335,8 +327,6 @@ export function stepMatch(match) {
   endPlans(match);
   match.time += SIM_DT;
   if (match.mode === 'duel') {
-    stepCapture(match);
-    stepScore(match);
     stepMoney(match);
     stepResult(match);
   }

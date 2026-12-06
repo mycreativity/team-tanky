@@ -5,15 +5,13 @@
 //
 // API (task 08's match moments use the same object):
 //   cues.fire(name)               one cue by name (CUES): 'select' 'move' 'attack' 'refused' 'buy' 'button'
-//                                 'plateau_taken' 'plateau_lost' 'tank_lost' 'last_minute' 'win' 'lose'
+//                                 'tank_lost' 'last_minute' 'win' 'lose'
 //                                 'draw'. True when it sounded or buzzed; false when the repeat guard
 //                                 held it back (the same cue within MIN_GAP_MS) or the name is unknown.
 //   cues.select(ids)              a tap's {select: ids}: 'select' once; a double-tap that grows the first
 //                                 tank into its kind gives no second cue; an emptied selection none.
-//   cues.onEvents(events, side)   match events: 'captured' (any of the capture points) by `side` ->
-//                                 plateau_taken, by the other side -> plateau_lost (the cue names are
-//                                 older than the three points), `destroyed` of one of `side`'s tanks ->
-//                                 tank_lost (once per batch: two points taken at once sound once). A batch with 'ended' gives none of these: the end phrase has it.
+//   cues.onEvents(events, side)   match events: `destroyed` of one of `side`'s tanks -> tank_lost
+//                                 (once per batch). A batch with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
 //                                 'last_minute' once; the first frame with a result gives win / lose / draw.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch]); it is not cut.
@@ -33,8 +31,6 @@ export const CUES = {
   refused: { sound: 'cue_refused', haptic: 'double' },
   buy: { sound: 'cue_move', haptic: 'tick' }, // task 17: a tank bought; the order sound until a buy sound of its own is chosen
   button: { sound: 'cue_button', haptic: null },
-  plateau_taken: { sound: 'cue_plateau_taken', haptic: 'long' },
-  plateau_lost: { sound: 'cue_plateau_lost', haptic: 'long' },
   tank_lost: { sound: 'cue_tank_lost', haptic: 'long' },
   last_minute: { sound: 'cue_last_minute', haptic: null },
   win: { sound: 'cue_win', haptic: 'long' },
@@ -75,15 +71,12 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     },
 
     onEvents(events, side) {
-      let taken = false, lost = false, tank = false;
+      let tank = false;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
-        if (e.type === 'captured') { if (e.side === side) taken = true; else lost = true; }
-        else if (e.type === 'destroyed' && e.side === side) tank = true;
+        if (e.type === 'destroyed' && e.side === side) tank = true;
       }
-      if (taken) fire('plateau_taken');
-      if (lost) fire('plateau_lost');
       if (tank) fire('tank_lost');
     },
 

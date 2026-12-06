@@ -12,7 +12,7 @@
 // of kinds at 50 m, and 3 light + 1 heavy against the same mix at 50 m. The groups stand in
 // lines across the axis between them, facing each other. Each case runs on the open fixture
 // (flat grass, no trees: tests/helpers/level_fixture.js) and on island_01's open ground round
-// the big capture point (flat to 0.8 m over 100 x 30 m, no trees, no blocked ground). Per
+// the old big capture spot (flat to 0.8 m over 100 x 30 m, no trees, no blocked ground). Per
 // seed the sides swap ends (odd seeds: side 0 east) and every tank stands up to JITTER metres
 // off its spot, so the seeds differ in more than the hit rolls. A fight ends when a side has no
 // tank left, or after MAX_TIME (a draw).

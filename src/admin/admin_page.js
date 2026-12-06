@@ -8,10 +8,10 @@ import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, validValu
 
 const GROUPS = { light: 'Light tank', heavy: 'Heavy tank' };
 const BY_KEY = {
-  income: 'Money and buying', incomePerPoint: 'Money and buying', incomeBonus2: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
+  income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   uphillMin: 'Slopes',
-  captureTime: 'Match', captureTimeSmall: 'Match', scoreTarget: 'Match', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
+  matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
 const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
 

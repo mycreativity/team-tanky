@@ -9,24 +9,12 @@
 // player's orders go through (createBotDriver below, used by the lobby and the tests). What
 // it reads is what a player sees on screen: every live tank's place, kind and health (both
 // sides see the whole island), its own tanks' routes and attack targets (the page draws
-// them), the capture bars, the clock, and the island itself (drivable ground, heights). It
+// them), the clock, and the island itself (drivable ground, heights). It
 // never reads the enemy's routes, targets or reload.
 //
-// Three capture points (a level with capture_points.json; polish task 15): it splits its
-// force to take and hold two points. At the first think it times the route from its base to
-// each point (findNavPath, the time a tank needs) and picks the two it reaches first (the big
-// point wins a near tie: it counts as first unless another is BIG_TIE quicker; two small points
-// within SMALL_TIE of each other are a tie the seed breaks). The HOLD group (the heavies and the front light, below) goes to
-// the big point when it is one of the two, else to the nearer; the other lights hold the
-// other point (a lone light goes there too: with task 20's start of 1 light + 1 heavy the heavy
-// holds alone, so both points are taken from the start) (role 'hold' at that point: slots there, leash, last stand there). There is no
-// flanking then: the lights' point is their flank. A group whose point is already the bot's
-// moves on: while the enemy holds 2 points (its score runs) to the enemy's point nearest to
-// it, and while nobody scores and the other group has no fighting tank left, to the nearest
-// point that is not the bot's (an owned point stays owned while empty, so leaving it costs
-// nothing until an enemy steps in).
-// Focus fire, retreat, the dead-end rules and the reaction delay are the same. On a level with
-// one point everything below holds as it is.
+// The middle: the ring is gone (salvage step 1), so every tank contests the midpoint between the two
+// bases (r 12.5). The lights flank only while that spot is the bot's, which it never is now, so they
+// contest it too. Focus fire, retreat, the dead-end rules and the reaction delay are as below.
 //
 // Buying (task 17): it reads its own money (on the player's screen too) and buys at most one
 // tank a think, as the first order: about MIX lights for each heavy (one for one while it is
@@ -36,10 +24,10 @@
 // light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap,
 // the money and a free spawn spot are checked first). A bought tank joins the group that needs
 // it: the one furthest below its size at the first think, the hold group on a tie (so the hold
-// group first, then the lights' point); with one point it holds the ring.
+// group first, then the lights' point); it holds the middle.
 //
 // One level, "fair but beatable":
-//   - Roles: the heavies and the light nearest the front HOLD the capture ring, each at
+//   - Roles: the heavies and the light nearest the front HOLD the middle, each at
 //     its own slot a few metres from the centre (so they do not clump). The other lights
 //     are flankers (a lone light beside a heavy too). Until the ring is the bot's and no enemy is within SAFE_NEAR of it they
 //     CONTEST it: they take the two remaining slots, so the whole side fights for the ring
@@ -88,10 +76,6 @@ import { mulberry32 } from './rng.js';
 import { baseOf, orderMove, orderBuy, spawnSpot } from './match.js';
 import { canAfford } from './money.js';
 import { effectiveRange, orderAttack } from './combat.js';
-import { capturePoints } from './capture.js';
-import { scoringSide } from './score.js';
-import { findNavPath } from './navpath.js';
-import { planStart } from './drive.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 
@@ -120,8 +104,6 @@ const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres d
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
-const BIG_TIE = 0.1; // three points: the big one counts as reached first unless another is this much (10 %) quicker
-const SMALL_TIE = 0.1; // three points: small points within this much (10 %) of each other are a tie, broken by the seed
 const MIX = 2; // lights bought for each heavy
 const LOSING = 0.8; // own live health below this share of the enemy's: losing the fight, a heavy for each light
 const RESERVE = 50; // money kept back after RESERVE_AFTER seconds, while it has tanks
@@ -146,30 +128,14 @@ export function createBot(side, { seed = 1 } = {}) {
   let geo = null; // per match: site, bases, axis
   let flankSides = null;
   let decisions = 0; // thinks that decided (the others returned [] at once)
-  let groupSize = [0, 0]; // three points: the size of each group at the first think
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
   function setup(match) {
-    const points = capturePoints(match.level);
-    const site = points[0] ?? midpoint(baseOf(match.level, 0), baseOf(match.level, 1));
+    const site = midpoint(baseOf(match.level, 0), baseOf(match.level, 1));
     const own = baseOf(match.level, side), enemy = baseOf(match.level, foe);
     const ux0 = enemy.x - own.x, uz0 = enemy.z - own.z, len = Math.hypot(ux0, uz0) || 1;
-    geo = { site, r: site.r ?? 12.5, own, enemy, ux: ux0 / len, uz: uz0 / len, nx: -uz0 / len, nz: ux0 / len, sites: [site], multi: false };
-    if (points.length >= 3) {
-      // The two points it reaches first (see the header); the hold group's first.
-      const from = planStart(match.nav, own);
-      const time = points.map((p) => (from ? findNavPath(match.nav, from, p)?.cost : null) ?? Infinity);
-      // Small points in a near tie: the seed picks one, so two bots do not always race to the same flank.
-      if (Math.abs(time[1] - time[2]) <= SMALL_TIE * Math.min(time[1], time[2]) && rng() < 0.5) [time[1], time[2]] = [time[2], time[1]];
-      const eta = (i) => (i === 0 ? time[i] / (1 + BIG_TIE) : time[i]);
-      const two = points.map((p, i) => i).sort((a, b) => eta(a) - eta(b) || a - b).slice(0, 2);
-      if (two[1] === 0) two.reverse(); // the big point to the hold group
-      geo.points = points;
-      geo.targets = two; // per group (0 the hold group, 1 the lights): the index of its point
-      geo.site = points[two[0]]; geo.r = geo.site.r;
-      geo.multi = true;
-    }
+    geo = { site, r: 12.5, own, enemy, ux: ux0 / len, uz: uz0 / len, nx: -uz0 / len, nz: ux0 / len, sites: [site], multi: false };
     const a = rng() < 0.5 ? -1 : 1;
     flankSides = rng() < 0.6 ? [a, -a] : [a, a];
     nextAt = FIRST_THINK[0] + rng() * (FIRST_THINK[1] - FIRST_THINK[0]);
@@ -183,8 +149,7 @@ export function createBot(side, { seed = 1 } = {}) {
     const front = heavies.length && lights.length < 2 ? 0 : 1; // a lone light goes to the other group (task 20's start: 1 light + 1 heavy)
     const holders = [...heavies, ...lights.slice(0, front)];
     holders.forEach((t, i) => mem.set(t.id, fresh('hold', i)));
-    groupSize = [holders.length, lights.length - front];
-    lights.slice(front).forEach((t, i) => mem.set(t.id, geo.multi ? fresh('hold', i, 1) : fresh('flank', i))); // three points: group 1
+    lights.slice(front).forEach((t, i) => mem.set(t.id, fresh('flank', i)));
   }
 
   function fresh(role, slot, point = 0) {
@@ -201,31 +166,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   /** The point a tank's group holds ({x, z, r}). */
-  const siteOf = (m) => (geo.multi ? geo.points[geo.targets[m.point]] : geo.site);
-
-  /**
-   * Three points: a group on a point the bot already owns moves on (see the header): while the
-   * enemy scores, to the enemy's point nearest to it; while nobody scores and the other group
-   * has no fighting tank left, to the nearest point that is not the bot's.
-   */
-  function retarget(match, mine) {
-    const scoring = scoringSide(match.capture);
-    if (scoring === side) return;
-    const groups = [0, 1].map((g) => mine.filter((t) => mem.get(t.id)?.point === g && mem.get(t.id).role !== 'retreat'));
-    for (let g = 0; g < 2; g++) {
-      const group = groups[g];
-      if (!group.length || match.capture[geo.targets[g]].owner !== side) continue;
-      const want = scoring === foe ? (i) => match.capture[i].owner === foe
-        : groups[1 - g].length ? null : (i) => match.capture[i].owner !== side;
-      if (!want) continue;
-      const c = { x: group.reduce((a, t) => a + t.x, 0) / group.length, z: group.reduce((a, t) => a + t.z, 0) / group.length };
-      let best = -1;
-      geo.points.forEach((p, i) => { if (want(i) && (best < 0 || distTo(c, p) < distTo(c, geo.points[best]))) best = i; });
-      if (best < 0) continue;
-      geo.targets[g] = best;
-      for (const t of group) { const m = mem.get(t.id); m.goal = null; m.fails = 0; }
-    }
-  }
+  const siteOf = () => geo.site;
 
   function slotPoint(i, site = geo.site) {
     const { ux, uz, nx, nz } = geo;
@@ -304,7 +245,6 @@ export function createBot(side, { seed = 1 } = {}) {
     const buy = buyOrder(match, mine);
     if (buy) orders.push(buy);
 
-    if (geo.multi) retarget(match, mine);
     const used = new Set(); // tanks with an order this think
     const fighting = mine.filter((t) => mem.get(t.id).role !== 'retreat');
 
@@ -345,7 +285,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
     // 3. The flankers flank only while the ring is the bot's and no enemy is near it;
     // otherwise they contest it with the holders.
-    const safe = match.capture[0]?.owner === side && !foes.some((e) => distTo(e, geo.site) <= geo.r + SAFE_NEAR); // flankers exist with one point only
+    const safe = false; // nothing to own in the middle any more (the bot is rewritten in salvage task 8)
     for (const t of fighting) {
       const m = mem.get(t.id);
       if (!safe && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }
@@ -430,11 +370,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
   /** The memory of a tank new to the bot (bought): the group that needs it (see the header). */
   function joinGroup(mine) {
-    if (!geo.multi) return fresh('hold', mem.size);
-    const n = [0, 0];
-    for (const t of mine) { const m = mem.get(t.id); if (m && m.role !== 'retreat') n[m.point]++; }
-    const g = n[0] - groupSize[0] <= n[1] - groupSize[1] ? 0 : 1;
-    return fresh('hold', n[g], g);
+    return fresh('hold', mem.size);
   }
 
   /** The buy order of this think, or null (see the header). */

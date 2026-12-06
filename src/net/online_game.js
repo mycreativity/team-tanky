@@ -27,11 +27,11 @@
 //   (a later refresh opens on the device's own choice); a token carried in the hash (storage
 //   refused it) is handed to client.js. Only a level this player tapped is remembered.
 // - Picture: online_view.js turns the snapshots into units, shells, wrecks, craters, track
-//   stamps, capture, clock, result and events, interpolated 100 ms behind (interp.js), and
+//   stamps, clock, result and events, interpolated 100 ms behind (interp.js), and
 //   this file hands them to tank_view.js (update with alpha 1, showRoutes for the selected,
 //   setWrecks), the wear map (stampNew; restampAll after a full state, which also follows a
 //   reconnect), the combat view (render/combat_view.js), the match HUD (ui/match_hud.js) and
-//   the health bars (ui/health_bars.js); main.js reads units, events, capture, points and markSide for the edge markers.
+//   the health bars (ui/health_bars.js); main.js reads units, events and markSide for the edge markers.
 // - Orders: a tap with a selection sends move or attack at once and the ring shows at once
 //   (white for a move, amber on an attacked tank; red at once, at the point or on the attacked
 //   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
@@ -50,7 +50,7 @@
 // - Combat view (createCombatView(stage, level, {terrain, wear, kindOf}), as the sandbox's):
 //   every frame onEvents(the due events, 'crater' ones included: it stamps them into the wear
 //   map), update(shells, t, undefined, camera) with t the render time in match seconds (what a
-//   shell's t0 counts in), no shells once there is a result, setPoints(points) after a full state and setCapture(capture).
+//   shell's t0 counts in), no shells once there is a result.
 // - Craters (online_view.js createSceneSync, as wrecks): the combat view's ledger stamps each crater once, from the events
 //   and from syncCraters(the snapshot's list), which runs after every full state and whenever
 //   the list grows (a snapshot pushed out of online_view's queue hands out no events, but its
@@ -63,7 +63,7 @@
 //   changes; a new match empties them first (wreck ids repeat across matches). A wreck from
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
-//   hud.update({time: t, points, capture, score, side, result}) with `time` the elapsed match time. Shown only
+//   hud.update({time: t, side, result}) with `time` the elapsed match time. Shown only
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
@@ -75,7 +75,7 @@ import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
 import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, captureMoved, groundEvent } from '../ui/hints.js';
+import { enemyInView, groundEvent } from '../ui/hints.js';
 import { baseOf } from '../sim/match.js';
 import { buyStateInto, liveOf } from '../ui/buy_panel.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
@@ -260,20 +260,20 @@ export function createOnline(level, stage, terrain, models, wear, {
   // First-match hints (ui/hints.js): on while this player plays a running match; the model is fed once per frame.
   let hinting = false;
   const hintSelect = (ids) => { if (hints && ids.length) hints.event(ids.length === 1 ? 'select' : 'selectMany'); };
-  function hintFrame(now, viewRect, capture, matchT) {
+  function hintFrame(now, viewRect, matchT) {
     const on = state === 'playing' && seated() && view.hasMatch && !result;
     if (on !== hinting) { hinting = on; if (on) hints.start(); else hints.stop(); }
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), captureMoved(capture), matchT);
+      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), matchT);
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame
-  let events = [], capture = null, points = null, newMatch = false; // the last frame's, for the edge markers
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null }; // reused every frame
+  let events = [], newMatch = false; // the last frame's, for the edge markers
   let money = [0, 0];
-  const buyArgs = { money: 0, rate: 0, side: 0, capture: null, units: null }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
@@ -310,12 +310,10 @@ export function createOnline(level, stage, terrain, models, wear, {
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
     get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
-    /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks, events and capture, and the side
+    /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
     get events() { return events; },
-    get capture() { return capture; },
-    get points() { return points; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
@@ -326,25 +324,25 @@ export function createOnline(level, stage, terrain, models, wear, {
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
       tracks = f.tracks;
-      sync.apply(f); // wear map, effects, craters, wrecks and the capture rings (online_view.js createSceneSync)
+      sync.apply(f); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
-      events = f.events; capture = f.capture; points = f.points; newMatch = f.newMatch;
+      events = f.events; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       tanks.update(units, 1, viewRect);
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.points = f.points; hudArgs.capture = f.capture; hudArgs.score = f.score; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
         hud.update(hudArgs);
       }
       money = f.money;
       if (play.buyPanel && seated()) {
-        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.capture = f.capture; buyArgs.units = units;
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units;
         play.buyPanel.update(buyArgs);
       }
-      if (hints) hintFrame(time, viewRect, f.capture, f.t);
+      if (hints) hintFrame(time, viewRect, f.t);
       if (cues && inMatch() && view.hasMatch) cues.clock(f.t, f.result, side); // the last minute, and the end phrase with the end card
       drawBars(camera, size);
     },

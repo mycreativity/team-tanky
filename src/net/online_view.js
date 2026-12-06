@@ -12,9 +12,6 @@
 //             sending at the end, and the clock must stop with it instead of running on while
 //             the smoke is drawn (during play a late snapshot must not hold the shells)
 //   time      seconds left on the duel clock (the newest snapshot's), null in a sandbox
-//   points    [{x, z, r, size}] the capture points from the last full state ([] before one)
-//   capture   [{owner, progress}] one bar per point, the newest snapshot's
-//   score     [side 0, side 1] the score meters in seconds, the newest snapshot's
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
@@ -23,7 +20,7 @@
 //             drawn one: the 'destroyed' event does not carry it)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   result    null | {winner, reason}
-//   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, points},
+//   stats     the match statistics ([side 0, side 1] of {destroyed, lost, shots, hits, bought},
 //             src/net/protocol.js) from the last full state or the 'ended' event; null without
 //   events    the match events that became due this frame (their snapshot's time passed),
 //             without the effects (shot, hit, miss, destroyed) of snapshots more than
@@ -105,9 +102,6 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let routes = {};
-  let points = [];
-  let capture = [];
-  let score = [0, 0];
   let money = [0, 0];
   let rate = [0, 0];
   let time = null;
@@ -129,9 +123,6 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     routes = {};
-    points = [];
-    capture = [];
-    score = [0, 0];
     money = [0, 0];
     rate = [0, 0];
     time = null;
@@ -188,9 +179,6 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       routes = f.routes ?? {};
-      points = f.points ?? points;
-      capture = f.capture ?? capture;
-      score = f.score ?? score;
       money = f.money ?? money;
       rate = f.rate ?? rate;
       time = f.time ?? null;
@@ -213,8 +201,6 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
       routes = s.routes ?? {};
-      capture = s.capture ?? capture;
-      score = s.score ?? score;
       money = s.money ?? money;
       rate = s.rate ?? rate;
       time = s.time ?? null;
@@ -247,7 +233,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, points, capture, score, money, rate, shells: flying, wrecks, craters, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, shells: flying, wrecks, craters, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
@@ -262,12 +248,12 @@ const NO_WRECKS = [];
 /**
  * Hands a frame (createOnlineView().frame) to the views that draw the match: the wear map
  * (`wear`: stampNew, restampAll, clear), the combat view (`combat`: onEvents, syncCraters,
- * setPoints, setCapture, reset; createCombatView), the tank view's wrecks (`tanks`: setWrecks) and,
+ * reset; createCombatView), the tank view's wrecks (`tanks`: setWrecks) and,
  * when given, the sound (`audio`: onEvents, src/audio/engine.js; the same event lists, with
  * `kindOf(id)`, a shooter's kind, for the light or the heavy gun's sound) and `onEvents(events)`
  * (the interface cues, src/audio/cues.js: the same lists).
  * - A new match clears the wear map (tracks and craters), resets the combat view (smoke,
- *   shells, ring and its crater ledger) and empties the wrecks (ids repeat across matches)
+ *   shells and its crater ledger) and empties the wrecks (ids repeat across matches)
  *   before the new state is drawn.
  * - A reconnect into the same match keeps the wear map's craters: restampAll replays the full
  *   state's track log with them in place, and syncCraters adds those made while away.
@@ -276,8 +262,6 @@ const NO_WRECKS = [];
  *   pushed out of the pending queue hands out no events, but its craters are in the list).
  *   The combat view's ledger stamps each crater once.
  * - Wrecks: setWrecks after every full state and whenever their number changes.
- * - The capture rings: setPoints after every full state (a reconnect restores all three),
- *   setCapture every frame.
  */
 export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = () => 'light', onEvents = null }) {
   let craterCount = -1;
@@ -297,8 +281,6 @@ export function createSceneSync({ wear, combat, tanks, audio = null, kindOf = ()
       if (f.events.length) { combat.onEvents(f.events); if (audio) audio.onEvents(f.events, kindOf); if (onEvents) onEvents(f.events); }
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.wrecks.length !== wreckCount) { wreckCount = f.wrecks.length; tanks.setWrecks(f.wrecks); }
-      if (f.rebuild) combat.setPoints(f.points); // the rings where the server counts them
-      combat.setCapture(f.capture);
     },
   };
 }

@@ -37,12 +37,6 @@ export const HOW_TO_PLAY = [
       + '<g class="htp-note"><text x="20" y="56">go</text><text x="60" y="56">attack</text><text x="100" y="56">refused</text></g>'),
   },
   {
-    title: 'The points',
-    text: 'Hold 2 of the 3 points: your score runs, and a full score wins. Points earn money for new tanks (bottom right).',
-    art: svg('<circle class="htp-fill-you" cx="24" cy="28" r="8"/><circle class="htp-fill-you" cx="60" cy="28" r="12"/><circle class="htp-bar" cx="96" cy="28" r="8"/>'
-      + '<g class="htp-note"><text x="24" y="56">point</text><text x="60" y="56">Podium</text><text x="96" y="56">point</text></g>'),
-  },
-  {
     title: 'Many tanks',
     text: '[All] selects every tank. A double tap selects one kind in view. Hold [Box] and drag to select a few.',
     art: svg(`${RING('htp-pale', 22, 28, 19)}${TANK('htp-you', 22, 26)}${RING('htp-pale', 60, 46, 19)}${TANK('htp-you', 60, 44)}${RING('htp-pale', 98, 28, 19)}${TANK('htp-you', 98, 26)}`
@@ -68,7 +62,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   const title = document.createElement('h2');
   title.textContent = 'How to play';
   const goal = document.createElement('p');
-  goal.textContent = 'Destroy every enemy tank, or hold 2 of the 3 points until your score is full.';
+  goal.textContent = 'Destroy every enemy tank.';
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';

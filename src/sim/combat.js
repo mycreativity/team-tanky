@@ -118,7 +118,7 @@
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
 // first, then every tank aims and fires, then the destroyed tanks become wrecks. matchBusy
 // tells the page whether stepping would change anything (always in a duel until its result,
-// never after it; capture.js).
+// never after it; result.js).
 
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
@@ -460,7 +460,7 @@ export function amongTrees(level, x, z) {
 
 /**
  * True while stepping the match would change something the page shows: a duel that has not
- * ended (its clock runs towards RULES.matchTime and its capture bar may move, even with
+ * ended (its clock runs towards RULES.matchTime, even with
  * nobody driving), a shell in flight, a live tank with a path, speed, an attack order or a
  * turret off its hull, or two enemies in range and in sight of each other (computed from
  * where they stand, so a match that was never stepped, or restored, wakes too). With combat off

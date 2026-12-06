@@ -18,7 +18,6 @@ test('the table: every row of the spec, sound and haptic', () => {
   const want = {
     select: ['cue_select', 'tick'], move: ['cue_move', 'tick'], attack: ['cue_attack', 'tick'],
     refused: ['cue_refused', 'double'], buy: ['cue_move', 'tick'], button: ['cue_button', null],
-    plateau_taken: ['cue_plateau_taken', 'long'], plateau_lost: ['cue_plateau_lost', 'long'],
     tank_lost: ['cue_tank_lost', 'long'], last_minute: ['cue_last_minute', null],
     win: ['cue_win', 'long'], lose: ['cue_lose', 'long'], draw: ['cue_draw', 'long'],
   };
@@ -85,19 +84,12 @@ test('select: a group after a slow first tap, or without the first tank in it, i
   assert.equal(r.played.length, 4, 'tank 7 is not in the group');
 });
 
-test('events: a plateau taken by your side, one lost to the enemy, one of your tanks destroyed', () => {
+test('events: one of your tanks destroyed gives a cue, an enemy one does not', () => {
   const r = rig();
-  r.cues.onEvents([{ type: 'captured', side: 0 }], 0);
-  r.advance(200);
-  r.cues.onEvents([{ type: 'captured', side: 1 }], 0);
-  r.advance(200);
   r.cues.onEvents([{ type: 'destroyed', id: 3, side: 0 }], 0);
   r.advance(200);
   r.cues.onEvents([{ type: 'destroyed', id: 9, side: 1 }, { type: 'shot', id: 1 }, { type: 'lost', side: 0 }], 0);
-  assert.deepEqual(r.played, ['cue_plateau_taken', 'cue_plateau_lost', 'cue_tank_lost'], 'an enemy tank lost, and a shot, are not interface cues');
-  r.advance(200);
-  r.cues.onEvents([{ type: 'captured', side: 1 }], 1);
-  assert.equal(r.played.at(-1), 'cue_plateau_taken', 'seen from the other side');
+  assert.deepEqual(r.played, ['cue_tank_lost'], 'an enemy tank lost, and a shot, are not interface cues');
 });
 
 test('events: several of your tanks in one batch give one cue; the batch that ends the match is the phrase\'s', () => {

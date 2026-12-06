@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createFx, emitShot, emitBlast, startPlume, stepFx, fxActive, fxAlpha, poolAlive, clearFx, tracerAt,
-  captureArcInto, createCraterLedger, plumeStrength, LANES, PLUME, PLUME_MAX, K, WIND, FLASH_JITTER, spawn,
+  createCraterLedger, plumeStrength, LANES, PLUME, PLUME_MAX, K, WIND, FLASH_JITTER, spawn,
   BLASTS, COLUMN, COLUMN_MAX, GAS_FLOOR, SOLID_FROM, KINDS, SPEC,
   craterAfter, CRATER_LOOKAHEAD, FX_PRESET, THIN_VIEW, viewThin, setThin, pointCaps, pointDraw,
 } from '../src/render/combat_fx.js';
@@ -171,20 +171,6 @@ test('a shell is drawn along its line, with a trail that never reaches behind th
   assert.ok(Math.abs(out.hx - 25) < 1e-9);
   assert.ok(Math.abs(out.hx - out.tx - 6) < 0.01);
   assert.equal(tracerAt(shell, 10.5, 6, out), false, 'landed');
-});
-
-test('captureArcInto (what combat_view.js draws): base ring by owner, arc by the side the bar leans to', () => {
-  const out = { owner: 9, side: 9, fraction: 9 };
-  const arc = (c) => ({ ...captureArcInto(c, out) });
-  assert.equal(captureArcInto(null, out), out, 'written into out, nothing allocated');
-  assert.deepEqual(arc({ owner: null, progress: 0 }), { owner: -1, side: -1, fraction: 0 });
-  assert.deepEqual(arc({ owner: null, progress: 0.25 }), { owner: -1, side: 0, fraction: 0.25 });
-  assert.deepEqual(arc({ owner: null, progress: -0.5 }), { owner: -1, side: 1, fraction: 0.5 });
-  assert.deepEqual(arc({ owner: 1, progress: -1 }), { owner: 1, side: 1, fraction: 1 });
-  assert.deepEqual(arc({ owner: 0, progress: 0.4 }), { owner: 0, side: 0, fraction: 0.4 }, 'draining, still held');
-  assert.deepEqual(arc({ owner: 1, progress: 0.3 }), { owner: 1, side: 0, fraction: 0.3 }, 'held by 1, the other side taking it');
-  assert.deepEqual(arc(null), { owner: -1, side: -1, fraction: 0 });
-  assert.deepEqual(arc({ owner: 3, progress: 7 }), { owner: -1, side: 0, fraction: 1 });
 });
 
 test('the crater ledger stamps each crater once, whatever the order of events and snapshot', () => {

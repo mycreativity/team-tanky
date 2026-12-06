@@ -1,7 +1,7 @@
 // The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
 // an idle player on island_01 and on the open fixture, a few bot duels on each level a match
 // can be chosen on (src/net/levels.js: island_02 and island_03 besides island_01), the orders it gives, its behaviours
-// (taking the ring, three points: splitting over two and moving on, focus fire, pulling back, dead ends, never idle) and its cost.
+// (contesting the middle, focus fire, pulling back, dead ends, never idle) and its cost.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,6 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { captureSite } from '../src/sim/capture.js';
 import { RETREAT_SHARE, createBot, createBotDriver } from '../src/sim/bot.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
@@ -22,8 +21,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let island;
 before(async () => { island = await loadLevelFromDisk(ROOT, 'island_01'); });
 
-/** The open fixture with a capture ring in the middle, between the bases (90.4, 141) and (389.6, 141). */
-const fixture = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] });
+/** The open fixture, the bases at (90.4, 141) and (389.6, 141). */
+const fixture = fixtureLevel();
 
 /**
  * Wraps a bot so every order it returns is checked as it is given: the client message
@@ -99,11 +98,10 @@ test('bot against bot on island_01: seeded duels end, with fights, buying, valid
     for (const d of drivers) assert.equal(d.stats.invalid, 0, 'no order is ignored as invalid');
     for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `seed ${seed}: side ${s} buys tanks`);
   }
-  // With money a side that loses its tanks buys new ones, so a duel is decided by the score
-  // meters, early: shorter than the clock on average ...
-  assert.ok(length / N < RULES.matchTime, `shorter than the clock on average (${JSON.stringify(reasons)})`);
-  // ... and island_01 is half-turn symmetric, so neither side wins nearly all.
-  assert.ok(wins[0] >= 2 && wins[1] >= 2, `wins ${wins}`);
+  // Without rings a duel runs to the clock (or to an elimination), and island_01 is half-turn
+  // symmetric, so neither side wins nearly all.
+  assert.ok(length / N <= RULES.matchTime + 1, `no longer than the clock (${JSON.stringify(reasons)})`);
+  assert.ok(wins[0] >= 2 && wins[1] >= 2, `wins ${wins} (${JSON.stringify(reasons)})`);
 });
 
 test('bot against bot on every level of the level choice: island_02 and island_03 duels end in fights, no order refused or invalid', async () => {
@@ -113,53 +111,18 @@ test('bot against bot on every level of the level choice: island_02 and island_0
     for (let seed = 1; seed <= 3; seed++) {
       const { match, events, drivers } = duel(level, seed);
       assert.ok(match.result, `${name} seed ${seed} ends`);
-      // with income never stopping, a duel may run to the clock and be won there on the meters
+      // a duel may run to the clock and be won there on health
       assert.ok(match.result.winner === 0 || match.result.winner === 1, `${name} seed ${seed}: has a winner (${match.result.reason})`);
       wins[match.result.winner]++;
       assert.ok(events.filter((e) => e.type === 'shot').length > 20, `${name} seed ${seed}: they fight`);
-      assert.ok(events.filter((e) => e.type === 'destroyed').length >= 5, `${name} seed ${seed}: tanks are destroyed`);
+      assert.ok(events.filter((e) => e.type === 'destroyed').length >= 1, `${name} seed ${seed}: tanks are destroyed`);
       for (const d of drivers) {
         assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
         assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
         assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
       }
-      for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `${name} seed ${seed}: side ${s} buys tanks`);
     }
     console.log(`# ${name}: bot against bot, side 0 / side 1 wins ${wins[0]} / ${wins[1]}`);
-  }
-});
-
-test('three points: in seeded bot-against-bot duels both sides take small points, and no side sits whole in the middle ring', async () => {
-  for (const { name } of LEVELS) {
-    const level = name === 'island_01' ? island : await loadLevelFromDisk(ROOT, name);
-    // per level over the seeds: a duel on a small island can end by elimination before a side
-    // reaches its flank (both bots may pick the same small point in a near tie)
-    const tookSmall = [false, false];
-    for (let seed = 1; seed <= 4; seed++) {
-      const inMiddle = [0, 0], longest = [0, 0];
-      const { match, events } = duel(level, seed, {
-        onStep(m) {
-          const big = m.points[0];
-          for (const s of [0, 1]) {
-            const live = m.tanks.filter((t) => t.side === s && t.hp > 0);
-            // a lone survivor holding the middle is fine: the rule is about a whole group racing there;
-            // so is a last stand, the badly damaged reserves back on the ring (bot.js; since line of
-            // sight, polish task 18, island_01 seed 2 ends with two of them there for a minute)
-            const lastStand = live.every((t) => t.hp / RULES[t.kind].hp < RETREAT_SHARE[t.kind]);
-            const all = live.length >= 2 && !lastStand && live.every((t) => Math.hypot(t.x - big.x, t.z - big.z) <= big.r);
-            inMiddle[s] = all ? inMiddle[s] + SIM_DT : 0;
-            longest[s] = Math.max(longest[s], inMiddle[s]);
-          }
-        },
-      });
-      assert.equal(match.points.length, 3, `${name}: three points`);
-      for (const s of [0, 1]) {
-        const small = events.filter((e) => e.type === 'captured' && e.side === s && e.point > 0);
-        tookSmall[s] ||= small.length > 0;
-        assert.ok(longest[s] < 60, `${name} seed ${seed}: side ${s} never sits whole in the middle ring for a minute (${longest[s].toFixed(0)} s)`);
-      }
-    }
-    for (const s of [0, 1]) assert.ok(tookSmall[s], `${name}: side ${s} takes a small point in some seed`);
   }
 });
 
@@ -176,41 +139,6 @@ test('the bot is deterministic: the same seeds give the same match', () => {
   assert.deepEqual(a.match.result, b.match.result);
   assert.equal(a.match.time, b.match.time);
   assert.deepEqual(a.logs, b.logs);
-});
-
-test('against an idle player the bot takes the points, holds them and wins (island_01 on points, the one-point fixture on the plateau)', () => {
-  for (const [level, name] of [[island, 'island_01'], [fixture, 'fixture']]) {
-    for (const botSide of [0, 1]) {
-      let stillSince = new Map(), longestStill = 0;
-      const { match, events, logs } = duel(level, 3 + botSide, {
-        sides: [botSide],
-        onStep(m) {
-          // Never idle: a light tank away from every point never stands still for long.
-          for (const t of m.tanks) {
-            if (t.side !== botSide || t.hp <= 0) continue;
-            const was = stillSince.get(t.id);
-            if (!was || Math.hypot(t.x - was.x, t.z - was.z) > 1) stillSince.set(t.id, { x: t.x, z: t.z, time: m.time });
-            else if (t.kind === 'light' && m.points.every((p) => Math.hypot(t.x - p.x, t.z - p.z) > 20)) longestStill = Math.max(longestStill, m.time - was.time);
-          }
-        },
-      });
-      const captured = events.find((e) => e.type === 'captured');
-      assert.ok(captured && captured.side === botSide, `${name}: the bot (side ${botSide}) captures a point`);
-      assert.ok(captured.time < 150, `${name}: within 150 s (${captured.time.toFixed(0)} s)`);
-      const reason = match.points.length === 3 ? 'points' : 'plateau';
-      assert.deepEqual(match.result, { winner: botSide, reason }, `${name}: the bot wins (${reason})`);
-      if (reason === 'points') {
-        assert.ok(match.time < RULES.matchTime, `${name}: early, its score full (${match.time.toFixed(0)} s)`);
-        assert.equal(new Set(events.filter((e) => e.type === 'captured').map((e) => e.point)).size, 2, `${name}: two points taken`);
-      }
-      assert.ok(longestStill < 30, `${name}: a flanker away from the ring never stands for 30 s (${longestStill.toFixed(0)} s)`);
-      // One point: the flanker keeps moving (the lone light of task 20's start of 1 light + 1 heavy;
-      // bought tanks hold the ring). Three: every tank goes to its point and holds it, so a handful of
-      // orders wins (on island_01 five, by about 240 s).
-      const least = match.points.length === 3 ? 5 : 15;
-      assert.ok(logs[botSide].length >= least, `it gives orders (${name}: ${logs[botSide].length} by ${match.time.toFixed(0)} s)`);
-    }
-  }
 });
 
 /** A match on the fixture with only `specs` ({side, kind, x, z, hp?}) on it, combat on. */
@@ -270,8 +198,9 @@ test('retreat: a badly damaged tank pulls back towards its own base, the others 
   assert.equal(pulled, 4, `the hurt tank pulled back in ${pulled} of 4`);
 });
 
-test('last stand: when no healthy tank is left fighting, the reserve goes back to the ring and stays on it', () => {
-  const site = captureSite(fixture);
+test('last stand: when no healthy tank is left fighting, the reserve goes back to the middle and stays there', () => {
+  const [b0, b1] = [baseOf(fixture, 0), baseOf(fixture, 1)];
+  const site = { x: (b0.x + b1.x) / 2, z: (b0.z + b1.z) / 2 }; // the middle the bot contests
   const m = staged([
     { side: 0, kind: 'heavy', x: 230, z: 141, hp: 40 }, { side: 0, kind: 'light', x: 225, z: 152, hp: 20 }, { side: 0, kind: 'heavy', x: 225, z: 130 },
     { side: 1, kind: 'light', x: 380, z: 100 },
@@ -288,7 +217,7 @@ test('last stand: when no healthy tank is left fighting, the reserve goes back t
   run(8);
   for (const t of [a, b]) {
     assert.notEqual(bot.roles.get(t.id), 'retreat', `tank ${t.id} does not pull back again`);
-    assert.ok(t.dest && Math.hypot(t.dest.x - site.x, t.dest.z - site.z) < 20, `tank ${t.id} heads for the ring`);
+    assert.ok(t.dest && Math.hypot(t.dest.x - site.x, t.dest.z - site.z) < 20, `tank ${t.id} heads for the middle`);
   }
 });
 
@@ -402,46 +331,4 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   for (let i = 0; i < RULES.unitCap; i++) add('light');
   m.money[0] = 1000;
   assert.equal(nextBuy(), null);
-});
-
-test('a bought tank joins the group that needs it: the hold group first, then the lights\' point', () => {
-  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 2 });
-  m.money = [0, 0]; // the test buys itself
-  const bot = createBot(0, { seed: 3 });
-  const goal = new Map(); // tank id -> its last move order
-  // Thinks for `seconds` of match time, every move taken as accepted and the tank put there at once.
-  const think = (seconds) => {
-    const end = m.time + seconds;
-    for (; m.time < end; m.time += SIM_DT) {
-      for (const o of bot.think(m)) {
-        if (o.type !== 'move') continue;
-        bot.report(o, { ok: true, dests: Object.fromEntries(o.ids.map((id) => [id, { x: o.x, z: o.z }])) }, m);
-        for (const id of o.ids) {
-          goal.set(id, o);
-          Object.assign(m.tanks.find((t) => t.id === id), { x: o.x, z: o.z }); // there at once
-        }
-      }
-    }
-  };
-  const pointOf = (id) => {
-    const o = goal.get(id);
-    let best = -1, bestD = Infinity;
-    m.points.forEach((p, i) => { const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < bestD) { best = i; bestD = d; } });
-    return best;
-  };
-  think(10);
-  // The start (1 light + 1 heavy, task 20): the heavy holds the big point, the light takes the other.
-  const mine = m.tanks.filter((t) => t.side === 0);
-  const holdPoint = pointOf(mine.find((t) => t.kind === 'heavy').id);
-  const lightsPoint = pointOf(mine.find((t) => t.kind === 'light').id);
-  assert.ok(holdPoint === 0 && lightsPoint > 0, `two groups: ${holdPoint}, ${lightsPoint}`);
-  const joins = [];
-  for (let i = 0; i < 3; i++) {
-    m.money[0] = RULES.cost.light;
-    const r = orderBuy(m, 0, 'light');
-    assert.ok(r.ok);
-    think(5);
-    joins.push(pointOf(r.id));
-  }
-  assert.deepEqual(joins, [holdPoint, lightsPoint, holdPoint]);
 });

@@ -1,8 +1,7 @@
 // Money and the buy buttons (polish task 17; style.css #money, #buy), driven by plain data so the
 // sandbox and the online game use it alike:
 //   - top left, beside the menu button: your money and what it earns, "340 · +14/s" (whole units,
-//     src/sim/money.js). When the two-point bonus starts (you own 2 of the 3 points) the rate
-//     pulses once (CSS opacity; a restart swaps two identical keyframes, data-pulse a/b).
+//     src/sim/money.js).
 //   - bottom right, within thumb reach: one button per tank kind with a small picture of the tank
 //     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
 //     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
@@ -12,12 +11,11 @@
 //     still gets the refused cue from the caller.
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
 // its bar in steps of FILL_STEPS); a frame allocates nothing unless one of them changed. The pure
-// helpers (moneyText, buyStateInto, bonusOn, liveOf) have Node tests; the DOM is made only by
+// helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
 // createBuyPanel.
 
 import { RULES } from '../sim/rules.js';
-import { SLACK, canAfford, pointsOwned } from '../sim/money.js';
-import { HOLD_TO_SCORE } from '../sim/score.js';
+import { SLACK, canAfford } from '../sim/money.js';
 
 export const BUY_KINDS = ['light', 'heavy'];
 const FILL_STEPS = 50; // the bar moves in 2 % steps
@@ -37,11 +35,6 @@ export function moneyText(money, rate) {
 /** The one tank counter: live tanks of any kind over the cap, "5/8". */
 export function tankCountText(live) {
   return `${live}/${RULES.unitCap}`;
-}
-
-/** Whether `side` gets the two-point bonus with the bars `capture`. */
-export function bonusOn(capture, side) {
-  return pointsOwned(capture, side) >= HOLD_TO_SCORE;
 }
 
 /** Live tanks of `side` among `units`. */
@@ -65,7 +58,7 @@ export function buyStateInto(money, live, kind, out) {
 /**
  * @param {HTMLElement} parent the game's buttons layer (ui/hud.js #controls)
  * @param {{onBuy(kind: string): void}} opts
- * @returns {{money: HTMLElement, buttons: HTMLElement, update({money, rate, side, capture, units}): void}}
+ * @returns {{money: HTMLElement, buttons: HTMLElement, update({money, rate, side, units}): void}}
  */
 export function createBuyPanel(parent, { onBuy }) {
   const money = document.createElement('div');
@@ -93,20 +86,15 @@ export function createBuyPanel(parent, { onBuy }) {
   parent.appendChild(money);
   parent.appendChild(group);
 
-  const shown = { money: -1, rate: -1, bonus: false, live: -1 };
+  const shown = { money: -1, rate: -1, live: -1 };
   const _s = { state: 'short', fill: 0 };
   return {
     money,
     buttons: group,
-    update({ money: cash = 0, rate = 0, side = 0, capture = null, units = null } = {}) {
+    update({ money: cash = 0, rate = 0, side = 0, units = null } = {}) {
       const whole = wholeMoney(cash), r = Number.isFinite(rate) ? Math.round(rate) : 0;
       if (whole !== shown.money) { shown.money = whole; amount.textContent = String(whole); }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = `+${r}/s`; }
-      const bonus = bonusOn(capture, side);
-      if (bonus !== shown.bonus) {
-        shown.bonus = bonus;
-        if (bonus) rateEl.dataset.pulse = rateEl.dataset.pulse === 'a' ? 'b' : 'a'; // pulses once
-      }
       const live = liveOf(units, side);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
       for (const k of buttons) {

@@ -36,7 +36,7 @@ test('after a reconnect mid-match the count comes from the full state', () => {
     type: 'full', side: 1, state: 'playing', mode: 'duel', t: 120, time: 480,
     tanks: [T(1, 0, 'light', 10), T(2, 0, 'heavy', 20), T(6, 1, 'light', 50)],
     routes: {}, wrecks: [[3, 0, 'light', 30, 30, 1, 1.5], [7, 1, 'heavy', 60, 60, 0, 0]], shells: [], craters: [],
-    capture: { owner: null, progress: 0 }, result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] },
+    result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] },
   }, 0);
   const f = view.frame(1);
   assert.deepEqual(forceCountInto(f.units, f.side, forceCount()), { you: { light: 1, heavy: 0 }, enemy: { light: 1, heavy: 1 } });

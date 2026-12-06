@@ -19,8 +19,8 @@
 //     TANK_RADIUS metres off the footprint, and every tank of the start block (createMatch, on the
 //     grid with both bases) stands MARGIN metres clear of it with its body (RULES bodyRadius), in
 //     the same place as without the bases (the buildings move no start slot);
-//   - routes: on the grid with both bases, there is a route from each side's start point to every
-//     capture point and to the other side's start point.
+//   - routes: on the grid with both bases, there is a route from each side's start point to the
+//     other side's start point.
 // Search: per side, round the start point, every 2 m, from BEHIND metres back (away from the
 // island centre, the midpoint of the bases) to AHEAD metres forward and up to SIDEWAYS metres to
 // either side, within REACH metres; the passing spot with the lowest distance + LEAN * (metres
@@ -141,7 +141,7 @@ export function routeProblems(level, sites) {
   const problems = [];
   starts.forEach((from, s) => {
     if (!from) { problems.push(`side ${s}: no start point on the grid`); return; }
-    const goals = [...l.points.map((p, i) => ({ ...p, name: `capture point ${i}` })), { ...starts[1 - s], name: `the other start point` }];
+    const goals = [{ ...starts[1 - s], name: `the other start point` }];
     for (const g of goals) {
       if (g.x === undefined || !findNavPath(nav, from, { x: g.x, z: g.z })) problems.push(`side ${s}: no route to ${g.name}`);
     }

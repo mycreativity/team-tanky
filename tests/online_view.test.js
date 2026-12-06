@@ -7,18 +7,16 @@ import { STAMP_FLOATS } from '../src/sim/drive.js';
 // Messages in the wire format of src/net/protocol.js.
 const T = (id, side, x, z, o = {}) => [id, side, o.kind ?? 'light', x, z, o.heading ?? 0, o.turret ?? 0, o.hp ?? 100, o.mud ?? 0];
 const stamps = (from, n, v = 1) => ({ from, stride: STAMP_FLOATS, data: Array.from({ length: n * STAMP_FLOATS }, (_, i) => v + i) });
-const POINTS = [{ x: 240, z: 141, r: 12.5, size: 'big' }, { x: 240, z: 81, r: 8, size: 'small' }, { x: 240, z: 201, r: 8, size: 'small' }];
 const full = (o = {}) => ({
   type: 'full', side: 0, state: 'playing', mode: 'duel', t: 5, time: 595,
   tanks: [T(1, 0, 10, 10), T(6, 1, 50, 50)],
   routes: { 1: { dest: { x: 20, z: 10 }, path: [{ x: 15, z: 10 }, { x: 20, z: 10 }], target: null } },
   wrecks: [[3, 0, 'heavy', 30, 30, 1, 1.5]], shells: [], craters: [[40, 40, 2.5]],
-  points: POINTS, capture: [{ owner: null, progress: 0.25 }, { owner: 1, progress: -1 }, { owner: null, progress: 0 }], score: [0, 0],
   result: null, stamps: stamps(0, 3), ...o,
 });
 const snap = (t, o = {}) => ({
   type: 'snap', t, time: 600 - t, tanks: [T(1, 0, 10 + (t - 5) * 10, 10), T(6, 1, 50, 50)],
-  routes: {}, shells: [], capture: [{ owner: 0, progress: 0.5 }, { owner: 1, progress: -1 }, { owner: null, progress: 0 }], score: [0, 0.2],
+  routes: {}, shells: [],
   events: [], stamps: stamps(3, 0), ...o,
 });
 
@@ -37,7 +35,7 @@ test('track log appends contiguous stamps, skips an overlap, refuses a gap or a 
   assert.equal(log.data[3003 * STAMP_FLOATS], 1 + 2999 * STAMP_FLOATS);
 });
 
-test('a full state gives units with own routes, wrecks, craters, capture and the match clock for the HUD', () => {
+test('a full state gives units with own routes, wrecks, craters and the match clock for the HUD', () => {
   const v = createOnlineView();
   assert.deepEqual(v.applyFull(full(), 100), { newMatch: true });
   const f = v.frame(100.2);
@@ -56,9 +54,7 @@ test('a full state gives units with own routes, wrecks, craters, capture and the
   // protocol's seconds left: `t` is match time, `time` the seconds left.
   assert.ok(f.t >= 5 && f.t < 6, `t ${f.t}`);
   assert.equal(f.time, 595);
-  assert.deepEqual(f.points, POINTS);
-  assert.deepEqual(f.capture, [{ owner: null, progress: 0.25 }, { owner: 1, progress: -1 }, { owner: null, progress: 0 }]);
-  assert.deepEqual(f.score, [0, 0]);
+  for (const k of ['points', 'capture', 'score']) assert.equal(k in f, false, `no ${k} in a frame`);
   const g = v.frame(100.3);
   assert.equal(g.rebuild, false, 'rebuild only once');
 });
@@ -87,13 +83,10 @@ test('snap stamps and events wait until their time is drawn', () => {
   assert.deepEqual(late.craters.at(-1), { x: 1, z: 2, r: 3 });
   assert.ok(!late.units.some((u) => u.id === 6), 'tank 6 gone as its wreck appears');
   assert.equal(v.frame(100.3).events.length, 0, 'events once');
-  // a snap's routes replace the older ones (tank 1 arrived: no route any more); capture is the newest
+  // a snap's routes replace the older ones (tank 1 arrived: no route any more)
   const own = late.units.find((u) => u.id === 1);
   assert.equal(own.path, undefined);
   assert.equal(own.dest, undefined);
-  assert.deepEqual(late.capture, [{ owner: 0, progress: 0.5 }, { owner: 1, progress: -1 }, { owner: null, progress: 0 }]);
-  assert.deepEqual(late.score, [0, 0.2]);
-  assert.deepEqual(late.points, POINTS, 'the points stay from the full state');
 });
 
 test('the ended event sets the result; shells fly until render time passes their landing', () => {
@@ -176,7 +169,7 @@ test('back after snapshots kept coming with no frames: state applied, only the l
     const t = 5 + k / 15;
     const events = [{ type: 'shot', id: 1, shell: k, target: 6, x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 1 }, flight: 0.5 }];
     if (k === 75) {
-      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 }, { type: 'captured', side: 0 });
+      events.push({ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0, by: 1 }, { type: 'crater', x: 7, z: 8, r: 2 });
     }
     if (k === n - 20) events.push({ type: 'ended', winner: 0, reason: 'eliminated' });
     v.applySnap(snap(t, { tanks: [T(1, 0, 10, 10)], stamps: stamps(3 + k - 1, 1), events }), 95 + t);
@@ -193,7 +186,7 @@ test('back after snapshots kept coming with no frames: state applied, only the l
   assert.equal(f.tracks.count, 3 + n - 1, 'every stamp up to render time');
   // snapshot 75 was pushed out of the pending cap long before the frame: applied, events not handed out
   assert.ok(n - 75 > MAX_PENDING);
-  assert.ok(!f.events.some((e) => e.type === 'captured'), 'events of snapshots pushed out of the pending cap are not handed out');
+  assert.ok(!f.events.some((e) => e.type === 'crater' && e.x === 7), 'events of snapshots pushed out of the pending cap are not handed out');
 });
 
 // Fakes with the contracts of wear_map.js (clear empties tracks and craters; restampAll keeps
@@ -211,11 +204,9 @@ function fakeViews() {
   const ledger = createCraterLedger();
   const stamp = (c) => { if (ledger.add(c.x, c.z)) wear.stampCrater(c.x, c.z, c.r); };
   const combat = {
-    resets: 0, capture: null, points: null, effects: [],
-    setPoints(p) { combat.points = p; },
+    resets: 0, effects: [],
     onEvents(events) { for (const e of events) { if (e.type === 'crater') stamp(e); else combat.effects.push(e.type); } },
     syncCraters(list) { for (const c of list) stamp(c); },
-    setCapture(c) { combat.capture = c; },
     reset() { ledger.clear(); combat.resets++; },
   };
   const tanks = { wrecks: null, setWrecks(w) { tanks.wrecks = w.map((x) => x.id); log.push(tanks.wrecks); } };
@@ -233,8 +224,6 @@ test('scene sync: craters once from events and lists, kept on a reconnect, clear
   assert.equal(combat.resets, 1);
   assert.deepEqual(wear.craters, [{ x: 40, z: 40, r: 2.5 }]);
   assert.deepEqual(tanks.wrecks, [3]);
-  assert.deepEqual(combat.capture, [{ owner: null, progress: 0.25 }, { owner: 1, progress: -1 }, { owner: null, progress: 0 }]);
-  assert.deepEqual(combat.points, POINTS, 'the rings where the server counts them');
   // A snap with a destruction and a crater: the event stamps it, the grown list does not again.
   v.applySnap(snap(5.1, {
     events: [{ type: 'destroyed', id: 6, side: 1, kind: 'light', x: 50, z: 50, heading: 0.5, by: 1 }, { type: 'crater', x: 1, z: 2, r: 3 }],
@@ -255,10 +244,8 @@ test('scene sync: craters once from events and lists, kept on a reconnect, clear
   assert.equal(combat.resets, 1, 'smoke kept on a reconnect');
   assert.deepEqual(wear.craters.map((c) => c.x), [40, 1, 70]);
   assert.deepEqual(tanks.wrecks, [3, 6, 7]);
-  assert.deepEqual(combat.points, POINTS, 'a reconnect restores the points');
-  assert.equal(combat.capture.length, 3, 'and the three bars');
   // A rematch: wear map cleared, combat view reset (its ledger too), wrecks emptied first.
-  v.applyFull(full({ t: 0, wrecks: [], craters: [], stamps: stamps(0, 0), capture: [{ owner: null, progress: 0 }, { owner: null, progress: 0 }, { owner: null, progress: 0 }] }), 110);
+  v.applyFull(full({ t: 0, wrecks: [], craters: [], stamps: stamps(0, 0) }), 110);
   sync.apply(v.frame(110.1));
   assert.equal(wear.clears, 2);
   assert.equal(combat.resets, 2);
@@ -320,7 +307,7 @@ test('scene sync: onEvents (the interface cues) gets the same event list, only w
   v.applyFull(full(), 100);
   sync.apply(v.frame(100.1));
   assert.equal(got.length, 0);
-  v.applySnap(snap(5.1, { events: [{ type: 'captured', side: 0 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  v.applySnap(snap(5.1, { events: [{ type: 'halted', id: 1 }], tanks: [T(1, 0, 11, 10)] }), 100.1);
   const f = v.frame(100.21);
   sync.apply(f);
   assert.equal(got.length, 1);
@@ -328,9 +315,9 @@ test('scene sync: onEvents (the interface cues) gets the same event list, only w
 });
 
 test('the statistics come with the result: from the ending snap, or from a full state after a reconnect', () => {
-  const S = [{ destroyed: 3, lost: 0, shots: 12, hits: 7, points: 21.667 }, { destroyed: 0, lost: 3, shots: 13, hits: 6, points: 0 }];
+  const S = [{ destroyed: 3, lost: 0, shots: 12, hits: 7 }, { destroyed: 0, lost: 3, shots: 13, hits: 6 }];
   const v = createOnlineView();
-  v.applyFull(full({ stats: [{ destroyed: 0, lost: 0, shots: 1, hits: 0, points: 0 }, { destroyed: 0, lost: 0, shots: 0, hits: 0, points: 0 }] }), 100);
+  v.applyFull(full({ stats: [{ destroyed: 0, lost: 0, shots: 1, hits: 0 }, { destroyed: 0, lost: 0, shots: 0, hits: 0 }] }), 100);
   v.applySnap(snap(5.2, { events: [{ type: 'ended', winner: 0, reason: 'eliminated', stats: S }] }), 100.2);
   const f = v.frame(100.31);
   assert.deepEqual(f.result, { winner: 0, reason: 'eliminated' });

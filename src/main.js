@@ -31,9 +31,9 @@
 //                           the `tracks` quality layer's resolution) and throw spray while they
 //                           drive (render/spray_view.js); combat is drawn by
 //                           render/combat_view.js (shells, flashes, explosions, wreck smoke,
-//                           craters into the wear map, the capture rings) and the wrecks by
+//                           craters into the wear map) and the wrecks by
 //                           render/tank_view.js. The match HUD (ui/match_hud.js) shows the clock,
-//                           the point marks, the score meters and the end screen, whose [Rematch] starts a fresh
+//                           the side row and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
 //   ?admin                  the balance page (src/admin) in place of the game: edit RULES values, then
@@ -47,7 +47,7 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
-//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setPoints / setMoney / buy,
+//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy,
 //                           test hooks that drive the duel;
 //                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
 //                           ?debug also shows the frame-rate readout);
@@ -61,7 +61,7 @@
 //                           tanky.hints (first-match hints: event('select' | 'move' | 'attack' | 'refused' | 'selectMany'),
 //                           reset()) and tanky.howToPlay.open() reach hint and card states for screenshots;
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
-//                           'plateau', 'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
+//                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
 //   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
 //                           of every combat sound and a volley, to pick them by ear
@@ -139,7 +139,7 @@ import { createHintsView } from './ui/hints_view.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
-import { enemyInView, captureMoved, groundEvent } from './ui/hints.js';
+import { enemyInView, groundEvent } from './ui/hints.js';
 import { uphillFactor } from './sim/navpath.js';
 import { RULES } from './sim/rules.js';
 import { hitChance } from './sim/combat.js';
@@ -289,13 +289,13 @@ async function main() {
     hintsView.place();
   }
   // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
-  // fire or lost, each capture point while the enemy takes or holds it, and your selected tanks, when out of view.
+  // fire or lost, and your selected tanks, when out of view.
   // One call per drawn frame after play.frame; nothing allocated. marks is made with the match HUD (below).
   const awareness = createAwareness({ heightAt: (x, z) => sampleHeight(level, x, z) });
   let marks = null;
   const viewProj = new THREE.Matrix4();
   const markIn = {
-    now: 0, side: null, units: null, events: null, capture: null, points: null, selected: (id) => play.selection.has(id),
+    now: 0, side: null, units: null, events: null, selected: (id) => play.selection.has(id),
     matrix: viewProj.elements, width: 0, height: 0, ring: null, keepouts: null, keepCount: 0,
   };
   function markFrame() {
@@ -306,7 +306,7 @@ async function main() {
     if (side === 0 || side === 1) {
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
-      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events; markIn.capture = play.capture; markIn.points = play.points;
+      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
       markIn.width = size.width; markIn.height = size.height;
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
@@ -566,7 +566,7 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
     });
-    // The match HUD (clock, point marks and score meters, end screen with [Rematch]) and the health bars, for
+    // The match HUD (clock, side row, end screen with [Rematch]) and the health bars, for
     // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
     // back to your side's tanks (at their bases again), as the side switch does, since the new
     // duel's clock runs at once; online it asks the server, and online_game.js moves the
@@ -831,8 +831,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const NO_SHELLS = [];
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, points: null, capture: null, score: null, side: 0, result: null, units: null, stats: null }; // reused every frame
-  const buyArgs = { money: 0, rate: 0, side: 0, capture: null, units: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -845,7 +845,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), captureMoved(match.capture), match.time);
+      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), match.time);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -888,10 +888,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
     get engineUnits() { return match.result ? null : match.tanks; },
-    /** For the edge markers (main.js markFrame): the tanks, the capture, and the side to mark for (null after the result). */
+    /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
-    get capture() { return match.capture; },
-    get points() { return match.points; },
     get markSide() { return match.result ? null : side; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
@@ -939,13 +937,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
-      combat.setCapture(match.capture);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.points = match.points; hudArgs.capture = match.capture; hudArgs.score = match.score; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
+        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats;
         play.hud.update(hudArgs);
       }
       if (play.buyPanel) {
-        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.capture = match.capture; buyArgs.units = match.tanks;
+        buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks;
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);
@@ -1086,17 +1083,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       wake();
       return { ok: true };
-    },
-    /**
-     * Debug: sets the capture bars (`bars`: one {owner, progress} per point, null to keep one) and
-     * the score meters (`score`: [side 0, side 1] seconds), for the mixed point states and the
-     * points wins of the screenshots; the meters and the result follow from the next step.
-     */
-    setPoints(bars = [], score = null) {
-      bars.forEach((b, i) => { if (b && match.capture[i]) Object.assign(match.capture[i], b); });
-      if (score) match.score = [score[0], score[1]];
-      wake();
-      return { capture: match.capture, score: match.score };
     },
     /** Debug: `seconds` of match time stepped at once; the events come through the next frame as usual. */
     skip(seconds) {

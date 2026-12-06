@@ -826,7 +826,6 @@ test('same seed, same orders gives the same match', () => {
   console.log(`# seeded duel: ${shots} shots, ${a.m.wrecks.length} wrecks, ${a.m.craters.length} craters, result ${JSON.stringify(a.m.result)} at ${a.m.time.toFixed(1)} s`);
   assert.equal(a.m.result?.reason, 'eliminated');
   assert.deepEqual(a.m.result, b.m.result);
-  assert.deepEqual(a.m.capture, b.m.capture);
   assert.deepEqual(a.events, b.events);
   assert.deepEqual(a.m.tanks, b.m.tanks);
   assert.deepEqual(a.m.wrecks, b.m.wrecks);
@@ -841,7 +840,7 @@ test('same seed, same orders gives the same match', () => {
 });
 
 test('matchBusy: moving, turning, shells in flight, targets and enemies in range', () => {
-  // The start (a sandbox: a duel is busy until its result, its clock runs; capture.test.js):
+  // The start (a sandbox: a duel is busy until its result, its clock runs; result.test.js):
   // bases far apart, nobody moving.
   const start = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
   assert.equal(matchBusy(start), false);

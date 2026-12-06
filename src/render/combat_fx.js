@@ -1,6 +1,6 @@
 // The picture of combat without Three.js (so Node tests can check it): pooled particles for
-// muzzle flashes, explosions, splashes and the smoke of wrecks, where a shell is drawn, and
-// what the capture ring shows. combat_view.js draws it. Picture only (never in the match
+// muzzle flashes, explosions, splashes and the smoke of wrecks, and where a shell is drawn.
+// combat_view.js draws it. Picture only (never in the match
 // state), so Math.random is fine here; every emitter takes `rand` for the tests.
 //
 // The look (the controller's brief after Task 7; board r4-A; anti-goals: no cartoon effects,
@@ -470,25 +470,6 @@ export function tracerAt(shell, now, trail, out) {
   const back = Math.min(trail, len * p) / len; // the trail never reaches behind the muzzle
   out.tx = out.hx - dx * back; out.ty = out.hy - dy * back; out.tz = out.hz - dz * back;
   return true;
-}
-
-// ---------------------------------------------------------------------------
-// The capture ring
-
-/**
- * What the ring at the capture site shows for match.capture {owner, progress} (progress +1
- * all side 0, -1 all side 1), written into `out` {owner, side, fraction} (nothing allocated:
- * combat_view.js calls it every frame) and returned: the owner (0, 1, or -1 for nobody) draws
- * the base ring in its colour; the arc is `fraction` (0 to 1) of the circle in the colour of
- * `side`, the side the bar leans to (-1 at 0).
- */
-export function captureArcInto(capture, out) {
-  const raw = capture?.progress;
-  const p = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0;
-  out.owner = capture?.owner === 0 || capture?.owner === 1 ? capture.owner : -1;
-  out.side = p > 0 ? 0 : p < 0 ? 1 : -1;
-  out.fraction = Math.abs(p);
-  return out;
 }
 
 // ---------------------------------------------------------------------------

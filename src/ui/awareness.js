@@ -6,11 +6,6 @@
 //               marker follows the tank and pulses once per hit (marker.pulse in that frame)
 //   'lost'      one of your tanks destroyed (a 'destroyed' event of your side): where it died,
 //               for LOSS_LINGER seconds
-//   'plateau'   each capture point (the big one and the two small ones; the kind keeps its old
-//               name) while the enemy holds it (its bar's owner) or is taking it (its end of
-//               the bar moved within TAKING_HOLD seconds; online the bar moves about 15 times a
-//               second, so the hold keeps the marker from flickering between snapshots); each
-//               point has its own timer
 //   'selected'  each selected tank of yours (a quiet marker, so you can find what you order)
 // A tank gives one source only: under fire beats selected. Enemy tanks give none: this is not
 // a radar for hunting the enemy (there is no fog of war, but the markers do not point at them).
@@ -32,10 +27,9 @@
 // Per frame nothing is allocated: fixed pools for the sources, the tank records, the losses
 // and the markers.
 
-export const KINDS = ['hit', 'lost', 'plateau', 'selected']; // priority: the first is the most urgent
+export const KINDS = ['hit', 'lost', 'selected']; // priority: the first is the most urgent
 export const HIT_LINGER = 4; // seconds a marker stays after the last hit on a tank
 export const LOSS_LINGER = 5; // seconds a lost tank's marker stays
-export const TAKING_HOLD = 1.2; // seconds 'taking a point' holds after its bar last moved the enemy's way
 export const MERGE_PX = 44; // markers closer than this (centre to centre) are one
 export const MARKER_MAX = 5;
 export const MARKER_R = 22; // half the 44 px tap target: the ring is this far inside the safe area
@@ -45,7 +39,6 @@ const MAX_SOURCES = 64;
 const MAX_TANKS = 32; // tank records (hits)
 const MAX_SPOTS = 16; // losses (and injected test sources)
 const MAX_SPANS = 64; // blocked stretches of the ring
-const MAX_POINTS = 3; // capture points
 
 /** Clip coordinates {x, y, w} of world point (x, y, z) through column-major 4x4 `m`, into `out`. */
 export function clipInto(m, x, y, z, out) {
@@ -177,11 +170,10 @@ export function glideAt(g, now, out) {
  *   point (the markers' projection), 0 by default
  * @returns {{markers: Array, reset(): void, inject(kind, x, z, seconds?): void,
  *   update(input): number}}
- *   update({now, side, units, events, capture, points, selected, matrix, width, height, ring,
+ *   update({now, side, units, events, selected, matrix, width, height, ring,
  *   keepouts, keepCount}) returns how many of `markers` show this frame:
  *   now seconds; side 0 | 1 (anything else: none show); units the live tanks {id, side, x, z, hp};
- *   events this frame's match events; capture [{owner, progress}] one bar per point; points
- *   [{x, z}] the capture points (null: none);
+ *   events this frame's match events;
  *   selected(id) -> boolean; matrix the view-projection matrix; width, height the screen in CSS
  *   px; ring the markers' line {left, top, right, bottom}; keepouts rects to stay off.
  *   A marker: {kind, x, y (screen), count, pulse, wx, wz (world: where a tap glides to), key}.
@@ -192,7 +184,6 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
   const sources = Array.from({ length: MAX_SOURCES }, () => ({ kind: '', x: 0, y: 0, wx: 0, wz: 0, pulse: false, key: 0 }));
   const markers = Array.from({ length: MAX_SOURCES }, () => ({ kind: '', x: 0, y: 0, count: 0, pulse: false, wx: 0, wz: 0, key: 0, sx: 0, sz: 0 }));
   const clip = { x: 0, y: 0, w: 0 }, edge = { x: 0, y: 0 }, slid = { x: 0, y: 0 };
-  const prevEnemyward = new Float64Array(MAX_POINTS).fill(NaN), takingUntil = new Float64Array(MAX_POINTS).fill(-Infinity);
   let lastSide = null;
   let spotKey = 1e6; // keys of spots (tanks use their id)
   let ns = 0; // sources this frame
@@ -211,7 +202,6 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
   function reset() {
     for (const t of tanks) { t.id = null; t.t = -Infinity; t.pulse = false; }
     for (const s of spots) { s.kind = null; s.until = -Infinity; s.pulse = false; }
-    prevEnemyward.fill(NaN); takingUntil.fill(-Infinity);
   }
 
   function tankRecord(id) {
@@ -241,7 +231,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
     /** Test hook (?debug): a source of `kind` at (x, z) from `now` for `seconds` ('hit' pulses once). */
     inject(kind, x, z, now, seconds = LOSS_LINGER) { addSpot(kind, x, z, now + seconds, kind === 'hit'); },
 
-    update({ now, side, units = [], events = [], capture = null, points = null, selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
+    update({ now, side, units = [], events = [], selected = null, matrix, width, height, ring, keepouts = [], keepCount = keepouts.length }) {
       if (side !== lastSide) { reset(); lastSide = side; }
       if ((side !== 0 && side !== 1) || !matrix || !ring) return 0;
       // This frame's events: hits on your live tanks, losses of yours.
@@ -257,8 +247,6 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
           addSpot('lost', e.x, e.z, now + LOSS_LINGER);
         }
       }
-      // Each point: held by the enemy, or its end of the bar moved within TAKING_HOLD.
-      const np = capture && points ? Math.min(capture.length, points.length, MAX_POINTS) : 0;
 
       ns = 0; fr.matrix = matrix; fr.width = width; fr.height = height; fr.ring = ring; fr.keepouts = keepouts; fr.keepCount = keepCount;
       // Sources in priority order, so a merged marker's first member is its most urgent.
@@ -269,15 +257,6 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
       }
       for (const s of spots) if (s.kind === 'hit' && now <= s.until) source('hit', s.x, s.z, s.pulse, s.key);
       for (const s of spots) if (s.kind === 'lost' && now <= s.until) source('lost', s.x, s.z, false, s.key);
-      for (let i = 0; i < np; i++) {
-        const bar = capture[i];
-        const p = Number.isFinite(bar.progress) ? bar.progress : 0;
-        const enemyward = side === 0 ? -p : p; // progress +1 is all side 0
-        if (enemyward > prevEnemyward[i] + 1e-9) takingUntil[i] = now + TAKING_HOLD;
-        prevEnemyward[i] = enemyward;
-        if (bar.owner === 1 - side || now < takingUntil[i]) source('plateau', points[i].x, points[i].z, false, -1 - i);
-      }
-      for (const s of spots) if (s.kind === 'plateau' && now <= s.until) source('plateau', s.x, s.z, false, s.key);
       if (selected) {
         for (let i = 0; i < units.length; i++) {
           const u = units[i];

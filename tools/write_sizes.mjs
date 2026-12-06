@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseLevelJson, CAPTURE_POINTS, BASE_SITES } from '../src/world/level.js';
+import { parseLevelJson, BASE_SITES } from '../src/world/level.js';
 import { kitModelNames } from '../src/render/props_layout.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,7 +24,7 @@ export function levelSizes(name) {
   const meta = parseLevelJson(fs.readFileSync(path.join(ROOT, dir, 'level.json'), 'utf8'));
   const names = ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals];
   if (meta.pathDir) names.push(meta.pathDir.file);
-  for (const f of [CAPTURE_POINTS, BASE_SITES]) if (fs.existsSync(path.join(ROOT, dir, f))) names.push(f);
+  for (const f of [BASE_SITES]) if (fs.existsSync(path.join(ROOT, dir, f))) names.push(f);
   const props = JSON.parse(fs.readFileSync(path.join(ROOT, dir, meta.props), 'utf8'));
   const list = Array.isArray(props) ? props : props.props ?? [];
   return {

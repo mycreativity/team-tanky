@@ -7,11 +7,11 @@
 //     Error('Could not load level <name>: <file>: <reason>')
 //   - a level name other than letters, digits, '_' and '-' (only folders directly in levels/):
 //     Error('Could not load level <name>: not a level name')
-//   - capture_points.json and base_sites.json are optional: HTTP 404 means the level has none (level.js)
+//   - base_sites.json is optional: HTTP 404 means the level has none (level.js)
 //   - a file that is there but wrong: Error('Invalid level: <what>'), from level.js, or
 //     'Invalid level: <file>: <reason>' for a PNG or JSON file that does not decode.
 
-import { parseLevelJson, buildLevel, CAPTURE_POINTS, BASE_SITES } from '../world/level.js';
+import { parseLevelJson, buildLevel, BASE_SITES } from '../world/level.js';
 import { decodePng } from '../world/png.js';
 import { progress, track } from './loading.js';
 
@@ -98,8 +98,8 @@ export async function loadLevel(name, opts = {}) {
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
   // the size list may name files this level does not fetch (path_dir.png): they leave the total
   progress.only('level', ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals,
-    ...(meta.pathDir ? [meta.pathDir.file] : []), CAPTURE_POINTS, BASE_SITES].map((f) => dir + f));
-  const [height, groundA, groundB, bake, shore, props, decals, pathDir, capturePoints, baseSites] = await Promise.all([
+    ...(meta.pathDir ? [meta.pathDir.file] : []), BASE_SITES].map((f) => dir + f));
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -108,8 +108,7 @@ export async function loadLevel(name, opts = {}) {
     json(meta.props),
     json(meta.decals),
     meta.pathDir ? png(meta.pathDir.file) : undefined, // optional: only when level.json names it
-    optionalJson(CAPTURE_POINTS), // optional: a 404 is no file (the single-point rule)
     optionalJson(BASE_SITES), // optional: a 404 is no file (no base buildings)
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, capturePoints, baseSites });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites });
 }
