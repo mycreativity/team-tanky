@@ -367,6 +367,19 @@ test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_A
   assert.equal(nextThink(m, bot).find((o) => o.type === 'auto'), undefined, 'no repeat once it is on');
 });
 
+test('salvage: facing more enemy combat tanks, the bot buys a light before its salvage tank; with equal numbers it saves for salvage', () => {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const bot = createBot(0, { seed: 3 });
+  m.money[0] = 1000;
+  m.time = SALVAGE_AFTER - 10;
+  const mine = m.tanks.filter((t) => t.side === 0).length;
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy'), undefined, 'equal numbers: it saves for salvage');
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 380, z: 141 }));
+  assert.ok(m.tanks.filter((t) => t.side === 1).length > mine);
+  nextThink(m, bot); // the bot sees the enemy a think late
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'light', 'outnumbered: a light first');
+});
+
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
   const bot = createBot(0, { seed: 3 });

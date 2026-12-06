@@ -49,7 +49,8 @@
 //
 // Buying (task 17, salvage step 1): it reads its own money and buys at most one tank a think, as
 // the first order. The first purchase is a salvage tank, once the clock is SALVAGE_AFTER seconds
-// old (it saves up for it until then: no light is bought before) and RULES.cost.salvage is in
+// old (it saves up for it until then: no light is bought before, unless the enemy has more gun
+// tanks than it has: then it buys a light at once, an early rush must not meet only the start tanks) and RULES.cost.salvage is in
 // hand; it buys another one (never more than SALVAGE_MAX, and one that died only when a wreck
 // lies on the map) only when 3 wrecks lie on the map. Otherwise about MIX lights for each heavy
 // (one for one while it is losing the fight: its live health below LOSING of the enemy's), the
@@ -217,7 +218,7 @@ export function createBot(side, { seed = 1 } = {}) {
     prev = seenNow;
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
-    const buy = buyOrder(match, mine, combat, salvage);
+    const buy = buyOrder(match, mine, combat, salvage, foes.filter((e) => hasGun(e.kind)).length);
     if (buy) orders.push(buy);
     const manual = salvage.filter((t) => !t.auto).map((t) => t.id);
     if (manual.length) orders.push({ type: 'auto', ids: manual, on: true, why: 'auto' });
@@ -354,21 +355,23 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   /** The buy order of this think, or null (see the header). */
-  function buyOrder(match, mine, combat, salvage) {
+  function buyOrder(match, mine, combat, salvage, foeGuns) {
     if (mine.length >= RULES.unitCap) return null;
     const money = match.money?.[side] ?? 0;
     const wrecks = match.wrecks.filter(salvageable).length;
+    let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
     if (combat.length) {
       // The first salvage tank (or a new one after a loss, when a wreck lies) and a second (3 wrecks) are saved for.
       const want = salvage.length === 0 ? !everSalvage || wrecks >= 1 : salvage.length < SALVAGE_MAX && wrecks >= SALVAGE_WRECKS;
-      if (want && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
-      if (want) return canAfford(money, 'salvage') && spawnSpot(match, side, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
+      rush = want && foeGuns > combat.length;
+      if (want && !rush && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
+      if (want && !rush) return canAfford(money, 'salvage') && spawnSpot(match, side, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
     }
     let lights = 0, heavies = 0, hp = 0, foeHp = 0;
     for (const t of combat) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
     for (const t of match.tanks) if (t.side === foe && t.hp > 0) foeHp += t.hp;
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
-    if (!combat.length && !canAfford(money, kind)) kind = 'light';
+    if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
     const reserve = combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
     if (!canAfford(money - reserve, kind) || !spawnSpot(match, side, kind)) return null;
     return { type: 'buy', kind, why: 'buy' };
