@@ -409,10 +409,13 @@ export function createCombatView(stage, level, opts = {}) {
   // ---- Per frame
   /** Hurt tanks (below RULES.damageSmoke of their hit points) shed smoke. */
   let smoking = 0; // hurt tanks shedding smoke at the last update: the page keeps drawing for them
-  function smokeHurt(units, dt) {
+  const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _ball = new THREE.Sphere();
+  function smokeHurt(units, dt, camera) {
     smoking = 0;
+    if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < units.length; k++) {
       const u = units[k];
+      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2, u.z), 8))) continue; // off screen: no smoke, no frames
       const max = RULES[u.kind]?.hp;
       if (!(u.hp > 0) || !(max > 0)) continue;
       const level = smokeLevel(u.hp, max, RULES.damageSmoke);
@@ -461,7 +464,7 @@ export function createCombatView(stage, level, opts = {}) {
 
     if (dt > 0) {
       markLanes();
-      if (units) smokeHurt(units, dt);
+      if (units) smokeHurt(units, dt, camera); else smoking = 0;
       stepFx(fx, dt, Math.random);
       lightNew();
     }

@@ -193,8 +193,9 @@ function hullSize(parts, kind) {
 // or, with a negative w, the turret's own frame; w = radius in metres), so they turn with the
 // parts. Scorch/clear below. Picture only.
 const SOOT_MAX = 6;
-const SOOT_RADIUS = [0.7, 1.2]; // metres
-const SOOT_DARK = 0.04; // the colour a mark is, times the paint's grey
+const SOOT_RADIUS = [1.0, 1.7]; // metres
+const SOOT_DARK = 0.012; // the char's colour: near black
+const SOOT_FRINGE = '0.09, 0.055, 0.03'; // the brown scorch round it
 
 const TANK_VERTEX_PARS = /* glsl */ `
 attribute float _part;
@@ -270,7 +271,9 @@ const TANK_LIGHT = /* glsl */ `
         soot = max(soot, max(1.0 - smoothstep(0.35, 0.85, dd), 0.4 * (1.0 - smoothstep(0.7, 1.6, dd)))); // black core, faint halo
       }
     }
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_DARK}), soot * 0.92);
+    // brown scorch at the fringe, glossy-black char in the core (a little lift on the char stands in for gloss)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_FRINGE}), smoothstep(0.0, 0.5, soot) * 0.9);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_DARK}) + 0.02 * wNoise(vTankL * 9.0), smoothstep(0.45, 0.85, soot) * 0.98);
   }
   if (uChar > 0.0) {
     // Burnt out (board r6-B): cool soot black over the paint, ash grey streaks on the faces
@@ -714,7 +717,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
-      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired
+      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired: repair arrives in a next task (hp back at max clears the soot)
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));

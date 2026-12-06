@@ -376,7 +376,7 @@ export function stepMatch(match) {
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
-    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * (1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
+    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
     if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan)) {
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.

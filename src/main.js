@@ -480,8 +480,9 @@ async function main() {
     }
     if (drawnContinuously) {
       requestRender(); // keep drawing every frame while rendering continuously
-    } else if (!seaTimer && water.wantsFrames(rig.camera)) {
-      // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
+    } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
+      // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
+      // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
   }
@@ -924,7 +925,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || combat.active || bases.animating; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating; },
+    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -961,7 +964,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       bases.update(hqHp, dt, doorWanted(match.tanks, doors));
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
-      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera, match.tanks);
+      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : match.tanks);
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);

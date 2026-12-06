@@ -88,7 +88,7 @@ export const LANES = {
   glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 96], ['damage', 160]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160]],
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
@@ -109,7 +109,7 @@ export const SPEC = {
   dirt: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.25, 0.55], grow: 0, drag: 0.25, falls: true, lift: 0, alpha: 1 },
   metal: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.2, 0.45], grow: 0, drag: 0.15, falls: true, lift: 0, alpha: 1 },
   drop: { pool: 'matte', lane: 'water', life: [1.4, 2.2], size: [0.3, 0.55], grow: 0.3, drag: 0.5, falls: true, lift: 0, alpha: 0.9 },
-  flame: { pool: 'matte', lane: 'flame', life: [0.5, 0.9], size: [1.2, 1.9], grow: 0.6, drag: 2, falls: false, lift: 3, alpha: 1 },
+  flame: { pool: 'matte', lane: 'flame', life: [0.7, 1.3], size: [1.6, 2.7], grow: 0.5, drag: 1.6, falls: false, lift: 4.5, alpha: 1 },
   wisp: { pool: 'matte', lane: 'damage', life: [2.4, 3.6], size: [1.0, 1.6], grow: 1.5, drag: 0.8, falls: false, lift: 0.8, alpha: 0.34 },
   dsmoke: { pool: 'matte', lane: 'damage', life: [2.8, 4.0], size: [1.3, 2.0], grow: 1.6, drag: 0.7, falls: false, lift: 1.1, alpha: 0.7 },
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
@@ -126,7 +126,7 @@ export const PLUME = {
   smoulder: 0.12, // share of the column's thickness that is left, until life
   life: 75, // seconds a wreck smokes in all
   rate: 6, // puffs a second at first (times the strength)
-  flames: 22, // flame puffs a second at first
+  flames: 40, // flame puffs a second at first
   rise: [1.3, 2.1], // m/s up at the start
   height: 1.6, // metres above the wreck's ground where the smoke leaves the engine deck
   back: 1.6, // metres behind the hull's centre
@@ -219,7 +219,7 @@ export function createFx({ scale = 1 } = {}) {
     },
     plumes: {
       x: new Float32Array(PLUME_MAX), y: new Float32Array(PLUME_MAX), z: new Float32Array(PLUME_MAX),
-      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), fowed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
+      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), fowed: new Float32Array(PLUME_MAX), gowed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
     },
   };
 }
@@ -360,7 +360,7 @@ export function startPlume(fx, x, y, z, heading = 0) {
   p.x[i] = x - Math.cos(heading) * PLUME.back;
   p.z[i] = z - Math.sin(heading) * PLUME.back;
   p.y[i] = y + PLUME.height;
-  p.age[i] = 0; p.owed[i] = 0; p.fowed[i] = 0; p.live[i] = 1;
+  p.age[i] = 0; p.owed[i] = 0; p.fowed[i] = 0; p.gowed[i] = 0; p.live[i] = 1;
   return i;
 }
 
@@ -430,11 +430,19 @@ export function stepFx(fx, dt, rand) {
     if (strength <= 0) { p.live[i] = 0; continue; }
     const flame = flameStrength(p.age[i]);
     if (flame > 0) {
-      p.fowed[i] += PLUME.flames * flame * fx.thin * dt;
+      // flicker: the fire breathes (two sines per wreck, by its position) and gutters in gusts
+      const flick = 0.7 + 0.3 * Math.sin(p.age[i] * 11 + p.x[i]) * Math.sin(p.age[i] * 4.3 + p.z[i]) + 0.25 * rand();
+      p.fowed[i] += PLUME.flames * flame * flick * fx.thin * dt;
+      p.gowed[i] += 5 * flame * flick * fx.thin * dt; // ember glow: short additive flashes at the base, night-dark spots show it most
+      while (p.gowed[i] >= 1) {
+        p.gowed[i] -= 1;
+        spawn(fx, 'core', p.x[i] + (rand() - 0.5) * 1.2, p.y[i] - 0.5, p.z[i] + (rand() - 0.5) * 1.2, 0, 0.4, 0, p.y[i] - PLUME.height, rand, 0.9 * fx.thinSize);
+      }
+      if (rand() < 2.5 * flame * dt) spawn(fx, 'spark', p.x[i], p.y[i] - 0.2, p.z[i], (rand() - 0.5) * 3, lerp(rand(), 3, 6), (rand() - 0.5) * 3, p.y[i] - PLUME.height, rand, 1);
       while (p.fowed[i] >= 1) {
         p.fowed[i] -= 1;
-        const a = rand() * Math.PI * 2, r = rand() * 0.9;
-        spawn(fx, 'flame', p.x[i] + Math.cos(a) * r, p.y[i] - 0.3, p.z[i] + Math.sin(a) * r, 0, lerp(rand(), 0.8, 1.8), 0, p.y[i] - PLUME.height, rand, lerp(flame, 0.6, 1) * fx.thinSize);
+        const a = rand() * Math.PI * 2, r = rand() * 1.1;
+        spawn(fx, 'flame', p.x[i] + Math.cos(a) * r, p.y[i] - 0.3, p.z[i] + Math.sin(a) * r, 0, lerp(rand(), 1.4, 3), 0, p.y[i] - PLUME.height, rand, lerp(flame * flick, 0.6, 1.25) * fx.thinSize);
       }
     }
     p.owed[i] += PLUME.rate * strength * fx.thin * dt;
