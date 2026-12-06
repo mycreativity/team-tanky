@@ -344,6 +344,30 @@ git commit -m "refactor: remove capture points, score meters and point income"
 
 ---
 
+### Task 10: HQ rocket defence (owner, 6 December 2026: "kleine raketinstallatie, niet heel veel damage")
+
+Runs after Task 8 and before Task 9.
+
+**Files:**
+- Modify: `src/sim/rules.js`, `src/sim/hq.js`, `src/sim/combat.js` (or a small `src/sim/hq_defence.js` if combat.js grows too long), `src/net/protocol.js` (only if the HQ's shot needs a field the shell events do not carry), `src/admin/admin_page.js` (`hq` group already exists), the base builder in `tools/blender/kit/` (a small launcher on the roof as its own node, near + `_far`, boxes still matching), the base view in `src/render/`, `tests/hq.test.js`
+
+**Interfaces:**
+- `RULES.hq.defence = { range: 35, damage: 8, reload: 2.5, muzzleHeight: 6 }` (starting values; a light has 110 HP, so about 14 hits; the light's 30 m range means it takes fire on its approach).
+- Each live HQ auto-fires at the nearest live enemy tank (any kind, salvage included) within `range` of its footprint (`hqGap`) and in line of sight from the launcher point (`canSeeBase` logic reversed, or the existing tank sight check from a point at `muzzleHeight`). It never fires after its HP reaches 0.
+- Shots use the normal shell flow and the normal hit chance (distance, cover, moving dodge, 10 % floor) with `match.rng`, so the sim stays deterministic. Events carry `from: hq.id`; stats count HQ kills as kills by that side.
+- Look: the launcher turns toward its target; the shot reads as a small rocket (a short bright streak with a thin smoke trail if cheap, else the existing tracer in a different colour) and a small blast. Step 3's rocket tank will reuse or replace this look.
+
+- [ ] **Step 1: Write the failing tests** in `tests/hq.test.js`:
+  - `'the HQ fires at an enemy tank within RULES.hq.defence.range and sight, at most once per reload'`.
+  - `'the HQ does not fire at a tank out of range, out of sight, own side, or after it is destroyed'`.
+  - `'HQ shots are deterministic per seed and deal RULES.hq.defence.damage per hit'`.
+- [ ] **Step 2: Run** `node --test tests/hq.test.js`. Expected: FAIL.
+- [ ] **Step 3: Implement** per Interfaces; Blender launcher node and its view turning; rebuild with `/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/blender/kit/<base builder>.py` and `node tools/write_sizes.mjs`.
+- [ ] **Step 4: Run** `npm test 2>&1 | grep -E "^ℹ (pass|fail)"`. Expected: `ℹ fail 0`. One screenshot at 844x390 of the HQ firing at an attacker, for the report.
+- [ ] **Step 5: Commit** `git add -A src tests tools assets && git commit -m "feat: HQ rocket defence"`.
+
+---
+
 ### Task 9: Whole-step check, balance tool, docs
 
 **Files:**
@@ -375,4 +399,4 @@ git commit -m "refactor: remove capture points, score meters and point income"
 
 ## Execution handoff
 
-Plan saved to `docs/superpowers/plans/2026-12-06-salvage-step1.md`. The owner's memory notes ask for Sonnet implementers and reviewers, one task at a time, ff main and push after each reviewed task; follow that. Tasks 1 to 3 are strictly sequential; Task 4 (Blender and view) may run any time after Task 3; Tasks 5, 6 and 7 follow Task 4; Task 8 needs Tasks 2 and 3; Task 9 is last.
+Plan saved to `docs/superpowers/plans/2026-12-06-salvage-step1.md`. The owner's memory notes ask for Sonnet implementers and reviewers, one task at a time, ff main and push after each reviewed task; follow that. Tasks 1 to 3 are strictly sequential; Task 4 (Blender and view) may run any time after Task 3; Tasks 5, 6 and 7 follow Task 4; Task 8 needs Tasks 2 and 3; Task 10 (HQ defence) follows Task 8; Task 9 is last.

@@ -104,7 +104,7 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
    - a crate shows on the edge markers when it lands, so players see where to go.
 7. **Buildings have HP and are targets.**
    - Shells hit a building on its footprint (`baseDistance` for the HQ box), and line of sight to it counts as for a tank. There is no cover bonus.
-   - The HQ has a lot of HP and does not fire back.
+   - The HQ has a lot of HP. **(Owner, 6 December 2026)** It has a small rocket launcher for defence, with low damage: it fires on its own at the nearest enemy tank it can see within `RULES.hq.defence.range`. It slows an attack down; it does not stop a group.
    - A destroyed factory is gone; rebuilding starts from level 1.
    - While the factory upgrades, it cannot build.
    - Tanks attack buildings with the normal attack order (a tap on the building).
