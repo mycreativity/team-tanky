@@ -46,7 +46,13 @@ export const RULES = {
   matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
   duelStart: { light: 2, heavy: 0 }, // tanks per side at the start of a duel (owner, 6 December 2026: two light)
   soot: { factor: 1.3, hq: 14 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's scorch radius in metres (permanent, picture only)
-  hq: { hp: 1500 }, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
+  hq: {
+    hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
+    // The HQ's rocket launcher (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
+    // enemy tank within `range` metres of the footprint and in sight from the launcher, `muzzleHeight` metres
+    // above the floor; `damage` per hit, `reload` seconds, shells fly `shellSpeed` m/s and leave `crater` m craters.
+    defence: { range: 35, damage: 5, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8 },
+  },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
   startMoney: 0, // money per side at the start (owner: 300 made the start too easy)

@@ -7,6 +7,7 @@
 // Shells at an HQ always hit (no match.rng draw; combat.js fireShell) and an HQ is only shot on
 // an explicit attack order (never by auto-aim). At hp 0 it adds
 // {type: 'destroyed', id, side, kind: 'hq', x, z, heading, by}; result.js ends the match then.
+// An HQ fires back: hq_defence.js (a rocket launcher, RULES.hq.defence); `reload` is its gun's.
 // Soot (addSoot): match.soot [{x, z, r}] holds one permanent mark per explosion (a tank's, r =
 // RULES.soot.factor x its bodyRadius; an HQ's, r = RULES.soot.hq), each with a {type: 'soot'} event.
 

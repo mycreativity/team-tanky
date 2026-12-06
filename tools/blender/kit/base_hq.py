@@ -9,8 +9,10 @@ Options after `--` as for props.py: `--no-render` skips the check images. The he
 props.py and tanks.py (the shaders, the side paint), imported as modules. props.py keeps these
 files when it cleans assets/models (it does not build them).
 
-Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, one mesh
-node `base` each, in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one
+Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, two mesh
+nodes each, `base` and `launcher` (the HQ's rocket launcher, owner 6 December 2026; its node
+translation is the pivot on the command block's roof, LAUNCHER, = src/sim/hq_defence.js MOUNT; the view turns
+it about the vertical axis; its front is +x), in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one
 material, no textures, POSITION, NORMAL, COLOR_0, _PART). Check images go to shots/base/.
 
 The building (an original design): a low armoured command block with a sloped front and roof,
@@ -134,6 +136,25 @@ def command_block(g, far):
               metal(tanks.GRILLE))
 
 
+LAUNCHER = (-3.4, 0.0, 3.36)  # pivot on the command block's roof (sim MOUNT u, v; roof height there)
+
+
+def launcher(far):
+    """The rocket launcher in base coordinates (the node origin is LAUNCHER): a turntable, a yoke
+    and a housing with two tubes pointing forward and up."""
+    g = Geo()
+    px, py, pz = LAUNCHER
+    pt = paint(grime=0.2, ao_lo=0.5)
+    mt = metal(tanks.METAL)
+    cyl(g, (px, py, pz - 0.05), (px, py, pz + 0.3), 0.75, 0.7, 6 if far else 10, P_METAL, metal(tanks.METAL_LIGHT))
+    box_at(g, (px - 0.1, py, pz + 0.75), (1.3, 1.2, 0.7), P_PAINT, pt)
+    for dy in (-0.32, 0.32):
+        cyl(g, (px - 0.5, py + dy, pz + 0.95), (px + 1.5, py + dy, pz + 1.75), 0.2, 0.2, 5 if far else 8, P_METAL, mt)
+        if not far:
+            cyl(g, (px + 1.5, py + dy, pz + 1.75), (px + 1.55, py + dy, pz + 1.77), 0.14, 0.14, 8, P_METAL, metal(DOOR))
+    return g
+
+
 def vehicle_bay(g, far):
     pt = paint(grime=0.2, ao_lo=0.45)
     y0, y1 = 2.2, W - 0.4
@@ -216,9 +237,11 @@ def build(far):
     vehicle_bay(g, far)
     barriers(g, far)
     flag(g, far)
-    kit.finalize([g], 0.12, 2.0)
+    lg = launcher(far)
+    kit.finalize([g, lg], 0.12, 2.0)
     tanks.unjitter(g)
-    return g
+    tanks.unjitter(lg)
+    return g, lg
 
 
 def verify(names):
@@ -247,14 +270,14 @@ def render_checks(cam):
     sides = tanks.side_colours()
     gn = bpy.data.objects.get("ground")
     for s, colours in enumerate(sides):
-        obj = tanks.make_object_painted("base", built(False), Vector((0, 0, 0)), colours)
+        obj = tanks.make_object_painted("base", built(False)[0], Vector((0, 0, 0)), colours)
         obj.rotation_euler = (0, 0, math.radians(212))
         bpy.context.view_layer.update()
         kit.frame_camera(cam, [obj], elevation=35, res=(1200, 800), margin=1.1)
         kit.render(os.path.join(SHOT_DIR, "base_hq_side%d.png" % s))
         kit.remove_objects([obj])
-    near = tanks.make_object_painted("near", built(False), Vector((0, 0, 0)), sides[0])
-    far = tanks.make_object_painted("far", built(True), Vector((0, 0, 0)), sides[0])
+    near = tanks.make_object_painted("near", built(False)[0], Vector((0, 0, 0)), sides[0])
+    far = tanks.make_object_painted("far", built(True)[0], Vector((0, 0, 0)), sides[0])
     near.location, far.location = (-10, 0, 0), (10, 0, 0)
     for o in (near, far):
         o.rotation_euler = (0, 0, math.radians(212))
@@ -263,7 +286,7 @@ def render_checks(cam):
     kit.render(os.path.join(SHOT_DIR, "base_hq_near_far.png"))
     kit.remove_objects([near, far])
     # the game camera: the base with its start block in front, at the default view and overview
-    obj = tanks.make_object_painted("base", built(False), Vector((0, 0, 0)), sides[0])
+    obj = tanks.make_object_painted("base", built(False)[0], Vector((0, 0, 0)), sides[0])
     objs = [obj]
     for i, (kind, x, y) in enumerate((("tank_light", 13, 0), ("tank_light", 11, 6), ("tank_light", 11, -6), ("tank_heavy", 7, 1),
                                       ("tank_heavy", 5, 7))):
@@ -290,9 +313,10 @@ def run(cam=None, render=None):
     render = kit.RENDER if render is None else render
     os.makedirs(OUT_DIR, exist_ok=True)
     for far in (False, True):
-        obj = kit.make_object("base", built(far))
-        kit.export([obj], os.path.join(OUT_DIR, "base_hq%s.glb" % ("_far" if far else "")))
-        kit.remove_objects([obj])
+        base, lg = built(far)
+        objs = [kit.make_object("base", base), kit.make_object("launcher", lg, Vector(LAUNCHER))]
+        kit.export(objs, os.path.join(OUT_DIR, "base_hq%s.glb" % ("_far" if far else "")))
+        kit.remove_objects(objs)
     ok = verify(NAMES)
     if render:
         render_checks(cam if cam is not None else kit.setup_scene())

@@ -114,6 +114,10 @@
 // footprint's edge (ring radius plus half its length from the centre). Every shell at an HQ hits,
 // with no match.rng draw, aimed at that point at HIT_HEIGHT; land() damages it (hq.js damageHq).
 //
+// The HQ's launcher (hq_defence.js, stepHqDefence, called at the end of the firing loop) fires
+// through the same fireShell with its own rule and muzzle point; its shots carry id = the HQ's
+// (negative) id, and its shells hit tanks as any other (hitChance with RULES.hq.defence.range).
+//
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
@@ -139,6 +143,7 @@ import { RULES } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { dropTow, salvageable } from './salvage.js';
+import { hqEnemyInRange, stepHqDefence } from './hq_defence.js';
 
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
@@ -367,6 +372,8 @@ export function stepCombat(match) {
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
   }
 
+  stepHqDefence(match);
+
   // The destroyed become wrecks and block the grid.
   if (dead.length) {
     for (const { tank: t, by } of dead) {
@@ -430,12 +437,12 @@ function land(match, s, dead) {
  * step checks those): the outcome drawn from match.rng, the shell added to match.shells, a
  * 'shot' event, the gun reloading. Returns the shell.
  */
-export function fireShell(match, shooter, target) {
+export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null) {
   const { level } = match;
-  const rule = RULES[shooter.kind];
   const atHq = target.kind === 'hq';
-  const hit = atHq || match.rng() < hitChance(match, shooter, target); // every shell at an HQ hits, no draw
-  const from = {
+  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at an HQ hits, no draw
+  // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
+  from ??= {
     x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,
     y: sampleHeight(level, shooter.x, shooter.z) + rule.muzzleHeight,
     z: shooter.z + Math.sin(shooter.turret) * rule.muzzleForward,
@@ -461,9 +468,9 @@ export function fireShell(match, shooter, target) {
 }
 
 /** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */
-export function hitChance(match, shooter, target) {
+export function hitChance(match, shooter, target, range = effectiveRange(match, shooter, target)) {
   const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
-  let p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / effectiveRange(match, shooter, target)));
+  let p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / range));
   if (amongTrees(match.level, target.x, target.z)) p *= 1 - RULES.treeCover;
   p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
   return Math.max(0.1, p);
@@ -538,6 +545,7 @@ export function matchBusy(match) {
   const wreckLeft = match.wrecks.some(salvageable);
   for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
   if (!combat) return false;
+  if (hqEnemyInRange(match)) return true;
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.side === b.side || !hasGun(a.kind) && !hasGun(b.kind)) continue;

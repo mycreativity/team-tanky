@@ -219,13 +219,13 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is one mesh node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) is the base node plus the launcher node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
   const near = model('base_hq'), far = model('base_hq_far');
   for (const [name, m, limit] of [['base_hq', near, 3500], ['base_hq_far', far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes), ['base'], `${name} nodes`);
+    assert.deepEqual(Object.keys(m.nodes), ['base', 'launcher'], `${name} nodes`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
-    for (const a of m.nodes.base.mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} attributes`);
+    for (const n of ['base', 'launcher']) for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} ${n} attributes`);
     assert.ok(m.tris <= limit, `${name}: ${m.tris} triangles`);
     console.log(`# ${name}: ${m.tris} triangles`);
   }
