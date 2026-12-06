@@ -414,3 +414,18 @@ test('a destroyed HQ is a ruin, never a tank wreck; its side shows as 0 hp, also
   sync.apply(v.frame(110.1));
   assert.deepEqual(shown.at(-1), [1500, 1500]);
 });
+
+test('a wreck picked up for tow leaves the ground list, and a dropped load comes back where it fell', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  v.frame(100);
+  v.applySnap(snap(5.1, { events: [{ type: 'towed', id: 1, wreck: 3, side: 0, kind: 'heavy' }] }), 100.1);
+  const towed = v.frame(100.21);
+  assert.ok(!towed.wrecks.some((w) => w.id === 3), 'the towed wreck is no longer on the ground');
+  v.applySnap(snap(5.2, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.2);
+  const dropped = v.frame(100.31);
+  const w = dropped.wrecks.find((x) => x.id === 3);
+  assert.deepEqual(w, { id: 3, side: 0, kind: 'heavy', x: 33, z: 34, heading: 0.4, turret: 0.6 });
+  v.applySnap(snap(5.3, { events: [{ type: 'dropped', id: 1, wreck: 3, x: 33, z: 34, wreckSide: 0, kind: 'heavy', heading: 0.4, turret: 0.6 }] }), 100.3);
+  assert.equal(v.frame(100.41).wrecks.filter((x) => x.id === 3).length, 1, 'a repeated drop adds no second wreck');
+});

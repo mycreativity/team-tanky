@@ -16,7 +16,8 @@
 //   - A wreck that is gone (taken by the other side's salvage tank first) clears the claim.
 //   - HQ ruins are never wrecks to salvage (id < 0 or a kind without a price: refused, skipped).
 // Events: {type: 'towed', id, wreck, side, kind} (id: the salvage tank, side its side, kind the
-// wreck's), {type: 'salvaged', id, side, wreck, kind, value}, {type: 'dropped', id, wreck, x, z}.
+// wreck's), {type: 'salvaged', id, side, wreck, kind, value}, {type: 'dropped', id, wreck, x, z, wreckSide, kind, heading, turret}
+// (the page puts the wreck back on the ground from it).
 //
 // Automatic mode (`auto`): every AUTO_EVERY s of match time (`autoAt`) an idle tank (no load, no
 // claim, no path) picks the nearest wreck that no other live salvage tank of its side has claimed
@@ -120,7 +121,7 @@ export function dropTow(match, tank) {
   tank.tow = null;
   match.wrecks.push({ ...w, x: p.x, z: p.z });
   blockCircle(match.nav, p.x, p.z, RULES[w.kind].bodyRadius + TANK_RADIUS);
-  match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z });
+  match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z, wreckSide: w.side, kind: w.kind, heading: w.heading, turret: w.turret });
 }
 
 /** One step for every live salvage tank, in id order (see the header). */
