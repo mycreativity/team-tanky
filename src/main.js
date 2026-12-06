@@ -40,8 +40,7 @@
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
-//                           online page opens on the level last chosen on this device, else
-//                           island_02 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
+//                           online page opens on island_03 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
 //                           online the match's level wins (the page moves there: online_game.js)
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
