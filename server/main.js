@@ -7,11 +7,10 @@
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
-// The levels: every level a match can be played on (src/net/levels.js LEVELS: island_01,
-// island_02, island_03) is loaded from disk once at start and kept in memory: about 72 MB
-// retained for the three (island_01 alone 47 MB), RSS about 300 MB after start against 240 MB
-// with island_01 alone (Node 26, after GC). The first Play chooses the match's level (server/lobby.js); LEVEL
-// (default island_02) is only the level of a Play that names none. Each match and rematch gets
+// The levels: every level a match can be played on (src/net/levels.js LEVELS: only
+// island_03, Tiny) is loaded from disk once at start and kept in memory. The lobby still lets the
+// first Play choose among LEVELS (server/lobby.js); LEVEL (default island_03) is the level of a
+// Play that names none. Each match and rematch gets
 // a navigation grid of its own on its level (wrecks change it) and a random seed. The loop steps it
 // at SIM_DT on a monotonic clock with the fixed-step clock of src/sim/drive.js (createClock:
 // at most MAX_CATCHUP_STEPS steps per wake-up, the rest of a backlog dropped, so it never

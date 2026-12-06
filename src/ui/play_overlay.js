@@ -1,10 +1,10 @@
 // The online page's lobby layer over the island (style.css #play-overlay): a card in the middle
 // that never blocks the rest of the screen, so the island can be panned and zoomed behind it.
 //   connecting           "Connecting…", [Play] greyed
-//   idle                 [Play], and under it the level choice: one button per level
-//                        (src/net/levels.js: Large / Small / Tiny), the chosen one pressed, while
-//                        no level is set yet (`locked`: somebody tapped Play already, so this
-//                        player joins that match's level and the choice is hidden)
+//   idle                 [Play], and, only when src/net/levels.js lists two or more
+//                        levels (today one: Tiny, so none), under it the level choice: one button
+//                        per level, the chosen one pressed, while no level is set yet (`locked`:
+//                        somebody tapped Play already, so the choice is hidden)
 //   loading              "Loading the island…" (the page is moving to the match's level)
 //   (Play tapped)        [Play] greyed, "Joining…", until the server answers
 //   waiting              "Waiting for the other player…" over a quiet progress mark (`wait`; style.css
@@ -63,7 +63,7 @@ export function overlayModel(s) {
   switch (state) {
     case 'idle': {
       const off = joining || !connected;
-      const choices = locked || !levels.length ? null
+      const choices = locked || levels.length < 2 ? null
         : levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === choice, disabled: off }));
       return {
         card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play', action: 'play', disabled: off }, choices },
@@ -101,7 +101,7 @@ export function overlayModel(s) {
  * levels.
  */
 export function endChoices({ levels = [], endChoice = null, endLocked = false, asked = false, connected = false } = {}) {
-  if (!levels.length) return null;
+  if (levels.length < 2) return null; // one level: nothing to choose
   const disabled = asked || endLocked || !connected;
   return levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === endChoice, disabled }));
 }
