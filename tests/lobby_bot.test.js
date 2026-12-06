@@ -464,3 +464,25 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   assert.equal(env.games.length, 1);
   assert.deepEqual([env.games[0].reason, env.games[0].winner], ['abandoned', null]);
 });
+
+test('fog of war: each player is sent only its own tanks and what its side sees, in snaps and in a reconnect full state', () => {
+  const env = setup({ botWait: null });
+  const a = env.join(), b = env.join();
+  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(b, { type: 'play' });
+  const m = env.lobby.match;
+  const side = (c) => env.last(c).side;
+  const idsOf = (msg) => msg.tanks.map((t) => t[0]).sort((p, q) => p - q);
+  const mine = (s) => m.tanks.filter((t) => t.side === s).map((t) => t.id).sort((p, q) => p - q);
+  env.lobby.step(); env.lobby.step();
+  assert.deepEqual(idsOf(env.last(a, 'snap')), mine(side(a)), 'a sees only its own');
+  assert.deepEqual(idsOf(env.last(b, 'snap')), mine(side(b)));
+  assert.deepEqual(idsOf(env.last(env.join(env.token(a)), 'full')), mine(side(a)), 'a reconnect is filtered too');
+  // one of b's tanks drives up to a's: now a is sent it
+  const enemy = m.tanks.find((t) => t.side !== side(a));
+  const own = m.tanks.find((t) => t.side === side(a));
+  Object.assign(enemy, { x: own.x + 20, z: own.z, prevX: own.x + 20, prevZ: own.z });
+  env.lobby.step(); env.lobby.step();
+  assert.ok(idsOf(env.last(a, 'snap')).includes(enemy.id), 'seen: sent');
+  assert.ok(idsOf(env.last(b, 'snap')).includes(own.id), 'and the other way round');
+});

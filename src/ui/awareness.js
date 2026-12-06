@@ -10,7 +10,7 @@
 //               for LOSS_LINGER seconds
 //   'selected'  each selected tank of yours (a quiet marker, so you can find what you order)
 // A tank gives one source only: under fire beats selected. Enemy tanks give none: this is not
-// a radar for hunting the enemy (there is no fog of war, but the markers do not point at them).
+// a radar for hunting the enemy (there is fog of war: the markers never point at enemies, seen or not).
 //
 // Geometry: the caller hands the camera's view-projection matrix (column-major, Three.js's
 // Matrix4.elements) instead of a rectangle on the ground: the ground in view is a trapezoid,

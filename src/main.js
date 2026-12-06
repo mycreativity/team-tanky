@@ -99,6 +99,9 @@ import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
+import { createFogView } from './render/fog_view.js';
+import { createUnitFade } from './render/unit_fade.js';
+import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
@@ -325,6 +328,7 @@ async function main() {
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   await loading.step('Getting the tanks ready');
   const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases) : startOnline(await tankModels);
+  const fog = createFogView(level); // fog of war: the vision texture the island's materials sample (render/fog_view.js)
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -402,7 +406,7 @@ async function main() {
     requestRender();
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false);
+  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -459,6 +463,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     soundFrame(time); // after the tanks have moved
@@ -825,6 +830,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
+  // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
+  // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
+  const fade = createUnitFade();
+  tanks.setFade(fade.alphaOf);
+  let shown = match.tanks;
+  const isSeen = (u) => visibleTo(match, side, u.x, u.z);
+  const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
@@ -856,7 +868,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
+      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -908,7 +920,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get side() { return side; },
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
-    get engineUnits() { return match.result ? null : match.tanks; },
+    get engineUnits() { return match.result ? null : shown; },
+    /** The two HQs, for the fog. */
+    get hqs() { return match.hqs; },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -924,7 +938,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || combat.active || bases.animating; },
+    busy() { return awake || tanks.animating || spray.active || combat.active || bases.animating || fade.fading; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -939,11 +953,16 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (awake) alpha = clock.advance(match, dt);
       wear.stampNew(match.tracks);
-      spray.update(awake ? match.tanks : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
+      spray.update(awake ? shown : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps, all of them even from the deciding step (shots,
       // destructions and 'ended' together): to the combat view and the sound, then kept for the caller in
       // play.events and passed to play.onEvents.
       play.events = drainEvents(match);
+      if (!match.result) { // what the fog hides does not show (an in-place filter)
+        let k = 0;
+        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = e;
+        play.events.length = k;
+      }
       if (play.events.length) {
         combat.onEvents(play.events);
         for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
@@ -954,15 +973,18 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       routeUnits.length = 0;
       for (const t of match.tanks) if (selection.has(t.id)) routeUnits.push(t);
       tanks.showRoutes(routeUnits);
-      tanks.update(match.tanks, alpha, view);
+      shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen);
+      tanks.update(shown, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp, dt, doorWanted(match.tanks, doors));
+      bases.update(hqHp, dt, doorWanted(shown, doors));
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
-      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
+      shellsSeen.length = 0;
+      if (!match.result) for (const sh of match.shells) if (visibleTo(match, side, sh.from.x, sh.from.z) || visibleTo(match, side, sh.to.x, sh.to.z)) shellsSeen.push(sh);
+      combat.update(match.result ? NO_SHELLS : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
+        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {
@@ -990,6 +1012,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     rematch() {
       nav = buildNavGrid(level);
       match = createMatch(level, nav, { mode: 'duel' });
+      fade.reset();
       newDriver();
       clock = createClock(stepBot);
       selection.clear();
@@ -1010,7 +1033,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
-      const units = match.tanks.concat(match.hqs.filter((h) => h.hp > 0));
+      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0)); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
       for (const u of units) {
         if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }

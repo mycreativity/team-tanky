@@ -225,9 +225,10 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
   assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.queue, ['heavy', 'light']);
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
-  const tuple = wire(encodeSnap(m, [], 0, 1)).tanks.find((a) => a[0] === t.id);
-  const u = decodeSnap(wire(encodeSnap(m, [], 0, 1))).tanks.find((k) => k.id === t.id);
-  assert.ok(Array.isArray(tuple[11]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'the enemy sees the exit (the door follows it)');
+  const tuple = wire(encodeSnap(m, [], 0, null)).tanks.find((a) => a[0] === t.id);
+  const u = decodeSnap(wire(encodeSnap(m, [], 0, null))).tanks.find((k) => k.id === t.id);
+  assert.ok(Array.isArray(tuple[11]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'an onlooker sees the exit (the door follows it)');
+  assert.equal(wire(encodeSnap(m, [], 0, 1)).tanks.some((a) => a[0] === t.id), false, 'the enemy in the fog does not');
   assert.deepEqual(doorWanted([u], [0, 0]), [1, 0]);
 });
 

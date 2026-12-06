@@ -119,6 +119,13 @@ export const hazeUniforms = {
   uHazeNear: { value: new THREE.Vector2(200, 150) }, // start away from and towards the sun
   uHazeFar: { value: 600 },
   uHazeMax: { value: new THREE.Vector2(HAZE_MAX_AWAY, HAZE_MAX_SUN) },
+  // Fog of war (t37; fog_view.js owns these): a 2-channel texture of the side's vision (r: the
+  // previous state, g: the next, mixed by uFogT), over the level from uFogRect (minX, minZ, 1/width,
+  // 1/depth); uFogAmt 0 is off (no match, spectators, after the result).
+  uFogTex: { value: null },
+  uFogRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  uFogT: { value: 1 },
+  uFogAmt: { value: 0 },
 };
 
 const HAZE_PARS = /* glsl */ `
@@ -129,6 +136,9 @@ uniform vec3 uHazeAway;
 uniform vec2 uHazeNear;
 uniform float uHazeFar;
 uniform vec2 uHazeMax;
+uniform sampler2D uFogTex;
+uniform vec4 uFogRect;
+uniform float uFogT, uFogAmt;
 varying vec3 vHazeWorld;
 `;
 
@@ -147,6 +157,16 @@ const HAZE_GLSL = /* glsl */ `
   // with a finite slope, so the start of the haze leaves no visible edge.
   float amount = (1.0 - pow(1.0 - t, mix(1.0, 3.0, s))) * mix(uHazeMax.x, uHazeMax.y, s);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uHazeAway, uHazeSun, s), amount);
+  // Fog of war: outside the side's vision the island is darker, greyer and hazier (the sea and
+  // the sky of the horizon are not in the texture and stay as they are).
+  if (uFogAmt > 0.0) {
+    vec2 fg = texture2D(uFogTex, (vHazeWorld.xz - uFogRect.xy) * uFogRect.zw).rg;
+    float seen = mix(fg.r, fg.g, uFogT);
+    float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 fogged = mix(vec3(lum), gl_FragColor.rgb, 0.45) * 0.62;
+    fogged = mix(fogged, uHazeAway * 0.6, 0.22);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogged, (1.0 - seen) * uFogAmt);
+  }
 }
 `;
 

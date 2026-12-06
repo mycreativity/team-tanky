@@ -24,6 +24,7 @@ import { MAX_MESSAGE_BYTES } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 
 const START_TANKS = 2 * (RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
+const OWN_TANKS = START_TANKS / 2; // what one player is sent at the start: the enemy's tanks are out of its vision (fog of war)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -147,7 +148,7 @@ test('two players get sides 0 and 1 and snaps start', async () => {
   await withServer({}, async (server) => {
     const { a, b, fa, fb } = await twoPlayers(server);
     for (const f of [fa, fb]) {
-      assert.equal(f.tanks.length, START_TANKS);
+      assert.equal(f.tanks.length, OWN_TANKS);
       assert.deepEqual(f.wrecks, []);
       assert.equal(f.result, null);
       assert.equal(f.mode, 'duel');
@@ -173,7 +174,7 @@ test('two players get sides 0 and 1 and snaps start', async () => {
     // Match time keeps pace with the wall clock (loosely; the fake-clock loop test is exact).
     const rate = (last.t - first.t) / wall;
     assert.ok(rate > 0.5 && rate < 1.3, `${rate} match seconds per second`);
-    assert.equal(last.tanks.length, START_TANKS);
+    assert.equal(last.tanks.length, OWN_TANKS);
     a.close(); b.close();
   });
 });
@@ -232,7 +233,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     const { a, b, fa } = await twoPlayers(server);
     const match = server.lobby.match;
     const own = fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]);
-    const enemy = fa.tanks.filter((t) => t[1] === 1).map((t) => t[0]);
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
     // One of a's own tanks is destroyed (a dead tank: a wreck now).
     const dead = own[own.length - 1];
     strike(match, dead);
@@ -295,7 +296,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     const { a, b, tokenA, tokenB, fa } = await twoPlayers(server);
     const match = server.lobby.match;
     const own = fa.tanks.filter((t) => t[1] === 0).map((t) => t[0]);
-    const enemy = fa.tanks.filter((t) => t[1] === 1).map((t) => t[0]);
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
     a.send({ type: 'move', ids: own, x: 200, z: 298 });
     await a.snap((m) => m.stamps.data.length > 0, 'stamps', 8000);
     const victim = match.tanks.find((t) => t.id === enemy[0]);
@@ -316,7 +317,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.ok(count >= 1 && count <= match.tracks.count, 'all stamps so far');
     assert.deepEqual(f.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(f.craters.length >= 1);
-    assert.equal(f.tanks.length, START_TANKS - 1);
+    assert.equal(f.tanks.length, OWN_TANKS);
     assert.deepEqual(f.money, match.money.map((v) => Math.round(v * 100) / 100), 'and the money');
     assert.ok(f.routes[own[0]], 'own routes in the full state');
     // Then snaps carry on from where the full state ended.
@@ -396,7 +397,7 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
   await withServer({}, async (server) => {
     const { a, b, tokenA, fa } = await twoPlayers(server);
     const match = server.lobby.match;
-    const enemy = fa.tanks.filter((t) => t[1] === 1).map((t) => t[0]);
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
     strike(match, enemy[0]);
     await a.snap((m) => m.events.some((e) => e.type === 'soot'), 'the soot event');
     assert.equal(match.soot.length, 1);
@@ -481,7 +482,7 @@ test('rematch when both ask', async () => {
   await withServer({}, async (server) => {
     const { a, b, fa } = await twoPlayers(server);
     const old = server.lobby.match;
-    const enemy = fa.tanks.filter((t) => t[1] === 1).map((t) => t[0]);
+    const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
     const victim = { ...old.tanks.find((t) => t.id === enemy[0]) };
     strike(old, enemy[0]);
     await a.snap((m) => m.events.some((e) => e.type === 'destroyed'), 'the wreck');
@@ -506,13 +507,13 @@ test('rematch when both ask', async () => {
     assert.ok(fresh !== old, 'fresh !== old');
     assert.ok(fresh.nav !== old.nav, 'a navigation grid of its own');
     assert.ok(speedAt(fresh.nav, victim.x, victim.z) > 0, 'no wreck in the new grid');
-    assert.equal(f.tanks.length, START_TANKS);
+    assert.equal(f.tanks.length, OWN_TANKS);
     assert.deepEqual(f.wrecks, []);
     assert.deepEqual(f.craters, []);
     assert.equal(f.stamps.data.length, 0);
     assert.equal(f.result, null);
     const s = await a.snap();
-    assert.equal(s.tanks.length, START_TANKS);
+    assert.equal(s.tanks.length, OWN_TANKS);
     assert.equal(s.stamps.from, 0);
     a.close(); b.close();
   });
@@ -787,11 +788,12 @@ test('a lone player plays the computer after BOT_WAIT on the real server; the bo
     const w = await a.welcome('playing');
     assert.equal(w.side, 0);
     const full = await a.full();
-    assert.equal(full.tanks.length, START_TANKS);
+    assert.equal(full.tanks.length, OWN_TANKS, 'the bot\'s tanks are in the fog');
     assert.equal(server.lobby.botSide, 1);
-    // Within a few seconds of match time the bot's tanks drive (seen in the snaps, as a player sees them).
-    const start = new Map(full.tanks.filter((t) => t[1] === 1).map((t) => [t[0], t]));
-    await a.snap((s) => s.tanks.some((t) => t[1] === 1 && start.has(t[0]) && Math.hypot(t[3] - start.get(t[0])[3], t[4] - start.get(t[0])[4]) > 3), 'a bot tank moving', 8000);
+    // Within a few seconds of match time the bot's tanks drive (read from the server's match: the player is not sent them while unseen).
+    const bots = server.lobby.match.tanks.filter((t) => t.side === 1);
+    const start = new Map(bots.map((t) => [t.id, { x: t.x, z: t.z }]));
+    await a.snap(() => bots.some((t) => Math.hypot(t.x - start.get(t.id).x, t.z - start.get(t.id).z) > 3), 'a bot tank moving', 8000);
     a.close();
   });
 });
