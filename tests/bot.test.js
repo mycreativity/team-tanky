@@ -1,7 +1,7 @@
 // The computer opponent (src/sim/bot.js): whole seeded duels bot against bot and bot against
-// an idle player on island_01 and on the open fixture, a few bot duels on each level a match
-// can be chosen on (src/net/levels.js: island_02 and island_03 besides island_01), the orders it gives, its behaviours
-// (contesting the middle, focus fire, pulling back, dead ends, never idle) and its cost.
+// an idle player on island_03 (the level played) and on the open fixture, a few bot duels on each other level a match
+// can be chosen on (src/net/levels.js), the orders it gives, its behaviours
+// (salvage buying and auto, the base strike, defence, focus fire, pulling back, dead ends) and its cost.
 
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,9 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { RETREAT_SHARE, createBot, createBotDriver } from '../src/sim/bot.js';
+import { RETREAT_SHARE, SALVAGE_AFTER, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
+import { orderAttack } from '../src/sim/match.js';
+import { hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { LEVELS } from '../src/net/levels.js';
@@ -44,15 +46,16 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : { target: o.target }) };
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' ? { on: o.on } : { target: o.target }) };
+        if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {
           const t = match.tanks.find((k) => k.id === id);
           assert.ok(t && t.side === bot.side && t.hp > 0, `order for own live tank ${id}`);
         }
         if (o.type === 'attack') {
-          const e = match.tanks.find((k) => k.id === o.target);
-          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy');
+          const e = o.target < 0 ? match.hqs[-1 - o.target] : match.tanks.find((k) => k.id === o.target);
+          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy or HQ');
         }
         log.push({ time: match.time, order: o });
       }
@@ -83,44 +86,42 @@ function duel(level, seed, { sides = [0, 1], maxTime = RULES.matchTime + 1, onSt
   return { match, events, logs, drivers };
 }
 
-test('bot against bot on island_01: seeded duels end, with fights, buying, valid orders and no side favoured', () => {
-  const N = 8;
+/** Whole bot duels on `level` for seeds 1..n: checks every duel and returns {wins: [0, 1], reasons, length}. */
+function botMatches(level, n, name) {
   const wins = [0, 0], reasons = {};
   let length = 0;
-  for (let seed = 1; seed <= N; seed++) {
-    const { match, events, drivers } = duel(island, seed);
-    assert.ok(match.result, `seed ${seed} ends`);
+  for (let seed = 1; seed <= n; seed++) {
+    const { match, events, drivers } = duel(level, seed);
+    assert.ok(match.result, `${name} seed ${seed} ends`);
     if (match.result.winner !== null) wins[match.result.winner]++;
     reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
     length += match.time;
-    assert.ok(events.filter((e) => e.type === 'shot').length > 20, `seed ${seed}: they fight`);
-    assert.ok(events.some((e) => e.type === 'destroyed'), `seed ${seed}: tanks are destroyed`);
-    for (const d of drivers) assert.equal(d.stats.invalid, 0, 'no order is ignored as invalid');
-    for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `seed ${seed}: side ${s} buys tanks`);
+    assert.ok(events.filter((e) => e.type === 'shot').length > 20, `${name} seed ${seed}: they fight`);
+    assert.ok(events.some((e) => e.type === 'destroyed'), `${name} seed ${seed}: tanks are destroyed`);
+    for (const d of drivers) {
+      assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
+      assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
+      assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
+    }
+    for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `${name} seed ${seed}: side ${s} buys tanks`);
   }
-  // Without rings a duel runs to the clock or a base kill. The temporary bot does not attack
-  // the HQ yet (salvage task 8 teaches it), so the duels end as draws and no win balance is checked.
-  assert.ok(length / N <= RULES.matchTime + 1, `no longer than the clock (${JSON.stringify(reasons)}, wins ${wins})`);
+  console.log(`# ${name}: bot against bot, side 0 / side 1 wins ${wins[0]} / ${wins[1]}, ${JSON.stringify(reasons)}, mean length ${(length / n).toFixed(0)} s`);
+  return { wins, reasons, length: length / n };
+}
+
+test('bot against bot on island_03 (the level played): duels end by a base kill often, no side favoured, both salvage', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  const N = 12;
+  const { wins, reasons } = botMatches(level, N, 'island_03');
+  // Seeds 1-12 (deterministic): 7 base kills, the rest the 900 s damage tiebreak, wins 7 / 5.
+  assert.ok((reasons.base ?? 0) >= N / 3, `at least a third end with a base kill (${JSON.stringify(reasons)})`);
+  assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
 });
 
-test('bot against bot on every level of the level choice: island_02 and island_03 duels end in fights, no order refused or invalid', async () => {
-  for (const name of LEVELS.map((l) => l.name).filter((n) => n !== 'island_01')) { // island_01: the test above
-    const level = await loadLevelFromDisk(ROOT, name);
-    const wins = [0, 0];
-    for (let seed = 1; seed <= 3; seed++) {
-      const { match, events, drivers } = duel(level, seed);
-      assert.ok(match.result, `${name} seed ${seed} ends`);
-      // the temporary bot does not attack the HQ yet (salvage task 8): a draw at the clock is fine
-      if (match.result.winner !== null) wins[match.result.winner]++;
-      assert.ok(events.filter((e) => e.type === 'shot').length > 20, `${name} seed ${seed}: they fight`);
-      assert.ok(events.filter((e) => e.type === 'destroyed').length >= 1, `${name} seed ${seed}: tanks are destroyed`);
-      for (const d of drivers) {
-        assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
-        assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
-        assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
-      }
-    }
-    console.log(`# ${name}: bot against bot, side 0 / side 1 wins ${wins[0]} / ${wins[1]}`);
+test('bot against bot on the other levels of the level choice: duels end in fights, no order refused or invalid', async () => {
+  for (const name of LEVELS.map((l) => l.name).filter((n) => n !== 'island_03')) { // island_03: the test above (not tuned for these)
+    const level = name === 'island_01' ? island : await loadLevelFromDisk(ROOT, name);
+    botMatches(level, 3, name);
   }
 });
 
@@ -196,9 +197,9 @@ test('retreat: a badly damaged tank pulls back towards its own base, the others 
   assert.equal(pulled, 4, `the hurt tank pulled back in ${pulled} of 4`);
 });
 
-test('last stand: when no healthy tank is left fighting, the reserve goes back to the middle and stays there', () => {
+test('last stand: when no healthy tank is left fighting, the reserve goes back to the muster point and stays there', () => {
   const [b0, b1] = [baseOf(fixture, 0), baseOf(fixture, 1)];
-  const site = { x: (b0.x + b1.x) / 2, z: (b0.z + b1.z) / 2 }; // the middle the bot contests
+  const site = { x: b0.x + (b1.x - b0.x) / Math.hypot(b1.x - b0.x, b1.z - b0.z) * 40, z: b0.z }; // the muster point, 40 m in front of the base
   const m = staged([
     { side: 0, kind: 'heavy', x: 230, z: 141, hp: 40 }, { side: 0, kind: 'light', x: 225, z: 152, hp: 20 }, { side: 0, kind: 'heavy', x: 225, z: 130 },
     { side: 1, kind: 'light', x: 380, z: 100 },
@@ -215,7 +216,7 @@ test('last stand: when no healthy tank is left fighting, the reserve goes back t
   run(8);
   for (const t of [a, b]) {
     assert.notEqual(bot.roles.get(t.id), 'retreat', `tank ${t.id} does not pull back again`);
-    assert.ok(t.dest && Math.hypot(t.dest.x - site.x, t.dest.z - site.z) < 20, `tank ${t.id} heads for the middle`);
+    assert.ok(t.dest && Math.hypot(t.dest.x - site.x, t.dest.z - site.z) < 20, `tank ${t.id} heads for the muster point`);
   }
 });
 
@@ -251,7 +252,7 @@ test('dead ends: a refused or halted move gets a different goal, never the same 
   const points = [];
   for (let k = 0; k < 5; k++) {
     bot.report(last, { ok: true, dests: { [t.id]: { x: last.x, z: last.z } } }, m);
-    t.path = null; t.dest = null; t.haltedAt = m.time + SIM_DT; // gave up far from the goal
+    t.path = null; t.dest = null; t.haltedAt = m.time + SIM_DT; t.x = last.x + 30; t.z = last.z; // gave up far from the goal (the muster point is close to the bases now)
     let next = null;
     for (let i = 0; i < 300 && !next; i++) {
       m.time += SIM_DT;
@@ -304,7 +305,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
     return null;
   };
   const add = (kind) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 120, z: 141 + 10 * m.nextId }));
-  add('light'); add('heavy');
+  add('light'); add('heavy'); add('salvage'); // the first purchase would be a salvage tank (tested below)
   m.money[0] = RULES.cost.light; // 1 light + 1 heavy (the start): a light first
   assert.equal(nextBuy()?.kind, 'light');
   add('light'); // 2 light + 1 heavy: a light again
@@ -331,4 +332,106 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   for (let i = 0; i < RULES.unitCap; i++) add('light');
   m.money[0] = 1000;
   assert.equal(nextBuy(), null);
+});
+
+/** The orders of the next think of `bot` that decides (the clock moves on to it). */
+function nextThink(m, bot) {
+  const before = bot.decisions;
+  for (let i = 0; i < 200 && bot.decisions === before; i++) {
+    const orders = bot.think(m);
+    if (bot.decisions !== before) return orders;
+    m.time += SIM_DT;
+  }
+  return [];
+}
+
+/** Carries out the bot's orders as the driver does, without the credit. */
+function carryOut(m, orders) {
+  for (const o of orders) if (o.type === 'attack') orderAttack(m, 0, o.ids, o.target);
+}
+
+test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_AFTER, and it is set to auto at the next think', () => {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const bot = createBot(0, { seed: 3 });
+  m.money[0] = 1000;
+  m.time = SALVAGE_AFTER - 5;
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy'), undefined, 'nothing is bought (not even a light) before SALVAGE_AFTER');
+  m.time = SALVAGE_AFTER + 1;
+  const buy = nextThink(m, bot).find((o) => o.type === 'buy');
+  assert.equal(buy?.kind, 'salvage');
+  const t = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141 });
+  m.tanks.push(t);
+  const auto = nextThink(m, bot).find((o) => o.type === 'auto');
+  assert.deepEqual({ ids: auto?.ids, on: auto?.on }, { ids: [t.id], on: true });
+  t.auto = true;
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'auto'), undefined, 'no repeat once it is on');
+});
+
+test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const bot = createBot(0, { seed: 3 });
+  m.time = 100; m.money[0] = 1000;
+  m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
+  for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
+  for (let i = 0; i < 5; i++) assert.notEqual(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage');
+  m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 230, z: 141, heading: 0, turret: 0 });
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage', 'with 3 wrecks a second one');
+});
+
+/** A staged match with `n` lights of side 0 near its base and one enemy light far off. */
+function strikeMatch(n, seed = 1) {
+  return staged([
+    ...Array.from({ length: n }, (_, i) => ({ side: 0, kind: 'light', x: 110 + 4 * i, z: 120 + 12 * i })),
+    { side: 1, kind: 'light', x: 380, z: 141 },
+  ], seed);
+}
+
+test('strike: with STRIKE_MIN combat tanks it orders an attack on the enemy HQ from all but GUARD tanks, and does not re-order a tank that has it', () => {
+  const m = strikeMatch(STRIKE_MIN);
+  const bot = createBot(0, { seed: 1 });
+  let strike = null;
+  for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === hqId(1));
+  assert.ok(strike, 'an attack on the enemy HQ');
+  assert.equal(strike.ids.length, STRIKE_MIN - GUARD);
+  const home = m.hqs[0];
+  const nearest = [...m.tanks.filter((t) => t.side === 0)].sort((a, b) => Math.hypot(a.x - home.x, a.z - home.z) - Math.hypot(b.x - home.x, b.z - home.z)).slice(0, GUARD).map((t) => t.id);
+  for (const id of nearest) assert.ok(!strike.ids.includes(id), 'the GUARD nearest its HQ stay home');
+  carryOut(m, [strike]);
+  for (let i = 0; i < 4; i++) {
+    const again = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === hqId(1));
+    assert.equal(again, undefined, 'tanks that already have the HQ as target are not re-ordered');
+  }
+});
+
+test('defence: when its HQ loses hp the combat tanks go for the nearest enemy tank within HQ_DEFEND_R, then back to the base attack after DEFEND_FOR', () => {
+  const m = strikeMatch(STRIKE_MIN + 1);
+  const raider = m.tanks.at(-1);
+  raider.x = 90.4 + HQ_DEFEND_R - 15; raider.z = 141; // inside the radius, out of the lights' range
+  const bot = createBot(0, { seed: 1 });
+  let o = null;
+  for (let i = 0; i < 5 && !o; i++) { const r = nextThink(m, bot).find((k) => k.type === 'attack' && k.target === hqId(1)); if (r) { o = r; carryOut(m, [r]); } }
+  assert.ok(o, 'the strike is on');
+  m.hqs[0].hp -= 50;
+  const def = nextThink(m, bot).find((k) => k.type === 'attack' && k.target === raider.id);
+  assert.ok(def, 'an attack on the raider');
+  assert.ok(def.ids.length > STRIKE_MIN - GUARD, 'the strike group is called back too');
+  carryOut(m, [def]);
+  m.time += DEFEND_FOR + 2;
+  const back = [];
+  for (let i = 0; i < 3; i++) back.push(...nextThink(m, bot).filter((k) => k.type === 'attack' && k.target === hqId(1)));
+  assert.ok(back.length, 'back to the base attack');
+});
+
+test('gunless tanks: attack orders never list a salvage tank, and a side of only salvage tanks gives no attack order', () => {
+  const m = staged([
+    { side: 0, kind: 'light', x: 110, z: 141 }, { side: 0, kind: 'light', x: 114, z: 150 }, { side: 0, kind: 'light', x: 118, z: 132 },
+    { side: 0, kind: 'salvage', x: 105, z: 141 }, { side: 1, kind: 'light', x: 380, z: 141 },
+  ]);
+  const log = [];
+  runBot(m, checked(createBot(0, { seed: 2 }), log), 30);
+  assert.ok(log.some((l) => l.order.type === 'attack'), 'it attacked');
+  const only = staged([{ side: 0, kind: 'salvage', x: 105, z: 141 }, { side: 1, kind: 'light', x: 380, z: 141 }]);
+  const log2 = [];
+  runBot(only, checked(createBot(0, { seed: 2 }), log2), 30);
+  assert.ok(!log2.some((l) => l.order.type === 'attack' || l.order.type === 'move'), 'no combat order for a gunless-only side');
 });

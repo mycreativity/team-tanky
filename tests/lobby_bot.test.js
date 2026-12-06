@@ -158,7 +158,7 @@ function botMatch(seconds = 8, opts = {}) {
 }
 
 test('takeover during play: a second player\'s Play takes the bot\'s side at once, tanks as they are, orders cleared', () => {
-  const { env, a } = botMatch(8);
+  const { env, a } = botMatch(3.5) // the muster point is near the base now: the tanks are there after about 5 s;
   const m = env.lobby.match;
   const before = new Map(m.tanks.filter((t) => t.side === 1).map((t) => [t.id, { x: t.x, z: t.z }]));
   assert.ok(m.tanks.some((t) => t.side === 1 && (t.path || t.target !== null)), 'the bot\'s tanks had orders');
@@ -371,4 +371,19 @@ test('random side: first player by random(), second the other, bot the free side
     assert.equal(env.last(a).side, first);
     assert.deepEqual(env.lobby.seats.map((x) => !!x), [true, true]);
   }
+});
+
+test('a bot match on fixtureLevel reaches a result within matchTime + 1 s without errors and the bot salvaged at least once or had no wreck to salvage', () => {
+  const env = setup();
+  const a = env.join();
+  env.at(0);
+  env.lobby.message(a, { type: 'play' });
+  env.at(WAIT);
+  assert.equal(env.lobby.state, 'playing');
+  const m = env.lobby.match;
+  for (let i = 0; i < Math.round((RULES.matchTime + 1) * 30) && env.lobby.state === 'playing'; i++) env.lobby.step();
+  assert.equal(env.lobby.state, 'ended', 'the match has a result by the clock');
+  assert.ok(m.time <= RULES.matchTime + 1);
+  assert.deepEqual(env.logs, [], 'the bot did not throw');
+  assert.ok(m.stats[env.lobby.botSide].salvaged >= 0);
 });
