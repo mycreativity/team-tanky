@@ -160,6 +160,12 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (wrecks.some((w) => w.id === e.id)) return;
       const last = lastDrawn.get(e.id);
       wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
+    } else if (e.type === 'towed') {
+      const i = wrecks.findIndex((w) => w.id === e.wreck); // picked up: drawn behind its salvage tank now
+      if (i >= 0) wrecks.splice(i, 1);
+    } else if (e.type === 'dropped') {
+      if (wrecks.some((w) => w.id === e.wreck)) return;
+      wrecks.push({ id: e.wreck, side: e.wreckSide, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: e.turret });
     } else if (e.type === 'crater') {
       craters.push({ x: e.x, z: e.z, r: e.r });
     } else if (e.type === 'soot') {
@@ -278,11 +284,10 @@ const NO_WRECKS = [];
  *   The combat view's ledger stamps each crater once.
  * - Soot: syncSoot(the list) after every full state and whenever the list grows, as the craters; the
  *   combat view's ledger stamps each mark once. `bases` (base_view.js update(hq)) shows a destroyed HQ's ruin.
- * - Wrecks: setWrecks after every full state and whenever their number changes.
+ * - Wrecks: setWrecks every frame (it returns at once when the ids are unchanged).
  */
 export function createSceneSync({ wear, combat, tanks, bases = null, audio = null, kindOf = () => 'light', onEvents = null }) {
   let craterCount = -1;
-  let wreckCount = -1;
   let sootCount = -1;
   return {
     apply(f) {
@@ -300,7 +305,7 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (bases) bases.update(f.hq);
-      if (f.rebuild || f.wrecks.length !== wreckCount) { wreckCount = f.wrecks.length; tanks.setWrecks(f.wrecks); }
+      tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },
   };
 }

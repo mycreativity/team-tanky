@@ -59,8 +59,8 @@
 //   the ledger) before the new state is drawn. A reconnect into the same match keeps the wear
 //   map's craters: restampAll replays the full state's track log with them in place, and
 //   syncCraters adds the ones made while away.
-// - Wrecks: tanks.setWrecks(the snapshot's wrecks) after a full state and when their number
-//   changes; a new match empties them first (wreck ids repeat across matches). A wreck from
+// - Wrecks: tanks.setWrecks(the snapshot's wrecks) every frame (a no-op while the ids are the
+//   same); a new match empties them first (wreck ids repeat across matches). A wreck from
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
 //   hud.update({time: t, side, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
