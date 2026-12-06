@@ -63,6 +63,11 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
 - **Time limit (6 December 2026):** a match lasts 15 minutes (`RULES.matchTime` 900). If both HQs still stand then, the side whose HQ has taken the most damage loses. An exact tie is a draw.
 - **Wreck value:** a share of the tank's price: an own wreck 30 %, an enemy wreck 50 % (`RULES.salvage.ownShare`, `enemyShare`). So a heavy wreck is worth more than a light one.
 - **One factory** per side at most.
+- **The battlefield keeps every trace (owner).** After 15 minutes the island is a real battlefield.
+  - A tank that explodes leaves a permanent black soot mark on the ground, stamped into the wear map (`src/render/wear_stamp.js`, as the craters are). The mark stays when its wreck is salvaged.
+  - A destroyed building leaves its ruin and a large scorch.
+  - Tracks and craters are already permanent; nothing of it fades during a match.
+  - Online, a reconnect restamps the marks (`restampAll`, as for craters). The marks also need to be in the full state.
 - **Placing on a phone:**
   1. Tap "Bouw".
   2. The grid shows.
@@ -90,7 +95,7 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
    - an enemy wreck is worth more than an own wreck;
    - a salvage tank killed while loaded drops the load where it dies; a dropped wreck stays a wreck.
 4. **A towed wreck** leaves `match.wrecks` while it is carried, so it blocks neither sight nor driving. Dropped or delivered, it is a wreck again where it lies (dropped) or is gone (delivered).
-5. **Wrecks** last until salvaged, or `RULES.wreckLife` seconds, whichever comes first, so the island does not fill up. They keep blocking sight as today.
+5. **Wrecks stay until salvaged** (owner: every trace of the battle stays). They keep blocking sight as today.
 6. **Washed-up crates (step 2):**
    - they appear on beach cells at a seeded random time and place, along per-level beach lines;
    - a new tool, `tools/beach_lines.mjs`, writes those lines to `levels/<name>/beach_lines.json` from the coastline;
