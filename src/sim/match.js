@@ -92,7 +92,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
-import { stepSalvage } from './salvage.js';
+import { navOf, salvageNav, stepSalvage } from './salvage.js';
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -183,7 +183,7 @@ export function orderMove(match, side, ids, x, z) {
   }
   if (!tanks.length) return { ok: false, reason: 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
-  const { nav } = match;
+  const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
     if (r.ok) endOrders(tanks[0]);
@@ -323,10 +323,12 @@ export function stepMatch(match) {
   if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
+  const tankBodies = bodies.slice(); // a salvage tank sees no wrecks (salvage.js)
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0) continue;
-    if (stepDrive(match.nav, t, RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1), bodies, match.tracks, mayPlan)) {
+    const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1);
+    if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan)) {
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.
       if (match.combat && attackInRange(match, t)) t.chase = null;
