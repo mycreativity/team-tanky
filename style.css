@@ -245,6 +245,25 @@ body {
   touch-action: manipulation;
 }
 #controls button:active { background: rgba(var(--panel-rgb), 0.8); }
+#select-box {
+  position: absolute;
+  left: max(var(--edge), env(safe-area-inset-left));
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 48px + var(--space-3)); /* above [All] */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#controls #select-box[data-held] { background: rgba(var(--ink-rgb), 0.88); color: var(--ink-dark); box-shadow: inset 0 -3px 0 var(--you); }
+/* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
+#box-select {
+  position: fixed;
+  z-index: 17;
+  box-sizing: border-box;
+  border: 1px solid var(--box-color, var(--you));
+  background: color-mix(in srgb, var(--box-color, var(--you)) 14%, transparent);
+  pointer-events: none;
+}
+#box-select[hidden] { display: none; }
 #select-all {
   position: absolute;
   left: max(var(--edge), env(safe-area-inset-left));
@@ -252,7 +271,8 @@ body {
 }
 /* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): [All] only while this
    player's match is playing, not behind the lobby card or for a third visitor. */
-html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
+html[data-lobby]:not([data-lobby="playing"]) #select-all,
+html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch {
   position: absolute;
   left: calc(max(var(--edge), env(safe-area-inset-left)) + 64px + var(--space-3)); /* right of [All] (min-width 64 px) */
@@ -285,6 +305,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-all { display: none; }
   white-space: nowrap;
 }
 #money .money-sep { opacity: 0.6; }
+#money .money-count { padding-left: var(--space-3); border-left: 1px solid rgba(var(--ink-rgb), 0.3); }
 #money .money-rate { font-size: var(--text-m); opacity: 0.85; }
 #money .money-rate[data-pulse="a"] { animation: money-pulse-a var(--dur-pulse) ease-out 2; }
 #money .money-rate[data-pulse="b"] { animation: money-pulse-b var(--dur-pulse) ease-out 2; }

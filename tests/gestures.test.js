@@ -90,3 +90,29 @@ test('moving a mouse without a button down is a hover, not a pan', () => {
   assert.deepEqual(hovers, [[30, 40]]);
   assert.deepEqual(log, []);
 });
+
+test('box mode: a drag draws a rectangle, no pan or tap; ending box mode mid-drag finishes it', () => {
+  const log = [];
+  const g = createGestures({ onPan: () => log.push('pan'), onZoom: () => {}, onTap: () => log.push('tap'), onHover: () => {},
+    onBox: (r, done) => log.push([r && { ...r }, done]) });
+  g.setBoxHeld(true);
+  g.pointerDown(2, 10, 10, 0);
+  g.pointerMove(2, 60, 40, 20);
+  g.pointerUp(2, 80, 50, 40);
+  assert.ok(!log.includes('pan') && !log.includes('tap'));
+  assert.deepEqual(log.at(-1), [{ id: 2, x0: 10, y0: 10, x1: 80, y1: 50 }, true]);
+  log.length = 0;
+  g.pointerDown(3, 5, 5, 100);
+  g.pointerMove(3, 9, 9, 110);
+  g.setBoxHeld(false);
+  assert.equal(log.at(-1)[1], true);
+  g.pointerUp(3, 20, 20, 120);
+  assert.equal(log.filter((e) => e[1] === true).length, 1, 'finished once');
+  log.length = 0;
+  g.pointerDown(4, 1, 1, 200); // not held: a plain tap again
+  g.pointerUp(4, 1, 1, 220);
+  assert.deepEqual(log, ['tap']);
+  g.pointerDown(5, 3, 3, 300, true); // shift
+  g.pointerUp(5, 30, 30, 320);
+  assert.equal(log.at(-1)[1], true);
+});

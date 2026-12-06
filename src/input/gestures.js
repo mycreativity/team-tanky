@@ -11,16 +11,21 @@
 //   (spreading gives a factor above 1, which means zoom in), around their midpoint. The
 //   midpoint moving also pans.
 // - A pointer that moves without being down (a mouse) is a hover.
+// - Box mode (setBoxHeld(true), or shift on the pointer's down): a pointer that goes down then
+//   drags a rectangle instead of panning: onBox({x0, y0, x1, y1}, done) on every move and once
+//   more with done = true when it lifts or box mode ends (null rectangle when cancelled). No tap.
 // - The wheel zooms around the cursor: scrolling up (deltaY < 0) zooms in.
 
 const TAP_SLOP = 10; // pixels
 const TAP_MAX_MS = 500;
 const WHEEL_SCALE = 0.0015; // zoom factor per wheel delta unit, as an exponent
 
-export function createGestures({ onPan, onZoom, onTap, onHover }) {
+export function createGestures({ onPan, onZoom, onTap, onHover, onBox = () => {} }) {
   const pointers = new Map(); // id -> {x, y, startX, startY, startT}
   let multi = false; // a second pointer has been down since the last time all were up
   let moved = false; // the single pointer went beyond the tap slop
+  let boxHeld = false;
+  let box = null; // {id, x0, y0, x1, y1} while a rectangle is dragged
   let pinchDist = 0, pinchMidX = 0, pinchMidY = 0;
 
   function startPinch() {
@@ -39,12 +44,23 @@ export function createGestures({ onPan, onZoom, onTap, onHover }) {
   }
 
   return {
-    pointerDown(id, x, y, timeMs) {
+    setBoxHeld(on) {
+      boxHeld = on;
+      if (!on && box) { const b = box; box = null; onBox(b, true); }
+    },
+
+    pointerDown(id, x, y, timeMs, shift = false) {
+      if (box) return; // one rectangle at a time
+      if (boxHeld || shift) { box = { id, x0: x, y0: y, x1: x, y1: y }; onBox(box, false); return; }
       pointers.set(id, { x, y, startX: x, startY: y, startT: timeMs });
       if (pointers.size >= 2) { multi = true; startPinch(); }
     },
 
     pointerMove(id, x, y, timeMs) {
+      if (box) {
+        if (id === box.id) { box.x1 = x; box.y1 = y; onBox(box, false); }
+        return;
+      }
       const p = pointers.get(id);
       if (!p) { onHover(x, y); return; }
       const dx = x - p.x, dy = y - p.y;
@@ -75,6 +91,10 @@ export function createGestures({ onPan, onZoom, onTap, onHover }) {
     },
 
     pointerUp(id, x, y, timeMs) {
+      if (box) {
+        if (id === box.id) { box.x1 = x; box.y1 = y; const b = box; box = null; onBox(b, true); }
+        return;
+      }
       const p = pointers.get(id);
       if (!p) return;
       const isTap = pointers.size === 1 && !multi && !moved &&
@@ -84,6 +104,10 @@ export function createGestures({ onPan, onZoom, onTap, onHover }) {
     },
 
     pointerCancel(id) {
+      if (box) {
+        if (id === box.id) { box = null; onBox(null, true); }
+        return;
+      }
       if (pointers.has(id)) release(id);
     },
 
