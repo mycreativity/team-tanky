@@ -410,7 +410,8 @@ function land(match, s, dead) {
     events.push({ type: 'hit', id: hq.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: hq.hp });
     return;
   }
-  if (s.hit) {
+  const inBay = s.hit && s.target >= 0 && match.tanks.some((k) => k.id === s.target && k.exit && !k.exit.arrived); // a unit in the bay (or hidden in a door) cannot be hit: the shell lands as a miss
+  if (s.hit && !inBay) {
     const t = liveTank(match, s.target);
     if (t) {
       t.hp -= s.damage;

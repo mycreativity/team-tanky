@@ -96,7 +96,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
-import { navOf, salvageNav, stepSalvage } from './salvage.js';
+import { navOf, salvageNav, stepSalvage, lifted, isLifting } from './salvage.js';
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -189,9 +189,9 @@ export function orderMove(match, side, ids, x, z) {
   const tanks = [];
   for (const id of ids) {
     const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived) && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived) && !lifted(t) && !tanks.includes(t)) tanks.push(t);
   }
-  if (!tanks.length) return { ok: false, reason: 'no tanks' };
+  if (!tanks.length) return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
   const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
   if (tanks.length === 1) {

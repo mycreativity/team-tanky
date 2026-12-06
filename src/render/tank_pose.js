@@ -44,7 +44,7 @@ export function tankPose(unit, alpha, heightAt, { length, width }) {
 }
 
 /**
- * Where the wreck in tow is drawn at `alpha`: the unit's tow pose {x, z, heading} (the sim's
+ * Where the wreck in tow is drawn at `alpha`: the unit's tow pose {x, z, heading, turret, lift (0..1 while hoisted, else 1)} (the sim's
  * trailer, interpolated like a tank when it carries prev*; the online page interpolates it in
  * interp.js and sets prev* equal). Null without a tow.
  */
@@ -53,5 +53,5 @@ export function towedPose(unit, alpha) {
   if (!w) return null;
   const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
   const px = w.prevX ?? w.x, pz = w.prevZ ?? w.z;
-  return { x: px + (w.x - px) * a, z: pz + (w.z - pz) * a, heading: lerpAngle(w.prevHeading ?? w.heading, w.heading, a) };
+  return { x: px + (w.x - px) * a, z: pz + (w.z - pz) * a, heading: lerpAngle(w.prevHeading ?? w.heading, w.heading, a), turret: w.turret ?? w.heading, lift: w.lift ?? 1 };
 }

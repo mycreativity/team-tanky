@@ -133,7 +133,7 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
-import { doorWanted } from './sim/build.js';
+import { doorWanted, newDoorFlags } from './sim/doors.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
@@ -843,7 +843,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
-  const doors = [0, 0]; // the garage doors wanted open, reused every frame
+  const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).

@@ -81,7 +81,7 @@ export function createSnapshotBuffer({
     const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed);
     if (tow) {
       const tx = lerp(a.tow.x, tow.x, f), tz = lerp(a.tow.z, tow.z, f), th = lerpAngle(a.tow.heading, tow.heading, f);
-      u.tow = { ...tow, x: tx, z: tz, heading: th, prevX: tx, prevZ: tz, prevHeading: th };
+      u.tow = { ...tow, x: tx, z: tz, heading: th, turret: lerpAngle(a.tow.turret ?? a.tow.heading, tow.turret ?? tow.heading, f), lift: lerp(a.tow.lift ?? 1, tow.lift ?? 1, f), prevX: tx, prevZ: tz, prevHeading: th };
     }
     return u;
   }

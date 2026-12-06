@@ -20,11 +20,12 @@
 // sim's atan2(dz, dx)) it turns to at LAUNCHER_RATE rad/s (update's dt); the HQ's shot events call it.
 // It is not part of the cached sun map (it moves), but casts a normal shadow.
 //
-// The garage door (t33): the model's vehicle bay is open to the front, so each base gets a separate simple
-// roller door (a box in the side's paint colour, not in the exported model), standing in the bay's
-// opening (BAY_V, BAY_FRONT of src/sim/build.js, measured on tools/blender/kit/base_hq.py's bay). update's
-// third argument `doors` [side 0, side 1] says whether a door is wanted open (1) or shut (0) (build.js
-// doorWanted: a unit is driving out); the door rolls up (its height shrinks into the lintel) or down
+// The garage doors (t33 build, t34 salvage; src/sim/doors.js DOORS lists them): the model's vehicle bay is open to the
+// front, so each base gets separate simple roller doors (boxes in the side's paint colour, not in the exported model):
+// the build door in the bay's opening (measured on tools/blender/kit/base_hq.py's bay), the salvage door on the command
+// block's outer side wall, in front of a dark panel that reads as the opening. update's
+// third argument `doors` (index side * DOOR_COUNT + door, doors.js doorWanted) says whether a door is wanted open (1)
+// or shut (0) (a unit is passing it); a door rolls up (its height shrinks into the lintel) or down
 // at 1 / RULES.doorTime a second. Only the door's own change touches anything; `animating` is true while a door
 // moves, so the page asks for frames only then (it draws every frame during a match anyway).
 //
@@ -37,7 +38,7 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt, LOD_DISTANCE } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
 import { baseGroundRange } from '../world/level.js';
-import { BAY_FRONT, BAY_V } from '../sim/build.js';
+import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
 import { RULES } from '../sim/rules.js';
 import { SIDES } from '../ui/sides.js';
 
@@ -45,9 +46,10 @@ const LOD_HYSTERESIS = 0.05; // as tank_view.js
 const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
 const LAUNCHER_RATE = 4; // radians a second the launcher turns
-const DOOR_W = 4.6, DOOR_H = 2.6, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, roof edge 2.66 above the floor)
+const DOOR_H = 2.6, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, roof edge 2.66 above the floor); the widths are in doors.js
+const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a door on a wall
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
-const doorGeometry = () => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, DOOR_W).translate(0, -DOOR_H / 2, 0); // top edge at the origin
+const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width).translate(0, -DOOR_H / 2, 0); // top edge at the origin
 
 /** The models the level's base buildings need: base_hq near and far, or none without base sites. */
 export function baseModelNames(level) {
@@ -68,9 +70,9 @@ export function createBaseView(stage, level, models) {
   if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
   if (!near || !far) return { group, setRuin() {}, aim() {}, update() {}, animating: false, dispose() {} };
   const nearL = models.get('base_hq')?.parts.find((p) => p.name === 'launcher'), farL = models.get('base_hq_far')?.parts.find((p) => p.name === 'launcher');
-  const bySide = [null, null]; // {lod, material, y, ruin, pivots, want, turn} per side
+  const bySide = [null, null]; // {lod, material, y, ruin, pivots, want, turn, doors: [{mesh, open, wantOpen}]} per side
   const shared = lightUniforms(level);
-  const geometry = doorGeometry();
+  const geometries = DOORS.map((d) => doorGeometry(d.width)), panelGeometries = DOORS.map((d) => new THREE.BoxGeometry(PANEL_THICK, DOOR_H, d.width).translate(0, DOOR_FLOOR + DOOR_H / 2, 0));
   for (const b of level.baseSites) {
     const y = baseGroundRange(level, b)[1];
     const material = createTankMaterial(shared, b.side);
@@ -105,13 +107,25 @@ export function createBaseView(stage, level, models) {
     group.add(lod);
     const doorMaterial = new THREE.MeshLambertMaterial({ color: SIDES[b.side].paint });
     materials.push(doorMaterial);
-    const door = new THREE.Mesh(geometry, doorMaterial);
-    const c = Math.cos(b.heading), s = Math.sin(b.heading);
-    door.position.set(b.x + c * (BAY_FRONT - 0.15) - s * BAY_V, y + DOOR_FLOOR + DOOR_H, b.z + s * (BAY_FRONT - 0.15) + c * BAY_V);
-    door.rotation.y = -b.heading;
-    door.name = `door ${b.side}`;
-    group.add(door);
-    bySide[b.side] = { lod, material, y, ruin: false, pivots, heading: b.heading, want: null, turn: 0, door, open: 0, wantOpen: 0 };
+    const doors = DOORS.map((d, i) => {
+      const p = doorPlane(b, i), mesh = new THREE.Mesh(geometries[i], doorMaterial);
+      mesh.position.set(p.x - p.nx * d.inset, y + DOOR_FLOOR + DOOR_H, p.z - p.nz * d.inset);
+      mesh.rotation.y = -(b.heading + d.face);
+      mesh.name = `door ${b.side} ${d.name}`;
+      group.add(mesh);
+      if (i > 0) { // a door in a wall: the dark opening behind it
+        const panelMaterial = new THREE.MeshBasicMaterial({ color: PANEL_COLOUR });
+        materials.push(panelMaterial);
+        const panel = new THREE.Mesh(panelGeometries[i], panelMaterial);
+        panel.position.set(p.x + p.nx * PANEL_THICK / 2, y, p.z + p.nz * PANEL_THICK / 2);
+        panel.rotation.y = mesh.rotation.y;
+        panel.name = `opening ${b.side} ${d.name}`;
+        group.add(panel);
+        mesh.userData.panel = panel;
+      }
+      return { mesh, open: 0, wantOpen: 0 };
+    });
+    bySide[b.side] = { lod, material, y, ruin: false, pivots, heading: b.heading, want: null, turn: 0, doors };
   }
   stage.invalidateShadow();
   function setRuin(side, on) {
@@ -122,15 +136,15 @@ export function createBaseView(stage, level, models) {
     b.lod.position.y = b.y - (on ? RUIN_SINK : 0);
     b.lod.rotation.z = on ? RUIN_TILT : 0;
     b.lod.updateMatrixWorld(true);
-    b.door.visible = !on;
+    for (const d of b.doors) { d.mesh.visible = !on; if (d.mesh.userData.panel) d.mesh.userData.panel.visible = !on; }
     stage.invalidateShadow();
   }
   let moving = false;
-  function turnDoor(b, dt) {
-    if (b.open === b.wantOpen) return;
+  function turnDoor(d, dt) {
+    if (d.open === d.wantOpen) return;
     const step = Math.min(dt, 0.1) / Math.max(0.05, RULES.doorTime); // a stalled frame does not jump the door
-    b.open = Math.abs(b.wantOpen - b.open) <= step ? b.wantOpen : b.open + Math.sign(b.wantOpen - b.open) * step;
-    b.door.scale.y = 1 - (1 - DOOR_OPEN_SCALE) * b.open;
+    d.open = Math.abs(d.wantOpen - d.open) <= step ? d.wantOpen : d.open + Math.sign(d.wantOpen - d.open) * step;
+    d.mesh.scale.y = 1 - (1 - DOOR_OPEN_SCALE) * d.open;
   }
   function aim(side, angle) {
     const b = bySide[side];
@@ -144,14 +158,20 @@ export function createBaseView(stage, level, models) {
     get animating() { return moving; },
     /**
      * `hqHp` [side 0, side 1]: a side at 0 or less is a ruin; a full one is whole again (a rematch).
-     * `doors` [side 0, side 1] (build.js doorWanted): 1 wants the garage door open, 0 shut; absent leaves them.
+     * `doors` (index side * DOOR_COUNT + door, doors.js doorWanted): 1 wants that garage door open, 0 shut; absent leaves them.
      */
     update(hqHp, dt = 0, doors = null) {
       moving = false;
       for (let s = 0; s < 2; s++) {
         const bd = bySide[s];
-        if (bd && doors) bd.wantOpen = doors[s];
-        if (bd) { turnDoor(bd, dt); if (bd.open !== bd.wantOpen) moving = true; }
+        if (bd) {
+          for (let i = 0; i < DOOR_COUNT; i++) {
+            const d = bd.doors[i];
+            if (doors) d.wantOpen = doors[s * DOOR_COUNT + i];
+            turnDoor(d, dt);
+            if (d.open !== d.wantOpen) moving = true;
+          }
+        }
         if (hqHp[s] !== undefined) setRuin(s, hqHp[s] <= 0);
         const b = bySide[s];
         if (!b || b.want === null) continue;
@@ -163,7 +183,8 @@ export function createBaseView(stage, level, models) {
     },
     dispose() {
       for (const m of materials) m.dispose();
-      geometry.dispose();
+      for (const g of geometries) g.dispose();
+      for (const g of panelGeometries) g.dispose();
       group.clear();
     },
   };
