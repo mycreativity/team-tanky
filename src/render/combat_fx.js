@@ -44,13 +44,21 @@
 //   dirt    clods: fall under gravity and are gone where they land again (no bouncing)
 //   metal   dark bits from a hit on a tank, falling the same way
 //   drop    water drops of a splash, falling back
+//   flame   small flames burning on a fresh wreck (PLUME.burn), drawn as the fire's puffs
+//   wisp    thin light grey smoke of a tank below half its hit points (damageSmoke)
+//   dsmoke  thick dark smoke of a tank below a quarter of them
+//   spark   glow: hot bits thrown out by a destruction, falling back
 //
 // Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
 // dust rises as a column, not a ball, because it is emitted over a second or more (COLUMN per
 // blast type), each puff thrown up fast at first and rising on by its buoyancy.
-// Plumes: a wreck smokes for PLUME.life seconds (one emitter each, at most PLUME_MAX), dense
-// at first and thinning out to nothing; then the wreck stands cold (no permanent smoulder:
-// it would keep a phone drawing every frame after the match).
+// Plumes: a wreck burns for PLUME.burn seconds (flames on the deck, at most FIRE_MAX wrecks at
+// once: the oldest goes to smoulder early), its smoke column fading over PLUME.fade more seconds
+// to a light smoulder (PLUME.smoulder of the column), which lasts until PLUME.life; then the wreck
+// stands cold (not for ever: it would keep a phone drawing every frame after the match). One emitter
+// each, at most PLUME_MAX.
+// Damage smoke (emitDamageSmoke): a hurt tank sheds wisps or thick smoke from its engine deck
+// into the 'damage' lane (a ring: the oldest is reused, so the count is bounded).
 //
 // A gas particle never sinks into the ground: its centre stays at least GAS_FLOOR of its size
 // above the floor it was born over (the view also draws it at its front, so a big puff is not
@@ -66,7 +74,7 @@
 // thin^THIN_SIZE, from THIN_VIEW metres of view width down to `thinFloor`). high keeps the
 // full look: no cap but the GPU's own, no thinning.
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'dirt', 'metal', 'drop'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -77,10 +85,10 @@ export const GAS_FLOOR = 0.3;
 // for about five impacts a second (ten tanks fighting) with room to spare (tests: no lane
 // fills in a long fight).
 export const LANES = {
-  glow: [['flash', 24], ['core', 16], ['glare', 16]],
+  glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 96], ['damage', 160]],
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
@@ -101,16 +109,24 @@ export const SPEC = {
   dirt: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.25, 0.55], grow: 0, drag: 0.25, falls: true, lift: 0, alpha: 1 },
   metal: { pool: 'matte', lane: 'debris', life: [2.0, 3.0], size: [0.2, 0.45], grow: 0, drag: 0.15, falls: true, lift: 0, alpha: 1 },
   drop: { pool: 'matte', lane: 'water', life: [1.4, 2.2], size: [0.3, 0.55], grow: 0.3, drag: 0.5, falls: true, lift: 0, alpha: 0.9 },
+  flame: { pool: 'matte', lane: 'flame', life: [0.5, 0.9], size: [1.2, 1.9], grow: 0.6, drag: 2, falls: false, lift: 3, alpha: 1 },
+  wisp: { pool: 'matte', lane: 'damage', life: [2.4, 3.6], size: [1.0, 1.6], grow: 1.5, drag: 0.8, falls: false, lift: 0.8, alpha: 0.34 },
+  dsmoke: { pool: 'matte', lane: 'damage', life: [2.8, 4.0], size: [1.3, 2.0], grow: 1.6, drag: 0.7, falls: false, lift: 1.1, alpha: 0.7 },
+  spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
 const SPEC_BY_K = KINDS.map((k) => SPEC[k]);
 const SOFT_FALL = KINDS.map((k, i) => SPEC[k].falls && i < SOLID_FROM); // soft discs that fall (earth, spout)
 
 export const PLUME_MAX = 12; // wrecks smoking at once
+export const FIRE_MAX = 4; // wrecks with flames at once; a fifth sends the oldest to smoulder
 export const PLUME = {
-  life: 26, // seconds a wreck smokes
-  rate: 5, // puffs a second at first ...
-  thin: 1.6, // ... falling as (1 - age / life) ^ thin
+  burn: 14, // seconds the flames burn on a fresh wreck (guttering towards the end)
+  fade: 12, // seconds after that the column thins to the smoulder
+  smoulder: 0.12, // share of the column's thickness that is left, until life
+  life: 75, // seconds a wreck smokes in all
+  rate: 6, // puffs a second at first (times the strength)
+  flames: 22, // flame puffs a second at first
   rise: [1.3, 2.1], // m/s up at the start
   height: 1.6, // metres above the wreck's ground where the smoke leaves the engine deck
   back: 1.6, // metres behind the hull's centre
@@ -203,7 +219,7 @@ export function createFx({ scale = 1 } = {}) {
     },
     plumes: {
       x: new Float32Array(PLUME_MAX), y: new Float32Array(PLUME_MAX), z: new Float32Array(PLUME_MAX),
-      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
+      age: new Float32Array(PLUME_MAX), owed: new Float32Array(PLUME_MAX), fowed: new Float32Array(PLUME_MAX), live: new Uint8Array(PLUME_MAX), next: 0,
     },
   };
 }
@@ -278,6 +294,7 @@ export const BLASTS = {
     ['core', 2, 2.2, 0.5, 0.5, 0], ['fire', 16, 2.0, 4.5, 5.5, 0.8], ['glare', 1, 2, 0, 0, -1.4],
     ['metal', 22, 1.2, 7, 15, 0.2], ['dirt', 14, 1, 6, 10, -1.2], ['earth', 10, 1.4, 3, 8, -1.2],
     ['dust', 14, 1.7, 11, 0.6, -1.0], ['smoke', 12, 1.6, 3, 2, 1],
+    ['flame', 9, 1.7, 3.5, 4, 0.2], ['spark', 30, 1, 9, 15, 0.3],
   ],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
 };
@@ -332,16 +349,58 @@ export function startPlume(fx, x, y, z, heading = 0) {
   let i = -1;
   for (let k = 0; k < PLUME_MAX; k++) if (!p.live[k]) { i = k; break; }
   if (i < 0) { i = p.next; p.next = (p.next + 1) % PLUME_MAX; }
+  // At most FIRE_MAX burning: the oldest of them goes to smoulder at once.
+  let burning = 0, oldest = -1;
+  for (let k = 0; k < PLUME_MAX; k++) {
+    if (k === i || !p.live[k] || p.age[k] >= PLUME.burn) continue;
+    burning++;
+    if (oldest < 0 || p.age[k] > p.age[oldest]) oldest = k;
+  }
+  if (burning >= FIRE_MAX) p.age[oldest] = PLUME.burn;
   p.x[i] = x - Math.cos(heading) * PLUME.back;
   p.z[i] = z - Math.sin(heading) * PLUME.back;
   p.y[i] = y + PLUME.height;
-  p.age[i] = 0; p.owed[i] = 0; p.live[i] = 1;
+  p.age[i] = 0; p.owed[i] = 0; p.fowed[i] = 0; p.live[i] = 1;
   return i;
 }
 
 /** How thick plume smoke is at emitter age `age` (1 at first, 0 when it stops). */
 export function plumeStrength(age) {
-  return age >= PLUME.life ? 0 : (1 - age / PLUME.life) ** PLUME.thin;
+  if (age >= PLUME.life) return 0;
+  if (age < PLUME.burn) return 1 - 0.25 * (age / PLUME.burn);
+  if (age < PLUME.burn + PLUME.fade) return 0.75 + (PLUME.smoulder - 0.75) * ((age - PLUME.burn) / PLUME.fade);
+  return PLUME.smoulder;
+}
+
+/** How hard the flames burn at emitter age `age`: 1 at first, guttering to 0 at PLUME.burn. */
+export function flameStrength(age) {
+  return age >= PLUME.burn ? 0 : 1 - (age / PLUME.burn) ** 2;
+}
+
+export const DAMAGE = { wispRate: 3.5, thickRate: 7, height: 1.7, back: 1.2 }; // puffs a second, metres above the ground and behind the centre
+
+/** 0 no smoke, 1 wisps, 2 thick smoke, for a tank with `hp` of `maxHp` and the thresholds (RULES.damageSmoke) as shares of the hit points. */
+export function smokeLevel(hp, maxHp, limits) {
+  const share = hp / maxHp;
+  return !(hp > 0) ? 0 : share < limits.thick ? 2 : share < limits.wisp ? 1 : 0;
+}
+
+/**
+ * A hurt tank at (x, z) on ground `floor`, facing `heading`, sheds smoke for `dt` seconds:
+ * level 1 wisps, 2 thick smoke (smokeLevel). The count is drawn each call (no state per tank).
+ */
+export function emitDamageSmoke(fx, level, x, floor, z, heading, dt, rand) {
+  if (level < 1) return;
+  const thick = level > 1;
+  let n = (thick ? DAMAGE.thickRate : DAMAGE.wispRate) * fx.thin * dt;
+  const px = x - Math.cos(heading) * DAMAGE.back, pz = z - Math.sin(heading) * DAMAGE.back, py = floor + DAMAGE.height;
+  while (n > 0) {
+    if (n >= 1 || rand() < n) {
+      const a = rand() * Math.PI * 2, r = rand() * 0.4;
+      spawn(fx, thick ? 'dsmoke' : 'wisp', px + Math.cos(a) * r, py, pz + Math.sin(a) * r, Math.cos(a) * 0.15, lerp(rand(), 0.6, thick ? 1.8 : 1.1), Math.sin(a) * 0.15, floor, rand, fx.thinSize);
+    }
+    n -= 1;
+  }
 }
 
 /** Moves every particle on by `dt` seconds, feeds the columns and plumes, frees the dead and the landed. */
@@ -369,6 +428,15 @@ export function stepFx(fx, dt, rand) {
     p.age[i] += dt;
     const strength = plumeStrength(p.age[i]);
     if (strength <= 0) { p.live[i] = 0; continue; }
+    const flame = flameStrength(p.age[i]);
+    if (flame > 0) {
+      p.fowed[i] += PLUME.flames * flame * fx.thin * dt;
+      while (p.fowed[i] >= 1) {
+        p.fowed[i] -= 1;
+        const a = rand() * Math.PI * 2, r = rand() * 0.9;
+        spawn(fx, 'flame', p.x[i] + Math.cos(a) * r, p.y[i] - 0.3, p.z[i] + Math.sin(a) * r, 0, lerp(rand(), 0.8, 1.8), 0, p.y[i] - PLUME.height, rand, lerp(flame, 0.6, 1) * fx.thinSize);
+      }
+    }
     p.owed[i] += PLUME.rate * strength * fx.thin * dt;
     while (p.owed[i] >= 1) {
       p.owed[i] -= 1;

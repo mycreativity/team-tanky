@@ -946,6 +946,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       play.events = drainEvents(match);
       if (play.events.length) {
         combat.onEvents(play.events);
+        tanks.onHits(play.events);
         for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
@@ -960,7 +961,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       bases.update(hqHp, dt, doorWanted(match.tanks, doors));
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
-      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);
+      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera, match.tanks);
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);

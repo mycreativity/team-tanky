@@ -11,6 +11,7 @@ const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
+  damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   uphillMin: 'Slopes', reloadJitter: 'Match',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
