@@ -29,6 +29,7 @@ Een asymmetrische 3D tank-arena voor mobiel: een team kleine tanks vecht samen t
    - **Bully wint**: alle teamtanks tegelijk uitgeschakeld vóór de klok afloopt.
    - **Team wint**: bully volledig in delen gesloopt.
    - Klok als vangnet tegen eeuwig cirkelen.
+   - **Stand van het huidige spel (duel, 6 december 2026)**: elke kant heeft een basis (HQ) met 1500 hp; wie de vijandelijke basis sloopt wint. Na 15 minuten verliest de kant wiens basis de meeste hp verloor (gelijk = gelijkspel). Elk HQ heeft een raketwerper (35 m bereik, weinig schade) tegen een eenzame tank. Een bergingstank sleept wrakken als een aanhanger naar huis en levert geld op (30 % voor een eigen wrak, 50 % voor een vijandelijk). Geen veroveringspunten en geen score meer. Zie README, "Winning: the base".
 
 ## Rollen
 
