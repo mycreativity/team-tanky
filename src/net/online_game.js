@@ -63,19 +63,22 @@
 //   changes; a new match empties them first (wreck ids repeat across matches). A wreck from
 //   before a reconnect does not smoke (its 'destroyed' event was not seen).
 // - Match HUD: main.js sets play.hud (createMatchHud) and play.bars (createHealthBars).
-//   hud.update({time: t, side, result}) with `time` the elapsed match time. Shown only
+//   hud.update({time: t, side, result, hq, hqHit}) with `time` the elapsed match time, `hq` the
+//   picture's HQ hit points (also written into the HQ footprints for taps and bars). Shown only
 //   to a seated player while playing or at the end; otherwise play_overlay.js syncMatchHud
 //   puts its end screen away (an old result must not cover [Play] after the lobby reset), and
 //   it gives the end screen's [Rematch] its "Waiting…" state once this player asked.
-// - Health bars: healthBarInto(unit, selected) decides which tanks get one, as in the sandbox.
+// - Health bars: healthBarInto(unit, selected) decides which tanks get one, as in the sandbox;
+//   hqBarInto the two HQ bars (damaged or targeted).
 // Spray is not drawn online: it needs the navigation grid's mud on the client.
 
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { healthBarInto, BAR_MAX, BAR_ABOVE } from '../ui/health_bars.js';
+import { healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
-import { enemyInView, groundEvent } from '../ui/hints.js';
+import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
+import { ownHqHit } from '../ui/moments.js';
 import { baseOf } from '../sim/match.js';
 import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
@@ -135,7 +138,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let wrecks = []; // the picture's wrecks, for taps
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   let tracks = view.log;
-  const hqs = createHqs(level); // the HQ footprints for taps (hit points are not in the picture yet: alive until the result)
+  const hqs = createHqs(level); // the HQ footprints for taps and bars; hp is rewritten from the picture each frame
   let hud = null; // the match HUD (main.js sets play.hud)
   let settleUntil = 0;
   let focusedSide = null;
@@ -272,11 +275,13 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(units, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), matchT);
+      hints.frame(now, selection.count(), enemyInView(units, side, viewRect), wrecks.length > 0, haveSalvage(units, side), matchT);
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false }; // reused every frame
+  const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
+  const _hq = { visible: false, share: 1, low: false };
   let events = [], newMatch = false; // the last frame's, for the edge markers
   let money = [0, 0];
   const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
@@ -300,7 +305,18 @@ export function createOnline(level, stage, terrain, models, wear, {
       it.x = x; it.y = y;
       n++;
     }
-    play.bars.update(barItems, n);
+    let h = 0;
+    for (const hq of hqs) {
+      hqBarInto(hq, hqTargeted(units, selection.has, hq), _hq);
+      if (!_hq.visible) continue;
+      _v.set(hq.x, sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE, hq.z).project(camera);
+      if (_v.z > 1 || _v.z < -1) continue;
+      const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
+      if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
+      const it = hqItems[h++];
+      it.x = x; it.y = y; it.fill = _hq.share; it.tone = _hq.low ? 'critical' : 'ok';
+    }
+    play.bars.update(barItems, n, hqItems, h);
   }
 
   const play = {
@@ -338,6 +354,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
       wrecks = f.wrecks;
+      hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
       events = f.events; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
@@ -345,7 +362,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(units, 1, viewRect);
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats;
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);
       }
       money = f.money;
@@ -369,7 +386,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap (as the sandbox's): select, or order the selected tanks at once. */
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
-      const all = units.concat(result ? [] : hqs);
+      const all = units.concat(result ? [] : hqs.filter((h) => h.hp > 0));
       const screen = new Map(), wreckScreen = new Map();
       for (const u of all) {
         if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }

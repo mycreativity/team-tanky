@@ -375,6 +375,12 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
   font: 600 var(--text-l)/1.2 var(--font-ui);
   pointer-events: none;
 }
+#match-hud .match-top { display: flex; align-items: center; gap: var(--space-3); }
+/* The HQ health meters beside the clock (yours left, the enemy's right): the filling drains from its outer end. */
+#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 64px; height: 8px; border-radius: var(--radius-xs); background: rgba(var(--shade-rgb), 0.65); box-shadow: 0 0 0 1px rgba(var(--ink-rgb), 0.35); overflow: hidden; }
+#match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: right center; }
+#match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: left center; }
+#match-hud .hq-low .hq-fill { background: var(--danger); }
 #match-hud .match-clock { display: flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 #match-hud .match-clock-icon { flex: none; opacity: 0.85; }
 #match-hud .match-clock-late { color: var(--late); }
@@ -514,6 +520,7 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
   box-shadow: 0 0 0 1px rgba(var(--shade-rgb), 0.55);
   will-change: transform;
 }
+#health-bars .health-bar.hq-bar { left: -37.5px; width: 75px; }
 #health-bars .health-bar[hidden] { display: none; }
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-xs); background: var(--health); transform-origin: left center; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
@@ -895,6 +902,9 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #how-to-play .htp-route { stroke: var(--ink); stroke-dasharray: 2 5; }
 #how-to-play .htp-tap { stroke: var(--ink); stroke-width: 1.2; opacity: 0.8; }
 #how-to-play .htp-dot { fill: var(--ink); stroke: none; }
+#how-to-play .htp-wreck { stroke: var(--ink); opacity: 0.55; }
+#how-to-play .htp-hp { stroke: var(--ink); stroke-width: 3; opacity: 0.35; }
+#how-to-play .htp-hp-left { stroke: var(--warn); opacity: 1; }
 #how-to-play .htp-mid { stroke: var(--ink); stroke-width: 1.4; }
 #how-to-play .htp-note text { fill: var(--ink); stroke: none; font: 400 10px var(--font-ui); text-anchor: middle; opacity: 0.8; }
 @media (max-width: 560px) {
@@ -951,6 +961,8 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #edge-markers .edge-count:empty { display: none; }
 #edge-markers [data-kind="hit"] .edge-pill { box-shadow: inset 0 0 0 1.5px var(--danger); }
 #edge-markers [data-kind="lost"] .edge-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--danger); }
+#edge-markers [data-kind="hq"] .edge-pill { box-shadow: inset 0 0 0 1.5px var(--enemy); }
+#edge-markers [data-kind="hq"] .edge-dot { border-radius: 1px; background: var(--enemy); transform: rotate(45deg) scale(0.85); }
 #edge-markers [data-kind="selected"] .edge-pill { background: rgba(var(--panel-rgb), 0.5); }
 #edge-markers [data-kind="selected"] .edge-dot { background: var(--you); box-shadow: 0 0 0 1.5px rgba(var(--ink-rgb), 0.75); }
 /* A pulse per hit: two identical keyframes, swapped to restart it without a layout read. */

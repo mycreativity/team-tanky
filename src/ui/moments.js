@@ -12,7 +12,10 @@
 //     clock went back) or a side switch (the sandbox) only takes note of where things stand, so
 //     nothing is announced that happened before. The result clears the line. The sounds for
 //     these turns are task 05's cues (src/audio/cues.js), fired from the events and the clock.
-//   - endStats: the end card's table rows from the match statistics (src/sim/stats.js).
+//   - Your base under attack: update's `hqHit` (ownHqHit of this frame's events) raises the line
+//     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
+//   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
+//     destroyed, tanks bought, hit rate, salvage earned.
 // TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay"); the
 // rest is plain. The factions are paused (task 16): a side is its colour (src/ui/sides.js) and
 // its base.
@@ -21,6 +24,7 @@
 import { RULES } from '../sim/rules.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
+export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
 const LAST_MINUTE = 60; // seconds left
 const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new match (not interpolation jitter)
 
@@ -29,11 +33,12 @@ export const TEXTS = {
     { team: 'Green', place: 'west bay' }, // side 0: the bay base, green / dark blue
     { team: 'Red', place: 'east massif' }, // side 1: the massif base, red / brown
   ],
-  goal: 'Destroy every enemy tank.',
+  goal: 'Destroy the enemy base.',
   lines: {
     lastMinute: 'One minute left',
+    hqHit: 'Your base is under attack',
   },
-  stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate' },
+  stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
 };
 
 const isSide = (s) => s === 0 || s === 1;
@@ -45,26 +50,40 @@ export function openingText(side) {
   return { name: `${o.team} · ${o.place}`, goal: TEXTS.goal };
 }
 
-/** The moments model: update(t, side, result) once per frame -> {banner, line, seq} (the same object). */
+/** True when `events` hold a hit that damaged the HQ of `side` (ids -1 - side; damage 0 is a shell on the ruin). Allocates nothing. */
+export function ownHqHit(events, side) {
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) return true;
+  }
+  return false;
+}
+
+/** The moments model: update(t, side, result, hqHit) once per frame -> {banner, line, seq} (the same object). */
 export function createMoments() {
   const out = { banner: false, line: null, seq: 0 };
-  let primed = false, prevT = 0, prevSide = null, prevLeft = 0;
+  let primed = false, prevT = 0, prevSide = null, prevLeft = 0, lastHq = -Infinity;
   return {
     /** The last state {banner, line, seq}. */
     get state() { return out; },
-    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}. */
-    update(t, side, result) {
+    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame. */
+    update(t, side, result, hqHit = false) {
       const time = Number.isFinite(t) ? t : 0;
       const left = RULES.matchTime - time;
       out.banner = !result && isSide(side) && time < OPENING_S;
       if (result || !isSide(side)) {
         out.line = null;
         primed = false;
+        lastHq = -Infinity;
       } else if (!primed || time < prevT - NEW_MATCH_BACK || side !== prevSide) {
         out.line = null;
         primed = true;
+        lastHq = -Infinity;
       } else if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) {
         out.line = 'lastMinute'; out.seq++;
+      }
+      if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
+        out.line = 'hqHit'; out.seq++; lastHq = time;
       }
       prevT = time; prevSide = side; prevLeft = left;
       return out;
@@ -87,6 +106,7 @@ export function endStats(stats, side) {
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
     ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
     { label: L.hitRate, you: rate(you), enemy: rate(enemy) },
+    { label: L.salvaged, you: String(Math.floor(you.salvaged ?? 0)), enemy: String(Math.floor(enemy.salvaged ?? 0)) },
   ];
   return rows;
 }

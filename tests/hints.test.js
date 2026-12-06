@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHints, HINTS, HINT_ORDER, HILL_GRADE, enemyInView, groundEvent } from '../src/ui/hints.js';
+import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent } from '../src/ui/hints.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 /** A hints model with a log of what it showed and what it saved. */
@@ -9,7 +9,7 @@ function make(opts = {}) {
   const h = createHints({ onChange: (id) => log.push(id), onSeen: (l) => saved.push(l), ...opts });
   let t = 0;
   // frame at `at` ms with the given state
-  const f = (at, s = {}) => h.frame(t = at, s.selected ?? 0, s.enemy ?? false, s.time ?? 0);
+  const f = (at, s = {}) => h.frame(t = at, s.selected ?? 0, s.enemy ?? false, s.wrecks ?? false, s.salvage ?? false, s.time ?? 0);
   return { h, log, saved, f };
 }
 
@@ -203,4 +203,24 @@ test('groundEvent: a tank of yours holding fire without sight, or driving up a h
   assert.equal(groundEvent([up, blind], 0, level), 'noSight', 'no sight comes first');
   assert.equal(groundEvent([{ ...blind, sight: true }], 0, level), null);
   assert.equal(groundEvent([{ ...blind, sight: null }], 0, level), null, 'not known: nothing');
+});
+
+test('base hint after 120 s, salvage hint only with a wreck lying and no salvage tank', () => {
+  assert.equal(BASE_AFTER_S, 120);
+  assert.equal(HINTS.base.text, 'Destroy the enemy base to win');
+  assert.equal(HINTS.salvage.text, 'Buy a salvage tank to tow wrecks home for money');
+  const a = make({ seen: ['select', 'move', 'attack'] });
+  a.h.start();
+  assert.equal(a.f(0, { selected: 1, time: 119 }), null, 'too early');
+  assert.equal(a.f(16, { selected: 1, time: 120 }), 'base');
+  const b = make({ seen: ['select', 'move', 'attack', 'base'] });
+  b.h.start();
+  assert.equal(b.f(0, { selected: 1 }), null, 'no wreck');
+  const c = make({ seen: ['select', 'move', 'attack', 'base'] });
+  c.h.start();
+  assert.equal(c.f(0, { selected: 1, wrecks: true, salvage: true }), null, 'already has a salvage tank');
+  assert.equal(c.f(16, { selected: 1, wrecks: true }), null, 'and it is not shown later either');
+  assert.equal(b.f(32, { selected: 1, wrecks: true }), 'salvage');
+  assert.equal(b.f(48, { selected: 1, wrecks: false }), null, 'the wreck is gone');
+  assert.ok(HINT_ORDER.indexOf('base') < HINT_ORDER.indexOf('tips') && !HINT_ORDER.includes('plateau'));
 });

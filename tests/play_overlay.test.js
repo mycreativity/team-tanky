@@ -11,7 +11,7 @@ test('the end screen\'s level choice: the current level pressed; greyed once ask
   assert.ok(endChoices({ levels: LEVELS, endChoice: 'island_03', connected: false }).every((c) => c.disabled), 'offline');
   assert.equal(endChoices({ levels: [] }), null);
   // the overlay's own end card (no Task 7 HUD) carries it under [Rematch]
-  const card = overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, true], result: { winner: 0, reason: 'eliminated' }, levels: LEVELS, endChoice: 'island_03', endLocked: true }).card;
+  const card = overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, true], result: { winner: 0, reason: 'base' }, levels: LEVELS, endChoice: 'island_03', endLocked: true }).card;
   assert.equal(card.button.label, 'Rematch');
   assert.deepEqual(card.choices.map((c) => [c.name, c.selected, c.disabled]), [['island_01', false, true], ['island_02', false, true], ['island_03', true, true]]);
 });
@@ -30,10 +30,10 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   assert.match(overlayModel({ connected: false, state: 'playing', side: 1 }).banner, /Reconnecting/);
 
   // ended, without Task 7's HUD: a card of its own with [Rematch]
-  const end = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, false], result: { winner: 1, reason: 'eliminated' } });
+  const end = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, false], result: { winner: 1, reason: 'base' } });
   assert.equal(end.card.title, 'You win');
   assert.deepEqual(end.card.button, { label: 'Rematch', action: 'rematch', disabled: false });
-  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'eliminated' } });
+  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'base' } });
   assert.equal(asked.card.title, 'You lose');
   assert.equal(asked.card.button.disabled, true);
   assert.match(asked.card.text, /Waiting for the other player/);
@@ -67,7 +67,7 @@ function fakeMatchHud() {
 
 test("Task 7's end card is put away when the lobby resets to idle, so [Play] is not covered", () => {
   const hud = fakeMatchHud();
-  const result = { winner: 0, reason: 'eliminated' };
+  const result = { winner: 0, reason: 'base' };
   // the match ended: frame() shows the result through the HUD
   assert.equal(syncMatchHud(hud, { seated: true, state: 'ended', side: 0, rematch: [false, false], connected: true }), true);
   hud.update({ time: 60, side: 0, result });

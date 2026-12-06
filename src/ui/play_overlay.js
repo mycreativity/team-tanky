@@ -27,7 +27,7 @@
 // visitor's state is 'full').
 
 const TITLE = 'Team Tanky';
-const REASONS = {
+export const REASONS = {
   base: 'A base was destroyed.',
   damage: 'Time is up: the base that took less damage wins.',
   draw: 'Nobody came out ahead.',

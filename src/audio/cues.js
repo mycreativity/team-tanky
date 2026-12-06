@@ -11,7 +11,9 @@
 //   cues.select(ids)              a tap's {select: ids}: 'select' once; a double-tap that grows the first
 //                                 tank into its kind gives no second cue; an emptied selection none.
 //   cues.onEvents(events, side)   match events: `destroyed` of one of `side`'s tanks -> tank_lost
-//                                 (once per batch). A batch with 'ended' gives none of these: the end phrase has it.
+//                                 (once per batch); a damaging hit on `side`'s own HQ -> hq_hit (the old
+//                                 plateau-lost sound), at most once per HQ_ALERT_GAP of wall time. A batch
+//                                 with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
 //                                 'last_minute' once; the first frame with a result gives win / lose / draw.
 //   cues.fadePhrases()            the end phrase fades out (a quick [Rematch]); it is not cut.
@@ -20,6 +22,7 @@
 import { RULES } from '../sim/rules.js';
 
 export const MIN_GAP_MS = 100; // no cue repeats faster than ten times a second
+export const HQ_ALERT_GAP_MS = 10000; // as moments.js HQ_ALERT_GAP
 export const DOUBLE_TAP_MS = 350; // as selection.js's double-tap window
 const LAST_MINUTE = 60; // seconds left
 const FADE_S = 0.4;
@@ -32,6 +35,7 @@ export const CUES = {
   buy: { sound: 'cue_move', haptic: 'tick' }, // task 17: a tank bought; the order sound until a buy sound of its own is chosen
   button: { sound: 'cue_button', haptic: null },
   tank_lost: { sound: 'cue_tank_lost', haptic: 'long' },
+  hq_hit: { sound: 'cue_plateau_lost', haptic: 'long' }, // your base is hit (salvage task 7)
   last_minute: { sound: 'cue_last_minute', haptic: null },
   win: { sound: 'cue_win', haptic: 'long' },
   lose: { sound: 'cue_lose', haptic: 'long' },
@@ -45,7 +49,7 @@ export const CUES = {
 export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {} }) {
   const last = new Map(); // cue -> now() of its last firing
   let lastSelect = { ids: [], at: -Infinity };
-  let prevLeft = NaN, ended = false;
+  let prevLeft = NaN, ended = false, lastHqAlert = -Infinity;
 
   function fire(name) {
     const cue = CUES[name];
@@ -71,13 +75,15 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     },
 
     onEvents(events, side) {
-      let tank = false;
+      let tank = false, hq = false;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
         if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) tank = true;
+        else if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) hq = true;
       }
       if (tank) fire('tank_lost');
+      if (hq && now() - lastHqAlert >= HQ_ALERT_GAP_MS) { lastHqAlert = now(); fire('hq_hit'); }
     },
 
     clock(time, result, side) {

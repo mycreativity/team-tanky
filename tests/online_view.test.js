@@ -414,3 +414,12 @@ test('a destroyed HQ is a ruin, never a tank wreck; its side shows as 0 hp, also
   sync.apply(v.frame(110.1));
   assert.deepEqual(shown.at(-1), [1500, 1500]);
 });
+
+test('HQ hit points follow the snapshots as they fall due', () => {
+  const v = createOnlineView();
+  v.applyFull(full(), 100);
+  assert.deepEqual([...v.frame(100.1).hq], [1500, 1500]);
+  v.applySnap(snap(5.1, { hq: [1500, 1230], tanks: [T(1, 0, 11, 10)] }), 100.1);
+  assert.deepEqual([...v.frame(100.11).hq], [1500, 1500], 'not due yet');
+  assert.deepEqual([...v.frame(100.4).hq], [1500, 1230]);
+});

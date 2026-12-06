@@ -7,7 +7,10 @@
 // pixels (healthBarInto gives fill and tone). A fixed pool of BAR_MAX elements is made once;
 // an element's transform and fill are written only when they change. A bar that would lie
 // under the match HUD (opts.avoid, its rect read once per resize, and again while the HUD is
-// hidden) is hidden, so it never crosses the points row's labels; the bars stay under the HUD.
+// hidden) is hidden, so it never crosses the HUD's meters and labels; the bars stay under the HUD.
+// The two HQ bars (salvage task 7) are two more slots of the same pool, 2.5 times as wide, 7 m
+// above the HQ's ground: hqBarInto decides (shown when the HQ is damaged or one of the selected
+// tanks targets it, never at 0 hp); the callers hand them in as update's third argument.
 
 import { RULES } from '../sim/rules.js';
 
@@ -15,6 +18,8 @@ export const BAR_MAX = 24;
 const LOW = 0.5, CRITICAL = 0.25; // fill below which the bar turns amber, red
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
+export const HQ_BOX = { left: BAR_BOX.left * 2.5, top: BAR_BOX.top, width: BAR_BOX.width * 2.5, height: BAR_BOX.height };
+export const HQ_BAR_ABOVE = 7; // metres above the HQ's ground
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
 export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2 };
@@ -41,27 +46,46 @@ export function healthBarInto(unit, selected, out, maxHp = RULES[unit?.kind]?.hp
   return true;
 }
 
+/**
+ * An HQ's bar, without allocating: writes `visible` (damaged or `targeted`, and alive), `share`
+ * (hp over RULES.hq.hp) and `low` (a quarter or less) into `out`; returns out.
+ */
+export function hqBarInto(hq, targeted, out) {
+  const hp = hq.hp > 0 ? hq.hp : 0;
+  out.share = Math.min(1, hp / RULES.hq.hp);
+  out.visible = hp > 0 && (hp < RULES.hq.hp || targeted);
+  out.low = out.share <= CRITICAL;
+  return out;
+}
+
+/** Whether a selected tank of `units` has `hq` as its target (nothing allocated). */
+export function hqTargeted(units, isSelected, hq) {
+  for (const u of units) if (u.target === hq.id && isSelected(u.id)) return true;
+  return false;
+}
+
 /** True when a bar at (x, y) would touch `rect` {left, top, right, bottom} grown by `margin` px. */
-export function barUnder(x, y, rect, margin = AVOID_MARGIN) {
+export function barUnder(x, y, rect, margin = AVOID_MARGIN, box = BAR_BOX) {
   if (!rect || !(rect.right > rect.left) || !(rect.bottom > rect.top)) return false;
-  const l = x + BAR_BOX.left, t = y + BAR_BOX.top;
-  return l < rect.right + margin && l + BAR_BOX.width > rect.left - margin
-    && t < rect.bottom + margin && t + BAR_BOX.height > rect.top - margin;
+  const l = x + box.left, t = y + box.top;
+  return l < rect.right + margin && l + box.width > rect.left - margin
+    && t < rect.bottom + margin && t + box.height > rect.top - margin;
 }
 
 /**
  * @param {HTMLElement} [parent]
  * @param {{avoid?: HTMLElement}} [opts] avoid: no bar is shown over this element (the match HUD)
- * @returns {{element: HTMLElement, update(items: Array<{x, y, fill, tone}>, count?: number): void}}
+ * @returns {{element: HTMLElement, update(items: Array<{x, y, fill, tone}>, count?: number,
+ *   hqItems?: Array<{x, y, fill, tone}>, hqCount?: number): void}} (the HQ items as the tanks')
  */
 export function createHealthBars(parent = document.body, { avoid = null } = {}) {
   const element = document.createElement('div');
   element.id = 'health-bars';
   element.setAttribute('aria-hidden', 'true');
   const bars = [];
-  for (let i = 0; i < BAR_MAX; i++) {
+  for (let i = 0; i < BAR_MAX + 2; i++) {
     const bar = document.createElement('div');
-    bar.className = 'health-bar';
+    bar.className = i < BAR_MAX ? 'health-bar' : 'health-bar hq-bar';
     bar.hidden = true;
     const fill = document.createElement('div');
     fill.className = 'health-fill';
@@ -79,13 +103,14 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
   return {
     element,
     /** Shows the first `count` of `items` (all of them by default) and hides the rest. */
-    update(items, count = items.length) {
+    update(items, count = items.length, hqItems = null, hqCount = 0) {
       const n = Math.min(count, BAR_MAX);
       if (avoid && !(avoidRect?.right > avoidRect?.left)) avoidRect = avoid.getBoundingClientRect();
-      for (let i = 0; i < BAR_MAX; i++) {
+      for (let i = 0; i < BAR_MAX + 2; i++) {
         const b = bars[i];
-        const it = i < n ? items[i] : null;
-        if (!it || barUnder(it.x, it.y, avoidRect)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
+        const wide = i >= BAR_MAX;
+        const it = wide ? (i - BAR_MAX < hqCount ? hqItems[i - BAR_MAX] : null) : i < n ? items[i] : null;
+        if (!it || barUnder(it.x, it.y, avoidRect, AVOID_MARGIN, wide ? HQ_BOX : BAR_BOX)) { if (b.shown) { b.bar.hidden = true; b.shown = false; } continue; }
         if (!b.shown) { b.bar.hidden = false; b.shown = true; }
         const x = Math.round(it.x * 2) / 2, y = Math.round(it.y * 2) / 2;
         if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.bar.style.transform = `translate(${x}px, ${y}px)`; }
