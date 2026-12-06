@@ -592,6 +592,7 @@ function wearAlbedo(painted) {
     // Soot: burnt ground, near black, no relief; under the craters and tracks that follow.
     float soot = texture2D(uSoot, (wp - uSootGrid.xy) / (uSootGrid.z * uSootSize)).r;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.06, soot * 0.65);
+    gWet *= 1.0 - soot; // burnt ground holds no puddles or glint
     gCraterShadow = 0.0;
     if (w.g > 0.004) {
       // A crater: G gives the distance from its centre in radii (wear_stamp.js CRATER_PROFILE).
@@ -654,7 +655,7 @@ function wearAlbedo(painted) {
     }
     if (w.r > 0.02) {
       const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
-      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0);
+      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0) * (1.0 - soot);
       // The four texels around the pixel: heading bin, offset across the band carried to this
       // pixel, churn, and their bilinear weights times cover.
       vec2 b = wt - 0.5;
