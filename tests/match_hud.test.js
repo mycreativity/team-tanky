@@ -4,29 +4,29 @@ import { formatClock, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_A
 import { healthBar, healthBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
-test('the clock counts down from 10:00 in whole seconds, rounded up', () => {
-  assert.equal(formatClock(timeLeft(0)), '10:00');
-  assert.equal(formatClock(timeLeft(0.01)), '10:00');
-  assert.equal(formatClock(timeLeft(1)), '9:59');
-  assert.equal(formatClock(timeLeft(59.5)), '9:01');
-  assert.equal(formatClock(timeLeft(540)), '1:00');
-  assert.equal(formatClock(timeLeft(599.2)), '0:01');
+test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
+  assert.equal(formatClock(timeLeft(0)), '15:00');
+  assert.equal(formatClock(timeLeft(0.01)), '15:00');
+  assert.equal(formatClock(timeLeft(1)), '14:59');
+  assert.equal(formatClock(timeLeft(59.5)), '14:01');
+  assert.equal(formatClock(timeLeft(840)), '1:00');
+  assert.equal(formatClock(timeLeft(899.2)), '0:01');
   assert.equal(formatClock(timeLeft(RULES.matchTime - 1e-9)), '0:00', 'the float sum of the steps');
-  assert.equal(formatClock(timeLeft(700)), '0:00');
+  assert.equal(formatClock(timeLeft(1000)), '0:00');
   assert.equal(formatClock(NaN), '0:00');
 });
 
 test('the end screen\'s title and reason', () => {
-  const won = { winner: 0, reason: 'eliminated' };
+  const won = { winner: 0, reason: 'base' };
   assert.equal(resultTitle(won, 0), 'You win');
   assert.equal(resultTitle(won, 1), 'You lose');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Draw');
   assert.equal(resultTitle(null, 0), '');
-  assert.match(reasonText(won, 0, 100), /enemy tank is destroyed/);
-  assert.match(reasonText(won, 1, 100), /your tanks are destroyed/);
-  assert.match(reasonText({ winner: 0, reason: 'health' }, 0, 600), /your tanks had more health/);
-  assert.match(reasonText({ winner: 0, reason: 'health' }, 1, 600), /enemy.s tanks had more health/);
-  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 600), /equal health/);
+  assert.match(reasonText(won, 0, 100), /enemy base is destroyed/);
+  assert.match(reasonText(won, 1, 100), /Your base is destroyed/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy base had taken more damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your base had taken more damage/);
+  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /equal damage/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'The match is over.');
 });

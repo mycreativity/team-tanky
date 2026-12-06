@@ -242,7 +242,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
           if (!u || u.side !== side || !(u.hp > 0)) continue; // not yours, or a wreck
           const r = tankRecord(e.id);
           r.t = now; r.pulse = true;
-        } else if (e.type === 'destroyed' && e.side === side) {
+        } else if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) {
           for (const t of tanks) if (t.id === e.id) { t.id = null; t.t = -Infinity; } // the loss marker replaces it
           addSpot('lost', e.x, e.z, now + LOSS_LINGER);
         }

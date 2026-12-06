@@ -6,7 +6,7 @@ import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
 import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, validValue } from './overrides.js';
 
-const GROUPS = { light: 'Light tank', heavy: 'Heavy tank' };
+const GROUPS = { light: 'Light tank', heavy: 'Heavy tank', hq: 'Base' };
 const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',

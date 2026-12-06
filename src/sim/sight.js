@@ -190,3 +190,27 @@ export function canSee(level, shooter, target, wrecks = []) {
   const to = { x: target.x, y: sampleHeight(level, target.x, target.z) + SIGHT_HEIGHT, z: target.z };
   return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks);
 }
+
+const HQ_AIM_PUSH = 0.3; // metres a shell at an HQ aims outside its footprint
+
+/**
+ * Where shells from (x, z) at the HQ `hq` ({x, z, heading, length, width}) aim: the footprint
+ * point nearest (x, z), pushed HQ_AIM_PUSH outward, so the HQ's own box does not block its own line.
+ */
+export function baseAimPoint(hq, x, z) {
+  const c = Math.cos(hq.heading), s = Math.sin(hq.heading), dx = x - hq.x, dz = z - hq.z;
+  const u = dx * c + dz * s, v = -dx * s + dz * c;
+  const nu = Math.max(-hq.length / 2, Math.min(hq.length / 2, u)), nv = Math.max(-hq.width / 2, Math.min(hq.width / 2, v));
+  let ou = u - nu, ov = v - nv;
+  const n = Math.hypot(ou, ov);
+  if (n > 0) { ou /= n; ov /= n; } else { ou = 1; ov = 0; } // inside the footprint: out of its front
+  const pu = nu + ou * HQ_AIM_PUSH, pv = nv + ov * HQ_AIM_PUSH;
+  return { x: hq.x + pu * c - pv * s, z: hq.z + pu * s + pv * c };
+}
+
+/** True when `shooter` can see the HQ `hq` at its aim point (baseAimPoint); terrain, rocks and wrecks still block. */
+export function canSeeBase(level, shooter, hq, wrecks = []) {
+  const p = baseAimPoint(hq, shooter.x, shooter.z);
+  const to = { x: p.x, y: sampleHeight(level, p.x, p.z) + SIGHT_HEIGHT, z: p.z };
+  return lineClear(level, muzzleTowards(level, shooter, p.x, p.z), to, wrecks);
+}

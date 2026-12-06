@@ -116,28 +116,14 @@ test('the cap counts live tanks only: a wreck frees a place', () => {
   assert.ok(orderBuy(m, 0, 'light').ok);
 });
 
-test('elimination waits while a light tank is affordable', () => {
+test('a side without tanks or money is not out: income comes on and it can buy again', () => {
   const m = duel(single);
   for (const t of m.tanks) if (t.side === 1) t.hp = 0;
-  m.money[1] = RULES.cost.light;
-  assert.equal(duelResult(m), null, 'side 1 can still buy');
-  m.money[1] = RULES.cost.light - 1;
-  assert.deepEqual(duelResult(m), { winner: 0, reason: 'eliminated' });
-  // Both without tanks: both out is a draw; one able to buy plays on.
-  for (const t of m.tanks) t.hp = 0;
-  m.money = [0, 0];
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' });
-  m.money = [0, RULES.cost.light];
-  assert.deepEqual(duelResult(m), { winner: 1, reason: 'eliminated' });
-  m.money = [RULES.cost.light, RULES.cost.light];
+  m.money[1] = 0;
   assert.equal(duelResult(m), null);
-  // In the step: income lifts a side over the light tank's price, and it is never out after.
-  const s = duel(single);
-  s.tanks = s.tanks.filter((t) => t.side === 0);
-  s.money[1] = RULES.cost.light - RULES.income * SIM_DT / 2; // less than one step of income short: the step pays before the result
-  for (let i = 0; i < 30; i++) stepMatch(s);
-  assert.equal(s.result, null);
-  assert.ok(canAfford(s.money[1], 'light'));
+  for (let i = 0; i < 30 * 50; i++) stepMatch(m); // 50 s of income at 2 a second
+  assert.equal(m.result, null);
+  assert.ok(canAfford(m.money[1], 'light'));
 });
 
 test('a bought tank takes orders and drives', () => {

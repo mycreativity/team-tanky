@@ -4,7 +4,7 @@
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
 // the same match (orderBuy, below, is the fourth way in: a bought tank). Each tank drives by the rules in drive.js and fights by those in combat.js
 // (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also pays the
-// income and decides the result by the rules in result.js; a 'sandbox' match never does either
+// income and decides the result by the rules in result.js (an HQ destroyed, or the clock); a 'sandbox' match never does either
 // and never ends.
 // Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
 // of its own.
@@ -89,6 +89,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
+import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 
@@ -124,6 +125,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     level, nav, mode, combat, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [],
     result: null,
+    hqs: createHqs(level), // the two HQs, attackable targets with negative ids (hq.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
     rate: [0, 0], // money a second per side, as last credited (money.js)
     stats: createStats(), // per side: destroyed, lost, shots, hits, tanks bought (stats.js)

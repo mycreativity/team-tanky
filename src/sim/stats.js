@@ -12,6 +12,7 @@
 //     enemy). A shell that was a hit at launch but strikes a wreck (its target destroyed by an
 //     earlier shell, damage 0) still counts: it was an accurate shot. Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
+//   - 'destroyed' of kind 'hq' (an HQ, src/sim/hq.js) is not a tank and counts for nothing;
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
@@ -24,6 +25,7 @@ export function createStats() {
 
 /** The side of tank `id`, live or wreck; null when unknown. */
 function sideOf(match, id) {
+  if (id < 0) return -1 - id; // an HQ (hq.js)
   for (const t of match.tanks) if (t.id === id) return t.side;
   for (const w of match.wrecks) if (w.id === id) return w.side;
   return null;
@@ -44,7 +46,7 @@ export function tallyStep(match, from) {
     } else if (e.type === 'hit') {
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[1 - s].hits++;
-    } else if (e.type === 'destroyed' && isSide(e.side)) {
+    } else if (e.type === 'destroyed' && e.kind !== 'hq' && isSide(e.side)) {
       stats[e.side].lost++;
       stats[1 - e.side].destroyed++;
     }
