@@ -9,6 +9,7 @@ import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, validValu
 const GROUPS = { light: 'Light tank', heavy: 'Heavy tank', salvage: 'Salvage tank', hq: 'Base' };
 const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
+  buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   uphillMin: 'Slopes', reloadJitter: 'Match',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',

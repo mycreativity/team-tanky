@@ -24,7 +24,7 @@ const tank = (kind, x, z = Z) => ({ kind, x, z });
 
 /** A sandbox match on `level` with the tanks `specs` ({side, kind, x, z, heading?, hp?}) in place of the starting ones. */
 function matchWith(level, specs) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed: 1 });
+  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed: 1 });
   m.tanks = specs.map(({ hp, ...s }) => {
     const t = createTank({ id: m.nextId++, heading: 0, ...s });
     if (hp !== undefined) t.hp = hp;

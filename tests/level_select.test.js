@@ -100,7 +100,7 @@ test('protocol: Play and playBot carry a level of the list (another is dropped);
   }
   assert.deepEqual(parseClientMessage('{"type":"rematch","level":"island_03"}'), { type: 'rematch', level: 'island_03' }, 'a rematch may name the next level');
   assert.deepEqual(parseClientMessage('{"type":"rematch","level":"vignette"}'), { type: 'rematch' }, 'another is dropped: the same level');
-  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
   assert.equal(encodeFull(match, 0, 'playing', 'island_03').level, 'island_03');
   assert.equal(encodeFull(match, 0, 'playing').level, null);
 });
@@ -110,7 +110,7 @@ function setup({ botWait = WAIT } = {}) {
   const env = { t: 0, sent: new Map(), made: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
-    createMatch: (name) => { env.made.push(name); return createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }); },
+    createMatch: (name) => { env.made.push(name); return createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }); },
     random: () => 0, now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }),
     defaultLevel: 'island_02', hasLevel: (n) => TRIO.includes(n), // the lobby's own logic, still generic
   });
@@ -425,7 +425,7 @@ test('nextLevel: an invalid level reaching the lobby is the same level; kept for
 const levels = new Map(LEVELS.map((l) => [l.name, fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] })]));
 
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, seed: 1, log: () => {}, botWait: null, random: () => 0, ...opts });
+  const server = await startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, levels, seed: 1, log: () => {}, botWait: null, random: () => 0, ...opts });
   try {
     await fn(server);
   } finally {
@@ -484,6 +484,6 @@ test('server: only Tiny is at hand; a page on another island is moved to it; a P
 });
 
 test('server: an unknown default is refused at start; a missing level folder stops the start, naming the folder', async () => {
-  await assert.rejects(startServer({ port: 0, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
+  await assert.rejects(startServer({ port: 0, opening: false, host: '127.0.0.1', root: ROOT, levels, levelName: 'vignette', log: () => {} }), /default level vignette/);
   await assert.rejects(loadLevels(ROOT, ['island_03', 'island_09']), /level folder levels\/island_09 .*could not be loaded, so the server does not start/);
 });

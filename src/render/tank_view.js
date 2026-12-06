@@ -67,7 +67,7 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose } from './tank_pose.js';
-import { sampleHeight } from '../world/level.js';
+import { baseDistance, baseGroundRange, sampleHeight } from '../world/level.js';
 import { RULES } from '../sim/rules.js';
 import { SIDES } from '../ui/sides.js';
 
@@ -559,7 +559,12 @@ export function createTankView(stage, level, models, opts = {}) {
   group.name = 'tanks';
   const shared = lightUniforms(level);
   const shadows = stage.shadows !== 'off';
-  const heightAt = (x, z) => sampleHeight(level, x, z);
+  // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
+  const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
+  const heightAt = (x, z) => {
+    for (const f of floors) if (baseDistance(f.b, x, z) === 0) return f.y;
+    return sampleHeight(level, x, z);
+  };
 
   // Per kind: near and far parts (models or boxes) and the hull size.
   const kits = new Map();

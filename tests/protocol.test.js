@@ -9,7 +9,7 @@ import {
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const level = fixtureLevel();
-const freshMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 7 });
+const freshMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 7 });
 const wire = (msg) => JSON.parse(JSON.stringify(msg)); // what the other end receives
 
 test('malformed or unknown messages parse to null', () => {

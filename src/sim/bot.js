@@ -56,8 +56,8 @@
 // (one for one while it is losing the fight: its live health below LOSING of the enemy's), the
 // kind it wants, saving up for a heavy rather than buying a light instead. After RESERVE_AFTER
 // seconds it keeps RESERVE back, unless it has no combat tank left (then it buys what it can, a
-// light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap,
-// the money and a free spawn spot are checked first). A new salvage tank gets {type: 'auto'} at
+// light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap and the money are checked first),
+// and only when its build queue is empty (one unit at a time: no money locked up in the queue; src/sim/build.js). A new salvage tank gets {type: 'auto'} at
 // the next think.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
@@ -68,7 +68,8 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, orderMove, orderBuy, spawnSpot } from './match.js';
+import { baseOf, liveCount, orderMove, orderBuy } from './match.js';
+import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { canAfford } from './money.js';
 import { effectiveRange, hasGun, orderAttack } from './combat.js';
@@ -205,11 +206,12 @@ export function createBot(side, { seed = 1 } = {}) {
     const now = match.time;
     bad = bad.filter((b) => b.until > now);
 
-    const mine = match.tanks.filter((t) => t.side === side && t.hp > 0);
+    const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet
     const combat = mine.filter((t) => hasGun(t.kind));
     const salvage = mine.filter((t) => t.kind === 'salvage');
     if (salvage.length) everSalvage = true;
-    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0)
+    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived)) // nobody sees (or can target) a unit still inside the bay
+     
       .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp }));
     // Decisions about the enemy use what was seen a think ago (a reaction delay); a tank that
     // has died since is left out (its wreck is on screen at once).
@@ -356,7 +358,8 @@ export function createBot(side, { seed = 1 } = {}) {
 
   /** The buy order of this think, or null (see the header). */
   function buyOrder(match, mine, combat, salvage, foeGuns) {
-    if (mine.length >= RULES.unitCap) return null;
+    // One unit in the build queue at a time (the same queue as a player's): money is not locked up in it, and the kinds it counts stay right.
+    if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
     const money = match.money?.[side] ?? 0;
     const wrecks = match.wrecks.filter(salvageable).length;
     let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
@@ -365,7 +368,7 @@ export function createBot(side, { seed = 1 } = {}) {
       const want = salvage.length === 0 ? !everSalvage || wrecks >= 1 : salvage.length < SALVAGE_MAX && wrecks >= SALVAGE_WRECKS;
       rush = want && foeGuns > combat.length;
       if (want && !rush && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
-      if (want && !rush) return canAfford(money, 'salvage') && spawnSpot(match, side, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
+      if (want && !rush) return canAfford(money, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
     }
     let lights = 0, heavies = 0, hp = 0, foeHp = 0;
     for (const t of combat) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
@@ -373,7 +376,7 @@ export function createBot(side, { seed = 1 } = {}) {
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
     if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
     const reserve = combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
-    if (!canAfford(money - reserve, kind) || !spawnSpot(match, side, kind)) return null;
+    if (!canAfford(money - reserve, kind)) return null;
     return { type: 'buy', kind, why: 'buy' };
   }
 

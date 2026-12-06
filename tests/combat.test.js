@@ -31,7 +31,7 @@ const radius = (t) => RULES[t.kind].bodyRadius;
  * `specs` ({side, kind, x, z, heading?, hp?}) in place of the starting ones.
  */
 function matchWith(level, specs, seed = 1) {
-  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', seed });
+  const m = createMatch(level, buildNavGrid(level), { mode: 'sandbox', opening: false, seed });
   m.tanks = specs.map(({ hp, ...s }) => {
     const t = createTank({ id: m.nextId++, heading: 0, ...s });
     if (hp !== undefined) t.hp = hp;
@@ -608,7 +608,7 @@ test('a move order ends an attack order; an attack order in range stops a moving
 });
 
 test('orderAttack refuses bad orders without a change', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', seed: 1 });
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'duel', opening: false, seed: 1 });
   const mine = m.tanks.filter((t) => t.side === 0), theirs = m.tanks.filter((t) => t.side === 1);
   const bad = { ok: false, reason: 'invalid' };
   assert.deepEqual(orderAttack(m, 0, [theirs[0].id], mine[0].id), bad, 'the other side\'s tanks');
@@ -766,7 +766,7 @@ test('route searches: one a step over all tanks, served in turn', () => {
 });
 
 test('matchBusy with combat off ignores attack orders', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1, combat: false });
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1, combat: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'heavy', x: 200, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 141 })];
   m.tanks[0].target = 2;
   assert.equal(matchBusy(m), false);
@@ -808,7 +808,7 @@ test('a crowd fight with combat on keeps the driving rules', () => {
 test('same seed, same orders gives the same match', () => {
   const play = (seed) => {
     const level = bridgeLevel;
-    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed });
     const ids = (side) => m.tanks.filter((t) => t.side === side).map((t) => t.id);
     orderMove(m, 0, ids(0), 200, 120); orderMove(m, 1, ids(1), 215, 135);
     const events = run(m, 30);
@@ -844,7 +844,7 @@ test('same seed, same orders gives the same match', () => {
 test('matchBusy: moving, turning, shells in flight, targets and enemies in range', () => {
   // The start (a sandbox: a duel is busy until its result, its clock runs; result.test.js):
   // bases far apart, nobody moving.
-  const start = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1 });
+  const start = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
   assert.equal(matchBusy(start), false);
   orderMove(start, 0, [start.tanks[0].id], 150, 141);
   assert.equal(matchBusy(start), true, 'a tank with a path');
@@ -882,7 +882,7 @@ test('matchBusy: moving, turning, shells in flight, targets and enemies in range
 });
 
 test('createMatch combat: false leaves combat out (driving tests)', () => {
-  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', seed: 1, combat: false });
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1, combat: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'heavy', x: 200, z: 141 }), createTank({ id: 2, side: 1, kind: 'heavy', x: 220, z: 141 })];
   assert.deepEqual(run(m, 5), []);
   assert.deepEqual(m.shells, []);

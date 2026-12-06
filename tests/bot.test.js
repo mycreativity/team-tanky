@@ -113,7 +113,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 12;
   const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic): 7 base kills, the rest the 900 s damage tiebreak, wins 7 / 5.
+  // Seeds 1-12 (deterministic): 5 base kills (with the build queue), the rest the 900 s damage tiebreak, wins 7 / 5.
   assert.ok((reasons.base ?? 0) >= N / 3, `at least a third end with a base kill (${JSON.stringify(reasons)})`);
   assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
 });
@@ -142,7 +142,7 @@ test('the bot is deterministic: the same seeds give the same match', () => {
 
 /** A match on the fixture with only `specs` ({side, kind, x, z, hp?}) on it, combat on. */
 function staged(specs, seed = 1) {
-  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed });
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed });
   m.tanks = specs.map(({ hp, ...s }) => {
     const t = createTank({ id: m.nextId++, heading: 0, ...s });
     if (hp !== undefined) t.hp = hp;
@@ -221,7 +221,7 @@ test('last stand: when no healthy tank is left fighting, the reserve goes back t
 });
 
 test('dead ends: a refused or halted move gets a different goal, never the same point again and again', () => {
-  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 2 });
+  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', opening: false, seed: 2 });
   const bot = createBot(1, { seed: 9 });
   const firstMove = () => {
     for (let i = 0; i < 200; i++) {
@@ -266,7 +266,7 @@ test('dead ends: a refused or halted move gets a different goal, never the same 
 });
 
 test('the driver: never in a busy step, the bot\'s own side only, with a player\'s credit', () => {
-  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', seed: 4 });
+  const m = createMatch(island, buildNavGrid(island), { mode: 'duel', opening: false, seed: 4 });
   const d = createBotDriver(createBot(1, { seed: 4 }));
   // Busy steps (a player's order carried out): no thinking and no orders.
   for (let i = 0; i < 300; i++) { d.step(m, { busy: true }); stepMatch(m); }
@@ -291,7 +291,7 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
 });
 
 test('buying: about two lights for each heavy, saving for the heavy, a reserve after the first minute, and the wiped side buys', () => {
-  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 4 });
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 4 });
   const bot = createBot(0, { seed: 5 });
   m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
   /** The buy of the next think that decides (the clock moved on to it), or null. */
@@ -351,7 +351,7 @@ function carryOut(m, orders) {
 }
 
 test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_AFTER, and it is set to auto at the next think', () => {
-  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
   m.money[0] = 1000;
   m.time = SALVAGE_AFTER - 5;
@@ -368,7 +368,7 @@ test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_A
 });
 
 test('salvage: facing more enemy combat tanks, the bot buys a light before its salvage tank; with equal numbers it saves for salvage', () => {
-  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
   m.money[0] = 1000;
   m.time = SALVAGE_AFTER - 10;
@@ -381,7 +381,7 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
 });
 
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
-  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', seed: 3 });
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
   m.time = 100; m.money[0] = 1000;
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));

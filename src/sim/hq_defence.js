@@ -34,7 +34,7 @@ export function launcherPoint(match, hq) {
 export function hqEnemyInRange(match) {
   for (const hq of match.hqs ?? []) {
     if (hq.hp <= 0) continue;
-    for (const t of match.tanks) if (t.hp > 0 && t.side !== hq.side && hqGap(hq, t.x, t.z) <= RULES.hq.defence.range) return true;
+    for (const t of match.tanks) if (t.hp > 0 && t.side !== hq.side && !(t.exit && !t.exit.arrived) && hqGap(hq, t.x, t.z) <= RULES.hq.defence.range) return true;
   }
   return false;
 }
@@ -49,7 +49,7 @@ export function stepHqDefence(match) {
     const from = launcherPoint(match, hq);
     let best = null, bestGap = Infinity;
     for (const t of match.tanks) {
-      if (t.hp <= 0 || t.side === hq.side) continue;
+      if (t.hp <= 0 || t.side === hq.side || (t.exit && !t.exit.arrived)) continue;
       const gap = hqGap(hq, t.x, t.z);
       if (gap > rule.range || gap >= bestGap) continue;
       const edge = baseAimPoint(hq, t.x, t.z); // the line starts just outside the HQ's own box, as canSeeBase's ends

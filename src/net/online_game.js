@@ -84,7 +84,7 @@ import { baseOf } from '../sim/match.js';
 import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
-import { buyStateInto, liveOf } from '../ui/buy_panel.js';
+import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
@@ -290,7 +290,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   const _hq = { visible: false, share: 1, low: false };
   let events = [], newMatch = false; // the last frame's, for the edge markers
   let money = [0, 0];
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null }; // reused every frame
+  let build = null; // the own side's build queue (online_view.js)
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
@@ -351,7 +352,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active || !!bases?.animating; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
@@ -372,14 +373,14 @@ export function createOnline(level, stage, terrain, models, wear, {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);
       }
-      money = f.money;
+      money = f.money; build = f.build;
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         play.optionsBar.update(selUnits);
       }
       if (play.buyPanel && seated()) {
-        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units;
+        buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build;
         play.buyPanel.update(buyArgs);
       }
       if (hints) hintFrame(time, viewRect, f.t);
@@ -439,7 +440,7 @@ export function createOnline(level, stage, terrain, models, wear, {
      */
     buy(kind) {
       if (!seated() || state !== 'playing' || result) return;
-      const ok = buyStateInto(money[side], liveOf(units, side), kind, _buy).state === 'ready' && client.send({ type: 'buy', kind });
+      const ok = buyStateInto(money[side], liveOf(units, side) + pendingOf(build), kind, _buy, build ? build.queue.length : 0).state === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
     },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it (local only). */

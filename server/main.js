@@ -120,7 +120,7 @@ export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name))
  * Resolves {port, lobby, close()} once listening.
  */
 export async function startServer({
-  port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
+  port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null, opening = true,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
@@ -129,7 +129,7 @@ export async function startServer({
   const makeMatch = (name) => {
     const lvl = all.get(name);
     if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
-    return createMatch(lvl, buildNavGrid(lvl), { mode, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    return createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
   };
 
   // conn = {ws, unsent: bytes of messages other than fulls not yet written, fulls: fulls in flight}

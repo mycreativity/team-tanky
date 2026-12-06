@@ -24,7 +24,7 @@ const sited = (opts) => {
 
 /** A match on `level` with only the `specs` tanks ({side, kind, x, z}). */
 function matchWith(level, specs, mode = 'sandbox') {
-  const m = createMatch(level, buildNavGrid(level), { mode, seed: 1 });
+  const m = createMatch(level, buildNavGrid(level), { mode, opening: false, seed: 1 });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
   return m;
 }
@@ -177,7 +177,7 @@ test('RULES.matchTime is 900 and duelStart is 2 light', () => {
   assert.deepEqual(RULES.duelStart, { light: 2, heavy: 0 });
   assert.equal(RULES.hq.hp, 1500);
   const l = fixtureLevel();
-  const m = createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 });
+  const m = createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 });
   assert.deepEqual([0, 1].map((s) => m.tanks.filter((t) => t.side === s).map((t) => t.kind)), [['light', 'light'], ['light', 'light']]);
 });
 
@@ -221,7 +221,7 @@ function underFire(gap, { opts = {}, seed = 1, extra = [] } = {}) {
   const l = sited(opts);
   const hq = createHqs(l)[1];
   const m = matchWith(l, [{ side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }, ...extra]);
-  m.rng = createMatch(l, buildNavGrid(l), { mode: 'sandbox', seed }).rng;
+  m.rng = createMatch(l, buildNavGrid(l), { mode: 'sandbox', opening: false, seed }).rng;
   return m;
 }
 const hqShots = (ev) => ev.filter((e) => e.type === 'shot' && e.id < 0);

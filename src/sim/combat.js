@@ -135,6 +135,7 @@
 // tells the page whether stepping would change anything (always in a duel until its result,
 // never after it; result.js).
 
+import { buildBusy } from './build.js';
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
@@ -184,7 +185,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && hasGun(t.kind) && !(t.exit && !t.exit.arrived) && !tanks.includes(t)) tanks.push(t); // a unit driving out takes no order
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
@@ -352,7 +353,7 @@ export function stepCombat(match) {
     let aim = null, ordered = null, best = Infinity;
     for (let j = 0; j < live.length; j++) {
       const o = live[j];
-      if (o.side === t.side) continue;
+      if (o.side === t.side || (o.exit && !o.exit.arrived)) continue; // nobody shoots a unit inside the bay
       const d = Math.hypot(o.x - t.x, o.z - t.z);
       if (o.id === t.target) ordered = o;
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
@@ -539,7 +540,7 @@ export function amongTrees(level, x, z) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length) return true;
+  if (match.shells.length || buildBusy(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);

@@ -86,7 +86,7 @@ export function deliveryPoint(match, side) {
 const homeGap = (match, t) => Math.hypot(t.x - match.hqs[t.side].x, t.z - match.hqs[t.side].z);
 const liveSalvage = (match, side, id) => {
   const t = match.tanks.find((k) => k.id === id);
-  return t && t.side === side && t.hp > 0 && t.kind === 'salvage' ? t : null;
+  return t && t.side === side && t.hp > 0 && t.kind === 'salvage' && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out
 };
 
 /**

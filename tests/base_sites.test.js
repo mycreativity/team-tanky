@@ -97,7 +97,7 @@ for (const name of ISLANDS) {
 
   test(`${name}: no start tank stands on or next to a base, and the bases move none`, () => {
     assert.deepEqual(startProblems(level, level.baseSites), []);
-    const match = createMatch(level, buildNavGrid(level), { mode: 'duel' });
+    const match = createMatch(level, buildNavGrid(level), { mode: 'duel' , opening: false});
     for (const t of match.tanks) {
       for (const b of level.baseSites) assert.ok(baseDistance(b, t.x, t.z) > RULES[t.kind].bodyRadius, `tank ${t.id} clear of base ${b.side}`);
     }
@@ -122,7 +122,7 @@ test('island_01: a route past a base goes round it, and a tank driving it never 
   assert.ok(route, 'there is a route round the base');
   for (let i = 1; i < route.points.length; i++) assert.ok(segmentClear(nav, route.points[i - 1], route.points[i]), `leg ${i} is clear`);
   // The sim: a light tank put at `from` and sent to `to`.
-  const match = createMatch(level, nav, { mode: 'sandbox', combat: false });
+  const match = createMatch(level, nav, { mode: 'sandbox', opening: false, combat: false });
   const tank = match.tanks.find((t) => t.side === 1 && t.kind === 'light');
   for (const t of match.tanks) if (t !== tank) t.hp = 0; // the others out of the way
   Object.assign(tank, { x: from.x, z: from.z, prevX: from.x, prevZ: from.z });

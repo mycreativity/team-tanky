@@ -114,11 +114,11 @@ export function checkSites(level, sites) {
 /** Start-block problems: a tank too close to a footprint, or moved by the buildings. */
 export function startProblems(level, sites) {
   const problems = [];
-  const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', seed: 1 }).tanks;
+  const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', opening: false, seed: 1 }).tanks;
   let after;
   try {
     const l = withSites(level, sites);
-    after = createMatch(l, buildNavGrid(l), { mode: 'duel', seed: 1 }).tanks;
+    after = createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 }).tanks;
   } catch (err) {
     return [`the start block does not fit: ${err.message}`];
   }
