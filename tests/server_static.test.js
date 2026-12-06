@@ -142,9 +142,8 @@ test('traversal and server/ paths give 404', async () => {
   assert.equal((await get('/src/sim/match.js?v=3')).status, 200);
 });
 
-test('src/sim/bot.js is not served: only the server imports it', async () => {
+test('src/sim/bot.js is served (the ?admin test match loads it)', async () => {
   const { allowedPath } = await import('../server/static.js');
-  assert.equal(allowedPath('/src/sim/bot.js'), null);
-  assert.equal(allowedPath('/src/sim/%62ot.js'), null);
+  assert.deepEqual(allowedPath('/src/sim/bot.js'), ['src', 'sim', 'bot.js']);
   assert.deepEqual(allowedPath('/src/sim/match.js'), ['src', 'sim', 'match.js']);
 });

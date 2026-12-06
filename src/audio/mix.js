@@ -40,7 +40,7 @@ const CUTOFF_NEAR = 18000, CUTOFF_FAR = 3000, CUTOFF_MIN = 400; // Hz
 const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
 // A miss on land is sized by its crater: the light gun's crater sounds at MISS_SMALL, the
 // heavy gun's at MISS_BIG (gain and playback rate), others in between or beyond, clamped.
-const CRATER_SMALL = RULES.light.crater, CRATER_BIG = RULES.heavy.crater;
+
 const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
 /**
@@ -159,6 +159,7 @@ export function eventSound(events, k, kindOf, out) {
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
       out.name = 'miss_land';
+      const CRATER_SMALL = RULES.light.crater, CRATER_BIG = RULES.heavy.crater; // read at use (?admin overrides)
       const s = Math.min(1, Math.max(0, (craterAfter(events, k, (CRATER_SMALL + CRATER_BIG) / 2) - CRATER_SMALL) / (CRATER_BIG - CRATER_SMALL)));
       out.gain = MISS_SMALL.gain + (MISS_BIG.gain - MISS_SMALL.gain) * s;
       out.rate = MISS_SMALL.rate + (MISS_BIG.rate - MISS_SMALL.rate) * s;
