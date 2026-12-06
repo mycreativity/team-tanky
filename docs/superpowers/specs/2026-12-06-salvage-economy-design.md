@@ -69,6 +69,14 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
   3. Tap a green hex: a ghost of the building shows there.
   4. Tap ✓ to build or ✗ to cancel.
 - **The salvage tank drives back to the base by itself** once it has picked up a wreck or a crate, and delivers it. After delivery it waits at the base for the next order (controller's call).
+- **Auto mode:** a salvage tank can be set to automatic. A player may have **several salvage tanks**; they count towards `RULES.unitCap`.
+  - (Controller's call) A toggle on the selected salvage tank (one button, "Auto", also for several selected).
+  - In auto mode it picks the nearest unclaimed wreck or crate. Two salvage tanks never claim the same one.
+  - It skips loads within `RULES.salvage.dangerRange` of an enemy tank it can see.
+  - It tows the load home, delivers it, and goes for the next.
+  - It stops auto mode on any manual order.
+  - With nothing to fetch it waits at the base.
+  - The bot uses the same auto mode.
 
 ## Controller's calls (proposals the owner did not object to; the builder may refine them)
 
