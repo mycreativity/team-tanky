@@ -390,6 +390,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       const ok = buyStateInto(money[side], liveOf(units, side), kind, _buy).state === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
     },
+    /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it (local only). */
+    box(r, project) {
+      if (!seated() || state !== 'playing') return;
+      const res = selection.box({ ...r, units, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
+      if (res) { showSelection(); cues?.select(res.select); hintSelect(res.select); }
+    },
     selectAll() {
       if (!seated()) return;
       const ids = selection.all(units, side);

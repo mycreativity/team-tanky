@@ -1,5 +1,6 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
-// #controls): [All] at the bottom left selects all your tanks. The sandbox adds a West / East
+// #controls): [All] at the bottom left selects all your tanks, and [Box] above it, held while another
+// finger (or shift and the mouse) drags a rectangle, selects the tanks inside it. The sandbox adds a West / East
 // switch right of it (which side you order; the pressed one has a line in its side's colour).
 // The money and the buy buttons (ui/buy_panel.js, task 17) live in this layer too: top left and
 // bottom right. The fps readout (main.js), the debug gear, the match
@@ -14,7 +15,7 @@ const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
  *   sandbox's side switch is shown.
  * @returns {{element: HTMLElement, setSide(side: number): void}}
  */
-export function createHud({ onAll, onSide }) {
+export function createHud({ onAll, onSide, onBox = () => {} }) {
   const element = document.createElement('div');
   element.id = 'controls';
 
@@ -22,6 +23,13 @@ export function createHud({ onAll, onSide }) {
   all.id = 'select-all';
   all.addEventListener('click', () => onAll());
   element.appendChild(all);
+
+  // Held: pointer capture keeps the release coming here wherever the finger is.
+  const box = button('Box', 'Hold, then drag with another finger to select tanks in a rectangle');
+  box.id = 'select-box';
+  box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
+  for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { delete box.dataset.held; onBox(false); });
+  element.appendChild(box);
 
   const sideButtons = [];
   if (onSide) {

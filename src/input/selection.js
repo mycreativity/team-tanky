@@ -87,6 +87,24 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       return { move: { ids: selected.slice(), x: ground.x, z: ground.z } };
     },
 
+    /**
+     * Box select: every live tank of `side` whose screen centre lies in the rectangle between
+     * (x0, y0) and (x1, y1), corners in any order. Returns {select: ids}, or null (and the
+     * selection stays) when the box holds none.
+     */
+    box({ x0, y0, x1, y1, units, side, screenOf }) {
+      const [l, r, t, b] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
+      const ids = units.filter((u) => {
+        if (u.side !== side || !(u.hp > 0)) return false;
+        const p = screenOf(u);
+        return p && p.x >= l && p.x <= r && p.y >= t && p.y <= b;
+      }).map((u) => u.id);
+      if (!ids.length) return null;
+      selected = ids;
+      lastTap = null;
+      return { select: ids.slice() };
+    },
+
     /** Selects every live tank of `side` ([All]); returns their ids. */
     all(units, side) {
       selected = units.filter((u) => u.side === side && u.hp > 0).map((u) => u.id);

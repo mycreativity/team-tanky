@@ -211,3 +211,19 @@ test('count and idAt read the selection without a copy', () => {
   sel.clear();
   assert.equal(sel.count(), 0);
 });
+
+test('box select: own live tanks whose centre is inside, any drag direction; else keeps the selection', () => {
+  const sel = createSelection();
+  const units = [
+    { id: 1, side: 0, kind: 'light', hp: 5 }, { id: 2, side: 0, kind: 'heavy', hp: 5 },
+    { id: 3, side: 1, kind: 'light', hp: 5 }, { id: 4, side: 0, kind: 'light', hp: 0 },
+    { id: 5, side: 0, kind: 'light', hp: 5 },
+  ];
+  const at = { 1: { x: 10, y: 10 }, 2: { x: 30, y: 20 }, 3: { x: 20, y: 20 }, 4: { x: 15, y: 15 }, 5: { x: 200, y: 200 } };
+  const screenOf = (u) => at[u.id];
+  assert.deepEqual(sel.box({ x0: 0, y0: 0, x1: 50, y1: 50, units, side: 0, screenOf }), { select: [1, 2] });
+  assert.deepEqual(sel.box({ x0: 50, y0: 50, x1: 0, y1: 0, units, side: 0, screenOf }), { select: [1, 2] }, 'dragged up and left');
+  assert.deepEqual(sel.box({ x0: 40, y0: 0, x1: 0, y1: 12, units, side: 0, screenOf }), { select: [1] });
+  assert.equal(sel.box({ x0: 100, y0: 100, x1: 150, y1: 150, units, side: 0, screenOf }), null);
+  assert.deepEqual(sel.ids(), [1], 'an empty box keeps the selection');
+});

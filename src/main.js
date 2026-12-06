@@ -267,7 +267,7 @@ async function main() {
   // unlocks the audio), so the first click may be silent.
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && b.id !== 'select-all' && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && b.id !== 'select-all' && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -531,7 +531,19 @@ async function main() {
       requestRender();
     },
     onHover() {},
+    onBox(r, done) {
+      if (!play) return;
+      boxEl.hidden = !r || done;
+      if (r) {
+        boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
+        boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
+      }
+      if (done && r && Math.max(Math.abs(r.x1 - r.x0), Math.abs(r.y1 - r.y0)) >= 8) { audio.unlock(); // smaller than 8 px is a shift-tap, not a box
+         play.box(r, (p, rad) => projectToScreen(rig.camera, p, size, rad)); }
+      requestRender();
+    },
   });
+  const boxEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box-select', hidden: true }));
   bindPointerEvents(canvas, gestures);
 
   // [All] at the bottom left; ?sandbox adds the West / East switch at the bottom right (online
@@ -540,6 +552,7 @@ async function main() {
   if (play) {
     const controls = createHud({
       onAll() { play.selectAll(); requestRender(); },
+      onBox(held) { gestures.setBoxHeld(held); },
       onSide: sandbox ? (side) => {
         play.setSide(side);
         controls.setSide(side);
@@ -1004,6 +1017,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         }
       }
     },
+    /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
+    box(r, project) {
+      const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
+      if (ids) { showSelection(); cues.select(ids.select); hintSelect(ids.select); }
+    },
     selectAll() {
       const ids = selection.all(match.tanks, side);
       cues.select(ids);
@@ -1135,7 +1153,7 @@ function shadowRadius(rig, size) {
 function bindPointerEvents(el, gestures) {
   el.addEventListener('pointerdown', (e) => {
     el.setPointerCapture(e.pointerId);
-    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+    gestures.pointerDown(e.pointerId, e.clientX, e.clientY, e.timeStamp, e.shiftKey);
   });
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));

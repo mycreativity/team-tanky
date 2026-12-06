@@ -6,7 +6,8 @@
 //   - bottom right, within thumb reach: one button per tank kind with a small picture of the tank
 //     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
 //     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
-//     cap (RULES.unitCap live tanks) it says "8/8" (data-state 'full'). A tap buys one (onBuy):
+//     cap (RULES.unitCap live tanks) both look greyed (data-state 'full'; the one tank counter
+//     "5/8" beside the money says why, whatever the kind). A tap buys one (onBuy):
 //     the button stays tappable when dimmed (aria-disabled, not disabled), so a tap that cannot buy
 //     still gets the refused cue from the caller.
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
@@ -31,6 +32,11 @@ export function wholeMoney(money) {
 /** "120 · +11/s" for `money` and `rate` a second. */
 export function moneyText(money, rate) {
   return `${wholeMoney(money)} · +${Number.isFinite(rate) ? Math.round(rate) : 0}/s`;
+}
+
+/** The one tank counter: live tanks of any kind over the cap, "5/8". */
+export function tankCountText(live) {
+  return `${live}/${RULES.unitCap}`;
 }
 
 /** Whether `side` gets the two-point bonus with the bars `capture`. */
@@ -66,8 +72,8 @@ export function createBuyPanel(parent, { onBuy }) {
   money.id = 'money';
   money.setAttribute('role', 'status');
   money.setAttribute('aria-label', 'Your money');
-  money.innerHTML = '<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span>';
-  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate');
+  money.innerHTML = '<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span><span class="money-count" aria-label="Tanks">0/8</span>';
+  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count');
 
   const group = document.createElement('div');
   group.id = 'buy';
@@ -87,7 +93,7 @@ export function createBuyPanel(parent, { onBuy }) {
   parent.appendChild(money);
   parent.appendChild(group);
 
-  const shown = { money: -1, rate: -1, bonus: false };
+  const shown = { money: -1, rate: -1, bonus: false, live: -1 };
   const _s = { state: 'short', fill: 0 };
   return {
     money,
@@ -102,17 +108,15 @@ export function createBuyPanel(parent, { onBuy }) {
         if (bonus) rateEl.dataset.pulse = rateEl.dataset.pulse === 'a' ? 'b' : 'a'; // pulses once
       }
       const live = liveOf(units, side);
+      if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
       for (const k of buttons) {
         const s = buyStateInto(cash, live, k.kind, _s);
         if (s.state !== k.state) {
-          const wasFull = k.state === 'full';
           k.state = s.state;
           k.b.dataset.state = s.state;
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
-          if (wasFull !== (s.state === 'full') || k.price.textContent === '') {
-            k.price.textContent = s.state === 'full' ? `${RULES.unitCap}/${RULES.unitCap}` : String(RULES.cost[k.kind]);
-            k.b.setAttribute('aria-label', s.state === 'full' ? `${LABEL[k.kind]} tank: you have the most tanks` : `Buy a ${k.kind} tank for ${RULES.cost[k.kind]}`);
-          }
+          if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
+          k.b.setAttribute('aria-label', s.state === 'full' ? `${LABEL[k.kind]} tank: you have the most tanks` : `Buy a ${k.kind} tank for ${RULES.cost[k.kind]}`);
         }
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }

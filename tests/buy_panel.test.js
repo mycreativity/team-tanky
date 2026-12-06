@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RULES } from '../src/sim/rules.js';
-import { moneyText, wholeMoney, buyStateInto, bonusOn, liveOf } from '../src/ui/buy_panel.js';
+import { tankCountText, moneyText, wholeMoney, buyStateInto, bonusOn, liveOf } from '../src/ui/buy_panel.js';
 
 test('the money line: whole units and the rate, "340 · +14/s"', () => {
   assert.equal(moneyText(340.99, 14), '340 · +14/s');
@@ -27,4 +27,9 @@ test('the bonus is on with 2 points or more; live tanks of a side only', () => {
   assert.equal(bonusOn(bars([0]), 0), false);
   assert.equal(bonusOn(null, 0), false);
   assert.equal(liveOf([{ side: 0, hp: 5 }, { side: 0, hp: 0 }, { side: 1, hp: 9 }], 0), 1);
+});
+
+test('the one tank counter: live over the cap, whatever the kind', () => {
+  assert.equal(tankCountText(5), `5/${RULES.unitCap}`);
+  assert.equal(tankCountText(RULES.unitCap), `${RULES.unitCap}/${RULES.unitCap}`);
 });
