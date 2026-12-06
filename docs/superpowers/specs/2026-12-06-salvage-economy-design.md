@@ -75,7 +75,8 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
   4. Tap ✓ to build or ✗ to cancel.
 - **The salvage tank drives back to the base by itself** once it has picked up a wreck or a crate, and delivers it. After delivery it waits at the base for the next order (controller's call).
 - **Auto mode:** a salvage tank can be set to automatic. A player may have **several salvage tanks**; they count towards `RULES.unitCap`.
-  - (Controller's call) A toggle on the selected salvage tank (one button, "Auto", also for several selected).
+  - **Option buttons (owner):** selecting a salvage tank shows a row of option buttons; "Automatic" is one, a toggle. With several salvage tanks selected it applies to all of them (shown as on when all are on).
+  - (Controller's call) The row is one shared "options" bar for anything selected: a salvage tank shows "Automatic"; later the factory shows "Upgrade" and its buy buttons, and the HQ its own. It sits bottom centre, clear of the buy panel (bottom right), the box button and [All] (bottom left), within thumb reach at 844 x 390, and uses the shared tap size.
   - In auto mode it picks the nearest unclaimed wreck or crate. Two salvage tanks never claim the same one.
   - It skips loads within `RULES.salvage.dangerRange` of an enemy tank it can see.
   - It tows the load home, delivers it, and goes for the next.
