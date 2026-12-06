@@ -149,6 +149,12 @@ The factory model with two levels (the level-2 look visibly upgraded), hex place
 - `tools/beach_lines.mjs` writes plain JSON, so the owner may edit it by hand.
 - "A quarter of the island" is a circle: 0.25 × the longest side of the level bounds, round the HQ.
 
+## Later (owner idea, 6 December 2026, not in steps 1-3)
+
+Automations for other units too, through the same options bar. Candidates (controller's proposal, to pick with the owner after step 1): "Guard base" (return and defend when the HQ is hit), "Hold position" (do not chase), "Patrol" (between two points). Step 1 builds the options bar so a unit kind can add buttons without changing the bar.
+
+**Approved by the owner on 6 December 2026.**
+
 ## Left to the builder
 
 The exact numbers (all in `RULES`, tuned with the admin page), the model details, the order of work inside a step, and the file layout.
