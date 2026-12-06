@@ -1,18 +1,18 @@
 // The levels a match can be played on, shared by the server (server/main.js loads them all at
-// start), the protocol (a Play's `level` must be one of them) and the Play overlay (one button
-// each). The first player to tap Play chooses; the other player, the computer opponent and a
+// start), the protocol (a Play's `level` must be one of them) and the Play overlay (a choice
+// row only when there are two or more). The game always plays island_03 (Tiny); island_01 and
+// island_02 left the game (their folders stay in levels/), so any other level a Play, a hello
+// or a stored 'tanky.level' names is not one of them and falls back to DEFAULT_LEVEL. The
+// first player to tap Play starts the match; the other player, the computer opponent and a
 // takeover of its side play that level (server/lobby.js). Pure, no browser or Node APIs.
 //
-// The page remembers the last level chosen on this device (localStorage 'tanky.level'), and
-// opens on it when the address has no ?level. A welcome naming another level than the page
-// shows moves the page there (client.js onLevel; online_game.js reloads with ?level=).
+// A welcome naming another level than the page shows moves the page there (client.js onLevel;
+// online_game.js reloads with ?level=).
 
 export const LEVELS = [
-  { name: 'island_01', label: 'Large' },
-  { name: 'island_02', label: 'Small' },
   { name: 'island_03', label: 'Tiny' },
 ];
-export const DEFAULT_LEVEL = 'island_02'; // Small
+export const DEFAULT_LEVEL = 'island_03'; // Tiny
 export const LEVEL_KEY = 'tanky.level';
 
 /** Whether `name` is one of LEVELS. */

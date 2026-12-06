@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { endChoices, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
-import { LEVELS } from '../src/net/levels.js';
+import { LEVELS as GAME_LEVELS } from '../src/net/levels.js';
+
+// The overlay's choice row is generic: it shows for two or more levels. The game lists one (Tiny).
+const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
+
+test('the game\'s one level (Tiny): no island choice on the Play card or the end screen', () => {
+  assert.equal(overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).card.choices, null);
+  assert.equal(endChoices({ levels: GAME_LEVELS, endChoice: 'island_03', connected: true }), null);
+  assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: GAME_LEVELS, endChoice: 'island_03' }).card.choices, null);
+});
 
 test('the end screen\'s level choice: the current level pressed; greyed once asked, once decided, or offline', () => {
   const open = endChoices({ levels: LEVELS, endChoice: 'island_02', connected: true });

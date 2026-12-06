@@ -40,8 +40,7 @@
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
-//                           online page opens on the level last chosen on this device, else
-//                           island_02 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
+//                           online page opens on island_03 (net/levels.js pageLevel), the sandbox on DEFAULT_LEVEL;
 //                           online the match's level wins (the page moves there: online_game.js)
 //   ?view=overview          start fully zoomed out
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
@@ -153,7 +152,7 @@ import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
-const DEFAULT_LEVEL = 'island_01'; // the sandbox's; online: net/levels.js
+const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
