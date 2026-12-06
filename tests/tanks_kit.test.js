@@ -23,6 +23,7 @@ const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 3000, far: 600 },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 3000, far: 600 },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -52,7 +53,8 @@ function readGlb(path) {
 function model(name) {
   const path = `${MODELS}${name}.glb`;
   assert.ok(existsSync(path), `assets/models/${name}.glb is missing`);
-  const { json } = readGlb(path);
+  const glb = readGlb(path);
+  const { json } = glb;
   const parent = new Map();
   json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)));
   const world = (i) => {
@@ -61,7 +63,7 @@ function model(name) {
     const p = world(parent.get(i));
     return [p[0] + t[0], p[1] + t[1], p[2] + t[2]];
   };
-  const out = { nodes: {}, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0,
+  const out = { parts: new Set(), nodes: {}, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0,
     materials: (json.materials ?? []).length, textures: (json.textures ?? []).length + (json.images ?? []).length };
   json.nodes.forEach((n, i) => {
     const node = { parent: parent.has(i) ? json.nodes[parent.get(i)].name : null, world: world(i), mesh: null,
@@ -70,6 +72,9 @@ function model(name) {
       const m = { tris: 0, attributes: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
       for (const prim of json.meshes[n.mesh].primitives) {
         m.attributes.push(Object.keys(prim.attributes).sort());
+        const acc = json.accessors[prim.attributes._PART], view = json.bufferViews[acc.bufferView];
+        const at = (view.byteOffset ?? 0) + (acc.byteOffset ?? 0), stride = view.byteStride ?? 4;
+        for (let i = 0; i < acc.count; i++) out.parts.add(glb.bin.readFloatLE(at + i * stride));
         const pos = json.accessors[prim.attributes.POSITION];
         for (let k = 0; k < 3; k++) {
           m.min[k] = Math.min(m.min[k], pos.min[k] + node.world[k]);
@@ -142,9 +147,11 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(h.max[0] + h.min[0]) <= 0.6, 'the hull is centred on the origin along x');
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
+      if (kind !== 'salvage') { // the salvage tank's hook hangs over the cab: its own test below
       assert.ok(muzzle[0] > h.max[0], `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
       assert.ok(Math.abs(muzzle[2]) <= 0.01, 'the muzzle is on the centre line');
+      }
       const ring = m.nodes.turret.world;
       assert.ok(Math.abs(ring[2]) <= 0.01 && ring[1] > 0.8, `the turret pivot is on the centre line, on the deck (${ring.map((v) => v.toFixed(2))})`);
       console.log(`# ${base}: hull ${length.toFixed(2)} m, overall ${(m.max[0] - m.min[0]).toFixed(2)} x ${width.toFixed(2)} x ${m.max[1].toFixed(2)} m`);
@@ -182,10 +189,27 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 }
 
 test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
-  for (const kind of Object.keys(KINDS)) {
+  for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage')) { // the salvage tank has no muzzle fields
     const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
     assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
     assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
+  }
+});
+
+test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (hook) is above the hull and ahead of the turret ring', () => {
+  const m = model('tank_salvage');
+  const ring = m.nodes.turret.world, hook = m.nodes.muzzle.world;
+  assert.ok(hook[0] > ring[0] + 1.0, `hook ${hook[0].toFixed(2)} m forward, turret ring at ${ring[0].toFixed(2)}`);
+  assert.ok(hook[1] > m.nodes.hull.mesh.max[1], `hook ${hook[1].toFixed(2)} m up, hull top at ${m.nodes.hull.mesh.max[1].toFixed(2)}`);
+});
+
+test('tanks: every tank model uses only _PART 0..6; the side paint (0, 2, 3, 4, 6) and own colours (1, 5)', () => {
+  for (const kind of Object.keys(KINDS)) for (const name of [`tank_${kind}`, `tank_${kind}_far`]) {
+    for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
+  }
+  for (const name of ['tank_salvage', 'tank_salvage_far']) {
+    const parts = model(name).parts;
+    for (const p of [0, 2, 3, 6]) assert.ok(parts.has(p), `${name} has painted part ${p}`);
   }
 });
 

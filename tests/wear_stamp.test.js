@@ -5,7 +5,7 @@ import {
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
   trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
   CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE, CRATER_SIZE_JITTER, CRATER_STRETCH, CRATER_WOBBLE, CRATER_RAYS, CRATER_FLOOR,
-  craterShape, craterDistance,
+  craterShape, craterDistance, KIND_NAMES,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
 
@@ -455,4 +455,12 @@ test('tiles are allocated only where something was written', () => {
   stampNewTracks(g, log(straight(20, 30, 4)));
   assert.ok(wearBytes(g) > 0);
   assert.ok(wearBytes(g) <= 4 * WEAR_TILE * WEAR_TILE * 4);
+});
+
+test('KIND_NAMES covers drive.js KIND_CODE including salvage (3)', () => {
+  assert.equal(KIND_CODE.salvage, 3);
+  for (const [kind, code] of Object.entries(KIND_CODE)) {
+    assert.equal(KIND_NAMES[code], kind);
+    for (const t of [GAUGE, BAND, LENGTH]) assert.ok(t[kind] > 0, `${kind} has a gauge, band and length`);
+  }
 });

@@ -67,7 +67,7 @@ export function ambienceLevels(share, groundY, viewWidth, out) {
 // ---- Engines
 
 export const ENGINE_SLOTS = 4;
-export const ENGINE_TOP = { light: 9, heavy: 6 }; // m/s: the engine at its highest pitch
+export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7 }; // m/s: the engine at its highest pitch
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
 const IDLE_RATE = [0.95, 1.05], DRIVE_RATE = [0.8, 1.3]; // playback rate at standstill and at ENGINE_TOP
 const REV = 0.06; // playback rate added while accelerating at ACCEL (and taken off while braking): the engine revs and settles
@@ -155,7 +155,7 @@ export function createEngineSlots(max = ENGINE_SLOTS) {
         const free = slots.find((s) => s.id === null);
         if (!free) continue; // the leaving voices free up within a fraction of a second
         const u = find(units, id);
-        free.id = id; free.kind = u.kind === 'heavy' ? 'heavy' : 'light'; free.serial = ++serial;
+        free.id = id; free.kind = ENGINE_TOP[u.kind] ? u.kind : 'light'; free.serial = ++serial;
         free.level = 0; free.cutoffSpot = 18000; free.pan = 0; free.prevSpeed = u.speed || 0; free.accel = 0; free.leaving = false;
         engineLevels(u.speed || 0, free.kind, u.mud || 0, free.mix);
         free.idle = free.mix.idle; free.drive = free.mix.drive; free.rateIdle = free.mix.rateIdle; free.rateDrive = free.mix.rateDrive; free.cutoff = free.mix.cutoff;
