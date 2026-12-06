@@ -368,6 +368,30 @@ Runs after Task 8 and before Task 9.
 
 ---
 
+### Task 11: The tow follows like a trailer, the crane turns to its load, a cable (owner, 6 December 2026)
+
+**Owner:** "draait de kraan netjes mee met het te slepen item?" / "ik zag dat de tank achter de salvager niet volgt, maar soort van vastgeplakt zit, dat ziet er heel raar uit in bochten." / cable: "ja, met kabel".
+
+Today the towed wreck is fixed straight behind the tank (`towPoint`: heading copied from the tank), so it swings rigidly in a turn, and the crane (the `turret` of a gunless tank) always points forward over the cab (`combat.js` gunless branch), with nothing joining hook and wreck.
+
+**Files:** `src/sim/salvage.js`, `src/sim/combat.js` (gunless turret line), `src/sim/rules.js` (+ admin `GROUPS` already covers `salvage`), `src/net/protocol.js` (tow tuple), `src/net/online_view.js`/`interp.js` (tow pose interpolation), `src/render/tank_pose.js` (`towedPose`), `src/render/tank_view.js` (crane pitch, cable), tests `tests/salvage.test.js`, `tests/tow_pose.test.js`, `tests/protocol.test.js`.
+
+**Design:**
+1. **Trailer in the sim.** `t.tow` gains `x, z, heading` (the wreck's own pose). The hitch `H` is the hook point behind the tank: `tank - dir(heading) * (bodyRadius(tank) + RULES.salvage.hookReach)`. Each step the wreck centre `W` is pulled after `H` at a fixed distance `L = RULES[wreck.kind].bodyRadius + TOW_GAP`: `W = H + normalize(W - H) * L` (if `|W - H|` is 0, use straight behind); `tow.heading = atan2(H.z - W.z, H.x - W.x)`. Pick-up sets `W` straight behind (today's `towPoint`). The tow pose is what gets blocked/unblocked on the grid and where the load drops (death, end, delivery check) instead of `towPoint`. Deterministic, no allocation per step beyond today's.
+2. **Crane turns to the load.** For a salvage tank with `tow`, the turret target is the bearing from the turret ring to `W` (about `heading + π`, following the wreck in turns) at `turretRate`; without a load it follows the hull as today. `matchBusy` stays true while towing (already), so it settles.
+3. **Network.** Tow tuple becomes `[id, side, kind, x, z, heading]` (r2/r3 like tanks). `decodeTank` reads it; the client interpolates the tow pose like a tank pose (snap/extrapolate rules in `interp.js`), and `towedPose(unit)` returns the interpolated tow pose instead of computing it. Old 3-element tuples need no support (server and page deploy together).
+4. **Drawing.** The jib (`gun` node) pitches down while towing so the hook (`muzzle`) hangs over the wreck's front; the wreck's front end lifts slightly (pitch about 6°, `RULES.salvage` not needed: a render constant). A **cable**: one thin dark cylinder (or line) from the `muzzle` world position to the wreck's front hitch point, reposed every frame with reused vectors and one shared geometry/material (no per-frame allocation, disposed with the towed mesh). Visible at game-camera zoom on a phone, not a thick bar.
+5. New tunable `RULES.salvage.hookReach` (metres behind the hull edge, start at the jib's reach from `tanks.py` SPECS, about 2.5) shows on the admin page.
+
+**Tests (first):**
+- `salvage.test.js`: `'in a turn the towed wreck lags: its heading differs from the tank heading during the turn and returns to it on a straight'`; `'the wreck keeps distance L from the hitch every step'`; `'the load drops at the trailer pose, not straight behind'`; `'while towing the crane turns towards the wreck; without a load it follows the hull'`; full state restores tow x/z/heading.
+- `protocol.test.js`: tow tuple has 6 entries and round-trips.
+- `tow_pose.test.js`: updated to the interpolated tow pose.
+
+**Acceptance:** `npm test` `ℹ fail 0`; a short phone screenshot series (844 x 390) of a salvage tank towing through a turn: wreck trails like a trailer, crane points back at it, cable visible. Commit `feat: tow follows like a trailer, crane turns to its load, tow cable`.
+
+---
+
 ### Task 9: Whole-step check, balance tool, docs
 
 **Files:**
