@@ -5,15 +5,19 @@
 //   fittings  the stowage boxes, racks and jerrycans
 //   mark      SIDE_COLOR: the rings, point marks, meters, pips and edge markers, a lighter
 //             version of the paint that still reads as a thin ring on grass (written to the
-//             screen as it is); the base's flag
+//             screen as it is)
+//   accent    the bright tint of the models' flag part (_PART 6): the band round a tank's turret,
+//             its roof plate, the base's flag (task 23: more contrast on the tanks). Sky blue
+//             against a cream yellow: apart in lightness as well as hue, and the cream well off the
+//             rust paint
 // Side 0 (the bay base) is green / dark blue with olive fittings, side 1 (the massif base) red /
 // brown with dark brown fittings. Besides the hue, the two differ in lightness (for colour-blind
 // players): side 0's paint is the darker, side 1's mark the darker (tests/sides.test.js keeps a
 // luminance ratio between them). tools/blender/kit/tanks.py reads this table for its check images.
 
 export const SIDES = [
-  { paint: '#304f57', fittings: '#5f6638', mark: '#7fb3bd' },
-  { paint: '#a5553a', fittings: '#56392a', mark: '#c0612f' },
+  { paint: '#375a66', fittings: '#5f6638', mark: '#7fb3bd', accent: '#5cc8ff' },
+  { paint: '#b85c3c', fittings: '#56392a', mark: '#c0612f', accent: '#ffeb99' },
 ];
 
 export const SIDE_COLOR = SIDES.map((s) => s.mark);

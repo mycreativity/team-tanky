@@ -44,7 +44,9 @@ src/render/tank_view.js, which multiplies the vertex colour by it):
     4 fittings                stowage boxes, racks, jerrycans: neutral, times the side's fittings
                               colour (olive for side 0, dark brown for side 1)
     5 metal                   own colours: antennas, the sensor mast, grilles, lamps, hatch rims
-    6 flag                    (the base only: base_hq.py) neutral, times the side's mark colour
+    6 flag                    neutral, times the side's accent colour: the base's flag, and on the
+                              tanks a band round the turret and a roof plate (readable from the
+                              game camera)
 
 Sizes ("length" is the hull with its tracks or wheels; the gun overhangs the nose on top of it):
     light  about 5.6 m long and 3.0 m wide; a short autocannon on a small remote turret
@@ -107,9 +109,9 @@ GLASS = hexc("#2a3538")
 
 
 def side_colours():
-    """[(paint, fittings, mark)] per side, sRGB, read from src/ui/sides.js (the one source)."""
+    """[(paint, fittings, accent)] per side, sRGB, read from src/ui/sides.js (the one source)."""
     text = open(os.path.join(kit.ROOT, "src", "ui", "sides.js"), encoding="utf-8").read()
-    rows = re.findall(r"paint: '(#[0-9a-fA-F]{6})', fittings: '(#[0-9a-fA-F]{6})', mark: '(#[0-9a-fA-F]{6})'", text)
+    rows = re.findall(r"paint: '(#[0-9a-fA-F]{6})', fittings: '(#[0-9a-fA-F]{6})', mark: '#[0-9a-fA-F]{6}', accent: '(#[0-9a-fA-F]{6})'", text)
     if len(rows) != 2:
         raise SystemExit("tanks.py: src/ui/sides.js has no SIDES table of two rows")
     return [tuple(hexc(h) for h in r) for r in rows]
@@ -373,8 +375,17 @@ def heavy_turret(s, far, ring_p):
     # two whip antennas at the back corners (kept on the far model: they set its height)
     for side in (1, -1):
         whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
+    # the side's accent: a roof plate for the high camera (kept on the far model), and a band
+    # round the wedge (a slice of it, grown 3 per cent)
+    ac = paint(grime=0.0, ao_lo=0.7)
+    box_at(g, (tx + 0.1, 0.0, z1 + 0.025), (1.5, 1.7, 0.05), P_FLAG, ac)
     if far:
         return g
+    ring = []
+    for f in (0.35, 0.72):
+        ring += [Vector((tx + (xb + (xt - xb) * f) * 1.03, sy * (yb + (yt - yb) * f) * 1.03, z0 + (z1 - z0) * f))
+                 for (xb, yb), (xt, yt) in zip(base, top) for sy in (1, -1)]
+    add_hull(g, ring, P_FLAG, ac)
     # the box sight at the front left, two round hatches, a vent
     box_at(g, (tx + 0.55, 0.7, z1 + 0.2), (0.48, 0.36, 0.4), P_TURRET, pt)
     box_at(g, (tx + 0.8, 0.7, z1 + 0.24), (0.02, 0.28, 0.18), P_METAL, glow(GLASS))
@@ -484,8 +495,14 @@ def light_turret(s, far, ring_p):
              P_TURRET, pt)
     for side in (1, -1):
         box_at(g, (tx - 0.05, side * 0.52, (z0 + z1) / 2 + 0.04), (0.78, 0.3, 0.46), P_FIT, fit)
+    # the side's accent: a collar round the turret ring and a plate on each box's lid
+    ac = paint(grime=0.0, ao_lo=0.7)
+    for side in (1, -1):
+        box_at(g, (tx - 0.05, side * 0.52, z1 + 0.135), (0.76, 0.28, 0.03), P_FLAG, ac)
+    box_at(g, (tx - 0.27, 0.0, z1 + 0.06), (0.42, 0.56, 0.03), P_FLAG, ac)
     if far:
         return g
+    cyl(g, (tx, 0, deck + 0.03), (tx, 0, deck + 0.1), 0.65, 0.65, n, P_FLAG, ac)
     # the sight on top, a lid line on each box
     box_at(g, (tx + 0.05, 0.0, z1 + 0.14), (0.3, 0.22, 0.2), P_TURRET, pt)
     box_at(g, (tx + 0.205, 0.0, z1 + 0.15), (0.015, 0.16, 0.12), P_METAL, glow(GLASS))
@@ -544,12 +561,12 @@ def unjitter(geo):
 
 def side_painted(geo, colours):
     """The colours of `geo` as the game draws them for one side: painted parts times the paint,
-    fittings times the fittings colour, the flag times the mark (sRGB multiply; check images only)."""
-    paint_c, fit_c, mark_c = colours
+    fittings times the fittings colour, the flag times the accent (sRGB multiply; check images only)."""
+    paint_c, fit_c, accent_c = colours
     out = []
     for i, f in enumerate(geo.f):
         p = int(round(geo.part[f[0]]))
-        k = paint_c if p in PAINTED else fit_c if p == P_FIT else mark_c if p == P_FLAG else None
+        k = paint_c if p in PAINTED else fit_c if p == P_FIT else accent_c if p == P_FLAG else None
         for j in range(3):
             c = geo.colours[3 * i + j]
             out.append(c if k is None else (c[0] * k[0], c[1] * k[1], c[2] * k[2]))
