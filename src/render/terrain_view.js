@@ -187,9 +187,6 @@ uniform vec3 uSkyZenith, uSkyGrazing;
 uniform sampler2D uPathDir;
 uniform vec4 uPathGrid; // minX, minZ, cell of the path-direction map
 uniform vec2 uPathSize; // its texels along x and z
-float gWet; // wetness of this pixel (water_field.js), read by layerColour
-float gRutShare = 0.0; // share of this pixel's standing water that is rut water (wear map; WATER darkens it)
-float gMpp = 0.0; // metres per pixel of the projected ground (set in the painted albedo)
 vec4 gSide; // rock's side projection (z, -y) and the weight of it (faces turned east or west), .w unused
 vec4 gSideGrad; // dFdx and dFdy of the side projection
 vec3 gRockVar; // large-scale colour of rock: strata in height, patches, warm and cool (zero mean)
@@ -221,6 +218,9 @@ vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
   vec2 o1 = vec2(tHash(vec2(fi, layer)), tHash(vec2(layer + 0.5, fi)));
   vec2 o2 = vec2(tHash(vec2(fi + 1.0, layer)), tHash(vec2(layer + 0.5, fi + 1.0)));
   vec4 a = textureGrad(uLayers, vec3(uv + o1, layer), gx, gy);
+#ifdef GROUND_LITE
+  return a; // textures:lite: one fetch, no offset blend (half the array samples; the variants still break the repeat)
+#endif
   vec4 b = textureGrad(uLayers, vec3(uv + o2, layer), gx, gy);
   // The height bias is clamped to the smoothstep's margin, so at f = 0 and f = 1 (where the
   // offset pair changes) the blend is exactly 0 or 1: no line along the noise contours.
@@ -302,6 +302,10 @@ const ALBEDO_BEGIN = /* glsl */ `
 
 const FLAT_PARS = /* glsl */ `
 uniform vec3 uGroundColors[8];
+// Shared with the wear code, so declared for the flat ground too (textures:low).
+float gWet = 0.0; // wetness of this pixel (water_field.js), read by layerColour
+float gRutShare = 0.0; // share of this pixel's standing water that is rut water (wear map; WATER darkens it)
+float gMpp = 0.0; // metres per pixel of the projected ground (set in the painted albedo)
 `;
 
 const ALBEDO_FLAT = /* glsl */ `
@@ -973,14 +977,14 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
+    shader.fragmentShader = (ground && quality.textures === 'lite' ? '#define GROUND_LITE\n' : '') + GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
       .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT) + (wear ? wearAlbedo(!!ground) : ''))
       .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear ? WEAR_LIGHT : ''))
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '')
       .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (wear ? ' wear' : '');
+  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' ? ' lite' : '') + (wear ? ' wear' : '');
   applyHaze(material);
 
   const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;

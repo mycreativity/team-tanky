@@ -8,6 +8,7 @@
 // them by index. Layers are decoded at TEXTURE_SIZE (half the delivered 2048): at the
 // closest zoom (40 m wide on 1600 px) a 10 m tile covers about 400 px, so 1024 is still
 // above one texel per pixel at DPR 1, and the array stays at about 84 MB with mips.
+// textures:lite is medium's size with the ground shader at one fetch per tile (terrain_view.js GROUND_LITE).
 // textures:medium (the phone presets) decodes at half that again (TEXTURE_SIZES, ATLAS_SIZES):
 // a phone shows the default view at about 13 device pixels per metre, so a 16 m grass tile at
 // 512 (32 texels per metre) still minifies, and the array is about 21 MB, the atlas 5.6 MB.
@@ -27,8 +28,8 @@ import { track } from '../level/loading.js';
 export const TEXTURE_SIZE = 1024;
 export const ATLAS_SIZE = 2048; // the delivered 4096 atlas, halved: a 1.5 m strip keeps 210 px across
 /** Ground layer and atlas size per `textures` level (low draws flat colours and loads neither). */
-export const TEXTURE_SIZES = { medium: TEXTURE_SIZE / 2, high: TEXTURE_SIZE };
-export const ATLAS_SIZES = { medium: ATLAS_SIZE / 2, high: ATLAS_SIZE };
+export const TEXTURE_SIZES = { lite: TEXTURE_SIZE / 2, medium: TEXTURE_SIZE / 2, high: TEXTURE_SIZE };
+export const ATLAS_SIZES = { lite: ATLAS_SIZE / 2, medium: ATLAS_SIZE / 2, high: ATLAS_SIZE };
 
 /**
  * Metres covered by one tile of each channel. The textures were painted as ~8 m patches,
