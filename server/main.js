@@ -41,6 +41,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
 import { createLobby } from './lobby.js';
+import { createGameLog, gameLogPath } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
@@ -120,7 +121,7 @@ export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name))
  */
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null,
-  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random,
+  monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
@@ -166,7 +167,7 @@ export async function startServer({
     }
   };
   const lobby = createLobby({
-    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, random, defaultLevel: levelName, hasLevel: (name) => all.has(name),
+    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name),
   });
   const guard = (what, fn) => {
     try {
@@ -266,7 +267,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error(`BOT_WAIT must be seconds or 'off', not ${wait}`);
       process.exit(1);
     }
-    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait });
+    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath() });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;

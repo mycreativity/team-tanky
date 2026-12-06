@@ -2,7 +2,7 @@
 // bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged}.
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, boughtBy, lostBy} (the last two per kind).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
@@ -21,7 +21,7 @@
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0 } }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -51,6 +51,7 @@ export function tallyStep(match, from) {
       if (isSide(e.side)) stats[e.side].salvaged += e.value;
     } else if (e.type === 'destroyed' && e.kind !== 'hq' && isSide(e.side)) {
       stats[e.side].lost++;
+      if (e.kind in stats[e.side].lostBy) stats[e.side].lostBy[e.kind]++;
       stats[1 - e.side].destroyed++;
     }
   }

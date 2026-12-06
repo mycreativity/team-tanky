@@ -7,7 +7,7 @@
 //   speedFactor times the ground speed of the navigation grid
 //   range       metres, on level ground (see the height bonus)
 //   damage      per hit
-//   reload      seconds between shots
+//   reload      seconds between shots (times 1 +- RULES.reloadJitter, a seeded draw per shot)
 //   shellSpeed  m/s, shells fly visibly
 //   bodyRadius  metres, the tank as a circle for other tanks and wrecks: half the hull length,
 //               so hulls do not overlap nose to tail (the navigation grid keeps its own
@@ -27,7 +27,7 @@
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
 
 export const RULES = {
-  light: { hp: 110, speedFactor: 1.3, range: 30, damage: 15, reload: 1.5, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 1.3, uphillK: 1.6 },
+  light: { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6 },
   heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
@@ -35,6 +35,7 @@ export const RULES = {
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
   // mode skip, hookReach metres past the hull's rear edge where the crane's hook hangs over the load's front (the jib's reach in tools/blender/kit/tanks.py, turned backwards: ring 1.25 m behind the hull centre, hook 3.5 m from it), pickupSlack metres beyond touching at which a fetched wreck is picked up, skipTime seconds auto leaves a wreck it found no route to alone.
   salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.30, enemyShare: 0.50, dangerRange: 60, pickupSlack: 2, skipTime: 10, hookReach: 1.7 },
+  reloadJitter: 0.08, // each reload is reload x (1 +- up to this share), drawn from match.rng, so guns do not fire in unison
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
