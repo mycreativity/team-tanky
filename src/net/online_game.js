@@ -85,6 +85,8 @@ import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
+import { RULES } from '../sim/rules.js';
+import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
@@ -116,6 +118,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
 }) {
+  const syncRules = createRulesSync(RULES, structuredClone(RULES)); // the server's published values, applied before the match's first message is used
+
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain });
@@ -235,6 +239,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onWelcome(msg) {
+      syncRules(msg);
       side = msg.side ?? null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
@@ -247,6 +252,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onFull(msg) {
+      syncRules(msg);
       const { newMatch } = view.applyFull(msg, nowS());
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {

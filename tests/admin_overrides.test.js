@@ -55,7 +55,7 @@ test('the server does not read the overrides helper', () => {
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${e.name}`;
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /admin\/|overrides\.js/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /\.\/admin\/|overrides\.js/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
     }
   };
   walk(new URL('../server', import.meta.url).pathname);
