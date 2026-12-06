@@ -35,6 +35,12 @@ export const RULES = {
   // price paid for an own / enemy wreck, dangerRange metres from a wreck an enemy tank makes auto
   // mode skip, hookReach metres past the hull's rear edge where the crane's hook hangs over the load's front (the jib's reach in tools/blender/kit/tanks.py, turned backwards: ring 1.25 m behind the hull centre, hook 3.5 m from it), pickupSlack metres beyond touching at which a fetched wreck is picked up, skipTime seconds auto leaves a wreck it found no route to alone, pushSpeed m/s at which it shoves a wreck its body overlaps aside (wrecks never stop it), pushSlow its speed share while pushing, liftTime seconds the crane takes to lift a picked-up wreck and swing it behind the tank (the tank stands still; src/sim/salvage.js). A level with a base building is delivered through the base's salvage door (src/sim/doors.js); deliverRadius then only applies to a level without one.
   salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.30, enemyShare: 0.50, dangerRange: 60, pickupSlack: 2, skipTime: 10, hookReach: 1.7, pushSpeed: 1.5, pushSlow: 0.5, liftTime: 3 },
+  // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
+  // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
+  // grey wisps) and thickly below damageSmoke.thick (dark smoke); picture only.
+  damageSlow: 0.35,
+  damageReload: 0.5,
+  damageSmoke: { wisp: 0.5, thick: 0.25 },
   reloadJitter: 0.08, // each reload is reload x (1 +- up to this share), drawn from match.rng, so guns do not fire in unison
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
@@ -66,3 +72,9 @@ export const RULES = {
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   abandonTime: 120, // seconds with both players gone before a match ends
 };
+
+/** How hurt a tank of `kind` with `hp` is: 0 unhurt, 1 on its last hit point (clamped). */
+export function hurtShare(kind, hp) {
+  const max = RULES[kind]?.hp;
+  return max > 0 ? Math.min(1, Math.max(0, 1 - hp / max)) : 0;
+}

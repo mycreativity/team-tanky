@@ -43,8 +43,9 @@ import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
   KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
-  createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin,
+  createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
+import { RULES } from '../sim/rules.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -73,6 +74,10 @@ const COLORS = {
   dirt: ['#3a2c20', '#3a2c20'],
   metal: ['#262321', '#262321'],
   drop: ['#dbe5e7', '#eef2f2'],
+  flame: ['#ff9a2e', '#5a210c'], // unlit like the fire: orange cooling to dark red
+  wisp: ['#b4b0aa', '#d2cfca'], // light grey
+  dsmoke: ['#1d1a18', '#55504b'], // thick, near black
+  spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
@@ -126,7 +131,7 @@ varying vec4 vParams;
 varying vec2 vExtra;
 void main() {
   ${SHAPE_GLSL}
-  bool fire = kind == ${K.fire};
+  bool fire = kind == ${K.fire} || kind == ${K.flame};
   if (fire) {
     // Each puff a little ahead or behind in cooling (its seed), a hot yellow heart while
     // young and a darker, lumpy red-brown edge: a fireball of several puffs, not a flat disc.
@@ -201,7 +206,7 @@ void main() {
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
- * @returns {{group, update(shells, now, dt?), onEvents(events), syncCraters(craters), syncSoot(soot),
+ * @returns {{group, update(shells, now, dt?, camera?, units?), onEvents(events), syncCraters(craters), syncSoot(soot),
  *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
@@ -402,6 +407,23 @@ export function createCombatView(stage, level, opts = {}) {
   }
 
   // ---- Per frame
+  /** Hurt tanks (below RULES.damageSmoke of their hit points) shed smoke. */
+  let smoking = 0; // hurt tanks shedding smoke at the last update: the page keeps drawing for them
+  const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _ball = new THREE.Sphere();
+  function smokeHurt(units, dt, camera) {
+    smoking = 0;
+    if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let k = 0; k < units.length; k++) {
+      const u = units[k];
+      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2, u.z), 8))) continue; // off screen: no smoke, no frames
+      const max = RULES[u.kind]?.hp;
+      if (!(u.hp > 0) || !(max > 0)) continue;
+      const level = smokeLevel(u.hp, max, RULES.damageSmoke);
+      if (level) smoking++;
+      if (level) emitDamageSmoke(fx, level, u.x, groundAt(u.x, u.z), u.z, u.heading ?? 0, dt, Math.random);
+    }
+  }
+
   const _size = new THREE.Vector2();
   let pxWorld = 0.001; // metres per CSS pixel at 1 m from the camera
   const _dir = new THREE.Vector3();
@@ -421,7 +443,7 @@ export function createCombatView(stage, level, opts = {}) {
    * `dt` seconds (default: the wall time since the last call). Pass no shells once the match
    * has a result (its frozen shells are never drawn).
    */
-  function update(shells, now, dt, camera = null) {
+  function update(shells, now, dt, camera = null, units = null) {
     if (dt === undefined) {
       const t = performance.now() / 1000;
       dt = wallLast ? t - wallLast : 0;
@@ -442,6 +464,7 @@ export function createCombatView(stage, level, opts = {}) {
 
     if (dt > 0) {
       markLanes();
+      if (units) smokeHurt(units, dt, camera); else smoking = 0;
       stepFx(fx, dt, Math.random);
       lightNew();
     }
@@ -486,12 +509,13 @@ export function createCombatView(stage, level, opts = {}) {
     /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
+      smoking = 0;
       stamped.clear();
       sooted.clear();
       tracers.visible = false;
       for (const c of clouds) c.obj.visible = false;
     },
-    /** True while a particle lives or a wreck smokes (the page keeps drawing). */
-    get active() { return fxActive(fx); },
+    /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */
+    get active() { return smoking > 0 || fxActive(fx); },
   };
 }

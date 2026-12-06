@@ -195,8 +195,18 @@ function hullSize(parts, kind) {
 // ---------------------------------------------------------------------------
 // Material
 
+// Soot marks of shell hits (t36): up to SOOT_MAX per tank, each a vec4 (x, y, z in the hull's
+// or, with a negative w, the turret's own frame; w = radius in metres), so they turn with the
+// parts. Scorch/clear below. Picture only.
+const SOOT_MAX = 6;
+const SOOT_RADIUS = [1.0, 1.7]; // metres
+const SOOT_DARK = 0.012; // the char's colour: near black
+const SOOT_FRINGE = '0.09, 0.055, 0.03'; // the brown scorch round it
+
 const TANK_VERTEX_PARS = /* glsl */ `
 attribute float _part;
+varying vec3 vTankL; // the position in the mesh's own frame (hull or turret), for the soot
+varying float vTankTop; // 1 on the turret and gun
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
 uniform vec2 uMud;  // band height (m), darkness at the ground
 varying float vTankLit;
@@ -217,6 +227,8 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     float track = 1.0 - step(0.5, abs(_part - 1.0));
     vTankMud = uMud.y * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
     float part = floor(_part + 0.5);
+    vTankL = transformed;
+    vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
   }
 `;
@@ -227,6 +239,9 @@ uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
+uniform vec4 uSoot[${SOOT_MAX}];
+varying vec3 vTankL;
+varying float vTankTop;
 varying float vTankLit;
 varying vec3 vTankP;
 varying float vTankSky;
@@ -251,6 +266,21 @@ const TANK_LIGHT = /* glsl */ `
   vec3 tankN = normalize(vTankN);
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (uPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
+  {
+    float soot = 0.0;
+    for (int i = 0; i < ${SOOT_MAX}; i++) {
+      vec4 sp = uSoot[i];
+      float r = abs(sp.w);
+      if (r > 0.0 && (sp.w < 0.0) == (vTankTop > 0.5)) {
+        r *= 0.65 + 0.7 * wNoise(vTankL * 3.0 + float(i) * 5.0); // ragged edge
+        float dd = distance(vTankL, sp.xyz) / r;
+        soot = max(soot, max(1.0 - smoothstep(0.35, 0.85, dd), 0.4 * (1.0 - smoothstep(0.7, 1.6, dd)))); // black core, faint halo
+      }
+    }
+    // brown scorch at the fringe, glossy-black char in the core (a little lift on the char stands in for gloss)
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_FRINGE}), smoothstep(0.0, 0.5, soot) * 0.9);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_DARK}) + 0.02 * wNoise(vTankL * 9.0), smoothstep(0.45, 0.85, soot) * 0.98);
+  }
   if (uChar > 0.0) {
     // Burnt out (board r6-B): cool soot black over the paint, ash grey streaks on the faces
     // turned up, small rusty spots where the paint burnt off, a little of the old colour left
@@ -289,6 +319,7 @@ export function createTankMaterial(shared, side = 0) {
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uChar: { value: 0 },
+    uSoot: { value: Array.from({ length: SOOT_MAX }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
     uFamily: { value: new THREE.Vector3(TANK_FAMILY.wrap, TANK_FAMILY.sat, TANK_FAMILY.gain) },
   };
@@ -558,7 +589,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
- *   showTarget(id), showRoutes(units), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
+ *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
@@ -633,7 +664,7 @@ export function createTankView(stage, level, models, opts = {}) {
     group.add(lod);
     return {
       id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
-      radius: RULES[unit.kind]?.bodyRadius ?? 3, drawn: new THREE.Vector3(), heading: 0,
+      radius: RULES[unit.kind]?.bodyRadius ?? 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null,
     };
   }
@@ -694,6 +725,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
+      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired: repair arrives in a next task (hp back at max clears the soot)
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
@@ -717,6 +749,48 @@ export function createTankView(stage, level, models, opts = {}) {
     lastView = view;
     updateMovers();
     drawGround();
+  }
+
+  // ---- Soot marks (t36)
+  const _sv = new THREE.Vector3(), _sd = new THREE.Vector3(), _sc = new THREE.Vector3();
+  /**
+   * A shell hit tank `id` at world (x, y, z) travelling along (dx, dz) (the 'hit' event): a soot
+   * mark where it struck the hull's side facing the shooter, or the turret's (two in five), in
+   * the part's own frame. The seventh mark replaces the oldest.
+   */
+  function scorch(id, x, y, z, dx, dz, rand = Math.random) {
+    const t = tanks.get(id);
+    if (!t || !(dx || dz)) return;
+    t.lod.updateMatrixWorld(true);
+    const hull = t.meshes[0], top = t.pivots[0];
+    const onTop = rand() < 0.4;
+    const part = onTop ? top : hull;
+    // Direction of travel and the centre in the part's frame (the shell is aimed at the hull's centre).
+    const d = part.worldToLocal(_sv.set(x + dx, y, z + dz)).sub(part.worldToLocal(_sd.set(x, y, z)));
+    const dl = Math.hypot(d.x, d.z) || 1;
+    d.x /= dl; d.z /= dl;
+    // Out to the surface against the travel: the hull a box of the model's size, the turret a round.
+    const k = onTop ? t.size.width * 0.32 : Math.min(t.size.length / 2 / (Math.abs(d.x) || 1e-3), t.size.width / 2 / (Math.abs(d.z) || 1e-3));
+    const c = part.worldToLocal(_sc.set(x, y, z));
+    const slot = t.material.userData.own.uSoot.value[t.sootN % SOOT_MAX];
+    const r = SOOT_RADIUS[0] + (SOOT_RADIUS[1] - SOOT_RADIUS[0]) * rand();
+    // 0.8 of the way out: the mark spreads over the roof edge and the side
+    slot.set(c.x - d.x * k * 0.8, onTop ? 0.6 + 0.3 * rand() : c.y + 0.1 + 0.5 * rand(), c.z - d.z * k * 0.8, onTop ? -r : r);
+    t.sootN++;
+  }
+  /** The 'hit' events of `events` that struck a live tank leave their soot marks. */
+  function onHits(events) {
+    for (let k = 0; k < events.length; k++) {
+      const e = events[k];
+      if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
+    }
+  }
+  /** Cleans tank `id` of soot (it was repaired). */
+  function clearSoot(id) {
+    const t = tanks.get(id);
+    if (!t) return;
+    for (const v of t.material.userData.own.uSoot.value) v.w = 0;
+    t.sootN = 0;
   }
 
   let lastView = null;
@@ -939,6 +1013,7 @@ export function createTankView(stage, level, models, opts = {}) {
     },
     /** True while a mark animates (the page keeps drawing). */
     get animating() { return orders.length > 0; },
+    scorch, onHits, clearSoot,
     dispose() {
       for (const t of tanks.values()) disposeTank(t);
       tanks.clear();

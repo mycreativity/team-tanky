@@ -8,6 +8,7 @@ export const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
+  damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   uphillMin: 'Slopes', reloadJitter: 'Match',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
@@ -49,6 +50,10 @@ const SALVAGE = {
 };
 
 const E = {
+  damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.35: 35 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
+  damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.5: half as slow again near death). Higher: hurt tanks fire much less; 0: no effect.',
+  'damageSmoke.wisp': 'Share of its hp below which a tank trails light grey smoke (picture only). Higher: smokes sooner.',
+  'damageSmoke.thick': 'Share of its hp below which a tank pours thick dark smoke (picture only). Higher: smokes heavily sooner.',
   reloadJitter: 'Each reload is randomly longer or shorter by up to this share (0.08 = 8 %), so guns do not fire in unison. Higher: more random firing rhythm; 0: every gun fires on a fixed beat.',
   uphillMin: 'The slowest an uphill slope can make a tank, as a share of its normal speed (0.35 = 35 %). Higher: steep slopes slow less; lower: steep slopes nearly stop a tank.',
   heightBonusPerMetre: 'Extra gun range, as a share, for every metre the shooter stands above its target (0.01 = 1 % per metre). Higher: high ground matters more.',

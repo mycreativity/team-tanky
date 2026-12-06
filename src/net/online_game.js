@@ -360,7 +360,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active || !!bases?.animating; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || !!bases?.animating; },
+    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
@@ -376,7 +378,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       tanks.update(units, 1, viewRect);
-      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
+      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units);
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);
