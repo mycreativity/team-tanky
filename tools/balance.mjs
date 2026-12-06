@@ -23,7 +23,10 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind.
+// bought by kind (light / heavy / salvage) and the money each side salvaged (mean per duel).
+// Match rules in these duels: an HQ at 0 hp loses (reason 'base'); both at 0 is a draw; at
+// RULES.matchTime (15 min) the side whose HQ lost more hp loses ('damage'), equal is a draw.
+// Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,13 +129,12 @@ export function measure(arena, c, seeds) {
   return { win: win.map(pct), draw: pct(draw), value: value.map((v) => Math.round(v / seeds)), time: time / seeds, firstDeath };
 }
 
-/** `seeds` bot-against-bot duels on each level of the level choice; prints one line per level. */
-async function bots(seeds) {
-  console.log('| level | wins 0 / 1 | reasons | length s | bought light / heavy / salvage, side 0 | side 1 |');
-  console.log('|---|---|---|---|---|---|');
-  for (const { name } of LEVELS) {
+/** `seeds` bot-against-bot duels on each of `names`: one row per level {name, wins, reasons, bought, salvaged, time}. */
+export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
+  const rows = [];
+  for (const name of names) {
     const level = await loadLevelFromDisk(ROOT, name);
-    const wins = [0, 0], reasons = {}, bought = [{ light: 0, heavy: 0, salvage: 0 }, { light: 0, heavy: 0, salvage: 0 }];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [{ light: 0, heavy: 0, salvage: 0 }, { light: 0, heavy: 0, salvage: 0 }];
     let time = 0;
     for (let seed = 1; seed <= seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
@@ -140,19 +142,31 @@ async function bots(seeds) {
       while (!m.result && m.time < RULES.matchTime + 1) {
         for (const d of drivers) d.step(m);
         stepMatch(m);
-        for (const e of drainEvents(m)) if (e.type === 'bought') bought[e.side][e.kind]++;
+        for (const e of drainEvents(m)) {
+          if (e.type === 'bought') bought[e.side][e.kind]++;
+          if (e.type === 'salvaged') salvaged[e.side] += e.value;
+        }
       }
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
       time += m.time;
     }
-    const b = (s) => `${bought[s].light} / ${bought[s].heavy} / ${bought[s].salvage}`;
-    console.log(`| ${name} | ${wins[0]} / ${wins[1]} | ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${(time / seeds).toFixed(0)} | ${b(0)} | ${b(1)} |`);
+    rows.push({ name, wins, reasons, bought, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds });
   }
+  return rows;
+}
+
+export function botTable(rows) {
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage}`;
+  return [
+    '| level | wins 0 / 1 | reasons | length s | bought light / heavy / salvage, side 0 | side 1 | money salvaged per duel, side 0 / 1 |',
+    '|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${r.time.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+  ].join('\n');
 }
 
 async function main() {
-  if (process.argv[2] === '--bots') return bots(Number(process.argv[3]) || 8);
+  if (process.argv[2] === '--bots') return console.log(botTable(await botDuels(Number(process.argv[3]) || 8)));
   const seeds = Number(process.argv[2]) || 40;
   const t0 = performance.now();
   console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death`);
