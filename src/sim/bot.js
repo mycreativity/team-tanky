@@ -4,66 +4,61 @@
 // never match.rng, so its thinking does not shift the combat's draws).
 //
 // What it may do: only what a player can. think(match) returns orders in the shape of the
-// client's messages ({type: 'move', ids, x, z} | {type: 'attack', ids, target}) for its own
-// side, and the caller carries them out with orderMove / orderAttack, the same calls a
-// player's orders go through (createBotDriver below, used by the lobby and the tests). What
-// it reads is what a player sees on screen: every live tank's place, kind and health (both
-// sides see the whole island), its own tanks' routes and attack targets (the page draws
-// them), the clock, and the island itself (drivable ground, heights). It
-// never reads the enemy's routes, targets or reload.
+// client's messages ({type: 'move', ids, x, z} | {type: 'attack', ids, target} | {type: 'buy',
+// kind} | {type: 'auto', ids, on}) for its own side, and the caller carries them out with
+// orderMove / orderAttack / orderBuy / orderAuto, the same calls a player's orders go through
+// (createBotDriver below, used by the lobby and the tests). What it reads is what a player sees
+// on screen: every live tank's place, kind and health (both sides see the whole island), both
+// HQs' health, the wrecks, its own money and tanks' routes and attack targets (the page draws
+// them), the clock, and the island itself (drivable ground, heights). It never reads the
+// enemy's routes, targets or reload. A salvage tank is only ever given automatic mode, as a
+// player does with the Automatic button; the combat orders never list one (it has no gun).
 //
-// The middle: the ring is gone (salvage step 1), so every tank contests the midpoint between the two
-// bases (r 12.5). The lights flank only while that spot is the bot's, which it never is now, so they
-// contest it too. Focus fire, retreat, the dead-end rules and the reaction delay are as below.
-//
-// Buying (task 17): it reads its own money (on the player's screen too) and buys at most one
-// tank a think, as the first order: about MIX lights for each heavy (one for one while it is
-// losing the fight: its live health below LOSING of the enemy's), and the kind it wants, saving
-// up for a heavy rather than buying a light instead. Before RESERVE_AFTER seconds it spends all;
-// after that it keeps RESERVE back, unless it has no tank left (then it buys what it can, a
-// light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap,
-// the money and a free spawn spot are checked first). A bought tank joins the group that needs
-// it: the one furthest below its size at the first think, the hold group on a tie (so the hold
-// group first, then the lights' point); it holds the middle.
-//
-// One level, "fair but beatable":
-//   - Roles: the heavies and the light nearest the front HOLD the middle, each at
-//     its own slot a few metres from the centre (so they do not clump). The other lights
-//     are flankers (a lone light beside a heavy too). Until the ring is the bot's and no enemy is within SAFE_NEAR of it they
-//     CONTEST it: they take the two remaining slots, so the whole side fights for the ring
-//     as one group (spread out, a few metres apart) instead of being picked off apart.
-//     Once it is safe they FLANK: each to a point FLANK_OFF metres beside the ring (one side
-//     each, or both the same side, drawn per match), a little towards the enemy; when an
-//     enemy comes near the ring again they go back to contesting it.
+// The game is a base kill (salvage step 1), so the plan is: buy a salvage tank first, build up
+// a group, strike the enemy HQ with most of it, and defend its own.
+//   - Muster: before the first strike (and for the GUARD tanks after it) the combat tanks hold a
+//     loose group MUSTER_AHEAD metres in front of the HQ towards the island centre, each at its own
+//     slot a few metres apart, so early fights happen near home.
+//   - Strike: with STRIKE_MIN combat tanks (or, once STRIKE_AT seconds have passed, at least 2)
+//     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
+//     a tank that has nothing to do: never to one still on its way, or one that already has the
+//     HQ as its target). Once started it goes on while at least 2 combat tanks are left.
+//   - Defence: when its own HQ lost health since the previous think, for DEFEND_FOR seconds every
+//     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
+//     tanks that hold go back to a slot), then the strike goes on.
 //   - Focus fire: the enemy with the lowest health share that some of its tanks have in range
 //     (sometimes, FOCUS_SLOPPY of the time, another enemy in range) gets an attack order from
 //     every tank that has it in range. Enemies some of its tanks also see (line of sight,
 //     sight.js; polish task 18) come first. It fires by the same rules as a player (combat.js):
-//     never through a hill, and a tank ordered onto an enemy it cannot see drives until it sees
-//     it, so a ring holder with only hidden enemies in range moves to a firing spot with sight
-//     (its leash, HOLD_LEASH, still brings it back). Ring holders only fire from where they stand (a
-//     target in range stops them; a holder pulled more than HOLD_LEASH metres off the ring is
-//     sent back to its slot).
-//   - Harass: a flanker with nothing in sight for a while goes after the nearest enemy within
-//     HARASS_RANGE, but only when that enemy is not among more of its own than the flanker
-//     has friends near (no lone charges into a whole army); otherwise it moves its flank
-//     point on (never idle for long).
+//     never through a hill, and a tank ordered onto an enemy it cannot see drives until it sees it.
+//     This wins over the strike for the tanks that have an enemy in range.
 //   - Retreat: a tank below RETREAT_SHARE of its health drives back towards its own base (it
 //     notices with a chance each think, so after a second or two), and stays there as a
 //     reserve; when no other tank of its side is left fighting, the reserve comes back to the
-//     ring for a last stand (and never pulls back again).
+//     muster for a last stand (and never pulls back again).
 //   - Human-like: decisions about the enemy use what it saw at the previous think (about a
 //     second old; with the think interval that is a reaction of about 1-2 s), the first order
 //     comes FIRST_THINK seconds into the match, move points get a few metres of jitter, and
 //     now and then a decision is simply skipped.
 //   - Dead ends: a tank whose move ended (halted, or refused) away from its goal, or that has
-//     not got on for STUCK_TIME seconds, gets a varied goal (one that is not holding the ring
-//     first stands REST seconds: two of its own groups met head on in a choke, and standing
-//     idle it is made to give way, match.js) (rotated around it, a bit
-//     farther); after MAX_FAILS failures the goal is marked bad for BAD_TIME seconds and it
-//     takes another one (the other flank, another ring slot). It never re-sends the same
-//     order to a tank that is still on its way (a new order would reset the give-up rules
-//     of drive.js and a jam would never dissolve).
+//     not got on for STUCK_TIME seconds, gets a varied goal (rotated around it, a bit farther);
+//     after MAX_FAILS failures the goal is marked bad for BAD_TIME seconds and it takes
+//     another one (the next muster slot). It never re-sends the same order to a tank that is
+//     still on its way (a new order would reset the give-up rules of drive.js and a jam would
+//     never dissolve).
+//
+// Buying (task 17, salvage step 1): it reads its own money and buys at most one tank a think, as
+// the first order. The first purchase is a salvage tank, once the clock is SALVAGE_AFTER seconds
+// old (it saves up for it until then: no light is bought before, unless the enemy has more gun
+// tanks than it has: then it buys a light at once, an early rush must not meet only the start tanks) and RULES.cost.salvage is in
+// hand; it buys another one (never more than SALVAGE_MAX, and one that died only when a wreck
+// lies on the map) only when 3 wrecks lie on the map. Otherwise about MIX lights for each heavy
+// (one for one while it is losing the fight: its live health below LOSING of the enemy's), the
+// kind it wants, saving up for a heavy rather than buying a light instead. After RESERVE_AFTER
+// seconds it keeps RESERVE back, unless it has no combat tank left (then it buys what it can, a
+// light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap,
+// the money and a free spawn spot are checked first). A new salvage tank gets {type: 'auto'} at
+// the next think.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -74,9 +69,10 @@
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, orderMove, orderBuy, spawnSpot } from './match.js';
-import { orderSalvage, orderAuto } from './salvage.js';
+import { orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { canAfford } from './money.js';
-import { effectiveRange, orderAttack } from './combat.js';
+import { effectiveRange, hasGun, orderAttack } from './combat.js';
+import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 
@@ -84,32 +80,34 @@ export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
 const FIRST_THINK = [1, 3]; // seconds into the match of the first think (drawn)
 const MAX_ORDERS = 3; // orders one think returns at most
-const SLOT_R = 5.5; // metres from the ring centre to a holder's slot
-const FLANK_OFF = 35; // metres beside the ring to a flank point
-const FLANK_AHEAD = 10; // metres towards the enemy from the ring to a flank point
-const RETREAT_AHEAD = 45; // metres from the own base towards the ring to the retreat point
+const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
+const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
+const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
 export const RETREAT_SHARE = { light: 0.35, heavy: 0.3 }; // health share below which a tank pulls back
 const NOTICE = 0.65; // chance per think of noticing that a tank should pull back
 const FOCUS_SLOPPY = 0.2; // chance of picking another enemy in range than the weakest
 const SKIP = 0.08; // chance per think of skipping a non-urgent decision
-const HOLD_LEASH = 18; // metres beyond the ring radius a holder may be pulled by a fight
-const HARASS_RANGE = 160; // metres a flanker looks for an enemy to go after
-const QUIET_TIME = 4; // seconds a flanker stands with nothing in sight before it moves on
-const SIGHT = 70; // metres; "nothing in sight" means no enemy this close
-const FRIENDS_NEAR = 40; // metres; friends this close count for a harass
+const HOLD_LEASH = 18; // metres beyond the muster radius a holder may be pulled by a fight
 const ARRIVED = 9; // metres from its goal a tank counts as there
 const HALTED_NEAR = 16; // metres; a tank that gave up its move this close to its goal counts as there
 const REST = [3, 7]; // seconds a tank that is not holding stands after its move gave up (drawn)
-const SAFE_NEAR = 60; // metres beyond the ring radius; no enemy this close: the flankers may leave the ring
 const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres driven (longer than drive.js gives a held tank, GIVE_UP_FAR 8 s, so its own give-up comes first)
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
 const MIX = 2; // lights bought for each heavy
 const LOSING = 0.8; // own live health below this share of the enemy's: losing the fight, a heavy for each light
-const RESERVE = 50; // money kept back after RESERVE_AFTER seconds, while it has tanks
+const RESERVE = 50; // money kept back after RESERVE_AFTER seconds, while it has combat tanks
 const RESERVE_AFTER = 60; // seconds into the match
-const JITTER = { hold: 1.5, flank: 5, retreat: 6, contest: 2, harass: 0 }; // metres of noise on a move point
+export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
+export const SALVAGE_MAX = 2; // salvage tanks alive at most
+const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
+export const STRIKE_MIN = 3; // combat tanks to start the base attack
+export const STRIKE_AT = 240; // seconds: from then on 2 combat tanks are enough
+export const GUARD = 1; // combat tanks that stay home during the strike
+export const DEFEND_FOR = 15; // seconds the combat tanks answer a hit on the own HQ
+export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
+const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 
 /**
  * A computer player for `side`. `seed` seeds its randomness. Returns {side, think(match) ->
@@ -122,39 +120,30 @@ const JITTER = { hold: 1.5, flank: 5, retreat: 6, contest: 2, harass: 0 }; // me
 export function createBot(side, { seed = 1 } = {}) {
   const rng = mulberry32(seed);
   const foe = 1 - side;
-  const mem = new Map(); // tank id -> {role, goal, kind: goal kind, slot, orderedAt, fails, lastX, lastZ, lastAt, quietSince}
+  const mem = new Map(); // combat tank id -> {role: 'hold' | 'strike' | 'retreat', goal, kind: goal kind, slot, orderedAt, fails, lastX, lastZ, lastAt}
   let bad = []; // {x, z, until}: goals that failed MAX_FAILS times
   let prev = null; // the enemy as seen at the previous think: [{id, kind, x, z, hp, share}]
   let nextAt = null;
-  let geo = null; // per match: site, bases, axis
-  let flankSides = null;
+  let geo = null; // per match: site (the muster point), own base
   let decisions = 0; // thinks that decided (the others returned [] at once)
+  let striking = false; // the base attack is on
+  let lastHqHp = null; // the own HQ's health at the previous think
+  let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
+  let everSalvage = false; // a salvage tank of its own has been seen
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
   function setup(match) {
-    const site = midpoint(baseOf(match.level, 0), baseOf(match.level, 1));
     const own = baseOf(match.level, side), enemy = baseOf(match.level, foe);
     const ux0 = enemy.x - own.x, uz0 = enemy.z - own.z, len = Math.hypot(ux0, uz0) || 1;
-    geo = { site, r: 12.5, own, enemy, ux: ux0 / len, uz: uz0 / len, nx: -uz0 / len, nz: ux0 / len, sites: [site], multi: false };
-    const a = rng() < 0.5 ? -1 : 1;
-    flankSides = rng() < 0.6 ? [a, -a] : [a, a];
+    const ahead = Math.min(MUSTER_AHEAD, len * 0.3);
+    const ux = ux0 / len, uz = uz0 / len;
+    geo = { site: { x: own.x + ux * ahead, z: own.z + uz * ahead, r: 12.5 }, own, enemy, ux, uz, nx: -uz, nz: ux };
     nextAt = FIRST_THINK[0] + rng() * (FIRST_THINK[1] - FIRST_THINK[0]);
   }
 
-  /** The tanks' roles at the first think (see the header). */
-  function assignRoles(mine) {
-    const ahead = (t) => (t.x - geo.own.x) * geo.ux + (t.z - geo.own.z) * geo.uz;
-    const lights = mine.filter((t) => t.kind === 'light').sort((a, b) => ahead(b) - ahead(a) || a.id - b.id);
-    const heavies = mine.filter((t) => t.kind === 'heavy');
-    const front = heavies.length && lights.length < 2 ? 0 : 1; // a lone light goes to the other group (task 20's start: 1 light + 1 heavy)
-    const holders = [...heavies, ...lights.slice(0, front)];
-    holders.forEach((t, i) => mem.set(t.id, fresh('hold', i)));
-    lights.slice(front).forEach((t, i) => mem.set(t.id, fresh('flank', i)));
-  }
-
-  function fresh(role, slot, point = 0) {
-    return { role, home: role, slot, point, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, quietSince: null, flankStep: 0, lastStand: false, restUntil: null };
+  function fresh(role, slot) {
+    return { role, slot, goal: null, kind: null, orderedAt: -Infinity, fails: 0, lastX: 0, lastZ: 0, lastAt: 0, lastStand: false, restUntil: null };
   }
 
   /** A drivable point near p in the region of tank t, not marked bad; null when none. */
@@ -166,22 +155,11 @@ export function createBot(side, { seed = 1 } = {}) {
     return q;
   }
 
-  /** The point a tank's group holds ({x, z, r}). */
-  const siteOf = () => geo.site;
-
-  function slotPoint(i, site = geo.site) {
-    const { ux, uz, nx, nz } = geo;
+  function slotPoint(i) {
+    const { ux, uz, nx, nz, site } = geo;
     const rel = [[-0.6, 0], [0, 1], [0, -1], [0.6, 0], [-0.4, 0.6]][i % 5]; // along the axis, beside it
-    const s = SLOT_R * Math.min(1, (site.r ?? 12.5) / 12.5) * (1 + Math.floor(i / 5) * 0.5); // a small point's slots closer in
+    const s = SLOT_R * (1 + Math.floor(i / 5) * 0.5);
     return { x: site.x + (ux * rel[0] + nx * rel[1]) * s, z: site.z + (uz * rel[0] + nz * rel[1]) * s };
-  }
-
-  function flankPoint(i, step) {
-    const { site, ux, uz, nx, nz } = geo;
-    const s = flankSides[i % 2] * (step % 2 ? -1 : 1);
-    const ahead = FLANK_AHEAD + 15 * Math.min(3, Math.floor(step / 2));
-    const off = FLANK_OFF + 10 * (step % 3);
-    return { x: site.x + nx * s * off + ux * ahead, z: site.z + nz * s * off + uz * ahead };
   }
 
   function retreatPoint() {
@@ -190,19 +168,15 @@ export function createBot(side, { seed = 1 } = {}) {
     return { x: own.x + dx / len * RETREAT_AHEAD, z: own.z + dz / len * RETREAT_AHEAD };
   }
 
-  /** The goal point of a tank's role now (before jitter), or null when it has none. */
-  function roleGoal(t, m) {
-    if (m.role === 'hold' || m.role === 'contest') return slotPoint(m.role === 'hold' ? m.slot : m.slot + 3, siteOf(m));
-    if (m.role === 'flank') return flankPoint(m.slot, m.flankStep);
-    if (m.role === 'retreat') return retreatPoint();
-    return null;
+  /** The goal point of a tank's role now (before jitter). */
+  function roleGoal(m) {
+    return m.role === 'retreat' ? retreatPoint() : slotPoint(m.slot);
   }
 
   const orders = [];
   /** A move of tank t towards its role's goal (varied by its failures); false when none. */
   function sendHome(match, t, m, why) {
-    let p = roleGoal(t, m);
-    if (!p) return false;
+    let p = roleGoal(m);
     if (m.fails > 0) {
       // Rotated around the goal and a bit farther, so a dead end is not tried again.
       const a = rng() * Math.PI * 2, d = 4 + 4 * m.fails;
@@ -211,11 +185,10 @@ export function createBot(side, { seed = 1 } = {}) {
     p = jitter(p, JITTER[m.role] ?? 2);
     let q = usable(match, t, p);
     if (!q) {
-      // Marked bad or not drivable: the next flank point, or another ring slot.
-      if (m.role === 'flank') m.flankStep++;
-      else m.slot++;
+      // Marked bad or not drivable: another muster slot, further out when the slots are all marked.
+      m.slot++;
       m.fails = 0;
-      q = usable(match, t, jitter(roleGoal(t, m), 2));
+      q = usable(match, t, jitter(roleGoal(m), 2)) ?? usable(match, t, jitter(roleGoal(m), 14), 14);
       if (!q) return false;
     }
     orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why, kind: m.role });
@@ -233,6 +206,9 @@ export function createBot(side, { seed = 1 } = {}) {
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0);
+    const combat = mine.filter((t) => hasGun(t.kind));
+    const salvage = mine.filter((t) => t.kind === 'salvage');
+    if (salvage.length) everSalvage = true;
     const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0)
       .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp }));
     // Decisions about the enemy use what was seen a think ago (a reaction delay); a tank that
@@ -240,17 +216,18 @@ export function createBot(side, { seed = 1 } = {}) {
     const alive = new Set(seenNow.map((e) => e.id));
     const foes = (prev ?? seenNow).filter((e) => alive.has(e.id));
     prev = seenNow;
-    if (!mem.size) assignRoles(mine);
-    for (const id of [...mem.keys()]) if (!mine.some((t) => t.id === id)) mem.delete(id);
-    for (const t of mine) if (!mem.has(t.id)) mem.set(t.id, joinGroup(mine));
-    const buy = buyOrder(match, mine);
+    for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
+    for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
+    const buy = buyOrder(match, mine, combat, salvage, foes.filter((e) => hasGun(e.kind)).length);
     if (buy) orders.push(buy);
+    const manual = salvage.filter((t) => !t.auto).map((t) => t.id);
+    if (manual.length) orders.push({ type: 'auto', ids: manual, on: true, why: 'auto' });
 
     const used = new Set(); // tanks with an order this think
-    const fighting = mine.filter((t) => mem.get(t.id).role !== 'retreat');
+    const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
 
     // 1. Retreat: a badly damaged tank pulls back (while others still fight).
-    for (const t of mine) {
+    for (const t of combat) {
       const m = mem.get(t.id);
       if (m.role === 'retreat' || m.lastStand) continue;
       if (t.hp / RULES[t.kind].hp < RETREAT_SHARE[t.kind] && fighting.length > 1 && rng() < NOTICE) {
@@ -259,11 +236,11 @@ export function createBot(side, { seed = 1 } = {}) {
         fighting.splice(fighting.indexOf(t), 1);
       }
     }
-    // The last stand: nobody left fighting, the reserve goes back to the ring.
+    // The last stand: nobody left fighting, the reserve goes back to the muster.
     if (!fighting.length) {
-      for (const t of mine) {
+      for (const t of combat) {
         const m = mem.get(t.id);
-        if (m.role === 'retreat') { m.role = 'contest'; m.lastStand = true; m.goal = null; m.fails = 0; }
+        if (m.role === 'retreat') { m.role = 'hold'; m.lastStand = true; m.goal = null; m.fails = 0; fighting.push(t); }
       }
     }
 
@@ -276,7 +253,7 @@ export function createBot(side, { seed = 1 } = {}) {
       candidates.sort((a, b) => hidden.get(a.id) - hidden.get(b.id) || a.share - b.share || a.id - b.id);
       const pick = candidates.length > 1 && rng() < FOCUS_SLOPPY ? candidates[1 + Math.floor(rng() * (candidates.length - 1))] : candidates[0];
       const ids = fighting.filter((t) => !used.has(t.id) && t.target !== pick.id && inRange(t, pick)
-        && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, siteOf(mem.get(t.id))) > siteOf(mem.get(t.id)).r)) // a holder on its way keeps going
+        && !(mem.get(t.id).role === 'hold' && t.path && distTo(t, geo.site) > geo.site.r)) // a holder on its way keeps going
         .map((t) => t.id);
       if (ids.length) {
         orders.push({ type: 'attack', ids, target: pick.id, why: 'focus' });
@@ -284,39 +261,64 @@ export function createBot(side, { seed = 1 } = {}) {
       }
     }
 
-    // 3. The flankers flank only while the ring is the bot's and no enemy is near it;
-    // otherwise they contest it with the holders.
-    const safe = false; // nothing to own in the middle any more (the bot is rewritten in salvage task 8)
-    for (const t of fighting) {
+    // 3. Strike or muster: who goes for the enemy HQ.
+    const foeHq = match.hqs[foe];
+    striking = foeHq.hp > 0 && (fighting.length >= STRIKE_MIN || (now >= STRIKE_AT && fighting.length >= 2) || (striking && fighting.length >= 2));
+    const home = match.hqs[side];
+    const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
+    byHome.forEach((t, i) => {
       const m = mem.get(t.id);
-      if (!safe && m.role === 'flank') { m.role = 'contest'; m.goal = null; m.fails = 0; }
-      else if (safe && m.role === 'contest' && m.home === 'flank') { m.role = 'flank'; m.goal = null; m.fails = 0; }
+      const role = striking && i >= GUARD ? 'strike' : 'hold';
+      if (m.role !== role) { m.role = role; m.goal = null; m.fails = 0; }
+    });
+
+    // 4. Defence: the own HQ lost health since the last think.
+    if (lastHqHp !== null && home.hp < lastHqHp) defendUntil = now + DEFEND_FOR;
+    lastHqHp = home.hp;
+    const defending = now < defendUntil;
+    if (defending) {
+      let raider = null, best = HQ_DEFEND_R;
+      for (const e of foes) { const d = distTo(e, home); if (d <= best) { raider = e; best = d; } }
+      if (raider) {
+        const ids = fighting.filter((t) => !used.has(t.id) && t.target !== raider.id).map((t) => t.id);
+        if (ids.length) {
+          orders.push({ type: 'attack', ids, target: raider.id, why: 'defend' });
+          for (const id of ids) used.add(id);
+        }
+      }
     }
 
-    // 4. Every tank on its way, holding, or doing something: a new goal when the old one failed.
+    // 5. The strike: tanks with nothing else to do (no enemy in range, not on their way) go for the HQ.
+    if (striking && !defending) {
+      const ids = [];
+      for (const t of fighting) {
+        if (used.has(t.id) || mem.get(t.id).role !== 'strike') continue;
+        const cur = t.target;
+        const engaged = cur !== null && cur !== hqId(foe) && foes.some((e) => e.id === cur && inRange(t, e));
+        if (cur === hqId(foe) || engaged) continue;
+        ids.push(t.id);
+      }
+      if (ids.length) {
+        orders.push({ type: 'attack', ids, target: hqId(foe), why: 'strike' });
+        for (const id of ids) used.add(id);
+      }
+    }
+
+    // 6. Every other tank on its way, holding, or doing something: a new goal when the old one failed.
     const skip = rng() < SKIP;
-    for (const t of mine) {
+    for (const t of combat) {
       if (used.has(t.id) || orders.length >= MAX_ORDERS) continue;
       const m = mem.get(t.id);
+      if (m.role === 'strike') continue;
       const goalOk = m.goal && m.kind === m.role;
-      // A holder (or contester) chasing a fight too far off the ring goes back to its slot.
-      if (t.target !== null && (m.role === 'hold' || m.role === 'contest') && distTo(t, siteOf(m)) > siteOf(m).r + HOLD_LEASH) {
+      // A holder chasing a fight too far off the muster goes back to its slot.
+      if (t.target !== null && m.role === 'hold' && !defending && distTo(t, geo.site) > geo.site.r + HOLD_LEASH) {
         if (sendHome(match, t, m, 'leash')) used.add(t.id);
         continue;
       }
-      if (t.target !== null) {
-        // Busy fighting. A flanker chasing an enemy that is now among more of its own than
-        // it has friends near gives up and goes back to its flank.
-        const e = foes.find((k) => k.id === t.target);
-        if (m.role === 'flank' && e && !inRange(t, e) && harassTarget(t, [e], mine) === null) {
-          if (sendHome(match, t, m, 'recall')) used.add(t.id);
-          continue;
-        }
-        m.lastX = t.x; m.lastZ = t.z; m.lastAt = now;
-        continue;
-      }
+      if (t.target !== null) { m.lastX = t.x; m.lastZ = t.z; m.lastAt = now; continue; }
       if (t.path && !goalOk) {
-        // On its way to the goal of an old role (it pulled back, or went to contest the ring).
+        // On its way to the goal of an old role (it pulled back, or stopped striking).
         if (sendHome(match, t, m, 'goal')) used.add(t.id);
         continue;
       }
@@ -333,10 +335,9 @@ export function createBot(side, { seed = 1 } = {}) {
       const there = off <= ARRIVED || (halted && off <= HALTED_NEAR);
       if (goalOk && !there && halted) {
         // Its move gave up away from the goal: a dead end or a jam. In a jam of its own side
-        // (a choke met head on) the tank that is not holding the ring first stands for a
-        // few seconds: standing idle, it is made to give way (match.js), so the others get
-        // through, instead of both sides of the jam pushing again for ever.
-        if (m.role !== 'hold' && m.role !== 'contest') {
+        // (a choke met head on) a tank that is not holding stands for a few seconds first:
+        // standing idle, it is made to give way (match.js), so the others get through.
+        if (m.role !== 'hold') {
           if (m.restUntil === null) m.restUntil = now + REST[0] + rng() * (REST[1] - REST[0]);
           if (now < m.restUntil) continue;
         }
@@ -348,58 +349,32 @@ export function createBot(side, { seed = 1 } = {}) {
       if (!goalOk || !there) {
         if (skip && goalOk) continue; // a moment of inattention
         if (sendHome(match, t, m, goalOk ? 'again' : 'goal')) used.add(t.id);
-        continue;
-      }
-      // There. A flanker with nothing in sight moves on: after an enemy, or to a new flank point.
-      if (m.role !== 'flank') continue;
-      const near = foes.filter((e) => distTo(e, t) <= SIGHT);
-      if (near.length) { m.quietSince = null; continue; }
-      m.quietSince ??= now;
-      if (now - m.quietSince < QUIET_TIME || skip) continue;
-      m.quietSince = null;
-      const prey = harassTarget(t, foes, mine);
-      if (prey) {
-        orders.push({ type: 'attack', ids: [t.id], target: prey.id, why: 'harass' });
-        used.add(t.id);
-      } else {
-        m.flankStep++; m.fails = 0;
-        if (sendHome(match, t, m, 'patrol')) used.add(t.id);
       }
     }
     return orders.splice(0, MAX_ORDERS);
   }
 
-  /** The memory of a tank new to the bot (bought): the group that needs it (see the header). */
-  function joinGroup(mine) {
-    return fresh('hold', mem.size);
-  }
-
   /** The buy order of this think, or null (see the header). */
-  function buyOrder(match, mine) {
+  function buyOrder(match, mine, combat, salvage, foeGuns) {
     if (mine.length >= RULES.unitCap) return null;
     const money = match.money?.[side] ?? 0;
+    const wrecks = match.wrecks.filter(salvageable).length;
+    let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
+    if (combat.length) {
+      // The first salvage tank (or a new one after a loss, when a wreck lies) and a second (3 wrecks) are saved for.
+      const want = salvage.length === 0 ? !everSalvage || wrecks >= 1 : salvage.length < SALVAGE_MAX && wrecks >= SALVAGE_WRECKS;
+      rush = want && foeGuns > combat.length;
+      if (want && !rush && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
+      if (want && !rush) return canAfford(money, 'salvage') && spawnSpot(match, side, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
+    }
     let lights = 0, heavies = 0, hp = 0, foeHp = 0;
-    for (const t of mine) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
+    for (const t of combat) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
     for (const t of match.tanks) if (t.side === foe && t.hp > 0) foeHp += t.hp;
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
-    if (!mine.length && !canAfford(money, kind)) kind = 'light';
-    const reserve = mine.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
+    if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
+    const reserve = combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
     if (!canAfford(money - reserve, kind) || !spawnSpot(match, side, kind)) return null;
     return { type: 'buy', kind, why: 'buy' };
-  }
-
-  /** The nearest enemy within HARASS_RANGE that is not among more of its own than `t` has friends near. */
-  function harassTarget(t, foes, mine) {
-    const friends = mine.filter((k) => distTo(k, t) <= FRIENDS_NEAR).length; // t included
-    let best = null, bestD = HARASS_RANGE;
-    for (const e of foes) {
-      const d = distTo(e, t);
-      if (d > bestD) continue;
-      const guards = foes.filter((k) => distTo(k, e) <= FRIENDS_NEAR).length; // e included
-      if (guards > friends) continue;
-      best = e; bestD = d;
-    }
-    return best;
   }
 
   function fail(m, now) {
@@ -407,8 +382,7 @@ export function createBot(side, { seed = 1 } = {}) {
     if (m.fails >= MAX_FAILS && m.goal) {
       bad.push({ x: m.goal.x, z: m.goal.z, until: now + BAD_TIME });
       m.fails = 0;
-      if (m.role === 'flank') m.flankStep++;
-      else m.slot++;
+      m.slot++;
     }
   }
 
@@ -430,8 +404,7 @@ export function createBot(side, { seed = 1 } = {}) {
         // Refused (blocked, unreachable): this point is a dead end for now.
         bad.push({ x: order.x, z: order.z, until: now + BAD_TIME });
         m.fails = 0;
-        if (m.role === 'flank') m.flankStep++;
-        else m.slot++;
+        m.slot++;
         m.goal = null;
       }
     }
@@ -490,7 +463,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
       }
       // An order whose tanks (or target) died since the think is dropped: the bot would not give it now.
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && gone(queue[0].target)))) queue.shift();
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && (queue[0].target < 0 ? match.hqs[-1 - queue[0].target].hp <= 0 : gone(queue[0].target))))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;
@@ -500,7 +473,6 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
   };
 }
 
-function midpoint(a, b) { return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }; }
 function distTo(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function round(v) { return Math.round(v * 100) / 100; }
 function nearXZ(match, t) {

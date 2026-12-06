@@ -128,11 +128,11 @@ export function measure(arena, c, seeds) {
 
 /** `seeds` bot-against-bot duels on each level of the level choice; prints one line per level. */
 async function bots(seeds) {
-  console.log('| level | wins 0 / 1 | reasons | length s | bought light / heavy, side 0 | side 1 |');
+  console.log('| level | wins 0 / 1 | reasons | length s | bought light / heavy / salvage, side 0 | side 1 |');
   console.log('|---|---|---|---|---|---|');
   for (const { name } of LEVELS) {
     const level = await loadLevelFromDisk(ROOT, name);
-    const wins = [0, 0], reasons = {}, bought = [{ light: 0, heavy: 0 }, { light: 0, heavy: 0 }];
+    const wins = [0, 0], reasons = {}, bought = [{ light: 0, heavy: 0, salvage: 0 }, { light: 0, heavy: 0, salvage: 0 }];
     let time = 0;
     for (let seed = 1; seed <= seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
@@ -146,7 +146,7 @@ async function bots(seeds) {
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
       time += m.time;
     }
-    const b = (s) => `${bought[s].light} / ${bought[s].heavy}`;
+    const b = (s) => `${bought[s].light} / ${bought[s].heavy} / ${bought[s].salvage}`;
     console.log(`| ${name} | ${wins[0]} / ${wins[1]} | ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${(time / seeds).toFixed(0)} | ${b(0)} | ${b(1)} |`);
   }
 }
