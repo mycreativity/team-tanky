@@ -17,12 +17,12 @@ const level = fixtureLevel();
 const WAIT = 15;
 
 /** A lobby with the bot after WAIT seconds, on the clock env.t. */
-function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }), newToken } = {}) {
+function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }), newToken, random = () => 0 } = {}) {
   const env = { t: 0, sent: new Map(), logs: [] };
   const send = (conn, msg) => { env.sent.get(conn)?.push(msg); return true; };
   env.lobby = createLobby({
     createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }),
-    now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), defaultLevel: 'fixture',
+    random, now: () => env.t, send, botWait, createBot: makeBot, log: (text) => env.logs.push(text), defaultLevel: 'fixture',
     ...(newToken ? { newToken } : {}),
   });
   env.join = (token = null) => {
@@ -343,4 +343,32 @@ test('both players and a page reconnecting at the end read the same statistics w
   assert.deepEqual(sb, sa, 'the same numbers for both players');
   const a2 = env.join(env.token(a)); // a reconnect on the end screen
   assert.deepEqual(env.last(a2, 'full').stats, sa);
+});
+
+test('random side: first player by random(), second the other, bot the free side, reconnect keeps it', () => {
+  for (const [r, first] of [[0.49, 0], [0.5, 1]]) {
+    const env = setup({ random: () => r });
+    const a = env.join();
+    env.lobby.message(a, { type: 'play' });
+    assert.equal(env.last(a).side, first);
+    const b = env.join();
+    env.lobby.message(b, { type: 'play' });
+    assert.equal(env.lobby.state, 'playing');
+    assert.equal(env.last(a).side, first);
+    assert.equal(env.last(b).side, 1 - first);
+    env.lobby.close(a);
+    const a2 = env.join(env.token(a));
+    assert.equal(env.last(a2).side, first, 'a reconnect keeps its side');
+    assert.equal(env.last(a2, 'full').side, first);
+  }
+  for (const [r, first] of [[0.1, 0], [0.9, 1]]) {
+    const env = setup({ random: () => r });
+    const a = env.join();
+    env.lobby.message(a, { type: 'play' });
+    env.at(WAIT);
+    assert.equal(env.lobby.state, 'playing');
+    assert.equal(env.lobby.botSide, 1 - first);
+    assert.equal(env.last(a).side, first);
+    assert.deepEqual(env.lobby.seats.map((x) => !!x), [true, true]);
+  }
 });

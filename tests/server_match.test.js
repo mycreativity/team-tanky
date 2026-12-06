@@ -57,7 +57,7 @@ async function loopRuns(server, n = 3) {
 
 /** Runs `fn(server)` against a fresh server; always closes it. */
 async function withServer(opts, fn) {
-  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, ...opts });
+  const server = await startServer({ port: 0, host: '127.0.0.1', root: ROOT, level, levelName: 'island_01', seed: 1, log: () => {}, random: () => 0, ...opts });
   try {
     await fn(server);
   } finally {
@@ -507,7 +507,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
     sent.get(conn).push(msg);
     return true;
   };
-  const lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => 0, send });
+  const lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => 0, send, random: () => 0 });
   const a = {}, b = {};
   for (const c of [a, b]) { sent.set(c, []); lobby.open(c); lobby.message(c, { type: 'hello', token: null }); lobby.message(c, { type: 'play' }); }
   assert.equal(lobby.state, 'playing');
@@ -547,7 +547,7 @@ function pureLobby() {
     env.sent.get(conn).push(msg);
     return true;
   };
-  env.lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send });
+  env.lobby = createLobby({ createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 }), now: () => env.t, send, random: () => 0 });
   /** A new connection that says hello (with `token`, or as a first visit). */
   env.join = (token = null) => {
     const c = {};

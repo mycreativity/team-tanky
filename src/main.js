@@ -37,7 +37,7 @@
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
 //   ?admin                  the balance page (src/admin) in place of the game: edit RULES values, then
-//                           [Test starten] opens ?sandbox&vsbot&level=<name> (the computer plays east)
+//                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
 //                           online page opens on the level last chosen on this device, else
@@ -817,13 +817,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
-  // ?vsbot (the ?admin test start): the computer plays the east side, the page the west
+  // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
+  let side = botMod && Math.random() < 0.5 ? 1 : 0;
   let driver = null;
-  const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1, { seed: (Math.random() * 2 ** 32) >>> 0 })) : null; };
+  const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1 - side, { seed: (Math.random() * 2 ** 32) >>> 0 })) : null; };
   newDriver();
   const stepBot = (m) => { driver?.step(m); stepMatch(m); };
   let clock = createClock(stepBot);
-  let side = 0;
   let awake = false; // the match steps
   let lastAt = 0; // rAF time of the previous ticking frame; 0 while nothing ticks, so waking starts without a jump
   let alpha = 1;
@@ -897,9 +897,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!ts.length) return null;
       return { x: ts.reduce((a, t) => a + t.x, 0) / ts.length, z: ts.reduce((a, t) => a + t.z, 0) / ts.length };
     },
-    /** The opening view: the west side's tanks. */
+    /** The opening view: the page's own side's tanks. */
     startView() {
-      const c = play.centroid(0);
+      const c = play.centroid(side);
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
