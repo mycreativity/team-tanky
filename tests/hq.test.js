@@ -202,3 +202,12 @@ test('encodeFull and encodeSnap carry hq hit points', () => {
   assert.deepEqual(encodeSnap(m, [], 0, 0).hq, [RULES.hq.hp, 1234.57]);
   assert.deepEqual(encodeFull(m, 0).hq, [RULES.hq.hp, 1234.57]);
 });
+
+test('a destroyed HQ adds one soot mark of RULES.soot.hq at its footprint centre, once', () => {
+  const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 300, z: 141 }]);
+  damageHq(m, m.hqs[1], RULES.hq.hp, 1);
+  damageHq(m, m.hqs[1], 5, 1); // already destroyed: nothing more
+  const h = m.hqs[1];
+  assert.deepEqual(m.soot, [{ x: h.x, z: h.z, r: RULES.soot.hq }]);
+  assert.deepEqual(m.events.filter((e) => e.type === 'soot'), [{ type: 'soot', x: h.x, z: h.z, r: RULES.soot.hq }]);
+});

@@ -533,6 +533,9 @@ const TRACK_SOFTNESS = [0.3, 0.2, 0.55, 0.1, 1.0, 0.75, 0.9, 0.0];
 const WEAR_PARS = /* glsl */ `
 uniform sampler2D uWear, uTread;
 uniform vec4 uWearGrid; // minX, minZ, cell
+uniform sampler2D uSoot; // soot marks, one byte a texel (wear_stamp.js SOOT_CELL)
+uniform vec4 uSootGrid; // minX, minZ, cell
+uniform vec2 uSootSize;
 uniform vec2 uWearSize; // texels along x and z
 uniform vec2 uTreadLen; // metres of ground per repeat of the dry and the wet tread
 uniform vec3 uScorchCore, uScorchEdge, uRutSky, uChurnEarth, uCraterEarth;
@@ -586,6 +589,9 @@ function wearAlbedo(painted) {
     gRibSharp = mix(1.0, ${RIB_SHARPEN.toFixed(2)}, ribRoom);
     vec2 wt = (wp - uWearGrid.xy) / uWearGrid.z;
     vec4 w = texture2D(uWear, wt / uWearSize);
+    // Soot: burnt ground, near black, no relief; under the craters and tracks that follow.
+    float soot = texture2D(uSoot, (wp - uSootGrid.xy) / (uSootGrid.z * uSootSize)).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.06, soot * 0.65);
     gCraterShadow = 0.0;
     if (w.g > 0.004) {
       // A crater: G gives the distance from its centre in radii (wear_stamp.js CRATER_PROFILE).

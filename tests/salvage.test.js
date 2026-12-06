@@ -325,3 +325,28 @@ test('matchBusy: a salvage tank on auto keeps a sandbox stepping only while a wr
 test('SIM_DT is what the step uses (sanity for the tow-speed test)', () => {
   assert.equal(SIM_DT, 1 / 30);
 });
+
+test('salvaging the wreck leaves the soot', () => {
+  const w = near(0, 70);
+  const m = setup([salvageAt(0, near(0, 40))], [{ id: 900, side: 1, kind: 'light', x: w.x, z: w.z }]);
+  m.soot.push({ x: w.x, z: w.z, r: 3.7 });
+  orderSalvage(m, 0, [m.tanks[0].id], 900);
+  const ev = run(m, 30 * 90);
+  assert.ok(ev.some((x) => x.type === 'salvaged'));
+  assert.equal(m.wrecks.length, 0);
+  assert.deepEqual(m.soot, [{ x: w.x, z: w.z, r: 3.7 }]);
+  assert.equal(ev.filter((x) => x.type === 'soot').length, 0, 'no new mark');
+});
+
+test('a tank dying while towing adds exactly one mark (its own), not one for the load', () => {
+  const p = near(0, 100);
+  const m = setup([salvageAt(0, p), { side: 1, kind: 'light', ...near(0, 118) }]);
+  const [s, e] = m.tanks;
+  s.tow = { id: 900, side: 1, kind: 'light', x: 0, z: 0, heading: 0, turret: 0 };
+  s.hp = 1; s.heading = 0; s.turret = 0; e.heading = Math.PI; e.turret = Math.PI;
+  const ev = run(m, 30 * 15);
+  assert.ok(ev.some((x) => x.type === 'dropped'));
+  assert.equal(m.soot.length, 1);
+  assert.equal(ev.filter((x) => x.type === 'soot').length, 1);
+  assert.equal(m.soot[0].r, RULES.soot.factor * RULES.salvage.bodyRadius);
+});

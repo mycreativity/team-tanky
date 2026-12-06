@@ -127,6 +127,16 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   assert.ok(Object.keys(full.routes).length > 0);
 });
 
+test('full carries soot tuples and decodeFull returns objects; the soot event is rounded', () => {
+  const match = freshMatch();
+  match.soot.push({ x: 100.12345, z: 50.5, r: 3.7 }, { x: 1, z: 2, r: 14 });
+  const full = decodeFull(wire(encodeFull(match, 0)));
+  assert.deepEqual(full.soot, [{ x: 100.123, z: 50.5, r: 3.7 }, { x: 1, z: 2, r: 14 }]);
+  const e = wire(encodeSnap(match, [{ type: 'soot', x: 100.12345, z: 50.5, r: 3.7 }], 0, 0)).events[0];
+  assert.deepEqual(e, { type: 'soot', x: 100.123, z: 50.5, r: 3.7 });
+  assert.deepEqual(full.soot[0], { x: e.x, z: e.z, r: e.r }, 'event and full state agree by position');
+});
+
 test('a crater reads the same in its event and in a later full state (the page matches them by position)', () => {
   const match = freshMatch();
   const crater = { type: 'crater', x: 210.0049, z: 133.0031, r: 1.2 };

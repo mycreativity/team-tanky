@@ -114,6 +114,16 @@ export const CRATER_WOBBLE = [[3, 0.06], [5, 0.035], [9, 0.018]];
 export const CRATER_RAYS = { count: [4, 7], width: [0.12, 0.3], reach: [0.3, 1.0] };
 export const CRATER_FLOOR = 0.2;
 
+// Soot (a permanent black mark per explosion, the sim's match.soot): its own byte map over the
+// same bounds, SOOT_CELL metres a texel (low resolution: a mark is soft and rare). A texel holds
+// round(255 * profile): 1 inside 0.6 r, falling smoothly to 0 at 1.3 r, the outline wobbled by
+// hashes of the position (to 1/1000 m, as craterShape) so no two marks are alike and an event,
+// a snapshot and a full state draw the same bytes. The wobble only pulls the outline in, so
+// nothing is dark beyond 1.3 r. A new mark never lightens one under it (the maximum). Tracks
+// and craters never touch it: restampAllTracks leaves it, only clearWear empties it.
+export const SOOT_CELL = 1;
+export const SOOT_WOBBLE = [[3, 0.12], [5, 0.07], [9, 0.04]]; // [lobes, share of r pulled in at most]
+
 /** Land rectangle of a level: every height node above WATER_LEVEL. */
 export function landBounds(level) {
   const h = level.height;
@@ -163,6 +173,7 @@ export function wearLayout(bounds, cell, maxSize = Infinity) {
 export function createWearGrid(layout) {
   const n = layout.tilesX * layout.tilesZ;
   const dirty = new Int32Array(n * 4);
+  const sootNx = Math.ceil((layout.nx * layout.cell) / SOOT_CELL), sootNz = Math.ceil((layout.nz * layout.cell) / SOOT_CELL);
   for (let t = 0; t < n; t++) dirty[t * 4] = WEAR_TILE; // x0 past x1: clean
   return {
     layout,
@@ -171,6 +182,9 @@ export function createWearGrid(layout) {
     dirtyList: [],
     stamped: 0, // stamps of the log drawn so far
     craters: [], // {x, z, r, at}: `at` stamps were drawn before it
+    soot: { nx: sootNx, nz: sootNz, data: new Uint8Array(sootNx * sootNz) }, // see SOOT_CELL
+    soots: [], // {x, z, r} marks drawn, for the tests and a count
+    sootDirty: false, // the soot map changed since the page last uploaded it
   };
 }
 
@@ -468,6 +482,9 @@ export function clearWear(grid) {
   });
   grid.stamped = 0;
   grid.craters.length = 0;
+  grid.soot.data.fill(0);
+  grid.soots.length = 0;
+  grid.sootDirty = true;
 }
 
 /**
@@ -487,6 +504,40 @@ export function stampCraterNow(grid, x, z, r) {
   return drawCrater(grid, x, z, r);
 }
 
+/** A soot mark at (x, z), radius r metres (see SOOT_CELL); kept in grid.soots and written at once. */
+export function stampSootNow(grid, x, z, r) {
+  grid.soots.push({ x, z, r });
+  const L = grid.layout, S = grid.soot;
+  const qi = Math.round(x * 1000), qj = Math.round(z * 1000);
+  const phases = SOOT_WOBBLE.map((_, k) => hash3(qi, qj, 201 + k) * Math.PI * 2);
+  const i0 = Math.max(0, Math.floor((x - 1.3 * r - L.minX) / SOOT_CELL)), i1 = Math.min(S.nx - 1, Math.ceil((x + 1.3 * r - L.minX) / SOOT_CELL));
+  const j0 = Math.max(0, Math.floor((z - 1.3 * r - L.minZ) / SOOT_CELL)), j1 = Math.min(S.nz - 1, Math.ceil((z + 1.3 * r - L.minZ) / SOOT_CELL));
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const dx = L.minX + (i + 0.5) * SOOT_CELL - x, dz = L.minZ + (j + 0.5) * SOOT_CELL - z;
+      const a = Math.atan2(dz, dx);
+      let wob = 1;
+      for (let k = 0; k < SOOT_WOBBLE.length; k++) wob -= SOOT_WOBBLE[k][1] * (0.5 + 0.5 * Math.sin(SOOT_WOBBLE[k][0] * a + phases[k]));
+      const q = Math.hypot(dx, dz) / (r * wob);
+      if (q >= 1.3) continue;
+      const t = Math.min(1, Math.max(0, (q - 0.6) / 0.7));
+      const v = Math.round(255 * (1 - t * t * (3 - 2 * t)));
+      const o = j * S.nx + i;
+      if (v > S.data[o]) S.data[o] = v;
+    }
+  }
+  grid.sootDirty = true;
+}
+
+/** The soot (0 to 255, bilinear between texel centres) at (x, z); 0 outside the map. */
+export function sootAt(grid, x, z) {
+  const L = grid.layout, S = grid.soot;
+  const fx = (x - L.minX) / SOOT_CELL - 0.5, fz = (z - L.minZ) / SOOT_CELL - 0.5;
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const at = (a, b) => (a < 0 || b < 0 || a >= S.nx || b >= S.nz ? 0 : S.data[b * S.nx + a]);
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+
 /**
  * Clears the map and draws the whole log again, with the craters at their places in the
  * order, and marks every allocated tile as changed. The same bytes as drawing it as it came.
@@ -501,6 +552,7 @@ export function restampAllTracks(grid, tracks) {
   }
   for (; c < craters.length; c++) drawCrater(grid, craters[c].x, craters[c].z, craters[c].r);
   grid.stamped = tracks.count;
+  grid.sootDirty = true; // the soot map is untouched; the page uploads it again (a lost context)
   const L = grid.layout;
   grid.tiles.forEach((t, n) => {
     if (!t) return;

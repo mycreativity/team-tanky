@@ -323,7 +323,7 @@ async function main() {
   }
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   await loading.step('Getting the tanks ready');
-  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints) : startOnline(await tankModels);
+  const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases) : startOnline(await tankModels);
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -331,6 +331,7 @@ async function main() {
     return createOnline(level, stage, terrain, models, wear, {
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
+      bases, // a destroyed HQ's ruin
       levelName, // the match's level may differ: the page then moves to it
       moveTo: (href) => { loading.show('Building the arena…'); location.replace(href); }, // the loading screen, then the reload
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
@@ -808,7 +809,7 @@ async function loadModels(names) {
  * busy() says whether the page must keep drawing. play.hud and play.bars (set by the caller)
  * are the match HUD and the health bars.
  */
-function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints) {
+function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints, bases) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
   const tanks = createTankView(stage, level, models, { terrain });
@@ -823,6 +824,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
+  const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
   let driver = null;
@@ -941,6 +943,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.showRoutes(routeUnits);
       tanks.update(match.tanks, alpha, view);
       tanks.setWrecks(match.wrecks);
+      for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
+      bases.update(hqHp);
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera);

@@ -71,6 +71,8 @@
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
+//   soot     [x, z, r] per permanent explosion mark (src/sim/hq.js addSoot), rounded to 1/1000; the
+//            'soot' event passes through roundDeep
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
 //   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100
@@ -239,6 +241,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
     shells: match.shells.map(shellTuple),
     craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
+    soot: match.soot.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'soot' events
     money: moneyOf(match),
     rate: rateOf(match),
     hq: hqOf(match),
@@ -290,5 +293,6 @@ export function decodeFull(msg) {
     shells: msg.shells.map(decodeShell),
     wrecks: msg.wrecks.map((a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] })),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
+    soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
   };
 }

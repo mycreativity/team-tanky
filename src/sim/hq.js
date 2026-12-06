@@ -7,6 +7,8 @@
 // Shells at an HQ always hit (no match.rng draw; combat.js fireShell) and an HQ is only shot on
 // an explicit attack order (never by auto-aim). At hp 0 it adds
 // {type: 'destroyed', id, side, kind: 'hq', x, z, heading, by}; result.js ends the match then.
+// Soot (addSoot): match.soot [{x, z, r}] holds one permanent mark per explosion (a tank's, r =
+// RULES.soot.factor x its bodyRadius; an HQ's, r = RULES.soot.hq), each with a {type: 'soot'} event.
 
 import { BASE_HQ, baseDistance } from '../world/level.js';
 import { RULES } from './rules.js';
@@ -41,6 +43,13 @@ export function damageHq(match, hq, dmg, by) {
   if (hq.hp > 0) return;
   hq.hp = 0;
   match.events.push({ type: 'destroyed', id: hq.id, side: hq.side, kind: 'hq', x: hq.x, z: hq.z, heading: hq.heading, by });
+  addSoot(match, hq.x, hq.z, RULES.soot.hq);
+}
+
+/** A permanent soot mark {x, z, r} (picture only; never removed, a salvaged wreck leaves it) and its 'soot' event. */
+export function addSoot(match, x, z, r) {
+  match.soot.push({ x, z, r });
+  match.events.push({ type: 'soot', x, z, r });
 }
 
 /** A live tank, or the live HQ for a negative id; else null. */

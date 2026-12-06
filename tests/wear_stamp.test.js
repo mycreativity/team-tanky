@@ -5,7 +5,7 @@ import {
   landBounds, wearLayout, createWearGrid, texelAt, markDirty, takeDirty, bandRect, headingBin,
   trackCode, decodeTrack, stampNewTracks, stampCraterNow, restampAllTracks, wearBytes, clearWear, CRATER_PROFILE,
   CRATER_COVER, CRATER_COVER_JITTER, CRATER_WIPE, CRATER_SIZE_JITTER, CRATER_STRETCH, CRATER_WOBBLE, CRATER_RAYS, CRATER_FLOOR,
-  craterShape, craterDistance, KIND_NAMES,
+  craterShape, craterDistance, KIND_NAMES, stampSootNow, sootAt, SOOT_CELL,
 } from '../src/render/wear_stamp.js';
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE } from '../src/sim/drive.js';
 
@@ -463,4 +463,68 @@ test('KIND_NAMES covers drive.js KIND_CODE including salvage (3)', () => {
     assert.equal(KIND_NAMES[code], kind);
     for (const t of [GAUGE, BAND, LENGTH]) assert.ok(t[kind] > 0, `${kind} has a gauge, band and length`);
   }
+});
+
+// ---- Soot
+const sootBytes = (g) => Buffer.from(g.soot.data).toString('hex');
+
+test('stampSootNow darkens texels within 1.3 r of the centre and nothing beyond', () => {
+  const g = grid();
+  stampSootNow(g, 50, 30, 4);
+  assert.equal(g.soots.length, 1);
+  assert.equal(g.sootDirty, true);
+  const L = g.layout, S = g.soot;
+  let inside = 0;
+  for (let j = 0; j < S.nz; j++) {
+    for (let i = 0; i < S.nx; i++) {
+      const d = Math.hypot(L.minX + (i + 0.5) * SOOT_CELL - 50, L.minZ + (j + 0.5) * SOOT_CELL - 30);
+      if (d > 1.3 * 4) assert.equal(S.data[j * S.nx + i], 0, `texel ${i},${j} beyond 1.3 r`);
+      else if (S.data[j * S.nx + i] > 0) inside++;
+    }
+  }
+  assert.ok(inside > 20);
+  assert.ok(sootAt(g, 50, 30) >= 250, 'black in the middle');
+  assert.equal(sootAt(g, 50 + 1.4 * 4 + 1, 30), 0);
+});
+
+test('the same (x, z, r) gives identical soot bytes; two different positions differ in outline', () => {
+  const a = grid(), b = grid(), c = grid(), d = grid();
+  stampSootNow(a, 40, 20, 5);
+  stampSootNow(b, 40, 20, 5);
+  assert.equal(sootBytes(a), sootBytes(b));
+  stampSootNow(c, 40, 20, 5);
+  stampSootNow(d, 60, 20, 5);
+  const shape = (g, cx) => { const out = []; for (let k = 0; k < 24; k++) { const an = (k / 24) * 2 * Math.PI; out.push(Math.round(sootAt(g, cx + 6 * Math.cos(an), 20 + 6 * Math.sin(an)))); } return out.join(); };
+  assert.notEqual(shape(c, 40), shape(d, 60));
+});
+
+test('restampAllTracks and a later crater leave the soot in place', () => {
+  const g = grid();
+  stampSootNow(g, 50, 30, 4);
+  const before = sootBytes(g);
+  const rows = straight(10, 10, 20);
+  stampNewTracks(g, log(rows));
+  stampCraterNow(g, 55, 32, 2);
+  restampAllTracks(g, log(rows));
+  assert.equal(g.sootDirty, true);
+  assert.equal(sootBytes(g), before);
+});
+
+test('clearWear empties soot', () => {
+  const g = grid();
+  stampSootNow(g, 50, 30, 4);
+  clearWear(g);
+  assert.equal(g.soots.length, 0);
+  assert.equal(sootAt(g, 50, 30), 0);
+  assert.equal(g.sootDirty, true);
+});
+
+test('two soot marks overlapping keep the maximum', () => {
+  const a = grid(), b = grid();
+  stampSootNow(a, 50, 30, 6);
+  stampSootNow(b, 50, 30, 6);
+  stampSootNow(b, 52, 30, 3); // inside the first: never lightens it
+  for (let k = 0; k < a.soot.data.length; k++) assert.ok(b.soot.data[k] >= a.soot.data[k]);
+  const before = sootAt(a, 50, 30);
+  assert.ok(sootAt(b, 50, 30) >= before);
 });
