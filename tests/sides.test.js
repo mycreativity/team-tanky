@@ -29,7 +29,18 @@ test('sides: the paints and the marks differ in lightness (luminance ratio at le
   }
   // the accents (tank bands and plates) differ in lightness too, and are brighter than the paint
   assert.ok(ratio(SIDES[0].accent, SIDES[1].accent) >= 1.5, `accents ${ratio(SIDES[0].accent, SIDES[1].accent).toFixed(2)}`);
-  for (const s of SIDES) assert.ok(ratio(s.accent, s.paint) >= 1.5, `${s.accent} against ${s.paint}`);
+  for (const s of SIDES) assert.ok(ratio(s.accent, s.paint) >= 3, `${s.accent} against ${s.paint}`);
+  // hue (degrees): the accents differ by at least 60 between the sides, and side 1's cream stands
+  // off its rust paint by at least 30 (side 0's blue stands off its teal by lightness alone)
+  const hue = (hex) => {
+    const [r, g, b] = [16, 8, 0].map((k) => ((parseInt(hex.slice(1), 16) >> k) & 255) / 255);
+    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    const h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return h * 60;
+  };
+  const apart = (a, b) => Math.min(Math.abs(hue(a) - hue(b)), 360 - Math.abs(hue(a) - hue(b)));
+  assert.ok(apart(SIDES[0].accent, SIDES[1].accent) >= 60, 'accent hues');
+  assert.ok(apart(SIDES[1].accent, SIDES[1].paint) >= 30, `side 1 accent hue ${apart(SIDES[1].accent, SIDES[1].paint).toFixed(0)} from its paint`);
   // the marks are lighter than their paints (thin rings on grass)
   for (const s of SIDES) assert.ok(luminance(s.mark) > luminance(s.paint), `${s.mark} lighter than ${s.paint}`);
 });

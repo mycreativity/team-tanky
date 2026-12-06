@@ -378,15 +378,14 @@ def heavy_turret(s, far, ring_p):
     # the side's accent: a roof plate for the high camera (kept on the far model), and a band
     # round the wedge (a slice of it, grown 3 per cent)
     ac = paint(grime=0.0, ao_lo=0.7)
-    box_at(g, (tx + 0.45, -0.2, z1 + 0.025), (0.8, 1.1, 0.05), P_FLAG, ac)
+    box_at(g, (tx + 0.1, 0.0, z1 + 0.025), (1.5, 1.7, 0.05), P_FLAG, ac)
     if far:
         return g
-    for f0, f1 in ((0.5, 0.72),):
-        ring = []
-        for f in (f0, f1):
-            ring += [Vector((tx + (xb + (xt - xb) * f) * 1.03, sy * (yb + (yt - yb) * f) * 1.03, z0 + (z1 - z0) * f))
-                     for (xb, yb), (xt, yt) in zip(base, top) for sy in (1, -1)]
-        add_hull(g, ring, P_FLAG, ac)
+    ring = []
+    for f in (0.35, 0.72):
+        ring += [Vector((tx + (xb + (xt - xb) * f) * 1.03, sy * (yb + (yt - yb) * f) * 1.03, z0 + (z1 - z0) * f))
+                 for (xb, yb), (xt, yt) in zip(base, top) for sy in (1, -1)]
+    add_hull(g, ring, P_FLAG, ac)
     # the box sight at the front left, two round hatches, a vent
     box_at(g, (tx + 0.55, 0.7, z1 + 0.2), (0.48, 0.36, 0.4), P_TURRET, pt)
     box_at(g, (tx + 0.8, 0.7, z1 + 0.24), (0.02, 0.28, 0.18), P_METAL, glow(GLASS))
@@ -499,7 +498,8 @@ def light_turret(s, far, ring_p):
     # the side's accent: a collar round the turret ring and a plate on each box's lid
     ac = paint(grime=0.0, ao_lo=0.7)
     for side in (1, -1):
-        box_at(g, (tx - 0.05, side * 0.52, z1 + 0.135), (0.62, 0.22, 0.03), P_FLAG, ac)
+        box_at(g, (tx - 0.05, side * 0.52, z1 + 0.135), (0.76, 0.28, 0.03), P_FLAG, ac)
+    box_at(g, (tx - 0.27, 0.0, z1 + 0.06), (0.42, 0.56, 0.03), P_FLAG, ac)
     if far:
         return g
     cyl(g, (tx, 0, deck + 0.03), (tx, 0, deck + 0.1), 0.65, 0.65, n, P_FLAG, ac)

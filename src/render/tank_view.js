@@ -12,7 +12,8 @@
 //
 // Side paint (src/ui/sides.js SIDES): the models carry a neutral paint, marked by _part (tanks.py:
 // 0 hull, 2 turret, 3 gun), which the shader multiplies by the side's paint colour; _part 4
-// (stowage, racks) by the side's fittings colour, _part 6 (the base's flag, a tank's turret band and roof plate) by its accent colour.
+// (stowage, racks) by the side's fittings colour, _part 6 (the base's
+// flag, a tank's turret band and roof plate) by its accent colour.
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
 // this material too.
 //
