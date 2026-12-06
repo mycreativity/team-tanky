@@ -36,7 +36,7 @@
 //                           the side row and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
-//   ?admin                  the balance page (src/admin) in place of the game: edit RULES values, then
+//   /admin (or ?admin)      the balance page (src/admin) in place of the game: edit RULES values, then
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
@@ -188,7 +188,7 @@ async function main() {
     await openSoundBoard({ phone });
     return;
   }
-  if (params.has('admin')) { // the balance page in place of the game (src/admin): nothing else loads
+  if (params.has('admin') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
     openAdminPage({ storage: defaultStorage() });

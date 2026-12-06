@@ -1,0 +1,49 @@
+// The allowed range of every number of RULES, keyed by dotted path ('light.hp'): one source for the server's
+// validateDiff, the client's applyDiff and the ?admin page (which shows the range under each field).
+// {min, max, integer, exclusiveMin}: exclusiveMin makes min itself invalid (a divisor must stay > 0).
+// tests/rules_publish.test.js checks that every RULES number has an entry. Pure data: no DOM.
+
+export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
+
+const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
+const NONNEG = { min: 0 };
+const SHARE = { min: 0, max: 1 };
+const COUNT = { min: 1, integer: true };
+
+const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG };
+const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
+
+export const LIMITS = {
+  ...Object.fromEntries(['light', 'heavy'].flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG,
+    towSpeedFactor: POS, deliverRadius: POS, ownShare: SHARE, enemyShare: SHARE, dangerRange: NONNEG, pickupSlack: NONNEG, skipTime: NONNEG, hookReach: NONNEG, pushSpeed: POS, pushSlow: { min: 0, max: 1, exclusiveMin: true } }).map(([f, l]) => [`salvage.${f}`, l])),
+  reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, treeCover: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
+  matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
+  'soot.factor': NONNEG, 'soot.hq': NONNEG,
+  'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG,
+  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS,
+  unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, buildQueueMax: COUNT,
+  doorTime: POS, exitSpeed: POS, abandonTime: POS,
+};
+
+/** Why `v` is not allowed for the number at dotted `path`, or null when it is (a finite number within its limit). */
+export function limitError(path, v) {
+  const l = LIMITS[path];
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'must be a finite number';
+  if (!l) return 'cannot be changed';
+  if (Math.abs(v) > MAX_VALUE) return `must be at most ${MAX_VALUE}`;
+  if (l.integer && !Number.isInteger(v)) return 'must be a whole number';
+  if (v < l.min || (l.exclusiveMin && v === l.min)) return `must be ${l.exclusiveMin ? 'more than' : 'at least'} ${l.min}`;
+  if (l.max !== undefined && v > l.max) return `must be at most ${l.max}`;
+  return null;
+}
+
+/** The allowed range as text for the admin page: 'more than 0', '0 to 1', 'whole number, at least 1', 'exactly 0'. */
+export function describeLimit(path) {
+  const l = LIMITS[path];
+  if (!l) return '';
+  const int = l.integer ? 'whole number, ' : '';
+  if (l.max === l.min) return `exactly ${l.min}`;
+  if (l.max !== undefined) return `${int}${l.exclusiveMin ? `more than ${l.min}, up to` : `${l.min} to`} ${l.max}`;
+  return `${int}${l.exclusiveMin ? 'more than' : 'at least'} ${l.min}`;
+}

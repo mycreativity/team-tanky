@@ -4,6 +4,10 @@
 //
 //   node server/main.js            PORT=8080 node server/main.js
 //
+// Published balance rules (t39): ADMIN_TOKEN enables publishing from the ?admin page (POST /admin/api/rules;
+// unset: disabled), RULES_DIR (default <repo>/data/rules) holds the version history, history.json. On
+// Coolify mount a persistent volume there (RULES_DIR=/data/rules). See server/rules_store.js.
+//
 // A player left waiting BOT_WAIT seconds (default 15; 'off' for never) plays the computer
 // (src/sim/bot.js, seeded like the match), see server/lobby.js.
 //
@@ -43,6 +47,10 @@ import { serveStatic } from './static.js';
 import { createLobby } from './lobby.js';
 import { createGameLog, gameLogPath } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
+import crypto from 'node:crypto';
+import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
+import { RULES } from '../src/sim/rules.js';
+import { setRules } from '../src/sim/rules_diff.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
@@ -122,14 +130,35 @@ export async function loadLevels(root = ROOT, names = LEVELS.map((l) => l.name))
 export async function startServer({
   port = 80, host, root = ROOT, levels = null, level = null, levelName = DEFAULT_LEVEL, mode = 'duel', seed = null, opening = true,
   monotonic = defaultMonotonic, now = monotonic, heartbeatMs = HEARTBEAT_MS, botWait = BOT_WAIT, log = console.log, random = Math.random, gameLogFile = null,
+  rulesDir = null, adminToken = null,
 } = {}) {
   const all = levels ?? (level ? new Map([[levelName, level]]) : await loadLevels(root));
   if (!all.has(levelName)) throw new Error(`The default level ${levelName} is not one of ${[...all.keys()].join(', ')}`);
   const makeBot = (side) => createBot(side, { seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+  // Published rules (t39, server/rules_store.js): a new match gets RULES = defaults + the latest published diff;
+  // `applied` stays what the running match was made with, whatever is published meanwhile. Off (the tests'
+  // default) when no rulesDir is given: RULES is then left alone. RULES is process-global, so this only works
+  // because the lobby holds one match at a time: a second concurrent match would share the first's rules.
+  // `version` is "<boot id>.<id>": ids restart from the history on a new boot, the boot id keeps clients from
+  // mistaking a different history for the one they already applied.
+  const store = rulesDir ? createRulesStore({ dir: rulesDir, log }) : null;
+  const boot = crypto.randomBytes(4).toString('hex');
+  let token = adminToken;
+  if (token && token.length < MIN_TOKEN_LENGTH) {
+    log(`ADMIN_TOKEN is shorter than ${MIN_TOKEN_LENGTH} characters: publishing from /admin is disabled`);
+    token = null;
+  }
+  let applied = null;
+  const rulesOf = (v) => ({ version: `${boot}.${v?.id ?? 0}`, diff: v?.diff ?? {} });
+  const rulesInfo = store ? () => (lobby.state === 'idle' || !applied ? rulesOf(store.current()) : applied) : null;
   const makeMatch = (name) => {
     const lvl = all.get(name);
     if (!lvl) throw new Error(`no level ${name} on this server`); // the lobby checks names with hasLevel
-    return createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    const next = store ? rulesOf(store.current()) : null;
+    if (next) setRules(RULES, DEFAULTS, next.diff);
+    const match = createMatch(lvl, buildNavGrid(lvl), { mode, opening, seed: seed ?? (Math.random() * 2 ** 32) >>> 0 });
+    if (next) applied = next; // only once the match exists: a failed createMatch leaves the previous `applied`
+    return match;
   };
 
   // conn = {ws, unsent: bytes of messages other than fulls not yet written, fulls: fulls in flight}
@@ -167,7 +196,7 @@ export async function startServer({
     }
   };
   const lobby = createLobby({
-    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name),
+    createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
   });
   const guard = (what, fn) => {
     try {
@@ -177,7 +206,11 @@ export async function startServer({
     }
   };
 
-  const server = http.createServer((req, res) => { serveStatic(req, res, root); });
+  const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
+  const server = http.createServer((req, res) => {
+    try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+    serveStatic(req, res, root);
+  });
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 5000;
   server.on('clientError', (err, socket) => { socket.destroy(); });
@@ -267,7 +300,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.error(`BOT_WAIT must be seconds or 'off', not ${wait}`);
       process.exit(1);
     }
-    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath() });
+    const server = await startServer({ port, levelName: process.env.LEVEL || DEFAULT_LEVEL, botWait, gameLogFile: gameLogPath(),
+      rulesDir: process.env.RULES_DIR || path.join(ROOT, 'data', 'rules'), adminToken: process.env.ADMIN_TOKEN || null });
     let closing = false;
     const shutdown = (signal) => {
       if (closing) return;

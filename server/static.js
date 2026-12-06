@@ -1,6 +1,6 @@
 // The game's static files over HTTP, in place of nginx (deploy/nginx.conf until the Node
 // server; its rules moved here):
-//   - Only what the browser loads: index.html (also for /), style.css, version.txt and the
+//   - Only what the browser loads: index.html (also for / and /admin, the admin app; /admin/ redirects to /admin), style.css, version.txt and the
 //     files under src/, vendor/, assets/ and levels/. Never server/, tests/, package files or
 //     any dotfile; a path with a '.' or '..' segment (also percent-encoded), a backslash or a
 //     NUL is refused, and a file whose real path (symlinks resolved) leaves the root too.
@@ -72,6 +72,11 @@ export async function serveStatic(req, res, root) {
       res.end('Method not allowed\n');
       return;
     }
+    if (/^\/admin\/(?:[?#]|$)/.test(req.url ?? '')) { // the page's files are relative to /, so /admin/ moves to /admin
+      res.writeHead(301, { Location: `/admin${req.url.slice(7)}`, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
     const rel = allowedPath(req.url);
     if (!rel) return notFound(res);
     const file = path.join(root, ...rel);
@@ -139,6 +144,7 @@ export function allowedPath(url) {
   const parts = decoded.split('/').filter((p) => p !== '');
   if (parts.some((p) => p.startsWith('.'))) return null; // '.', '..' and dotfiles
   if (parts.length === 0) return ['index.html'];
+  if (parts.length === 1 && parts[0] === 'admin') return ['index.html']; // the admin app (src/main.js opens it for this path)
   if (parts.length === 1) return TOP_FILES.has(parts[0]) ? parts : null;
   if (SERVER_ONLY.has(parts.join('/'))) return null;
   return TOP_DIRS.has(parts[0]) ? parts : null;

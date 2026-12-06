@@ -1,0 +1,91 @@
+// How the ?admin page groups and explains the numbers of RULES (src/sim/rules.js): one source of truth.
+// GROUPS / BY_KEY decide the group of a top-level key; EXPLAIN has a plain-English line for every number,
+// keyed by its dotted path ('light.hp'); tests/admin_explain.test.js checks that no number lacks one.
+import { RULES } from '../sim/rules.js';
+
+export const GROUPS = { light: 'Light tank', heavy: 'Heavy tank', salvage: 'Salvage tank', hq: 'Base' };
+export const BY_KEY = {
+  income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
+  buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
+  movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
+  uphillMin: 'Slopes', reloadJitter: 'Match',
+  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
+};
+export const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
+
+// The numbers every tank kind has (the salvage tank has no gun: its gun numbers are 0 and unused).
+const TANK = {
+  hp: 'Health at the start, in hit points. Higher: the tank survives more hits; lower: it dies sooner.',
+  speedFactor: 'Multiplier on the ground speed of the terrain (grass is 7 m/s at 1.0). Higher: faster tank; lower: slower.',
+  range: 'How far its gun reaches on level ground, in metres. Higher: it can shoot from further away; lower: it must come closer.',
+  damage: 'Health taken from the target by one hit, in hit points. Higher: fewer hits to kill; lower: more hits.',
+  reload: 'Seconds between two shots (before the random reloadJitter). Higher: fires less often; lower: fires faster.',
+  shellSpeed: 'How fast the shell flies, in m/s. Higher: shells land sooner and moving targets are harder to dodge; lower: slower shells.',
+  bodyRadius: 'Size of the hull as a circle, in metres, used for bumping into other tanks and wrecks. Higher: a bigger tank that blocks more; lower: tanks pack tighter.',
+  turretRate: 'How fast the turret turns, in radians per second (about 6.3 is one full turn). Higher: it aims at new targets sooner; lower: slow, easier to flank.',
+  muzzleForward: 'Metres from the hull centre to the gun muzzle, along the turret. It only moves where shells appear, not how they hit.',
+  muzzleHeight: 'Metres above the ground where shells leave the gun. It only moves where shells appear, not how they hit.',
+  crater: 'Radius in metres of the crater a missed shell digs in the ground. Higher: bigger holes; lower: smaller. Looks only.',
+  uphillK: 'How strongly an uphill slope slows this tank: speed is multiplied by 1 minus this number times the steepness. Higher: crawls uphill; lower: climbs easily.',
+};
+const SALVAGE = {
+  hp: 'Health of the salvage tank, in hit points. Higher: it survives enemy fire longer on its trips to wrecks.',
+  range: 'Always 0: the salvage tank has no gun, so this does nothing.',
+  damage: 'Always 0: the salvage tank has no gun, so this does nothing.',
+  reload: 'Always 0: the salvage tank has no gun, so this does nothing.',
+  shellSpeed: 'Always 0: the salvage tank has no gun, so this does nothing.',
+  crater: 'Always 0: the salvage tank fires no shells, so this does nothing.',
+  towSpeedFactor: 'Share of its normal speed while it tows a wreck. Higher (1 = full speed): deliveries are quicker; lower: the slow trip home is riskier.',
+  deliverRadius: 'Metres around the own base centre where a towed wreck counts as delivered and pays out. Higher: it can drop the load from further away; lower: it must drive closer in.',
+  ownShare: 'Share of the price of the wreck\'s tank paid when an own wreck is delivered (0.3 = 30 %). Higher: recovering your own losses pays more.',
+  enemyShare: 'Share of the price of the wreck\'s tank paid when an enemy wreck is delivered (0.5 = 50 %). Higher: stealing enemy wrecks pays more.',
+  dangerRange: 'Metres from a wreck within which an enemy tank makes automatic mode skip it. Higher: auto mode is more careful; lower: it takes more risks.',
+  pickupSlack: 'Metres beyond touching at which the crane still picks up a wreck. Higher: pickup is more forgiving; lower: it must line up closely.',
+  skipTime: 'Seconds automatic mode keeps trying a wreck it found no route to before it leaves it alone. Higher: more patience; lower: gives up sooner.',
+  hookReach: 'Metres behind the hull\'s rear edge where the crane hook hangs. It moves where the tow starts and how the load trails; it does not change income.',
+  pushSpeed: 'Speed in m/s at which the salvage tank shoves aside a wreck its body overlaps (wrecks never block it). Higher: wrecks are pushed away faster.',
+  pushSlow: 'Share of its speed it keeps while shoving a wreck (0.5 = half). Higher: shoving barely slows it; lower: it crawls through wrecks.',
+};
+
+const E = {
+  reloadJitter: 'Each reload is randomly longer or shorter by up to this share (0.08 = 8 %), so guns do not fire in unison. Higher: more random firing rhythm; 0: every gun fires on a fixed beat.',
+  uphillMin: 'The slowest an uphill slope can make a tank, as a share of its normal speed (0.35 = 35 %). Higher: steep slopes slow less; lower: steep slopes nearly stop a tank.',
+  heightBonusPerMetre: 'Extra gun range, as a share, for every metre the shooter stands above its target (0.01 = 1 % per metre). Higher: high ground matters more.',
+  heightBonusMax: 'The most extra range height can ever give, as a share (0.3 = 30 %). Higher: hills are worth more; lower: caps the high-ground advantage.',
+  treeCover: 'How much lower the chance to hit is when the target stands among trees (0.4 = 40 % lower). Higher: forests protect more; 0: trees give no cover.',
+  movingDodge: 'How much harder a moving target is to hit, at full speed (0.35 = 35 % lower hit chance). Higher: moving is a stronger defence; 0: standing still costs nothing.',
+  dodgeSpeed: 'Target speed in m/s at which the moving-dodge bonus is full. Higher: tanks must go faster to dodge well; lower: even slow tanks dodge fully.',
+  matchTime: 'Length of a duel in seconds (900 = 15 minutes). When it runs out the match is decided on points. Higher: longer matches.',
+  'duelStart.light': 'Light tanks each side starts the duel with. Higher: a bigger opening force and a faster fight.',
+  'duelStart.heavy': 'Heavy tanks each side starts the duel with. Higher: a stronger opening force; 0 means light tanks only.',
+  'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
+  'soot.hq': 'Radius in metres of the permanent scorch of a destroyed base. Higher: a bigger burn mark. Looks only.',
+  'hq.hp': 'Hit points of each side\'s base. Destroying the enemy base wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
+  'hq.defence.range': 'Metres from the base footprint within which its rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.',
+  'hq.defence.damage': 'Hit points the base launcher takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.',
+  'hq.defence.reload': 'Seconds between two rockets from the base launcher. Higher: fires less often; lower: a stream of rockets.',
+  'hq.defence.muzzleHeight': 'Metres above the floor where base rockets leave the launcher. It changes where the rockets appear and what blocks the line of sight.',
+  'hq.defence.shellSpeed': 'Speed of base rockets in m/s. Higher: they land sooner and are harder to dodge; lower: easier to avoid.',
+  'hq.defence.crater': 'Radius in metres of the crater a missed base rocket digs. Looks only.',
+  income: 'Money each side earns every second, always. Higher: more tanks sooner; lower: a slower, tighter match.',
+  startMoney: 'Money each side has at the start. Higher: an instant first buy; 0: everyone waits for income.',
+  'cost.light': 'Price of a light tank. Higher: fewer light tanks per minute; lower: more of them.',
+  'cost.heavy': 'Price of a heavy tank. Higher: heavies are rarer; lower: they come quickly.',
+  'cost.salvage': 'Price of a salvage tank. Higher: fewer salvagers, so wrecks stay on the field longer.',
+  unitCap: 'Most tanks a side may have, live plus queued (wrecks do not count). Higher: bigger armies; lower: smaller, more tactical fights.',
+  'buildTime.light': 'Seconds the base needs to build one light tank. Higher: slower reinforcements; lower: faster.',
+  'buildTime.salvage': 'Seconds the base needs to build one salvage tank. Higher: slower; lower: faster.',
+  'buildTime.heavy': 'Seconds the base needs to build one heavy tank. Higher: heavies arrive slowly; lower: faster.',
+  buildQueueMax: 'Units a side may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
+  doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
+  exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
+  abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
+};
+
+/** Every number of RULES with its plain-English line, keyed by dotted path. */
+export const EXPLAIN = { ...E };
+for (const kind of ['light', 'heavy', 'salvage']) {
+  for (const k of Object.keys(RULES[kind])) {
+    EXPLAIN[`${kind}.${k}`] = (kind === 'salvage' && SALVAGE[k]) || TANK[k];
+  }
+}

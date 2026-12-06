@@ -10,45 +10,8 @@ export const OVERRIDES_KEY = 'tanky.rules.diff';
 /** A copy of `rules` to compare against later (take it before any override is applied). */
 export const snapshot = (rules) => structuredClone(rules);
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** Every editable number in `obj`: [[path array, value], ...]; arrays and other types are skipped. */
-export function numberPaths(obj, prefix = []) {
-  const out = [];
-  for (const [k, v] of Object.entries(obj)) {
-    if (typeof v === 'number') out.push([[...prefix, k], v]);
-    else if (isObj(v)) out.push(...numberPaths(v, [...prefix, k]));
-  }
-  return out;
-}
-
-/** Whether `v` may replace default `d`: a finite number, not negative where the default is positive. */
-export const validValue = (v, d) => typeof v === 'number' && Number.isFinite(v) && !(d > 0 && v < 0);
-
-/** Writes the valid, known numbers of `diff` into `rules` (in place). Returns how many it applied. */
-export function applyDiff(rules, defaults, diff) {
-  let n = 0;
-  const walk = (r, d, f) => {
-    if (!isObj(f)) return;
-    for (const [k, v] of Object.entries(f)) {
-      if (!Object.hasOwn(d, k)) continue;
-      if (typeof d[k] === 'number') {
-        if (validValue(v, d[k])) { r[k] = v; n++; }
-      } else if (isObj(d[k])) walk(r[k], d[k], v);
-    }
-  };
-  walk(rules, defaults, diff);
-  return n;
-}
-
-/** Puts every number of `rules` back to its default (in place). */
-export function resetRules(rules, defaults) {
-  for (const [path, v] of numberPaths(defaults)) {
-    let o = rules;
-    for (const k of path.slice(0, -1)) o = o[k];
-    o[path[path.length - 1]] = v;
-  }
-}
+import { isObj, numberPaths, validValue, applyDiff, resetRules } from '../sim/rules_diff.js';
+export { numberPaths, validValue, applyDiff, resetRules };
 
 /** The diff of `rules` from `defaults`: only the numbers that differ ({} when none). */
 export function diffOf(rules, defaults) {

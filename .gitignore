@@ -16,3 +16,6 @@ art/sources/polyhaven/
 # CC0 sound previews downloaded by tools/audio/sounds.mjs (not committed)
 art/sources/freesound/
 logs/
+
+# Published balance rules (t39): RULES_DIR on the server, a persistent volume on Coolify
+data/

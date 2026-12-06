@@ -30,7 +30,7 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?}
+//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
 //       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
 //       first Play, kept through rematches) or null while nobody has tapped Play, also for a

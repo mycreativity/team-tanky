@@ -17,8 +17,8 @@ test('applyDiff merges known numbers, also nested', () => {
 test('applyDiff ignores unknown paths, non-numbers, non-finite and negative-for-positive', () => {
   const { rules, defaults } = fresh();
   const bad = { nope: 1, light: { hp: '9', nope: 2, damage: -5, range: NaN, reload: Infinity }, cost: 'x', startMoney: -5 };
-  assert.equal(applyDiff(rules, defaults, bad), 1); // startMoney default 0 may go negative: only that one passes
-  assert.deepEqual(diffOf(rules, defaults), { startMoney: -5 });
+  assert.equal(applyDiff(rules, defaults, bad), 0); // startMoney may not go negative either
+  assert.deepEqual(diffOf(rules, defaults), {});
   assert.equal(applyDiff(rules, defaults, 'junk'), 0);
   assert.equal(applyDiff(rules, defaults, null), 0);
   assert.equal(Object.hasOwn(rules, 'nope'), false);
@@ -55,7 +55,7 @@ test('the server does not read the overrides helper', () => {
   const walk = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${e.name}`;
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /admin\/|overrides\.js/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (e.name.endsWith('.js') && /\.\/admin\/|overrides\.js/.test(readFileSync(p, 'utf8').replace(/\/\/.*$/gm, ''))) importers.push(p);
     }
   };
   walk(new URL('../server', import.meta.url).pathname);
