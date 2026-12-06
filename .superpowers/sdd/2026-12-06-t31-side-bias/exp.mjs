@@ -1,9 +1,9 @@
-import { loadLevelFromDisk } from '/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31/server/level_fs.js';
-import { buildNavGrid } from '/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31/src/world/navgrid.js';
-import { createMatch, drainEvents, stepMatch } from '/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31/src/sim/match.js';
-import { RULES } from '/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31/src/sim/rules.js';
-import { createBot, createBotDriver } from '/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31/src/sim/bot.js';
-const R='/Users/jaspersteenweg/Projects/team-tanky/.worktrees/t31';
+import { loadLevelFromDisk } from '../../../server/level_fs.js';
+import { buildNavGrid } from '../../../src/world/navgrid.js';
+import { createMatch, drainEvents, stepMatch } from '../../../src/sim/match.js';
+import { RULES } from '../../../src/sim/rules.js';
+import { createBot, createBotDriver } from '../../../src/sim/bot.js';
+const R='../../..';
 const [n,order,from]=[+process.argv[2]||100, process.argv[3]||'01', +process.argv[4]||1];
 const level = await loadLevelFromDisk(R,'island_03');
 if(process.env.SWAP){level.bases.forEach(b=>b.kind=b.kind==='bay'?'massif':'bay'); level.baseSites.forEach(s=>s.side=1-s.side); console.log('swapped');}
