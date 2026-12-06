@@ -15,7 +15,7 @@ import { startServer, startLoop, IDLE_WAKE_MS } from '../server/main.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { SIM_DT, STAMP_FLOATS, MAX_CATCHUP_STEPS } from '../src/sim/drive.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { createMatch } from '../src/sim/match.js';
+import { createMatch, orderBuy } from '../src/sim/match.js';
 import { ORDER_EVERY, createLobby } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
@@ -822,4 +822,34 @@ test('buying online: both pages see the same money and the new tank, a reconnect
     assert.equal(f.stats[0].bought, 1);
     a2.close(); b.close(); c.close();
   });
+});
+
+test('a seated client salvage order and auto toggle reach the match; a refused salvage is answered', () => {
+  const env = pureLobby();
+  const { lobby } = env;
+  const { a, b } = env.match();
+  const m = lobby.match;
+  m.money[0] = 1000;
+  const r = orderBuy(m, 0, 'salvage');
+  assert.ok(r.ok);
+  const s = m.tanks.find((t) => t.id === r.id);
+  const spot = { x: s.x + 40, z: s.z };
+  m.wrecks.push({ id: 900, side: 1, kind: 'light', x: spot.x, z: spot.z, heading: 0, turret: 0 });
+  lobby.message(a, { type: 'auto', ids: [s.id], on: true });
+  lobby.message(b, { type: 'auto', ids: [s.id], on: true }); // not b's tank: nothing
+  lobby.step();
+  assert.equal(s.auto, true);
+  lobby.message(a, { type: 'salvage', ids: [s.id], wreck: 900 });
+  for (let i = 0; i < 2 * ORDER_EVERY; i++) lobby.step();
+  assert.equal(s.fetch, 900);
+  assert.equal(s.auto, false, 'a salvage order turns auto off');
+  // A wreck in the sea cannot be reached: the answer names the wreck's point.
+  m.wrecks.push({ id: 901, side: 1, kind: 'light', x: -50, z: -50, heading: 0, turret: 0 });
+  const n = env.sent.get(a).length;
+  lobby.message(a, { type: 'salvage', ids: [s.id], wreck: 901 });
+  for (let i = 0; i < 2 * ORDER_EVERY; i++) lobby.step();
+  const refused = env.sent.get(a).slice(n).filter((x) => x.type === 'refused');
+  assert.equal(refused.length, 1);
+  assert.deepEqual([refused[0].x, refused[0].z], [-50, -50]);
+  assert.ok(['blocked', 'unreachable'].includes(refused[0].reason));
 });

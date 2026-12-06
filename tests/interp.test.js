@@ -136,3 +136,18 @@ test('render clock: a late snapshot does not hold the picture back; render time 
   // and it catches up with the new latency: 0.4 s behind the last arrival
   near(lastRt, 150 * step + 0.3 - 0.3 - 0.1, 1e-9);
 });
+
+test('tow and auto are carried through the buffer', () => {
+  const buf = createSnapshotBuffer({ delay: 0.1 });
+  const tow = { id: 9, side: 1, kind: 'light' };
+  buf.push(snap(1.0, [tank(1, { kind: 'salvage', x: 0 })]), 1.0);
+  buf.push(snap(1.1, [tank(1, { kind: 'salvage', x: 10, tow, auto: true })]), 1.1);
+  const u = byId(buf.sample(1.15), 1);
+  assert.deepEqual(u.tow, tow);
+  assert.equal(u.auto, true);
+  assert.equal(byId(buf.sample(1.4), 1).auto, true, 'held past the newest snapshot too');
+  const plain = createSnapshotBuffer({ delay: 0.1 });
+  plain.push(snap(1.0, [tank(2)]), 1.0);
+  assert.equal(byId(plain.sample(1.2), 2).tow, null);
+  assert.equal(byId(plain.sample(1.2), 2).auto, false);
+});

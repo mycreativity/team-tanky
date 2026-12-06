@@ -49,7 +49,7 @@
 // stalls the loop; a person tapping orders never notices the limit. Only while playing, only for the
 // sender's side; orders for tanks that are not its live tanks change nothing (orderMove and
 // orderAttack ignore them), and only a move refused as 'blocked' or 'unreachable' is answered
-// ('refused'). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
+// ('refused'; a salvage order the same, at the wreck; an auto order is never answered). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}.
 //
@@ -95,6 +95,7 @@
 
 import { RULES } from '../src/sim/rules.js';
 import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -297,7 +298,12 @@ export function createLobby({
     } else if (o.type === 'buy') {
       const r = orderBuy(match, c.side, o.kind);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, buy: o.kind });
-    } else orderAttack(match, c.side, o.ids, o.target);
+    } else if (o.type === 'salvage') {
+      const r = orderSalvage(match, c.side, o.ids, o.wreck);
+      const w = match.wrecks.find((k) => k.id === o.wreck);
+      if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
+    } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
+    else orderAttack(match, c.side, o.ids, o.target);
   }
 
   return {
@@ -326,7 +332,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

@@ -2,7 +2,7 @@
 // bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought}.
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged}.
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
@@ -12,6 +12,7 @@
 //     enemy). A shell that was a hit at launch but strikes a wreck (its target destroyed by an
 //     earlier shell, damage 0) still counts: it was an accurate shot. Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
+//   - 'salvaged' (salvage.js): its `value` (the money paid) for the side of the salvage tank, `salvaged` money;
 //   - 'destroyed' of kind 'hq' (an HQ, src/sim/hq.js) is not a tank and counts for nothing;
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
@@ -20,7 +21,7 @@
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0 }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -46,6 +47,8 @@ export function tallyStep(match, from) {
     } else if (e.type === 'hit') {
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[1 - s].hits++;
+    } else if (e.type === 'salvaged') {
+      if (isSide(e.side)) stats[e.side].salvaged += e.value;
     } else if (e.type === 'destroyed' && e.kind !== 'hq' && isSide(e.side)) {
       stats[e.side].lost++;
       stats[1 - e.side].destroyed++;

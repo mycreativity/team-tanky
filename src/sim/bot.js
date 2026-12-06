@@ -74,6 +74,7 @@
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, orderMove, orderBuy, spawnSpot } from './match.js';
+import { orderSalvage, orderAuto } from './salvage.js';
 import { canAfford } from './money.js';
 import { effectiveRange, orderAttack } from './combat.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
@@ -458,7 +459,9 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
   function carry(match, o) {
     const t0 = clock();
     const r = o.type === 'move' ? orderMove(match, bot.side, o.ids, o.x, o.z)
-      : o.type === 'buy' ? orderBuy(match, bot.side, o.kind) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'buy' ? orderBuy(match, bot.side, o.kind)
+      : o.type === 'salvage' ? orderSalvage(match, bot.side, o.ids, o.wreck)
+      : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);
