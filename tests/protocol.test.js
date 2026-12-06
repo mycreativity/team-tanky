@@ -185,18 +185,19 @@ test('tank tuple carries tow and auto; decodeFull restores them; full wrecks exc
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 100, z: 141, heading: 0 }));
   const s = m.tanks.at(-1);
   s.auto = true;
-  s.tow = { id: 900, side: 1, kind: 'heavy', x: 90, z: 141, heading: 0, turret: 0 };
+  s.tow = { id: 900, side: 1, kind: 'heavy', x: 90.123, z: 141.456, heading: 0.789, turret: 0.789 };
   m.wrecks.push({ id: 901, side: 1, kind: 'light', x: 200, z: 141, heading: 0, turret: 0 });
   const full = decodeFull(wire(encodeFull(m, 0)));
   const t = full.tanks.find((k) => k.id === s.id);
-  assert.deepEqual(t.tow, { id: 900, side: 1, kind: 'heavy' });
+  assert.deepEqual(t.tow, { id: 900, side: 1, kind: 'heavy', x: 90.12, z: 141.46, heading: 0.789 }, 'the tow pose round-trips');
+  assert.equal(encodeFull(m, 0).tanks.find((k) => k[0] === s.id)[9].length, 6, 'tow tuple has 6 entries');
   assert.equal(t.auto, true);
   assert.equal(full.tanks.find((k) => k.id !== s.id).tow, null);
   assert.equal(full.tanks.find((k) => k.id !== s.id).auto, false);
   assert.deepEqual(full.wrecks.map((w) => w.id), [901]);
   assert.equal(full.stats[0].salvaged, 0);
   const snap = decodeSnap(wire(encodeSnap(m, [], 0, 0)));
-  assert.deepEqual(snap.tanks.find((k) => k.id === s.id).tow, { id: 900, side: 1, kind: 'heavy' });
+  assert.deepEqual(snap.tanks.find((k) => k.id === s.id).tow, { id: 900, side: 1, kind: 'heavy', x: 90.12, z: 141.46, heading: 0.789 });
 });
 
 test('parseClientMessage accepts salvage and auto, rejects on:"yes", wreck:0 and ids over MAX_IDS', () => {

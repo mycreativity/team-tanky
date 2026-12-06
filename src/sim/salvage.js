@@ -6,7 +6,7 @@
 // (switch automatic mode) and a plain move order (which turns auto off and drops the claim).
 //   - Fetching: `fetch` holds the wreck's id. Within touching distance of it (plus pickupSlack)
 //     the wreck leaves match.wrecks (the grid cells it blocked drive again) and becomes the tank's
-//     `tow`: a wreck record kept straight behind the tank (towPoint). The tank then drives to the
+//     `tow`: a wreck record that trails the tank like a trailer (towPoint at pick-up, then `trail`: pulled after the crane's hook at a fixed distance, so it lags in turns). The tank then drives to the
 //     delivery point at the front of its HQ by itself, at towSpeedFactor of its speed.
 //   - Delivery: loaded and within deliverRadius of the own HQ centre, the side is paid
 //     wreckValue (ownShare of the wreck kind's price for an own wreck, enemyShare for an enemy's),
@@ -43,9 +43,9 @@ export function salvageable(w) {
   return w.id > 0 && Number.isFinite(RULES.cost[w.kind]);
 }
 
-/** Where the load hangs: straight behind the tank, touching (see TOW_GAP). */
+/** Where the load hangs at pick-up: straight behind the tank, its front a TOW_GAP behind the hook (see towing). */
 export function towPoint(tank, wreckKind) {
-  const d = bodyRadius(tank) + RULES[wreckKind].bodyRadius + TOW_GAP;
+  const d = bodyRadius(tank) + RULES.salvage.hookReach + RULES[wreckKind].bodyRadius + TOW_GAP;
   return { x: tank.x - Math.cos(tank.heading) * d, z: tank.z - Math.sin(tank.heading) * d };
 }
 
@@ -142,6 +142,9 @@ function fetching(match, t) {
     match.wrecks.splice(match.wrecks.indexOf(w), 1);
     reblockWrecks(match);
     t.tow = { ...w };
+    const q = towPoint(t, w.kind);
+    t.tow.x = q.x; t.tow.z = q.z; t.tow.heading = t.heading; t.tow.turret = t.heading;
+    t.tow.prevX = q.x; t.tow.prevZ = q.z; t.tow.prevHeading = t.heading;
     t.fetch = null;
     match.events.push({ type: 'towed', id: t.id, wreck: w.id, side: t.side, kind: w.kind });
     const p = deliveryPoint(match, t.side);
@@ -154,8 +157,7 @@ function fetching(match, t) {
 }
 
 function towing(match, t) {
-  const p = towPoint(t, t.tow.kind);
-  t.tow.x = p.x; t.tow.z = p.z; t.tow.heading = t.heading;
+  trail(t);
   if (homeGap(match, t) <= RULES.salvage.deliverRadius) {
     const value = wreckValue(t.tow, t.side);
     match.money[t.side] += value;
@@ -165,6 +167,24 @@ function towing(match, t) {
     t.autoAt = match.time + AUTO_EVERY;
     goHome(match, t);
   }
+}
+
+/**
+ * The load is a trailer: the hook H hangs hookReach behind the hull's rear edge, and the wreck's
+ * centre W is pulled after it at L = its radius + TOW_GAP (W = H + unit(W - H) * L), facing H.
+ * prev* is the pose of the step before (for drawing between steps).
+ */
+function trail(t) {
+  const w = t.tow, reach = bodyRadius(t) + RULES.salvage.hookReach;
+  const hx = t.x - Math.cos(t.heading) * reach, hz = t.z - Math.sin(t.heading) * reach;
+  const L = RULES[w.kind].bodyRadius + TOW_GAP;
+  let dx = w.x - hx, dz = w.z - hz;
+  const d = Math.hypot(dx, dz);
+  if (d > 1e-9) { dx /= d; dz /= d; } else { dx = -Math.cos(t.heading); dz = -Math.sin(t.heading); }
+  w.prevX = w.x; w.prevZ = w.z; w.prevHeading = w.heading;
+  w.x = hx + dx * L; w.z = hz + dz * L;
+  w.heading = Math.atan2(hz - w.z, hx - w.x);
+  w.turret = w.heading;
 }
 
 /** Drives to the delivery point when outside deliverRadius of the HQ. */

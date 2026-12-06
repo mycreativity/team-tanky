@@ -127,7 +127,7 @@
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
 //
 // A tank without a gun (hasGun: RULES[kind].range 0, the salvage tank) takes no attack order, never
-// aims or fires (its turret follows its hull), has effectiveRange 0, and is shot at like any tank.
+// aims or fires (its turret, the crane, follows its hull, or turns to the load in tow), has effectiveRange 0, and is shot at like any tank.
 // A destroyed tank's load in tow drops where it hung (salvage.js dropTow, 'dropped' event).
 //
 // The step (match.js): steerAttacks before the tanks drive, stepCombat after: shells land
@@ -347,7 +347,7 @@ export function stepCombat(match) {
   const ground = live.map((t) => sampleHeight(level, t.x, t.z));
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
-    if (!hasGun(t.kind)) { turnTurret(t, t.heading, rule.turretRate); continue; } // the turret follows the hull
+    if (!hasGun(t.kind)) { turnTurret(t, t.tow ? Math.atan2(t.tow.z - t.z, t.tow.x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
     let aim = null, ordered = null, best = Infinity;
     for (let j = 0; j < live.length; j++) {

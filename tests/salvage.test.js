@@ -7,7 +7,7 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
-import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, towPoint, wreckValue } from '../src/sim/salvage.js';
+import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, wreckValue } from '../src/sim/salvage.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const level = fixtureLevel();
@@ -145,11 +145,73 @@ test('the delivery point lies inside deliverRadius of the HQ, on drivable ground
   }
 });
 
-test('the tow hangs straight behind the tank', () => {
+test('the tow hangs straight behind the tank at pick-up: hull edge, hookReach, the wreck, a gap', () => {
   const t = createTank({ id: 1, side: 0, kind: 'salvage', x: 100, z: 100, heading: Math.PI / 2 });
   const p = towPoint(t, 'heavy');
   assert.ok(Math.abs(p.x - 100) < 1e-9);
-  assert.ok(Math.abs(p.z - (100 - (RULES.salvage.bodyRadius + RULES.heavy.bodyRadius + 0.6))) < 1e-9);
+  assert.ok(Math.abs(p.z - (100 - (RULES.salvage.bodyRadius + RULES.salvage.hookReach + RULES.heavy.bodyRadius + 0.6))) < 1e-9);
+  assert.ok(RULES.salvage.hookReach > 1 && RULES.salvage.hookReach < 3, 'the jib reach from tanks.py (about 1.7 m past the hull)');
+});
+
+/** A loaded salvage tank for pose tests: stepSalvage alone, the test moves the tank itself. */
+function trailer(kind = 'light') {
+  const p = near(0, 100);
+  const m = setup([salvageAt(0, p, { heading: 0 })]);
+  const s = m.tanks[0];
+  const q = towPoint(s, kind);
+  s.tow = { id: 900, side: 1, kind, x: q.x, z: q.z, heading: 0, turret: 0 };
+  s.path = []; // no replanning home: the test drives
+  const hitch = () => ({ x: s.x - Math.cos(s.heading) * (RULES.salvage.bodyRadius + RULES.salvage.hookReach), z: s.z - Math.sin(s.heading) * (RULES.salvage.bodyRadius + RULES.salvage.hookReach) });
+  return { m, s, hitch };
+}
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+test('in a turn the towed wreck lags: its heading differs from the tank heading during the turn and returns to it on a straight', () => {
+  const { m, s } = trailer();
+  let maxDiff = 0;
+  for (let i = 0; i < 90; i++) { s.heading += 0.04; s.x += Math.cos(s.heading) * 0.3; s.z += Math.sin(s.heading) * 0.3; stepSalvage(m); maxDiff = Math.max(maxDiff, Math.abs(wrap(s.tow.heading - s.heading))); }
+  assert.ok(maxDiff > 0.15, `lags in the turn (${maxDiff})`);
+  for (let i = 0; i < 600; i++) { s.x += Math.cos(s.heading) * 0.3; s.z += Math.sin(s.heading) * 0.3; stepSalvage(m); }
+  assert.ok(Math.abs(wrap(s.tow.heading - s.heading)) < 0.02, 'in line again');
+});
+
+test('the wreck keeps distance L from the hitch every step', () => {
+  const { m, s, hitch } = trailer('heavy');
+  for (let i = 0; i < 200; i++) {
+    s.heading += i < 100 ? 0.05 : -0.03; s.x += Math.cos(s.heading) * 0.4; s.z += Math.sin(s.heading) * 0.4;
+    stepSalvage(m);
+    const h = hitch();
+    assert.ok(Math.abs(Math.hypot(s.tow.x - h.x, s.tow.z - h.z) - (RULES.heavy.bodyRadius + 0.6)) < 1e-6, `step ${i}`);
+    assert.ok(Math.abs(wrap(s.tow.heading - Math.atan2(h.z - s.tow.z, h.x - s.tow.x))) < 1e-9, 'it faces the hitch');
+  }
+});
+
+test('the load drops at the trailer pose, not straight behind', () => {
+  const { m, s } = trailer();
+  for (let i = 0; i < 90; i++) { s.heading += 0.04; s.x += Math.cos(s.heading) * 0.3; s.z += Math.sin(s.heading) * 0.3; stepSalvage(m); }
+  const at = { x: s.tow.x, z: s.tow.z, heading: s.tow.heading };
+  const straight = towPoint(s, 'light');
+  assert.ok(Math.hypot(at.x - straight.x, at.z - straight.z) > 1, 'the trailer is off the straight line');
+  dropTow(m, s);
+  const w = m.wrecks.find((k) => k.id === 900);
+  assert.ok(Math.hypot(w.x - at.x, w.z - at.z) < 6.01 && w.heading === at.heading, 'back among the wrecks at the trailer pose');
+  const ev = drainEvents(m).find((x) => x.type === 'dropped');
+  assert.equal(ev.heading, at.heading);
+  assert.equal(ev.turret, w.turret);
+});
+
+test('while towing the crane turns towards the wreck; without a load it follows the hull', () => {
+  const { m, s } = trailer();
+  s.turret = 0;
+  s.path = null; // a real drive: the loaded tank takes itself home
+  run(m, 30 * 8);
+  const bearing = Math.atan2(s.tow.z - s.z, s.tow.x - s.x);
+  assert.ok(Math.abs(wrap(s.turret - bearing)) < 0.2, `crane on the load (${s.turret} vs ${bearing})`);
+  assert.ok(Math.abs(wrap(s.turret - s.heading)) > 2.5, 'about behind the hull');
+  const f = setup([salvageAt(0, near(0, 100), { heading: 0 })]);
+  f.tanks[0].turret = 2;
+  run(f, 30 * 4);
+  assert.equal(f.tanks[0].turret, f.tanks[0].heading);
 });
 
 test('killed while towing: the wreck is back in match.wrecks behind the tank, grid blocked, dropped event, no money', () => {

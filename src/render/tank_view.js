@@ -51,9 +51,12 @@
 // units (update drops it) and its wreck appears in the same place: the same model with the
 // char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
 // into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
-// A wreck in tow (a salvage tank's unit.tow {id, side, kind}) is drawn the same way behind its
-// tank (towedPose: straight behind it, as the sim's towPoint), reposed every frame, and removed
-// when the tank loses the tow or dies (the sim then lists the dropped wreck in setWrecks).
+// A wreck in tow (a salvage tank's unit.tow {id, side, kind, x, z, heading}) is drawn the same way
+// at the sim's trailer pose (towedPose; it lags the tank in turns), its front lifted TOW_LIFT, reposed
+// every frame, and removed when the tank loses the tow or dies (the sim then lists the dropped wreck
+// in setWrecks). While a salvage tank tows, its jib (the gun node, a mesh of its own on that kind only)
+// pitches down TOW_JIB and one thin dark cable (a shared unit cylinder, scaled and turned each frame
+// with reused vectors) runs from the hook (the muzzle, HOOK in the jib's frame) to the wreck's front.
 // It is posed once and stays for the whole match; it casts into the movers' map like a tank
 // when in view. Its smoke is combat_view.js's.
 
@@ -84,6 +87,10 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
 // id), the turret knocked askew (rad), the contact blob's darkness.
 // Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
+const TOW_LIFT = 0.105; // rad (6 degrees): a towed wreck's front end is lifted by the hook
+const TOW_JIB = 0.35; // rad: the jib pitches down this much while towing
+const HOOK = { fwd: 2.95, up: 1.35 }; // the hook (muzzle) from the jib's pivot, tanks.py SPECS tank_salvage barrel and rise
+const CABLE = { radius: 0.08, colour: 0x1c1b1a }; // metres, sRGB
 const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35', sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
@@ -154,7 +161,7 @@ function placeholderModel(kind) {
  * together; one draw call less per tank), with the turret node's position on the hull and the
  * gun node's position in the turret's frame (the muzzle hangs off it). Null when a node is missing.
  */
-function tankParts(model) {
+function tankParts(model, jib = false) {
   if (!model) return null;
   const find = (n) => model.parts.find((p) => p.name === n);
   const hull = find('hull'), turret = find('turret'), gun = find('gun');
@@ -162,11 +169,11 @@ function tankParts(model) {
   const turretAt = new THREE.Vector3().setFromMatrixPosition(turret.matrix);
   const gunAt = new THREE.Vector3().setFromMatrixPosition(gun.matrix).sub(turretAt);
   const gunGeometry = gun.geometry.clone().translate(gunAt.x, gunAt.y, gunAt.z);
-  const top = mergeGeometries([turret.geometry, gunGeometry]);
+  const top = jib ? turret.geometry : mergeGeometries([turret.geometry, gunGeometry]); // the salvage kind's jib pitches: its own mesh
   gunGeometry.dispose();
   if (!top) return null;
   top.computeBoundingSphere();
-  return { hull: hull.geometry, top, turretAt, gunAt };
+  return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null };
 }
 
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
@@ -558,10 +565,10 @@ export function createTankView(stage, level, models, opts = {}) {
   const kits = new Map();
   for (const kind of KINDS) {
     const name = `tank_${kind}`;
-    let near = tankParts(models?.get(name)), far = tankParts(models?.get(`${name}_far`));
+    let near = tankParts(models?.get(name), kind === 'salvage'), far = tankParts(models?.get(`${name}_far`), kind === 'salvage');
     if (!near || !far) {
       console.warn(`tanks: model ${!near ? name : `${name}_far`} is not available; ${name} tanks are drawn as boxes`);
-      near = far = tankParts(placeholderModel(kind));
+      near = far = tankParts(placeholderModel(kind), kind === 'salvage');
     }
     kits.set(kind, { near, far, size: hullSize(near, kind) });
   }
@@ -592,18 +599,29 @@ export function createTankView(stage, level, models, opts = {}) {
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
     const meshes = [];
+    const jibs = [], hooks = [];
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
       const hull = new THREE.Mesh(parts.hull, material);
       const top = new THREE.Mesh(parts.top, material); // turret and gun, turning about the turret node
       top.position.copy(parts.turretAt);
       hull.add(top);
-      for (const m of [hull, top]) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
+      const parts3 = [hull, top];
+      if (parts.jib) {
+        const jib = new THREE.Mesh(parts.jib, material); // the crane jib, pitching about the mantlet
+        jib.position.copy(parts.gunAt);
+        top.add(jib);
+        const hook = new THREE.Object3D();
+        hook.position.set(HOOK.fwd, HOOK.up, 0);
+        jib.add(hook);
+        jibs.push(jib); hooks.push(hook); parts3.push(jib);
+      }
+      for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
       pivots.push(top);
       lod.addLevel(hull, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     group.add(lod);
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, meshes, material, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
       radius: RULES[unit.kind]?.bodyRadius ?? 3, drawn: new THREE.Vector3(), heading: 0,
       removeMover: null,
     };
@@ -611,6 +629,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   function disposeTank(t) {
     setMover(t, false);
+    if (t.cable) group.remove(t.cable); // the geometry and material are shared
     group.remove(t.lod);
     t.material.dispose();
   }
@@ -652,19 +671,24 @@ export function createTankView(stage, level, models, opts = {}) {
       t.lod.quaternion.copy(_q).multiply(_qy);
       t.lod.updateMatrixWorld(true);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
+      const tp = towedPose(u, alpha);
+      if (t.jibs.length) { // the crane: the jib hangs down over the load while towing
+        for (const j of t.jibs) j.rotation.z = tp ? -TOW_JIB : 0;
+        if (tp) t.lod.updateMatrixWorld(true);
+      }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.sky = b.sky;
-      const tp = towedPose(u, pose);
       if (tp) {
         const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.heading };
         towSeen.add(w.id);
         let tw = towed.get(w.id);
         if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
-        if (tw) poseWreck(tw, w); else towed.set(w.id, buildWreck(w));
+        if (tw) poseWreck(tw, w, TOW_LIFT); else { tw = buildWreck(w, TOW_LIFT); towed.set(w.id, tw); }
+        if (t.hook) drawCable(t, tw);
       }
     }
     for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); }
@@ -701,21 +725,42 @@ export function createTankView(stage, level, models, opts = {}) {
    * into the ground and tilted (either way by its id), the turret at its last angle and
    * knocked askew. Posed once: a wreck never moves.
    */
-  function buildWreck(w) {
+  function buildWreck(w, lift) {
     const t = buildTank(w, true);
     t.wreck = true;
-    poseWreck(t, w);
+    poseWreck(t, w, lift);
     return t;
   }
 
+  let cableGeo = null, cableMat = null;
+  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3();
+  /** The cable from the tank's hook to the front of the wreck `tw` in its tow (one shared mesh pair, reused vectors). */
+  function drawCable(t, tw) {
+    if (!tw.cable) {
+      cableGeo ??= new THREE.CylinderGeometry(CABLE.radius, CABLE.radius, 1, 4).translate(0, 0.5, 0);
+      cableMat ??= new THREE.MeshBasicMaterial({ color: CABLE.colour });
+      tw.cable = new THREE.Mesh(cableGeo, cableMat);
+      tw.cable.frustumCulled = false; // its bounds are the unit cylinder at the origin
+      group.add(tw.cable);
+    }
+    t.hook.getWorldPosition(_hook);
+    tw.lod.localToWorld(_hitch.set(tw.size.length / 2, 0.9, 0)); // the wreck's front, on its hull
+    _n.subVectors(_hitch, _hook);
+    const len = _n.length() || 1e-6;
+    tw.cable.position.copy(_hook);
+    tw.cable.quaternion.setFromUnitVectors(_up, _n.divideScalar(len));
+    tw.cable.scale.set(1, len, 1);
+    tw.cable.updateMatrixWorld();
+  }
+
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
-  function poseWreck(t, w) {
+  function poseWreck(t, w, lift) {
     const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
     const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
     t.lod.position.set(pose.x, pose.y - WRECK.sink, pose.z);
     _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
     _qy.setFromAxisAngle(_up, -pose.heading);
-    _qt.setFromEuler(_e.set(sign(3) * WRECK.roll, 0, sign(7) * WRECK.pitch));
+    _qt.setFromEuler(lift ? _e.set(0, 0, lift) : _e.set(sign(3) * WRECK.roll, 0, sign(7) * WRECK.pitch)); // in tow: front up
     t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
     for (const p of t.pivots) { p.rotation.set(sign(11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
     t.lod.updateMatrixWorld(true);
@@ -874,6 +919,7 @@ export function createTankView(stage, level, models, opts = {}) {
       wrecks.clear();
       for (const t of towed.values()) disposeTank(t);
       towed.clear();
+      cableGeo?.dispose(); cableMat?.dispose();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
   };

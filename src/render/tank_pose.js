@@ -9,8 +9,6 @@
 //   plane. The tank stands at the mean of those four heights, or at the height under its
 //   centre where that is higher (on a crest the hull rests on its middle).
 
-import { towPoint } from '../sim/salvage.js';
-
 /** The angle from a to b by fraction t, the shorter way round (radians). */
 export function lerpAngle(a, b, t) {
   let d = (b - a) % (2 * Math.PI);
@@ -45,9 +43,15 @@ export function tankPose(unit, alpha, heightAt, { length, width }) {
   return { x, y, z, heading, turret, normal: { x: nx / l, y: ny / l, z: nz / l } };
 }
 
-/** Where the wreck in tow is drawn: straight behind the drawn tank (the sim's towPoint), heading as the tank's. Null without a tow. */
-export function towedPose(unit, drawn) {
-  if (!unit.tow) return null;
-  const p = towPoint({ kind: unit.kind, x: drawn.x, z: drawn.z, heading: drawn.heading }, unit.tow.kind);
-  return { x: p.x, z: p.z, heading: drawn.heading };
+/**
+ * Where the wreck in tow is drawn at `alpha`: the unit's tow pose {x, z, heading} (the sim's
+ * trailer, interpolated like a tank when it carries prev*; the online page interpolates it in
+ * interp.js and sets prev* equal). Null without a tow.
+ */
+export function towedPose(unit, alpha) {
+  const w = unit.tow;
+  if (!w) return null;
+  const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
+  const px = w.prevX ?? w.x, pz = w.prevZ ?? w.z;
+  return { x: px + (w.x - px) * a, z: pz + (w.z - pz) * a, heading: lerpAngle(w.prevHeading ?? w.heading, w.heading, a) };
 }

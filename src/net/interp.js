@@ -75,9 +75,15 @@ export function createSnapshotBuffer({
   /** A unit between tank a (or null) and tank b at fraction f of dt seconds. */
   function between(a, b, f, dt) {
     if (!a) return unit(b, b.x, b.z, b.heading, b.turret, b.hp, b.mud, 0);
+    const tow = b.tow && a.tow && a.tow.id === b.tow.id ? b.tow : null; // the same load in both: interpolate its pose
     const x = lerp(a.x, b.x, f), z = lerp(a.z, b.z, f), heading = lerpAngle(a.heading, b.heading, f);
     const speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
-    return unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed);
+    const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed);
+    if (tow) {
+      const tx = lerp(a.tow.x, tow.x, f), tz = lerp(a.tow.z, tow.z, f), th = lerpAngle(a.tow.heading, tow.heading, f);
+      u.tow = { ...tow, x: tx, z: tz, heading: th, prevX: tx, prevZ: tz, prevHeading: th };
+    }
+    return u;
   }
 
   function sample(now) {
@@ -152,7 +158,7 @@ export function createSnapshotBuffer({
 function unit(t, x, z, heading, turret, hp, mud, speed) {
   return {
     id: t.id, side: t.side, kind: t.kind, x, z, heading, turret, hp, mud, speed,
-    tow: t.tow ?? null, auto: t.auto ?? false, // from the newer snapshot, not interpolated
+    tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, // from the newer snapshot, not interpolated
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: turret,
   };
 }

@@ -62,7 +62,7 @@
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
 //   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud, tow, auto]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
-//            tow null or [wreck id, wreck side, wreck kind] for a salvage tank with a load,
+//            tow null or [wreck id, wreck side, wreck kind, x, z, heading] (the wreck's pose, it trails the tank) for a salvage tank with a load,
 //            auto 0 | 1: automatic mode)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
@@ -152,7 +152,7 @@ function coord(v) {
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind] : null, t.auto ? 1 : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading)] : null, t.auto ? 1 : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -270,10 +270,10 @@ export function encodeSnap(match, events, fromStamp, side = null) {
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto} (tow null or {id, side, kind}). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto} (tow null or {id, side, kind, x, z, heading}: the wreck's pose). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2] } : null, auto: a[10] === 1 };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5] } : null, auto: a[10] === 1 };
 }
 
 function decodeShell(a) {
