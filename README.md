@@ -159,6 +159,8 @@ Uses the test runner built into Node (`node --test`); run `npm ci` first, for `w
 
 `origin` is Forgejo on jarvis (`git.home.mycreativity.nl/mycreativity/team-tanky`). A push to `main` deploys: Forgejo Actions (`.forgejo/workflows/ci.yml`) runs `npm ci` and the tests, and only when they pass asks Coolify to build the `Dockerfile` and serve it at https://team-tanky.home.mycreativity.nl (LAN and VPN only). The image is `node:26-alpine` (pinned by digest) running `node server/main.js` as the `node` user on container port 80 (host port 3005, through Traefik; the WebSocket at `/ws` goes through the same router). `/version.txt` there shows the deployed commit. Work happens on feature branches and is merged or fast-forwarded into `main` to deploy. Forgejo mirrors every push to `github.com/mycreativity/team-tanky`; the remote `github` is kept for pushing there directly. Setup and gotchas: the home lab wiki, Services, team-tanky.
 
+Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page's publish password; its value is in `~/team-tanky-admin-token.txt` on jarvis), `RULES_DIR=/data/rules` (published rules and their history) and `GAME_LOG=/data/games.jsonl` (one line per match), all on the persistent volume `team-tanky-data` mounted at `/data`, so they survive a redeploy.
+
 ## Where things are
 
 | Path | What |
