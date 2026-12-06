@@ -37,15 +37,10 @@ export const RULES = {
   // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.
   movingDodge: 0.35,
   dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
-  captureTime: 15, // seconds to fill the big point's bar with only one side in the ring
-  captureTimeSmall: 10, // seconds to fill a small point's bar (src/sim/capture.js)
-  scoreTarget: 180, // seconds on a side's score meter that win at once (it runs while the side holds 2 of 3 points; src/sim/score.js)
   matchTime: 600, // seconds in a duel
   duelStart: { light: 1, heavy: 1 }, // tanks per side at the start of a duel (owner, 5 December 2026: one of each)
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
-  incomePerPoint: 2, // money a second on top for each capture point the side owns
-  incomeBonus2: 5, // money a second on top while the side owns at least 2 points
   startMoney: 0, // money per side at the start (owner: 300 made the start too easy)
   cost: { light: 100, heavy: 250 }, // the price of a tank
   unitCap: 8, // live tanks a side may have at most (wrecks do not count)

@@ -33,7 +33,7 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   const end = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, false], result: { winner: 1, reason: 'eliminated' } });
   assert.equal(end.card.title, 'You win');
   assert.deepEqual(end.card.button, { label: 'Rematch', action: 'rematch', disabled: false });
-  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'points' } });
+  const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'eliminated' } });
   assert.equal(asked.card.title, 'You lose');
   assert.equal(asked.card.button.disabled, true);
   assert.match(asked.card.text, /Waiting for the other player/);
@@ -70,7 +70,7 @@ test("Task 7's end card is put away when the lobby resets to idle, so [Play] is 
   const result = { winner: 0, reason: 'eliminated' };
   // the match ended: frame() shows the result through the HUD
   assert.equal(syncMatchHud(hud, { seated: true, state: 'ended', side: 0, rematch: [false, false], connected: true }), true);
-  hud.update({ time: 60, capture: null, side: 0, result });
+  hud.update({ time: 60, side: 0, result });
   assert.equal(hud.endElement.hidden, false, 'end card shown');
   assert.equal(hud.element.hidden, false);
   // both phones away for longer than abandonTime: the lobby resets, the welcome is idle, no side
@@ -139,10 +139,10 @@ test('the waiting card carries a quiet progress mark and today\'s text, nothing 
 test('a page reloaded mid-match announces nothing: the lobby\'s hide call leaves the moments model unprimed', async () => {
   const { createMoments } = await import('../src/ui/moments.js');
   const model = createMoments();
-  const hud = { element: {}, endElement: null, update: (a) => model.update(a.time, a.capture, a.side, a.result) };
+  const hud = { element: {}, endElement: null, update: (a) => model.update(a.time, a.side, a.result) };
   syncMatchHud(hud, { seated: false, state: null, side: null, connected: false }); // page load, before the welcome
-  // the full state of a match in its last minute, with this side-0 player holding 2 points
-  const s = model.update(570, [{ owner: 0, progress: 1 }, { owner: 0, progress: 1 }, { owner: null, progress: 0 }], 0, null);
-  assert.equal(s.line, null, 'no "You hold the Podium" and no "One minute left" for what happened before');
+  // the full state of a match in its last minute, 
+  const s = model.update(570, 0, null);
+  assert.equal(s.line, null, 'no "One minute left" for what happened before');
   assert.equal(s.banner, false);
 });

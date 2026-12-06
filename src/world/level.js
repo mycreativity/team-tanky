@@ -53,12 +53,6 @@
 //              level script's fill_detail() adds by rule (tufts, pebbles, stones): the game
 //              draws them near the camera only (src/render/detail_view.js).
 // decals.json  {"decals": [{"id", "kind", "x", "z", "rot", "w", "d"}]}.
-// capture_points.json (optional, not exported by Blender: tools/capture_points.mjs writes it
-//              and the owner may edit it) {"points": [{"x", "z", "r", "size": "small"}, x2]}:
-//              the two small capture points beside the level's 'capture' site. The level's
-//              `points` are then [the big point (the capture site), the small point with the
-//              lower z (north), the other (south)]; without the file just [the big point]
-//              (the single-point rule, src/sim/capture.js); without a capture site [].
 // base_sites.json (optional, not exported by Blender: tools/base_sites.mjs writes it and the
 //              owner may edit it) {"bases": [{"side", "x", "z", "heading"}, x2]}: where each
 //              side's base building (base_hq, BASE_HQ metres) stands, one per side (0 and 1);
@@ -83,7 +77,6 @@ export const BAKE_CELL = 0.5, BAKE_CLEAR_STEP = 0.1;
 export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
 export const PATH_DIR_CELL = 1;
 export const SITE_KINDS = ['build_pad', 'capture', 'resource'];
-export const CAPTURE_POINTS = 'capture_points.json'; // the optional file of the small capture points
 export const BASE_SITES = 'base_sites.json'; // the optional file of the base buildings
 /**
  * The base building (tools/blender/kit/base_hq.py), metres: `length` along its heading (front to
@@ -300,10 +293,8 @@ function readDecal(d, i) {
  *   pathDir: {cell, nx, nz, data: Uint8Array RGBA} or null when the level has none,
  *   props: Prop[], decals: Decal[], bases: [{kind, x, z, startRadius}, ...],
  *   view: {x, z, width} or null, sites: [{kind, x, z, r}, ...] (empty when level.json has none),
- *   points: [{x, z, r, size: 'big' | 'small'}, ...] (see capture_points.json above),
- *   baseSites: [{side, x, z, heading, length, width, height}, ...] (see base_sites.json above)}
- * files.capturePoints, files.baseSites: the parsed capture_points.json and base_sites.json, or
- * null / undefined when there is none.
+ * *   baseSites: [{side, x, z, heading, length, width, height}, ...] (see base_sites.json above)}
+ * files.baseSites: the parsed base_sites.json, or null / undefined when there is none.
  */
 export function buildLevel(meta, files) {
   if (!isObject(files)) invalid('no level files');
@@ -356,7 +347,6 @@ export function buildLevel(meta, files) {
     bases: meta.bases.map((x) => ({ kind: x.kind, x: x.x, z: x.z, startRadius: x.startRadius })),
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
-    points: capturePoints(sites, files.capturePoints, meta),
     baseSites: bases,
   };
 }
@@ -403,26 +393,6 @@ export function baseDistance(b, x, z) {
   const c = Math.cos(b.heading), s = Math.sin(b.heading), dx = x - b.x, dz = z - b.z;
   const u = Math.abs(dx * c + dz * s) - b.length / 2, v = Math.abs(-dx * s + dz * c) - b.width / 2;
   return Math.hypot(Math.max(u, 0), Math.max(v, 0));
-}
-
-/** The level's capture points from its sites and capture_points.json (see the header). */
-function capturePoints(sites, file, meta) {
-  const big = sites.find((s) => s.kind === 'capture');
-  const points = big ? [{ x: big.x, z: big.z, r: big.r, size: 'big' }] : [];
-  if (file === null || file === undefined) return points;
-  const where = 'capture_points.json';
-  if (!big) invalid(`${where} needs a capture site in level.json`);
-  const items = list(file, 'points', where);
-  if (items.length !== 2) invalid(`${where} must hold 2 points, not ${items.length}`);
-  const small = items.map((p, i) => {
-    if (!isObject(p)) invalid(`${where} point ${i} is not an object`);
-    num(p.x, `${where} point ${i} x`); num(p.z, `${where} point ${i} z`); positive(p.r, `${where} point ${i} r`);
-    if (p.size !== 'small') invalid(`${where} point ${i} size must be "small"`);
-    if (p.x < meta.origin[0] || p.x > meta.origin[0] + meta.size[0] || p.z < meta.origin[1] || p.z > meta.origin[1] + meta.size[1]) invalid(`${where} point ${i} lies off the level`);
-    return { x: p.x, z: p.z, r: p.r, size: 'small' };
-  });
-  small.sort((a, b) => a.z - b.z || a.x - b.x); // north (lower z) first
-  return points.concat(small);
 }
 
 // ---------------------------------------------------------------------------

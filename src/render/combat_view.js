@@ -1,6 +1,6 @@
 // Combat on screen: shells in flight, muzzle flashes, explosions, splashes, the smoke over
-// wrecks, craters in the ground and the capture ring. Driven by plain data only (shells,
-// events, capture), so the sandbox and the online game (Task 9, the server's snapshots) draw
+// wrecks, craters in the ground. Driven by plain data only (shells,
+// events), so the sandbox and the online game (Task 9, the server's snapshots) draw
 // the same way; nothing here reads the match object.
 //
 // The look (art/LOOK_AND_FEEL.md, boards r4-A and r6-B; anti-goals: no cartoon effects, no
@@ -24,20 +24,12 @@
 //     craters of a list that are not in the ground yet (a snapshot after joining late).
 //     Both go through one ledger by position (combat_fx.js createCraterLedger), so events
 //     and snapshots may come in any order and each crater is stamped once.
-//   - The capture rings (setCapture(bars)): one at each capture point (capture.js
-//     capturePoints: the big one at the level's 'capture' site, r 12.5, and the two small
-//     ones, r 8; setPoints(points) replaces them, the online page with the server's), draped
-//     on the ground like the selection rings (tank_view.js createGroundMarks): a thin ring in
-//     the holder's colour (a warm grey when nobody holds it, unlike the cream order marks),
-//     and an arc from the top of the ring clockwise, as long as that bar's progress, in the
-//     colour of the side it leans to, over a dark edge. All rings share one mark mesh.
 //
 // Cost: everything is pooled. Two point clouds (combat_fx.js: matte smoke, dust, earth,
 // debris, water and the unlit fireball; additive muzzle flash, hot core and glare) of fixed
 // size (FX_PRESET per preset: pool size and counts, a cap on a point's size on screen with
 // the bigger puffs faded, fewer and smaller puffs the closer a phone zooms in), one tracer mesh
-// of TRACER_MAX shells, one mark mesh
-// for the ring: at most four draw calls, each hidden while empty. No allocation per frame or
+// of TRACER_MAX shells: at most three draw calls, each hidden while empty. No allocation per frame or
 // per shot after the first frame. Particle colours are unlit, dimmed where the bake says the
 // ground is in a hill's shadow, and the matte ones are hazed like the rest of the scene.
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
@@ -46,12 +38,9 @@
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
-import { capturePoints } from '../sim/capture.js';
-import { createGroundMarks } from './tank_view.js';
-import { SIDE_COLOR } from '../ui/sides.js';
 import {
   KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
-  captureArcInto, createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin,
+  createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin,
 } from './combat_fx.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
@@ -84,16 +73,6 @@ const COLORS = {
 };
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
-const RING = {
-  // Nobody holding it: a warm grey, never the cream of the selection and order marks.
-  base: { halfPx: 1.1, alpha: 0.85, neutral: '#b8ad95', neutralAlpha: 0.45, minPx: 18 },
-  arc: { halfPx: 2.4, alpha: 0.95, minPx: 18 },
-  edge: { halfPx: 3.4, color: '#1e1914', alpha: 0.45 }, // a dark edge under the arc, so its colour stands out on the base ring
-  verts: 1024 * 3, // the mark mesh's room: base ring, edge and arc of RING_SEGMENTS each, for three points
-  start: -Math.PI / 2, // the top of the ring on screen (the camera looks along -z)
-  steps: 240, // the ring is rebuilt when the progress moves by 1/steps
-};
-
 const POINT_VERTEX = /* glsl */ `
 attribute vec4 aParams; // size (m), opacity, kind, age share (0 born, 1 dying)
 attribute vec2 aExtra;  // light (baked shade), seed
@@ -212,14 +191,14 @@ void main() {
 
 /**
  * @param {object} stage createStage's stage (renderer)
- * @param {object} level the Level (heights, bake, the capture site)
+ * @param {object} level the Level (heights, bake)
  * @param {{terrain?: object, wear?: object, kindOf?: (id: number) => string, preset?: string, fxScale?: number}} [opts]
- *   terrain: drapes the capture ring (none without it); wear: the wear map craters go into;
+ *   wear: the wear map craters go into;
  *   kindOf: a shooter's kind ('light' / 'heavy') for the size of its flash; preset: the
  *   quality preset's name (FX_PRESET; none: high's full look); fxScale: the particle pools
  *   and counts outright
  * @returns {{group, update(shells, now, dt?), onEvents(events), syncCraters(craters),
- *   setCapture(capture), reset(), readonly active: boolean}}
+ *   reset(), readonly active: boolean}}
  */
 export function createCombatView(stage, level, opts = {}) {
   const group = new THREE.Group();
@@ -376,48 +355,6 @@ export function createCombatView(stage, level, opts = {}) {
     tGeometry.setDrawRange(0, n * 12);
   }
 
-  // ---- The capture rings
-  const MAX_POINTS = 3;
-  let rings = capturePoints(level).slice(0, MAX_POINTS);
-  const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms, RING.verts) : null;
-  if (marks) group.add(marks.mesh);
-  // What each ring shows now (-2: nothing built yet); fixed arrays, nothing allocated per frame.
-  const ringOwner = new Int8Array(MAX_POINTS).fill(-2), ringSide = new Int8Array(MAX_POINTS).fill(-2), ringStep = new Int16Array(MAX_POINTS).fill(-1);
-  const arcs = Array.from({ length: MAX_POINTS }, () => ({ owner: -1, side: -1, fraction: 0 }));
-  let redraw = true; // the next setCapture builds the mesh again (new rings, a reset)
-  function setCapture(bars) {
-    if (!marks) return;
-    let changed = redraw;
-    redraw = false;
-    for (let i = 0; i < rings.length; i++) {
-      const { owner, side, fraction } = captureArcInto(bars ? bars[i] : null, arcs[i]);
-      const step = Math.round(fraction * RING.steps);
-      if (owner !== ringOwner[i] || side !== ringSide[i] || step !== ringStep[i]) changed = true;
-      ringOwner[i] = owner; ringSide[i] = side; ringStep[i] = step;
-    }
-    if (!changed) return;
-    const m = marks.builder;
-    m.begin();
-    for (let i = 0; i < rings.length; i++) {
-      const p = rings[i], owner = ringOwner[i], side = ringSide[i], fraction = arcs[i].fraction;
-      const owned = owner >= 0;
-      m.ring(p.x, p.z, p.r, RING.base.minPx, RING.base.halfPx, owned ? SIDE_COLOR[owner] : RING.base.neutral, owned ? RING.base.alpha : RING.base.neutralAlpha);
-      if (side >= 0 && ringStep[i] > 0) {
-        const a1 = RING.start + fraction * Math.PI * 2;
-        m.arc(p.x, p.z, p.r, RING.arc.minPx, RING.edge.halfPx, RING.edge.color, RING.edge.alpha, RING.start, a1);
-        m.arc(p.x, p.z, p.r, RING.arc.minPx, RING.arc.halfPx, SIDE_COLOR[side], RING.arc.alpha, RING.start, a1);
-      }
-    }
-    m.end();
-  }
-  /** The rings' places (the online page: the server's rings); the rings are drawn again. */
-  function setPoints(list) {
-    rings = (list ?? []).slice(0, MAX_POINTS);
-    redraw = true;
-    setCapture(null);
-  }
-  setCapture(null);
-
   // ---- Events
   const stamped = createCraterLedger();
   const stampCrater = (x, z, r) => { if (stamped.add(x, z) && wear) wear.stampCrater(x, z, r); };
@@ -529,18 +466,14 @@ export function createCombatView(stage, level, opts = {}) {
     group,
     update,
     onEvents,
-    setPoints,
-    setCapture,
     /** Stamps the craters of `craters` ({x, z, r}) not in the ground yet (any order with the events). */
     syncCraters(craters) {
       for (let k = 0; k < craters.length; k++) stampCrater(craters[k].x, craters[k].z, craters[k].r);
     },
-    /** A new match: no particles, no smoke, no shells, the ring empty (the wear map is cleared by its owner). */
+    /** A new match: no particles, no smoke, no shells (the wear map is cleared by its owner). */
     reset() {
       clearFx(fx);
       stamped.clear();
-      redraw = true;
-      setCapture(null);
       tracers.visible = false;
       for (const c of clouds) c.obj.visible = false;
     },

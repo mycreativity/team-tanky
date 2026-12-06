@@ -5,12 +5,10 @@ import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, baseOf, islandCentre } from '../src/sim/match.js';
 import { incomeRate, canAfford } from '../src/sim/money.js';
-import { duelResult } from '../src/sim/capture.js';
+import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const BIG = { kind: 'capture', x: 240, z: 141, r: 12.5 };
-const NORTH = { x: 240, z: 81, r: 8 }, SOUTH = { x: 240, z: 201, r: 8 };
-const three = fixtureLevel({ sites: [BIG], smallPoints: [SOUTH, NORTH] });
 const single = fixtureLevel({ sites: [BIG] });
 // The same island with task 16's base buildings: each 30 m behind its base, facing the centre.
 const withSites = { ...fixtureLevel({ sites: [BIG] }) };
@@ -20,41 +18,23 @@ withSites.baseSites = [
 ];
 
 const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
-const own = (m, owners) => owners.forEach((o, i) => { m.capture[i].owner = o; m.capture[i].progress = o === 0 ? 1 : o === 1 ? -1 : 0; });
-const bars = (owners) => owners.map((owner) => ({ owner, progress: 0 }));
 
-test('income: 2, 4, 11 and 13 a second with 0 to 3 points; 2 or 4 with a single point', () => {
-  const { income: I, incomePerPoint: P, incomeBonus2: B } = RULES;
-  assert.deepEqual([I, I + P, I + 2 * P + B, I + 3 * P + B], [2, 4, 11, 13]); // the owner's values, 5 December 2026
-  assert.equal(incomeRate(bars([null, null, null]), 0), I);
-  assert.equal(incomeRate(bars([0, null, 1]), 0), I + P);
-  assert.equal(incomeRate(bars([0, null, 1]), 1), I + P);
-  assert.equal(incomeRate(bars([0, 0, 1]), 0), I + 2 * P + B);
-  assert.equal(incomeRate(bars([0, 0, 1]), 1), I + P);
-  assert.equal(incomeRate(bars([1, 1, 1]), 1), I + 3 * P + B);
-  assert.equal(incomeRate(bars([1, 1, 1]), 0), I);
-  assert.equal(incomeRate(bars([null]), 0), I);
-  assert.equal(incomeRate(bars([0]), 0), I + P);
-  assert.equal(incomeRate(bars([0]), 1), I);
+test('income is RULES.income (2) a second for both sides, always', () => {
+  assert.equal(RULES.income, 2);
+  assert.equal(incomeRate(), 2);
 });
 
-test('the step credits the rate every SIM_DT: ten seconds holding two points pays 110', () => {
-  const m = duel(three);
+test('the step credits the rate every SIM_DT: ten seconds pays 20', () => {
+  const m = duel(single);
   assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
   assert.deepEqual(m.rate, [RULES.income, RULES.income]);
-  own(m, [0, 0, null]);
-  m.tanks = []; // nobody moves, nobody captures, the bars stay as set
-  m.money = [100, 100]; // and nobody is out: both can buy a light tank
+  m.tanks = [];
+  m.money = [100, 100]; // nobody is out: both can buy a light tank
   for (let i = 0; i < Math.round(10 / SIM_DT); i++) stepMatch(m);
   assert.equal(m.result, null);
-  assert.deepEqual(m.rate, [11, 2]);
-  assert.ok(Math.abs(m.money[0] - 210) < 1e-6, String(m.money[0]));
+  assert.deepEqual(m.rate, [2, 2]);
+  assert.ok(Math.abs(m.money[0] - 120) < 1e-6, String(m.money[0]));
   assert.ok(Math.abs(m.money[1] - 120) < 1e-6, String(m.money[1]));
-  // A single point: 4 for its owner.
-  const s = duel(single);
-  own(s, [1]);
-  for (let i = 0; i < Math.round(1 / SIM_DT); i++) stepMatch(s);
-  assert.deepEqual(s.rate, [2, 4]);
 });
 
 test('a buy takes the money and spawns in front of the base building, facing the centre', () => {
@@ -122,7 +102,7 @@ test('refusals: money, cap and a blocked spot; nothing changes', () => {
   assert.equal(m.money[1], before);
   assert.equal(m.stats[1].bought, 0);
   assert.ok(drainEvents(m).every((e) => e.type === 'bought' && e.side === 0));
-  m.result = { winner: 0, reason: 'points' };
+  m.result = { winner: 0, reason: 'eliminated' };
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'ended' });
 });
 

@@ -29,8 +29,6 @@
 const TITLE = 'Team Tanky';
 const REASONS = {
   eliminated: 'Every tank of one side was destroyed.',
-  points: 'A score meter filled, or was ahead when the time ran out.',
-  plateau: 'The point was held when the time ran out.',
   health: 'Time is up: the side with more armour left wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The match was ended.',
@@ -170,7 +168,7 @@ export function syncMatchHud(hud, { seated = false, state = null, side = null, r
   if (hud.momentsElement) hud.momentsElement.hidden = !on; // the opening banner and turn line (task 08) with it
   if (!on) {
     // side null: the match moments (ui/moments.js) start over, so a page reloaded mid-match announces nothing old
-    try { hud.update?.({ time: 0, capture: null, side: null, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
+    try { hud.update?.({ time: 0, side: null, result: null }); } catch (err) { console.warn('match HUD hook failed:', err); }
     if (hud.endElement) hud.endElement.hidden = true;
   }
   const button = hud.endElement?.querySelector?.('.match-end-rematch');

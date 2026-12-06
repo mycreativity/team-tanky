@@ -59,7 +59,7 @@ test('duel start places RULES.duelStart per side on drivable ground near their b
     const m = createMatch(level, nav, { mode: 'duel', seed: 3 });
     assert.equal(m.level, level); assert.equal(m.nav, nav); assert.equal(m.mode, 'duel'); assert.equal(m.time, 0);
     assert.deepEqual(m.wrecks, []); assert.deepEqual(m.shells, []); assert.deepEqual(m.craters, []);
-    assert.deepEqual(m.capture, m.points.map(() => ({ owner: null, progress: 0 }))); assert.deepEqual(m.score, [0, 0]); assert.equal(m.result, null);
+    assert.equal(m.result, null);
     assert.deepEqual(m.events, []); assert.equal(typeof m.rng, 'function'); assert.equal(m.tracks.count, 0);
     const perSide = RULES.duelStart.light + RULES.duelStart.heavy;
     assert.equal(m.tanks.length, 2 * perSide);

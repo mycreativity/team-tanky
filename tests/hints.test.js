@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHints, HINTS, HINT_ORDER, HILL_GRADE, enemyInView, captureMoved, groundEvent } from '../src/ui/hints.js';
+import { createHints, HINTS, HINT_ORDER, HILL_GRADE, enemyInView, groundEvent } from '../src/ui/hints.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 /** A hints model with a log of what it showed and what it saved. */
@@ -9,7 +9,7 @@ function make(opts = {}) {
   const h = createHints({ onChange: (id) => log.push(id), onSeen: (l) => saved.push(l), ...opts });
   let t = 0;
   // frame at `at` ms with the given state
-  const f = (at, s = {}) => h.frame(t = at, s.selected ?? 0, s.enemy ?? false, s.capture ?? false, s.time ?? 0);
+  const f = (at, s = {}) => h.frame(t = at, s.selected ?? 0, s.enemy ?? false, s.time ?? 0);
   return { h, log, saved, f };
 }
 
@@ -94,22 +94,8 @@ test('a long gap between frames (a hidden tab) does not use up a hint', () => {
   assert.equal(f(10 * 60 * 1000), 'select');
 });
 
-test('the plateau hint: when the capture bar first moves, or after two minutes', () => {
-  const a = make({ seen: ['select', 'move', 'attack'] });
-  a.h.start();
-  assert.equal(a.f(0, { selected: 1, time: 30 }), null);
-  assert.equal(a.f(16, { selected: 1, time: 31, capture: true }), 'plateau');
-  assert.equal(a.f(32, { selected: 1, time: 32, capture: false }), 'plateau', 'it stays once triggered');
-  const b = make({ seen: ['select', 'move', 'attack'] });
-  b.h.start();
-  assert.equal(b.f(0, { time: 119.9 }), null);
-  assert.equal(b.f(16, { time: 120 }), 'plateau');
-  for (let at = 266; at <= 16 + HINTS.plateau.ms + 250; at += 250) b.f(at, { time: 121 });
-  assert.equal(b.f(20000, { time: 140 }), null);
-});
-
 test('the tips hint comes after the third single selection, not before', () => {
-  const { h, f } = make({ seen: ['select', 'move', 'attack', 'plateau'] });
+  const { h, f } = make({ seen: ['select', 'move', 'attack'] });
   h.start();
   h.event('select'); h.event('select');
   assert.equal(f(0, { selected: 1 }), null);
@@ -163,7 +149,7 @@ test('the hints setting off, or no match, shows nothing; turning it on shows at 
 });
 
 test('a new match starts the once-per-match counters afresh', () => {
-  const { h, f } = make({ seen: ['select', 'move', 'attack', 'plateau'] });
+  const { h, f } = make({ seen: ['select', 'move', 'attack'] });
   h.start();
   h.event('select'); h.event('select'); h.event('select');
   assert.equal(h.current, 'tips');
@@ -179,7 +165,7 @@ test('every text is one short line', () => {
   assert.equal(HINTS.noRoute.text, 'No route there');
 });
 
-test('enemyInView and captureMoved', () => {
+test('enemyInView', () => {
   const view = { x: 0, z: 0, radius: 50 };
   const units = [{ side: 0, hp: 10, x: 1, z: 1 }, { side: 1, hp: 0, x: 1, z: 1 }, { side: 1, hp: 10, x: 80, z: 0 }];
   assert.equal(enemyInView(units, 0, view), false);
@@ -187,13 +173,6 @@ test('enemyInView and captureMoved', () => {
   assert.equal(enemyInView(units, 0, view), true);
   assert.equal(enemyInView(units, 1, view), true, 'from side 1 the own tank of side 0 is the enemy');
   assert.equal(enemyInView([], 0, view), false);
-  const free = { owner: null, progress: 0 };
-  assert.equal(captureMoved([free, free, free]), false);
-  assert.equal(captureMoved([free, free, { owner: null, progress: -0.1 }]), true, 'any of the three');
-  assert.equal(captureMoved([{ owner: 0, progress: 0 }]), true);
-  assert.equal(captureMoved(null), false);
-  assert.equal(captureMoved([]), false);
-  assert.equal(HINTS.plateau.text, 'Hold 2 of the 3 points to win on time');
 });
 
 test('the ground hints (polish task 18): no sight, then hills, each once a tank of yours meets it', () => {
