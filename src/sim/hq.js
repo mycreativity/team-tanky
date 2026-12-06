@@ -59,6 +59,6 @@ export function targetOf(match, id) {
     const hq = match.hqs?.[-1 - id];
     return hq && hq.hp > 0 ? hq : null;
   }
-  for (const t of match.tanks) if (t.id === id) return t.hp > 0 ? t : null;
+  for (const t of match.tanks) if (t.id === id) return t.hp > 0 && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out of the bay
   return null;
 }

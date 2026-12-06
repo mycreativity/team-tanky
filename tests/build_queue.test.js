@@ -5,14 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
-import { SIM_DT } from '../src/sim/drive.js';
+import { SIM_DT, bodyRadius, createTank } from '../src/sim/drive.js';
+import { orderAttack } from '../src/sim/combat.js';
+import { orderAuto, orderSalvage } from '../src/sim/salvage.js';
+import { targetOf } from '../src/sim/hq.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
-import { buildBusy, doorWanted, pendingCount } from '../src/sim/build.js';
+import { createMatch, drainEvents, orderBuy, orderMove, spawnSpot, stepMatch } from '../src/sim/match.js';
+import { BAY_V, buildBusy, doorWanted, pendingCount } from '../src/sim/build.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { buyStateInto, pendingOf, queueInfoInto } from '../src/ui/buy_panel.js';
-import { stepUntil } from './helpers/queue.js';
+import { stepUntil, buyOut } from './helpers/queue.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -257,4 +260,92 @@ test('the bot uses the same queue: it buys through orderBuy, one unit in the que
   }
   assert.ok(queued >= 2, `the bot queued ${queued} units`);
   assert.ok(maxPending <= 1);
+});
+
+test('the bot counts a unit still driving out against the cap', () => {
+  const m = fresh({ opening: false });
+  m.money = [0, 10000];
+  const bot = createBot(1, { seed: 5 });
+  const have = live(m, 1).length;
+  const extra = RULES.unitCap - have - 1;
+  for (let i = 0; i < extra; i++) buyOutFor(m, 1);
+  orderBuy(m, 1, 'light');
+  stepUntil(m, () => exiting(m, 1), 30);
+  assert.equal(live(m, 1).length, RULES.unitCap);
+  for (let i = 0; i < 20; i++) {
+    const orders = bot.think(m);
+    assert.ok(!orders.some((o) => o.type === 'buy'), 'no buy at the cap');
+    m.time += 2;
+  }
+});
+const buyOutFor = (m, side) => { orderBuy(m, side, 'light'); stepUntil(m, () => m.build[side].queue.length === 0 && m.build[side].ready.length === 0 && !exiting(m, side), 60); };
+
+test('attack, salvage and auto orders ignore a tank still driving out; enemies cannot target it', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'salvage');
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0);
+  assert.equal(orderAuto(m, 0, [t.id], true).ok, false);
+  assert.equal(t.auto, false);
+  assert.equal(orderSalvage(m, 0, [t.id], 1).ok, false);
+  assert.equal(t.fetch ?? null, null);
+  assert.equal(targetOf(m, t.id), null, 'not a target inside the bay');
+  assert.deepEqual(orderAttack(m, 1, [m.tanks.find((k) => k.side === 1 && k.hp > 0 && !k.exit)?.id ?? -99], t.id), { ok: false, reason: 'invalid' });
+});
+
+test('an exiting light tank cannot be ordered to attack', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'light');
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0);
+  const foe = m.tanks.find((k) => k.side === 1 && k.hp > 0);
+  assert.equal(orderAttack(m, 0, [t.id], foe.id).ok, false);
+  assert.equal(t.target, null);
+});
+
+test('a unit finding its spot taken on arrival picks a free one: no overlap', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'heavy');
+  stepUntil(m, () => exiting(m, 0), 30);
+  const t = exiting(m, 0);
+  const squatter = buyOutSquat(m, t);
+  stepUntil(m, () => !t.exit, 20);
+  assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.heavy.bodyRadius + RULES.light.bodyRadius, 'no overlap');
+});
+function buyOutSquat(m, t) {
+  const sq = createTank({ id: m.nextId++, side: 0, kind: 'light', x: t.exit.to.x + 0.5, z: t.exit.to.z, heading: 0 });
+  m.tanks.push(sq);
+  return sq;
+}
+
+test('a saturated apron: idle heavies and salvage tanks in front of the bay give way to a waiting unit', () => {
+  const m = fresh({ opening: false });
+  m.tanks = m.tanks.filter((t) => t.side !== 0); // the two opening lights out of the way
+  const site = level.baseSites[0], h = site.heading;
+  const fx = site.x + Math.cos(h) * site.length / 2 - Math.sin(h) * BAY_V, fz = site.z + Math.sin(h) * site.length / 2 + Math.cos(h) * BAY_V;
+  // Idle tanks in a tight block just beyond the building's front, across the lane.
+  const spots = [[3, 0], [3, 4], [3, -4], [7, 0], [7, 4], [7, -4], [11, 0]];
+  const parked = spots.map(([a, l], i) => {
+    const t = createTank({ id: m.nextId++, side: 0, kind: i % 2 ? 'salvage' : 'heavy', x: fx + Math.cos(h) * a - Math.sin(h) * l, z: fz + Math.sin(h) * a + Math.cos(h) * l, heading: h });
+    m.tanks.push(t);
+    return t;
+  });
+  const before = live(m, 0).length;
+  orderBuy(m, 0, 'light');
+  stepUntil(m, () => m.build[0].ready.length, 30);
+  assert.equal(spawnSpot(m, 0, 'light'), null, 'no free spot: the apron is full');
+  stepUntil(m, () => live(m, 0).length === before + 1 && !live(m, 0).some((t) => t.exit), 90);
+  assert.equal(live(m, 0).length, before + 1, 'the new unit got out');
+  assert.ok(parked.some((t) => t.path || Math.hypot(t.x - fx, t.z - fz) > 14), 'an idle tank gave way');
+  const all = live(m, 0);
+  for (const a of all) for (const b of all) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= bodyRadius(a) + bodyRadius(b) - 0.05, `no overlap ${a.id}/${b.id}`);
+});
+
+test('the other side does not get my queued event', () => {
+  const m = fresh({ opening: false });
+  orderBuy(m, 0, 'light');
+  const events = drainEvents(m);
+  assert.equal(encodeSnap(m, events, 0, 0).events.filter((e) => e.type === 'queued').length, 1);
+  assert.equal(encodeSnap(m, events, 0, 1).events.filter((e) => e.type === 'queued').length, 0);
+  assert.equal(encodeSnap(m, events, 0, null).events.filter((e) => e.type === 'queued').length, 1);
 });

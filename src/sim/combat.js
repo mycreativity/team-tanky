@@ -185,7 +185,7 @@ export function orderAttack(match, side, ids, targetId) {
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
-    if (t && t.side === side && hasGun(t.kind) && !tanks.includes(t)) tanks.push(t);
+    if (t && t.side === side && hasGun(t.kind) && !(t.exit && !t.exit.arrived) && !tanks.includes(t)) tanks.push(t); // a unit driving out takes no order
   }
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
@@ -353,7 +353,7 @@ export function stepCombat(match) {
     let aim = null, ordered = null, best = Infinity;
     for (let j = 0; j < live.length; j++) {
       const o = live[j];
-      if (o.side === t.side) continue;
+      if (o.side === t.side || (o.exit && !o.exit.arrived)) continue; // nobody shoots a unit inside the bay
       const d = Math.hypot(o.x - t.x, o.z - t.z);
       if (o.id === t.target) ordered = o;
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;

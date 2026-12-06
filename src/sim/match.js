@@ -248,7 +248,7 @@ export function orderMove(match, side, ids, x, z) {
 
 /**
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
- * {ok: false, reason: 'ended' | 'kind' | 'cap' | 'money' | 'blocked'} (nothing changes).
+ * {ok: false, reason: 'ended' | 'kind' | 'cap' | 'queue' | 'money'} (nothing changes).
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -313,6 +313,33 @@ export function spawnSpot(match, side, kind) {
   return null;
 }
 
+/**
+ * A finished unit cannot get out (no free spot): the idle own tank nearest the bay's front drives
+ * off the apron, to a free point just beyond the search area. One tank at a time.
+ */
+function makeRoom(match, side) {
+  const b = match.build[side];
+  const busy = match.tanks.find((t) => t.id === b.roomId);
+  if (busy && busy.hp > 0 && busy.path && busy.held < YIELD_AFTER) return; // one at a time, unless it is stuck
+  const site = (match.level.baseSites ?? []).find((s) => s.side === side);
+  const from = site ?? baseOf(match.level, side), h = site ? site.heading : 0;
+  const u = site?.length ? site.length / 2 : 0;
+  const fx = from.x + Math.cos(h) * u - Math.sin(h) * (site ? BAY_V : 0), fz = from.z + Math.sin(h) * u + Math.cos(h) * (site ? BAY_V : 0);
+  let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
+  for (const t of match.tanks) {
+    const d = Math.hypot(t.x - fx, t.z - fz);
+    if (t.side === side && t.hp > 0 && !t.exit && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
+  }
+  if (!idle) return;
+  const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
+  const nav = navOf(match, idle), r = bodyRadius(idle), rad = SPAWN_SEARCH + EXIT_RUN + r;
+  for (let k = 0; k < 16; k++) {
+    const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8, x = fx + Math.cos(a) * rad, z = fz + Math.sin(a) * rad;
+    if (match.tanks.some((o) => o !== idle && o.hp > 0 && Math.hypot(o.x - x, o.z - z) < r + bodyRadius(o) + SPAWN_GAP)) continue;
+    if (planRoute(nav, idle, x, z).ok) { b.roomId = idle.id; return; }
+  }
+}
+
 /** Distance from (px, pz) to the segment (ax, az)-(bx, bz). */
 function distToSegment(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
@@ -339,7 +366,7 @@ function endAttack(t) {
 export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
-  stepBuild(match, spawnSpot);
+  stepBuild(match, spawnSpot, makeRoom);
   startPlans(match);
   const mayPlan = (t) => askPlan(match, t);
   if (match.combat) steerAttacks(match);

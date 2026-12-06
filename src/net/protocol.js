@@ -277,7 +277,8 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     rate: rateOf(match),
     build: buildOf(match, side),
     hq: hqOf(match),
-    events: (events ?? []).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
+    events: (events ?? []).filter( // the other side's buys are not sent
+      (e) => e.type !== 'queued' || side === null || e.side === side).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
     stamps: stampsFrom(match, fromStamp),
   };
 }

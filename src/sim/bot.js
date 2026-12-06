@@ -68,7 +68,7 @@
 
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
-import { baseOf, orderMove, orderBuy } from './match.js';
+import { baseOf, liveCount, orderMove, orderBuy } from './match.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { canAfford } from './money.js';
@@ -210,7 +210,8 @@ export function createBot(side, { seed = 1 } = {}) {
     const combat = mine.filter((t) => hasGun(t.kind));
     const salvage = mine.filter((t) => t.kind === 'salvage');
     if (salvage.length) everSalvage = true;
-    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0)
+    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived)) // nobody sees (or can target) a unit still inside the bay
+     
       .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp }));
     // Decisions about the enemy use what was seen a think ago (a reaction delay); a tank that
     // has died since is left out (its wreck is on screen at once).
@@ -358,7 +359,7 @@ export function createBot(side, { seed = 1 } = {}) {
   /** The buy order of this think, or null (see the header). */
   function buyOrder(match, mine, combat, salvage, foeGuns) {
     // One unit in the build queue at a time (the same queue as a player's): money is not locked up in it, and the kinds it counts stay right.
-    if (mine.length + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
+    if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
     const money = match.money?.[side] ?? 0;
     const wrecks = match.wrecks.filter(salvageable).length;
     let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
