@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { RULES } from '../src/sim/rules.js';
-import { tankCountText, moneyText, wholeMoney, buyStateInto, liveOf } from '../src/ui/buy_panel.js';
+import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, wholeMoney, buyStateInto, liveOf } from '../src/ui/buy_panel.js';
 
 test('the money line: whole units and the rate, "340 · +14/s"', () => {
   assert.equal(moneyText(340.99, 14), '340 · +14/s');
@@ -27,4 +28,12 @@ test('live tanks of a side only', () => {
 test('the one tank counter: live over the cap, whatever the kind', () => {
   assert.equal(tankCountText(5), `5/${RULES.unitCap}`);
   assert.equal(tankCountText(RULES.unitCap), `${RULES.unitCap}/${RULES.unitCap}`);
+});
+
+test('BUY_KINDS is light, heavy, salvage; every kind has a price in RULES.cost, a label and an image path that exists', () => {
+  assert.deepEqual(BUY_KINDS, ['light', 'heavy', 'salvage']);
+  for (const k of BUY_KINDS) {
+    assert.ok(RULES.cost[k] > 0, `${k} has a price`);
+    assert.ok(BUY_IMAGE[k] && existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url)), `${k} image ${BUY_IMAGE[k]} exists`);
+  }
 });

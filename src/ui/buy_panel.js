@@ -17,10 +17,10 @@
 import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
 
-export const BUY_KINDS = ['light', 'heavy'];
+export const BUY_KINDS = ['light', 'heavy', 'salvage'];
 const FILL_STEPS = 50; // the bar moves in 2 % steps
-const LABEL = { light: 'Light', heavy: 'Heavy' };
-export const BUY_IMAGE = { light: 'assets/ui/tank_light.png', heavy: 'assets/ui/tank_heavy.png' }; // rendered by tools/blender/kit/tanks.py
+const LABEL = { light: 'Light', heavy: 'Heavy', salvage: 'Salvage' };
+export const BUY_IMAGE = { light: 'assets/ui/tank_light.png', heavy: 'assets/ui/tank_heavy.png', salvage: 'assets/ui/tank_salvage.png' }; // rendered by tools/blender/kit/tanks.py
 
 /** Money as shown: whole units (the float sum of the steps may fall a hair short). */
 export function wholeMoney(money) {

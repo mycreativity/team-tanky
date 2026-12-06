@@ -1,7 +1,7 @@
-"""The two tanks, the same for both sides: a heavy tracked battle tank and a light eight-wheeled
-armoured car, in the game's toy-like low-poly style, after the owner's reference sheets
+"""The three tanks, the same for both sides: a heavy tracked battle tank, a light eight-wheeled
+armoured car and a tracked salvage (recovery) tank, in the game's toy-like low-poly style, after the owner's reference sheets
 (art/references/tanks/heavy_tracked_sheet.jpg, light_wheeled_sheet.jpg; original models in their
-spirit, not replicas of a real vehicle).
+spirit, not replicas of a real vehicle); the salvage tank has no sheet of its own.
 
 Run headless from the repository root:
 
@@ -14,8 +14,8 @@ reader, the check scene) come from props.py, imported as a module. props.py keep
 when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy
-    assets/ui/tank_light.png, tank_heavy.png: 160 px wide pictures for the buy buttons
+    near + _far: tank_light, tank_heavy, tank_salvage
+    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png: 160 px wide pictures for the buy buttons
     (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
 side 0 paint; `<kind>_view1_side1.png` in the side 1 paint), near and far side by side, and the
@@ -52,7 +52,9 @@ Sizes ("length" is the hull with its tracks or wheels; the gun overhangs the nos
     light  about 5.6 m long and 3.0 m wide; a short autocannon on a small remote turret
     heavy  about 7.2 m long and 3.7 m wide; the long smooth-bore gun overhangs the nose by about
            1.2 m, so neighbours' guns stay out of each other in 8 m formation slots
-The muzzles match src/sim/rules.js muzzleForward and muzzleHeight (tests/tanks_kit.test.js).
+The muzzles of light and heavy match src/sim/rules.js muzzleForward and muzzleHeight
+(tests/tanks_kit.test.js). The salvage tank has no gun: its `turret` is the crane base, its `gun`
+the crane jib and its `muzzle` the hook (above the hull, ahead of the turret ring).
 
 Shape language:
     heavy  low and wide: side skirts in panels over seven road wheels, a sloped glacis, a
@@ -62,6 +64,10 @@ Shape language:
            long sloped nose, a small remote weapon turret with boxes either side and a short
            autocannon, a tall sensor mast, whip antennas, stowage racks along the sides, a rear
            door with jerrycans
+    salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis, a boxy cab at the front
+           with a sloped windscreen, a rear winch drum with a chain coil, a hitch, stowage boxes, and
+           a slewing crane (round base with a counterweight) whose lattice jib climbs forward over
+           the cab to a sheave, cable and hook; the crane base wears the accent band and roof plate
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -86,7 +92,7 @@ OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
-KINDS = ["tank_light", "tank_heavy"]
+KINDS = ["tank_light", "tank_heavy", "tank_salvage"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 LIMITS = (3000, 600)  # triangles, near and far
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
@@ -268,6 +274,11 @@ SPECS = {
         "turret_x": 0.25, "turret_h": 0.42, "gun_x": 0.42, "gun_z": 0.3, "barrel": 2.35,
         "antenna": 1.45, "mast": 1.45,
     },
+    # the crane: the jib's hook (the muzzle) hangs `rise` above the mantlet, `barrel` ahead of it
+    "tank_salvage": {
+        "length": 6.2, "width": 3.2, "deck": 1.3,
+        "turret_x": -1.25, "turret_h": 0.9, "gun_x": 0.3, "gun_z": 0.55, "barrel": 2.95, "rise": 1.35, "jib_up": 1.0,
+    },
 }
 
 
@@ -275,7 +286,7 @@ def pivots(s):
     """(turret ring, gun mantlet, muzzle) in model space (Blender axes)."""
     ring_p = Vector((s["turret_x"], 0.0, s["deck"]))
     gun_p = ring_p + Vector((s["gun_x"], 0.0, s["gun_z"]))
-    tip = gun_p + Vector((s["barrel"], 0.0, 0.0))
+    tip = gun_p + Vector((s["barrel"], 0.0, s.get("rise", 0.0)))
     return ring_p, gun_p, tip
 
 
@@ -527,10 +538,114 @@ def light_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
+# Salvage: a tracked recovery tank with a crane
+# ---------------------------------------------------------------------------
+
+
+def salvage_hull(s, far):
+    g = Geo()
+    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
+    pt = paint()
+    fit = paint(grime=0.0, ao_lo=0.5)
+    tw, y_out = 0.7, hw - 0.05
+    prof = [(-L + 0.1, 0.7), (-L + 0.35, 1.0), (L - 0.35, 1.0), (L, 0.7), (L - 0.6, 0.0), (-L + 0.6, 0.0)]
+    for side in (1, -1):
+        prism_xz(g, prof, side * y_out, side * (y_out - tw), P_TRACK, track_shader)
+        if not far:
+            for i in range(5):
+                wheel(g, -L + 0.8 + (2 * L - 1.6) * i / 4, side * (y_out - tw / 2 + 0.06), 0.42, 0.4, tw * 0.8, side, 10, HUB)
+    # the body between the tracks and a flat deck over them
+    box_at(g, (0.0, 0.0, 0.6), (2 * L - 0.9, 1.8, 0.8), P_HULL, pt)
+    box_at(g, (-0.1, 0.0, 1.15), (2 * L - 0.5, 2 * (hw - 0.1), 0.3), P_HULL, pt)
+    # the cab at the front: vertical sides, a sloped windscreen, a flat roof
+    cab = [(0.3, 1.1, deck), (2.75, 1.1, deck), (0.3, 1.1, 2.6), (2.15, 1.1, 2.6)]
+    add_hull(g, mirrored(cab), P_HULL, pt)
+    dz = 0.6 / 1.3
+    glass = [(2.75 - dz * (z - deck) + o, 0.9, z) for z, o in ((1.75, 0.03), (1.75, -0.03), (2.4, 0.03), (2.4, -0.03))]
+    add_hull(g, mirrored(glass), P_METAL, glow(GLASS))
+    # the winch at the back: a drum on a frame, wrapped in chain; the hitch
+    dx = -2.45
+    cyl(g, (dx, -0.8, 1.62), (dx, 0.8, 1.62), 0.3, 0.3, 6 if far else 10, P_METAL, metal(METAL_LIGHT), "round")
+    cyl(g, (dx, -0.6, 1.62), (dx, 0.6, 1.62), 0.38, 0.38, 6 if far else 10, P_FIT, fit, "round")
+    box_at(g, (-L, 0.0, 0.8), (0.2, 1.0, 0.14), P_METAL, metal(METAL))
+    for side in (1, -1):
+        box_at(g, (dx, side * 0.88, 1.5), (0.3, 0.12, 0.4), P_HULL, pt)
+        box_at(g, (-1.25, side * 1.4, deck + 0.25), (1.6, 0.28, 0.5), P_FIT, fit)  # stowage beside the crane's sweep
+    if far:
+        return g
+    for side in (1, -1):
+        cyl(g, (dx, side * 0.85, 1.62), (dx, side * 0.9, 1.62), 0.43, 0.43, 10, P_METAL, metal(METAL), "round")
+        box_at(g, (1.5, side * 1.115, 2.15), (1.0, 0.03, 0.5), P_METAL, glow(GLASS))
+        box_at(g, (2.77, side * 0.9, 1.0), (0.08, 0.28, 0.16), P_METAL, glow(LAMP))
+        box_at(g, (-L - 0.03, side * 1.2, 1.1), (0.06, 0.2, 0.14), P_METAL, glow(REAR_LAMP))
+        # a chain draped over each stowage box
+        box_at(g, (-0.4, side * 1.4, deck + 0.52), (0.1, 0.34, 0.04), P_FIT, fit)
+    # a roof lamp bar, an exhaust stack behind the cab, a towing eye on the hitch
+    box_at(g, (1.9, 0.0, 2.65), (0.2, 0.9, 0.1), P_METAL, glow(LAMP))
+    cyl(g, (0.1, 0.85, deck), (0.1, 0.85, 2.3), 0.1, 0.08, 6, P_METAL, metal(METAL))
+    cyl(g, (-L, 0.0, 0.8), (-L, 0.0, 0.92), 0.12, 0.12, 8, P_METAL, metal(METAL_LIGHT))
+    return g
+
+
+def salvage_crane(s, far, ring_p):
+    g = Geo()
+    tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
+    pt = paint(grime=0.0, ao_lo=0.5)
+    n = 6 if far else 8
+    _, gun_p, _ = pivots(s)
+    # the slewing ring, the round housing and a counterweight behind it
+    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.15), 0.95, 0.95, n, P_TURRET, pt)
+    cyl(g, (tx, 0, deck + 0.15), (tx, 0, deck + h), 0.85, 0.75, n, P_TURRET, pt)
+    box_at(g, (tx - 0.9, 0.0, deck + 0.55), (0.5, 1.1, 0.8), P_TURRET, pt)
+    # the jib's mount: two lugs round the elevation axis
+    for side in (1, -1):
+        box_at(g, (gun_p.x, side * 0.28, deck + 0.7), (0.5, 0.12, 0.9), P_TURRET, pt)
+    # the side's accent: a roof plate for the high camera (kept on the far model) and a band
+    ac = paint(grime=0.0, ao_lo=0.7)
+    box_at(g, (tx - 0.1, 0.0, deck + h + 0.02), (1.0, 1.0, 0.04), P_FLAG, ac)
+    if far:
+        return g
+    cyl(g, (tx, 0, deck + 0.35), (tx, 0, deck + 0.55), 0.87, 0.85, n, P_FLAG, ac)
+    # a hatch on the roof, a lamp
+    cyl(g, (tx + 0.3, 0.0, deck + h), (tx + 0.3, 0.0, deck + h + 0.1), 0.22, 0.2, 8, P_TURRET, pt, "round")
+    box_at(g, (tx + 0.62, 0.0, deck + h - 0.2), (0.08, 0.22, 0.12), P_METAL, glow(LAMP))
+    return g
+
+
+def salvage_jib(s, far, gun_p):
+    """The crane jib: two booms rising forward from the mantlet, cross-braced, a sheave at the end,
+    a cable and the hook (the muzzle is at the hook block's centre)."""
+    g = Geo()
+    pt = paint(grime=0.0, ao_lo=0.55)
+    tip = gun_p + Vector((s["barrel"], 0.0, s["rise"]))
+    end = tip + Vector((0.0, 0.0, s["jib_up"]))
+    n = 4 if far else 6
+    for side in (1, -1):
+        cyl(g, gun_p + Vector((0.0, side * 0.22, 0.0)), end + Vector((0.0, side * 0.1, 0.0)), 0.1, 0.075, n, P_GUN, pt)
+    if not far:
+        for k in (0.25, 0.5, 0.75):
+            p = gun_p + (end - gun_p) * k
+            w = 0.22 + (0.1 - 0.22) * k
+            cyl(g, p + Vector((0.0, -w, 0.0)), p + Vector((0.0, w, 0.0)), 0.04, 0.04, 4, P_GUN, pt)
+        cyl(g, end + Vector((0.0, -0.16, 0.0)), end + Vector((0.0, 0.16, 0.0)), 0.17, 0.17, 8, P_METAL, metal(METAL_LIGHT), "round")
+    # the cable and the hook block, the hook below it
+    box_at(g, (end.x, 0.0, (end.z + tip.z) / 2), (0.05, 0.05, s["jib_up"]), P_METAL, metal(METAL))
+    box_at(g, (tip.x, 0.0, tip.z), (0.28, 0.3, 0.34), P_METAL, metal(METAL_LIGHT))
+    if not far:
+        box_at(g, (tip.x, 0.0, tip.z - 0.25), (0.1, 0.1, 0.2), P_METAL, metal(METAL))
+        box_at(g, (tip.x + 0.1, 0.0, tip.z - 0.38), (0.22, 0.1, 0.08), P_METAL, metal(METAL))
+    return g
+
+
+# ---------------------------------------------------------------------------
 # Build, export, check
 # ---------------------------------------------------------------------------
 
-BUILDERS = {"tank_heavy": (heavy_hull, heavy_turret, heavy_gun), "tank_light": (light_hull, light_turret, light_gun)}
+BUILDERS = {
+    "tank_heavy": (heavy_hull, heavy_turret, heavy_gun),
+    "tank_light": (light_hull, light_turret, light_gun),
+    "tank_salvage": (salvage_hull, salvage_crane, salvage_jib),
+}
 
 
 def build_kind(kind, far):
@@ -665,6 +780,7 @@ def verify(names):
 SHEET_VIEWS = {
     "tank_heavy": [(212, 30), (180, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_light": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
+    "tank_salvage": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
 }
 
 
@@ -701,7 +817,8 @@ def render_checks(cam, kinds):
     layout = [("tank_light", -16, -6, 0.3), ("tank_light", -19, 3, 0.1), ("tank_heavy", -10, -1, 0.2),
               ("tank_light", -13, 9, -0.2), ("tank_heavy", -22, -11, 0.4),
               ("tank_light", 9, -4, math.pi - 0.25), ("tank_light", 14, 5, math.pi + 0.1),
-              ("tank_heavy", 4, 6, math.pi - 0.1), ("tank_light", 17, -9, math.pi + 0.3), ("tank_heavy", 21, 1, math.pi)]
+              ("tank_heavy", 4, 6, math.pi - 0.1), ("tank_light", 17, -9, math.pi + 0.3), ("tank_heavy", 21, 1, math.pi),
+              ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4)]
     for far in (False, True):
         objs = []
         for i, (kind, x, y, yaw) in enumerate(layout):

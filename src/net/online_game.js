@@ -287,7 +287,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
-      _v.set(c.x, c.y + (u.kind === 'heavy' ? BAR_ABOVE.heavy : BAR_ABOVE.light), c.z).project(camera);
+      _v.set(c.x, c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light), c.z).project(camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
       if (x < 0 || x > size.width || y < 0 || y > size.height) continue;

@@ -17,7 +17,7 @@ const LOW = 0.5, CRITICAL = 0.25; // fill below which the bar turns amber, red
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };
 export const AVOID_MARGIN = 4; // CSS px kept clear around the avoided rect
 /** Metres above a tank's foot (tank_view.js centreOf) where its health bar sits, above the turret roof. */
-export const BAR_ABOVE = { light: 3.6, heavy: 4.2 };
+export const BAR_ABOVE = { light: 3.6, heavy: 4.2, salvage: 4.2 };
 
 /**
  * Whether a tank {kind, hp} shows a bar, and how: null (at full health and not selected), or

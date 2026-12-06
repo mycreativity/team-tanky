@@ -866,7 +866,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
-      _p.x = c.x; _p.y = c.y + (u.kind === 'heavy' ? BAR_ABOVE.heavy : BAR_ABOVE.light); _p.z = c.z;
+      _p.x = c.x; _p.y = c.y + (BAR_ABOVE[u.kind] ?? BAR_ABOVE.light); _p.z = c.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
       it.x = _s.x; it.y = _s.y;
       n++;

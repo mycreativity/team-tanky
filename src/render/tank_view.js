@@ -1,7 +1,7 @@
 // The tanks on the island, their wrecks, and the marks the player's orders leave on the
 // ground: selection rings, route lines, destination rings and the ring at a tapped point.
 //
-// Models (tools/blender/kit/tanks.py): both sides drive tank_<kind> (tank_light, tank_heavy),
+// Models (tools/blender/kit/tanks.py): both sides drive tank_<kind> (tank_light, tank_heavy, tank_salvage),
 // each a near and a _far GLB with the nodes hull > turret > gun (the muzzle empty is not kept by
 // loadKitModel; shells will need it). The gun does not move on its own yet, so it is merged into
 // the turret's geometry: two meshes (two draw calls, and two in the shadow pass) per tank. A
@@ -51,6 +51,9 @@
 // units (update drops it) and its wreck appears in the same place: the same model with the
 // char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
 // into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
+// A wreck in tow (a salvage tank's unit.tow {id, side, kind}) is drawn the same way behind its
+// tank (towedPose: straight behind it, as the sim's towPoint), reposed every frame, and removed
+// when the tank loses the tow or dies (the sim then lists the dropped wreck in setWrecks).
 // It is posed once and stays for the whole match; it casts into the movers' map like a tank
 // when in view. Its smoke is combat_view.js's.
 
@@ -60,12 +63,13 @@ import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
-import { tankPose } from './tank_pose.js';
+import { tankPose, towedPose } from './tank_pose.js';
 import { sampleHeight } from '../world/level.js';
 import { RULES } from '../sim/rules.js';
 import { SIDES } from '../ui/sides.js';
 
-export const KINDS = ['light', 'heavy'];
+export { towedPose };
+export const KINDS = ['light', 'heavy', 'salvage'];
 const NEUTRAL = '#ececec'; // the placeholder boxes' paint (tinted by the side, as the models')
 const TRACK_COLOR = '#3b3631';
 const LOD_HYSTERESIS = 0.05; // the far model stays until 5 % nearer than LOD_DISTANCE
@@ -101,6 +105,8 @@ const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull
 // ---------------------------------------------------------------------------
 // Models
 
+const HULL_DIMS = { light: { L: 5.6, W: 3.0 }, heavy: { L: 7.2, W: 3.7 }, salvage: { L: 6.2, W: 3.2 } }; // metres: stand-in boxes and the size fallback
+
 /** The model names a tank view needs: near and far for every kind. */
 export function tankModelNames() {
   return KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]);
@@ -108,7 +114,7 @@ export function tankModelNames() {
 
 /** Box stand-in in the model format of loadKitModel: hull (with tracks), turret, gun. */
 function placeholderModel(kind) {
-  const L = kind === 'heavy' ? 7.2 : 5.6, W = kind === 'heavy' ? 3.7 : 3.0;
+  const { L, W } = HULL_DIMS[kind] ?? HULL_DIMS.light;
   const colour = new THREE.Color(NEUTRAL), track = new THREE.Color(TRACK_COLOR);
   const box = (w, h, d, x, y, z, c, part) => {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
@@ -128,7 +134,7 @@ function placeholderModel(kind) {
   ]);
   const ty = 0.5 + hullH, tr = W * 0.32;
   const turret = box(tr * 2.2, 0.9, tr * 2, 0, 0.45, 0, colour, 2);
-  const gunL = kind === 'heavy' ? 4.5 : 3;
+  const gunL = kind === 'heavy' ? 4.5 : kind === 'salvage' ? 3.4 : 3; // the salvage tank's jib
   const gun = box(gunL, 0.3, 0.3, gunL / 2, 0, 0, colour, 3);
   for (const g of [hull, turret, gun]) g.computeBoundingSphere();
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -169,7 +175,8 @@ function hullSize(parts, kind) {
   if (!g.boundingBox) g.computeBoundingBox();
   const b = g.boundingBox;
   const length = b.max.x - b.min.x, width = b.max.z - b.min.z;
-  return length > 1 && width > 1 ? { length, width } : { length: kind === 'heavy' ? 7.2 : 5.6, width: kind === 'heavy' ? 3.7 : 3.0 };
+  const d = HULL_DIMS[kind] ?? HULL_DIMS.light;
+  return length > 1 && width > 1 ? { length, width } : { length: d.L, width: d.W };
 }
 
 // ---------------------------------------------------------------------------
@@ -566,7 +573,9 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
-  const both = [tanks, wrecks];
+  const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
+  const both = [tanks, wrecks, towed];
+  const towSeen = new Set();
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
@@ -649,7 +658,17 @@ export function createTankView(stage, level, models, opts = {}) {
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.sky = b.sky;
+      const tp = towedPose(u, pose);
+      if (tp) {
+        const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.heading };
+        towSeen.add(w.id);
+        let tw = towed.get(w.id);
+        if (tw && (tw.side !== w.side || tw.kind !== w.kind)) { disposeTank(tw); towed.delete(w.id); tw = null; }
+        if (tw) poseWreck(tw, w); else towed.set(w.id, buildWreck(w));
+      }
     }
+    for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); }
+    towSeen.clear();
     for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
@@ -684,6 +703,13 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function buildWreck(w) {
     const t = buildTank(w, true);
+    t.wreck = true;
+    poseWreck(t, w);
+    return t;
+  }
+
+  /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
+  function poseWreck(t, w) {
     const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
     const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
     t.lod.position.set(pose.x, pose.y - WRECK.sink, pose.z);
@@ -699,8 +725,6 @@ export function createTankView(stage, level, models, opts = {}) {
     t.material.userData.own.uBake.value.set(pose.y - WRECK.sink, b.clear, b.sun, b.sky);
     t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
     t.sky = b.sky;
-    t.wreck = true;
-    return t;
   }
 
   /**
@@ -848,6 +872,8 @@ export function createTankView(stage, level, models, opts = {}) {
       tanks.clear();
       for (const t of wrecks.values()) disposeTank(t);
       wrecks.clear();
+      for (const t of towed.values()) disposeTank(t);
+      towed.clear();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
   };
