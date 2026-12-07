@@ -25,9 +25,9 @@ export async function readGames(file) {
     fh = await fs.promises.open(file, 'r');
     const { size } = await fh.stat();
     const len = Math.min(size, TAIL_BYTES), buf = Buffer.alloc(len);
-    await fh.read(buf, 0, len, size - len);
+    const { bytesRead } = await fh.read(buf, 0, len, size - len);
     const games = [];
-    for (const line of buf.toString('utf8').split('\n')) {
+    for (const line of buf.toString('utf8', 0, bytesRead).split('\n')) {
       if (!line.trim()) continue;
       try { const g = JSON.parse(line); if (g && typeof g === 'object' && !Array.isArray(g)) games.push(g); } catch { /* torn or foreign line */ }
     }
@@ -51,6 +51,6 @@ export function handleGamesRequest(req, res, { file, token }) {
   if (req.method !== 'GET') reply(405, { error: 'GET only' });
   else if (!token) reply(503, { error: 'the game log is disabled: the server has no ADMIN_TOKEN of at least 32 characters' });
   else if (!tokenOk(req.headers.authorization, token)) reply(401, { error: 'wrong token' });
-  else readGames(file).then((games) => reply(200, { games }), () => reply(500, { error: 'the game log could not be read' }));
+  else readGames(file).then((games) => reply(200, { games })).catch(() => { if (!res.headersSent) reply(500, { error: 'the game log could not be read' }); });
   return true;
 }

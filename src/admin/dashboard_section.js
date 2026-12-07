@@ -20,10 +20,10 @@ export const DASH_CSS = `
 .adm.dash-view{grid-template-columns:0 minmax(0,1fr) 0}
 `;
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const pct = (n, of) => (of ? `${Math.round((100 * n) / of)}%` : '-');
 const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-const secs = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const secs = (s) => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const tile = (v, label) => `<div class="tile"><b>${esc(v)}</b><span>${esc(label)}</span></div>`;
 /** Rows [label, value, text?, cls?] as bars scaled to `max` (default the largest value). */
 const bars = (rows, max = Math.max(1, ...rows.map((r) => r[1]))) => rows.length
@@ -51,25 +51,28 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
     <select id="dlvl" aria-label="Level"><option value="">All levels</option></select>
     <button id="dref">Refresh</button></div><div id="dbody" role="status"></div></div>`;
   const $ = (id) => pane.querySelector(`#${id}`);
-  let games = null;
+  let games = null, seq = 0; // seq: only the newest refresh may draw
   const draw = () => {
     if (games) $('dbody').innerHTML = games.length ? renderInsights(insights(games, { mode: $('dmode').value || null, level: $('dlvl').value || null })) : '<p class="dash-msg">No matches in the game log yet.</p>';
   };
-  const say = (t) => { games = null; $('dbody').innerHTML = `<p class="dash-msg">${esc(t)}</p>`; };
+  const say = (n, t) => { if (n !== seq) return; games = null; $('dbody').innerHTML = `<p class="dash-msg">${esc(t)}</p>`; };
   async function refresh() {
+    const n = ++seq;
     const token = storage?.getItem?.(tokenKey);
-    if (!token) return say('No admin token yet: press Token on the Rules tab and enter it, then Refresh.');
+    if (!token) return say(n, 'No admin token yet: press Token on the Rules tab and enter it, then Refresh.');
     try {
       const r = await fetchFn('/admin/api/games', { headers: { Authorization: `Bearer ${token}` } });
-      if (r.status === 401) return say('Wrong token: set it again with Token on the Rules tab.');
-      if (r.status === 503) return say('The server has no ADMIN_TOKEN (32+ characters), so the game log is not available here.');
-      if (!r.ok) return say(`The server answered ${r.status}.`);
-      games = (await r.json()).games ?? [];
+      if (r.status === 401) return say(n, 'Wrong token: set it again with Token on the Rules tab.');
+      if (r.status === 503) return say(n, 'The server has no ADMIN_TOKEN (32+ characters), so the game log is not available here.');
+      if (!r.ok) return say(n, `The server answered ${r.status}.`);
+      const got = (await r.json()).games ?? [];
+      if (n !== seq) return;
+      games = got;
       const keep = $('dlvl').value; // the level options come from the games, so every logged level can be picked
       $('dlvl').innerHTML = '<option value="">All levels</option>' + [...new Set(games.map((g) => g.level).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
       $('dlvl').value = games.some((g) => g.level === keep) ? keep : '';
       draw();
-    } catch { say('The server did not answer.'); }
+    } catch { say(n, 'The server did not answer.'); }
   }
   $('dref').onclick = refresh;
   $('dmode').onchange = $('dlvl').onchange = draw;
