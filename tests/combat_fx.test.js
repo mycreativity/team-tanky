@@ -397,9 +397,20 @@ test('an mg shell stays in the burst tail until its last tracer lands, then goes
   trackBursts(tail, [], 10.18 + 0.1, () => true); // the sim dropped it; tracer 3 still flies
   assert.equal(tail.size, 1);
   const last = MG_BURST[2];
-  assert.ok(tracerAt(sh, 10.18 + last - 0.01 - last, 1, {}), 'tracer 3 is in the air');
+  const near = 10.18 + last - 0.01; // tracer 3 is drawn at now - last
+  trackBursts(tail, [], near, () => true);
+  assert.equal(tail.size, 1);
+  assert.ok(tracerAt(sh, near - last, 1, {}), 'tracer 3 is in the air');
   trackBursts(tail, [], 10.18 + last + 0.001, () => true);
   assert.equal(tail.size, 0);
+  assert.ok(!tracerAt(sh, 10.18 + last + 0.001 - last, 1, {}), 'and has landed');
+  trackBursts(tail, [sh], 10.1, () => true);
+  trackBursts(tail, null, 10.1, () => true); // a result is set: no shells, the tail goes
+  assert.equal(tail.size, 0);
+  const synth = { ...sh, synth: true, t0: 9.9 };
+  trackBursts(tail, [], 10, () => true); tail.set(1, synth);
+  trackBursts(tail, [sh], 10.1, () => true);
+  assert.equal(tail.get(1), sh, 'the real shell replaces the synthesised one');
   const many = Array.from({ length: BURST_TAIL_MAX + 10 }, (_, i) => ({ ...sh, id: i + 5 }));
   trackBursts(tail, many, 10, () => true);
   assert.equal(tail.size, BURST_TAIL_MAX);

@@ -339,6 +339,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
@@ -413,6 +414,10 @@ export function createCombatView(stage, level, opts = {}) {
           let dx = (e.to?.x ?? e.x + 1) - e.x, dz = (e.to?.z ?? e.z) - e.z;
           const l = Math.hypot(dx, dz) || 1;
           dx /= l; dz /= l;
+          if (KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
+            // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
+            burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
+          }
           emitShot(fx, e.x, e.y, e.z, dx, dz, KINDS_TABLE[kindOf(e.id)]?.shot === 'heavy', groundAt(e.x, e.z), Math.random, KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' ? 0.45 : undefined);
           break;
         }
@@ -495,6 +500,7 @@ export function createCombatView(stage, level, opts = {}) {
     pointCaps(look, _size.y, gpuMaxPx, caps);
     tMaterial.uniforms.uViewport.value.set(_size.x / 2, _size.y / 2);
     tMaterial.uniforms.uPxRatio.value = pxRatio;
+    lastNow = now;
     drawShells(shells, now, camera);
     rocketTrail(shells, now, dt, camera);
 

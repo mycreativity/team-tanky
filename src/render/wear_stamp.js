@@ -367,10 +367,10 @@ export function drawStamp(grid, data, k) {
     return;
   }
   const hl = LENGTH[kind] / 2, hw = (BAND[kind] / 2) * PIVOT_WIDEN;
-  stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 1);
-  stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 2);
+  stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 1, amt);
+  stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, -1, 3 * k + 2, amt);
   // The smear between the tracks, so the patch has no clean hole in its middle.
-  stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3);
+  stampBand(grid, x, z, fx, fz, hl * 0.45, g - BAND[kind] / 2, wet, -1, 3 * k + 3, amt);
 }
 
 const RAY_MAX = 7; // CRATER_RAYS.count[1]

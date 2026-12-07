@@ -546,11 +546,11 @@ export const BURST_TAIL_MAX = 64; // landed machine-gun shells kept for their bu
 /**
  * View-side tail of machine-gun shells: remembers each live mg shell of `shells` (by id) and
  * forgets one once its last tracer (MG_BURST) has landed, so tracers 2 and 3 fly their whole path
- * after the sim dropped the shell. Returns the map (`tail`) it was given.
+ * after the sim dropped the shell. `shells` null (a result is set) clears it. Returns the map (`tail`) it was given.
  */
 export function trackBursts(tail, shells, now, isMg) {
   if (!shells) { tail.clear(); return tail; }
-  for (const sh of shells) if (isMg(sh) && !tail.has(sh.id)) tail.set(sh.id, sh);
+  for (const sh of shells) if (isMg(sh) && (!tail.has(sh.id) || tail.get(sh.id).synth)) tail.set(sh.id, sh); // a real shell replaces one made from its shot event
   const end = MG_BURST[MG_BURST.length - 1];
   for (const [id, sh] of tail) if (now >= sh.t0 + sh.flight + end) tail.delete(id);
   while (tail.size > BURST_TAIL_MAX) tail.delete(tail.keys().next().value);
