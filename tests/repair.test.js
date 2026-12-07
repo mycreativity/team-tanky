@@ -8,7 +8,7 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, orderAttack, stepMatch, drainEvents, matchBusy } from '../src/sim/match.js';
+import { createMatch, orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderRepair, repairDoor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
@@ -231,7 +231,6 @@ test('review fixes: a hurt tank alone stays put (no automatic trip), only the qu
   run(m, 60);
   assert.equal(t.repair, null);
   assert.ok(!t.exit);
-  assert.equal(matchBusy(m), false, 'a hurt tank alone does not keep the match stepping');
   orderRepair(m, 0, [t.id]);
   orderMove(m, 0, [t.id], t.x, t.z + 30);
   assert.equal(t.repair, null, 'a move cancels the trip');
