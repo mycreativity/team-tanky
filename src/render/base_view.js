@@ -34,6 +34,7 @@
 // and the stage redraws that map once they are in place.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, LOD_DISTANCE } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
@@ -45,7 +46,46 @@ import { SIDES } from '../ui/sides.js';
 const LOD_HYSTERESIS = 0.05; // as tank_view.js
 const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
-const LAUNCHER_RATE = 4; // radians a second the launcher turns
+const LAUNCHER_RATE = 6; // radians a second the turret turns
+const LAUNCHER_PITCH_RATE = 2.5; // and tips
+const RECOIL = 0.45, RECOIL_TIME = 0.7; // metres the head kicks back on a launch, and seconds it takes to settle
+const ROOF = new THREE.Vector3(-3.4, 3.36, 0); // the turret's pivot on the command block's roof (model frame; hq_defence.js MOUNT) when the model has no launcher node
+const NEUTRAL = '#ececec', DARK = '#2b2d2e', STEEL = '#4a4d4f', MOUTH = '#0c0c0d'; // paint (tinted by the side), steel, tube mouths
+
+/** A box or cylinder (kind 'box' [w, h, d] | 'cyl' [r, length, sides], along +x) in the tank material's vertex format. `part`: 0 side paint, 5 own colour, 6 accent. */
+function piece(kind, size, [x, y, z], colour, part) {
+  const g = kind === 'box' ? new THREE.BoxGeometry(...size) : new THREE.CylinderGeometry(size[0], size[0], size[1], size[2]);
+  if (kind === 'cyl') g.rotateZ(-Math.PI / 2); // axis along +x
+  g.translate(x, y, z);
+  const n = g.toNonIndexed(), c = new THREE.Color(colour), count = n.getAttribute('position').count;
+  n.deleteAttribute('uv');
+  n.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, i) => c.toArray()[i % 3]), 3));
+  n.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(count).fill(part), 1));
+  return n;
+}
+const merged = (list) => { const g = mergeGeometries(list); list.forEach((l) => l.dispose()); return g; };
+
+/** The Hornet turret in its own frame (+x forward, y up, origin on the roof): the fixed pedestal, and the head that yaws, tips and recoils, its trunnion HEAD_Y up. */
+const HEAD_Y = 2.25;
+function hornetGeometry() {
+  const pedestal = merged([
+    piece('cyl', [0.95, 0.3, 14], [0, 0.15, 0], STEEL, 5),
+    piece('cyl', [0.5, 1.7, 12], [0, 1.1, 0], DARK, 5),
+    piece('cyl', [0.85, 0.22, 14], [0, 2.0, 0], STEEL, 5),
+  ]);
+  const parts = [
+    piece('box', [1.3, 0.5, 2.3], [-0.1, -0.1, 0], DARK, 5), // trunnion cradle
+    piece('box', [2.5, 1.45, 1.95], [0.55, 0.45, 0], NEUTRAL, 0), // the pod
+    piece('box', [2.0, 0.06, 0.28], [0.55, 1.19, 0], NEUTRAL, 6), // accent stripe on top
+    piece('box', [0.5, 0.35, 0.5], [-0.3, 1.35, 0.55], STEEL, 5), // sight
+    piece('box', [0.5, 0.2, 0.18], [-0.65, 0.45, 1.06], STEEL, 5), // side hatches
+    piece('box', [0.5, 0.2, 0.18], [-0.65, 0.45, -1.06], STEEL, 5),
+  ];
+  for (const y of [0.1, 0.8]) for (const z of [-0.62, 0, 0.62]) { // six tubes, steel barrels, dark mouths
+    parts.push(piece('cyl', [0.26, 2.9, 12], [0.8, y, z], STEEL, 5), piece('cyl', [0.2, 0.06, 12], [2.27, y, z], MOUTH, 5));
+  }
+  return { pedestal, head: merged(parts) };
+}
 const DOOR_H = 2.6, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, roof edge 2.66 above the floor); the widths are in doors.js
 const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a door on a wall
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
@@ -69,7 +109,8 @@ export function createBaseView(stage, level, models) {
   const near = models.get('base_hq')?.parts[0]?.geometry, far = models.get('base_hq_far')?.parts[0]?.geometry;
   if (level.baseSites?.length && (!near || !far)) console.warn('bases: model base_hq is not available; the base buildings are not drawn');
   if (!near || !far) return { group, setRuin() {}, aim() {}, update() {}, animating: false, dispose() {} };
-  const nearL = models.get('base_hq')?.parts.find((p) => p.name === 'launcher'), farL = models.get('base_hq_far')?.parts.find((p) => p.name === 'launcher');
+  const pivotAt = models.get('base_hq')?.parts.find((p) => p.name === 'launcher')?.matrix ? new THREE.Vector3().setFromMatrixPosition(models.get('base_hq').parts.find((p) => p.name === 'launcher').matrix) : ROOF;
+  const hornet = hornetGeometry(); // the model's own launcher part is not drawn: this turret replaces it
   const bySide = [null, null]; // {lod, material, y, ruin, pivots, want, turn, doors: [{mesh, open, wantOpen}]} per side
   const shared = lightUniforms(level);
   const geometries = DOORS.map((d) => doorGeometry(d.width)), panelGeometries = DOORS.map((d) => new THREE.BoxGeometry(PANEL_THICK, DOOR_H, d.width).translate(0, DOOR_FLOOR + DOOR_H / 2, 0));
@@ -82,23 +123,28 @@ export function createBaseView(stage, level, models) {
     const lod = new THREE.LOD();
     lod.name = `base ${b.side}`;
     const pivots = [];
-    for (const [geometry, launcher, distance] of [[near, nearL, 0], [far, farL, LOD_DISTANCE]]) {
+    const heads = [];
+    for (const [geometry, distance] of [[near, 0], [far, LOD_DISTANCE]]) {
       const node = new THREE.Group();
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = stage.shadows !== 'off';
       mesh.receiveShadow = true;
       stage.staticCaster(mesh);
       node.add(mesh);
-      if (launcher) {
-        const pivot = new THREE.Group();
-        pivot.position.setFromMatrixPosition(launcher.matrix);
-        const lm = new THREE.Mesh(launcher.geometry, material);
-        lm.castShadow = stage.shadows !== 'off';
-        lm.receiveShadow = true;
-        pivot.add(lm);
-        node.add(pivot);
-        pivots.push(pivot);
+      const pivot = new THREE.Group(); // yaw
+      pivot.position.copy(pivotAt);
+      const head = new THREE.Group(); // pitch and recoil
+      head.position.y = HEAD_Y;
+      for (const [g, parent] of [[hornet.pedestal, pivot], [hornet.head, head]]) {
+        const m = new THREE.Mesh(g, material);
+        m.castShadow = stage.shadows !== 'off';
+        m.receiveShadow = true;
+        parent.add(m);
       }
+      pivot.add(head);
+      node.add(pivot);
+      pivots.push(pivot);
+      heads.push(head);
       lod.addLevel(node, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     lod.position.set(b.x, y, b.z);
@@ -125,7 +171,7 @@ export function createBaseView(stage, level, models) {
       }
       return { mesh, open: 0, wantOpen: 0 };
     });
-    bySide[b.side] = { lod, material, y, ruin: false, pivots, heading: b.heading, want: null, turn: 0, doors };
+    bySide[b.side] = { lod, material, y, ruin: false, pivots, heads, heading: b.heading, want: null, turn: 0, wantPitch: 0.3, pitch: 0.3, recoil: 0, doors };
   }
   stage.invalidateShadow();
   function setRuin(side, on) {
@@ -146,9 +192,13 @@ export function createBaseView(stage, level, models) {
     d.open = Math.abs(d.wantOpen - d.open) <= step ? d.wantOpen : d.open + Math.sign(d.wantOpen - d.open) * step;
     d.mesh.scale.y = 1 - (1 - DOOR_OPEN_SCALE) * d.open;
   }
-  function aim(side, angle) {
+  /** Turn the turret of `side` to world angle `angle` (as the sim's atan2(dz, dx)) and tip it to `pitch`; `fired` kicks the head back. */
+  function aim(side, angle, pitch = 0.3, fired = false) {
     const b = bySide[side];
-    if (b && !b.ruin) b.want = angle - b.heading; // relative to the building (the LOD turns with it)
+    if (!b || b.ruin) return;
+    b.want = angle - b.heading; // relative to the building (the LOD turns with it)
+    b.wantPitch = pitch;
+    if (fired) b.recoil = 1;
   }
   return {
     group,
@@ -177,12 +227,18 @@ export function createBaseView(stage, level, models) {
         if (!b || b.want === null) continue;
         const d = Math.atan2(Math.sin(b.want - b.turn), Math.cos(b.want - b.turn)), step = LAUNCHER_RATE * dt;
         b.turn += Math.abs(d) <= step ? d : Math.sign(d) * step;
+        const dp = b.wantPitch - b.pitch, sp = LAUNCHER_PITCH_RATE * dt;
+        b.pitch += Math.abs(dp) <= sp ? dp : Math.sign(dp) * sp;
+        b.recoil = Math.max(0, b.recoil - dt / RECOIL_TIME);
         if (b.ruin) b.want = null;
         for (const p of b.pivots) p.rotation.y = -b.turn; // model yaw: the front +x turns by -angle about y
+        for (const h of b.heads) { h.rotation.z = b.pitch; h.position.x = -RECOIL * b.recoil * b.recoil * (3 - 2 * b.recoil); } // tips up; the kick eases back
       }
     },
     dispose() {
       for (const m of materials) m.dispose();
+      hornet.pedestal.dispose();
+      hornet.head.dispose();
       for (const g of geometries) g.dispose();
       for (const g of panelGeometries) g.dispose();
       group.clear();

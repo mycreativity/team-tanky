@@ -74,6 +74,8 @@
 // thin^THIN_SIZE, from THIN_VIEW metres of view width down to `thinFloor`). high keeps the
 // full look: no cap but the GPU's own, no thinning.
 
+import { shellAt } from '../sim/combat.js';
+
 export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
@@ -538,15 +540,18 @@ export function tracerAt(shell, now, trail, out) {
   const flight = shell.flight > 0 ? shell.flight : 1e-6;
   const k = (now - shell.t0) / flight;
   if (!(k < 1)) return false;
-  const p = Math.max(0, k);
+  const p = Math.max(0, k), arc = shell.arc ?? 0;
   const f = shell.from, t = shell.to;
   const dx = t.x - f.x, dy = t.y - f.y, dz = t.z - f.z;
   const len = Math.hypot(dx, dy, dz) || 1;
-  out.hx = f.x + dx * p; out.hy = f.y + dy * p; out.hz = f.z + dz * p;
-  const back = Math.min(trail, len * p) / len; // the trail never reaches behind the muzzle
-  out.tx = out.hx - dx * back; out.ty = out.hy - dy * back; out.tz = out.hz - dz * back;
+  const head = shellAt(f, t, arc, p, _p), path = len * (1 + (8 / 3) * (arc / len) ** 2); // the parabola's length, near enough for a trail
+  out.hx = head.x; out.hy = head.y; out.hz = head.z;
+  const tail = shellAt(f, t, arc, Math.max(0, p - Math.min(trail, path * p) / path), _p); // the trail never reaches behind the muzzle
+  out.tx = tail.x; out.ty = tail.y; out.tz = tail.z;
+  out.dx = dx; out.dy = dy + 4 * arc * (1 - 2 * p); out.dz = dz; // the way it flies now
   return true;
 }
+const _p = {};
 
 // ---------------------------------------------------------------------------
 // Craters stamped

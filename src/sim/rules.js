@@ -55,10 +55,10 @@ export const RULES = {
   soot: { factor: 1.3, hq: 14 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's scorch radius in metres (permanent, picture only)
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
-    // The HQ's rocket launcher (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
+    // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` metres of the footprint and in sight from the launcher, `muzzleHeight` metres
-    // above the floor; `damage` per hit, `reload` seconds, shells fly `shellSpeed` m/s and leave `crater` m craters.
-    defence: { range: 35, damage: 5, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8 },
+    // above the floor; `damage` per hit, `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.
+    defence: { range: 35, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3 },
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)

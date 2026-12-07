@@ -1,4 +1,4 @@
-// The HQ's rocket launcher (owner, 6 December 2026: a small installation, not much damage).
+// The HQ's rocket turret, "Hornet" (owner, 6 December 2026; 7 December: 20 damage, rockets fly an arc, see RULES.hq.defence.arc and combat.js shellAt).
 // Pure JavaScript. Each live HQ fires at the nearest live enemy tank (any kind) whose distance to
 // its footprint (hqGap) is at most RULES.hq.defence.range and that the launcher sees: the line of
 // sight runs from the footprint's edge towards the target (baseAimPoint, so its own box does not
@@ -28,6 +28,12 @@ export function launcherPoint(match, hq) {
   if (y === undefined) floors.set(hq, y = baseGroundRange(match.level, hq)[1]);
   const c = Math.cos(hq.heading), s = Math.sin(hq.heading);
   return { x: hq.x + MOUNT.u * c - MOUNT.v * s, y: y + RULES.hq.defence.muzzleHeight, z: hq.z + MOUNT.u * s + MOUNT.v * c };
+}
+
+/** The pitch (rad) a rocket leaves at: the slope of its path at the start (a 'shot' event with `arc`, or a straight shell's line). */
+export function launchPitch(e) {
+  const d = Math.hypot(e.to.x - e.x, e.to.z - e.z) || 1;
+  return Math.atan(((e.to.y - e.y) + 4 * (e.arc ?? 0)) / d);
 }
 
 /** True when a live HQ has a live enemy tank within its range (a cheap test for matchBusy). */

@@ -118,7 +118,7 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   assert.equal(full.tanks.length, match.tanks.length);
   assert.deepEqual(full.wrecks, [{ id: 99, side: 1, kind: 'heavy', x: 200.12, z: 130.46, heading: 0.5, turret: 1.5 }]);
   assert.deepEqual(full.craters, [{ x: 210.5, z: 133.25, r: 1.2 }]);
-  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5 }]);
+  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0 }]);
   for (const k of ['points', 'capture', 'score']) assert.equal(k in full, false, `full has no ${k}`);
   const snap = decodeSnap(wire(encodeSnap(match, [], 0, 0)));
   assert.deepEqual(full.result, { winner: 0, reason: 'base' });
