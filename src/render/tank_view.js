@@ -75,10 +75,11 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose } from './tank_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
+import { UNIT_KINDS } from '../sim/kinds.js';
 import { SIDES } from '../ui/sides.js';
 
 export { towedPose };
-export const KINDS = ['light', 'heavy', 'salvage'];
+export const KINDS = UNIT_KINDS;
 const NEUTRAL = '#ececec'; // the placeholder boxes' paint (tinted by the side, as the models')
 const TRACK_COLOR = '#3b3631';
 const LOD_HYSTERESIS = 0.05; // the far model stays until 5 % nearer than LOD_DISTANCE

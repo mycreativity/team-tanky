@@ -2,9 +2,10 @@
 // GROUPS / BY_KEY decide the group of a top-level key; EXPLAIN has a plain-English line for every number,
 // keyed by its dotted path ('light.hp'); tests/admin_explain.test.js checks that no number lacks one.
 import { RULES } from '../sim/rules.js';
+import { UNIT_KINDS } from '../sim/kinds.js';
 import { UNIT_NAMES as U, DEFENCE_NAME as H } from '../ui/names.js';
 
-export const GROUPS = { light: U.light, heavy: U.heavy, salvage: U.salvage, hq: 'Base' };
+export const GROUPS = { ...Object.fromEntries(UNIT_KINDS.map((k) => [k, U[k]])), hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', repair: 'Repair', exitSpeed: 'Build queue',
@@ -106,8 +107,9 @@ const E = {
 
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-for (const kind of ['light', 'heavy', 'salvage']) {
+const KIND_EXPLAIN = { salvage: SALVAGE }; // per-kind overrides of the tank lines
+for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
-    EXPLAIN[`${kind}.${k}`] = (kind === 'salvage' && SALVAGE[k]) || TANK[k];
+    EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];
   }
 }

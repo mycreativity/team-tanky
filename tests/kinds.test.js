@@ -1,0 +1,42 @@
+// The "adding a kind" checklist: every kind in src/sim/kinds.js needs an entry in each place that lists kinds.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { KINDS, UNIT_KINDS, isVehicle } from '../src/sim/kinds.js';
+import { RULES } from '../src/sim/rules.js';
+import { LIMITS } from '../src/sim/rules_limits.js';
+import { EXPLAIN, GROUPS } from '../src/admin/groups.js';
+import { UNIT_NAMES } from '../src/ui/names.js';
+import { createStats } from '../src/sim/stats.js';
+import { KIND_CODE } from '../src/sim/drive.js';
+import { parseClientMessage } from '../src/net/protocol.js';
+import { BUY_KINDS } from '../src/ui/buy_panel.js';
+
+const has = (p) => fs.existsSync(new URL(`../${p}`, import.meta.url));
+
+test('every kind has all its entries', () => {
+  const codes = new Set();
+  for (const kind of UNIT_KINDS) {
+    const k = KINDS[kind];
+    assert.ok(RULES[kind], `${kind}: RULES.${kind}`);
+    for (const f of ['hp', 'speedFactor', 'bodyRadius', 'uphillK']) assert.equal(typeof RULES[kind][f], 'number', `${kind}: RULES.${kind}.${f}`);
+    for (const t of ['cost', 'buildTime', 'vision']) assert.equal(typeof RULES[t][kind], 'number', `${kind}: RULES.${t}.${kind}`);
+    for (const f of Object.keys(RULES[kind])) {
+      assert.ok(LIMITS[`${kind}.${f}`], `${kind}: LIMITS ${kind}.${f}`);
+      assert.ok(EXPLAIN[`${kind}.${f}`], `${kind}: EXPLAIN ${kind}.${f}`);
+    }
+    for (const t of ['cost', 'buildTime', 'vision']) assert.ok(LIMITS[`${t}.${kind}`], `${kind}: LIMITS ${t}.${kind}`);
+    assert.ok(UNIT_NAMES[kind], `${kind}: UNIT_NAMES`);
+    assert.ok(GROUPS[kind], `${kind}: admin GROUPS`);
+    assert.ok(k.code >= 1 && k.code <= 15 && Number.isInteger(k.code), `${kind}: code 1..15`);
+    assert.ok(!codes.has(k.code), `${kind}: code ${k.code} is used twice`);
+    codes.add(k.code);
+    assert.equal(KIND_CODE[kind], k.code, `${kind}: KIND_CODE`);
+    if (k.model !== false) for (const p of [`assets/models/tank_${kind}.glb`, `assets/models/tank_${kind}_far.glb`, `assets/ui/tank_${kind}.png`]) assert.ok(has(p), `${kind}: ${p}`);
+    for (const s of createStats()) { assert.equal(s.boughtBy[kind], 0, `${kind}: stats.boughtBy`); assert.equal(s.lostBy[kind], 0, `${kind}: stats.lostBy`); }
+    assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind })), { type: 'buy', kind }, `${kind}: protocol buy`);
+    assert.ok(BUY_KINDS.includes(kind), `${kind}: buy panel`);
+    assert.equal(isVehicle(kind), k.class === 'vehicle');
+  }
+  assert.equal(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'toString' })), null);
+});

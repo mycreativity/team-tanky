@@ -36,7 +36,7 @@
 // texels that changed, tile by tile; ten tanks far apart touch a few small rectangles, never
 // one rectangle across the island.
 //
-// A track stamp (src/sim/drive.js: x, z, heading, wet, flags = kind code + STAMP_PIVOT; one
+// A track stamp (src/sim/drive.js: x, z, heading, wet, flags = kind code (bits 0-3) + STAMP_PIVOT (16); one
 // every TRACK_SPACING metres driven, or one per TURN_STAMP rad turned on the spot) is two
 // bands, one under each track, at +-GAUGE[kind] metres from the stamp across the heading,
 // BAND[kind] metres wide and TRACK_SPACING + 2 STAMP_OVERLAP long, so stamps in a row join
@@ -68,6 +68,7 @@
 
 import { TRACK_SPACING, STAMP_FLOATS, STAMP_PIVOT } from '../sim/drive.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
+import { KINDS } from '../sim/kinds.js';
 
 export const WEAR_TILE = 64; // texels along a tile's side
 export const WEAR_MARGIN = 8; // metres around the land
@@ -85,7 +86,7 @@ const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's 
 
 // Per tank kind (tools/blender/kit/tanks.py running_gear: the band centre is the track's
 // middle, the width its track_w); 'unknown' (a stamp without a kind) between the two.
-export const KIND_NAMES = ['unknown', 'light', 'heavy', 'salvage']; // by the stamp's flags & 3 (drive.js KIND_CODE)
+export const KIND_NAMES = ['unknown', ...Object.entries(KINDS).sort((a, b) => a[1].code - b[1].code).map(([k]) => k)]; // by the stamp's flags & 15 (drive.js KIND_CODE; codes are 1.. without gaps)
 export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, salvage: 1.2 }; // metres, stamp to band centre
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71, salvage: 0.6 }; // metres, band width
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, salvage: 5.8 }; // metres, a track's length on the ground
@@ -353,7 +354,7 @@ function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
 export function drawStamp(grid, data, k) {
   const o = k * STAMP_FLOATS;
   const x = data[o], z = data[o + 1], heading = data[o + 2], wet = data[o + 3] > 0.5, flags = data[o + 4] | 0;
-  const kind = KIND_NAMES[flags & 3] ?? 'unknown';
+  const kind = KIND_NAMES[flags & 15] ?? 'unknown';
   const fx = Math.cos(heading), fz = Math.sin(heading);
   const g = GAUGE[kind];
   if ((flags & STAMP_PIVOT) === 0) {

@@ -174,6 +174,7 @@ Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page
 
 | Path | What |
 |---|---|
+| `src/sim/kinds.js` | The one table of unit kinds (class, gun, stamp code, sounds); `tests/kinds.test.js` is the checklist for adding one |
 | `docs/superpowers/specs/` | The design |
 | `docs/superpowers/plans/` | The build plan and the visual targets |
 | `art/LOOK_AND_FEEL.md`, `art/boards/` | The look, and the reference art boards |

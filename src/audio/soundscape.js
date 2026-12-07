@@ -18,6 +18,7 @@
 import { place } from './mix.js';
 import { seaShare, ambienceLevels, createEngineSlots } from './ambience.js';
 import { hash2 } from '../sim/rng.js';
+import { KINDS } from '../sim/kinds.js';
 
 export const AMBIENCE_TAU = 0.4; // seconds: how fast a bed follows its level
 export const ENGINE_MS = 50; // the engines are updated this often at most
@@ -69,8 +70,8 @@ export function createSoundscape({ audio, heightAt, names = SOUND_NAMES }) {
         b.serial = s.serial;
         if (s.id === null) continue;
         const offset = hash2(s.serial, 1, 3);
-        b.idle = audio.loop(names.idle[s.kind], { spatial: true, offset });
-        b.drive = audio.loop(names.drive[s.kind], { spatial: true, offset });
+        b.idle = audio.loop(names.idle[KINDS[s.kind]?.engine ?? s.kind], { spatial: true, offset });
+        b.drive = audio.loop(names.drive[KINDS[s.kind]?.engine ?? s.kind], { spatial: true, offset });
         b.idle.setGain(0);
         b.drive.setGain(0);
       }

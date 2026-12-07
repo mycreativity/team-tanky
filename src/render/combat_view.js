@@ -46,6 +46,7 @@ import {
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
+import { KINDS as KINDS_TABLE } from '../sim/kinds.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -403,7 +404,7 @@ export function createCombatView(stage, level, opts = {}) {
           let dx = (e.to?.x ?? e.x + 1) - e.x, dz = (e.to?.z ?? e.z) - e.z;
           const l = Math.hypot(dx, dz) || 1;
           dx /= l; dz /= l;
-          emitShot(fx, e.x, e.y, e.z, dx, dz, kindOf(e.id) === 'heavy', groundAt(e.x, e.z), Math.random);
+          emitShot(fx, e.x, e.y, e.z, dx, dz, KINDS_TABLE[kindOf(e.id)]?.shot === 'heavy', groundAt(e.x, e.z), Math.random);
           break;
         }
         case 'hit':

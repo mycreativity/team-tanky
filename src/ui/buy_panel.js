@@ -22,11 +22,12 @@
 import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
 import { UNIT_NAMES } from './names.js';
+import { UNIT_KINDS } from '../sim/kinds.js';
 
-export const BUY_KINDS = ['light', 'heavy', 'salvage'];
+export const BUY_KINDS = UNIT_KINDS;
 const FILL_STEPS = 50; // the bar moves in 2 % steps
 const LABEL = UNIT_NAMES;
-export const BUY_IMAGE = { light: 'assets/ui/tank_light.png', heavy: 'assets/ui/tank_heavy.png', salvage: 'assets/ui/tank_salvage.png' }; // rendered by tools/blender/kit/tanks.py
+export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, `assets/ui/tank_${k}.png`])); // rendered by tools/blender/kit/tanks.py
 
 /** Money as shown: whole units (the float sum of the steps may fall a hair short). */
 export function wholeMoney(money) {

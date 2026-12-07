@@ -19,7 +19,7 @@ export function forceCountInto(units, side, out) {
   out.you.light = 0; out.you.heavy = 0; out.enemy.light = 0; out.enemy.heavy = 0;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (!(u.hp > 0) || (u.kind !== 'light' && u.kind !== 'heavy')) continue;
+    if (!(u.hp > 0) || !FORCE_KINDS.includes(u.kind)) continue;
     out[u.side === side ? 'you' : 'enemy'][u.kind]++;
   }
   return out;
