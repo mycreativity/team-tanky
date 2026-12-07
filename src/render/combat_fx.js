@@ -542,6 +542,21 @@ export const MG_BURST = [0, 0.06, 0.12]; // seconds behind the sim shot: the bug
 /** The time offsets one shell is drawn at: a machine gun's shot is a burst of three tracers. */
 export const burstOffsets = (mg) => (mg ? MG_BURST : [0]);
 
+export const BURST_TAIL_MAX = 64; // landed machine-gun shells kept for their burst tail
+/**
+ * View-side tail of machine-gun shells: remembers each live mg shell of `shells` (by id) and
+ * forgets one once its last tracer (MG_BURST) has landed, so tracers 2 and 3 fly their whole path
+ * after the sim dropped the shell. Returns the map (`tail`) it was given.
+ */
+export function trackBursts(tail, shells, now, isMg) {
+  if (!shells) { tail.clear(); return tail; }
+  for (const sh of shells) if (isMg(sh) && !tail.has(sh.id)) tail.set(sh.id, sh);
+  const end = MG_BURST[MG_BURST.length - 1];
+  for (const [id, sh] of tail) if (now >= sh.t0 + sh.flight + end) tail.delete(id);
+  while (tail.size > BURST_TAIL_MAX) tail.delete(tail.keys().next().value);
+  return tail;
+}
+
 export function tracerAt(shell, now, trail, out) {
   const flight = shell.flight > 0 ? shell.flight : 1e-6;
   const k = (now - shell.t0) / flight;

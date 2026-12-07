@@ -42,7 +42,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, burstOffsets, spawn,
+  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, burstOffsets, trackBursts, spawn,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -339,13 +339,17 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
     let n = 0;
-    const list = shells ?? [];
+    const isMg = (sh) => KINDS_TABLE[kindOf(sh.shooter)]?.shot === 'mg';
+    trackBursts(burstTail, shells, now, isMg);
+    // Live cannon shells, then every machine-gun shell still in its burst (landed ones too).
+    const list = (shells ?? []).filter((sh) => !isMg(sh)).concat([...burstTail.values()]);
     for (let k = 0; k < list.length && n < TRACER_MAX; k++) {
       const sh = list[k];
-      const mg = KINDS_TABLE[kindOf(sh.shooter)]?.shot === 'mg';
+      const mg = isMg(sh);
       const offs = burstOffsets(mg);
       for (let b = 0; b < offs.length && n < TRACER_MAX; b++) {
       if (b > 0 && now - offs[b] < sh.t0) continue; // this tracer is not fired yet
@@ -545,6 +549,7 @@ export function createCombatView(stage, level, opts = {}) {
       stamped.clear();
       sooted.clear();
       tracers.visible = false;
+      burstTail.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */

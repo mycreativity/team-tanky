@@ -387,3 +387,20 @@ test('a machine gun shot is three tracers 0.06 s apart; a cannon shot one', asyn
   assert.ok(Math.abs(o[1] - o[0] - 0.06) < 1e-9 && Math.abs(o[2] - o[1] - 0.06) < 1e-9);
   assert.deepEqual(burstOffsets(false), [0]);
 });
+
+test('an mg shell stays in the burst tail until its last tracer lands, then goes', async () => {
+  const { trackBursts, MG_BURST, BURST_TAIL_MAX } = await import('../src/render/combat_fx.js');
+  const sh = { id: 1, t0: 10, flight: 0.18, from: { x: 0, y: 1, z: 0 }, to: { x: 25, y: 1, z: 0 } };
+  const tail = new Map();
+  trackBursts(tail, [sh], 10.05, () => true);
+  assert.equal(tail.size, 1);
+  trackBursts(tail, [], 10.18 + 0.1, () => true); // the sim dropped it; tracer 3 still flies
+  assert.equal(tail.size, 1);
+  const last = MG_BURST[2];
+  assert.ok(tracerAt(sh, 10.18 + last - 0.01 - last, 1, {}), 'tracer 3 is in the air');
+  trackBursts(tail, [], 10.18 + last + 0.001, () => true);
+  assert.equal(tail.size, 0);
+  const many = Array.from({ length: BURST_TAIL_MAX + 10 }, (_, i) => ({ ...sh, id: i + 5 }));
+  trackBursts(tail, many, 10, () => true);
+  assert.equal(tail.size, BURST_TAIL_MAX);
+});
