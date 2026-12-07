@@ -12,7 +12,7 @@ import { baseOf, createMatch, drainEvents, stepMatch, SCRAP_ID } from '../src/si
 import { orderAuto, orderSalvage, salvageable, wreckValue } from '../src/sim/salvage.js';
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { context, checkLayout, FAIR, PLATEAU } from '../tools/scrap_layout.mjs';
+import { context, checkLayout, FAIR, PLATEAU, YARD_TWIN } from '../tools/scrap_layout.mjs';
 import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
 import { inflateNode } from './helpers/png_node.js';
 
@@ -148,13 +148,14 @@ test('island_03 has a scrap.json: about 12 yard items worth about 250, extra car
   assert.equal(m.wrecks.length, level.scrap.length, 'createMatch loads them');
 });
 
-test('island_03 layout passes the checks: open dry ground, off the plateau, reachable, fair within 5 %', () => {
+test('island_03 layout passes the checks: open dry ground, off the plateau, reachable, point-symmetric, fair within 5 % (yard twins 10 %)', () => {
   const raw = JSON.parse(fsRead('levels/island_03/scrap.json')).items;
   const res = checkLayout(ctx, raw);
   assert.deepEqual(res.problems, []);
   assert.equal(raw.filter((i) => i.group === 'yard').length, 12);
   assert.ok(res.pairs.length >= 4);
-  for (const r of res.rows.filter((r) => r.item.group === 'yard')) assert.ok(r.fair <= FAIR);
+  for (const r of res.rows.filter((r) => r.item.group === 'yard')) assert.ok(r.fair <= YARD_TWIN); // with its twin (t51)
+  for (const it of raw) assert.ok(raw.some((o) => o.kind === it.kind && Math.hypot(o.x - (450 - it.x), o.z - (280 - it.z)) < 0.15), `${it.kind} at ${it.x}, ${it.z} has its twin`);
   for (const p of res.pairs) assert.ok(p.fair <= FAIR);
   for (const it of raw) assert.ok(!(it.x > PLATEAU.x0 && it.x < PLATEAU.x1 && it.z > PLATEAU.z0 && it.z < PLATEAU.z1), 'not on the plateau');
   assert.ok(res.route.after <= res.route.before * 1.03, 'the road between the bases stays open');

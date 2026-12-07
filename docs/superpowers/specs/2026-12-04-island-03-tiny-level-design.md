@@ -37,3 +37,13 @@ The home plateaus and extra fields go. Island 02 also has a woodcutter's hut in 
 - Pipeline, tests and look as in island 02: `levels/island_03/build.py`, `tests/island_03.test.js`, byte-identical rebuilds, and the board look.
 
 The level is reachable with `?level=island_03` until level selection lands.
+
+## Fairness check (t51, 7 December 2026)
+
+Bot against bot, side 0 (the bay base) won 45 % ± 5 of 397 decided duels. The terrain was already point-symmetric where it counts: the Tableland is centred on (225, 140), not in front of the bay base as an earlier note said. What was not symmetric lay outside the Blender build:
+
+- the base buildings, at (88, 154) and (368, 144), are now twins at (98, 126) and (352, 154). `tools/base_sites.mjs` picks them as a pair and its check refuses sites that are not twins (`TWINNED`);
+- the neutral scrap is now point-symmetric too: half the yard north of the Tableland and its twin south, and twin pairs of cars (`tools/scrap_layout.mjs`). A layout that was fair only in route time gave side 0 69 %.
+
+After: 48 % ± 5 (397 decided duels). With the twin sites and no scrap: 50 % ± 5. `build.py` and the exported terrain are unchanged; a rebuild in Blender 4.5.1 reproduced the exports (four ground pixels off by one).
+
