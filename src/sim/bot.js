@@ -8,10 +8,12 @@
 // kind} | {type: 'auto', ids, on}) for its own side, and the caller carries them out with
 // orderMove / orderAttack / orderBuy / orderAuto, the same calls a player's orders go through
 // (createBotDriver below, used by the lobby and the tests). What it reads is what a player sees
-// on screen: every live tank's place, kind and health (both sides see the whole island), both
-// HQs' health, the wrecks, its own money and tanks' routes and attack targets (the page draws
+// on screen: its own tanks, the enemy tanks its side sees now (fog of war, seesTank in vision.js;
+// t44), both HQs' place and health, the wrecks, its own money and tanks' routes and attack targets (the page draws
 // them), the clock, and the island itself (drivable ground, heights). It never reads the
-// enemy's routes, targets or reload. A salvage tank is only ever given automatic mode, as a
+// enemy's routes, targets or reload, nor an enemy tank out of its vision: it orders attacks only
+// on enemies in sight now, and remembers where it last saw the others for SEEN_FOR seconds (for
+// buying and for sending a hurt tank home safely). A salvage tank is only ever given automatic mode, as a
 // player does with the Automatic button; the combat orders never list one (it has no gun).
 //
 // The game is a base kill (salvage step 1), so the plan is: buy a salvage tank first, build up
@@ -82,6 +84,7 @@ import { effectiveRange, hasGun, orderAttack } from './combat.js';
 import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
+import { seesTank } from './vision.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
@@ -114,6 +117,7 @@ export const STRIKE_AT = 240; // seconds: from then on 2 combat tanks are enough
 export const GUARD = 1; // combat tanks that stay home during the strike
 export const DEFEND_FOR = 15; // seconds the combat tanks answer a hit on the own HQ
 export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
+const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 
 /**
@@ -137,6 +141,7 @@ export function createBot(side, { seed = 1 } = {}) {
   let lastHqHp = null; // the own HQ's health at the previous think
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
+  const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
 
@@ -217,17 +222,20 @@ export function createBot(side, { seed = 1 } = {}) {
     const combat = mine.filter((t) => hasGun(t.kind));
     const salvage = mine.filter((t) => t.kind === 'salvage');
     if (salvage.length) everSalvage = true;
-    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived)) // nobody sees (or can target) a unit still inside the bay
-     
-      .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp }));
+    const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived) && seesTank(match, side, t)) // nobody sees (or can target) a unit still inside the bay
+      .map((t) => ({ id: t.id, kind: t.kind, x: t.x, z: t.z, hp: t.hp, share: t.hp / RULES[t.kind].hp, at: now }));
     // Decisions about the enemy use what was seen a think ago (a reaction delay); a tank that
-    // has died since is left out (its wreck is on screen at once).
+    // has died or left its vision since is left out (a wreck is on screen at once; an attack needs sight).
     const alive = new Set(seenNow.map((e) => e.id));
     const foes = (prev ?? seenNow).filter((e) => alive.has(e.id));
     prev = seenNow;
+    // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR or their wreck.
+    for (const e of seenNow) lastSeen.set(e.id, e);
+    for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR || !match.tanks.some((t) => t.id === id && t.hp > 0)) lastSeen.delete(id);
+    const known = [...lastSeen.values()];
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
-    const buy = buyOrder(match, mine, combat, salvage, foes.filter((e) => hasGun(e.kind)).length);
+    const buy = buyOrder(match, mine, combat, salvage, known.filter((e) => hasGun(e.kind)).length, known);
     if (buy) orders.push(buy);
     const manual = salvage.filter((t) => !t.auto).map((t) => t.id);
     if (manual.length) orders.push({ type: 'auto', ids: manual, on: true, why: 'auto' });
@@ -254,7 +262,7 @@ export function createBot(side, { seed = 1 } = {}) {
     }
 
     // Repair: a retreated tank below RULES.repair.autoBelow of its hp, with no enemy near (as last seen), goes through the repair door.
-    const unsafe = (t) => foes.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
+    const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && t.hp < RULES.repair.autoBelow * RULES[t.kind].hp && !(repairAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       for (const t of hurt) { repairAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); }
@@ -372,7 +380,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   /** The buy order of this think, or null (see the header). */
-  function buyOrder(match, mine, combat, salvage, foeGuns) {
+  function buyOrder(match, mine, combat, salvage, foeGuns, known) {
     // One unit in the build queue at a time (the same queue as a player's): money is not locked up in it, and the kinds it counts stay right.
     if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
     const money = match.money?.[side] ?? 0;
@@ -387,7 +395,7 @@ export function createBot(side, { seed = 1 } = {}) {
     }
     let lights = 0, heavies = 0, hp = 0, foeHp = 0;
     for (const t of combat) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
-    for (const t of match.tanks) if (t.side === foe && t.hp > 0) foeHp += t.hp;
+    for (const e of known) foeHp += e.hp;
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
     if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
     const reserve = combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0;

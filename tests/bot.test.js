@@ -320,6 +320,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   m.money[0] = 151;
   assert.equal(nextBuy()?.kind, 'light');
   // Losing the fight (own health well below the enemy's): a heavy for each light.
+  for (const t of m.tanks) if (t.side === 1) { t.x = 170; t.z = 141; } // the enemy in sight: its health counts only when seen (t44)
   for (const t of m.tanks) if (t.side === 0) t.hp = t.kind === 'heavy' ? 30 : 10;
   m.money[0] = 1000;
   assert.equal(nextBuy()?.kind, 'heavy');
@@ -375,6 +376,7 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
   const mine = m.tanks.filter((t) => t.side === 0).length;
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy'), undefined, 'equal numbers: it saves for salvage');
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 380, z: 141 }));
+  for (const t of m.tanks) if (t.side === 1) { t.x -= 200; } // in sight of its start tanks: unseen ones do not count (t44)
   assert.ok(m.tanks.filter((t) => t.side === 1).length > mine);
   nextThink(m, bot); // the bot sees the enemy a think late
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'light', 'outnumbered: a light first');
@@ -466,3 +468,24 @@ test('repair: a retreated tank below the auto level goes through the repair door
   const near = setupRepair({ x: 170, z: 141 });
   for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
 });
+
+test('fog of war: the bot does not go for an enemy tank its side cannot see, and does once it is in sight', () => {
+  // A raider inside HQ_DEFEND_R but out of the vision of the HQ (80 m) and of the lights (70 m).
+  const m = staged([
+    { side: 0, kind: 'light', x: 98, z: 131 }, { side: 0, kind: 'light', x: 98, z: 151 },
+    { side: 1, kind: 'light', x: m0x() + 85, z: 141 },
+  ]);
+  const raider = m.tanks[2];
+  const bot = createBot(0, { seed: 1 });
+  nextThink(m, bot);
+  m.hqs[0].hp -= 50; // hit (by a hidden shooter): the defence is on, but there is nobody in sight to answer
+  for (let i = 0; i < 3; i++) {
+    assert.equal(nextThink(m, bot).find((o) => o.type === 'attack' && o.target === raider.id), undefined, 'no attack on an unseen tank');
+  }
+  raider.x = m0x() + 60; // now in sight of the HQ
+  let def = null;
+  for (let i = 0; i < 3 && !def; i++) def = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === raider.id);
+  assert.ok(def, 'an attack on the raider once it is seen');
+});
+
+function m0x() { return baseOf(fixture, 0).x; }
