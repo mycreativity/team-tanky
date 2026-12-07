@@ -15,6 +15,10 @@
 //    Shallows are translucent, so the red of the ground below shows through there; the deep
 //    sea hides the ground and with it the overlay. Water_view is not touched.
 //
+// Placement mode (story 09, setPlacement): the same honeycomb, only over the hexes of a building's placement area,
+// filled green where it fits and red where not, from a small per-hex texture the page fills from canPlace; behind its
+// own define (TERRAIN_PLACE), so it costs nothing when off either.
+//
 // Costs nothing when off: the GLSL is behind a define (TERRAIN_GRID), so the ground shader is
 // the same one as without this file. Turning it on recompiles the ground shader once and builds
 // the nav grid and its textures on first use.
@@ -32,6 +36,12 @@ uniform sampler2D uNavMask, uHexShare;
 uniform vec4 uNavGrid;   // minX, minZ, cell, 0
 uniform vec2 uNavSize;   // cells along x and z
 uniform vec4 uHexTable;  // q0, r0, nq, nr
+#endif
+#ifdef TERRAIN_PLACE
+uniform sampler2D uPlaceHex; // per hex: r 255 fits, g 255 does not, a 255 in the placement area
+uniform vec4 uPlaceTable;    // q0, r0, nq, nr
+#endif
+#if defined(TERRAIN_GRID) || defined(TERRAIN_PLACE)
 uniform vec2 uHexDim;    // metres across the flats, circumradius
 
 // the same as worldToHex in src/world/hexgrid.js
@@ -52,6 +62,26 @@ vec2 gridHexCenter(vec2 qr) {
 
 // Runs just before the colour is written (lit colour in outgoingLight, linear).
 export const GRID_MAIN = /* glsl */ `
+#ifdef TERRAIN_PLACE
+{
+  // placement mode (story 09): the hexes of the area, green where the building fits, red where not, with their edges
+  vec2 pxz = vTerrain.xz;
+  vec2 pqr = gridHex(pxz);
+  vec2 puv = (pqr - uPlaceTable.xy + 0.5) / uPlaceTable.zw;
+  if (all(greaterThanEqual(puv, vec2(0.0))) && all(lessThanEqual(puv, vec2(1.0)))) {
+    vec4 ph = texture2D(uPlaceHex, puv);
+    if (ph.a > 0.5) {
+      vec3 pc = ph.r > 0.5 ? vec3(0.3, 0.9, 0.38) : vec3(0.95, 0.25, 0.18);
+      vec2 pp = pxz - gridHexCenter(pqr);
+      vec3 ppr = vec3(abs(pp.x), abs(dot(pp, vec2(0.5, 0.8660254))), abs(dot(pp, vec2(-0.5, 0.8660254))));
+      float pedge = uHexDim.x * 0.5 - max(ppr.x, max(ppr.y, ppr.z));
+      float pline = 1.0 - smoothstep(0.0, max(length(fwidth(pxz)) * ${LINE_PX.toFixed(1)}, 0.15), pedge);
+      outgoingLight = mix(outgoingLight, pc, ph.r > 0.5 ? 0.38 : 0.22);
+      outgoingLight = mix(outgoingLight, mix(pc, vec3(1.0), 0.25), 0.85 * pline);
+    }
+  }
+}
+#endif
 #ifdef TERRAIN_GRID
 {
   vec2 gxz = vTerrain.xz;
@@ -109,7 +139,10 @@ export function createGridOverlay(level) {
     uNavSize: { value: new THREE.Vector2(1, 1) },
     uHexTable: { value: new THREE.Vector4(0, 0, 1, 1) },
     uHexDim: { value: new THREE.Vector2(HEX_FLAT, hexSize(HEX_FLAT)) },
+    uPlaceHex: { value: blank },
+    uPlaceTable: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
+  let place = null; // the placement texture
   let made = null;
 
   function build() {
@@ -134,6 +167,21 @@ export function createGridOverlay(level) {
   return {
     uniforms,
     prepare() { if (!made) build(); },
+    /**
+     * The placement hexes [{q, r, ok}] (story 09) into a small per-hex texture; null or [] frees it. The caller
+     * switches the TERRAIN_PLACE define (terrain_view.js setPlacement).
+     */
+    setPlacement(list) {
+      if (place) { place.dispose(); place = null; uniforms.uPlaceHex.value = blank; }
+      if (!list?.length) return;
+      let q0 = Infinity, q1 = -Infinity, r0 = Infinity, r1 = -Infinity;
+      for (const h of list) { q0 = Math.min(q0, h.q); q1 = Math.max(q1, h.q); r0 = Math.min(r0, h.r); r1 = Math.max(r1, h.r); }
+      const nq = q1 - q0 + 1, nr = r1 - r0 + 1, bytes = new Uint8Array(nq * nr * 4);
+      for (const h of list) { const k = ((h.r - r0) * nq + (h.q - q0)) * 4; bytes[k] = h.ok ? 255 : 0; bytes[k + 1] = h.ok ? 0 : 255; bytes[k + 3] = 255; }
+      place = texture(bytes, nq, nr, THREE.NearestFilter);
+      uniforms.uPlaceHex.value = place;
+      uniforms.uPlaceTable.value.set(q0, r0, nq, nr);
+    },
     /** After a lost WebGL context: the textures are made again from the nav data. */
     rebuild() { if (made) { made.mask.dispose(); made.share.dispose(); made = null; build(); } },
   };

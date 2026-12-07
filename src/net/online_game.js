@@ -76,7 +76,7 @@
 import * as THREE from 'three';
 import { createTankView } from '../render/tank_view.js';
 import { createCombatView } from '../render/combat_view.js';
-import { healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
+import { healthBarInto, smokePoints, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from '../ui/health_bars.js';
 import { createSelection } from '../input/selection.js';
 import { enemyInView, groundEvent, haveSalvage } from '../ui/hints.js';
 import { ownHqHit } from '../ui/moments.js';
@@ -147,7 +147,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
-  const structView = createStructureView(level);
+  const structView = createStructureView(level, stage);
   stage.scene.add(structView.group);
   let structures = [];
   let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null;
@@ -331,7 +331,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** Placement mode ends (no cost): the sheet, the hexes and the ghost go away. */
   function leavePlacement() {
     placing = null; ghost = null; buildOpen = false;
-    structView.setHexes([]); structView.setGhost(null);
+    terrain.setPlacement?.(null); structView.setGhost(null);
   }
 
   /** While placing: the page's grid in step with the known buildings and wrecks, the hexes coloured every HEX_EVERY s. */
@@ -342,7 +342,19 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks); hexesAt = -Infinity; }
     if (nowS() - hexesAt < HEX_EVERY) return;
     hexesAt = nowS();
-    structView.setHexes(candidateHexes(placeMatch, side, placing).map((c) => ({ x: c.x, z: c.z, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
+    terrain.setPlacement?.(candidateHexes(placeMatch, side, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
+  }
+
+  const _smoke = [], _hurt = [];
+  const maxHpOf = (kind) => RULES.structure?.[kind]?.hp;
+  /** The units that may smoke, and 2 or 3 roof points per damaged building (health_bars.js smokePoints). */
+  function smokeUnits(list) {
+    if (!structures.length) return list;
+    smokePoints(structures, maxHpOf, _hurt);
+    _smoke.length = 0;
+    for (const u of list) _smoke.push(u);
+    for (const p of _hurt) _smoke.push(p);
+    return _smoke;
   }
 
   const liveOfKind = (kind) => structures.reduce((n, k) => n + (k.side === side && k.kind === kind && !k.ruin ? 1 : 0), 0);
@@ -361,10 +373,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
       const it = barItems[n++];
       it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
+      it.progress = s.built < 1 ? s.built : null;
     }
     for (const u of units) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
+      it.progress = null; // the slot may have held a building's
       if (!healthBarInto(u, selection.has(u.id), it)) continue; // fill and tone straight into the slot
       const c = tanks.centreOf(u.id);
       if (!c) continue;
@@ -448,7 +462,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || !!bases?.animating || fade.fading; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading; },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -468,7 +482,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = (f.structures ?? []).map(withShape);
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
-      structView.update(structures, selStructure);
+      structView.update(structures, selStructure, dt);
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && (placing || buildOpen)) leavePlacement();
       if (placing) placementFrame(f);
@@ -483,7 +497,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         play.buildMode.setConfirmAt(at);
       }
       tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
-      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
+      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures);
         hud.update(hudArgs);

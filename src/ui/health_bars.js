@@ -89,9 +89,12 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
     bar.hidden = true;
     const fill = document.createElement('div');
     fill.className = 'health-fill';
-    bar.appendChild(fill);
+    const prog = document.createElement('div'); // a building's construction progress (story 09): a thin grey line under the bar
+    prog.className = 'health-progress';
+    prog.hidden = true;
+    bar.appendChild(fill); bar.appendChild(prog);
     element.appendChild(bar);
-    bars.push({ bar, fill, x: NaN, y: NaN, f: -1, tone: '', shown: false });
+    bars.push({ bar, fill, prog, x: NaN, y: NaN, f: -1, p: -1, tone: '', shown: false });
   }
   parent.appendChild(element);
   // Read once per resize, not every frame; read again while it is empty (the HUD hidden: the
@@ -116,8 +119,26 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
         if (x !== b.x || y !== b.y) { b.x = x; b.y = y; b.bar.style.transform = `translate(${x}px, ${y}px)`; }
         const f = Math.round(it.fill * 100);
         if (f !== b.f) { b.f = f; b.fill.style.transform = `scaleX(${f / 100})`; }
+        const p = it.progress == null ? -1 : Math.round(it.progress * 100);
+        if (p !== b.p) { b.p = p; b.prog.hidden = p < 0; if (p >= 0) b.prog.style.transform = `scaleX(${p / 100})`; }
         if (it.tone !== b.tone) { b.tone = it.tone; b.bar.dataset.tone = it.tone; }
       }
     },
   };
+}
+
+/**
+ * Damage smoke points for the combat view (render/combat_view.js smokeHurt; the page's online_game.js adds them to the units): 2 or 3 points on the roof of every damaged,
+ * standing building of `list`, each {x, z, lift, heading, hp, maxHp} (maxHp from `maxOf(kind)`).
+ */
+export function smokePoints(list, maxOf, out = []) {
+  out.length = 0;
+  for (const s of list) {
+    const max = maxOf(s.kind);
+    if (s.ruin || (s.built ?? 1) < 1 || !(max > 0) || s.hp >= max) continue; // no smoke while it is built (its hit points are still rising)
+    const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = s.height;
+    const pts = s.length * s.width > 80 ? [[-0.25, 0.2], [0.2, -0.25], [0.05, 0.3]] : [[-0.2, 0.15], [0.2, -0.15]];
+    for (const [u, v] of pts) out.push({ x: s.x + u * s.length * c - v * s.width * n, z: s.z + u * s.length * n + v * s.width * c, lift, heading: s.heading, hp: s.hp, maxHp: max });
+  }
+  return out;
 }

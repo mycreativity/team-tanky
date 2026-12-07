@@ -355,3 +355,16 @@ test('page helpers: the build card state, the hint, and the "under attack" line 
   assert.equal(mo.update(25, 0, null, false, 'test').seq, seq, 'at most every 10 s');
   assert.equal(mo.update(31.5, 0, null, false, 'test').seq, seq + 1);
 });
+
+test('damage smoke: 2 or 3 roof points per damaged finished building; none while built, at full health or as a ruin', async () => {
+  const { smokePoints } = await import('../src/ui/health_bars.js');
+  const s = { id: 200000, kind: 'test', x: 0, z: 0, heading: 0, length: 8, width: 8, height: 4, hp: 100, built: 1, ruin: false };
+  const max = () => 400;
+  const pts = smokePoints([s], max);
+  assert.equal(pts.length, 2);
+  for (const p of pts) { assert.equal(p.lift, 4); assert.equal(p.maxHp, 400); assert.ok(Math.abs(p.x) <= 4 && Math.abs(p.z) <= 4, 'on the roof'); }
+  assert.equal(smokePoints([{ ...s, length: 12, width: 10 }], max).length, 3, 'a big roof');
+  assert.equal(smokePoints([{ ...s, built: 0.5 }], max).length, 0, 'being built');
+  assert.equal(smokePoints([{ ...s, hp: 400 }], max).length, 0, 'unhurt');
+  assert.equal(smokePoints([{ ...s, ruin: true }], max).length, 0, 'ruin');
+});

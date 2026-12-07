@@ -57,6 +57,7 @@ import { RULES } from '../sim/rules.js';
 
 export const STALE_EFFECTS = 0.5; // seconds behind render time after which a snapshot's effects are dropped
 export const MAX_PENDING = 60; // snapshots (about 4 s) waiting for a frame at most
+const STRUCTURE_EASE = 0.15; // seconds: a building's drawn build progress and hit points follow the snapshots'
 const EFFECTS = new Set(['shot', 'hit', 'miss', 'destroyed']);
 
 /**
@@ -111,7 +112,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let soot = [];
-  let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's: static, not interpolated
+  let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
+  const eased = new Map(); // id -> {built, hp} as last drawn
+  let easedAt = null;
   const hq = [RULES.hq.hp, RULES.hq.hp]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
@@ -137,6 +140,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     craters = [];
     soot = [];
     structures = [];
+    eased.clear(); easedAt = null;
     hq[0] = hq[1] = RULES.hq.hp;
     routes = {};
     money = [0, 0];
@@ -186,6 +190,21 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       result = { winner: e.winner ?? null, reason: e.reason };
       if (e.stats) stats = e.stats;
     }
+  }
+
+  /** The buildings with `built` and `hp` moved towards the newest message's by STRUCTURE_EASE s (a snapshot comes 4 times a second); a ruin snaps. */
+  function easeStructures(list, now) {
+    const k = easedAt === null ? 1 : 1 - Math.exp(-Math.max(0, now - easedAt) / STRUCTURE_EASE);
+    easedAt = now;
+    const out = [];
+    for (const s of list) {
+      let e = eased.get(s.id);
+      if (!e || s.ruin) { e = { built: s.built, hp: s.hp }; eased.set(s.id, e); }
+      else { e.built += (s.built - e.built) * k; e.hp += (s.hp - e.hp) * k; }
+      out.push({ ...s, built: s.built >= 1 ? 1 : Math.min(e.built, s.built), hp: e.hp });
+    }
+    if (eased.size > list.length) { const ids = new Set(list.map((s) => s.id)); for (const id of eased.keys()) if (!ids.has(id)) eased.delete(id); }
+    return out;
   }
 
   return {
@@ -270,7 +289,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, structures, hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;

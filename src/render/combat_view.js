@@ -442,12 +442,12 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < units.length; k++) {
       const u = units[k];
-      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2, u.z), 8))) continue; // off screen: no smoke, no frames
-      const max = RULES[u.kind]?.hp;
+      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2 + (u.lift ?? 0), u.z), 8))) continue; // off screen: no smoke, no frames
+      const max = u.maxHp ?? RULES[u.kind]?.hp; // buildings' smoke points carry theirs (ui/health_bars.js smokePoints)
       if (!(u.hp > 0) || !(max > 0)) continue;
       const level = smokeLevel(u.hp, max, RULES.damageSmoke);
       if (level) smoking++;
-      if (level) emitDamageSmoke(fx, level, u.x, groundAt(u.x, u.z), u.z, u.heading ?? 0, dt, Math.random);
+      if (level) emitDamageSmoke(fx, level, u.x, groundAt(u.x, u.z) + (u.lift ?? 0), u.z, u.heading ?? 0, dt, Math.random);
     }
   }
 

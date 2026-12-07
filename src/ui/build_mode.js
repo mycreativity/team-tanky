@@ -4,7 +4,8 @@
 //     and only when there is a structure kind at all (structures.js STRUCTURES; none until stories 06 and 05).
 //   - The sheet: a row above the buy panel with one card per kind: name, price and a state (cardStateInto): 'ready',
 //     'short' (dimmed, still tappable: the caller gives the refused cue) or 'full' (greyed, "Max N"). A tap on a card
-//     picks the kind (onPick); a tap on [Build] again closes the sheet or leaves placement mode (onToggle).
+//     picks the kind (onPick); a tap on [Build] again closes the sheet or leaves placement mode (onToggle); a tap
+//     anywhere else closes the sheet (onCancel).
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
@@ -55,6 +56,9 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
   confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
   confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
   layer.append(sheet, line, confirm);
+  document.addEventListener('pointerdown', (e) => {
+    if (!sheet.hidden && !sheet.contains(e.target) && !button.contains(e.target)) onCancel();
+  }, true);
 
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };

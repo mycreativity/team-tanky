@@ -598,6 +598,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
 #health-bars .health-bar[data-tone="critical"] .health-fill { background: var(--danger); }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--you); }
+#health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: #b8b8b8; transform-origin: left center; }
 
 
 /* The online lobby (ui/play_overlay.js): a card in the middle with [Play] or [Rematch], and a
