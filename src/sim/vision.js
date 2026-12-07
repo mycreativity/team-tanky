@@ -6,12 +6,19 @@
 //
 // visibleTo(match, side, x, z)       is the point in the side's vision? side null: always (spectator)
 // seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo
+// eventVisibleTo / maskEvent         which events a side is told of, and what a told event still hides
 // buildVisionGrid(match, side, out)  fills `out` ({cell, nx, nz, minX, minZ, data: Uint8Array})
 //                                    with 255 inside the union and 0 outside, one value per cell
 //                                    centre (VISION_CELL metres): the view turns it into a texture.
 //                                    `edge` > 0 (metres) softens each circle's rim into a ramp
 //                                    centred on its radius (127 at the radius itself).
 //                                    Allocation-free when `out` is reused (createVisionGrid).
+//
+// Design decision (owner's default): being shot at reveals the shooter. A 'shot' is sent when either end
+// is in vision, so a hidden enemy that fires on a tank we see shows its muzzle flash and the shell's
+// origin (position only). maskEvent drops the hidden shooter's tank id from that 'shot' (an HQ launcher
+// is public), and the killer's `by` from a 'destroyed' when the killer is hidden. A 'towed' event always
+// passes (the wreck position is public); 'salvaged' stays hidden; 'wreckMoved' follows the wreck's own spot.
 
 import { RULES } from './rules.js';
 
@@ -82,12 +89,26 @@ export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
   switch (e.type) {
     case 'shot': return visibleTo(match, side, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
-    case 'hit': case 'miss': return visibleTo(match, side, e.x, e.z);
-    case 'halted': case 'towed': case 'salvaged': case 'built': {
+    case 'hit': case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
+    case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
       return t ? visibleTo(match, side, t.x, t.z) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
     default: return true; // destroyed (leaves a wreck, static), dropped, crater, soot, queued, ended
   }
+}
+
+/** Is the tank `id` (not an HQ) one `side` cannot see? Unknown ids count as hidden. */
+function hiddenTank(match, side, id) {
+  const t = match.tanks.find((k) => k.id === id);
+  return !t || !seesTank(match, side, t);
+}
+
+/** `e` as `side` may read it: the same event, or a copy without a hidden shooter's or killer's tank id. */
+export function maskEvent(match, side, e) {
+  if (side !== 0 && side !== 1) return e;
+  if (e.type === 'shot' && e.id >= 0 && !visibleTo(match, side, e.x, e.z) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; }
+  if (e.type === 'destroyed' && e.by >= 0 && hiddenTank(match, side, e.by)) { const { by, ...rest } = e; return rest; }
+  return e;
 }

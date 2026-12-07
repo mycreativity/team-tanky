@@ -162,3 +162,58 @@ test('unit fade: own at once, an enemy over FADE_S in and out, ghosts after it i
   // own null: everything passes through (spectator, after the result)
   assert.deepEqual(f.update([own, foe], null, 0.1), [own, foe]);
 });
+
+test('fog review: routes hide a hidden target, towed always passes, wreckMoved by its own spot, own money/stats only', () => {
+  const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
+  const [a, b] = m.tanks;
+  Object.assign(a, { target: b.id, dest: { x: 280, z: 100 }, path: [{ x: 200, z: 100 }, { x: 280, z: 100 }], sight: false });
+  const hidden = encodeSnap(m, [], 0, 0).routes[a.id];
+  assert.deepEqual(hidden, { dest: null, path: null, target: null, sight: null }, 'a hidden target leaks no route');
+  b.x = 100 + 20; b.z = 100;
+  assert.equal(encodeSnap(m, [], 0, 0).routes[a.id].target, b.id, 'seen: the route is sent');
+  b.x = 300;
+  // towed: the wreck is public, so the event always passes; salvaged stays hidden
+  b.kind = 'salvage';
+  assert.equal(eventVisibleTo(m, 0, { type: 'towed', id: b.id, wreck: 9, side: 1, kind: 'light' }), true);
+  assert.equal(eventVisibleTo(m, 0, { type: 'salvaged', id: b.id, side: 1, wreck: 9, kind: 'light', value: 5 }), false);
+  // wreckMoved follows the wreck's own spot
+  assert.equal(eventVisibleTo(m, 0, { type: 'wreckMoved', wreck: 9, x: 300, z: 100 }), false);
+  assert.equal(eventVisibleTo(m, 0, { type: 'wreckMoved', wreck: 9, x: 110, z: 100 }), true);
+  // money, rate, stats: the receiver's own side only, a spectator and a finished match both
+  m.money = [10, 20]; m.rate = [1, 2];
+  m.stats = [{ destroyed: 1, lost: 0, shots: 3, hits: 2 }, { destroyed: 0, lost: 1, shots: 4, hits: 1 }];
+  const f = encodeFull(m, 0);
+  assert.deepEqual([f.money, f.rate], [[10, null], [1, null]]);
+  assert.equal(f.stats[0].shots, 3); assert.equal(f.stats[1], null);
+  assert.deepEqual(encodeSnap(m, [], 0, 1).money, [null, 20]);
+  assert.deepEqual(encodeFull(m, null).money, [10, 20]);
+  assert.equal(encodeFull(m, null).stats[1].shots, 4);
+  m.result = { winner: 0, reason: 'base' };
+  assert.equal(encodeFull(m, 0).stats[1].shots, 4, 'the end screen compares both');
+});
+
+test('fog review: a hidden shooter keeps its muzzle flash but not its id; a hidden killer is not named', () => {
+  const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
+  const [a, b] = m.tanks;
+  const shot = { type: 'shot', id: b.id, shell: 5, target: a.id, x: 300, y: 2, z: 100, to: { x: 105, y: 1, z: 100 }, flight: 1 };
+  const [s] = encodeSnap(m, [shot], 0, 0).events;
+  assert.equal(s.id, undefined, 'no id');
+  assert.equal(s.x, 300, 'but the position');
+  assert.equal(encodeSnap(m, [shot], 0, 1).events[0].id, b.id, 'its own side keeps it');
+  const hq = { ...shot, id: -2 };
+  assert.equal(encodeSnap(m, [hq], 0, 0).events[0].id, -2, 'an HQ launcher is public');
+  const kill = { type: 'destroyed', id: a.id, side: 0, kind: 'light', x: 100, z: 100, heading: 0, by: b.id };
+  assert.equal('by' in encodeSnap(m, [kill], 0, 0).events[0], false);
+  assert.equal(encodeSnap(m, [kill], 0, 1).events[0].by, b.id);
+  b.x = 110;
+  assert.equal(encodeSnap(m, [kill], 0, 0).events[0].by, b.id, 'a seen killer is named');
+});
+
+test('unit fade: a unit that dies explodes in place, no ghost', () => {
+  const f = createUnitFade();
+  const own = { id: 1, side: 0 }, foe = { id: 2, side: 1 };
+  for (let i = 0; i < 5; i++) f.update([own, foe], 0, 0.1);
+  const out = f.update([own], 0, 0.1, null, [{ type: 'destroyed', id: 2 }]);
+  assert.deepEqual(out, [own]);
+  assert.equal(f.fading, false);
+});

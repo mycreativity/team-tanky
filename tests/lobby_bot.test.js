@@ -486,3 +486,18 @@ test('fog of war: each player is sent only its own tanks and what its side sees,
   assert.ok(idsOf(env.last(a, 'snap')).includes(enemy.id), 'seen: sent');
   assert.ok(idsOf(env.last(b, 'snap')).includes(own.id), 'and the other way round');
 });
+
+test('fog of war: an attack order on a tank the side cannot see is refused', () => {
+  const env = setup({ botWait: null });
+  const a = env.join(), b = env.join();
+  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(b, { type: 'play' });
+  const m = env.lobby.match;
+  const sa = env.last(a).side;
+  const own = m.tanks.find((t) => t.side === sa);
+  const enemy = m.tanks.find((t) => t.side !== sa);
+  Object.assign(enemy, { x: own.x + 900, z: own.z, prevX: own.x + 900, prevZ: own.z });
+  env.lobby.message(a, { type: 'attack', ids: [own.id], target: enemy.id });
+  env.lobby.step(); env.lobby.step();
+  assert.equal(own.target ?? null, null, 'refused'); // a hidden target's route: tests/vision.test.js
+});

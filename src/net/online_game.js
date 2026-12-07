@@ -373,7 +373,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       if (f.newMatch) fade.reset();
-      tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
+      tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);

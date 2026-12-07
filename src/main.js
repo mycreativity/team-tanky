@@ -100,6 +100,7 @@ import { createCameraRig } from './render/camera_rig.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
+import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
 import { createDecalsView } from './render/decals_view.js';
@@ -480,7 +481,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(),
+        tank: tankLine(), samplers: samplerCounts(stage.renderer),
       });
     }
     if (drawnContinuously) {
@@ -973,7 +974,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       routeUnits.length = 0;
       for (const t of match.tanks) if (selection.has(t.id)) routeUnits.push(t);
       tanks.showRoutes(routeUnits);
-      shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen);
+      shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen, play.events);
       tanks.update(shown, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;

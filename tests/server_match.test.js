@@ -318,7 +318,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.deepEqual(f.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(f.craters.length >= 1);
     assert.equal(f.tanks.length, OWN_TANKS);
-    assert.deepEqual(f.money, match.money.map((v) => Math.round(v * 100) / 100), 'and the money');
+    assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null], 'and its own money');
     assert.ok(f.routes[own[0]], 'own routes in the full state');
     // Then snaps carry on from where the full state ended.
     const s = await a2.snap();
@@ -798,27 +798,27 @@ test('a lone player plays the computer after BOT_WAIT on the real server; the bo
   });
 });
 
-test('buying online: the unit is queued and built; both pages see the same money, the queue comes to the buyer only, a reconnect restores it, onlookers cannot buy', async () => {
+test('buying online: the unit is queued and built; each page sees only its own money, the queue comes to the buyer only, a reconnect restores it, onlookers cannot buy', async () => {
   const oldTime = RULES.buildTime.heavy;
   RULES.buildTime.heavy = 2; // seconds of match time: a real-time test cannot wait for 15
   try {
     await withServer({}, async (server) => {
       const { a, b, tokenA, fa, fb } = await twoPlayers(server);
       const match = server.lobby.match;
-      assert.deepEqual(fa.money, [RULES.startMoney, RULES.startMoney]);
-      assert.deepEqual(fb.money, fa.money);
-      assert.deepEqual(fa.rate, [RULES.income, RULES.income]);
+      assert.deepEqual(fa.money, [RULES.startMoney, null]);
+      assert.deepEqual(fb.money, [null, RULES.startMoney]);
+      assert.deepEqual(fa.rate, [RULES.income, null]);
       assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
       match.money = [300, 300]; // the start holds no money: give both sides enough for a heavy
-      // a buys a heavy: it is queued (not spawned); both pages see side 0's money drop, only a sees the queue.
+      // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'heavy' });
       const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
-      const sb = await b.snap((m) => m.money[0] < 300, 'the buy on b');
+      const sb = await b.snap(() => true, 'a snap on b');
       assert.deepEqual(sa.build.queue, ['heavy']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
       assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
       assert.ok(sa.money[0] < 300 - RULES.cost.heavy + 10, `side 0 paid (${sa.money[0]})`);
-      assert.deepEqual(sa.money, sb.money, 'the same money on both pages');
+      assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a heavy.
       a.send({ type: 'buy', kind: 'heavy' });
       assert.deepEqual(await a.next((m) => m.type === 'refused'), { type: 'refused', reason: 'money', buy: 'heavy' });
@@ -830,7 +830,7 @@ test('buying online: the unit is queued and built; both pages see the same money
       await a2.welcome('playing');
       const f = await a2.full();
       assert.equal(f.build.queue[0], 'heavy', 'the queue is restored');
-      assert.deepEqual(f.money, match.money.map((v) => Math.round(v * 100) / 100));
+      assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null]);
       assert.equal(f.stats[0].bought, 1);
       // Built: the tank drives out of the bay (an `exit` in its tuple while it does) and takes orders after.
       const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'heavy'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'heavy');
