@@ -9,7 +9,7 @@
 // Combat changes the navigation grid (a wreck blocks its cells), so every match needs a grid
 // of its own.
 //
-// The start: each side gets RULES.duelStart tanks in a loose block in front of its base
+// The start: each side gets RULES.duelStart tanks (none by default: the match starts with RULES.startMoney to buy with) in a loose block in front of its base
 // (side 0 the bay base, side 1 the massif base), START_AHEAD metres towards the centre of
 // the island (the midpoint between the two bases), light tanks in front, every tank facing
 // that centre. The block uses the group slots below with START_GAP between slots (two heavy
@@ -136,9 +136,8 @@ function addScrap(match) {
 
 /**
  * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
- * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart tanks per side in front
- * of their bases (with `opening: false`; by default they start inside the bases and drive out
- * one after the other, see build.js). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
+ * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart tanks per side (none by default;
+ * with `opening: false` in front of their bases, else inside the bases driving out one after the other, see build.js). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
  * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out.
  */
 export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, opening = true, scrap = true } = {}) {

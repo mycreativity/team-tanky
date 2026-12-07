@@ -1,4 +1,3 @@
-import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND } from '../src/world/level.js';
