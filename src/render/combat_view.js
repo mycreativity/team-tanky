@@ -42,7 +42,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, spawn,
+  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, burstOffsets, trackBursts, spawn,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -339,13 +339,22 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
+  const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
     let n = 0;
-    const list = shells ?? [];
+    const isMg = (sh) => KINDS_TABLE[kindOf(sh.shooter)]?.shot === 'mg';
+    trackBursts(burstTail, shells, now, isMg);
+    // Live cannon shells, then every machine-gun shell still in its burst (landed ones too).
+    const list = (shells ?? []).filter((sh) => !isMg(sh)).concat([...burstTail.values()]);
     for (let k = 0; k < list.length && n < TRACER_MAX; k++) {
       const sh = list[k];
-      if (!tracerAt(sh, now, TRACER.trail.length, seg)) continue;
+      const mg = isMg(sh);
+      const offs = burstOffsets(mg);
+      for (let b = 0; b < offs.length && n < TRACER_MAX; b++) {
+      if (b > 0 && now - offs[b] < sh.t0) continue; // this tracer is not fired yet
+      if (!tracerAt(sh, now - offs[b], TRACER.trail.length, seg)) continue;
       // The slug: a short dark piece at the head along the flight line, at least
       // TRACER.minPx long on screen (it may reach back into the barrel at launch).
       let ux = seg.dx, uy = seg.dy, uz = seg.dz;
@@ -356,9 +365,10 @@ export function createCombatView(stage, level, opts = {}) {
         const dist = Math.hypot(seg.hx - camera.position.x, seg.hy - camera.position.y, seg.hz - camera.position.z);
         headLen = Math.max(headLen, TRACER.minPx * dist * pxWorld);
       }
-      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, TRACER.head.halfPx, headRgb, TRACER.head.alpha, TRACER.head.alpha);
-      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, TRACER.trail.halfPx, trailRgb, TRACER.trail.alpha, 0);
+      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, TRACER.head.halfPx * (mg ? 0.7 : 1), headRgb, TRACER.head.alpha, TRACER.head.alpha);
+      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, TRACER.trail.halfPx * (mg ? 0.7 : 1), trailRgb, TRACER.trail.alpha, 0);
       n++;
+      }
     }
     tracers.visible = n > 0;
     if (!n) return;
@@ -404,7 +414,11 @@ export function createCombatView(stage, level, opts = {}) {
           let dx = (e.to?.x ?? e.x + 1) - e.x, dz = (e.to?.z ?? e.z) - e.z;
           const l = Math.hypot(dx, dz) || 1;
           dx /= l; dz /= l;
-          emitShot(fx, e.x, e.y, e.z, dx, dz, KINDS_TABLE[kindOf(e.id)]?.shot === 'heavy', groundAt(e.x, e.z), Math.random);
+          if (KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
+            // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
+            burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
+          }
+          emitShot(fx, e.x, e.y, e.z, dx, dz, KINDS_TABLE[kindOf(e.id)]?.shot === 'heavy', groundAt(e.x, e.z), Math.random, KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' ? 0.45 : undefined);
           break;
         }
         case 'hit':
@@ -486,6 +500,7 @@ export function createCombatView(stage, level, opts = {}) {
     pointCaps(look, _size.y, gpuMaxPx, caps);
     tMaterial.uniforms.uViewport.value.set(_size.x / 2, _size.y / 2);
     tMaterial.uniforms.uPxRatio.value = pxRatio;
+    lastNow = now;
     drawShells(shells, now, camera);
     rocketTrail(shells, now, dt, camera);
 
@@ -540,6 +555,7 @@ export function createCombatView(stage, level, opts = {}) {
       stamped.clear();
       sooted.clear();
       tracers.visible = false;
+      burstTail.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */

@@ -97,7 +97,6 @@ const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
-const NO_SHELLS = [];
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
 
@@ -386,7 +385,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       if (f.newMatch) fade.reset();
       tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
-      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
+      combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);

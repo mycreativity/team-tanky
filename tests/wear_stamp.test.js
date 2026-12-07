@@ -528,3 +528,14 @@ test('two soot marks overlapping keep the maximum', () => {
   const before = sootAt(a, 50, 30);
   assert.ok(sootAt(b, 50, 30) >= before);
 });
+
+test('a buggy stamp decodes to two narrow tyre lines, lighter in mud', () => {
+  assert.equal(KIND_NAMES[KIND_CODE.buggy], 'buggy');
+  const g = grid();
+  stampNewTracks(g, log(straight(20, 30, 10, 1, 0, KIND_CODE.buggy)));
+  const zl = 30 + GAUGE.buggy, zm = 30;
+  assert.ok(at(g, 25, zl)[0] >= 100, 'a line under the tyre');
+  assert.equal(at(g, 25, zm)[0], 0, 'untouched between the tyres');
+  assert.equal(at(g, 25, zl + BAND.buggy)[0], 0, 'a narrow line');
+  assert.ok(at(g, 25, zl)[3] < 160 && at(g, 25, zl)[3] > 0, 'less wet than a tank band (255)');
+});
