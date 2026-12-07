@@ -278,7 +278,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     $('sounds').hidden = !snd; $('dash').hidden = !dsh;
     for (const b of root.querySelectorAll('.tab')) b.setAttribute('aria-current', String(b.dataset.section === id));
     if (snd) { sounds ??= createSoundsSection({ pane: $('sounds'), stopButton: $('stopAll'), storage, fetchFn }); document.title = 'team-tanky admin: Sounds'; }
-    else if (dsh) { if (dash) dash.refresh(); else dash = createDashboardSection({ pane: $('dash'), storage, tokenKey: TOKEN_KEY, fetchFn }); sounds?.stopAll(); document.title = 'team-tanky admin: Dashboard'; }
+    else if (dsh) { if (dash) dash.refresh(); else dash = createDashboardSection({ pane: $('dash'), storage, tokenKey: TOKEN_KEY, fetchFn, ask }); sounds?.stopAll(); document.title = 'team-tanky admin: Dashboard'; }
     else { sounds?.stopAll(); document.title = 'team-tanky admin'; }
     try { history.replaceState(null, '', id === 'rules' ? location.pathname + location.search : `${location.pathname}${location.search}#${id}`); } catch { /* no history */ }
   };

@@ -46,7 +46,7 @@ export function renderInsights(r) {
 }
 
 /** Builds the pane; returns {refresh}. The games are fetched on build and on [Refresh]. */
-export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a) }) {
+export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t) }) {
   pane.innerHTML = `<div class="dash"><div class="dash-bar"><select id="dmode" aria-label="Mode"><option value="">All modes</option><option>online</option><option>computer</option><option>auto-bot</option></select>
     <select id="dlvl" aria-label="Level"><option value="">All levels</option></select>
     <button id="dref">Refresh</button></div><div id="dbody" role="status"></div></div>`;
@@ -55,14 +55,20 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
   const draw = () => {
     if (games) $('dbody').innerHTML = games.length ? renderInsights(insights(games, { mode: $('dmode').value || null, level: $('dlvl').value || null })) : '<p class="dash-msg">No matches in the game log yet.</p>';
   };
-  const say = (n, t) => { if (n !== seq) return; games = null; $('dbody').innerHTML = `<p class="dash-msg">${esc(t)}</p>`; };
+  // withToken: the message gets a button that asks for the admin token here, keeps it and loads again
+  const say = (n, t, withToken = false) => {
+    if (n !== seq) return;
+    games = null;
+    $('dbody').innerHTML = `<p class="dash-msg">${esc(t)}</p>${withToken ? '<p><button id="dtok">Enter admin token</button></p>' : ''}`;
+    if (withToken) $('dtok').onclick = () => { const v = (ask('Admin token (kept in this browser)') ?? '').trim(); if (v) { try { storage.setItem(tokenKey, v); } catch { /* ignore */ } refresh(); } };
+  };
   async function refresh() {
     const n = ++seq;
     const token = storage?.getItem?.(tokenKey);
-    if (!token) return say(n, 'No admin token yet: press Token on the Rules tab and enter it, then Refresh.');
+    if (!token) return say(n, 'The Dashboard needs the admin token.', true);
     try {
       const r = await fetchFn('/admin/api/games', { headers: { Authorization: `Bearer ${token}` } });
-      if (r.status === 401) return say(n, 'Wrong token: set it again with Token on the Rules tab.');
+      if (r.status === 401) { try { storage.removeItem(tokenKey); } catch { /* ignore */ } return say(n, 'Wrong token: it was forgotten. Enter it again.', true); }
       if (r.status === 503) return say(n, 'The server has no ADMIN_TOKEN (32+ characters), so the game log is not available here.');
       if (!r.ok) return say(n, `The server answered ${r.status}.`);
       const got = (await r.json()).games ?? [];
