@@ -266,8 +266,8 @@ export const FLASH_JITTER = { side: 0.15, size: 0.2 }; // metres sideways, share
  * The muzzle flash and smoke puff of a shot from the muzzle (x, y, z), firing along the unit
  * direction (dx, dz) on the ground plane; `heavy` a bigger flash. `floor` the ground height.
  */
-export function emitShot(fx, x, y, z, dx, dz, heavy, floor, rand) {
-  const s = heavy ? 1.3 : 1;
+export function emitShot(fx, x, y, z, dx, dz, heavy, floor, rand, scale = heavy ? 1.3 : 1) {
+  const s = scale; // the machine gun's small flash passes 0.45
   // Three soft overlapping discs along the gun, the biggest at the muzzle, each a little off
   // the line and of its own size, so they read as one short tapered flash, not a row of beads.
   for (let f = 0; f < FLASHES.length; f++) {
@@ -538,6 +538,10 @@ export function clearFx(fx) {
  * returns true, or returns false when the shell has landed (now >= t0 + flight). Before t0
  * (the drawn time lags the sim by up to a step) it sits at the muzzle.
  */
+export const MG_BURST = [0, 0.06, 0.12]; // seconds behind the sim shot: the buggy's three tracers
+/** The time offsets one shell is drawn at: a machine gun's shot is a burst of three tracers. */
+export const burstOffsets = (mg) => (mg ? MG_BURST : [0]);
+
 export function tracerAt(shell, now, trail, out) {
   const flight = shell.flight > 0 ? shell.flight : 1e-6;
   const k = (now - shell.t0) / flight;

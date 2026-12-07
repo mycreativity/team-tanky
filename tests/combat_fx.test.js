@@ -379,3 +379,11 @@ test('at most FIRE_MAX wrecks burn; the oldest goes to smoulder, and every wreck
   assert.equal(laneCount(fx.matte, 'flame'), 0, 'no flames left');
   assert.ok(laneCount(fx.matte, 'plume') > 0, 'light smoke');
 });
+
+test('a machine gun shot is three tracers 0.06 s apart; a cannon shot one', async () => {
+  const { burstOffsets } = await import('../src/render/combat_fx.js');
+  const o = burstOffsets(true);
+  assert.equal(o.length, 3);
+  assert.ok(Math.abs(o[1] - o[0] - 0.06) < 1e-9 && Math.abs(o[2] - o[1] - 0.06) < 1e-9);
+  assert.deepEqual(burstOffsets(false), [0]);
+});

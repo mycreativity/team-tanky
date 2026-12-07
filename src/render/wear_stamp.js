@@ -91,6 +91,7 @@ KIND_NAMES[0] = 'unknown';
 for (const [k, v] of Object.entries(KINDS)) KIND_NAMES[v.code] = k;
 export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, salvage: 1.2, buggy: 0.75 }; // metres, stamp to band centre
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71, salvage: 0.6, buggy: 0.25 }; // metres, band width
+export const WEAR_AMOUNT = { buggy: 0.6 }; // a light car presses mud less: its wet share (default 1)
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, salvage: 5.8, buggy: 3.0 }; // metres, a track's length on the ground
 
 // G = 255 inside `core` radii, falling linearly to 0 at `outer` (past the rim the apron of
@@ -315,7 +316,7 @@ export function bandRect(layout, cx, cz, fx, fz, hl, hw) {
  * and half width `hw`; `bin` its heading bin, or -1 for churn; `messy` > 0 seeds the turning
  * noise and softens the ends.
  */
-function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
+function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy, amount = 1) {
   const endSoft = messy ? PIVOT_END_SOFT : 0;
   const L = grid.layout, c = L.cell;
   // The texel's true offset across the band (v), signed along the bin's own cross direction,
@@ -339,7 +340,7 @@ function stampBand(grid, cx, cz, fx, fz, hl, hw, wet, bin, messy) {
       let cov = cu > 0 ? cu * cv : 0;
       if (cov > 0 && messy) cov *= 0.55 + 0.6 * smoothNoise(i, j, messy);
       const val = Math.min(255, Math.round(cov * 255));
-      const wetVal = wet ? Math.round(Math.min(1, (reach - u) / WET_REACH) * cv * 255) : 0;
+      const wetVal = wet ? Math.round(Math.min(1, (reach - u) / WET_REACH) * cv * 255 * amount) : 0;
       if (val === 0 && wetVal <= 0) continue;
       const tile = tileOf(grid, tz * L.tilesX + Math.floor(i / WEAR_TILE));
       const o = (oz + (i % WEAR_TILE)) * 4;
@@ -358,11 +359,11 @@ export function drawStamp(grid, data, k) {
   const x = data[o], z = data[o + 1], heading = data[o + 2], wet = data[o + 3] > 0.5, flags = data[o + 4] | 0;
   const kind = KIND_NAMES[flags & 15] ?? 'unknown';
   const fx = Math.cos(heading), fz = Math.sin(heading);
-  const g = GAUGE[kind];
+  const g = GAUGE[kind], amt = WEAR_AMOUNT[kind] ?? 1;
   if ((flags & STAMP_PIVOT) === 0) {
     const hl = TRACK_SPACING / 2 + STAMP_OVERLAP, hw = BAND[kind] / 2, bin = headingBin(heading);
-    stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, bin, 0);
-    stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, bin, 0);
+    stampBand(grid, x - fz * g, z + fx * g, fx, fz, hl, hw, wet, bin, 0, amt);
+    stampBand(grid, x + fz * g, z - fx * g, fx, fz, hl, hw, wet, bin, 0, amt);
     return;
   }
   const hl = LENGTH[kind] / 2, hw = (BAND[kind] / 2) * PIVOT_WIDEN;
