@@ -78,6 +78,8 @@ export const RULES = {
   repair: { rate: 5, autoBelow: 0.4, quietTime: 3, grace: 15 },
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
+  // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
+  vision: { light: 70, heavy: 55, salvage: 45, base: 80 },
   abandonTime: 120, // seconds with both players gone before a match ends
 };
 

@@ -21,6 +21,7 @@ export const LIMITS = {
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, treeCover: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
   'soot.factor': NONNEG, 'soot.hq': NONNEG,
+  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.base': NONNEG,
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG,
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
   income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS,

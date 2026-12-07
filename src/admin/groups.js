@@ -11,7 +11,7 @@ export const BY_KEY = {
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
-  uphillMin: 'Slopes', reloadJitter: 'Match',
+  vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
 export const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
@@ -68,6 +68,10 @@ const E = {
   'duelStart.heavy': 'Heavy tanks each side starts the duel with. Higher: a stronger opening force; 0 means light tanks only.',
   'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
   'soot.hq': 'Radius in metres of the permanent scorch of a destroyed base. Higher: a bigger burn mark. Looks only.',
+  'vision.light': 'Metres round a light tank that its side can see (fog of war). Enemy tanks outside every circle are hidden. Higher: scouts see further.',
+  'vision.heavy': 'Metres round a heavy tank that its side can see. Higher: heavies spot enemies sooner.',
+  'vision.salvage': 'Metres round a salvage tank that its side can see. Higher: salvage tanks spot danger sooner.',
+  'vision.base': 'Metres round the own base that its side always sees. Higher: attackers are spotted further out.',
   'hq.hp': 'Hit points of each side\'s base. Destroying the enemy base wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
   'hq.defence.range': 'Metres from the base footprint within which its rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.',
   'hq.defence.damage': 'Hit points the base launcher takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.',

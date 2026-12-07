@@ -257,6 +257,7 @@ uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
+uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in or out (a dither, no blending)
 uniform vec4 uSoot[${SOOT_MAX}];
 varying vec3 vTankL;
 varying float vTankTop;
@@ -281,6 +282,7 @@ float wNoise(vec3 p) {
 `;
 
 const TANK_LIGHT = /* glsl */ `
+  if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;
   vec3 tankN = normalize(vTankN);
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (uPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
@@ -337,6 +339,7 @@ export function createTankMaterial(shared, side = 0) {
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uChar: { value: 0 },
+    uFade: { value: 1 },
     uSoot: { value: Array.from({ length: SOOT_MAX }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
     uFamily: { value: new THREE.Vector3(TANK_FAMILY.wrap, TANK_FAMILY.sat, TANK_FAMILY.gain) },
@@ -755,6 +758,7 @@ export function createTankView(stage, level, models, opts = {}) {
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
+      t.material.userData.own.uFade.value = fadeOf ? fadeOf(u.id) : 1;
       t.sky = b.sky;
       if (tp) {
         const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
@@ -820,6 +824,7 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   let lastView = null;
+  let fadeOf = null; // id -> alpha 0..1 of an enemy fading in or out of vision (fog of war; unit_fade.js)
   /**
    * Movers: the tanks and wrecks in view, else the one nearest to it (the map stays on: at
    * least one mover always, so the lit materials are never recompiled by the map switching).
@@ -992,6 +997,8 @@ export function createTankView(stage, level, models, opts = {}) {
     group,
     update,
     setWrecks,
+    /** The fog's fade source: fn(id) -> alpha 0..1, or null (every tank fully shown). */
+    setFade(fn) { fadeOf = fn; },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

@@ -104,6 +104,7 @@
 //     two players.
 
 import { RULES } from '../src/sim/rules.js';
+import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair, orderAutoRepair } from '../src/sim/repair.js';
@@ -341,7 +342,11 @@ export function createLobby({
     } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
     else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
     else if (o.type === 'autoRepair') orderAutoRepair(match, c.side, o.ids, o.on);
-    else orderAttack(match, c.side, o.ids, o.target);
+    else {
+      const foe = match.tanks.find((k) => k.id === o.target);
+      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable)
+      orderAttack(match, c.side, o.ids, o.target);
+    }
   }
 
   return {

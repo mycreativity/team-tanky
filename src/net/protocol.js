@@ -63,7 +63,8 @@
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
-//   tanks    one tuple per live tank: [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, autoRepair, repair]
+//   tanks    one tuple per live tank the receiver sees (its own, and the enemy's inside its vision: fog of war,
+//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, autoRepair, repair]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
 //            tow null or [wreck id, wreck side, wreck kind, x, z, heading, lift, turret] (the wreck's pose, it trails the tank; lift 0..1 while the crane hoists it from where it lay) for a salvage tank with a load,
 //            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid]: a unit passing a door of its base (bay: driving out;
@@ -82,13 +83,13 @@
 //            'soot' event passes through roundDeep
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
-//   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100
-//   rate     [side 0, side 1] the money each side earns a second
+//   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100; the enemy's is null for a player (a spectator gets both)
+//   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
 //            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
+//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -103,6 +104,7 @@
 import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isLevel } from './levels.js';
+import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -176,6 +178,8 @@ function routesOf(match, side) {
   if (side !== 0 && side !== 1) return routes;
   for (const t of match.tanks) {
     if (t.side !== side || t.hp <= 0) continue;
+    const foe = t.target >= 0 ? match.tanks.find((k) => k.id === t.target) : null;
+    if (foe && foe.hp > 0 && !seesTank(match, side, foe)) { routes[t.id] = { dest: null, path: null, target: null, sight: null }; continue; } // a chase of what left vision: no leak of where it is
     routes[t.id] = {
       dest: t.dest ? { x: r2(t.dest.x), z: r2(t.dest.z) } : null,
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
@@ -198,6 +202,11 @@ function shellTuple(s) {
   return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight)];
 }
 
+/** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js). */
+function shellsFor(match, side) {
+  return match.shells.filter((s) => visibleTo(match, side, s.from.x, s.from.z) || visibleTo(match, side, s.to.x, s.to.z));
+}
+
 /** Track stamps number `from` to the end, flattened, rounded. */
 function stampsFrom(match, from) {
   const { count, data } = match.tracks;
@@ -212,9 +221,9 @@ function clock(match) {
 }
 
 /** The statistics as sent (see the header), or null. */
-function statsOf(match) {
+function statsOf(match, side = null) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s) => ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
+  return match.stats.map((s, i) => !match.result && (side === 0 || side === 1) && i !== side ? null : ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
 /** The receiver's own build queue {queue, left, ready} (see the header), or null (no side, or a match without one). */
@@ -223,12 +232,15 @@ function buildOf(match, side) {
   return b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null;
 }
 
-function moneyOf(match) {
-  return (match.money ?? [0, 0]).map(r2);
+/** [side 0, side 1] of `f(value)`, the enemy's null for a player (a spectator, side null, gets both). */
+const ownOnly = (arr, side, f) => arr.map((v, i) => (side === 0 || side === 1) && i !== side ? null : f(v));
+
+function moneyOf(match, side) {
+  return ownOnly(match.money ?? [0, 0], side, r2);
 }
 
-function rateOf(match) {
-  return (match.rate ?? [0, 0]).map(r3);
+function rateOf(match, side) {
+  return ownOnly(match.rate ?? [0, 0], side, r3);
 }
 
 /** The hit points of both HQs, rounded to 1/100. */
@@ -257,18 +269,18 @@ export function encodeFull(match, side = null, state = null, level = null) {
     type: 'full',
     side, state, level, mode: match.mode,
     t: r3(match.time), time: clock(match),
-    tanks: match.tanks.filter((t) => t.hp > 0).map(tankTuple),
+    tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
     routes: routesOf(match, side),
     wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
-    shells: match.shells.map(shellTuple),
+    shells: shellsFor(match, side).map(shellTuple),
     craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
     soot: match.soot.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'soot' events
-    money: moneyOf(match),
-    rate: rateOf(match),
+    money: moneyOf(match, side),
+    rate: rateOf(match, side),
     build: buildOf(match, side),
     hq: hqOf(match),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
-    stats: statsOf(match),
+    stats: statsOf(match, side),
     stamps: stampsFrom(match, 0),
   };
 }
@@ -281,15 +293,15 @@ export function encodeSnap(match, events, fromStamp, side = null) {
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
-    tanks: match.tanks.filter((t) => t.hp > 0).map(tankTuple),
+    tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
     routes: routesOf(match, side),
-    shells: match.shells.map(shellTuple),
-    money: moneyOf(match),
-    rate: rateOf(match),
+    shells: shellsFor(match, side).map(shellTuple),
+    money: moneyOf(match, side),
+    rate: rateOf(match, side),
     build: buildOf(match, side),
     hq: hqOf(match),
-    events: (events ?? []).filter( // the other side's buys are not sent
-      (e) => e.type !== 'queued' || side === null || e.side === side).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match) } : roundDeep(e))),
+    events: (events ?? []).filter( // the other side's buys and what the fog hides are not sent
+      (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e)))),
     stamps: stampsFrom(match, fromStamp),
   };
 }
