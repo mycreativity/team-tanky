@@ -33,7 +33,7 @@ export const TARGET_H = 1.5; // metres above the ground: the point that must be 
 
 /** True when the line from eye height `ey` at (sx, sz) to (tx, tz) at `ty` clears the ground between. */
 function clearLine(level, sx, ey, sz, tx, ty, tz) {
-  const dx = tx - sx, dz = tz - sz, n = Math.ceil(Math.hypot(dx, dz) / VISION_CELL);
+  const dx = tx - sx, dz = tz - sz, n = Math.ceil(Math.sqrt(dx * dx + dz * dz) / VISION_CELL);
   for (let k = 1; k < n; k++) {
     const t = k / n;
     if (ey + (ty - ey) * t <= sampleHeight(level, sx + dx * t, sz + dz * t)) return false;
@@ -54,12 +54,19 @@ export function visibleTo(match, side, x, z) {
   if (side !== 0 && side !== 1) return true;
   const level = match.level;
   const ty = level ? sampleHeight(level, x, z) + TARGET_H : 0;
-  let seen = false;
-  eachSource(match, side, (sx, sz, r, eye) => {
-    if (seen || (sx - x) ** 2 + (sz - z) ** 2 > r * r) return;
-    seen = !level || clearLine(level, sx, sampleHeight(level, sx, sz) + eye, sz, x, ty, z);
-  });
-  return seen;
+  const hq = match.hqs?.[side];
+  // no closure: this runs per tank and event on the server
+  for (let k = -1; k < match.tanks.length; k++) {
+    let sx, sz, r, eye;
+    if (k < 0) { if (!hq || hq.hp <= 0) continue; sx = hq.x; sz = hq.z; r = RULES.vision.base; eye = EYE_BASE; } else {
+      const t = match.tanks[k];
+      if (t.side !== side || t.hp <= 0) continue;
+      sx = t.x; sz = t.z; r = radiusOf(t); eye = EYE_TANK;
+    }
+    if ((sx - x) ** 2 + (sz - z) ** 2 > r * r) continue;
+    if (!level || clearLine(level, sx, sampleHeight(level, sx, sz) + eye, sz, x, ty, z)) return true;
+  }
+  return false;
 }
 
 export function seesTank(match, side, tank) {
@@ -111,7 +118,7 @@ export function buildVisionGrid(match, side, out, edge = 0) {
         for (let di = -k; di <= k; di += step) {
           const dx = minX + (vi + di + 0.5) * cell - sx, dz = minZ + (vj + dj + 0.5) * cell - sz;
           const d2 = dx * dx + dz * dz, dist = Math.sqrt(d2);
-          const dd = Math.hypot(di, dj), pi = Math.round(di * (1 - 1 / dd)), pj = Math.round(dj * (1 - 1 / dd));
+          const dd = Math.sqrt(di * di + dj * dj), pi = Math.round(di * (1 - 1 / dd)), pj = Math.round(dj * (1 - 1 / dd));
           const m = slopes[(pj + K) * W + pi + K];
           const g = sampleHeight(level, sx + dx, sz + dz);
           slopes[(dj + K) * W + di + K] = Math.max(m, (g - ey) / dist);

@@ -29,7 +29,7 @@ export function createFogView(level) {
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   hazeUniforms.uFogRect.value.set(grid.minX, grid.minZ, 1 / (nx * grid.cell), 1 / (nz * grid.cell));
-  const source = { tanks: null, hqs: null }; // buildVisionGrid reads a match-like object
+  const source = { level, tanks: null, hqs: null }; // buildVisionGrid reads a match-like object
   let on = false, lastAt = -Infinity, easeStart = 0, animating = false;
 
   function setOn(v) {

@@ -240,3 +240,41 @@ test('hills hide what is behind them (t47): behind a hill unseen, open ground se
     assert.equal(at(x, z) === 255, visibleTo(behind, 0, cx, cz), `grid and visibleTo agree at ${x},${z}`);
   }
 });
+
+const hillyLevel = () => fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), hills: [{ x: 200, z: 100, h: 20, r: 12 }] });
+
+test('the page fog hands the level to buildVisionGrid (three is not importable here, so the source is read)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/render/fog_view.js', import.meta.url), 'utf8');
+  assert.match(src, /const source = \{ level,/, 'without the level the fog falls back to plain circles');
+  // and what it then builds shades the ground behind a hill
+  const lv = hillyLevel();
+  const g = createVisionGrid(lv);
+  buildVisionGrid({ level: lv, tanks: [{ side: 0, kind: 'light', hp: 100, x: 160, z: 100 }], hqs: [{ hp: 0 }, { hp: 0 }] }, 0, g, 14);
+  assert.equal(g.data[Math.floor(100 / g.cell) * g.nx + Math.floor(220 / g.cell)], 0);
+});
+
+test('visibleTo: a target within one cell is seen (no ray steps), a dead-flat line is clear', () => {
+  const m = duel({ x: 100, z: 100 }, { x: 300, z: 100 });
+  m.tanks[1].x = 100 + VISION_CELL - 0.5; m.tanks[1].z = 100;
+  assert.equal(seesTank(m, 0, m.tanks[1]), true);
+});
+
+test('grid vs visibleTo on island_03: at most 5 % of the lit cells differ (seeded random viewers)', async () => {
+  const { loadLevelFolder } = await import('./helpers/level_folder.js');
+  const { level: lv } = await loadLevelFolder('island_03');
+  const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3 });
+  const base = m.tanks.find((t) => t.side === 0) ?? { ...m.tanks[0], side: 0 };
+  let s = 12345; const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+  m.tanks = [];
+  for (let i = 0; i < 10; i++) m.tanks.push({ ...base, id: i, side: 0, kind: i % 3 ? 'light' : 'heavy', hp: 100, x: lv.minX + lv.width * (0.2 + 0.6 * rnd()), z: lv.minZ + lv.depth * (0.2 + 0.6 * rnd()) });
+  const g = createVisionGrid(lv);
+  buildVisionGrid(m, 0, g);
+  let n = 0, diff = 0;
+  for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+    const a = g.data[j * g.nx + i] === 255, b = visibleTo(m, 0, g.minX + (i + 0.5) * g.cell, g.minZ + (j + 0.5) * g.cell);
+    if (a || b) { n++; if (a !== b) diff++; }
+  }
+  assert.ok(n > 500, 'something is lit');
+  assert.ok(diff / n < 0.05, `${diff} of ${n} cells differ`);
+});
