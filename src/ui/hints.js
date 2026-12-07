@@ -11,7 +11,7 @@
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
 //            (event 'uphill', from groundEvent)
 //   base     "Destroy the enemy base to win", once BASE_AFTER_S seconds of the match have passed
-//   salvage  "Buy a salvage tank ...", while a wreck lies on the map and you have no salvage tank
+//   salvage  "Buy a Mule ...", while a wreck lies on the map and you have no salvage tank
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
@@ -21,6 +21,7 @@
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
 
 import { gradeAt } from '../sim/drive.js';
+import { UNIT_NAMES as U } from './names.js';
 export const HINT_ORDER = ['noRoute', 'select', 'move', 'attack', 'sight', 'hills', 'base', 'salvage', 'tips'];
 export const HINTS = {
   noRoute: { text: 'No route there', ms: 4000 },
@@ -30,7 +31,7 @@ export const HINTS = {
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
   base: { text: 'Destroy the enemy base to win', ms: 8000 },
-  salvage: { text: 'Buy a salvage tank to tow wrecks and scrap for money', ms: 8000 },
+  salvage: { text: `Buy a ${U.salvage} to tow wrecks and scrap for money`, ms: 8000 },
   tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
 };
 export const TIPS_AFTER_SINGLES = 3;

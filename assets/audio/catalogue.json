@@ -1,0 +1,929 @@
+{
+  "note": "Built by tools/audio/catalogue.mjs; do not edit by hand. id is stable (it follows the file name), used is true for the files the game loads (manifest.json).",
+  "sounds": [
+    {
+      "id": "shot.light.b1",
+      "name": "Shot, Jackal: 37 mm anti-tank gun, long echo (craigsmith) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_light",
+      "candidate": "b",
+      "file": "shot_light_b1.m4a",
+      "duration": 1.97,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Jackal"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.light.b2",
+      "name": "Shot, Jackal: 37 mm anti-tank gun, long echo (craigsmith) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_light",
+      "candidate": "b",
+      "file": "shot_light_b2.m4a",
+      "duration": 1.99,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Jackal"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.light.b3",
+      "name": "Shot, Jackal: 37 mm anti-tank gun, long echo (craigsmith) (variant 3)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_light",
+      "candidate": "b",
+      "file": "shot_light_b3.m4a",
+      "duration": 1.96,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Jackal"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.heavy.b1",
+      "name": "Shot, Bison: Cannon, long roll (qubodup, US Army footage) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_heavy",
+      "candidate": "b",
+      "file": "shot_heavy_b1.m4a",
+      "duration": 2.57,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Bison"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        }
+      ]
+    },
+    {
+      "id": "shot.heavy.b2",
+      "name": "Shot, Bison: Cannon, long roll (qubodup, US Army footage) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_heavy",
+      "candidate": "b",
+      "file": "shot_heavy_b2.m4a",
+      "duration": 2.6,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Bison"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        }
+      ]
+    },
+    {
+      "id": "shot.heavy.b3",
+      "name": "Shot, Bison: Cannon, long roll (qubodup, US Army footage) (variant 3)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_heavy",
+      "candidate": "b",
+      "file": "shot_heavy_b3.m4a",
+      "duration": 2.58,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a Bison"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        }
+      ]
+    },
+    {
+      "id": "hit.armour.a1",
+      "name": "Hit with damage: Blast with a metal clang (variant 1)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "hit_armour",
+      "candidate": "a",
+      "file": "hit_armour_a1.m4a",
+      "duration": 1.47,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "hit with damage"
+      ],
+      "source": [
+        {
+          "title": "Explosion_Debris_Short_Stereo.wav",
+          "author": "Nox_Sound",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/560510/"
+        },
+        {
+          "title": "Metal Impact",
+          "author": "Rickplayer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/530486/"
+        },
+        {
+          "title": "Anvil Hit 2",
+          "author": "michorvath",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/270588/"
+        }
+      ]
+    },
+    {
+      "id": "hit.armour.a2",
+      "name": "Hit with damage: Blast with a metal clang (variant 2)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "hit_armour",
+      "candidate": "a",
+      "file": "hit_armour_a2.m4a",
+      "duration": 1.57,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "hit with damage"
+      ],
+      "source": [
+        {
+          "title": "Explosion_Debris_Short_Stereo.wav",
+          "author": "Nox_Sound",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/560510/"
+        },
+        {
+          "title": "ANI Big Pipe Hit",
+          "author": "ani_music",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/244983/"
+        },
+        {
+          "title": "Anvil Hit 2",
+          "author": "michorvath",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/270588/"
+        }
+      ]
+    },
+    {
+      "id": "hit.armour.a3",
+      "name": "Hit with damage: Blast with a metal clang (variant 3)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "hit_armour",
+      "candidate": "a",
+      "file": "hit_armour_a3.m4a",
+      "duration": 1.5,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "hit with damage"
+      ],
+      "source": [
+        {
+          "title": "Explosion_Debris_Short_Stereo.wav",
+          "author": "Nox_Sound",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/560510/"
+        },
+        {
+          "title": "Metal Boom",
+          "author": "Johnnyfarmer",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/209772/"
+        }
+      ]
+    },
+    {
+      "id": "hit.wreck.b1",
+      "name": "Hit on a wreck: Muffled hollow bang",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "hit_wreck",
+      "candidate": "b",
+      "file": "hit_wreck_b1.m4a",
+      "duration": 1.3,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "hit with no damage (a wreck)"
+      ],
+      "source": [
+        {
+          "title": "Bang/Explosion Metallic",
+          "author": "Werra",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/244394/"
+        }
+      ]
+    },
+    {
+      "id": "miss.land.a1",
+      "name": "Miss on land: HE shell on gravel with thrown earth",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "miss_land",
+      "candidate": "a",
+      "file": "miss_land_a1.m4a",
+      "duration": 1.76,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "miss on land (sized by its crater)"
+      ],
+      "source": [
+        {
+          "title": "M406 HE shell explosion on gravel",
+          "author": "vabadus",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/151076/"
+        },
+        {
+          "title": "BODY FALL - V HVY - DIRT",
+          "author": "leonelmail",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/504626/"
+        },
+        {
+          "title": "Big falling debris (crash)",
+          "author": "xkeril",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/703247/"
+        }
+      ]
+    },
+    {
+      "id": "miss.water.a1",
+      "name": "Miss in the water: Water blast and spray",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "miss_water",
+      "candidate": "a",
+      "file": "miss_water_a1.m4a",
+      "duration": 1.77,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "miss in the water"
+      ],
+      "source": [
+        {
+          "title": "Water Explosion",
+          "author": "Sheyvan",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/519008/"
+        },
+        {
+          "title": "Big Water Splash",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/442773/"
+        }
+      ]
+    },
+    {
+      "id": "destroyed.a1",
+      "name": "Tank destroyed: Dynamite blast, mountain echo (felix.blume)",
+      "group": "Combat",
+      "category": "explosion",
+      "sound": "destroyed",
+      "candidate": "a",
+      "file": "destroyed_a1.m4a",
+      "duration": 3.84,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a tank destroyed"
+      ],
+      "source": [
+        {
+          "title": "Dynamite explosion in the mountain",
+          "author": "felix.blume",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/251401/"
+        }
+      ]
+    },
+    {
+      "id": "sea.b1",
+      "name": "Sea surf (loop): Gentle ocean waves (kkenny101)",
+      "group": "Ambience",
+      "category": "sea",
+      "sound": "sea",
+      "candidate": "b",
+      "file": "sea_b1.m4a",
+      "duration": 19.5,
+      "bus": "ambience",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "behind everything: surf, loud where the camera is near water"
+      ],
+      "source": [
+        {
+          "title": "Gentle Ocean Waves Loop",
+          "author": "kkenny101",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/852826/"
+        }
+      ]
+    },
+    {
+      "id": "wind.b1",
+      "name": "Wind (loop): Wind through pines (kvgarlic)",
+      "group": "Ambience",
+      "category": "wind",
+      "sound": "wind",
+      "candidate": "b",
+      "file": "wind_b1.m4a",
+      "duration": 21.01,
+      "bus": "ambience",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "behind everything: soft wind, a little stronger when high or zoomed out"
+      ],
+      "source": [
+        {
+          "title": "WindThroughPinesApril62013.wav",
+          "author": "kvgarlic",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/184277/"
+        }
+      ]
+    },
+    {
+      "id": "bed.b1",
+      "name": "Pine forest bed (loop): Wind in spruce with birds, low wind taken out (Sotiris_Laskaris)",
+      "group": "Ambience",
+      "category": "bed",
+      "sound": "bed",
+      "candidate": "b",
+      "file": "bed_b1.m4a",
+      "duration": 21.01,
+      "bus": "ambience",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "inland: pines in wind and a few distant birds"
+      ],
+      "source": [
+        {
+          "title": "Strong Wind Through Spruce With Birds",
+          "author": "Sotiris_Laskaris",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/679753/"
+        }
+      ]
+    },
+    {
+      "id": "engine.idle.light.b1",
+      "name": "Engine idle, Jackal (loop): AMX-13 engine slowed to a chug (AdamHarvester)",
+      "group": "Engines",
+      "category": "engine",
+      "sound": "engine_idle_light",
+      "candidate": "b",
+      "file": "engine_idle_light_b1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Jackal standing"
+      ],
+      "source": [
+        {
+          "title": "AMX-13 Engine.wav",
+          "author": "AdamHarvester",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/702456/"
+        }
+      ]
+    },
+    {
+      "id": "engine.drive.light.b1",
+      "name": "Engine driving, Jackal (loop): AMX-13 engine (AdamHarvester)",
+      "group": "Engines",
+      "category": "engine",
+      "sound": "engine_drive_light",
+      "candidate": "b",
+      "file": "engine_drive_light_b1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Jackal driving"
+      ],
+      "source": [
+        {
+          "title": "AMX-13 Engine.wav",
+          "author": "AdamHarvester",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/702456/"
+        }
+      ]
+    },
+    {
+      "id": "engine.idle.heavy.b1",
+      "name": "Engine idle, Bison (loop): AMX-13 engine slowed to a chug (AdamHarvester)",
+      "group": "Engines",
+      "category": "engine",
+      "sound": "engine_idle_heavy",
+      "candidate": "b",
+      "file": "engine_idle_heavy_b1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Bison standing"
+      ],
+      "source": [
+        {
+          "title": "AMX-13 Engine.wav",
+          "author": "AdamHarvester",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/702456/"
+        }
+      ]
+    },
+    {
+      "id": "engine.drive.heavy.b1",
+      "name": "Engine driving, Bison (loop): AMX-13 engine (AdamHarvester)",
+      "group": "Engines",
+      "category": "engine",
+      "sound": "engine_drive_heavy",
+      "candidate": "b",
+      "file": "engine_drive_heavy_b1.m4a",
+      "duration": 4.02,
+      "bus": "effects",
+      "loop": true,
+      "used": true,
+      "usedBy": [
+        "a Bison driving"
+      ],
+      "source": [
+        {
+          "title": "AMX-13 Engine.wav",
+          "author": "AdamHarvester",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/702456/"
+        }
+      ]
+    },
+    {
+      "id": "cue.select.a1",
+      "name": "Select: Wood tick",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_select",
+      "candidate": "a",
+      "file": "cue_select_a1.m4a",
+      "duration": 0.03,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a tank or [All] is selected: a soft click",
+        "cue \"select\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.select.b1",
+      "name": "Select: Relay click",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_select",
+      "candidate": "b",
+      "file": "cue_select_b1.m4a",
+      "duration": 0.02,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.move.a1",
+      "name": "Move order: Wooden note",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_move",
+      "candidate": "a",
+      "file": "cue_move_a1.m4a",
+      "duration": 0.17,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an order to the ground is accepted: a low confirming note",
+        "cue \"move\"",
+        "cue \"buy\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.move.b1",
+      "name": "Move order: Radio blip",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_move",
+      "candidate": "b",
+      "file": "cue_move_b1.m4a",
+      "duration": 0.12,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.attack.a1",
+      "name": "Attack order: Firm wooden note",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_attack",
+      "candidate": "a",
+      "file": "cue_attack_a1.m4a",
+      "duration": 0.15,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "an order on an enemy is accepted: a firmer note",
+        "cue \"attack\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.attack.b1",
+      "name": "Attack order: Muted bell",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_attack",
+      "candidate": "b",
+      "file": "cue_attack_b1.m4a",
+      "duration": 0.17,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.refused.a1",
+      "name": "Order refused: Door knock",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_refused",
+      "candidate": "a",
+      "file": "cue_refused_a1.m4a",
+      "duration": 0.07,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the red ring: a dull knock",
+        "cue \"refused\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.refused.b1",
+      "name": "Order refused: Dull thunk",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_refused",
+      "candidate": "b",
+      "file": "cue_refused_b1.m4a",
+      "duration": 0.1,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.button.a1",
+      "name": "Button: Plain click",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_button",
+      "candidate": "a",
+      "file": "cue_button_a1.m4a",
+      "duration": 0.02,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a button: a plain click",
+        "cue \"button\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.button.b1",
+      "name": "Button: Soft key",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_button",
+      "candidate": "b",
+      "file": "cue_button_b1.m4a",
+      "duration": 0.02,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.plateau.taken.a1",
+      "name": "Plateau taken: Two mallet notes up",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_plateau_taken",
+      "candidate": "a",
+      "file": "cue_plateau_taken_a1.m4a",
+      "duration": 0.39,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the plateau is taken by your side: a rising two-note cue"
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.plateau.taken.b1",
+      "name": "Plateau taken: Radio tones up",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_plateau_taken",
+      "candidate": "b",
+      "file": "cue_plateau_taken_b1.m4a",
+      "duration": 0.3,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.plateau.lost.a1",
+      "name": "Base hit (plateau lost): Two mallet notes down",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_plateau_lost",
+      "candidate": "a",
+      "file": "cue_plateau_lost_a1.m4a",
+      "duration": 0.43,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the plateau is lost to the enemy: a falling cue",
+        "cue \"hq_hit\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.plateau.lost.b1",
+      "name": "Base hit (plateau lost): Radio tones down",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_plateau_lost",
+      "candidate": "b",
+      "file": "cue_plateau_lost_b1.m4a",
+      "duration": 0.33,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.tank.lost.a1",
+      "name": "Tank lost: Low thud note",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_tank_lost",
+      "candidate": "a",
+      "file": "cue_tank_lost_a1.m4a",
+      "duration": 0.2,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "one of your tanks is destroyed: a short low cue",
+        "cue \"tank_lost\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.tank.lost.b1",
+      "name": "Tank lost: Metal clunk",
+      "group": "Interface cues",
+      "category": "ui",
+      "sound": "cue_tank_lost",
+      "candidate": "b",
+      "file": "cue_tank_lost_b1.m4a",
+      "duration": 0.2,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.last.minute.a1",
+      "name": "Last minute: Soft bell",
+      "group": "Interface cues",
+      "category": "ui_quiet",
+      "sound": "cue_last_minute",
+      "candidate": "a",
+      "file": "cue_last_minute_a1.m4a",
+      "duration": 0.47,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the clock passes 1:00: one quiet warning",
+        "cue \"last_minute\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.last.minute.b1",
+      "name": "Last minute: Radio tone",
+      "group": "Interface cues",
+      "category": "ui_quiet",
+      "sound": "cue_last_minute",
+      "candidate": "b",
+      "file": "cue_last_minute_b1.m4a",
+      "duration": 0.33,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.win.a1",
+      "name": "You win: Mallet arpeggio up",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_win",
+      "candidate": "a",
+      "file": "cue_win_a1.m4a",
+      "duration": 2.09,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the end card: you win, a short phrase",
+        "cue \"win\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.win.b1",
+      "name": "You win: Radio fanfare",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_win",
+      "candidate": "b",
+      "file": "cue_win_b1.m4a",
+      "duration": 1.81,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.lose.a1",
+      "name": "You lose: Mallet notes down to a minor chord",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_lose",
+      "candidate": "a",
+      "file": "cue_lose_a1.m4a",
+      "duration": 2.28,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the end card: you lose, a short phrase",
+        "cue \"lose\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.lose.b1",
+      "name": "You lose: Radio descent",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_lose",
+      "candidate": "b",
+      "file": "cue_lose_b1.m4a",
+      "duration": 1.87,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.draw.a1",
+      "name": "Draw: Mallet open fifth",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_draw",
+      "candidate": "a",
+      "file": "cue_draw_a1.m4a",
+      "duration": 1.96,
+      "bus": "interface",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "the end card: a draw, a short neutral phrase",
+        "cue \"draw\""
+      ],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    },
+    {
+      "id": "cue.draw.b1",
+      "name": "Draw: Radio two-tone, open fifth",
+      "group": "Interface cues",
+      "category": "phrase",
+      "sound": "cue_draw",
+      "candidate": "b",
+      "file": "cue_draw_b1.m4a",
+      "duration": 1.93,
+      "bus": "interface",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": "synthesised by tools/audio/synth.mjs (no third-party material)"
+    }
+  ]
+}

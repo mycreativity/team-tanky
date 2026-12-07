@@ -21,10 +21,11 @@
 
 import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
+import { UNIT_NAMES } from './names.js';
 
 export const BUY_KINDS = ['light', 'heavy', 'salvage'];
 const FILL_STEPS = 50; // the bar moves in 2 % steps
-const LABEL = { light: 'Light', heavy: 'Heavy', salvage: 'Salvage' };
+const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = { light: 'assets/ui/tank_light.png', heavy: 'assets/ui/tank_heavy.png', salvage: 'assets/ui/tank_salvage.png' }; // rendered by tools/blender/kit/tanks.py
 
 /** Money as shown: whole units (the float sum of the steps may fall a hair short). */
@@ -104,7 +105,7 @@ export function createBuyPanel(parent, { onBuy }) {
     b.className = 'buy-button';
     b.dataset.kind = kind;
     b.dataset.ownCue = ''; // the caller gives the buy or refused cue, not the plain button click
-    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
+    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
     b.addEventListener('click', () => onBuy(kind));
     group.appendChild(b);
     return { kind, b, price: b.querySelector('.buy-price'), fill: b.querySelector('.buy-fill'), queued: b.querySelector('.buy-queued'), build: b.querySelector('.buy-build'), buildFill: b.querySelector('.buy-build-fill'), state: null, fillStep: -1, count: -1, buildStep: -1 };
@@ -138,7 +139,7 @@ export function createBuyPanel(parent, { onBuy }) {
           k.b.dataset.state = s.state;
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'full' ? `${LABEL[k.kind]} tank: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]} tank: the build queue is full` : `Buy a ${k.kind} tank for ${RULES.cost[k.kind]}`);
+          k.b.setAttribute('aria-label', s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `\u00d7${k.count}` : ''; }
         const bstep = _q.head === k.kind ? Math.round(_q.progress * FILL_STEPS) + 1 : 0; // 0: not the head; 1..: progress

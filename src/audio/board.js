@@ -1,4 +1,4 @@
-// The sound board's pure part (?sounds, src/ui/sound_board.js; Node tests in
+// The sound board's pure part (the old ?sounds board, retired in t42 for the admin Sounds section; Node tests in
 // tests/audio_board.test.js):
 // - volley(seed): ten seconds of a firefight as match events (src/sim/combat.js shapes), in
 //   steps by time, for a camera on (0, 0) showing VOLLEY_VIEW metres. Two sides of light and
