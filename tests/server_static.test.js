@@ -147,3 +147,12 @@ test('src/sim/bot.js is served (the ?admin test match loads it)', async () => {
   assert.deepEqual(allowedPath('/src/sim/bot.js'), ['src', 'sim', 'bot.js']);
   assert.deepEqual(allowedPath('/src/sim/match.js'), ['src', 'sim', 'match.js']);
 });
+
+test('/admin serves the app (index.html), /admin/ redirects to it, nothing else under /admin is a file', async () => {
+  const page = await get('/admin');
+  assert.equal(page.status, 200);
+  assert.ok(page.body.equals(disk('index.html')));
+  const slash = await get('/admin/?x=1');
+  assert.deepEqual([slash.status, slash.headers.location], [301, '/admin?x=1']);
+  for (const p of ['/admin/x', '/admin/api/rules', '/admin.html', '/admin/index.html']) assert.equal((await get(p)).status, 404, p);
+});

@@ -30,6 +30,11 @@ COPY levels/ levels/
 ARG SOURCE_COMMIT=unknown
 RUN echo "$SOURCE_COMMIT" > version.txt
 
+# /data is the Coolify volume `team-tanky-data` (published rules history: RULES_DIR=/data/rules;
+# game log: GAME_LOG=/data/games.jsonl). Made here and owned by node, so a new named volume
+# takes this ownership on its first mount and the server (not root) can write to it.
+RUN mkdir -p /data && chown node:node /data
+
 # Not root. Port 80 still works: Docker lets a container's processes bind ports below 1024
 # (net.ipv4.ip_unprivileged_port_start=0 in its network namespace, Docker 20.10 and later).
 USER node

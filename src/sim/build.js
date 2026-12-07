@@ -14,20 +14,25 @@
 // front and on to the spot, and the door closes once the tank has cleared it. While `tank.exit`
 // is set the tank is moved by this file, not by drive.js, and cannot be ordered to move. The
 // door state is not stored: doorWanted(tanks) gives it from the exiting tanks' `exit` (the view rolls the door at RULES.doorTime).
-// tank.exit = {t, go, clear, arrived, from, via, to, len}: seconds since the exit began, the time the roll (re)starts, the time the
+// The same mechanism moves a salvage tank through the base's salvage door (doors.js, salvage.js): exit.door is the door's
+// index, `plane` its plane (server memory), `hid` bit 1 / 2 set once the tank / its load is wholly inside; build[side].dockId
+// is that tank (one at a time, like exitId).
+// tank.exit = {door, t, go, clear, arrived, from, via, to, len}: seconds since the exit began, the time the roll (re)starts, the time the
 // door starts to close, whether the tank is at the spot, the polyline (bay, building front, spot)
 // and its length. A level without base sites (or a site without a footprint) has no bay: the tank appears at the spot at once.
 // An exiting tank cannot be targeted (hq.js targetOf, combat.js) and takes no order until it is at the spot.
 
 import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank } from './drive.js';
+import { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted } from './doors.js';
+import { finishDock } from './salvage.js';
 
-export const BAY_V = -4.9; // metres, the bay lane's offset along the building's local z (its +v: (-sin h, cos h)), as base_hq.py's bay (blender y 4.9)
-export const BAY_FRONT = 0.6; // metres, the bay's door plane along the heading from the building centre
-const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
+export { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted }; // the doors live in doors.js (build, salvage; the list is the place to add one)
+export const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
+const EXIT_TURN = 3; // rad/s a scripted tank turns to the direction of its leg
 
 export function createBuild() {
-  return [0, 1].map(() => ({ queue: [], left: 0, ready: [], exitId: null, roomId: null }));
+  return [0, 1].map(() => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, roomId: null }));
 }
 
 /** Units of `side` queued or waiting to drive out (they count against RULES.unitCap). */
@@ -38,7 +43,7 @@ export function pendingCount(match, side) {
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
-  return !!match.build?.some((b) => b.queue.length > 0 || b.exitId !== null);
+  return !!match.build?.some((b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null);
 }
 
 /** Puts `kind` at the end of the side's queue; the caller has checked the limits. */
@@ -63,6 +68,11 @@ export function stepBuild(match, spawnSpot, makeRoom) {
       const t = match.tanks.find((k) => k.id === b.exitId);
       if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
       if (!t || t.hp <= 0 || !t.exit) b.exitId = null;
+    }
+    if (b.dockId !== null) { // the salvage door's trip (salvage.js startDock): one tank at a time
+      const t = match.tanks.find((k) => k.id === b.dockId);
+      if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
+      if (!t || t.hp <= 0 || !t.exit) b.dockId = null;
     }
     if (b.exitId === null && b.ready.length) startExit(match, side, spawnSpot, makeRoom);
   }
@@ -96,11 +106,17 @@ function stepExit(match, t, spawnSpot) {
     t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret;
     const s = Math.min(e.len, Math.max(0, e.t - e.go) * RULES.exitSpeed);
     const l1 = Math.hypot(e.via.x - e.from.x, e.via.z - e.from.z);
-    const [a, b, k] = s <= l1 ? [e.from, e.via, s / l1] : [e.via, e.to, (s - l1) / (e.len - l1)];
+    const [a, b, k] = s <= l1 ? [e.from, e.via, l1 > 1e-9 ? s / l1 : 0] : [e.via, e.to, (s - l1) / (e.len - l1)];
     t.x = a.x + (b.x - a.x) * k; t.z = a.z + (b.z - a.z) * k;
-    if (s > 0) t.heading = t.turret = Math.atan2(b.z - a.z, b.x - a.x);
+    if (Math.hypot(b.x - a.x, b.z - a.z) > 1e-9) { // turn towards the leg (a bay exit already faces it)
+      const want = Math.atan2(b.z - a.z, b.x - a.x), d = Math.atan2(Math.sin(want - t.heading), Math.cos(want - t.heading)), step = EXIT_TURN * SIM_DT;
+      t.heading = Math.abs(d) <= step ? want : t.heading + Math.sign(d) * step;
+      if (!t.tow) t.turret = t.heading; // a crane with a load follows it (combat.js)
+    }
+    if (e.plane) e.hid = hiddenBits(t, e.plane);
+    if (e.enter && ((e.hid & 2) || s >= e.len)) { finishDock(match, t); return; } // the wreck is inside: paid, gone, the tank turns round and drives out
     if (s >= e.len) {
-      if (!spotTaken(match, t)) e.arrived = true;
+      if (e.plane || !spotTaken(match, t)) e.arrived = true;
       else { // someone parked on the spot meanwhile: roll on to a free one, or wait here
         const p = spawnSpot(match, t.side, t.kind);
         if (p) { e.from = { x: t.x, z: t.z }; e.via = e.to = { x: p.x, z: p.z }; e.len = Math.hypot(p.x - t.x, p.z - t.z); e.go = e.t; }
@@ -110,18 +126,14 @@ function stepExit(match, t, spawnSpot) {
   if (e.arrived && e.t >= e.clear + RULES.doorTime) t.exit = null;
 }
 
+/** Bits 1 (the tank) and 2 (its load) once they are wholly behind the door plane `p` {x, z, nx, nz}: the view draws neither (the wall hides them). */
+function hiddenBits(t, p) {
+  const depth = (o) => -((o.x - p.x) * p.nx + (o.z - p.z) * p.nz);
+  return (depth(t) >= bodyRadius(t) + 0.2 ? 1 : 0) | (t.tow && depth(t.tow) >= bodyRadius(t.tow) + 0.2 ? 2 : 0);
+}
+
 function spotTaken(match, t) {
   const r = bodyRadius(t);
   return match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(o.x - t.x, o.z - t.z) < r + bodyRadius(o))
     || match.wrecks.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < r + bodyRadius(o));
-}
-
-/** Whether each side's garage door is wanted open (1) or shut (0), into `out` [side 0, side 1]: a unit is driving out and has not cleared the door. `tanks` are tanks or decoded snapshot units. */
-export function doorWanted(tanks, out) {
-  out[0] = out[1] = 0;
-  for (let i = 0; i < tanks.length; i++) {
-    const e = tanks[i].exit;
-    if (e && e.t < e.clear) out[tanks[i].side] = 1;
-  }
-  return out;
 }

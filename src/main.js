@@ -36,7 +36,7 @@
 //                           the side row and the end screen, whose [Rematch] starts a fresh
 //                           duel (new navigation grid, tracks and craters cleared); health bars
 //                           (ui/health_bars.js) float over damaged and selected tanks.
-//   ?admin                  the balance page (src/admin) in place of the game: edit RULES values, then
+//   /admin (or ?admin)      the balance page (src/admin) in place of the game: edit RULES values, then
 //                           [Test starten] opens ?sandbox&vsbot&level=<name> (random side for the page, the computer the other)
 //                           with them and a "Testwaarden actief" banner; offline only
 //   ?level=<name>           which level folder; on failure the error is shown. Without it the
@@ -137,7 +137,7 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
-import { doorWanted } from './sim/build.js';
+import { doorWanted, newDoorFlags } from './sim/doors.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
@@ -192,7 +192,7 @@ async function main() {
     await openSoundBoard({ phone });
     return;
   }
-  if (params.has('admin')) { // the balance page in place of the game (src/admin): nothing else loads
+  if (params.has('admin') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
     openAdminPage({ storage: defaultStorage() });
@@ -486,8 +486,9 @@ async function main() {
     }
     if (drawnContinuously) {
       requestRender(); // keep drawing every frame while rendering continuously
-    } else if (!seaTimer && water.wantsFrames(rig.camera)) {
-      // The sea moves: while it is on screen, at most ANIM_FPS frames a second when nothing else asks for one.
+    } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
+      // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
+      // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
     }
   }
@@ -838,6 +839,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   let shown = match.tanks;
   const isSeen = (u) => visibleTo(match, side, u.x, u.z);
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
+  const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
@@ -856,7 +858,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
-  const doors = [0, 0]; // the garage doors wanted open, reused every frame
+  const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
   // more, kept for tests through tanky) while a tank moves, with a safety net (sim/stepping.js).
@@ -939,7 +941,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || combat.active || bases.animating || fade.fading; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading; },
+    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active; },
     /**
      * One drawn frame at rAF `time`: step the match (when awake), draw the new track stamps
      * into the wear map, throw and move the spray, hand the events to the combat view, and
@@ -966,6 +970,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (play.events.length) {
         combat.onEvents(play.events);
+        tanks.onHits(play.events);
         for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
@@ -983,7 +988,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;
       if (!match.result) for (const sh of match.shells) if (visibleTo(match, side, sh.from.x, sh.from.z) || visibleTo(match, side, sh.to.x, sh.to.z)) shellsSeen.push(sh);
-      combat.update(match.result ? NO_SHELLS : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera);
+      tanksSeen.length = 0;
+      for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
+      combat.update(match.result ? NO_SHELLS : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);

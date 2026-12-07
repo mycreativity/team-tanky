@@ -138,7 +138,7 @@ function randomToken() {
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null,
 }) {
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
@@ -170,13 +170,18 @@ export function createLobby({
     const c = conns.get(conn);
     const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level };
     if (msg.state === 'ended') { msg.rematch = [...rematch]; msg.nextLevel = nextLevel; }
+    const rules = rulesInfo?.(); // the published rules of the match (t39): {version, diff}
+    if (rules) msg.rules = rules;
     send(conn, msg);
   }
 
   function sendFull(conn) {
     const c = conns.get(conn);
     if (!match || c.side === null) return;
-    if (send(conn, encodeFull(match, c.side, state, level)) !== false) { c.stamps = match.tracks.count; c.stale = false; }
+    const full = encodeFull(match, c.side, state, level);
+    const rules = rulesInfo?.();
+    if (rules) full.rules = rules;
+    if (send(conn, full) !== false) { c.stamps = match.tracks.count; c.stale = false; }
     else c.stale = true;
   }
 

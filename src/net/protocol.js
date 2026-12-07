@@ -30,7 +30,7 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?}
+//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
 //       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
 //       first Play, kept through rematches) or null while nobody has tapped Play, also for a
@@ -64,9 +64,10 @@
 //   tanks    one tuple per live tank the receiver sees (its own, and the enemy's inside its vision: fog of war,
 //            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
-//            tow null or [wreck id, wreck side, wreck kind, x, z, heading] (the wreck's pose, it trails the tank) for a salvage tank with a load,
-//            auto 0 | 1: automatic mode, exit 0 or [t, clear]: a unit driving out of its base's bay, seconds since
-//            the door began to open and when it starts to close (src/sim/build.js; the door state comes from it))
+//            tow null or [wreck id, wreck side, wreck kind, x, z, heading, lift, turret] (the wreck's pose, it trails the tank; lift 0..1 while the crane hoists it from where it lay) for a salvage tank with a load,
+//            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid]: a unit passing a door of its base (bay: driving out;
+//            salvage door: in and out), seconds since the door began to open, when it starts to close, the door's index
+//            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it))
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
@@ -158,7 +159,7 @@ function coord(v) {
 
 /** The tuple of a live tank. */
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear)] : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0] : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -295,10 +296,10 @@ export function encodeSnap(match, events, fromStamp, side = null) {
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit} (tow null or {id, side, kind, x, z, heading}: the wreck's pose). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1] } : null };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0 } : null };
 }
 
 function decodeShell(a) {

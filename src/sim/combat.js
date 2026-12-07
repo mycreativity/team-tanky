@@ -121,7 +121,7 @@
 // Events (match.events, drained by drainEvents), small plain objects:
 //   {type: 'shot', id: shooter, shell, target, x, y, z, to, flight}  x, y, z the muzzle; to
 //                                                    and flight as the shell's, at launch
-//   {type: 'hit', id: target, shell, x, y, z, damage, hp}     the shell's end (or the wreck)
+//   {type: 'hit', id: target, shell, x, y, z, dx, dz, damage, hp}     the shell's end (or the wreck)
 //   {type: 'miss', shell, x, y, z, water}                     where it lands
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
@@ -140,7 +140,7 @@ import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES } from './rules.js';
+import { RULES, hurtShare } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
@@ -410,11 +410,13 @@ function land(match, s, dead) {
     events.push({ type: 'hit', id: hq.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: hq.hp });
     return;
   }
-  if (s.hit) {
+  const inBay = s.hit && s.target >= 0 && match.tanks.some((k) => k.id === s.target && k.exit && !k.exit.arrived); // a unit in the bay (or hidden in a door) cannot be hit: the shell lands as a miss
+  if (s.hit && !inBay) {
     const t = liveTank(match, s.target);
     if (t) {
       t.hp -= s.damage;
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage: s.damage, hp: Math.max(0, t.hp) });
+      const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
+      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage: s.damage, hp: Math.max(0, t.hp) });
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
@@ -464,7 +466,8 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater };
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight });
-  shooter.reload = rule.reload * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
+  const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
+  shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
   return shell;
 }
 

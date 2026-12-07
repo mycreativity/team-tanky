@@ -282,7 +282,7 @@ test('a cheaper preset: smaller pools and fewer particles per blast, of the same
 });
 
 test('soft kinds before SOLID_FROM, firm lumps after; columns are capped', () => {
-  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop']);
+  assert.deepEqual(KINDS.slice(SOLID_FROM), ['dirt', 'metal', 'drop', 'spark']);
   const fx = createFx(), rand = mulberry32(26);
   for (let k = 0; k < COLUMN_MAX + 5; k++) emitBlast(fx, 'tank', k, 1, 0, 0, rand);
   assert.equal(fx.columns.live.reduce((a, b) => a + b, 0), COLUMN_MAX);
@@ -349,4 +349,33 @@ test('a thinned blast: fewer and smaller soft puffs, the fire too; bits keep the
   setThin(thin, 1);
   assert.equal(thin.thin, 1);
   assert.equal(thin.thinSize, 1);
+});
+
+test('damage smoke: none above half hp, wisps below, thick below a quarter; bounded by its lane', async () => {
+  const { smokeLevel, emitDamageSmoke, FIRE_MAX, flameStrength } = await import('../src/render/combat_fx.js');
+  const lim = { wisp: 0.5, thick: 0.25 };
+  assert.deepEqual([100, 51, 49, 26, 24, 1, 0].map((hp) => smokeLevel(hp, 100, lim)), [0, 0, 1, 1, 2, 2, 0]);
+  const fx = createFx(), rand = mulberry32(11);
+  for (let s = 0; s < 30 * 30; s++) for (let k = 0; k < 20; k++) emitDamageSmoke(fx, 2, k, 0, 0, 0, 1 / 30, rand);
+  const [, size] = LANES.matte.find(([n]) => n === 'damage');
+  assert.ok(laneCount(fx.matte, 'damage') <= size);
+  assert.ok(laneCount(fx.matte, 'damage') > 0);
+  const quiet = createFx();
+  emitDamageSmoke(quiet, 0, 0, 0, 0, 0, 1, rand);
+  assert.equal(poolAlive(quiet.matte), 0);
+  assert.equal(flameStrength(0), 1); assert.equal(flameStrength(PLUME.burn), 0);
+  void FIRE_MAX;
+});
+
+test('at most FIRE_MAX wrecks burn; the oldest goes to smoulder, and every wreck smoulders until PLUME.life', async () => {
+  const { FIRE_MAX } = await import('../src/render/combat_fx.js');
+  const fx = createFx(), rand = mulberry32(12);
+  for (let k = 0; k < FIRE_MAX + 2; k++) { startPlume(fx, k * 10, 0, 0, 0); stepFx(fx, 0.5, rand); }
+  let burning = 0;
+  for (let k = 0; k < PLUME_MAX; k++) if (fx.plumes.live[k] && fx.plumes.age[k] < PLUME.burn) burning++;
+  assert.equal(burning, FIRE_MAX);
+  for (let s = 0; s < 30 * (PLUME.burn + PLUME.fade + 5); s++) stepFx(fx, 1 / 30, rand);
+  assert.ok(fx.plumes.live[0], 'smouldering');
+  assert.equal(laneCount(fx.matte, 'flame'), 0, 'no flames left');
+  assert.ok(laneCount(fx.matte, 'plume') > 0, 'light smoke');
 });

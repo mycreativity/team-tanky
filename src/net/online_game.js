@@ -85,6 +85,8 @@ import { createHqs } from '../sim/hq.js';
 import { sampleHeight } from '../world/level.js';
 import { createOptionsBar } from '../ui/options_bar.js';
 import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
+import { RULES } from '../sim/rules.js';
+import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
@@ -96,6 +98,8 @@ const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const NO_SHELLS = [];
+
+const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
 
 /**
  * @param {object} level
@@ -117,6 +121,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
 }) {
+  const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
+
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
   const tanks = createTankView(stage, level, models, { terrain });
@@ -238,6 +244,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onWelcome(msg) {
+      syncRules(msg);
       side = msg.side ?? null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
@@ -250,6 +257,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       showLobby();
     },
     onFull(msg) {
+      syncRules(msg);
       const { newMatch } = view.applyFull(msg, nowS());
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {
@@ -357,7 +365,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || combat.active || !!bases?.animating || fade.fading; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || !!bases?.animating || fade.fading; },
+    /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
+    ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
     frame(time, viewRect, camera, size) {
       const f = view.frame(nowS());
@@ -374,7 +384,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       if (f.newMatch) fade.reset();
       tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
-      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera);
+      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);

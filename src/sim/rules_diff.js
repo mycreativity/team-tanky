@@ -1,0 +1,86 @@
+// A diff of RULES: a nested object holding only the changed numbers, e.g. {light: {hp: 150}, treeCover: 0.5}.
+// Shared by the ?admin page (src/admin/overrides.js), the server's published rules (server/rules_store.js)
+// and the online client (src/net/online_game.js). Pure data: no DOM, no Three.js.
+
+import { limitError } from './rules_limits.js';
+
+export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Every editable number in `obj`: [[path array, value], ...]; arrays and other types are skipped. */
+export function numberPaths(obj, prefix = []) {
+  const out = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (typeof v === 'number') out.push([[...prefix, k], v]);
+    else if (isObj(v)) out.push(...numberPaths(v, [...prefix, k]));
+  }
+  return out;
+}
+
+/** Whether `v` is allowed for the number at dotted `path` (src/sim/rules_limits.js). */
+export const validValue = (v, path) => limitError(path, v) === null;
+
+/** Writes the valid, known numbers of `diff` into `rules` (in place). Returns how many it applied. */
+export function applyDiff(rules, defaults, diff) {
+  let n = 0;
+  const walk = (r, d, f, at) => {
+    if (!isObj(f)) return;
+    for (const [k, v] of Object.entries(f)) {
+      if (!Object.hasOwn(d, k)) continue;
+      const where = at ? `${at}.${k}` : k;
+      if (typeof d[k] === 'number') {
+        if (validValue(v, where)) { r[k] = v; n++; }
+      } else if (isObj(d[k])) walk(r[k], d[k], v, where);
+    }
+  };
+  walk(rules, defaults, diff, '');
+  return n;
+}
+
+/** Puts every number of `rules` back to its default (in place). */
+export function resetRules(rules, defaults) {
+  for (const [path, v] of numberPaths(defaults)) {
+    let o = rules;
+    for (const k of path.slice(0, -1)) o = o[k];
+    o[path[path.length - 1]] = v;
+  }
+}
+
+/** Makes `rules` the defaults plus `diff` (in place). */
+export function setRules(rules, defaults, diff) {
+  resetRules(rules, defaults);
+  return applyDiff(rules, defaults, diff);
+}
+
+/**
+ * Checks a diff against the defaults, collecting every problem: unknown paths, values outside the limits of
+ * src/sim/rules_limits.js, objects where the defaults have objects. Returns {diff, problems}: `diff` holds the
+ * good numbers only (values equal to the default and empty branches dropped), `problems` says what was left out.
+ */
+export function checkDiff(diff, defaults) {
+  const problems = [];
+  const walk = (f, d, at) => {
+    const out = {};
+    for (const [k, v] of Object.entries(f)) {
+      const where = [...at, k].join('.');
+      if (!Object.hasOwn(d, k)) { problems.push(`unknown rule ${where}`); continue; }
+      if (typeof d[k] === 'number') {
+        const bad = limitError(where, v);
+        if (bad) { problems.push(`${where} ${bad}`); continue; }
+        if (v !== d[k]) out[k] = v;
+      } else if (isObj(d[k])) {
+        if (!isObj(v)) { problems.push(`${where} must be an object`); continue; }
+        const sub = walk(v, d[k], [...at, k]);
+        if (Object.keys(sub).length) out[k] = sub;
+      } else problems.push(`${where} cannot be changed`);
+    }
+    return out;
+  };
+  return { diff: walk(diff, defaults, []), problems };
+}
+
+/** The server's trust boundary: {diff} when every part of `diff` is allowed, else {error: text}. */
+export function validateDiff(diff, defaults) {
+  if (!isObj(diff)) return { error: 'the diff must be an object' };
+  const { diff: clean, problems } = checkDiff(diff, defaults);
+  return problems.length ? { error: problems[0] } : { diff: clean };
+}
