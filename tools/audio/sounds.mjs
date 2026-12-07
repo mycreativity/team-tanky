@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Builds the game's sounds (assets/audio/) from the recipes in tools/audio/sounds.json.
-// WARNING: every run overwrites assets/audio/manifest.json and deletes every .m4a not listed in sounds.json. Add sounds in sounds.json, never by hand.
+// WARNING: every run overwrites assets/audio/manifest.json and assets/audio/candidates.json and re-encodes every .m4a that
+// sounds.json lists. It deletes nothing: an .m4a no recipe makes is kept and reported as unused (it still shows in the ?admin
+// Sounds section after `node tools/audio/catalogue.mjs`). Add sounds in sounds.json, never by hand; run catalogue.mjs afterwards.
 //
 //   node tools/audio/sounds.mjs            fetch what is missing, then rebuild assets/audio/
 //   node tools/audio/sounds.mjs --check    rebuild into a temporary folder and compare every
@@ -48,7 +50,7 @@
 // true peak is brought to that level, and the table's LUFS column is the (meaningless) R128 reading.
 // Then: assets/audio/manifest.json (each sound's picked candidate: what the game loads),
 // assets/audio/candidates.json (every candidate, for the sound board under ?sounds, with the
-// manifest line each would become and its measurements), stale .m4a files removed, and a
+// manifest line each would become and its measurements), a note on any .m4a no recipe makes (kept), and a
 // table of the measurements. The run fails when a file misses its loudness target by more
 // than 1 dB, peaks above -1 dBTP, or when a heavy gun candidate is not lower in pitch
 // (spectral centroid) and longer than every light gun candidate.
@@ -144,7 +146,9 @@ function build(dir) {
     sounds: candidateSounds,
     board,
   });
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.m4a') && !made.has(f)) fs.rmSync(path.join(dir, f));
+  // Never delete audio: a file no recipe makes stays on disk (and in the catalogue, as unused).
+  const unused = fs.readdirSync(dir).filter((f) => f.endsWith('.m4a') && !made.has(f));
+  if (unused.length) console.log(`kept, not made by any recipe (unused): ${unused.join(', ')}`);
   return { rows, problems };
 }
 
@@ -347,10 +351,11 @@ function printTable(rows) {
 
 function compare(a, b) {
   const problems = [];
-  const names = new Set([...fs.readdirSync(a), ...fs.readdirSync(b)].filter((f) => /\.(m4a|json)$/.test(f)));
+  // Only what the rebuild makes counts: a file only in assets/audio (kept, no recipe; catalogue.json) is not a difference.
+  const names = new Set(fs.readdirSync(a).filter((f) => /\.(m4a|json)$/.test(f)));
   for (const f of names) {
     const fa = path.join(a, f), fb = path.join(b, f);
-    if (!fs.existsSync(fa) || !fs.existsSync(fb)) problems.push(`${f}: only in ${fs.existsSync(fa) ? 'the rebuild' : 'assets/audio'}`);
+    if (!fs.existsSync(fa) || !fs.existsSync(fb)) problems.push(`${f}: only in the rebuild`);
     else if (sha256(fs.readFileSync(fa)) !== sha256(fs.readFileSync(fb))) problems.push(`${f}: differs from assets/audio`);
   }
   if (!problems.length) console.log(`identical: ${names.size} files`);

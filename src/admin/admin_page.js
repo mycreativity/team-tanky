@@ -10,10 +10,11 @@ import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff } from './
 import { setRules } from '../sim/rules_diff.js';
 import { describeLimit, limitError } from '../sim/rules_limits.js';
 import { groupOf, EXPLAIN } from './groups.js';
+import { createSoundsSection, SOUNDS_CSS } from './sounds_section.js';
 
 // The top-level sections of the app. Each owns the sidebar (`nav.side`), the `main` pane and the drawer
 // (`aside.hist`) while it is current; a new section (Sounds) adds an entry here and its own builder.
-export const SECTIONS = [{ id: 'rules', label: 'Rules' }];
+export const SECTIONS = [{ id: 'rules', label: 'Rules' }, { id: 'sounds', label: 'Sounds' }];
 
 export const TOKEN_KEY = 'tanky.admin.token';
 
@@ -75,9 +76,9 @@ const CSS = `
 .adm .ver .acts{display:flex;gap:6px;margin-top:6px}
 .adm .ver button{padding:3px 9px;font-size:var(--text-s)}
 .adm .ver summary{cursor:pointer;font-size:var(--text-s)}
-`;
+${SOUNDS_CSS}`;
 
-export function openAdminPage({ storage, fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t) }) {
+export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => fetch(...a), ask = (t) => window.prompt(t) }) {
   const defaults = snapshot(RULES);
   const rules = snapshot(RULES);
   applyDiff(rules, defaults, loadDiff(storage));
@@ -90,16 +91,17 @@ export function openAdminPage({ storage, fetchFn = (...a) => fetch(...a), ask = 
   document.body.style.cssText = 'overscroll-behavior:auto;touch-action:auto;-webkit-user-select:text;user-select:text;background:rgb(var(--shade-rgb))';
   document.getElementById('view')?.remove();
   const root = document.body.appendChild(document.createElement('div'));
-  root.className = 'adm';
+  root.className = 'adm rules-view';
   root.innerHTML = `<style>${CSS}</style>
-  <header class="top"><h1>team-tanky admin</h1><nav class="tabs" aria-label="Sections">${SECTIONS.map((x) => `<button class="tab" data-section="${x.id}" aria-current="${x.id === 'rules'}">${x.label}</button>`).join('')}</nav><span class="pill off" id="status">checking server</span><span class="grow"></span>
-    <select id="lvl" aria-label="Level for the test match"></select><button class="go" id="go">Test starten</button>
-    <input id="pnote" maxlength="200" placeholder="Note for this version (optional)" aria-label="Note"><button class="pub" id="pub">Publish</button>
-    <button id="tok" title="Admin token for publishing">Token</button><button id="histBtn" aria-pressed="true">History</button></header>
+  <header class="top"><h1>team-tanky admin</h1><nav class="tabs" aria-label="Sections">${SECTIONS.map((x) => `<button class="tab" data-section="${x.id}" aria-current="${x.id === 'rules'}">${x.label}</button>`).join('')}</nav><span class="grow"></span><button class="snd-only" id="stopAll" title="Stop every sound that is playing">Stop all</button>
+    <span class="pill off rules-only" id="status">checking server</span>
+    <select class="rules-only" id="lvl" aria-label="Level for the test match"></select><button class="go rules-only" id="go">Test starten</button>
+    <input class="rules-only" id="pnote" maxlength="200" placeholder="Note for this version (optional)" aria-label="Note"><button class="pub rules-only" id="pub">Publish</button>
+    <button class="rules-only" id="tok" title="Admin token for publishing">Token</button><button class="rules-only" id="histBtn" aria-pressed="true">History</button></header>
   <nav class="side" aria-label="Groups"><input id="q" type="search" placeholder="Search ( / )" aria-label="Search values"><div id="nav"></div>
     <p class="hint">Changes are kept in this browser and used by the test match here. [Publish] sends them to the server for all new online matches.</p>
     <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button id="reset">Standaard terug</button><button id="copy">Kopieer</button></div><p id="note" role="status"></p></nav>
-  <main class="main" id="fields"></main>
+  <main class="main" id="fields"></main><main class="snd-main" id="sounds" hidden></main>
   <aside class="hist" aria-label="History"><h2>History <button id="rev0" title="Publish an empty diff as a new version">Revert to defaults</button></h2><div id="list"></div></aside>`;
 
   const $ = (id) => root.querySelector(`#${id}`);
@@ -267,7 +269,20 @@ export function openAdminPage({ storage, fetchFn = (...a) => fetch(...a), ask = 
     if (root.querySelector('input.bad')) { note('Fix the red fields first'); return; }
     location.href = `${new URL('.', location.href).pathname}?sandbox&vsbot&level=${sel.value}`;
   };
+  // ---- the sections: Rules (everything above) and Sounds (sounds_section.js, built on first use) ----
+  let sounds = null;
+  const open = (id) => {
+    const snd = id === 'sounds';
+    root.classList.toggle('snd-view', snd); root.classList.toggle('rules-view', !snd);
+    $('sounds').hidden = !snd;
+    for (const b of root.querySelectorAll('.tab')) b.setAttribute('aria-current', String(b.dataset.section === id));
+    if (snd) { sounds ??= createSoundsSection({ pane: $('sounds'), stopButton: $('stopAll'), storage, fetchFn }); document.title = 'team-tanky admin: Sounds'; }
+    else { sounds?.stopAll(); document.title = 'team-tanky admin'; }
+    try { history.replaceState(null, '', id === 'rules' ? location.pathname + location.search : `${location.pathname}${location.search}#${id}`); } catch { /* no history */ }
+  };
+  for (const b of root.querySelectorAll('.tab')) b.onclick = () => open(b.dataset.section);
   show();
   refresh();
-  return { refresh };
+  open(SECTIONS.some((x) => x.id === section) ? section : 'rules');
+  return { refresh, open };
 }

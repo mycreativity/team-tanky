@@ -30,7 +30,7 @@ export const HINTS = {
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
   base: { text: 'Destroy the enemy base to win', ms: 8000 },
-  salvage: { text: 'Buy a salvage tank to tow wrecks home for money', ms: 8000 },
+  salvage: { text: 'Buy a Mule to tow wrecks home for money', ms: 8000 },
   tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
 };
 export const TIPS_AFTER_SINGLES = 3;

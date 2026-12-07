@@ -62,8 +62,7 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
-//   ?sounds                 the sound board instead of the game (ui/sound_board.js): every candidate
-//                           of every combat sound and a volley, to pick them by ear
+//   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
 //                           rock, trees); also a toggle in the ?debug panel. Never part of the look.
@@ -182,16 +181,10 @@ main().catch((err) => {
 });
 
 async function main() {
-  if (params.has('sounds')) { // the sound board in place of the game: nothing else loads
-    const { openSoundBoard } = await import('./ui/sound_board.js');
-    loading.finish();
-    await openSoundBoard({ phone });
-    return;
-  }
-  if (params.has('admin') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
+  if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
-    openAdminPage({ storage: defaultStorage() });
+    openAdminPage({ storage: defaultStorage(), section: params.has('sounds') || location.hash === '#sounds' ? 'sounds' : 'rules' });
     return;
   }
   // The whole level is loaded and checked before anything is drawn: never half a world.
