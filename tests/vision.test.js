@@ -9,7 +9,8 @@ import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/proto
 import { createUnitFade, FADE_S } from '../src/render/unit_fade.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
-const level = fixtureLevel();
+// flat land all over, so only the tests' own hills hide anything
+const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) });
 const fresh = () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 3 });
 const wire = (m) => JSON.parse(JSON.stringify(m));
 const tankOf = (m, side) => m.tanks.find((t) => t.side === side);
@@ -216,4 +217,25 @@ test('unit fade: a unit that dies explodes in place, no ghost', () => {
   const out = f.update([own], 0, 0.1, null, [{ type: 'destroyed', id: 2 }]);
   assert.deepEqual(out, [own]);
   assert.equal(f.fading, false);
+});
+
+test('hills hide what is behind them (t47): behind a hill unseen, open ground seen, a hilltop looks down, grid agrees', () => {
+  const hilly = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), hills: [{ x: 200, z: 100, h: 20, r: 12 }] });
+  const mk = (a, b) => { const m = createMatch(hilly, buildNavGrid(hilly), { mode: 'duel', opening: false, seed: 3 }); m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)]; Object.assign(m.tanks[0], { kind: 'light', ...a }); Object.assign(m.tanks[1], { kind: 'light', ...b }); m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000; return m; };
+  const behind = mk({ x: 160, z: 100 }, { x: 235, z: 100 });
+  assert.equal(Math.hypot(60, 0) <= RULES.vision.light, true, 'in radius');
+  assert.equal(seesTank(behind, 0, behind.tanks[1]), false, 'hill between');
+  const open = mk({ x: 160, z: 160 }, { x: 160, z: 215 });
+  assert.equal(seesTank(open, 0, open.tanks[1]), true, 'open ground');
+  const top = mk({ x: 200, z: 100 }, { x: 250, z: 100 }); // viewer on the summit
+  assert.equal(seesTank(top, 0, top.tanks[1]), true, 'hilltop looks down');
+  const g = createVisionGrid(hilly);
+  buildVisionGrid(behind, 0, g);
+  const at = (x, z) => g.data[Math.floor((z - g.minZ) / g.cell) * g.nx + Math.floor((x - g.minX) / g.cell)];
+  assert.equal(at(220, 100), 0, 'grid: behind the hill dark');
+  assert.equal(at(130, 100), 255, 'grid: this side lit');
+  for (const [x, z] of [[220, 100], [130, 100], [200, 100], [185, 140], [170, 60]]) {
+    const cx = g.minX + (Math.floor((x - g.minX) / g.cell) + 0.5) * g.cell, cz = g.minZ + (Math.floor((z - g.minZ) / g.cell) + 0.5) * g.cell;
+    assert.equal(at(x, z) === 255, visibleTo(behind, 0, cx, cz), `grid and visibleTo agree at ${x},${z}`);
+  }
 });
