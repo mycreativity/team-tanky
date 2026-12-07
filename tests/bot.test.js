@@ -12,7 +12,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
-import { RETREAT_SHARE, SALVAGE_AFTER, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
+import { RETREAT_SHARE, SALVAGE_AFTER, SEEN_FOR, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { orderAttack } from '../src/sim/match.js';
 import { hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
@@ -482,10 +482,48 @@ test('fog of war: the bot does not go for an enemy tank its side cannot see, and
   for (let i = 0; i < 3; i++) {
     assert.equal(nextThink(m, bot).find((o) => o.type === 'attack' && o.target === raider.id), undefined, 'no attack on an unseen tank');
   }
-  raider.x = m0x() + 60; // now in sight of the HQ
+  raider.x = m0x() + 60; // now in sight of the HQ: the control, the same hit answered once the raider is seen
   let def = null;
   for (let i = 0; i < 3 && !def; i++) def = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === raider.id);
   assert.ok(def, 'an attack on the raider once it is seen');
 });
 
 function m0x() { return baseOf(fixture, 0).x; }
+
+test('fog of war: no attack on a tank that left sight since the previous think (the control: it is attacked while seen)', () => {
+  const m = staged([{ side: 0, kind: 'light', x: 200, z: 135 }, { side: 0, kind: 'light', x: 200, z: 147 }, { side: 1, kind: 'light', x: 222, z: 141 }]);
+  const foe = m.tanks[2];
+  const bot = createBot(0, { seed: 1 });
+  assert.ok(nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foe.id), 'in sight and in range: attacked');
+  foe.x = 300; // out of the lights' 70 m (and the HQ's)
+  for (let i = 0; i < 3; i++) assert.equal(nextThink(m, bot).find((o) => o.type === 'attack' && o.target === foe.id), undefined);
+});
+
+test('fog of war: an enemy that left sight still counts for buying, until SEEN_FOR', () => {
+  const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
+  const bot = createBot(0, { seed: 3 });
+  m.money[0] = 1000;
+  m.time = SALVAGE_AFTER - 10;
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 380, z: 141 }));
+  for (const t of m.tanks) if (t.side === 1) t.x -= 200; // three enemy guns in sight of its two lights
+  nextThink(m, bot);
+  for (const t of m.tanks) if (t.side === 1) t.x += 200; // gone back into the fog
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'light', 'remembered: still outnumbered');
+  m.time += SEEN_FOR + 1;
+  assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage', 'forgotten: it saves for salvage again');
+});
+
+test('fog of war: the driver drops a queued attack whose target left sight before it was carried out', () => {
+  const m = staged([{ side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 222, z: 141 }]);
+  const [mine, foe] = m.tanks;
+  let decisions = 0;
+  const fake = { side: 0, get decisions() { return decisions; }, think: () => (decisions ? [] : (decisions = 1, [{ type: 'attack', ids: [mine.id], target: foe.id, why: 'focus' }])), report() {} }; // one think only, so the queue is kept
+  const d = createBotDriver(fake);
+  m.plans.queue.push({}); // a chase waiting: the order is held back this step
+  assert.equal(d.step(m), null);
+  m.plans.queue.length = 0;
+  foe.x = 300; // out of sight now
+  for (let i = 0; i < 20; i++) d.step(m);
+  assert.equal(d.stats.orders, 0, 'not carried out');
+  assert.equal(mine.target, null);
+});

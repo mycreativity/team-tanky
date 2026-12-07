@@ -38,8 +38,9 @@
 //     notices with a chance each think, so after a second or two), and stays there as a
 //     reserve; when no other tank of its side is left fighting, the reserve comes back to the
 //     muster for a last stand (and never pulls back again).
-//   - Human-like: decisions about the enemy use what it saw at the previous think (about a
-//     second old; with the think interval that is a reaction of about 1-2 s), the first order
+//   - Human-like: attack decisions use the enemies it saw at the previous think and still sees
+//     (about a second old; with the think interval that is a reaction of about 1-2 s); buying
+//     and repair use the memory as of this think (in sight now, or last seen within SEEN_FOR), the first order
 //     comes FIRST_THINK seconds into the match, move points get a few metres of jitter, and
 //     now and then a decision is simply skipped.
 //   - Dead ends: a tank whose move ended (halted, or refused) away from its goal, or that has
@@ -117,7 +118,7 @@ export const STRIKE_AT = 240; // seconds: from then on 2 combat tanks are enough
 export const GUARD = 1; // combat tanks that stay home during the strike
 export const DEFEND_FOR = 15; // seconds the combat tanks answer a hit on the own HQ
 export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
-const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
+export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 
 /**
@@ -229,9 +230,12 @@ export function createBot(side, { seed = 1 } = {}) {
     const alive = new Set(seenNow.map((e) => e.id));
     const foes = (prev ?? seenNow).filter((e) => alive.has(e.id));
     prev = seenNow;
-    // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR or their wreck.
+    // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
+    // (public, it keeps the tank's id) or a sight of them back in their bay.
     for (const e of seenNow) lastSeen.set(e.id, e);
-    for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR || !match.tanks.some((t) => t.id === id && t.hp > 0)) lastSeen.delete(id);
+    for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
+    for (const w of match.wrecks) lastSeen.delete(w.id);
+    for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
     const known = [...lastSeen.values()];
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
@@ -489,8 +493,10 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
         queue = fresh; // what the bot sees now replaces what it had not sent yet
       }
       // An order whose tanks (or target) died since the think is dropped: the bot would not give it now.
+      // So is an attack on a tank that left the side's vision since (a player could not order it: lobby.js refuses it).
       const gone = (id) => !match.tanks.some((t) => t.id === id && t.hp > 0);
-      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && (queue[0].target < 0 ? match.hqs[-1 - queue[0].target].hp <= 0 : gone(queue[0].target))))) queue.shift();
+      const unseen = (id) => { const t = match.tanks.find((k) => k.id === id); return !t || !seesTank(match, bot.side, t); };
+      while (queue.length && ((queue[0].ids && queue[0].ids.every(gone)) || (queue[0].type === 'attack' && (queue[0].target < 0 ? match.hqs[-1 - queue[0].target].hp <= 0 : gone(queue[0].target) || unseen(queue[0].target))))) queue.shift();
       if (!queue.length || credit < every) return null;
       if (match.plans.queue.length && waited < 10) { waited++; return null; }
       waited = 0;
