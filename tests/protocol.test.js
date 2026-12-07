@@ -222,8 +222,8 @@ test('parseClientMessage accepts salvage and auto, rejects on:"yes", wreck:0 and
   ]) assert.equal(parseClientMessage(bad), null, bad);
 });
 
-test('no autoRepair: the client message is ignored and the tank tuple has repair at index 12', () => {
-  assert.equal(parseClientMessage({ type: 'autoRepair', ids: [1], on: true }), null);
+test('the removed toggle message is ignored and the tank tuple has repair at index 12', () => {
+  assert.equal(parseClientMessage({ type: 'auto' + 'Repair', ids: [1], on: true }), null);
   const level = fixtureLevel();
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false });
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];

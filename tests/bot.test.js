@@ -532,3 +532,16 @@ test('fog of war: the driver drops a queued attack whose target left sight befor
   assert.equal(d.stats.orders, 0, 'not carried out');
   assert.equal(mine.target, null);
 });
+
+test('repair money: what the tank in the repair bay still costs stays out of the buy money', () => {
+  const think = (repairing) => {
+    const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
+      { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
+    m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
+    m.time = 61; // past RESERVE_AFTER (60)
+    if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };
+    return nextThink(m, createBot(0, { seed: 2 })).find((o) => o.type === 'buy');
+  };
+  assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
+  assert.equal(think(true), undefined, 'the repair is owed first');
+});

@@ -10,6 +10,8 @@
 // its label carries the price of mending the selected ones to full (src/sim/repair.js: money per hp; no automatic repair exists).
 import { RULES } from '../sim/rules.js';
 import { repairCost, repairCostPerHp } from '../sim/repair.js';
+import { SIM_DT } from '../sim/drive.js';
+import { SLACK } from '../sim/money.js';
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
@@ -34,11 +36,11 @@ export function optionButtons(units, defs = OPTION_DEFS) {
 }
 
 const PHASE = { go: 1, in: 2, out: 3 };
-/** A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent; phase 4: in the bay with `money` below a second of repair. */
+/** A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent; phase 4: in the bay with `money` below one step of repair (as stepFix). */
 export function repairKey(u, money = Infinity) {
   const r = u.repair;
   if (!r) return 0;
-  if (r.phase === 'in' && money < RULES.repair.rate * repairCostPerHp(u.kind)) return 4e6;
+  if (r.phase === 'in' && money < RULES.repair.rate * SIM_DT * repairCostPerHp(u.kind) - SLACK) return 4e6; // the sim's own test: one step's cost
   return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
 }
 

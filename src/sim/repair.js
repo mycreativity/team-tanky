@@ -1,6 +1,6 @@
 // Repair (t40): a damaged tank that can still drive goes home and through the base's repair door (doors.js, the third door),
 // is mended there at RULES.repair.rate hp a second until it is full, and drives out again. Every hp costs money (repairCostPerHp), paid in step
-// with the hp; out of money the tank waits in the bay (t.repair.paused) and goes on when income comes. Pure JavaScript, no randomness;
+// with the hp; out of money the tank waits in the bay (the page derives 'paused' from the money) and goes on when income comes. Pure JavaScript, no randomness;
 // part of the match's step (build.js stepBuild calls stepRepair), so the page, the server and the bot run the same rules.
 //
 // tank.repair = null | {seq, phase, back, k, at}:
@@ -157,9 +157,7 @@ export function beginFix(t) {
 /** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. */
 export function stepFix(match, t) {
   const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = dHp * repairCostPerHp(t.kind);
-  const paused = match.money[t.side] < cost - SLACK; // no money: it holds its place in the bay
-  if (t.repair) t.repair.paused = paused;
-  if (paused) return;
+  if (match.money[t.side] < cost - SLACK) return; // no money: it holds its place in the bay
   match.money[t.side] = Math.max(0, match.money[t.side] - cost);
   if (match.stats) match.stats[t.side].repairSpent += cost;
   t.hp += dHp;

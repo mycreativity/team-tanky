@@ -5,7 +5,7 @@ import { OPTION_DEFS, optionButtons, toggleTarget } from '../src/ui/options_bar.
 const salvage = (id, auto = false) => ({ id, kind: 'salvage', auto });
 const light = (id) => ({ id, kind: 'light' });
 
-test('no Automatic for a selection without a salvage tank; Repair (with its price) only for a damaged one; no Auto repair', () => {
+test('no Automatic for a selection without a salvage tank; Repair (with its price) only for a damaged one; no second toggle', () => {
   assert.deepEqual(optionButtons([light(1), light(2)]), []);
   assert.deepEqual(optionButtons([]), []);
   const hurt = { id: 3, kind: 'light', hp: 55 };

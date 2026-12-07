@@ -270,7 +270,7 @@ export function createBot(side, { seed = 1 } = {}) {
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
-      let purse = match.money[side] - RESERVE; // each repair ordered takes its share, so the bay never waits for money
+      let purse = match.money[side] - RESERVE - owed(match); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
       for (const t of hurt) { const c = repairCost(t); if (purse >= c) { purse -= c; pay.push(t); repairRetryAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); } }
       if (pay.length) orders.push({ type: 'repair', ids: pay.map((t) => t.id), why: 'repair' });
@@ -405,7 +405,7 @@ export function createBot(side, { seed = 1 } = {}) {
     for (const e of known) foeHp += e.hp;
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
     if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
-    const reserve = combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0;
+    const reserve = (combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0) + owed(match);
     if (!canAfford(money - reserve, kind)) return null;
     return { type: 'buy', kind, why: 'buy' };
   }
@@ -418,6 +418,9 @@ export function createBot(side, { seed = 1 } = {}) {
       m.slot++;
     }
   }
+
+  /** What the own tank in the repair bay still costs to finish: kept back so it never waits for money. Tanks only queued are not held back: that starved the bot's buying (the base-kill balance test dropped from 5 to 2 of 12). */
+  const owed = (match) => match.tanks.reduce((s, t) => s + (t.side === side && t.hp > 0 && t.repair && t.repair.phase === 'in' ? repairCost(t) : 0), 0);
 
   /** How an order this bot returned was carried out (orderMove / orderAttack's result). */
   function report(order, result, match) {

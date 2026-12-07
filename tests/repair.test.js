@@ -66,7 +66,6 @@ test('no money: the repair pauses in the bay (no hp, no money) and goes on when 
   const hp = t.hp;
   for (let i = 0; i < 3; i++) { m.money[0] = 0; stepMatch(m); }
   assert.equal(t.hp, hp, 'paused: no hp');
-  assert.equal(t.repair.paused, true);
   assert.ok(m.money[0] >= 0);
   run(m, 20);
   assert.ok(t.hp > hp || !t.exit?.fix, 'income pays on');
