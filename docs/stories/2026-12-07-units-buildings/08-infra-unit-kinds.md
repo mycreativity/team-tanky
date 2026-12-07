@@ -22,11 +22,12 @@ New file `src/sim/kinds.js` (pure data, no DOM):
 // class: 'vehicle' (crushes infantry, triggers mines, uses repair doors) | 'infantry' (story 02)
 // gun:   'cannon' | 'mg' | 'rockets' | null (salvage)
 // buyAt: 'hq' | 'workshop' (story 06; until then everything is 'hq')
+// needLevel: Workshop level that unlocks a kind bought there (story 06: heavy 1, artillery 2); 1 for 'hq' kinds, unused
 // code:  track stamp code (1..15), never reused
 export const KINDS = {
-  light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', code: 1, engine: 'light', shot: 'light' },
-  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', code: 2, engine: 'heavy', shot: 'heavy' },
-  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', code: 3, engine: 'salvage', shot: null }, // no loop exists: see soundscape row
+  light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
+  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy' },
+  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null }, // no loop exists: see soundscape row
 };
 export const UNIT_KINDS = Object.keys(KINDS);
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
@@ -94,7 +95,7 @@ Unchanged: wreck value stays `RULES.cost[kind] x share`, so a new kind gets its 
 
 ## Repair
 
-Unchanged. `isVehicle` is what story 02 uses to keep infantry out of repair doors.
+Unchanged. `isVehicle` is what story 02 uses to keep infantry out of repair doors. (Repair now costs money per hp, a formula over `RULES.cost[kind]` and `RULES[kind].hp`: story 07; no new kind needs a repair entry.)
 
 ## Damage visuals
 
@@ -142,4 +143,4 @@ This test is the "adding a kind" checklist. Each later story adds its kind to `K
 
 ## Open questions
 
-None: this is internal.
+None: this is internal. (Owner decisions that touch the table: only the Bison and the HIMARS are bought at the Workshop, the HIMARS needs level 2: `needLevel`. Marines, buggy and Mule are bought at the HQ.)

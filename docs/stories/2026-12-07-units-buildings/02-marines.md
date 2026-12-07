@@ -1,4 +1,4 @@
-# 02 Marines: an infantry squad that tanks can run over (proposed name: Moles)
+# 02 Marines: an infantry squad that tanks can run over (name: Moles)
 
 **Size:** L. **Model:** Opus (the first non-vehicle unit: soft bodies, crushing, weapon-versus-target rules, determinism in the drive step).
 **Depends on:** 08 (kind table with `class: 'infantry'`), 10 (splash hurts squads). Uses `shot_mg` from 04 (if 04 is not built, add the sound here). **Needed by:** 03 (the squad lays the mines).
@@ -7,22 +7,27 @@
 
 Owner (7 December 2026): "mijnenlegger. Nee geen boot, ik wil een 3-tal mariniers (mensen) die mijnen kunnen leggen, en light machine gun power. ze kunnen overreden worden door tanks (net als in de RTS Dune 1 en 2)"
 
-A squad of three soldiers with a light machine gun. It is slow and soft, but cheap, small and hard to hit with a cannon. Any enemy vehicle that drives over a soldier kills him. That is the well-known genre rule (tanks crush infantry). We use the mechanic only: no art, names or sounds from any other game.
+A squad of three soldiers with a light machine gun. It is slow and soft, but cheap, small and hard to hit with a cannon. Any enemy vehicle that drives over a soldier kills him.
+
+Owner's decisions (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen leggen. 2x per unit, daarna moeten ze terug naar HQ voor refill (die kost geld 20 p/mijn). Mariniers kunnen alleen lopen, dus zijn traag en erg kwetsbaar in open veld. Door bossen etc. veel minder kwetsbaar." So: **only the marines lay mines, each squad carries 2, then walks back to the HQ and pays 20 per mine to refill** (story 03); they only walk, so they are slow and very vulnerable in the open, and **much less vulnerable among trees** (the cover rule below). Lost men are never refilled ("Q11: no"). That is the well-known genre rule (tanks crush infantry). We use the mechanic only: no art, names or sounds from any other game.
 
 **This story builds the squad: moving, shooting, being hit, being crushed.** Laying mines is story 03, on top of this one.
 
 ## Player-facing behaviour
 
-- **Buying:** a buy-panel button at the HQ, picture `assets/ui/tank_marines.png` (three small figures), price 80. Built in 7 s; the three walk out of the HQ's bay door in a short file.
+- **Buying:** a buy-panel button at the HQ, picture `assets/ui/tank_marines.png` (three small figures), price 80 (the two mines they start with are included). Built in 7 s; the three walk out of the HQ's bay door in a short file. No Workshop is needed (owner: "akkoord").
 - **Look:** three small soldiers (about 1.8 m tall, so small at game zoom; they get a selection ring and health pips that stay readable). Helmets and packs in the side paint, one carries the light machine gun. They stand in a loose triangle about 1.5 m apart. Walking: a simple two-frame step. Firing: they kneel.
 - **Orders:** like every unit: tap one of the three (the tap radius is per squad), double-tap selects every squad on screen, [All] includes them, tap ground to move, tap enemy to attack. The squad moves as one unit.
-- **Speed:** slow, about 3.2 m/s on grass (a Jackal is 9). They wade through inland water slowly (0.9 m/s) and climb slopes well.
+- **Speed:** they only walk: about 3.2 m/s on grass (a Jackal is 9). They wade through inland water slowly (0.9 m/s) and climb slopes well. Slow and soft in the open: a tank, a Hare or a rocket reaches them long before they reach cover.
+- **Mines carried:** two per squad (shown as two small disc pips next to the three man pips); only they can lay mines (story 03). Empty, they walk to the HQ to refill for money.
 - **Fighting:** the machine gun fires every 0.6 s (drawn as short tracer bursts). Strong against other squads and the buggy, weak against armour: against vehicles and buildings it does 40 % damage.
 - **Being hit:** the squad has 90 hp, 30 per man. Each 30 hp lost drops one man (he falls and fades; the squad keeps walking with two, then one). Health shows as three pips, not a bar. Cannon shells hit them less often (small targets: 60 % of the normal hit chance); machine guns and splash hit them normally. Rockets and mines with splash are very strong against them.
+- **Cover (owner: "Door bossen etc. veel minder kwetsbaar"):** a squad **among trees** takes much less damage. "Among trees" is the existing rule `amongTrees` in combat.js (at least 3 blocking pines within 8 m of the squad's centre; the same rule that gives every unit `treeCover`). For infantry it stacks on top of `treeCover`: the hit chance of every shot at the squad is multiplied by `marines.coverShare` (0.5) as well, so a cannon hits 0.6 x 0.6 x 0.5 = 18 % of the normal chance (never below the 10 % floor), and **splash and mine damage to the squad is halved** (`blast` applies the same factor, story 10), because splash has no hit draw. In the open there is no protection at all. Other kinds do not get this extra cover. The nav grid blocks pines for every unit (a tank cannot drive into a dense wood), so a squad deep in a grove can only be reached by fire, not crushed; crushing happens at the edge and in the open. No change to driving rules is needed.
+- **Bot and players alike** should use groves as strongpoints: the bot parks its guard squads in cover (Bot behaviour below).
 - **Crushed:** an **enemy vehicle** that drives over a soldier (its body covers him while it moves faster than a walk) kills that man at once. A short crunch, a dust puff, the man is gone. Own vehicles never crush own men. Vehicles do not slow down or swerve for enemy infantry; infantry cannot walk through vehicles (they step around).
 - **Feedback:** losing a man plays nothing; losing the whole squad plays the `tank lost` cue and shows the lost edge marker as for a tank. A crush of one of your men: the crunch at the spot and a tick haptic for its owner.
 
-## RULES (proposed)
+## RULES
 
 New kind key `marines`. Compare: Jackal hp 110 range 30 damage 10 reload 1.0 vision 70, cost 100.
 
@@ -43,6 +48,8 @@ New kind key `marines`. Compare: Jackal hp 110 range 30 damage 10 reload 1.0 vis
 | `marines.crater` | 0 | 0 or more | Moles | Bullets leave no crater. |
 | `marines.uphillK` | 0.6 | 0 or more | Moles | People climb well. |
 | `marines.waterFactor` | 1 | more than 0 | Moles | (story 04's rule) no water bonus. |
+| `marines.mines` | 2 | whole number, 0 or more | Moles | Mines a squad carries. Only marines lay mines. Refilled at the HQ for `mine.cost` each (story 03). |
+| `marines.coverShare` | 0.5 | 0 to 1 | Moles | Share of the normal chance to be hit (and of splash damage) when the squad stands among trees, on top of `treeCover`. 0.5: half. 1: forests give them no extra cover. |
 | `marines.cannonHitShare` | 0.6 | 0 to 1 | Moles | Hit chance of a cannon or rocket shot at a squad, as a share of the normal chance. Machine guns and splash ignore it. |
 | `marines.crushSpeed` | 0.8 | 0 or more | Moles | m/s an enemy vehicle must at least move to crush a man. 0: even a standing tank crushes. |
 | `marines.crushShare` | 0.8 | 0 to 1 | Moles | Share of the vehicle's body radius within which a man under it is crushed. |
@@ -80,9 +87,9 @@ The HIMARS (deployed, speed 0) and any standing tank never crush (speed rule). A
 
 ### Shooting
 
-- `hitChance` (combat.js): when the target is infantry and the shooter's gun is not `'mg'`, multiply by `RULES[target.kind].cannonHitShare`. Applies before the 10 % floor. The HQ launcher and turrets count as not-mg.
+- `hitChance` (combat.js): when the target is infantry and the shooter's gun is not `'mg'`, multiply by `RULES[target.kind].cannonHitShare`. When the target is infantry **and** `amongTrees(level, x, z)`, multiply by `RULES[target.kind].coverShare` (for every gun, MG included). Both apply before the 10 % floor. The HQ launcher and turrets count as not-mg. No extra rng draw: the cover only changes the one hit draw's threshold.
 - `fireShell`: damage = `rule.damage * (rule.armourShare ?? 1)` when the target is not infantry; full against infantry. Put the final number on the shell (as today).
-- Splash (story 10): squads take full splash (no share): splash is what kills infantry.
+- Splash (story 10): squads take full splash in the open (no share): splash is what kills infantry; among trees `blast` multiplies a squad's damage by `coverShare`.
 - Auto-aim: vehicles and turrets aim at squads like any unit (nearest first). The bot and players will want to crush instead; that is a move order (see Bot).
 - The squad turns (its `turret` angle is the facing of the gunner) at `turretRate`.
 
@@ -126,7 +133,7 @@ The HIMARS (deployed, speed 0) and any standing tank never crush (speed rule). A
 `src/sim/bot.js`:
 
 - **Buying:** one squad after the workshop (or at minute 3), a second after minute 6, at most `MARINES_MAX = 2`. Their main job comes with story 03 (mines). Until then: guard duty.
-- **Role `'guard'`:** squads hold a spot 20 m in front of the HQ, towards the muster. They fire at what comes. They never join the strike (too slow).
+- **Role `'guard'`:** squads hold a spot 20 m in front of the HQ, towards the muster, and **prefer a spot among trees** (`amongTrees`) within 20 to 40 m of that point when there is one on drivable ground; else the plain spot. They fire at what comes. They never join the strike (too slow). They go back to the HQ to refill when empty (story 03).
 - **Flee vehicles:** a squad that sees an enemy vehicle within 25 m moving towards it (heading within 45 degrees of the line to the squad) gets a move order 12 m to the side, across the vehicle's heading (the side with drivable ground and no other vehicle).
 - **Crush hunting:** an own vehicle that is idle or holding, with an enemy squad seen within 40 m and no enemy gun vehicle within 25 m of that squad, gets a **move order onto the squad's position** (plus its velocity times 1 s). At most one hunter per squad, re-sent every think while the squad lives and stays within 50 m. This is how the bot uses the genre rule against the player.
 - Attack decisions: squads are valid focus-fire targets as today.
@@ -142,7 +149,7 @@ None: no wreck.
 
 ## Repair
 
-None (default): a squad that lost men stays weaker. See open questions.
+None. A squad that lost men stays weaker for good: lost men are never refilled and a squad has no repair door (owner: no refill). The only thing refilled at the HQ is the squad's mines (story 03).
 
 ## Damage visuals
 
@@ -150,7 +157,7 @@ Men fall as the squad loses hp; no smoke.
 
 ## Game log / dashboard
 
-`bought.marines`, `lost.marines` (squads) through the kind table. New per side stats: `menLost` and `crushed` (enemy men killed by this side's vehicles). The dashboard shows crush kills per match.
+`bought.marines`, `lost.marines` (squads) through the kind table. New per side stats: `menLost`, `crushed` (enemy men killed by this side's vehicles) and `menLostCover` (men lost while among trees, to read the cover rule). The dashboard shows crush kills per match.
 
 ## Tests
 
@@ -160,7 +167,9 @@ Men fall as the squad loses hp; no smoke.
   - Crush: an enemy light tank driving over a standing squad at speed kills every man its body passes over, adds `'crushed'` events, and the squad is destroyed when all are gone, credited to the tank; an **own** tank steers round the squad and kills nobody; a standing enemy tank (speed below `crushSpeed`) kills nobody.
   - A vehicle's route through an enemy squad is not blocked by it; an infantry route around a tank is.
   - Hit chance: a Bison shot at a squad uses 0.6 of the normal chance; a squad's MG at a squad the normal chance; MG damage to a tank is 40 %.
-  - Splash from a rocket kills a whole squad standing close (with story 10).
+  - Splash from a rocket kills a whole squad standing close in the open (with story 10); the same rocket on a squad among trees does half the damage.
+  - Cover: a cannon shot at a squad among trees uses `cannonHitShare x coverShare x (1 - treeCover)` of the normal chance (floor 0.1); the same squad in the open uses only `cannonHitShare`; a tank beside the grove gets no extra cover; no new rng draws (seeded run unchanged outside trees).
+  - A squad starts with `marines.mines` mines (2).
   - Determinism: crush order fixed; two runs give the same events.
   - `orderRepair` refuses infantry; no [Repair] button for them.
 - Protocol: tuple `men` round-trip, `'crushed'` event visibility and `by` masking.
@@ -169,12 +178,13 @@ Men fall as the squad loses hp; no smoke.
 
 ## Acceptance criteria
 
-- [ ] A Moles button at the HQ, 80, builds three soldiers who walk out of the bay.
+- [ ] A Moles button at the HQ, 80, builds three soldiers (carrying 2 mines) who walk out of the bay.
 - [ ] They move as one unit, slowly, and fire MG bursts; MG is weak against armour.
 - [ ] Each 30 hp lost drops a man; pips show the men left.
 - [ ] Enemy vehicles crush men they drive over at speed; own vehicles never do and steer round them.
 - [ ] No wreck, no grid block when a squad dies; a small trace stays on the ground.
-- [ ] The bot hunts squads with vehicles and keeps its own away from tanks.
+- [ ] A squad among trees is hit far less often and takes half splash; in the open it is very vulnerable.
+- [ ] The bot hunts squads with vehicles, keeps its own away from tanks and parks guards in cover.
 - [ ] README: a Marines paragraph (the crush rule, the numbers).
 
 ## Dependencies
@@ -187,10 +197,11 @@ Men fall as the squad loses hp; no smoke.
 - Garrisoning buildings, riding vehicles, prone/cover behaviour, separate orders per man.
 - A finer navigation grid for infantry.
 
-## Open questions
+## Decisions (owner, 7 December 2026)
 
-1. **Name:** "Moles" (proposal; fits a squad that buries mines; alternatives Rats, Badgers).
-2. **Who crushes:** default every enemy vehicle moving faster than 0.8 m/s, including the buggy and the salvage tank. Should the light buggy be too light to crush?
-3. **Reinforcing:** can a squad that lost men get them back (walk to the HQ, pay for the missing men)? Default: no.
-4. **Bought where:** default at the HQ, no Workshop needed. Correct?
-5. **Dodging:** should the player's squads scatter by themselves when a tank comes (as the bot's do)? Default: no, the player must move them (that is the skill).
+1. **Name:** Moles (default accepted).
+2. **Who crushes:** every enemy vehicle moving faster than a walk, buggy and salvage tank included (default accepted).
+3. **Reinforcing:** no refill of lost men ("Q11: no"). Only mines are refilled at the HQ.
+4. **Bought where:** at the HQ, no Workshop (accepted).
+5. **Dodging:** squads do not scatter by themselves (default accepted).
+6. **Mines and cover:** only marines lay mines, 2 per squad, refill at the HQ for 20 each; they only walk (slow, vulnerable in the open) and take much less damage among trees (owner, Q9).

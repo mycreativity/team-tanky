@@ -4,6 +4,8 @@
 **Depends on:** 07. Not on 08 (structures have their own table), but build it after 08 so the two refactors do not clash.
 **Needed by:** 06 Workshop, 05 Turrets.
 
+**Owner's decisions (7 December 2026) that shape this story:** buildings may stand within **100 m** of the base ("100 m"); turrets may be placed freely within 100 m of any own building (HQ or Workshop); and "Gebouwen repareren kan niet": **buildings cannot be repaired**, so this story has no building repair at all.
+
 ## Goal
 
 Owner (7 December 2026), about the workshop: "Dit kan in de buurt van de basis. zelf kiezen, zelf plaatsen." And: "turrets plaatsen. rocket turret of een gun turret."
@@ -21,7 +23,7 @@ It follows the owner's earlier placement decision (docs/superpowers/specs/2026-1
 5. **Confirm.** [✓] sends the order. The money is taken at once. The scaffolding appears: the building starts at ground level and rises over its build time (see Rendering), with a thin progress bar over it. [✗] or the [Build] button again leaves placement mode with no cost.
 6. **Refused.** If the server refuses (money, spot taken meanwhile, cap), the ghost turns red for 0.6 s, the refused cue plays, and placement mode stays open.
 7. **During construction** the structure can be attacked. Its hp grows with its progress. It does nothing until it is done.
-8. **Selecting a structure.** A tap on your own finished structure selects it (a ring round the footprint). The options bar shows its actions: [Repair] when damaged (see Repair below), plus whatever the kind adds (workshop: its buy buttons; story 06). Tapping an enemy structure with gun units selected is an attack order, as for the enemy HQ today.
+8. **Selecting a structure.** A tap on your own finished structure selects it (a ring round the footprint) and shows its health line. The options bar shows only what the kind adds (workshop: [Upgrade], story 06; turrets: nothing). There is no [Repair] for buildings. Tapping an enemy structure with gun units selected is an attack order, as for the enemy HQ today.
 9. **Destroyed.** It explodes (the big blast, as the HQ's), becomes a dark ruin (the model darkened and slumped) with a soot mark. The ruin keeps blocking driving and sight (the owner wants every trace to stay). An own structure lost plays the `tank lost` cue and shows an edge marker (`src/ui/awareness.js`, kind 'lost').
 10. **Under attack.** An own structure that takes damage shows an edge marker like the base (`'base hit'` kind) and, at most every 10 s, the line "Your <name> is under attack".
 
@@ -38,16 +40,13 @@ export const STRUCTURES = {
 
 Each entry: `{ length, width, height, cap, near: ['hq'] | ['hq', 'workshop'], vision: true|false, gun: null | rule key }`. Numbers that players may want to tune go in `RULES.structure[kind]` (below), the shapes stay in the table.
 
-## RULES (proposed, shared)
+## RULES (shared)
 
 | Path | Default | Limit | Admin group | Explanation |
 |---|---|---|---|---|
-| `build.radius` | 70 | more than 0 | Buildings | Metres from the edge of your HQ (or Workshop, where a kind allows it) within which you may place a building. Higher: buildings can stand farther out. |
+| `build.radius` | 100 | more than 0 | Buildings | Metres from the edge of your HQ (or Workshop, where a kind allows it) within which you may place a building. Owner: 100. Higher: buildings can stand farther out. |
 | `build.minGap` | 4 | 0 or more | Buildings | Metres a new building must keep from other buildings, HQs and the island's blocked ground. Higher: a looser base, more room to drive between buildings. |
 | `build.startShare` | 0.1 | 0 to 1 | Buildings | Share of its full health a building has when it is placed; it grows to full as it is built. Higher: a fresh scaffold is harder to knock down. |
-| `build.repairRate` | 8 | more than 0 | Buildings | Health a second a building gets back while you repair it. |
-| `build.repairCost` | 0.3 | 0 or more | Buildings | Money per health point repaired. 0: repairs are free. |
-| `build.repairQuiet` | 5 | 0 or more | Buildings | Seconds after the last hit before a repair can run (a building under fire cannot be patched). |
 | `soot.structure` | 8 | 0 or more | Wear | Radius of the scorch a destroyed building leaves, metres. Looks only. |
 
 Per kind, stories 06 and 05 add `structure.<kind>.{hp, cost, buildTime}`, `vision.<kind>` and limits. `cost` and `buildTime` stay in the per-kind block, not in `RULES.cost` (that is units), so the buy panel and the build sheet do not mix.
@@ -61,9 +60,8 @@ Per kind, stories 06 and 05 add `structure.<kind>.{hp, cost, buildTime}`, `visio
 ```js
 { id, side, kind, x, z, heading, length, width, height,
   hp, built,          // built: 0..1 progress; 1 = done
-  hitAt,              // match time of the last damage (for repair quiet time)
-  repairing: false,   // a repair the player started (manual)
-  ruin: false }       // destroyed: stays as a ruin, hp 0
+  level: 1, upgrade: 0, // level 1 or 2 and the upgrade progress 0..1 (only the Workshop upgrades: story 06)
+  ruin: false }       // destroyed: stays as a ruin, hp 0; never repaired
 ```
 
 ### Ids
@@ -87,9 +85,9 @@ On success: pay, snap `(x, z)` to the hex centre (`hexgrid.js` `worldToHex`/`hex
 
 ### `canPlace(match, side, kind, x, z)` (pure, shared with the page)
 
-The page uses the same function to colour the hexes, so it must be cheap: about 80 hexes, each a few dozen cell look-ups. Rules, at the snapped point and heading:
+The page uses the same function to colour the hexes, so it must be cheap: about 160 hexes (100 m radius), each a few dozen cell look-ups. Rules, at the snapped point and heading:
 
-- Within `build.radius` of the own HQ's footprint (`baseDistance`), or of the own workshop's when the kind allows `near: 'workshop'`.
+- Within `build.radius` (100 m) of the footprint of an own, finished, non-ruined building listed in the kind's `near` (`baseDistance` for the HQ, the footprint gap for the Workshop). The Workshop is `near: ['hq']`; turrets are `near: ['hq', 'workshop']` and may stand anywhere in that area (free choice, no slots). Turrets do not extend the area.
 - Every navigation cell under the footprint plus `build.minGap` is drivable now (`speedAt > 0`; no sea, steep, rock, prop, wreck or other structure) and in the same region as the own HQ's front.
 - At most 1 m of height difference under the footprint (as `tools/base_sites.mjs`; use `baseGroundRange` from level.js).
 - No live unit (any side) and no wreck within the footprint plus their body radius; no mine (story 03) under it.
@@ -121,9 +119,9 @@ Vision (fog, t47 on feat/polish) is terrain only and stays so (its documented sh
 
 In `stepMatch`, after `stepBuild`: each structure with `built < 1` gains `SIM_DT / buildTime` and hp grows by the same share of its max hp (so damage taken during construction stays taken). At `built >= 1`: `built = 1`, event `{type: 'finished', id, side, kind}`.
 
-### Repair (manual)
+### No repair
 
-`orderRepairStructure(match, side, id)`: allowed for an own, finished, damaged, non-ruined structure. Sets `repairing = true`. Each step while repairing: if `match.time - hitAt < build.repairQuiet`, it waits (no hp, no money). Otherwise it adds `build.repairRate * SIM_DT` hp and takes `repairCost` money per hp; it stops at full hp, when money runs out, or on a second tap ([Repair] toggles). This is manual by the owner's rule (story 07): nothing repairs by itself.
+Owner: "Gebouwen repareren kan niet." A damaged building stays damaged for the rest of the match: there is no repair order, no `repairStructure` message and no bot rule. (Units are repaired for money at a door: story 07.) The only way to get a fresh building is to lose it and place a new one.
 
 ### Vision sources
 
@@ -139,11 +137,11 @@ Unchanged: only the HQ decides the match (`result.js`).
 
 ## Protocol
 
-- Client: `{type: 'place', kind, x, z}` (finite numbers, a known structure kind) and `{type: 'repairStructure', id}`. Same rate limit and queue as the other orders (`server/lobby.js` `carryOut` and the accepted-types list). A refusal is answered `{type: 'refused', reason, place: kind, x, z}` so the page can show it at the spot.
-- Server, full and snap: `structures: [[id, side, kind, x, z, heading, hp, built, ruin, repairing], ...]`, positions to the centimetre, `hp` to 1/100, `built` to 1/1000.
+- Client: `{type: 'place', kind, x, z}` (finite numbers, a known structure kind). Same rate limit and queue as the other orders (`server/lobby.js` `carryOut` and the accepted-types list). A refusal is answered `{type: 'refused', reason, place: kind, x, z}` so the page can show it at the spot.
+- Server, full and snap: `structures: [[id, side, kind, x, z, heading, hp, built, ruin, level, upgrade], ...]`, positions to the centimetre, `hp` to 1/100, `built` and `upgrade` to 1/1000. Story 05 appends `turret`.
 - **Fog (default):** an enemy structure is sent to a player only once his side has seen it: the sim keeps `seen: [bool, bool]` per structure, set in the step when any point of its footprint is `visibleTo` that side (check its centre and four corners, every 0.5 s, not every step). Once seen it is always sent, with live hp (a building does not move; the owner can see the damage he did). The HQs stay always visible, as today. A spectator gets all.
 - Events: `placed` and `finished` follow the same rule (sent to the enemy only when the structure is seen); `destroyed` of a structure always passes (it leaves a ruin, static, like a wreck).
-- `src/net/online_view.js`, `interp.js`: decode into `{id, side, kind, x, z, heading, hp, built, ruin, repairing}`; no interpolation needed (static), but `built` and `hp` ease.
+- `src/net/online_view.js`, `interp.js`: decode into `{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade}`; no interpolation needed (static), but `built` and `hp` ease.
 
 ## Rendering
 
@@ -165,7 +163,7 @@ Unchanged: only the HQ decides the match (`result.js`).
 
 ## Bot behaviour
 
-Shared helper in `src/sim/bot.js` (or a new `src/sim/bot_build.js` to keep bot.js readable): `pickSite(match, side, kind, prefer)` walks the hex centres within the radius, keeps those where `canPlace` is true (with the connectivity check, at most 10 candidates checked fully per think), and scores them by `prefer`: `'behind'` (away from the enemy HQ: the workshop) or `'front'` (towards the enemy, on high ground: turrets). It returns `{type: 'place', kind, x, z}`. The bot also repairs a damaged finished structure when no enemy has been seen near it for 10 s and it has money beyond its reserve. Stories 06 and 05 decide when it builds what.
+Shared helper in `src/sim/bot.js` (or a new `src/sim/bot_build.js` to keep bot.js readable): `pickSite(match, side, kind, prefer)` walks the hex centres within the radius, keeps those where `canPlace` is true (with the connectivity check, at most 10 candidates checked fully per think), and scores them by `prefer`: `'behind'` (away from the enemy HQ: the workshop) or `'front'` (towards the enemy, on high ground: turrets). It returns `{type: 'place', kind, x, z}`. Stories 06 and 05 decide when it builds what. The bot never repairs a building (none can be).
 
 ## Fog / vision
 
@@ -177,7 +175,7 @@ Ruins are not wrecks: not towable, no value (default). They stay forever.
 
 ## Repair
 
-Manual [Repair] on the selected structure, costing money (above).
+None for buildings (owner's decision).
 
 ## Damage visuals
 
@@ -199,11 +197,12 @@ New `tests/structures.test.js` with a test kind (`{length: 8, width: 8, height: 
 - Line of sight: a structure between two tanks blocks their shots; removing nothing restores it (ruins keep blocking).
 - Attack: an attack order on an enemy structure works, shells always hit, hp falls, `destroyed` at 0, ruin and soot, `structuresLost` counted.
 - Construction: hp grows from `startShare`; damage during construction stays; `finished` at `buildTime`.
-- Repair: waits `repairQuiet` after a hit, costs money per hp, stops when money runs out.
+- No repair: there is no order, message or button; `{type: 'repairStructure'}` parses to null.
 - `sightKey`: no collision for ids up to 2^20 and structure ids.
 - Fog: an unseen enemy structure is not in the player's full state or snaps; after one sighting it always is.
 - Determinism: the same seed and orders, including places, give the same match on two runs.
-- Protocol: `place` and `repairStructure` parse; bad numbers and unknown kinds are null.
+- Protocol: `place` parses; bad numbers and unknown kinds are null; the tuple carries `level` and `upgrade`.
+- Radius: a spot 99 m from the HQ footprint is allowed, 101 m refused; a turret kind may use a Workshop 90 m out as its anchor.
 
 ## Acceptance criteria
 
@@ -211,7 +210,7 @@ New `tests/structures.test.js` with a test kind (`{length: 8, width: 8, height: 
 - [ ] Placed buildings rise over their build time, block driving and shots, can be attacked and destroyed, and leave a ruin that keeps blocking.
 - [ ] No placement can ever cut the island in two or trap a unit.
 - [ ] Picking up wrecks never reopens a building's cells.
-- [ ] Repair is manual, costs money, and waits while under fire.
+- [ ] Buildings cannot be repaired (no button, no message); they stay damaged.
 - [ ] The enemy only learns of a building once he has seen it.
 - [ ] Same match for the same seed and orders; `npm test` green.
 - [ ] README section "Buildings" describes the flow, the rules and the files.
@@ -224,13 +223,14 @@ New `tests/structures.test.js` with a test kind (`{length: 8, width: 8, height: 
 
 - Concrete buildings (06, 05).
 - Selling, cancelling with a refund, moving or rotating a building.
+- Repairing buildings (the owner said it cannot be done).
 - Builder units (buildings rise by themselves).
 - Walls, power, or a tech tree.
 
-## Open questions
+## Decisions (owner, 7 December 2026)
 
-1. **Radius:** the earlier spec said "a quarter of the island" from the HQ; the new words say "in de buurt van de basis". Default `build.radius` 70 m from the HQ footprint. Which one?
-2. **Fog:** are enemy buildings hidden until seen (default) or always visible like the HQ?
-3. **Ruins:** do ruins block forever (default, "every trace stays") or can they be driven over / towed?
-4. **Repair cost:** buildings cost money to repair (default 0.3 per hp) while units repair free. Fine?
-5. **Cancel:** should a building under construction be cancellable for a refund? Default: no.
+1. **Radius:** "100 m (buildings within 100 m of the HQ)". `build.radius` 100.
+2. **Fog:** enemy buildings are hidden until seen once (default accepted: "neem verder alle standaarden over").
+3. **Ruins:** block driving and sight forever, not towable (default accepted).
+4. **Repair:** "Gebouwen repareren kan niet." No building repair, so no repair cost either.
+5. **Cancel:** no refund for a building under construction (default accepted).

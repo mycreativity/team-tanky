@@ -1,19 +1,19 @@
-# 01 HIMARS: wheeled rocket artillery (proposed name: Scorpion)
+# 01 HIMARS: wheeled rocket artillery (name: Scorpion)
 
 **Size:** L. **Model:** Opus (a new firing mode: stand still, deploy, volley, indirect fire on what the side sees; balance against the HQ; bot use and counter).
-**Depends on:** 08 (kinds), 09 + 06 (built at the Workshop), 10 (splash). Reuses the Hornet's ballistic rockets (`fireShell` with `rule.arc`, `combat_view.js` rocket trails).
+**Depends on:** 08 (kinds), 09 + 06 (built at the Workshop **after its level-2 upgrade**), 10 (splash). Reuses the Hornet's ballistic rockets (`fireShell` with `rule.arc`, `combat_view.js` rocket trails).
 
 ## Goal
 
 Owner (7 December 2026): "een soort HIMARS eenheid". His answers: volley yes, it can hit the base yes. My proposal he accepted: a wheeled rocket launcher with long range that must stand still to fire, reusing the Hornet's ballistic rockets.
 
-The earlier spec (2026-12-06) already had a "rocket tank: expensive, long range about 70 m, slow reload, high damage, a minimum range of about 15 m". The HIMARS is that unit, made into artillery: longer range, a volley, and fire on anything its side can see.
+The earlier spec (2026-12-06) already had a "rocket tank: expensive, long range about 70 m, slow reload, high damage, a minimum range of about 15 m", unlocked by a level-2 factory upgrade. The HIMARS is that unit, made into artillery: longer range, a volley, and fire on anything its side can see. The owner kept the upgrade (7 December 2026: "ik wil die fabrieks upgrade wel"), so the HIMARS needs the Workshop **at level 2** (story 06). He accepted every other default of this story (name Scorpion, no "HIMARS" on screen, strength as proposed, fire on what the side sees, visible 6 s after a volley, no friendly fire).
 
 ## Player-facing behaviour
 
-- **Buying:** a button in the buy panel, picture `assets/ui/tank_artillery.png`, price 300, locked with "Needs Workshop" until the Workshop stands (story 06). Built at the Workshop in 20 s, drives out of its door.
+- **Buying:** a button in the buy panel, picture `assets/ui/tank_artillery.png`, price 300, locked with "Needs Workshop" until a Workshop stands and with "Needs Workshop upgrade" until it is level 2 (story 06: 200 money, 20 s). Built at the Workshop in 20 s, drives out of its door. The first Scorpion costs 800 in all and arrives about minute 5.
 - **Look:** a six-wheeled truck (about 7 x 3 m): an armoured cab in front, a box-shaped launcher pod with six tube openings on a turntable at the back, four stabiliser legs folded along the sides. The side paint on cab and pod. Driving, the pod lies flat facing back over the cab roof (toy-like silhouette, not a replica of the real vehicle).
-- **Deploying:** whenever it stands still (no route) for 0.5 s, it deploys by itself: the legs swing down to the ground, the pod turns and lifts. That takes 3 s (`deployTime`). It fires only when deployed. A move order packs it first (2 s, `packTime`: pod down, legs up) and then it drives. The options bar shows a state line: "Deploying", "Ready", "Reloading 12 s", "Packing". No extra button is needed (default; see open questions for a [Hold fire] toggle).
+- **Deploying:** whenever it stands still (no route) for 0.5 s, it deploys by itself: the legs swing down to the ground, the pod turns and lifts. That takes 3 s (`deployTime`). It fires only when deployed. A move order packs it first (2 s, `packTime`: pod down, legs up) and then it drives. The options bar shows a state line: "Deploying", "Ready", "Reloading 12 s", "Packing". No extra button is needed (owner accepted: no [Hold fire] toggle).
 - **Firing:** a volley of 6 rockets, one every 0.3 s, high arcs (like the Hornet's, higher), smoke trails, a launch flash and dust thrown up behind the pod. Then a long reload (18 s). The rockets land with splash (story 10).
 - **What it fires at (indirect fire):** unlike every other unit, it does **not** need its own line of sight. It may fire at any enemy unit **its side can see** (fog of war: `visibleTo` for its side, which includes hills since t47), inside its range and outside its minimum range. So a Hare (story 04) or any unit spotting for it lets it hit things behind a hill. That is the point of the unit.
 - **Auto-fire:** deployed and without an order, it fires at the nearest enemy unit its side sees within range (never at buildings or the HQ by itself).
@@ -22,7 +22,7 @@ The earlier spec (2026-12-06) already had a "rocket tank: expensive, long range 
 - **Firing reveals it:** for 6 s after each volley it is visible to the enemy wherever it is (a launch is hard to hide). The enemy's fog shows it; the enemy can order an attack on it.
 - **Feedback:** the rockets' whoosh, an amber ring on the target as for any attack (dashed is not used: it never needs own sight; the ring is solid while the side sees the target).
 
-## RULES (proposed)
+## RULES
 
 New kind key `artillery`. Compare: Bison range 55, damage 50, reload 2.6; Hornet `hq.defence` range 35, damage 20, reload 2.5, shellSpeed 60, arc 0.3.
 
@@ -53,7 +53,7 @@ New kind key `artillery`. Compare: Bison range 55, damage 50, reload 2.6; Hornet
 | `artillery.uphillK` | 2.2 | 0 or more | Scorpion | A heavy truck on hills. |
 | `artillery.waterFactor` | 1 | more than 0 | Scorpion | (story 04's rule) no water bonus. |
 | `cost.artillery` | 300 | more than 0 | Money and buying | The most expensive unit. |
-| `buildTime.artillery` | 20 | at least 0.5 | Build queue | Seconds at the Workshop. |
+| `buildTime.artillery` | 20 | at least 0.5 | Build queue | Seconds at the Workshop (level 2). |
 | `vision.artillery` | 40 | 0 or more | Vision | It sees little itself: it needs spotters. |
 
 ### Balance (the top risk)
@@ -71,7 +71,7 @@ Run `node tools/balance.mjs --bots` with and without artillery and report the sh
 
 ## Sim changes
 
-1. **Kind entry** (`src/sim/kinds.js`): `artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', code: 5, engine: 'heavy', shot: 'rocket' }`; RULES, limits, EXPLAIN, `UNIT_NAMES.artillery = 'Scorpion'` (proposal).
+1. **Kind entry** (`src/sim/kinds.js`): `artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket' }`; RULES, limits, EXPLAIN, `UNIT_NAMES.artillery = 'Scorpion'` (proposal).
 2. **Deploy state** on the tank (`createTank` in drive.js): `deploy: 0` (0 packed, 1 deploying, 2 deployed, 3 packing) and `deployT` (seconds into the current change). Only artillery uses it.
    - In `stepMatch` (match.js), before driving: a packed artillery with no path and speed 0 for 0.5 s starts deploying; deploying counts to `deployTime`, then deployed. A deployed or deploying artillery with a path starts packing (a deploying one packs from where it got to, so `deployT` turns into the same share of `packTime`); while not packed its speed factor is 0 (it does not drive, the route waits). When packed it drives on.
    - So "a move order packs it first" falls out: `orderMove` sets the path as for every tank; the step holds it until packed.
@@ -115,7 +115,7 @@ Run `node tools/balance.mjs --bots` with and without artillery and report the sh
 
 `src/sim/bot.js`:
 
-- **Buying:** once its Workshop stands, after minute 4, at most `ARTY_MAX = 1` (2 after minute 9 when it is losing on HQ damage), when money is at least `cost.artillery + RESERVE`.
+- **Buying:** once its Workshop is **level 2** (the bot upgrades from minute 4: story 06), at most `ARTY_MAX = 1` (2 after minute 9 when it is losing on HQ damage), when money is at least `cost.artillery + RESERVE`.
 - **Role `'artillery'`:** never joins the muster or strike as a normal tank. It holds a spot 15 m behind the muster point (towards its own HQ) while the bot's side sees no enemy in its range.
 - **Fire support:** deployed, it fires by itself at what the side sees (auto-fire). The bot only moves it: when the strike starts, it follows the strike group at about 80 m behind it; when the strike group is within 120 m of the enemy HQ, it gets an attack order on the HQ from a spot 100 m from the HQ footprint (outside the Hornet's 35 m) and keeps it while at least 2 strike tanks live.
 - **Safety:** if an enemy gun unit is seen within 45 m of it, it gets a move order back towards its own muster (packs and leaves). It never stands alone in front.
@@ -134,7 +134,7 @@ It leaves a wreck like every vehicle, towable. Worth `300 x 0.35 = 105` own and 
 
 ## Repair
 
-At the Workshop's repair door (story 06), manually.
+At the Workshop's repair door (story 06), manually, for money per hp (story 07: 2.17 per hp, about 195 for a full repair of 90 hp).
 
 ## Damage visuals
 
@@ -156,13 +156,14 @@ The standard smoke shares. When destroyed, the pod's rockets "cook off": two or 
   - Rockets at the HQ draw for a hit and do `damage x buildingShare`.
   - Splash damages a second enemy near the target.
   - Reveal: the enemy `seesTank` it for `revealTime` after a volley, and the protocol sends its tuple to the enemy in that window only.
-- `tests/bot.test.js`: the bot buys one after its Workshop and never deploys it within 45 m of a seen enemy gun unit.
+- `tests/bot.test.js`: the bot buys one after its Workshop is upgraded to level 2 (never at level 1) and never deploys it within 45 m of a seen enemy gun unit.
+- A Scorpion buy at a level-1 Workshop is refused `'locked'`; at level 2 it is queued.
 - `tests/balance.test.js`: a small seeded run with artillery stays within the expected base-kill share (record after tuning).
 - Protocol: `deploy`, `deployT`, own `reload` round-trip.
 
 ## Acceptance criteria
 
-- [ ] The Scorpion is locked until the Workshop stands, costs 300, builds there in 20 s.
+- [ ] The Scorpion is locked until the Workshop is upgraded to level 2, costs 300, builds there in 20 s.
 - [ ] It only fires when deployed; it deploys by itself when it stops and packs when ordered to move.
 - [ ] A volley of 6 rockets in high arcs with trails, then an 18 s reload.
 - [ ] It hits what its side sees, behind hills, with a scout spotting; not inside 25 m.
@@ -181,11 +182,14 @@ The standard smoke shares. When destroyed, the pod's rockets "cook off": two or 
 - Manual target-the-ground orders (fire at a map point). The volley's rest-to-last-point rule is the only ground fire.
 - Different rocket types, reload trucks, counter-battery radar.
 
-## Open questions
+## Decisions (owner, 7 December 2026)
 
-1. **Name:** "Scorpion" (proposal; alternatives Rhino, Mantis). Avoid the real name HIMARS on screen?
-2. **Base siege:** with the defaults one launcher takes about 13 to 17 minutes to kill an HQ alone (hit draws and half damage). Is that the strength he wants for "can hit the base"? Or stronger?
-3. **Indirect fire:** it fires at anything its side sees. Or must it see the target itself like every other unit? Default: side vision (needs scouts).
-4. **Reveal after firing:** 6 s visible to the enemy. OK?
-5. **Hold fire:** should there be a [Hold fire] toggle so it does not give its position away by auto-firing? Default: no button, it auto-fires.
-6. **Friendly fire** from its splash: default off (story 10).
+All accepted as proposed ("neem verder alle standaarden over, die zijn prima"), except the upgrade, which he wants:
+
+1. **Name:** Scorpion; "HIMARS" is not shown on screen.
+2. **Base siege:** strength as proposed (half damage to buildings, hit draws, about 13 to 17 minutes for one launcher alone). The balance run still reports the numbers.
+3. **Indirect fire:** it fires at anything its side sees.
+4. **Reveal after firing:** visible to the enemy for 6 s after each volley.
+5. **Hold fire:** no toggle, it auto-fires.
+6. **Friendly fire:** off (story 10).
+7. **Workshop upgrade:** needed. The HIMARS unlocks at Workshop level 2 (story 06).
