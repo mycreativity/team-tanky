@@ -89,6 +89,7 @@ import { RULES } from '../sim/rules.js';
 import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
+import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 
@@ -134,6 +135,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
+  const fade = createUnitFade(); // enemies fade in and out of the fog (render/unit_fade.js)
+  tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
 
   let side = null;
@@ -347,6 +350,10 @@ export function createOnline(level, stage, terrain, models, wear, {
     optionsBar: null,
     /** The options bar's Automatic: sends {type: 'auto', ids, on}. */
     auto(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'auto', ids, on }) ? 'move' : 'refused'); },
+    /** The options bar's Repair: sends {type: 'repair', ids}. */
+    repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
+    /** The options bar's Auto repair: sends {type: 'autoRepair', ids, on}. */
+    autoRepair(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'autoRepair', ids, on }) ? 'move' : 'refused'); },
     get side() { return side; },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
@@ -354,13 +361,15 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the edge markers (main.js markFrame), as the sandbox's: the last frame's tanks and events, and the side
      *  to mark for (null unless this player plays a running match). */
     get units() { return units; },
+    /** The two HQs, for the fog. */
+    get hqs() { return hqs; },
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || !!bases?.animating; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || !!bases?.animating || fade.fading; },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -377,8 +386,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
-      tanks.update(units, 1, viewRect);
-      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units);
+      if (f.newMatch) fade.reset();
+      tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
+      combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
         hud.update(hudArgs);

@@ -4,6 +4,7 @@
 // [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
 // reaches the map. DOM only; no canvas frames are asked for.
 // Also makeHintsSwitch: the settings row "Show hints again" (see there).
+import { UNIT_NAMES as U } from './names.js';
 
 const TANK = (cls, x, y, flip = 1) =>
   `<g class="htp-tank ${cls}" transform="translate(${x} ${y}) scale(${flip * 1.15} 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><circle r="4.2"/><path d="M4 0H15"/></g>`;
@@ -12,7 +13,7 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const ROLES = 'Bison: long range, holds ground. Jackal: fast, strikes up close and from the side.';
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. A hurt tank can still drive: tap Repair to send it through your base's repair door.`;
 
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy base. If 15 minutes run out first, the side whose base took more damage loses.';
@@ -51,7 +52,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Salvage',
-    text: 'Wrecks are worth money. A Mule tows one home to your base. Tap Automatic to let it work alone.',
+    text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your base. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let it work alone.`,
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
   },
 ];

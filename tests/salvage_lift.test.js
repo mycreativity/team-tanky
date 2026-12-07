@@ -88,7 +88,7 @@ test('lift and the door state ride in snapshots and full state: a reconnect mid-
 
 test('the salvage door is on another face than the build door, off the footprint, reachable on every level and side', () => {
   assert.equal(DOOR_COUNT, DOORS.length);
-  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage']);
+  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage', 'repair']);
   for (const name of LEVELS) {
     const level = levels[name], nav = buildNavGrid(level);
     for (const site of level.baseSites) {
@@ -134,7 +134,7 @@ test('delivery goes through the salvage door: the door opens first, the pay come
     assert.ok(paidAt !== null, `${name} side ${side}: delivered`);
     assert.ok(opened, 'the salvage door was asked open');
     assert.equal(s.tow, null, 'the wreck is gone');
-    assert.ok(m.money[side] - moneyBefore >= 50);
+    assert.ok(m.money[side] - moneyBefore >= 25);
     assert.equal(s.exit.door, 1);
     assert.equal(s.exit.hid & 1, 1, 'the tank is hidden inside');
     assert.ok(door);
@@ -154,7 +154,7 @@ test('afterwards the tank drives out, the door closes, and automatic mode carrie
   const flags = newDoorFlags();
   for (let i = 0; i < secs(20) && s.exit; i++) stepMatch(m);
   assert.equal(s.exit, null, 'out and the door shut');
-  assert.deepEqual(doorWanted(m.tanks, flags), [0, 0, 0, 0]);
+  assert.deepEqual(doorWanted(m.tanks, flags), [0, 0, 0, 0, 0, 0]);
   assert.ok(baseDistance(site, s.x, s.z) > 0, 'outside the footprint');
   assert.equal(m.build[0].dockId, null);
   let again = false;

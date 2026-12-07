@@ -106,7 +106,8 @@ export function createSoundsSection({ pane, stopButton, storage, fetchFn = (...a
     };
     play.onclick = () => {
       if (!a.paused) { a.pause(); players.delete(row); row.paint(); return; }
-      a.play().then(() => { players.add(row); if (!raf) raf = requestAnimationFrame(tick); row.paint(); }, () => { time.textContent = 'cannot play'; });
+      // Stop before play() settles pauses the element: resolved-but-paused and AbortError are not failures.
+      a.play().then(() => { if (a.paused) return; players.add(row); if (!raf) raf = requestAnimationFrame(tick); row.paint(); }, (e) => { if (e?.name !== 'AbortError') time.textContent = 'cannot play'; });
     };
     el.querySelector('.stop').onclick = row.stop;
     a.addEventListener('ended', () => { players.delete(row); a.currentTime = 0; row.paint(); });

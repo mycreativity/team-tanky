@@ -15,3 +15,11 @@ test('the unit names are the ones players read, everywhere', () => {
   assert.match(ROLES, /Bison.*Jackal/);
   for (const t of [...Object.values(EXPLAIN), HINTS.salvage.text, ROLES]) assert.doesNotMatch(t, /\b(light|heavy|salvage) tanks?\b/i, t);
 });
+
+test('the new texts (scrap hint, How to play, vision) carry the names too', async () => {
+  assert.match(HINTS.salvage.text, /Mule/);
+  assert.match(EXPLAIN['vision.light'], /Jackal/);
+  assert.match(EXPLAIN['vision.salvage'], /Mules/);
+  assert.match(EXPLAIN['hq.defence.arc'], /Hornet/);
+  assert.doesNotMatch(Object.values(EXPLAIN).join(' '), /\b(light|heavy|salvage) tanks?\b/i);
+});

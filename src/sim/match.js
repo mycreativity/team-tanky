@@ -96,7 +96,7 @@ import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, s
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
-import { navOf, salvageNav, stepSalvage, lifted, isLifting } from './salvage.js';
+import { navOf, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
@@ -125,14 +125,23 @@ const EXIT_RUN = 5; // metres past the base building's front where the search fo
 const LANE_SHARE = 0.55; // the way out only needs the hulls' width, about this share of the two radii (half the lengths)
 const SPAWN_GAP = 0.6; // metres between a new tank's body and any other
 
+export const SCRAP_ID = 100000; // the first id of the neutral scrap: far above any tank id, so ids never meet
+
+/** The level's neutral scrap (level.scrap) as wrecks with side null, ids SCRAP_ID up, their cells blocked (salvage.js). Copies: a match moves its wrecks. */
+function addScrap(match) {
+  const items = match.level.scrap ?? [];
+  items.forEach((it, i) => match.wrecks.push({ id: SCRAP_ID + i, side: null, kind: it.kind, x: it.x, z: it.z, heading: it.heading, turret: it.heading }));
+  if (items.length) reblockWrecks(match);
+}
+
 /**
  * A new match on a level and its own navigation grid (buildNavGrid(level); the match changes
  * it). `mode` is 'sandbox' or 'duel'; both start with RULES.duelStart tanks per side in front
  * of their bases (with `opening: false`; by default they start inside the bases and drive out
  * one after the other, see build.js). `seed` seeds match.rng. `combat: false` leaves combat out of the step (for
- * tests of driving alone); the game always fights.
+ * tests of driving alone); the game always fights. `scrap: false` leaves the level's neutral scrap (level.scrap) out.
  */
-export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, opening = true } = {}) {
+export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED, combat = true, opening = true, scrap = true } = {}) {
   const match = {
     level, nav, mode, combat, seed, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
@@ -149,6 +158,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     build: createBuild(), // per side: the build queue and the units waiting to drive out (src/sim/build.js)
   };
   match.rate = [incomeRate(), incomeRate()];
+  if (scrap) addScrap(match);
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
     const base = baseOf(level, side);
@@ -196,7 +206,7 @@ export function orderMove(match, side, ids, x, z) {
   const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
-    if (r.ok) endOrders(tanks[0]);
+    if (r.ok) endOrders(match, tanks[0]);
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
 
@@ -241,7 +251,7 @@ export function orderMove(match, side, ids, x, z) {
   for (const t of tanks) {
     const p = slotOf.get(t);
     const r = planRoute(nav, t, p.x, p.z);
-    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(t); } else refused ??= r.reason;
+    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(match, t); } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
@@ -328,7 +338,7 @@ function makeRoom(match, side) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !t.exit && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -348,9 +358,10 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 }
 
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
-function endOrders(t) {
+function endOrders(match, t) {
   endAttack(t);
   t.auto = false; t.fetch = null;
+  if (t.repair) { t.repair = null; t.repairAt = match.time + RULES.repair.grace; } // a move order cancels a trip to the repair door; Auto repair waits
 }
 
 /** An attack order ends. */

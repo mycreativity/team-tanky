@@ -6,7 +6,15 @@
 // Automatic (toggle) applies to the selected salvage tanks only; it shows on only when all of them
 // are on. A tap sets all of them to the opposite of what is shown.
 
-export const OPTION_DEFS = [{ id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' }];
+// Repair (a button, not a toggle) shows for selected tanks that are damaged and not already on their way, in a door or loaded;
+// Auto repair (toggle) for every selected tank (src/sim/repair.js).
+import { RULES } from '../sim/rules.js';
+
+export const OPTION_DEFS = [
+  { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
+  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived) },
+  { id: 'autoRepair', label: 'Auto repair', toggle: true, appliesTo: () => true },
+];
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
 export function optionButtons(units, defs = OPTION_DEFS) {
@@ -24,6 +32,20 @@ export function optionButtons(units, defs = OPTION_DEFS) {
   return out;
 }
 
+const PHASE = { go: 1, in: 2, out: 3 };
+/** A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent. */
+export function repairKey(u) {
+  const r = u.repair;
+  if (!r) return 0;
+  return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
+}
+
+/** The repair line for a repairKey: the queue place while waiting, the progress while mending. */
+export function repairText(key) {
+  const phase = Math.floor(key / 1e6), k = Math.floor((key % 1e6) / 1e3), pct = key % 1e3;
+  return phase === 1 ? (k === 0 ? 'Repair: next in line' : `Repair queue: ${k + 1}`) : phase === 2 ? `Repairing ${pct} %` : phase === 3 ? 'Repaired' : '';
+}
+
 /** What a tap on `button` sets its units to. */
 export const toggleTarget = (button) => !button.on;
 
@@ -38,6 +60,10 @@ export function createOptionsBar(parent, { onToggle }) {
   element.setAttribute('aria-label', 'Options for the selected tanks');
   element.hidden = true;
   parent.appendChild(element);
+  const status = document.createElement('span'); // the repair line (first selected tank on a trip)
+  status.className = 'option-status';
+  status.hidden = true;
+  let statusKey = 0, buttons = 0;
   let sig = []; // per def: [count, on, hash of the ids], to see a change without allocating
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
@@ -57,9 +83,13 @@ export function createOptionsBar(parent, { onToggle }) {
         const o = sig[i];
         if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) changed = true;
       });
+      let key = 0;
+      for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k]);
+      if (key !== statusKey) { statusKey = key; status.textContent = repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
       if (!changed) return;
       sig = now.map((n) => n.slice());
       element.replaceChildren();
+      buttons = 0;
       for (const b of optionButtons(selected)) {
         const el = document.createElement('button');
         el.type = 'button';
@@ -68,8 +98,10 @@ export function createOptionsBar(parent, { onToggle }) {
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
         el.addEventListener('click', () => onToggle(b.id, b.ids, toggleTarget(b)));
         element.appendChild(el);
+        buttons++;
       }
-      element.hidden = !element.firstChild;
+      element.appendChild(status);
+      element.hidden = !buttons && !statusKey;
     },
   };
 }

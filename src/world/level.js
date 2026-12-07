@@ -62,6 +62,10 @@
 //              The footprint blocks driving (navgrid.js); baseDistance measures to it. Props
 //              that do not block (bushes, loose boulders, tufts...) under a footprint are left
 //              out of the level's props, so they never poke through the building.
+// scrap.json (optional, not exported by Blender: tools/scrap_layout.mjs writes it and the owner may edit it)
+//              {"items": [{"kind", "x", "z", "heading"}]}: the neutral scrap lying on the island from the
+//              start (kind in SCRAP_KINDS, the same as RULES.scrap; heading in radians). The level's `scrap` is
+//              that list ([] without the file); createMatch (src/sim/match.js) turns it into wrecks with side null.
 // PNG rows run from the top of the image = iz 0 = minZ.
 //
 // Every problem gives Error('Invalid level: <what and where>'), never half a world.
@@ -78,6 +82,8 @@ export const SHORE_CELL = 1, SHORE_UNIT = 0.5;
 export const PATH_DIR_CELL = 1;
 export const SITE_KINDS = ['build_pad', 'capture', 'resource'];
 export const BASE_SITES = 'base_sites.json'; // the optional file of the base buildings
+export const SCRAP_FILE = 'scrap.json'; // the optional file of the neutral scrap
+export const SCRAP_KINDS = ['heap', 'car', 'bars'];
 /**
  * The base building (tools/blender/kit/base_hq.py), metres: `length` along its heading (front to
  * back), `width` across, `height` of its collider (the command block's roof; for line of sight).
@@ -295,6 +301,7 @@ function readDecal(d, i) {
  *   view: {x, z, width} or null, sites: [{kind, x, z, r}, ...] (empty when level.json has none),
  * *   baseSites: [{side, x, z, heading, length, width, height}, ...] (see base_sites.json above)}
  * files.baseSites: the parsed base_sites.json, or null / undefined when there is none.
+ * files.scrap: the parsed scrap.json, or null / undefined; level.scrap: [{kind, x, z, heading}, ...].
  */
 export function buildLevel(meta, files) {
   if (!isObject(files)) invalid('no level files');
@@ -348,7 +355,21 @@ export function buildLevel(meta, files) {
     view: meta.view ? { x: meta.view[0], z: meta.view[1], width: meta.view[2] } : null,
     sites,
     baseSites: bases,
+    scrap: scrapItems(files.scrap, meta),
   };
+}
+
+/** The level's neutral scrap from scrap.json (see the header). */
+function scrapItems(file, meta) {
+  if (file === null || file === undefined) return [];
+  return list(file, 'items', SCRAP_FILE).map((it, i) => {
+    const where = `${SCRAP_FILE} item ${i}`;
+    if (!isObject(it)) invalid(`${where} is not an object`);
+    if (!SCRAP_KINDS.includes(it.kind)) invalid(`${where} kind must be one of ${SCRAP_KINDS.join(', ')}`);
+    num(it.x, `${where} x`); num(it.z, `${where} z`); num(it.heading, `${where} heading`);
+    if (it.x < meta.origin[0] || it.x > meta.origin[0] + meta.size[0] || it.z < meta.origin[1] || it.z > meta.origin[1] + meta.size[1]) invalid(`${where} lies off the level`);
+    return { kind: it.kind, x: it.x, z: it.z, heading: it.heading };
+  });
 }
 
 /** The level's base buildings from base_sites.json (see the header). */

@@ -46,7 +46,7 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
-//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy,
+//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy / hurt / repair,
 //                           test hooks that drive the duel;
 //                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
 //                           ?debug also shows the frame-rate readout);
@@ -98,6 +98,10 @@ import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
+import { createFogView } from './render/fog_view.js';
+import { samplerCounts } from './render/sampler_count.js';
+import { createUnitFade } from './render/unit_fade.js';
+import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
@@ -121,6 +125,7 @@ import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
 import { createBaseView, baseModelNames } from './render/base_view.js';
+import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
@@ -130,6 +135,7 @@ import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
+import { orderRepair, orderAutoRepair } from './sim/repair.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -318,6 +324,7 @@ async function main() {
   // The tanks are drawn from the first frame, so `ready` (screenshots) includes them.
   await loading.step('Getting the tanks ready');
   const play = sandbox ? createSandbox(level, stage, terrain, await tankModels, wear, preset.name, audio, cues, hints, bases) : startOnline(await tankModels);
+  const fog = createFogView(level); // fog of war: the vision texture the island's materials sample (render/fog_view.js)
   // ---- Online play (default page, no ?sandbox): net/online_game.js, with the same interface
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
@@ -395,7 +402,7 @@ async function main() {
     requestRender();
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false);
+  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -452,6 +459,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     soundFrame(time); // after the tanks have moved
@@ -468,7 +476,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(),
+        tank: tankLine(), samplers: samplerCounts(stage.renderer),
       });
     }
     if (drawnContinuously) {
@@ -566,7 +574,13 @@ async function main() {
     });
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
-      onToggle(id, ids, on) { if (id === 'auto') { play.auto(ids, on); requestRender(); } },
+      onToggle(id, ids, on) {
+        if (id === 'auto') play.auto(ids, on);
+        else if (id === 'repair') play.repair(ids);
+        else if (id === 'autoRepair') play.autoRepair(ids, on);
+        else return;
+        requestRender();
+      },
     });
     // The match HUD (clock, side row, end screen with [Rematch]) and the health bars, for
     // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
@@ -670,7 +684,7 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
-      effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
       awareness: { // edge markers (ui/awareness.js): a source at a world point for screenshots, and the camera glide
@@ -819,6 +833,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
+  // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
+  // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
+  const fade = createUnitFade();
+  tanks.setFade(fade.alphaOf);
+  let shown = match.tanks;
+  const isSeen = (u) => visibleTo(match, side, u.x, u.z);
+  const shellsSeen = []; // the shells in flight the player may see, reused every frame
+  const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
@@ -850,7 +872,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     if (on && hints.remaining() > 0) {
       const ground = groundEvent(match.tanks, side, level); // no sight, or up a hill
       if (ground) hints.event(ground);
-      hints.frame(now, selection.count(), enemyInView(match.tanks, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
+      hints.frame(now, selection.count(), enemyInView(shown, side, view), match.wrecks.length > 0, haveSalvage(match.tanks, side), match.time);
     }
   }
   const live = (s) => match.tanks.filter((t) => t.hp > 0 && t.side === s);
@@ -902,7 +924,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     get side() { return side; },
     get awake() { return awake; },
     /** The live tanks for the engine sounds (the soundscape): null once the result is in. */
-    get engineUnits() { return match.result ? null : match.tanks; },
+    get engineUnits() { return match.result ? null : shown; },
+    /** The two HQs, for the fog. */
+    get hqs() { return match.hqs; },
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
@@ -918,7 +942,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || bases.animating; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading; },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /**
@@ -935,15 +959,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (awake) alpha = clock.advance(match, dt);
       wear.stampNew(match.tracks);
-      spray.update(awake ? match.tanks : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
+      spray.update(awake ? shown : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps, all of them even from the deciding step (shots,
       // destructions and 'ended' together): to the combat view and the sound, then kept for the caller in
       // play.events and passed to play.onEvents.
       play.events = drainEvents(match);
+      if (!match.result) { // what the fog hides does not show (an in-place filter)
+        let k = 0;
+        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = e;
+        play.events.length = k;
+      }
       if (play.events.length) {
         combat.onEvents(play.events);
         tanks.onHits(play.events);
-        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
+        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
         if (play.onEvents) play.onEvents(play.events);
@@ -951,15 +980,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       routeUnits.length = 0;
       for (const t of match.tanks) if (selection.has(t.id)) routeUnits.push(t);
       tanks.showRoutes(routeUnits);
-      tanks.update(match.tanks, alpha, view);
+      shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen, play.events);
+      tanks.update(shown, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp, dt, doorWanted(match.tanks, doors));
+      bases.update(hqHp, dt, doorWanted(shown, doors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
-      combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : match.tanks);
+      shellsSeen.length = 0;
+      if (!match.result) for (const sh of match.shells) if (visibleTo(match, side, sh.from.x, sh.from.z) || visibleTo(match, side, sh.to.x, sh.to.z)) shellsSeen.push(sh);
+      tanksSeen.length = 0;
+      for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
+      combat.update(match.result ? NO_SHELLS : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
       if (play.hud) {
-        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = match.tanks; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
+        hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {
@@ -987,6 +1021,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     rematch() {
       nav = buildNavGrid(level);
       match = createMatch(level, nav, { mode: 'duel' });
+      fade.reset();
       newDriver();
       clock = createClock(stepBot);
       selection.clear();
@@ -1007,7 +1042,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      * under the tap, or null.
      */
     tap(x, y, now, project, ground) {
-      const units = match.tanks.concat(match.hqs.filter((h) => h.hp > 0));
+      const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0)); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
       for (const u of units) {
         if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
@@ -1058,6 +1093,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
+    /** The options bar's Repair: the damaged tanks `ids` go to the repair door (sim/repair.js orderRepair). */
+    repair(ids) {
+      const result = orderRepair(match, side, ids);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** The options bar's Auto repair: the tanks `ids` repair by themselves or not (orderAutoRepair). */
+    autoRepair(ids, on) {
+      const result = orderAutoRepair(match, side, ids, on);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
       const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
@@ -1097,6 +1146,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         Object.assign(t, { x: p.x, z: p.z, prevX: p.x, prevZ: p.z, heading: facing, prevHeading: facing, turret: facing, prevTurret: facing, speed: 0, path: null, dest: null, target: null, chase: null });
       });
       return { ok: true, n: ts.length };
+    },
+    /** Debug: sets the hit points of the side's live tanks (or `ids`) to `hp`, for the repair screenshots. */
+    hurt(s, hp, ids = live(s).map((t) => t.id)) {
+      for (const t of live(s)) if (ids.includes(t.id)) t.hp = hp;
+      wake();
+    },
+    /** Debug: the side's live tanks as {id, hp, repair, exit door and hidden bits}, for the repair screenshots. */
+    state(s) {
+      return live(s).map((t) => ({ id: t.id, hp: Math.round(t.hp), repair: t.repair?.phase ?? null, k: t.repair?.k ?? null, door: t.exit?.door ?? null, hid: t.exit?.hid ?? null, fix: !!t.exit?.fix, x: Math.round(t.x), z: Math.round(t.z) }));
     },
     /** Debug: orders the side's live tanks to (x, z) as a tap would. */
     order(s, x, z) {

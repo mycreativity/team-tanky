@@ -55,7 +55,8 @@ test('snap round-trips tank tuples', () => {
   // Known values on two tanks, one of each side; float noise beyond the rounding is dropped.
   const a = match.tanks.find((t) => t.side === 0), b = match.tanks.find((t) => t.side === 1);
   Object.assign(a, { x: 101.234567, z: 140.987654, heading: 1.2345678, turret: -2.3456789, hp: 85, mud: 0.4567 });
-  Object.assign(b, { x: 300.5, z: 120.25, heading: -3.1, turret: 3.1, hp: 260, mud: 0 });
+  Object.assign(b, { x: 130.5, z: 120.25, heading: -3.1, turret: 3.1, hp: 260, mud: 0 });
+  for (const t of match.tanks) if (t.side === 1 && t !== b) Object.assign(t, { x: 125, z: 125 }); // all in a's vision (fog of war, test below)
   assert.equal(orderMove(match, 0, [a.id], a.x + 40, a.z).ok, true);
   for (let i = 0; i < 30; i++) stepMatch(match); // a few stamps
   drainEvents(match);
@@ -112,19 +113,19 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   match.craters.push({ x: 210.5, z: 133.25, r: 1.2 });
   match.shells.push({ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, hit: true, shooter: 1, target: 6, damage: 15 });
   match.result = { winner: 0, reason: 'base' };
-  const full = decodeFull(wire(encodeFull(match, 0)));
+  const full = decodeFull(wire(encodeFull(match, null)));
   assert.equal(full.type, 'full');
   assert.equal(full.mode, 'duel');
   assert.equal(full.tanks.length, match.tanks.length);
   assert.deepEqual(full.wrecks, [{ id: 99, side: 1, kind: 'heavy', x: 200.12, z: 130.46, heading: 0.5, turret: 1.5 }]);
   assert.deepEqual(full.craters, [{ x: 210.5, z: 133.25, r: 1.2 }]);
-  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5 }]);
+  assert.deepEqual(full.shells, [{ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0 }]);
   for (const k of ['points', 'capture', 'score']) assert.equal(k in full, false, `full has no ${k}`);
   const snap = decodeSnap(wire(encodeSnap(match, [], 0, 0)));
   assert.deepEqual(full.result, { winner: 0, reason: 'base' });
   assert.equal(full.stamps.from, 0);
   assert.equal(full.stamps.data.length, match.tracks.count * STAMP_FLOATS);
-  assert.ok(Object.keys(full.routes).length > 0);
+  assert.ok(Object.keys(wire(encodeFull(match, 0)).routes).length > 0);
 });
 
 test('full carries soot tuples and decodeFull returns objects; the soot event is rounded', () => {
@@ -152,13 +153,17 @@ test('the statistics ride in every full state and with the result in the snap th
   match.stats[0] = { destroyed: 2, lost: 1, shots: 14, hits: 9 };
   match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3 };
   const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, bought: 0, salvaged: 0 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3, salvaged: 0 }];
-  // the same numbers for both players
+  // during the match a player gets its own entry only (fog of war), a spectator both
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, [want[0], null]);
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, [null, want[1]]);
+  assert.deepEqual(decodeFull(wire(encodeFull(match, null))).stats, want);
+  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'salvaged', 'shots']);
+  // with the result: the same numbers for both players, and the ending snap's 'ended' event carries them
+  match.result = { winner: 0, reason: 'base' };
   assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);
   assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, want);
-  // the ending snap's 'ended' event carries them; other events and snaps stay as they were
   const snap = decodeSnap(wire(encodeSnap(match, [{ type: 'halted', id: 5 }, { type: 'ended', winner: 0, reason: 'base' }], 0, 1)));
   assert.deepEqual(snap.events[0], { type: 'halted', id: 5 });
-  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'salvaged', 'shots']);
   assert.deepEqual(snap.events[1], { type: 'ended', winner: 0, reason: 'base', stats: want });
   assert.equal(snap.stats, undefined, 'not in every snap');
   // a match object without statistics (an older server's) encodes null
@@ -166,18 +171,21 @@ test('the statistics ride in every full state and with the result in the snap th
   assert.equal(decodeFull(wire(encodeFull(match, 0))).stats, null);
 });
 
-test('both sides\' money and rates ride in every full state and snap', () => {
+test('money and rates: a player gets its own side\'s in every full state and snap, a spectator both', () => {
   const match = freshMatch();
   match.money = [123.456789, 47.1];
   match.rate = [14, 5];
+  const money = [123.46, 47.1], rate = [14, 5];
   for (const side of [0, 1]) {
+    const own = (arr) => arr.map((v, i) => (i === side ? v : null));
     const full = decodeFull(wire(encodeFull(match, side)));
-    assert.deepEqual(full.money, [123.46, 47.1]);
-    assert.deepEqual(full.rate, [14, 5]);
+    assert.deepEqual(full.money, own(money));
+    assert.deepEqual(full.rate, own(rate));
     const snap = decodeSnap(wire(encodeSnap(match, [], 0, side)));
-    assert.deepEqual(snap.money, [123.46, 47.1]);
-    assert.deepEqual(snap.rate, [14, 5]);
+    assert.deepEqual(snap.money, own(money));
+    assert.deepEqual(snap.rate, own(rate));
   }
+  assert.deepEqual(decodeFull(wire(encodeFull(match, null))).money, money);
 });
 
 test('tank tuple carries tow and auto; decodeFull restores them; full wrecks exclude the towed one', () => {
