@@ -125,8 +125,8 @@ test('a unit rolls out of the bay: inside while the door opens, then out along t
   const x0 = t.x, z0 = t.z;
   assert.equal(baseDistance(site, x0, z0), 0);
   const along = (p) => (p.x - site.x) * Math.cos(site.heading) + (p.z - site.z) * Math.sin(site.heading);
-  const tanks = [t], out = [0, 0, 0, 0];
-  assert.deepEqual(doorWanted(tanks, out), [1, 0, 0, 0], 'the door is wanted open');
+  const tanks = [t], out = [0, 0, 0, 0, 0, 0];
+  assert.deepEqual(doorWanted(tanks, out), [1, 0, 0, 0, 0, 0], 'the door is wanted open');
   // Standing still while the door opens.
   for (let i = 0; i < Math.round(RULES.doorTime / SIM_DT) - 2; i++) stepMatch(m);
   assert.ok(Math.hypot(t.x - x0, t.z - z0) < 1e-9, 'no move while the door opens');
@@ -142,7 +142,7 @@ test('a unit rolls out of the bay: inside while the door opens, then out along t
   // The door closes once it has cleared, and the exit ends after doorTime more.
   stepUntil(m, () => !t.exit, 10);
   assert.equal(t.exit, null);
-  assert.deepEqual(doorWanted(live(m, 0), out), [0, 0, 0, 0]);
+  assert.deepEqual(doorWanted(live(m, 0), out), [0, 0, 0, 0, 0, 0]);
 });
 
 test('a tank still driving out takes no move order; once out it does', () => {
@@ -228,7 +228,7 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
   const tuple = wire(encodeSnap(m, [], 0, 1)).tanks.find((a) => a[0] === t.id);
   const u = decodeSnap(wire(encodeSnap(m, [], 0, 1))).tanks.find((k) => k.id === t.id);
   assert.ok(Array.isArray(tuple[11]) && u.exit && Math.abs(u.exit.clear - t.exit.clear) < 1e-3, 'the enemy sees the exit (the door follows it)');
-  assert.deepEqual(doorWanted([u], [0, 0, 0, 0]), [1, 0, 0, 0]);
+  assert.deepEqual(doorWanted([u], [0, 0, 0, 0, 0, 0]), [1, 0, 0, 0, 0, 0]);
 });
 
 test('buy panel helpers: counts per kind, the head\'s progress, a full queue and the limit', () => {

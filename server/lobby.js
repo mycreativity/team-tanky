@@ -106,6 +106,7 @@
 import { RULES } from '../src/sim/rules.js';
 import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
+import { orderRepair, orderAutoRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -338,6 +339,8 @@ export function createLobby({
       const w = match.wrecks.find((k) => k.id === o.wreck);
       if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
     } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
+    else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
+    else if (o.type === 'autoRepair') orderAutoRepair(match, c.side, o.ids, o.on);
     else orderAttack(match, c.side, o.ids, o.target);
   }
 
@@ -367,7 +370,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'autoRepair') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

@@ -6,7 +6,7 @@ import { RULES } from '../sim/rules.js';
 export const GROUPS = { light: 'Light tank', heavy: 'Heavy tank', salvage: 'Salvage tank', hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
-  buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
+  buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', repair: 'Repair', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   uphillMin: 'Slopes', reloadJitter: 'Match',
@@ -85,6 +85,10 @@ const E = {
   buildQueueMax: 'Units a side may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
+  'repair.rate': 'Hit points a tank gets back every second inside the repair door (free). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
+  'repair.autoBelow': 'Share of its health below which a tank with Auto repair on drives home for repair by itself (0.4 = below 40 %). Higher: tanks leave the fight sooner; 0: auto repair never starts.',
+  'repair.grace': 'Seconds Auto repair leaves a tank alone after you cancel its trip to the repair door with a move, attack or salvage order. Higher: your order is not undone for longer; 0: a hurt tank turns back at once.',
+  'repair.quietTime': 'Seconds no enemy may have been within a tank\'s gun range before Auto repair sends it home. Higher: it keeps fighting longer; 0: it leaves as soon as it is hurt enough.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 

@@ -725,7 +725,7 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
-      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired: repair arrives in a next task (hp back at max clears the soot)
+      if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));

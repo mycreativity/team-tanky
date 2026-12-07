@@ -42,7 +42,7 @@ export function healthBarInto(unit, selected, out, maxHp = RULES[unit?.kind]?.hp
   const fill = Math.min(1, unit.hp / maxHp);
   if (fill >= 1 && !selected) return false;
   out.fill = fill;
-  out.tone = fill <= CRITICAL ? 'critical' : fill <= LOW ? 'low' : 'ok';
+  out.tone = unit.repair && unit.repair.phase !== 'go' ? 'repair' : fill <= CRITICAL ? 'critical' : fill <= LOW ? 'low' : 'ok'; // in the repair door: the bar is its progress
   return true;
 }
 

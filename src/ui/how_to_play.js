@@ -12,7 +12,7 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const ROLES = 'Heavy: long range, holds ground. Light: fast, strikes up close and from the side.';
+export const ROLES = 'Heavy: long range, holds ground. Light: fast, strikes up close and from the side. A hurt tank can still drive: tap Repair to send it through your base\'s repair door.';
 
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy base. If 15 minutes run out first, the side whose base took more damage loses.';
