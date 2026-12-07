@@ -47,3 +47,10 @@ test('log strings that are Object.prototype names count as plain keys', () => {
   assert.equal(r.winsByLevel.constructor.decided, 1);
   assert.equal(r.reasons.toString, 1);
 });
+
+test('buildings: built per kind and lost, tolerant of records without them', () => {
+  const r = insights([game(), game({ sides: [side('human', { built: { workshop: 1, turret: 2 }, structuresLost: 1 }), side('bot', { built: { turret: 1 } })] })], { now: NOW });
+  assert.deepEqual({ ...r.built }, { workshop: 1, turret: 3 });
+  assert.equal(r.buildingsLost, 1);
+  assert.deepEqual({ ...insights([game()], { now: NOW }).built }, {});
+});

@@ -24,6 +24,9 @@
 //                                  id; src/sim/salvage.js orderSalvage)
 //   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
 //   {type: 'repair', ids}          the sender's damaged tanks `ids` go for repair (src/sim/repair.js)
+//   {type: 'place', kind, x, z}    the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
+//                                  at (x, z) (src/sim/structures.js orderPlace; snapped to the hex centre).
+//                                  Buildings are never repaired: there is no message for it
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -45,10 +48,10 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, hq, result, stats, stamps}
+//    money, rate, hq, structures, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
-//   {type: 'snap', t, tanks, routes, shells, money, rate, hq, time, events, stamps}
+//   {type: 'snap', t, tanks, routes, shells, money, rate, hq, structures, time, events, stamps}
 //       Every second step (about 15 a second) while the match runs: what moved, the events of
 //       the steps since the last snap, and only the track stamps the client has not had yet.
 //   {type: 'refused', reason, x, z}
@@ -58,6 +61,9 @@
 //   {type: 'refused', reason, buy}
 //       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'queue' (orderBuy;
 //       no x or z: there is no point to mark).
+//   {type: 'refused', reason, place, x, z}
+//       A placement the match refused (orderPlace): `place` the kind, `reason` 'money' | 'cap' | 'spot' | 'kind',
+//       x and z as ordered, so the page shows it at the spot.
 //
 // The fields:
 //   t        match time in seconds (match.time), for interpolating between snaps
@@ -87,6 +93,10 @@
 //   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
 //            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
+//   structures  [id, side, kind, x, z, heading, hp, built, ruin, level, upgrade] per placed building the receiver
+//            may know of (src/sim/structures.js): its own, and the enemy's once that side has seen it (`seen`; then always,
+//            with live hp; a spectator gets all), in full and snap; positions to the centimetre, hp to 1/100, built and
+//            upgrade to 1/1000, ruin 0 | 1. Their 'placed' and 'finished' events follow the same rule (vision.js)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
@@ -104,6 +114,7 @@ import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
+import { STRUCTURES } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
@@ -150,6 +161,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'auto', ids: [...m.ids], on: m.on } : null;
     case 'repair':
       return validIds(m.ids) ? { type: 'repair', ids: [...m.ids] } : null;
+    case 'place':
+      return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) ? { type: 'place', kind: m.kind, x: m.x, z: m.z } : null;
     default:
       return null;
   }
@@ -241,6 +254,21 @@ function rateOf(match, side) {
   return ownOnly(match.rate ?? [0, 0], side, r3);
 }
 
+/** The placed buildings `side` may know of (see the header), as tuples. */
+function structuresFor(match, side) {
+  const out = [];
+  for (const s of match.structures ?? []) {
+    if ((side === 0 || side === 1) && s.side !== side && !s.seen[side]) continue;
+    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, r3(s.upgrade)]);
+  }
+  return out;
+}
+
+/** A structure tuple as an object {id, side, kind, x, z, heading, hp, built, ruin, level, upgrade}. */
+export function decodeStructure(a) {
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0 };
+}
+
 /** The hit points of both HQs, rounded to 1/100. */
 function hqOf(match) {
   return match.hqs.map((h) => r2(h.hp));
@@ -277,6 +305,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     rate: rateOf(match, side),
     build: buildOf(match, side),
     hq: hqOf(match),
+    structures: structuresFor(match, side),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
     stamps: stampsFrom(match, 0),
@@ -298,6 +327,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     rate: rateOf(match, side),
     build: buildOf(match, side),
     hq: hqOf(match),
+    structures: structuresFor(match, side),
     events: (events ?? []).filter( // the other side's buys and what the fog hides are not sent
       (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e)))),
     stamps: stampsFrom(match, fromStamp),
@@ -316,7 +346,7 @@ function decodeShell(a) {
 
 /** A received snap with its tanks and shells as objects. */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), shells: msg.shells.map(decodeShell) };
+  return { ...msg, tanks: msg.tanks.map(decodeTank), shells: msg.shells.map(decodeShell), structures: (msg.structures ?? []).map(decodeStructure) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */
@@ -325,6 +355,7 @@ export function decodeFull(msg) {
     ...msg,
     tanks: msg.tanks.map(decodeTank),
     shells: msg.shells.map(decodeShell),
+    structures: (msg.structures ?? []).map(decodeStructure),
     wrecks: msg.wrecks.map((a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] })),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
     soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),

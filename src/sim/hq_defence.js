@@ -4,7 +4,7 @@
 // sight runs from the footprint's edge towards the target (baseAimPoint, so its own box does not
 // block it) at the launcher's height, RULES.hq.defence.muzzleHeight above the floor (the highest ground
 // under the footprint, as the base view stands it), to SIGHT_HEIGHT above the target's ground
-// (sight.js lineClear; wrecks block). It fires at most every `reload` seconds, through the normal
+// (sight.js lineClear; wrecks and placed buildings block). It fires at most every `reload` seconds, through the normal
 // shell flow (combat.js fireShell: hit chance by distance, cover and dodge from match.rng, 10 %
 // floor), with the shooter id = the HQ's (negative) id, so the stats count its shots, hits and
 // kills for its side. Never after the HQ's hp reached 0. The launcher sits MOUNT metres from the
@@ -17,6 +17,7 @@ import { SIM_DT } from './drive.js';
 import { hqGap } from './hq.js';
 import { RULES } from './rules.js';
 import { SIGHT_HEIGHT, baseAimPoint, lineClear } from './sight.js';
+import { sightBoxes } from './structures.js';
 
 export const MOUNT = { u: -3.4, v: 0.0 };
 
@@ -60,7 +61,7 @@ export function stepHqDefence(match) {
       if (gap > rule.range || gap >= bestGap) continue;
       const edge = baseAimPoint(hq, t.x, t.z); // the line starts just outside the HQ's own box, as canSeeBase's ends
       const to = { x: t.x, y: sampleHeight(match.level, t.x, t.z) + SIGHT_HEIGHT, z: t.z };
-      if (lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, match.wrecks)) { best = t; bestGap = gap; }
+      if (lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, match.wrecks, sightBoxes(match))) { best = t; bestGap = gap; }
     }
     if (best) fireShell(match, hq, best, { ...rule, muzzleForward: 0 }, from);
   }

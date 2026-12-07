@@ -41,6 +41,7 @@ export function renderInsights(r) {
   <div class="cols"><section><h2>Win share by level</h2>${bars(Object.entries(r.winsByLevel).map(([l, x]) => [l, x.sides[0], `${x.sides[0]}-${x.sides[1]} (${pct(x.sides[0], x.decided)})`]), Math.max(1, ...Object.values(r.winsByLevel).map((x) => x.decided)))}</section>
     <section><h2>How matches ended</h2>${counts(r.reasons)}</section>
     <section><h2>Units bought</h2>${counts(r.bought)}</section><section><h2>Units lost</h2>${counts(r.lost)}</section>
+    <section><h2>Buildings</h2>${bars([...Object.entries(r.built ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [`${k} built`, n]), ...(r.buildingsLost ? [['lost', r.buildingsLost, r.buildingsLost, 'b1']] : [])])}</section>
     <section><h2>Average per match, per side</h2>${bars(r.perSide.flatMap((s, i) => [[`side ${i + 1} spent`, s.spent, fmt(s.spent), i ? 'b1' : ''], [`side ${i + 1} repairs`, s.repairSpent, fmt(s.repairSpent), i ? 'b1' : ''], [`side ${i + 1} salvaged`, s.salvaged, fmt(s.salvaged), i ? 'b1' : '']]), Math.max(1, ...r.perSide.map((s) => Math.max(s.spent, s.salvaged, s.repairSpent))))}</section>
     <section><h2>Matches per day (14 days)</h2>${bars(r.perDay.map((d) => [d.day.slice(5), d.count]))}</section></div>`;
 }

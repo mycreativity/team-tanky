@@ -900,6 +900,6 @@ test('a destroyed tank adds one soot mark at its place with r = soot.factor * bo
   assert.deepEqual(ev.filter((e) => e.type === 'soot'), [{ type: 'soot', x: 100, z: 100, r: RULES.soot.factor * RULES.heavy.bodyRadius }]);
 });
 
-test('RULES.soot has factor 1.3 and hq 14', () => {
-  assert.deepEqual(RULES.soot, { factor: 1.3, hq: 14 });
+test('RULES.soot has factor 1.3, hq 14 and structure 8', () => {
+  assert.deepEqual(RULES.soot, { factor: 1.3, hq: 14, structure: 8 });
 });

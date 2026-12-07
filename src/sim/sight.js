@@ -23,6 +23,8 @@
 //   - the base buildings (level.baseSites, polish task 16): each footprint as a box (length
 //     along its heading, width across) with its top BASE_HQ height above the highest ground
 //     under it, where the view stands the building (level.js baseGroundRange).
+//   - placed buildings (the `boxes` passed in, story 09: structures.js sightBoxes): boxes as
+//     above, runtime ones, so they stay out of the per-level cache (a level is shared by matches).
 // Live tanks never block.
 //
 // Adding blockers: blockerShapes(level) is the one list every line is tested against:
@@ -106,7 +108,7 @@ function clamp(i, n) {
  * True when the straight line from `a` to `b` ({x, y, z}, metres) is clear of the terrain, the
  * level's blockers and the `wrecks` ({x, z, kind}) (see the header).
  */
-export function lineClear(level, a, b, wrecks = []) {
+export function lineClear(level, a, b, wrecks = [], boxes = []) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   // The terrain, every SIGHT_STEP strictly between the ends.
@@ -119,6 +121,7 @@ export function lineClear(level, a, b, wrecks = []) {
     const top = sampleHeight(level, w.x, w.z) + WRECK_TOP;
     if (blocks(a, dx, dy, dz, { x: w.x, z: w.z, r: WRECK_R * bodyRadiusOf(w.kind), top })) return false;
   }
+  for (const s of boxes) if (blocks(a, dx, dy, dz, s)) return false;
   // The blockers in the bins under the line's bounding box, each tested once.
   const g = sightBlockers(level);
   if (!g.shapes.length) return true;
@@ -186,9 +189,9 @@ export function muzzleTowards(level, shooter, x, z) {
  * True when `shooter` ({x, z, kind}) can see `target` ({x, z}) on `level`, with `wrecks` in
  * the way (see the header). Pure: the same answer for the same positions.
  */
-export function canSee(level, shooter, target, wrecks = []) {
+export function canSee(level, shooter, target, wrecks = [], boxes = []) {
   const to = { x: target.x, y: sampleHeight(level, target.x, target.z) + SIGHT_HEIGHT, z: target.z };
-  return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks);
+  return lineClear(level, muzzleTowards(level, shooter, target.x, target.z), to, wrecks, boxes);
 }
 
 const HQ_AIM_PUSH = 0.3; // metres a shell at an HQ aims outside its footprint
@@ -208,9 +211,9 @@ export function baseAimPoint(hq, x, z) {
   return { x: hq.x + pu * c - pv * s, z: hq.z + pu * s + pv * c };
 }
 
-/** True when `shooter` can see the HQ `hq` at its aim point (baseAimPoint); terrain, rocks and wrecks still block. */
-export function canSeeBase(level, shooter, hq, wrecks = []) {
+/** True when `shooter` can see the HQ or placed building `hq` at its aim point (baseAimPoint); terrain, rocks, wrecks and other buildings still block. */
+export function canSeeBase(level, shooter, hq, wrecks = [], boxes = []) {
   const p = baseAimPoint(hq, shooter.x, shooter.z);
   const to = { x: p.x, y: sampleHeight(level, p.x, p.z) + SIGHT_HEIGHT, z: p.z };
-  return lineClear(level, muzzleTowards(level, shooter, p.x, p.z), to, wrecks);
+  return lineClear(level, muzzleTowards(level, shooter, p.x, p.z), to, wrecks, boxes);
 }

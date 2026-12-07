@@ -14,6 +14,7 @@ export const BY_KEY = {
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
+  build: 'Buildings',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
 export const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
@@ -71,6 +72,10 @@ const E = {
   'duelStart.heavy': `${U.heavy}s each side starts the duel with. Higher: a stronger opening force; 0: no heavies at the start.`,
   'soot.factor': 'Size of the scorch mark a destroyed tank leaves, as a multiple of its body radius. Higher: bigger marks. Looks only.',
   'soot.hq': 'Radius in metres of the permanent scorch of a destroyed base. Higher: a bigger burn mark. Looks only.',
+  'soot.structure': 'Radius in metres of the scorch a destroyed building leaves. Higher: a bigger burn mark. Looks only.',
+  'build.radius': 'Metres from the edge of your HQ (or Workshop, where a kind allows it) within which you may place a building. Owner: 100. Higher: buildings can stand farther out.',
+  'build.minGap': 'Metres a new building must keep from other buildings, HQs and the island\'s blocked ground. Higher: a looser base, more room to drive between buildings.',
+  'build.startShare': 'Share of its full health a building has when it is placed; it grows to full as it is built. Higher: a fresh scaffold is harder to knock down.',
   'vision.light': `Metres round a ${U.light} that its side can see (fog of war). Enemy tanks outside every circle are hidden. Higher: scouts see further.`,
   'vision.heavy': `Metres round a ${U.heavy} that its side can see. Higher: ${U.heavy}s spot enemies sooner.`,
   'vision.salvage': `Metres round a ${U.salvage} that its side can see. Higher: ${U.salvage}s spot danger sooner.`,

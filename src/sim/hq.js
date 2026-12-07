@@ -14,6 +14,7 @@
 import { BASE_HQ, baseDistance } from '../world/level.js';
 import { RULES } from './rules.js';
 import { baseOf, islandCentre } from './match.js';
+import { isStructureId, liveStructure } from './structures.js';
 
 /** The id of the HQ of `side`. */
 export const hqId = (side) => -1 - side;
@@ -53,12 +54,13 @@ export function addSoot(match, x, z, r) {
   match.events.push({ type: 'soot', x, z, r });
 }
 
-/** A live tank, or the live HQ for a negative id; else null. */
+/** A live tank, the live HQ for a negative id, or a live (not ruined) placed structure (structures.js); else null. */
 export function targetOf(match, id) {
   if (isHqId(id)) {
     const hq = match.hqs?.[-1 - id];
     return hq && hq.hp > 0 ? hq : null;
   }
+  if (isStructureId(id)) return liveStructure(match, id);
   for (const t of match.tanks) if (t.id === id) return t.hp > 0 && !(t.exit && !t.exit.arrived) ? t : null; // not while it drives out of the bay
   return null;
 }

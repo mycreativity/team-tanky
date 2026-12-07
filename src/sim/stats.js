@@ -2,7 +2,9 @@
 // bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, boughtBy, lostBy} (the last two per kind).
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, boughtBy, lostBy} (the last two per kind),
+// plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
+// destroyed and lost count units).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
@@ -20,12 +22,13 @@
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
 import { UNIT_KINDS } from './kinds.js';
+import { isStructureId } from './structures.js';
 
 const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, boughtBy: perKind(), lostBy: perKind() }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0 }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -33,6 +36,7 @@ function sideOf(match, id) {
   if (id < 0) return -1 - id; // an HQ (hq.js)
   for (const t of match.tanks) if (t.id === id) return t.side;
   for (const w of match.wrecks) if (w.id === id) return w.side;
+  for (const s of match.structures ?? []) if (s.id === id) return s.side;
   return null;
 }
 
@@ -53,6 +57,9 @@ export function tallyStep(match, from) {
       if (isSide(s)) stats[1 - s].hits++;
     } else if (e.type === 'salvaged') {
       if (isSide(e.side)) stats[e.side].salvaged += e.value;
+    } else if (e.type === 'destroyed' && isStructureId(e.id) && isSide(e.side)) {
+      stats[e.side].structuresLost++;
+      stats[1 - e.side].structuresDestroyed++;
     } else if (e.type === 'destroyed' && e.kind !== 'hq' && isSide(e.side)) {
       stats[e.side].lost++;
       if (e.kind in stats[e.side].lostBy) stats[e.side].lostBy[e.kind]++;

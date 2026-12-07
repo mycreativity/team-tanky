@@ -2,7 +2,7 @@
 // them. Pure JavaScript (no DOM, no Three.js), so the Node server and the page run the same
 // rules. The state changes only through orderMove, orderAttack and stepMatch, and all
 // randomness comes from `match.rng` (seeded), so the same seed, orders and steps always give
-// the same match (orderBuy, below, is the fourth way in: a queued unit). Each tank drives by the rules in drive.js and fights by those in combat.js
+// the same match (orderBuy, below, is the fourth way in: a queued unit; orderPlace, structures.js, the fifth: a placed building). Each tank drives by the rules in drive.js and fights by those in combat.js
 // (attack orders, turrets, shells, wrecks, craters). In mode 'duel' the match also pays the
 // income and decides the result by the rules in result.js (an HQ destroyed, or the clock); a 'sandbox' match never does either
 // and never ends.
@@ -102,8 +102,10 @@ import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
 import { BAY_V, createBuild, enqueue, pendingCount, stepBuild } from './build.js';
+import { stepStructures } from './structures.js';
 
 export { orderAttack, matchBusy } from './combat.js';
+export { orderPlace } from './structures.js';
 
 const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group
@@ -145,6 +147,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
   const match = {
     level, nav, mode, combat, seed, time: 0,
     tanks: [], wrecks: [], shells: [], craters: [], soot: [], // soot: permanent explosion marks (hq.js addSoot)
+    structures: [], nextStructure: 0, // placed buildings (src/sim/structures.js)
     result: null,
     hqs: createHqs(level), // the two HQs, attackable targets with negative ids (hq.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
@@ -378,6 +381,7 @@ export function stepMatch(match) {
   if (match.result) return;
   const from = match.events.length; // this step's events, for the statistics
   stepBuild(match, spawnSpot, makeRoom);
+  stepStructures(match); // construction and what each side has seen (structures.js)
   startPlans(match);
   const mayPlan = (t) => askPlan(match, t);
   if (match.combat) steerAttacks(match);
