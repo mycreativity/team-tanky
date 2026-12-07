@@ -4,24 +4,28 @@
 //
 //   node tools/scrap_layout.mjs [--check] [level ...]     default: island_03
 //
-// The layout (generate): a central scrapyard of 12 items (4 heaps, 3 cars, 5 bars: 255 money) and extra
+// The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260 money in all) and extra
 // small cars in mirrored pairs: PAIRS_ROUTE pairs beside the route between the bases, PAIRS_SCOUT pairs
 // well off it. "Fair" means the route time of a salvage tank (RULES.salvage.uphillK, the grid without
 // wrecks: what salvageNav is) from the point in front of its base's salvage door to the item. The yard lies
-// along the band of cells where both doors' times agree (an item each is within FAIR of equal); a pair's two
-// cars are within FAIR of each other, one near each base.
+// along the band of cells where both doors' times agree (an item each is within FAIR of equal), one half on one
+// side of the centre and its twin on the other; a pair's two cars are twins, within FAIR of each other, one near each base.
 //
 // A layout passes (checkLayout) when every item:
 //   - is a known kind, on the level, on dry open drivable ground (every cell within its radius + a tank's + OPEN
 //     is drivable, no water or mud), in the region of both salvage doors, and reachable from both;
-//   - keeps clear of the plateau in front of side 0's base (PLATEAU: it would worsen that side's bias), the
+//   - keeps clear of the Tableland, the central plateau (PLATEAU: high ground over both routes), the
 //     base footprints (BASE_CLEAR), the salvage door approach points (DOOR_CLEAR), bridges (BRIDGE_CLEAR) and
 //     the other items;
 //   and the layout as a whole:
 //   - with every item blocking its cells, the base-to-base route still exists and costs at most ROUTE_SLACK
 //     more (no road, bridge or apron is cut);
 //   - each yard item's out-trip times from the two doors differ by at most FAIR (share of their mean), each
-//     pair's two cars' times (A from side 0's door, B from side 1's) likewise.
+//     pair's two cars' times (A from side 0's door, B from side 1's) likewise; on a point-symmetric level
+//     (base_sites.mjs TWINNED: island_03) every item has an item of its kind at its twin (the spot turned half
+//     round the island centre), and a yard item is judged as a pair with its twin (its time from door 0 and the
+//     twin's from door 1 within YARD_TWIN) with its own two door times within YARD_SPREAD (route times are not
+//     exactly symmetric: the bridge's spur).
 // Reports the times of every item (out, and the round trip with the tow's slower way back).
 
 import fs from 'node:fs';
@@ -35,17 +39,24 @@ import { doorPlane } from '../src/sim/doors.js';
 import { APPROACH } from '../src/sim/salvage.js';
 import { RULES, bodyRadiusOf } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
+import { islandCentre } from '../src/sim/match.js';
+import { TWINNED } from './base_sites.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PLATEAU = { x0: 170, x1: 230, z0: 100, z1: 170 }; // island_03: in front of side 0's base; nothing here (a bias already)
+export const PLATEAU = { x0: 185, x1: 265, z0: 98, z1: 182 }; // island_03: the Tableland round the centre (225, 140), its faces included
 export const FAIR = 0.05; // the most two route times may differ, as a share of their mean
 const GEN_FAIR = 0.049; // what the generator aims for (the grid search is not the smoothed route)
+// A twinned yard (TWINNED): the most an item's two door times may differ, and the most its time from door 0 and
+// its twin's from door 1 may differ (island_03: the generator holds one half's items within GEN_FAIR, the other
+// half comes out 6 to 9 % off, the route times round the bridge's spur and the ford not being symmetric).
+export const YARD_SPREAD = 0.15, YARD_TWIN = 0.1;
+const GEN_SPREAD = 0.14;
 const ROUTE_SLACK = 0.03; // the base-to-base route may cost at most this much more with the scrap on it
 const OPEN = 0.5; // metres of drivable ground beyond a tank's reach round an item
 const ROUTE_CLEAR = 5.5; // metres an item keeps from the fastest route between the doors (its footprint adds to this)
 const BASE_CLEAR = 25, DOOR_CLEAR = 22, BRIDGE_CLEAR = 10, GAP = 1.5; // metres
 const SALVAGE_DOOR = 1;
-const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // 255 money
+const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // the generator lays the first half and its twins (260 money)
 const PAIRS_ROUTE = 3, PAIRS_SCOUT = 2;
 const YARD_REACH = 18; // metres: the radius in which the yard's centre counts balanced cells
 
@@ -111,7 +122,7 @@ export function context(level) {
 export function spotProblem(c, kind, x, z) {
   const { level, nav } = c, r = bodyRadiusOf(kind);
   if (!(x >= level.minX && x <= level.minX + level.width && z >= level.minZ && z <= level.minZ + level.depth)) return 'off the level';
-  if (inPlateau(x, z, r)) return 'on the plateau in front of side 0\'s base';
+  if (inPlateau(x, z, r)) return 'on the plateau';
   const o = cellIndex(nav, x, z);
   if (o < 0 || nav.speed[o] === 0) return 'on blocked ground';
   if (nav.mud[o] > 64 || sampleHeight(level, x, z) < WATER_LEVEL + 0.3) return 'in water or mud';
@@ -168,7 +179,16 @@ export function checkLayout(c, items) {
     if (!t.out.every(Number.isFinite)) problems.push(`${tag}: no route from a door`);
     rows.push({ item: it, ...t, fair: shareDiff(t.out[0], t.out[1]) });
   });
-  for (const r of rows) if (r.item.group === 'yard' && r.fair > FAIR) problems.push(`yard item at ${r.item.x}, ${r.item.z}: door times ${r.out[0].toFixed(1)} / ${r.out[1].toFixed(1)} s differ by ${(r.fair * 100).toFixed(1)} %`);
+  const twinned = TWINNED.includes(c.level.name);
+  for (const r of rows.filter((r) => r.item.group === 'yard')) {
+    const tag = `yard item at ${r.item.x}, ${r.item.z}`;
+    if (twinned) { // fair as a pair with its twin (side 0 from door 0, the twin from door 1), and contested
+      const spread = r.fair;
+      r.fair = shareDiff(r.out[0], itemTimes(c, twinOf(c.level, r.item)).out[1]);
+      if (spread > YARD_SPREAD) problems.push(`${tag}: door times ${r.out[0].toFixed(1)} / ${r.out[1].toFixed(1)} s differ by ${(spread * 100).toFixed(1)} % (a twinned yard allows ${YARD_SPREAD * 100} %)`);
+      if (r.fair > YARD_TWIN) problems.push(`${tag}: ${r.out[0].toFixed(1)} s from door 0 and its twin's from door 1 differ by ${(r.fair * 100).toFixed(1)} % (at most ${YARD_TWIN * 100} %)`);
+    } else if (r.fair > FAIR) problems.push(`${tag}: door times ${r.out[0].toFixed(1)} / ${r.out[1].toFixed(1)} s differ by ${(r.fair * 100).toFixed(1)} %`);
+  }
   const ids = [...new Set(items.filter((it) => it.pair !== undefined).map((it) => it.pair))];
   for (const id of ids) {
     const [a, b] = rows.filter((r) => r.item.pair === id);
@@ -176,6 +196,9 @@ export function checkLayout(c, items) {
     const f = shareDiff(a.out[0], b.out[1]); // side 0's car from side 0's door, side 1's from side 1's
     pairs.push({ id, group: a.item.group, a: a.out[0], b: b.out[1], fair: f, round: shareDiff(a.round[0], b.round[1]) });
     if (f > FAIR) problems.push(`pair ${id}: ${a.out[0].toFixed(1)} s from door 0 and ${b.out[1].toFixed(1)} s from door 1 differ by ${(f * 100).toFixed(1)} %`);
+  }
+  if (TWINNED.includes(c.level.name)) { // a point-symmetric level: every item has its twin (t51)
+    items.forEach((it, i) => { const t = twinOf(c.level, it); if (!items.some((o) => o.kind === it.kind && dist(o, t) < 0.15)) problems.push(`item ${i} (${it.kind} at ${it.x}, ${it.z}): no ${it.kind} at its twin (${t.x}, ${t.z})`); });
   }
   const nb = blocked(c.nav, items);
   const [d0, d1] = c.door;
@@ -219,79 +242,79 @@ function routePoint(c, s, side) {
   return pts[pts.length - 1];
 }
 
-/** The fair layout for the context `c` (see the header): an array of items. */
+/** The point turned half round the island centre (the midpoint of the bases). */
+const twinOf = (level, p) => { const m = islandCentre(level); return { x: 2 * m.x - p.x, z: 2 * m.z - p.z }; };
+const wrap = (h) => Math.round(Math.atan2(Math.sin(h), Math.cos(h)) * 1e3) / 1e3;
+
+/**
+ * The fair layout for the context `c` (see the header): an array of items. Point-symmetric (t51): side 0's half
+ * (half the yard, on one side of the centre, and car A of every pair) is laid out and every item gets its twin, turned
+ * half round the island centre; a spot passes only when its twin passes too (and is as fair).
+ */
 export function generate(c) {
   const rand = mulberry32(38);
   const heading = () => Math.round((rand() * 2 * Math.PI - Math.PI) * 1e3) / 1e3;
-  const items = [];
+  const twin = (p) => twinOf(c.level, p);
+  const mid = islandCentre(c.level);
+  const items = []; // side 0's half; with their twins in `all`
+  const all = () => items.flatMap((it) => [it, { ...it, ...twin(it) }]);
   const memo = new Map();
   const realFair = (u) => { const key = u.x * 1e4 + u.z; if (!memo.has(key)) { const t = itemTimes(c, u).out; memo.set(key, shareDiff(t[0], t[1])); } return memo.get(key); };
-  const free = (p, kind) => items.every((o) => dist(p, o) >= bodyRadiusOf(kind) + bodyRadiusOf(o.kind) + GAP + 0.5);
-  // The yard: the centre with the most well-balanced cells round it, then each item (heaps first) on the free
-  // balanced cell of its kind nearest to the centre.
+  const twinFair = (u) => shareDiff(itemTimes(c, u).out[0], itemTimes(c, twin(u)).out[1]);
+  const twinOk = (u, kind) => { const t = twin(u); return spotProblem(c, kind, t.x, t.z) === null && dist(u, t) >= 2 * bodyRadiusOf(kind) + GAP + 0.5; };
+  const free = (p, kind) => all().every((o) => dist(p, o) >= bodyRadiusOf(kind) + bodyRadiusOf(o.kind) + GAP + 0.5);
+  // Half the yard: on one side of the centre (north or south), the centre with the most well-balanced cells round it, then each item
+  // (heaps first) on the free balanced cell of its kind nearest to it whose twin is balanced too.
   const fair = (t) => shareDiff(t.t0, t.t1);
-  const byKind = Object.fromEntries(SCRAP_KINDS.map((kind) => [kind, candidates(c, kind).filter((t) => fair(t) <= GEN_FAIR)]));
+  const byKind = Object.fromEntries(SCRAP_KINDS.map((kind) => [kind, candidates(c, kind).filter((t) => fair(t) <= GEN_FAIR && twinOk(t, kind))]));
   const bal = byKind.heap;
   const scored = bal.map((t) => ({ t, n: bal.filter((u) => dist(t, u) <= YARD_REACH).length })).sort((a, b) => b.n - a.n || a.t.o - b.t.o);
-  const order = YARD.map((kind, i) => ({ kind, i })).sort((a, b) => bodyRadiusOf(b.kind) - bodyRadiusOf(a.kind) || a.i - b.i);
+  const half = YARD.slice(0, YARD.length / 2);
+  const order = half.map((kind, i) => ({ kind, i })).sort((a, b) => bodyRadiusOf(b.kind) - bodyRadiusOf(a.kind) || a.i - b.i);
   let yard = null, centre = null;
   for (const { t: ctr } of scored.slice(0, 60)) { // the first centre (most balanced cells round it) where all items fit
     const placed = [];
     const fits = (u, kind) => placed.every((o) => dist(u, o) >= bodyRadiusOf(kind) + bodyRadiusOf(o.kind) + GAP + 0.5);
     for (const { kind, i } of order) {
-      const t = byKind[kind].filter((u) => dist(u, ctr) <= 3 * YARD_REACH && fits(u, kind)).sort((a, b) => dist(a, ctr) - dist(b, ctr) || a.o - b.o).find((u) => realFair(u) <= GEN_FAIR);
+      const t = byKind[kind].filter((u) => (u.z < mid.z) === (ctr.z < mid.z) && dist(u, ctr) <= 3 * YARD_REACH && fits(u, kind)).sort((a, b) => dist(a, ctr) - dist(b, ctr) || a.o - b.o).find((u) => realFair(u) <= GEN_FAIR && realFair(twin(u)) <= GEN_SPREAD && twinFair(u) <= GEN_FAIR);
       if (!t) break;
       placed.push({ kind, x: t.x, z: t.z, heading: heading(), group: 'yard', i });
     }
-    if (placed.length === YARD.length) { yard = placed.sort((a, b) => a.i - b.i); centre = ctr; break; }
+    if (placed.length === half.length) { yard = placed.sort((a, b) => a.i - b.i); centre = ctr; break; }
   }
   if (!yard) throw new Error('no balanced ground for a scrapyard of this size');
   items.push(...yard.map(({ i, ...it }) => it));
-  const best = { t: centre };
-  // Pairs beside the route: two cars the same route time from their doors, ROUTE_OFF metres off the road.
-  const small = candidates(c, 'car').filter((t) => items.every((o) => dist(t, o) > 40));
-  const take = (list, p, fairTo, side, group) => {
-    // The candidate nearest to the wanted point whose real route time is within GEN_FAIR of `fairTo` (null: any).
+  // Car A of each pair; car B is its twin, as many seconds from door 1 as A from door 0 (within GEN_FAIR).
+  const small = candidates(c, 'car').filter((t) => twinOk(t, 'car') && all().every((o) => dist(t, o) > 40));
+  const take = (list, p, group) => {
     for (const t of list.slice().sort((a, b) => dist(a, p) - dist(b, p) || a.o - b.o)) {
-      if (!free(t, 'car')) continue;
-      if (fairTo !== null) {
-        const real = itemTimes(c, t).out[side];
-        if (shareDiff(real, fairTo) > GEN_FAIR) continue;
-      }
+      const b = twin(t);
+      if (!free(t, 'car') || !free(b, 'car') || dist(t, b) < 40) continue;
+      if (shareDiff(itemTimes(c, t).out[0], itemTimes(c, b).out[1]) > GEN_FAIR) continue;
       return t;
     }
     throw new Error(`no spot for a ${group} car near ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
   };
   const total = c.route.cost;
   let pairId = 1;
-  for (let i = 0; i < PAIRS_ROUTE; i++) {
-    const s = total * (0.22 + 0.17 * i), flip = i % 2 ? -1 : 1;
-    const wantA = routePoint(c, s, 0), wantB = routePoint(c, s, 1);
-    const roadside = (p) => { const d = nearRoute(c, p); return d <= 18; };
-    const A = take(small.filter((t) => roadside(t) && t.t0 > 0), { x: wantA.x, z: wantA.z + flip * 8 }, null, 0, 'route');
-    const tA = itemTimes(c, A).out[0];
-    const B = take(small.filter((t) => roadside(t)), { x: wantB.x, z: wantB.z - flip * 8 }, tA, 1, 'route');
-    items.push({ kind: 'car', x: A.x, z: A.z, heading: heading(), group: 'route', pair: pairId }, { kind: 'car', x: B.x, z: B.z, heading: heading(), group: 'route', pair: pairId });
-    pairId++;
+  for (let i = 0; i < PAIRS_ROUTE; i++) { // beside the route, a fifth to three fifths of the way
+    const want = routePoint(c, total * (0.22 + 0.17 * i), 0);
+    const A = take(small.filter((t) => nearRoute(c, t) <= 18 && t.t0 > 0), { x: want.x, z: want.z + (i % 2 ? -8 : 8) }, 'route');
+    items.push({ kind: 'car', x: A.x, z: A.z, heading: heading(), group: 'route', pair: pairId++ });
   }
-  // Pairs off the route: scouting spots, 45 to 95 m from the road and the yard, far from each other.
-  const far = small.filter((t) => { const d = nearRoute(c, t); return d >= 45 && d <= 95 && dist(t, best.t) > 70; });
+  // Off the route: scouting spots, 45 to 95 m from the road and 70 m from the yard, nearer door 0, far apart.
+  const far = small.filter((t) => { const d = nearRoute(c, t); return d >= 45 && d <= 95 && dist(t, centre) > 70 && dist(twin(t), centre) > 70 && t.t0 < t.t1; });
   for (let i = 0; i < PAIRS_SCOUT; i++) {
-    const s = total * (0.25 + 0.2 * i);
-    const apart = (t) => Math.min(...items.map((o) => dist(t, o)));
-    const sideA = far.filter((t) => t.t0 > s * 0.8 && t.t0 < s * 1.2 && t.t0 < t.t1);
-    const pa = sideA.reduce((b, t) => (!b || apart(t) > apart(b) ? t : b), null);
+    const apart = (t) => Math.min(...all().map((o) => dist(t, o)));
+    const pa = far.filter((t) => free(t, 'car')).reduce((b, t) => (!b || apart(t) > apart(b) ? t : b), null);
     if (!pa) throw new Error('no off-route spot for a scouting pair');
-    const A = take([pa], pa, null, 0, 'scout');
-    const tA = itemTimes(c, A).out[0];
-    const sideB = far.filter((t) => t.t1 > tA * 0.9 && t.t1 < tA * 1.1 && t.t1 < t.t0 && free(t, 'car'));
-    const pb = sideB.reduce((b, t) => (!b || apart(t) > apart(b) ? t : b), null);
-    if (!pb) throw new Error('no off-route spot for the other car of a scouting pair');
-    const B = take(sideB.sort((x, y) => dist(x, pb) - dist(y, pb)), pb, tA, 1, 'scout');
-    items.push({ kind: 'car', x: A.x, z: A.z, heading: heading(), group: 'scout', pair: pairId }, { kind: 'car', x: B.x, z: B.z, heading: heading(), group: 'scout', pair: pairId });
-    pairId++;
+    const A = take([pa, ...far], pa, 'scout');
+    items.push({ kind: 'car', x: A.x, z: A.z, heading: heading(), group: 'scout', pair: pairId++ });
   }
-  return items.map((it) => ({ ...it, x: Math.round(it.x * 10) / 10, z: Math.round(it.z * 10) / 10 }));
+  const yardItems = items.filter((it) => it.group === 'yard'), cars = items.filter((it) => it.group !== 'yard');
+  const turned = (it) => ({ ...it, ...twin(it), heading: wrap(it.heading + Math.PI) });
+  return [...yardItems, ...yardItems.map(turned), ...cars.flatMap((it) => [it, turned(it)])]
+    .map((it) => ({ ...it, x: Math.round(it.x * 10) / 10, z: Math.round(it.z * 10) / 10 }));
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +329,7 @@ function report(name, items, res) {
   for (const r of res.rows) console.log(`  ${(r.item.group ?? '').padEnd(6)} ${r.item.kind.padEnd(5)} ${String(r.item.x).padStart(6)}  ${String(r.item.z).padStart(6)}  ${r.out[0].toFixed(1).padStart(7)}  ${r.out[1].toFixed(1).padStart(7)}  ${(r.fair * 100).toFixed(1).padStart(4)} %   ${r.round[0].toFixed(1)} / ${r.round[1].toFixed(1)}`);
   for (const p of res.pairs) console.log(`  pair ${p.id} (${p.group}): car A ${p.a.toFixed(1)} s from door 0, car B ${p.b.toFixed(1)} s from door 1: ${(p.fair * 100).toFixed(1)} % (round trip ${(p.round * 100).toFixed(1)} %)`);
   const yf = res.rows.filter((r) => r.item.group === 'yard').map((r) => r.fair), pf = res.pairs.map((p) => p.fair);
-  console.log(`  worst yard item ${(Math.max(...yf) * 100).toFixed(1)} %, worst pair ${(Math.max(...pf) * 100).toFixed(1)} % (limit ${FAIR * 100} %); base-to-base route ${res.route.before.toFixed(1)} s, ${res.route.after.toFixed(1)} s with the scrap`);
+  console.log(`  worst yard item ${(Math.max(...yf) * 100).toFixed(1)} % (limit ${(TWINNED.includes(name) ? YARD_TWIN : FAIR) * 100} %), worst pair ${(Math.max(...pf) * 100).toFixed(1)} % (limit ${FAIR * 100} %); base-to-base route ${res.route.before.toFixed(1)} s, ${res.route.after.toFixed(1)} s with the scrap`);
 }
 
 async function main(argv) {

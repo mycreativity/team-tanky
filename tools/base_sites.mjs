@@ -27,7 +27,9 @@
 // forward) wins, so behind before beside, and never towards the enemy past AHEAD. (Behind every
 // start point of the three islands lies the sea, a cliff or a wood, so most bases stand beside
 // their start block.) The heading faces the island centre (atan2(dz, dx) from the building to
-// the centre), so the apron and the doors look towards the fight.
+// the centre), so the apron and the doors look towards the fight. On a point-symmetric level (TWINNED:
+// island_03) side 0's spot passes only when its twin (turned half round the island centre) passes for side 1,
+// side 1 takes that twin, and the check refuses sites that are not twins: neither side gets the better ground.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +49,8 @@ const MUD_MAX = 64; // mud weight (0-255) at most
 const FLAT_SLOPE = 0.25; // steepest slope (rise over run) under the footprint
 export const FLAT_RANGE = 1.0; // metres of height difference under the footprint at most
 export const FOOT_DROP = 1.2; // metres the model's plinth reaches below its floor (base_hq.py)
+// Levels built point-symmetric about the island centre (build.py): their two sites must be twins (twinSite).
+export const TWINNED = ['island_03'];
 const BEHIND = 70, AHEAD = 4, SIDEWAYS = 60, REACH = 70, LEAN = 0.5, STEP = 2;
 
 export { groundRange };
@@ -108,6 +112,10 @@ export function checkSites(level, sites) {
     if (d < MARGIN + TANK_RADIUS) problems.push(`base ${b.side}: the start point is ${d.toFixed(1)} m from the footprint (need ${MARGIN + TANK_RADIUS})`);
   }
   problems.push(...startProblems(level, sites), ...routeProblems(level, sites));
+  if (TWINNED.includes(level.name) && sites.length === 2) {
+    const [a, b] = sites, t = twinSite(level, a);
+    if (Math.hypot(t.x - b.x, t.z - b.z) > 0.01 || Math.abs(Math.sin(t.heading - b.heading)) > 1e-3) problems.push(`base 1 at (${b.x}, ${b.z}) is not the twin of base 0 (${t.x}, ${t.z}): the level is point-symmetric`);
+  }
   return problems;
 }
 
@@ -155,8 +163,18 @@ export function routeProblems(level, sites) {
   return problems;
 }
 
-/** Picks a site for `side` (see the header). */
-export function pickSite(level, side) {
+/** The site of the other side turned half round the island centre: (x, z) mirrored through it, facing it. */
+export function twinSite(level, b) {
+  const c = islandCentre(level);
+  return siteAt(level, 1 - b.side, 2 * c.x - b.x, 2 * c.z - b.z);
+}
+
+/**
+ * Picks a site for `side` (see the header). With `twin`, a spot passes only when its twin (twinSite) passes
+ * for the other side too, so the two bases are a half turn of each other (island_03: neither side gets the
+ * better ground; returns side 0's site, the caller takes its twin).
+ */
+export function pickSite(level, side, twin = false) {
   const nav0 = buildNavGrid(withSites(level, []));
   const start = baseOf(level, side);
   const from = planStart(nav0, start);
@@ -177,6 +195,7 @@ export function pickSite(level, side) {
     if (baseDistance(b, start.x, start.z) < MARGIN + TANK_RADIUS) continue;
     if (groundProblem(level, nav0, region, b)) continue;
     if (startProblems(level, [b]).length) continue;
+    if (twin && checkSites(level, [b, twinSite(level, b)]).length) continue;
     return b;
   }
   throw new Error(`${level.name}: no spot for side ${side}'s base`);
@@ -195,7 +214,10 @@ async function main(argv) {
     if (check) {
       if (sites.length !== 2) { console.log(`${name}: no ${BASE_SITES}`); failed = true; continue; }
     } else {
-      sites = [pickSite(level, 0), pickSite(level, 1)];
+      if (TWINNED.includes(name)) {
+        const a = pickSite(level, 0, true);
+        sites = [a, twinSite(level, a)];
+      } else sites = [pickSite(level, 0), pickSite(level, 1)];
     }
     const problems = checkSites(level, sites);
     for (const b of sites) {
