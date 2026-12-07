@@ -360,7 +360,7 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 function endOrders(match, t) {
   endAttack(t);
   t.auto = false; t.fetch = null;
-  if (t.repair) { t.repair = null; t.repairAt = match.time + RULES.repair.grace; } // a move order cancels a trip to the repair door; Auto repair waits
+  if (t.repair) t.repair = null; // a move order cancels a trip to the repair door
 }
 
 /** An attack order ends. */

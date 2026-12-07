@@ -1,4 +1,4 @@
-// Repair (t40; src/sim/repair.js, doors.js): the repair door, the queue, the rate, the refusals, Auto repair, determinism, the wire.
+// Repair (t40; src/sim/repair.js, doors.js): the repair door, the queue, the rate, the refusals, the price per hp, determinism, the wire.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, orderAttack, stepMatch, drainEvents, matchBusy } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
-import { orderRepair, orderAutoRepair, repairDoor } from '../src/sim/repair.js';
+import { orderRepair, repairDoor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,8 +33,52 @@ function setup(hps = [40], { name = 'island_03', side = 0, kind = 'light' } = {}
 }
 const run = (m, n, until = () => false) => { for (let i = 0; i < secs(n) && !until(); i++) stepMatch(m); };
 
-test('RULES.repair: 5 hp/s, auto below 0.4, quiet 3 s', () => {
-  assert.deepEqual(RULES.repair, { rate: 5, autoBelow: 0.4, quietTime: 3, grace: 15 });
+test('RULES.repair: 5 hp/s, costShare 0.65', () => {
+  assert.deepEqual(RULES.repair, { rate: 5, costShare: 0.65 });
+});
+
+test('a repair takes money per hp: heavy from 100 to 200 hp costs 81; a full repair costs costShare x price for every kind', () => {
+  const m = setup([100], { kind: 'heavy' });
+  const t = m.tanks[0];
+  m.money[0] = 500; m.rate[0] = 0;
+  const income = RULES.income * SIM_DT;
+  orderRepair(m, 0, [t.id]);
+  const from = m.money[0];
+  let ticks = 0;
+  while ((t.repair || t.exit) && ticks++ < secs(200)) { stepMatch(m); }
+  assert.equal(t.hp, RULES.heavy.hp);
+  const paid = from - m.money[0] + income * ticks; // the match's income came on top
+  assert.ok(Math.abs(paid - 81.25) < 1, `paid ${paid}`);
+  for (const kind of ['light', 'heavy', 'salvage']) {
+    assert.ok(Math.abs(repairCostPerHp(kind) * RULES[kind].hp - RULES.cost[kind] * 0.65) < 1e-9);
+    assert.ok(repairCostPerHp(kind) * RULES[kind].hp < RULES.cost[kind], 'cheaper than new');
+  }
+  assert.ok(Math.abs(m.stats[0].repairSpent - 81.25) < 1, 'repairSpent');
+});
+
+test('no money: the repair pauses in the bay (no hp, no money) and goes on when income comes; orderRepair refuses \'money\' with an empty purse', () => {
+  const m = setup([60]);
+  const t = m.tanks[0];
+  orderRepair(m, 0, [t.id]);
+  run(m, 60, () => t.exit?.fix);
+  assert.ok(t.exit?.fix, 'in the bay');
+  m.money[0] = 0;
+  const hp = t.hp;
+  for (let i = 0; i < 3; i++) { m.money[0] = 0; stepMatch(m); }
+  assert.equal(t.hp, hp, 'paused: no hp');
+  assert.equal(t.repair.paused, true);
+  assert.ok(m.money[0] >= 0);
+  run(m, 20);
+  assert.ok(t.hp > hp || !t.exit?.fix, 'income pays on');
+  const e = setup([60]);
+  e.money[0] = 0;
+  assert.deepEqual(orderRepair(e, 0, [e.tanks[0].id]), { ok: false, reason: 'money' });
+  assert.equal(e.tanks[0].repair, null);
+});
+
+test('infantry-like or unknown units are refused invalid; a move order keeps the hp already mended', () => {
+  const m = setup([60]);
+  assert.deepEqual(orderRepair(m, 0, [12345]), { ok: false, reason: 'invalid' });
 });
 
 test('the repair door is the third door, on a face of its own, off the footprint and reachable on every level and side', () => {
@@ -135,41 +179,6 @@ test('a tank inside the door cannot be targeted or hit; a move order cancels the
   assert.deepEqual(orderAttack(m, 1, [foe.id], t.id), { ok: false, reason: 'invalid' });
 });
 
-test('Auto repair: below 0.4 hp and quiet for 3 s it goes by itself; in a fight it does not; a salvage tank with a load delivers first', () => {
-  const m = setup([100, 100]);
-  const [a, b] = m.tanks;
-  assert.deepEqual(orderAutoRepair(m, 0, [a.id, b.id], true), { ok: true, ids: [a.id, b.id] });
-  assert.deepEqual(orderAutoRepair(m, 0, [a.id], 'yes'), { ok: false, reason: 'invalid' });
-  run(m, 5);
-  assert.equal(a.repair, null, 'not hurt enough');
-  a.hp = 0.39 * RULES.light.hp; b.hp = 0.39 * RULES.light.hp;
-  const foe = createTank({ id: m.nextId++, side: 1, kind: 'light', x: b.x, z: b.z + 25, heading: 0 });
-  m.tanks.push(foe);
-  b.autoRepair = true;
-  a.autoRepair = false; // only b is watched; the enemy is within its range
-  run(m, 5);
-  assert.equal(b.repair, null, 'an enemy is in range: no trip');
-  m.tanks.splice(m.tanks.indexOf(foe), 1);
-  run(m, RULES.repair.quietTime - 0.5);
-  assert.equal(b.repair, null, 'not yet quiet for 3 s');
-  run(m, 2);
-  assert.ok(b.repair || b.exit, 'now it goes');
-  assert.equal(a.repair, null, 'Auto repair off: it does not');
-  run(m, 150, () => !b.repair && !b.exit);
-  assert.equal(b.hp, RULES.light.hp);
-
-  const s = setup([40], { kind: 'salvage' });
-  const sv = s.tanks[0];
-  sv.autoRepair = true; sv.auto = true; sv.hp = 10;
-  sv.tow = { id: 5, side: 1, kind: 'light', x: sv.x - 5, z: sv.z, heading: 0, turret: 0 };
-  run(s, 6);
-  assert.equal(sv.repair, null, 'loaded: delivery first');
-  sv.tow = null;
-  run(s, 2);
-  assert.ok(sv.repair || sv.exit, 'unloaded: it goes');
-  assert.equal(sv.auto, true, 'automatic mode stays on');
-});
-
 test('a salvage tank can be repaired too', () => {
   const s = setup([50], { kind: 'salvage' });
   const t = s.tanks[0];
@@ -191,7 +200,6 @@ test('repairs work for both sides on every level (or are refused cleanly)', () =
 test('the repair state rides in snapshots and the full state', () => {
   const m = setup([60]);
   const t = m.tanks[0];
-  orderAutoRepair(m, 0, [t.id], true);
   orderRepair(m, 0, [t.id]);
   const wire = (o) => JSON.parse(JSON.stringify(o));
   const seen = new Set();
@@ -199,7 +207,6 @@ test('the repair state rides in snapshots and the full state', () => {
     stepMatch(m);
     if (i % 10) continue;
     for (const u of [decodeSnap(wire(encodeSnap(m, [], 0, 0))).tanks, decodeFull(wire(encodeFull(m, 0))).tanks].map((a) => a.find((k) => k.id === t.id))) {
-      assert.equal(u.autoRepair, true);
       assert.equal(!!u.repair, !!t.repair);
       if (t.repair) { assert.equal(u.repair.phase, t.repair.phase); seen.add(u.repair.phase); }
     }
@@ -211,7 +218,6 @@ test('deterministic: the same match twice gives the same trace', () => {
   const trace = () => {
     const m = setup([50, 70, 90]);
     orderRepair(m, 0, m.tanks.map((t) => t.id));
-    orderAutoRepair(m, 0, m.tanks.map((t) => t.id), true);
     const out = [];
     for (let i = 0; i < secs(60); i++) { stepMatch(m); out.push(JSON.stringify(drainEvents(m)), m.tanks.map((t) => [t.x, t.z, t.hp, t.repair?.phase, t.exit?.hid]).join()); }
     return out.join('|');
@@ -219,16 +225,16 @@ test('deterministic: the same match twice gives the same trace', () => {
   assert.equal(trace(), trace());
 });
 
-test('review fixes: grace after a cancelling order, only the queue head docks, matchBusy while auto repair is due', () => {
-  const m = setup([60]);
+test('review fixes: a hurt tank alone stays put (no automatic trip), only the queue head docks', () => {
+  const m = setup([10]);
   const t = m.tanks[0];
-  t.autoRepair = true; t.hp = 10;
-  assert.equal(matchBusy(m), true, 'a hurt auto-repair tank keeps the match stepping');
+  run(m, 60);
+  assert.equal(t.repair, null);
+  assert.ok(!t.exit);
+  assert.equal(matchBusy(m), false, 'a hurt tank alone does not keep the match stepping');
   orderRepair(m, 0, [t.id]);
   orderMove(m, 0, [t.id], t.x, t.z + 30);
-  assert.equal(t.repairAt, m.time + RULES.repair.grace);
-  run(m, RULES.repair.grace - 1);
-  assert.equal(t.repair, null, 'grace: not sent again');
+  assert.equal(t.repair, null, 'a move cancels the trip');
   const n = setup([40, 40]);
   const [a, b] = n.tanks;
   orderRepair(n, 0, [a.id, b.id]);

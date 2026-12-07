@@ -62,7 +62,7 @@
 // light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap and the money are checked first),
 // and only when its build queue is empty (one unit at a time: no money locked up in the queue; src/sim/build.js). A new salvage tank gets {type: 'auto'} at
 // the next think.
-// Repair (t40): a retreated tank below RULES.repair.autoBelow of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen) gets
+// Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
@@ -76,9 +76,10 @@ import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, orderMove, orderBuy } from './match.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
-import { orderRepair } from './repair.js';
+import { orderRepair, repairCost } from './repair.js';
 
 const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to send a hurt tank home
+const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { canAfford } from './money.js';
 import { effectiveRange, hasGun, orderAttack } from './combat.js';
@@ -187,7 +188,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   const orders = [];
-  const repairAt = new Map(); // tank id -> match time before which it is not sent for repair again
+  const repairRetryAt = new Map(); // tank id -> match time before which it is not sent for repair again
   /** A move of tank t towards its role's goal (varied by its failures); false when none. */
   function sendHome(match, t, m, why) {
     let p = roleGoal(m);
@@ -265,12 +266,14 @@ export function createBot(side, { seed = 1 } = {}) {
       }
     }
 
-    // Repair: a retreated tank below RULES.repair.autoBelow of its hp, with no enemy near (as last seen), goes through the repair door.
+    // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && t.hp < RULES.repair.autoBelow * RULES[t.kind].hp && !(repairAt.get(t.id) > now) && !unsafe(t));
+    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
-      for (const t of hurt) { repairAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); }
-      orders.push({ type: 'repair', ids: hurt.map((t) => t.id), why: 'repair' });
+      let purse = match.money[side] - RESERVE; // each repair ordered takes its share, so the bay never waits for money
+      const pay = [];
+      for (const t of hurt) { const c = repairCost(t); if (purse >= c) { purse -= c; pay.push(t); repairRetryAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); } }
+      if (pay.length) orders.push({ type: 'repair', ids: pay.map((t) => t.id), why: 'repair' });
     }
 
     // 2. Focus fire on the weakest enemy in range.

@@ -72,10 +72,10 @@ export const RULES = {
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a side may have in its queue (being built or waiting to be built) at most
-  // Repair (t40; src/sim/repair.js): a damaged tank drives through the base's repair door, one at a time, and gets `rate` hp a
-  // second until it is full (free). A tank with Auto repair on goes by itself below `autoBelow` of its max hp once no enemy
-  // has been within its gun's range for `quietTime` seconds. `grace`: seconds Auto repair waits after the player cancels a trip with another order.
-  repair: { rate: 5, autoBelow: 0.4, quietTime: 3, grace: 15 },
+  // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
+  // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
+  // over its hp (0.65: a full repair is 65 % of a new tank). Out of money the repair pauses.
+  repair: { rate: 5, costShare: 0.65 },
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).

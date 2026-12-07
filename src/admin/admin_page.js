@@ -7,7 +7,7 @@
 import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
 import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff } from './overrides.js';
-import { setRules } from '../sim/rules_diff.js';
+import { setRules, cleanOldDiff } from '../sim/rules_diff.js';
 import { describeLimit, limitError } from '../sim/rules_limits.js';
 import { groupOf, EXPLAIN } from './groups.js';
 import { createSoundsSection, SOUNDS_CSS } from './sounds_section.js';
@@ -202,6 +202,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     $('tok').textContent = storage?.getItem?.(TOKEN_KEY) ? 'Token set' : 'Token';
     $('rev0').disabled = pub.disabled;
   }
+  const leftOut = (l) => (l.length ? ` (${l.length} old rule${l.length === 1 ? '' : 's'} left out: ${l.join(', ')})` : '');
   const line = ([k, v]) => `${k.replace(/\./g, ' ')}: ${get(k.split('.'), defaults)} → ${v}`;
   function renderHistory() {
     const list = $('list');
@@ -219,9 +220,9 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
       det.querySelector('pre').textContent = n ? flat(v.diff).map(line).join('\n') : 'The defaults (no changes).';
       const acts = document.createElement('div'); acts.className = 'acts';
       const load = document.createElement('button'); load.textContent = 'Load into form';
-      load.onclick = () => { setRules(rules, defaults, v.diff); saveDiff(storage, local()); show(); note(`Loaded v${v.id} into the form`); };
+      load.onclick = () => { const o = cleanOldDiff(v.diff, defaults); setRules(rules, defaults, o.diff); saveDiff(storage, local()); show(); note(`Loaded v${v.id} into the form${leftOut(o.left)}`); };
       const rev = document.createElement('button'); rev.textContent = 'Revert to this'; rev.disabled = !server.enabled;
-      rev.onclick = () => publish(v.diff, `Revert to v${v.id}`);
+      rev.onclick = () => { const o = cleanOldDiff(v.diff, defaults); publish(o.diff, `Revert to v${v.id}`, leftOut(o.left)); };
       acts.append(load, rev);
       d.append(meta, nt, det, acts);
     }
@@ -234,7 +235,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     } catch { server = { enabled: false, current: null, history: [], online: false }; }
     renderHistory(); status();
   }
-  async function publish(diff, text) {
+  async function publish(diff, text, extra = '') {
     let token = storage?.getItem?.(TOKEN_KEY);
     if (!token) {
       token = (ask('Admin token (kept in this browser)') ?? '').trim();
@@ -247,7 +248,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { try { storage.removeItem(TOKEN_KEY); } catch { /* ignore */ } note('Wrong token: forgotten, press Publish again'); }
       else if (!r.ok) note(`Not published: ${j.error ?? r.status}`);
-      else { note(`Published v${j.version.id}: used by every new match`); $('pnote').value = ''; }
+      else { note(`Published v${j.version.id}: used by every new match${extra}`); $('pnote').value = ''; }
     } catch { note('Not published: the server did not answer'); }
     await refresh();
   }

@@ -99,10 +99,8 @@ const E = {
   buildQueueMax: 'Units a side may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
-  'repair.rate': 'Hit points a tank gets back every second inside the repair door (free). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
-  'repair.autoBelow': 'Share of its health below which a tank with Auto repair on drives home for repair by itself (0.4 = below 40 %). Higher: tanks leave the fight sooner; 0: auto repair never starts.',
-  'repair.grace': 'Seconds Auto repair leaves a tank alone after you cancel its trip to the repair door with a move, attack or salvage order. Higher: your order is not undone for longer; 0: a hurt tank turns back at once.',
-  'repair.quietTime': 'Seconds no enemy may have been within a tank\'s gun range before Auto repair sends it home. Higher: it keeps fighting longer; 0: it leaves as soon as it is hurt enough.',
+  'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
+  'repair.costShare': 'Share of a unit\'s price that a repair from nothing to full costs, paid per hp (0.65: a full Bison repair costs 162 of 250). Higher: repairs cost more; 0: free. Max 0.95.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 

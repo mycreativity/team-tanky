@@ -458,6 +458,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
       { side: 0, kind: 'heavy', x: 150, z: 141, hp: 50 }, { side: 0, kind: 'light', x: 150, z: 160 }, { side: 0, kind: 'light', x: 150, z: 120 },
       { side: 1, kind: 'light', ...foe },
     ], 2);
+    m.money[0] = 500; // enough for a full repair plus the reserve
     return { m, bot: createBot(0, { seed: 2 }) };
   };
   const far = setupRepair({ x: 385, z: 141 });
@@ -466,6 +467,9 @@ test('repair: a retreated tank below the auto level goes through the repair door
   assert.ok(o, 'a repair order');
   assert.deepEqual(o.ids, [far.m.tanks[0].id]);
   assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
+  const poor = setupRepair({ x: 385, z: 141 });
+  poor.m.money[0] = 10; // a full repair of the hurt heavy costs ~122: it stays out
+  for (let i = 0; i < 6; i++) assert.equal(nextThink(poor.m, poor.bot).find((k) => k.type === 'repair'), undefined, 'cannot pay');
   const near = setupRepair({ x: 170, z: 141 });
   for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
 });

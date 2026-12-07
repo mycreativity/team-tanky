@@ -78,6 +78,16 @@ export function checkDiff(diff, defaults) {
   return { diff: walk(diff, defaults, []), problems };
 }
 
+/**
+ * An old stored diff made usable again: {diff, left} with `diff` holding the paths that still exist and `left` the paths dropped (a rule
+ * that was removed, or a value now outside its limit). The admin page's [Load into form] and [Revert to this] use it, so a version that
+ * holds a since-removed rule can still be loaded and published.
+ */
+export function cleanOldDiff(diff, defaults) {
+  const { diff: clean, problems } = checkDiff(diff, defaults);
+  return { diff: clean, left: problems.map((p) => (p.startsWith('unknown rule ') ? p.slice(13) : p.split(' ')[0])) };
+}
+
 /** The server's trust boundary: {diff} when every part of `diff` is allowed, else {error: text}. */
 export function validateDiff(diff, defaults) {
   if (!isObj(diff)) return { error: 'the diff must be an object' };
