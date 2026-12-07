@@ -59,7 +59,11 @@ export const RULES = {
   dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
   matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
   duelStart: { light: 0, heavy: 0 }, // tanks per side at the start of a duel (owner, 7 December 2026: none, start with money instead)
-  soot: { factor: 1.3, hq: 14 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's scorch radius in metres (permanent, picture only)
+  soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
+  // Placed buildings (story 09; src/sim/structures.js): within `radius` metres of an own anchor building (the HQ's footprint), `minGap` metres
+  // clear of other buildings and blocked ground, starting at `startShare` of their health and growing to full while they are built.
+  // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
+  build: { radius: 100, minGap: 4, startShare: 0.1 },
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest

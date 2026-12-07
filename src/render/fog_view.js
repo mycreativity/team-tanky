@@ -29,7 +29,7 @@ export function createFogView(level) {
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   hazeUniforms.uFogRect.value.set(grid.minX, grid.minZ, 1 / (nx * grid.cell), 1 / (nz * grid.cell));
-  const source = { level, tanks: null, hqs: null }; // buildVisionGrid reads a match-like object
+  const source = { level, tanks: null, hqs: null, structures: null }; // buildVisionGrid reads a match-like object
   let on = false, lastAt = -Infinity, easeStart = 0, animating = false;
 
   function setOn(v) {
@@ -49,9 +49,10 @@ export function createFogView(level) {
     grid,
     /**
      * Once per drawn frame. `side` 0 | 1 shows the fog for it, anything else switches it off;
-     * `units` the live tanks the page knows, `hqs` the two HQs ({x, z, hp}); `now` seconds.
+     * `units` the live tanks the page knows, `hqs` the two HQs ({x, z, hp}); `now` seconds; `structures` the known
+     * placed buildings (story 09: finished ones of a kind with vision see, as vision.js visibleTo).
      */
-    update(units, side, hqs, now) {
+    update(units, side, hqs, now, structures = null) {
       const want = side === 0 || side === 1;
       setOn(want);
       if (!want) { animating = false; return; }
@@ -59,7 +60,7 @@ export function createFogView(level) {
         const first = lastAt === -Infinity;
         lastAt = now;
         const t = first ? 1 : Math.min(1, (now - easeStart) / EASE_S);
-        source.tanks = units; source.hqs = hqs;
+        source.tanks = units; source.hqs = hqs; source.structures = structures;
         // The picture now becomes the "previous" state, then the new vision is the "next".
         for (let i = 0; i < nx * nz; i++) {
           const prev = first ? 0 : data[2 * i] + (data[2 * i + 1] - data[2 * i]) * t;

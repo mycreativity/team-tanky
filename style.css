@@ -383,6 +383,51 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 /* Online: money and buying only while this player's match is playing, as [All]. */
 html[data-lobby]:not([data-lobby="playing"]) #money,
 html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
+/* Placed buildings (story 09; ui/build_mode.js): [Build] first in the buy row (hidden while there is no structure kind),
+   the sheet of cards above the buy row, the placement line above the buttons, and [✓] [✗] beside the ghost. */
+#controls #build-button { width: 64px; gap: 2px; }
+#controls #build-button[hidden] { display: none; }
+#controls #build-button[aria-pressed="true"] { background: rgba(var(--ink-rgb), 0.88); color: var(--ink-dark); }
+#controls #build-button .build-label { font: 600 var(--text-xs)/1 var(--font-ui); }
+#build-sheet {
+  position: absolute;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 64px + var(--space-3));
+  display: flex;
+  gap: var(--space-3);
+}
+#build-sheet[hidden], #build-hint[hidden], #build-confirm[hidden] { display: none; }
+#controls .build-card {
+  width: 96px; height: 84px; padding: var(--space-1) var(--space-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font: 700 var(--text-m)/1 var(--font-ui);
+}
+#controls .build-card .build-picture { height: 28px; width: auto; pointer-events: none; }
+#controls .build-card .build-picture[hidden] { display: none; }
+#controls .build-card[data-state="short"] .build-picture, #controls .build-card[data-state="full"] .build-picture, #controls .build-card[data-state="locked"] .build-picture { opacity: 0.45; }
+#controls .build-card .build-name { font: 600 var(--text-s)/1 var(--font-ui); }
+#controls .build-card .build-note { font: 600 var(--text-xs)/1 var(--font-ui); color: var(--lose); }
+#controls .build-card[data-state="short"], #controls .build-card[data-state="full"], #controls .build-card[data-state="locked"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#build-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 64px + 48px + 3 * var(--space-3)); /* above the first-match hint line (#hint) */
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-m);
+  background: rgba(var(--panel-rgb), 0.78);
+  color: var(--ink);
+  font: 600 var(--text-m)/1.3 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#build-confirm { position: absolute; left: 0; top: 0; display: flex; gap: var(--space-2); margin: -24px 0 0 32px; }
+#controls #build-confirm button { width: 48px; min-width: 0; padding: 0; border-radius: 50%; font-size: 22px; }
+#controls #build-confirm .build-ok { background: rgba(60, 160, 80, 0.85); }
+#controls #build-confirm .build-cancel { background: rgba(170, 60, 50, 0.85); }
+html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
+html[data-lobby]:not([data-lobby="playing"]) #build-hint,
+html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 
 /* The match HUD (ui/match_hud.js): top centre, between the menu button (left) and the frame-rate
    line (right); catches no taps. The clock over the side row: your end on the left in your
@@ -556,6 +601,7 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
 #health-bars .health-bar[data-tone="critical"] .health-fill { background: var(--danger); }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--you); }
+#health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: #b8b8b8; transform-origin: left center; }
 
 
 /* The online lobby (ui/play_overlay.js): a card in the middle with [Play] or [Rematch], and a

@@ -1,0 +1,285 @@
+// Placed buildings (story 09): the player buys a structure, places it near his base, it rises over its
+// build time, blocks driving and sight, can be shot and leaves a ruin that blocks forever. Pure
+// JavaScript (no DOM, no Three.js), part of the match (src/sim/match.js); no randomness, structures
+// are handled in match.structures order (by id). Buildings are never repaired (owner).
+//
+// STRUCTURES holds the shapes: {length, width, height, cap, near, vision}. length runs along the
+// heading, width across, height counts for sight; `cap` live (not ruined) ones per side; `near` the
+// anchors it may stand by ('hq', 'workshop'); `vision` whether a finished one gives its side sight
+// (RULES.vision[kind], eye EYE_BASE). The tunable numbers are RULES.structure[kind].{hp, cost, buildTime}.
+// Stories 06 and 05 add the workshop and the turrets; the tests add a test kind.
+//
+// match.structures = [{id, side, kind, x, z, heading, length, width, height, hp, built, level, upgrade,
+// ruin, seen, hitAt}]: ids from STRUCTURE_ID (match.nextStructure counts), positive, so isHqId stays
+// id < 0. built 0..1 (1 = done), hp grows with it from RULES.build.startShare of the full health (damage
+// taken during construction stays taken). seen [side 0, side 1]: has that side ever seen it (own side
+// at once; the enemy's checked every SEEN_EVERY s on its centre and four corners with vision.js
+// visibleTo; a ruin is seen by both). Only seen structures are sent (protocol.js) and attackable.
+//
+// canPlace (pure; the page colours its hexes with it, the server checks every order with it), at the
+// hex centre the point snaps to (hexgrid.js), facing the island centre:
+//   - the centre within RULES.build.radius of the footprint of an own live anchor of the kind's `near`
+//     (the HQ; a finished, non-ruined workshop). Turrets are never anchors (owner's default);
+//   - every nav cell within RULES.build.minGap of the footprint drivable now (no sea, steep, rock, prop,
+//     wreck or building), not water (nav.dry: fords and ponds) and in the region of the own HQ;
+//   - at most MAX_TILT metres of ground height under the footprint (level.js baseGroundRange);
+//   - no live unit or wreck within the footprint plus its body radius plus TANK_RADIUS;
+//   - the HQ's doors keep their apron: the footprint plus minGap stays APRON metres from the point
+//     DOOR_OUT in front of each door (doors.js), so no unit drives out into a wall;
+//   - `connect` (the server's check and the tapped hex; not while colouring): with the footprint blocked
+//     on a scratch copy of nav.baseSpeed (the grid without wrecks: wrecks get towed), both HQs' spawn
+//     spots are still in one region and every live unit that could reach the own HQ still can.
+// The grid (blockStructure): every cell within TANK_RADIUS of the footprint, in nav.speed, nav.baseSpeed
+// (salvage.js reblockWrecks starts from it) and the salvage grid (match.navS), then the regions and
+// every tank's leaveBlocked. Nothing is ever unblocked: a ruin keeps blocking.
+//
+// Events: {type: 'placed', id, side, kind, x, z, heading}, {type: 'finished', id, side, kind},
+// {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land().
+
+import { RULES, bodyRadiusOf } from './rules.js';
+import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
+import { baseOf, islandCentre } from './match.js';
+import { navOf } from './salvage.js';
+import { addSoot } from './hq.js';
+import { DOOR_COUNT, doorPlane } from './doors.js';
+import { seesTank, visibleTo } from './vision.js';
+import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
+import { baseDistance, baseGroundRange } from '../world/level.js';
+import { TANK_RADIUS, blockBases, blockCircle, forEachCellInCircle, regionAt, relabelRegions } from '../world/navgrid.js';
+
+export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
+const STRUCTURE_END = 300000; // the next range (mines, story 03)
+export const MAX_TILT = 1; // metres of ground height difference under a footprint at most
+export const APRON = 10; // metres a footprint (plus minGap) keeps from the point in front of each HQ door
+export const DOOR_OUT = 6; // metres in front of a door where that point lies
+export const SEEN_EVERY = 0.5; // seconds of match time between two checks of what the enemy has seen
+
+/** The structure kinds (see the header). Filled by stories 06 and 05; tests add their own. */
+export const STRUCTURES = {};
+
+/** The kind a structure of `kind` needs finished first (STRUCTURES[kind].needs, e.g. 'workshop'), or null when it has it or needs none. */
+export function missingUnlock(match, side, kind) {
+  const need = STRUCTURES[kind]?.needs;
+  if (!need) return null;
+  return (match.structures ?? []).some((s) => s.side === side && s.kind === need && s.built >= 1 && !s.ruin) ? null : need;
+}
+
+export const isStructureId = (id) => id >= STRUCTURE_ID && id < STRUCTURE_END;
+/** True for a building target: an HQ (negative id) or a placed structure. */
+export const isBuildingId = (id) => id < 0 || isStructureId(id);
+
+/** The footprint {x, z, heading, length, width, height} a structure of `kind` ordered at (x, z) gets: snapped to the hex centre, facing the island centre. */
+export function footprint(level, kind, x, z) {
+  const shape = STRUCTURES[kind], { q, r } = worldToHex(x, z), c = hexCenter(q, r), centre = islandCentre(level);
+  return { x: c.x, z: c.z, heading: Math.atan2(centre.z - c.z, centre.x - c.x), length: shape.length, width: shape.width, height: shape.height };
+}
+
+/** Live (not ruined) structures of `kind` that `side` has. */
+export function liveStructures(match, side, kind) {
+  let n = 0;
+  for (const s of match.structures ?? []) if (s.side === side && s.kind === kind && !s.ruin) n++;
+  return n;
+}
+
+/** The own anchors a structure of `kind` may stand by (see the header). */
+function anchors(match, side, kind) {
+  const out = [];
+  for (const a of STRUCTURES[kind].near) {
+    if (a === 'hq') { const hq = match.hqs?.[side]; if (hq && hq.hp > 0) out.push(hq); }
+    else for (const s of match.structures ?? []) if (s.side === side && s.kind === a && s.built >= 1 && !s.ruin) out.push(s);
+  }
+  return out;
+}
+
+/**
+ * The hex centres {x, z, q, r} a structure of `kind` of `side` may stand on by the radius rule alone (centre within
+ * RULES.build.radius of an anchor's footprint), in a fixed order (by r, then q): what the page colours and the bot ranks.
+ */
+export function candidateHexes(match, side, kind) {
+  if (!STRUCTURES[kind]) return [];
+  const R = RULES.build.radius, seen = new Set(), out = [];
+  for (const a of anchors(match, side, kind)) {
+    const e = R + Math.hypot(a.length, a.width) / 2 + HEX_FLAT;
+    const lo = worldToHex(a.x - e, a.z - e), hi = worldToHex(a.x + e, a.z + e), slack = hi.r - lo.r;
+    for (let r = lo.r; r <= hi.r; r++) for (let q = lo.q - slack; q <= hi.q + slack; q++) {
+      const key = `${q},${r}`;
+      if (seen.has(key)) continue;
+      const c = hexCenter(q, r);
+      if (baseDistance(a, c.x, c.z) > R) continue;
+      seen.add(key);
+      out.push({ x: c.x, z: c.z, q, r });
+    }
+  }
+  return out.sort((a, b) => a.r - b.r || a.q - b.q);
+}
+
+/**
+ * The page's copy of the grid for canPlace (it runs no match): `nav` from buildNavGrid(level) with `pristine` its
+ * baseSpeed as built; the known structures blocked into baseSpeed and speed, the wrecks into speed, regions relabelled.
+ */
+export function syncPlacementGrid(nav, pristine, structures, wrecks) {
+  nav.baseSpeed.set(pristine);
+  blockBases({ ...nav, speed: nav.baseSpeed }, structures);
+  nav.speed.set(nav.baseSpeed);
+  for (const w of wrecks) blockCircle(nav, w.x, w.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
+  relabelRegions(nav);
+  return nav;
+}
+
+/** The region of the side's HQ spawn spot on `nav` (as spawnSpot and deliveryPoint find it), 0 when none. */
+function hqRegion(match, nav, side) {
+  const p = planStart(nav, baseOf(match.level, side));
+  return p ? regionAt(nav, p.x, p.z) : 0;
+}
+
+/**
+ * Whether `side` may place a structure of `kind` at (x, z) now (see the header). Pure. `connect: false`
+ * skips the island-connectivity check (cheap enough to colour every hex; the server always checks it).
+ */
+export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
+  const shape = STRUCTURES[kind];
+  if (!shape || (side !== 0 && side !== 1) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const { level, nav } = match, gap = RULES.build.minGap, fp = footprint(level, kind, x, z);
+  if (!anchors(match, side, kind).some((a) => baseDistance(a, fp.x, fp.z) <= RULES.build.radius)) return false;
+  const region = hqRegion(match, nav, side);
+  if (!region) return false;
+  const ok = forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
+    const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+    return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && nav.region[o] === region);
+  });
+  if (!ok) return false;
+  const [lo, hi] = baseGroundRange(level, fp);
+  if (hi - lo > MAX_TILT) return false;
+  // An enemy unit the side cannot see does not refuse the spot (no oracle through the fog): placing nudges it out (leaveBlocked).
+  for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t)) return false;
+  for (const w of match.wrecks) if (baseDistance(fp, w.x, w.z) < bodyRadius(w) + TANK_RADIUS) return false;
+  const site = (level.baseSites ?? []).find((s) => s.side === side);
+  if (site) {
+    for (let i = 0; i < DOOR_COUNT; i++) {
+      const d = doorPlane(site, i);
+      if (baseDistance(fp, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap) return false;
+    }
+  }
+  return !connect || staysConnected(match, side, fp);
+}
+
+/** With `fp` blocked on a scratch copy of the grid without wrecks: are both HQs and every unit that reached the own HQ still joined? */
+function staysConnected(match, side, fp) {
+  const { nav } = match;
+  const scratch = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
+  blockBases(scratch, [fp]);
+  relabelRegions(scratch);
+  const home = hqRegion(match, scratch, side);
+  if (!home || hqRegion(match, scratch, 1 - side) !== home) return false;
+  // Before, on the same grid without wrecks: a unit cut off only by wrecks gets out once they are picked up, so it counts.
+  const before = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
+  relabelRegions(before);
+  const homeBefore = hqRegion(match, before, side);
+  for (const t of match.tanks) {
+    if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue;
+    const now = planStart(before, t);
+    if (!now || regionAt(before, now.x, now.z) !== homeBefore) continue; // cut off by the ground itself: not this building's doing
+    const after = planStart(scratch, t);
+    if (!after || regionAt(scratch, after.x, after.z) !== home) return false;
+  }
+  return true;
+}
+
+/**
+ * The side places a structure of `kind` at (x, z) (see the header): {ok: true, id}, or {ok: false, reason}
+ * 'ended' | 'kind' | 'locked' | 'cap' | 'money' | 'spot', checked in that order; nothing changes on a refusal.
+ */
+export function orderPlace(match, side, kind, x, z) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null, rule = RULES.structure?.[kind];
+  if (!shape || !rule || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (missingUnlock(match, side, kind)) return { ok: false, reason: 'locked' };
+  if (liveStructures(match, side, kind) >= shape.cap) return { ok: false, reason: 'cap' };
+  if (match.money[side] < rule.cost) return { ok: false, reason: 'money' };
+  if (!canPlace(match, side, kind, x, z)) return { ok: false, reason: 'spot' };
+  match.money[side] -= rule.cost;
+  const fp = footprint(match.level, kind, x, z);
+  match.structures ??= [];
+  const s = {
+    id: STRUCTURE_ID + (match.nextStructure ?? 0), side, kind, ...fp,
+    hp: RULES.build.startShare * rule.hp, built: 0, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
+  };
+  match.nextStructure = (match.nextStructure ?? 0) + 1;
+  match.structures.push(s);
+  blockStructure(match, s);
+  match.events.push({ type: 'placed', id: s.id, side, kind, x: s.x, z: s.z, heading: s.heading });
+  if (match.stats) { const st = match.stats[side]; st.builtBy[kind] = (st.builtBy[kind] ?? 0) + 1; st.buildSpent += rule.cost; }
+  return { ok: true, id: s.id };
+}
+
+/** Blocks the structure's cells for good (see the header). */
+function blockStructure(match, s) {
+  const { nav } = match;
+  for (const speed of new Set([nav.speed, nav.baseSpeed, match.navS?.speed])) if (speed) blockBases({ ...nav, speed }, [s]);
+  relabelRegions(nav);
+  if (match.navS) relabelRegions(match.navS);
+  for (const t of match.tanks) if (t.hp > 0) leaveBlocked(navOf(match, t), t);
+}
+
+/** The live (not ruined) structure with this id, or null. */
+export function liveStructure(match, id) {
+  for (const s of match.structures ?? []) if (s.id === id) return s.ruin ? null : s;
+  return null;
+}
+
+/** Takes `dmg` off structure `s` (nothing once a ruin); at 0 it becomes a ruin: 'destroyed' and soot. */
+export function damageStructure(match, s, dmg, by) {
+  if (s.ruin) return;
+  s.hp -= dmg;
+  s.hitAt = match.time;
+  if (s.hp > 0) return;
+  s.hp = 0; s.ruin = true; s.seen = [true, true]; // a ruin is static and public, like a wreck
+  match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
+  addSoot(match, s.x, s.z, RULES.soot.structure);
+}
+
+/** One step: construction (hp grows with progress, 'finished' at 1) and, every SEEN_EVERY s, what each side has seen. */
+export function stepStructures(match) {
+  const list = match.structures;
+  if (!list?.length) return;
+  for (const s of list) {
+    if (s.ruin || s.built >= 1) continue;
+    const rule = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / rule.buildTime);
+    s.built += k;
+    s.hp = Math.min(rule.hp, s.hp + k * rule.hp * (1 - RULES.build.startShare));
+    if (s.built >= 1 - 1e-9) {
+      s.built = 1;
+      match.events.push({ type: 'finished', id: s.id, side: s.side, kind: s.kind });
+    }
+  }
+  if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
+  match.seenAt = match.time + SEEN_EVERY;
+  for (const s of list) {
+    for (const side of [0, 1]) if (!s.seen[side] && cornersSeen(match, side, s)) s.seen[side] = true;
+  }
+}
+
+/** Whether `side` sees the centre or a corner of the footprint of `s`. */
+function cornersSeen(match, side, s) {
+  if (visibleTo(match, side, s.x, s.z)) return true;
+  const c = Math.cos(s.heading), n = Math.sin(s.heading), hu = s.length / 2, hv = s.width / 2;
+  for (const [u, v] of [[hu, hv], [hu, -hv], [-hu, hv], [-hu, -hv]]) {
+    if (visibleTo(match, side, s.x + u * c - v * n, s.z + u * n + v * c)) return true;
+  }
+  return false;
+}
+
+const NO_BOXES = [];
+const boxCache = new WeakMap(); // match.structures -> its sight boxes (structures never move; the list only grows)
+
+/** The structures as sight.js boxes {x, z, hw, hd, rot, top}: the footprint, its top `height` above the highest ground under it. Ruins keep blocking. */
+export function sightBoxes(match) {
+  const list = match.structures;
+  if (!list?.length) return NO_BOXES;
+  let boxes = boxCache.get(list);
+  if (!boxes || boxes.length !== list.length) {
+    boxes = list.map((s) => ({ x: s.x, z: s.z, hw: s.length / 2, hd: s.width / 2, rot: -s.heading, top: baseGroundRange(match.level, s)[1] + s.height }));
+    boxCache.set(list, boxes);
+  }
+  return boxes;
+}

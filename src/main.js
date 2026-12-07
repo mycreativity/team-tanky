@@ -134,6 +134,7 @@ import { createHud } from './ui/hud.js';
 import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
+import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
@@ -314,7 +315,7 @@ async function main() {
     if (side === 0 || side === 1) {
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
-      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.events = play.events;
+      markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
       markIn.width = size.width; markIn.height = size.height;
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
@@ -488,7 +489,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
-    if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000); // after the units moved: the island's materials read it when drawn
+    if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     soundFrame(time); // after the tanks have moved
@@ -601,6 +602,15 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
     });
+    // [Build], the build sheet and placement (ui/build_mode.js, story 09): online only, beside the buy buttons.
+    if (play.buildToggle) {
+      play.buildMode = createBuildMode(play.buyPanel.buttons, controls.element, {
+        onToggle() { audio.unlock(); play.buildToggle(); requestRender(); },
+        onPick(kind) { play.buildPick(kind); requestRender(); },
+        onConfirm() { play.buildConfirm(); requestRender(); },
+        onCancel() { play.buildCancel(); requestRender(); },
+      });
+    }
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
       onToggle(id, ids, on) {

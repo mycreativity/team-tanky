@@ -75,13 +75,15 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     },
 
     onEvents(events, side) {
-      let tank = false, hq = false;
+      let tank = false, hq = false, done = false;
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
-        if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) tank = true;
+        if (e.type === 'finished' && e.side === side) done = true; // an own building finished (story 09): a soft clank
+        else if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) tank = true; // a unit or a placed building lost
         else if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) hq = true;
       }
+      if (done) fire('button');
       if (tank) fire('tank_lost');
       if (hq && now() - lastHqAlert >= HQ_ALERT_GAP_MS) { lastHqAlert = now(); fire('hq_hit'); }
     },

@@ -1,7 +1,7 @@
 // Fog of war (t37): what a side can see. Pure JavaScript, no DOM.
 //
-// A side sees the union of circles round its own live tanks (RULES.vision[kind] metres) and its
-// HQ (RULES.vision.base), minus what a hill hides (t47): a point is seen only when the straight line from the
+// A side sees the union of circles round its own live tanks (RULES.vision[kind] metres), its
+// HQ (RULES.vision.base) and its finished, non-ruined placed buildings whose kind gives vision (RULES.vision[kind], eye EYE_BASE; structures.js), minus what a hill hides (t47): a point is seen only when the straight line from the
 // viewer's eye (EYE_TANK / EYE_BASE above the ground under it) to TARGET_H above the ground at the point stays
 // above the terrain at every VISION_CELL step (sampleHeight, as sight.js does for shots). shortcut: terrain only,
 // props and wrecks do not hide anything, and a ridge narrower than VISION_CELL can slip between two samples.
@@ -24,6 +24,7 @@
 
 import { RULES } from './rules.js';
 import { sampleHeight } from '../world/level.js';
+import { STRUCTURES, STRUCTURE_ID } from './structures.js';
 
 export const VISION_CELL = 4; // metres per grid cell
 
@@ -43,11 +44,15 @@ function clearLine(level, sx, ey, sz, tx, ty, tz) {
 
 const radiusOf = (t) => RULES.vision[t.kind] ?? RULES.vision.light;
 
-/** The circles {x, z, r} of `side`: its live tanks, then its HQ. Calls `f(x, z, r)` for each. */
+/** The vision radius of placed building `s` for `side`, 0 when it gives none (not its side's, unfinished, a ruin, a kind without vision). */
+const structureEye = (s, side) => (s.side !== side || s.ruin || s.built < 1 || !STRUCTURES[s.kind]?.vision ? 0 : RULES.vision[s.kind] ?? 0);
+
+/** The circles {x, z, r} of `side`: its live tanks, its HQ, then its placed buildings that see. Calls `f(x, z, r, eye)` for each. */
 function eachSource(match, side, f) {
   for (const t of match.tanks) if (t.side === side && t.hp > 0) f(t.x, t.z, radiusOf(t), EYE_TANK);
   const hq = match.hqs?.[side];
   if (hq && hq.hp > 0) f(hq.x, hq.z, RULES.vision.base, EYE_BASE);
+  for (const s of match.structures ?? []) { const r = structureEye(s, side); if (r > 0) f(s.x, s.z, r, EYE_BASE); }
 }
 
 export function visibleTo(match, side, x, z) {
@@ -65,6 +70,12 @@ export function visibleTo(match, side, x, z) {
     }
     if ((sx - x) ** 2 + (sz - z) ** 2 > r * r) continue;
     if (!level || clearLine(level, sx, sampleHeight(level, sx, sz) + eye, sz, x, ty, z)) return true;
+  }
+  const list = match.structures;
+  if (list) for (let k = 0; k < list.length; k++) {
+    const s = list[k], r = structureEye(s, side);
+    if (r <= 0 || (s.x - x) ** 2 + (s.z - z) ** 2 > r * r) continue;
+    if (!level || clearLine(level, s.x, sampleHeight(level, s.x, s.z) + EYE_BASE, s.z, x, ty, z)) return true;
   }
   return false;
 }
@@ -140,13 +151,22 @@ export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
   switch (e.type) {
     case 'shot': return visibleTo(match, side, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
-    case 'hit': case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
+    case 'hit': {
+      if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
+      return visibleTo(match, side, e.x, e.z);
+    }
+    case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
       return t ? visibleTo(match, side, t.x, t.z) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
-    default: return true; // destroyed (leaves a wreck, static), dropped, crater, soot, queued, ended
+    case 'placed': case 'finished': { // a placed building: its side, or a side that has seen it (structures.js)
+      if (e.side === side) return true;
+      const s = match.structures?.find((k) => k.id === e.id);
+      return !!s?.seen[side];
+    }
+    default: return true; // destroyed (leaves a wreck or a ruin, static), dropped, crater, soot, queued, ended
   }
 }
 

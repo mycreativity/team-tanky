@@ -28,7 +28,7 @@ test('wins, draws, durations, reasons, units, economy', () => {
   assert.deepEqual({ ...r.reasons }, { base: 2, abandoned: 1 });
   assert.deepEqual({ ...r.bought }, { Jackal: 11, tank9: 3 }); // unknown kinds keep their key
   assert.equal(r.lost.Jackal, 6);
-  assert.deepEqual(r.perSide[0], { salvaged: 10, spent: 100, repairSpent: 0 });
+  assert.deepEqual(r.perSide[0], { salvaged: 10, spent: 100, repairSpent: 0, buildSpent: 0 });
   assert.deepEqual(r.humanVsBot, { matches: 2, humanWins: 1, botWins: 1, draws: 0 });
   assert.equal(r.perDay.at(-1).count, 3);
 });
@@ -46,4 +46,11 @@ test('log strings that are Object.prototype names count as plain keys', () => {
   const r = insights([{ mode: 'computer', level: 'constructor', reason: 'toString', winner: 0, sides: [{ bought: 'abc' }, { bought: { __proto__x: 1 } }] }]);
   assert.equal(r.winsByLevel.constructor.decided, 1);
   assert.equal(r.reasons.toString, 1);
+});
+
+test('buildings: built per kind and lost, tolerant of records without them', () => {
+  const r = insights([game(), game({ sides: [side('human', { built: { workshop: 1, turret: 2 }, structuresLost: 1 }), side('bot', { built: { turret: 1 } })] })], { now: NOW });
+  assert.deepEqual({ ...r.built }, { workshop: 1, turret: 3 });
+  assert.equal(r.buildingsLost, 1);
+  assert.deepEqual({ ...insights([game()], { now: NOW }).built }, {});
 });

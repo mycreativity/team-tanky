@@ -20,6 +20,7 @@
 //   shooter's kind, a hit on armour or on a wreck, a miss on land (sized by its crater) or in
 //   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it.
 
+import { STRUCTURE_ID } from '../sim/structures.js';
 import { hash2 } from '../sim/rng.js';
 import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
@@ -42,6 +43,7 @@ const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
 // A miss on land is sized by its crater: the light gun's crater sounds at MISS_SMALL, the
 // heavy gun's at MISS_BIG (gain and playback rate), others in between or beyond, clamped.
 
+const BUILDING_BLAST_GAIN = 1.4; // a placed building's destruction sounds louder (story 09)
 const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
 /**
@@ -156,7 +158,7 @@ export function eventSound(events, k, kindOf, out) {
   switch (e.type) {
     case 'shot': out.name = `shot_${KINDS[kindOf(e.id)]?.shot ?? 'light'}`; return true;
     case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; return true;
-    case 'destroyed': out.name = 'destroyed'; return true;
+    case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
       out.name = 'miss_land';

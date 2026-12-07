@@ -108,7 +108,8 @@
 //   - a tank with a target is busy: it does not give way to its own side (match.js).
 //
 // An HQ as the target (src/sim/hq.js): the ordered target may be the enemy's HQ (negative id; own
-// or destroyed HQ: 'invalid'). It is never picked by auto-aim, only by an explicit order. Range
+// or destroyed HQ: 'invalid'). A placed building (structures.js, ids from STRUCTURE_ID) is a target
+// the same way in all that follows (an own, ruined or never seen one: 'invalid'); land() calls damageStructure. It is never picked by auto-aim, only by an explicit order. Range
 // counts to its footprint (hqGap), not its centre; line of sight is sight.js canSeeBase (the aim
 // point just outside the footprint). The firing spots lie ATTACK_RING of the range from the
 // footprint's edge (ring radius plus half its length from the centre). Every shell at an HQ hits,
@@ -143,6 +144,7 @@ import { askPlan } from './plans.js';
 import { RULES, hurtShare } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
+import { damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepHqDefence } from './hq_defence.js';
 
@@ -182,6 +184,7 @@ export function orderAttack(match, side, ids, targetId) {
   if (!Array.isArray(ids)) return invalid;
   const target = targetOf(match, targetId);
   if (!target || target.side === side) return invalid;
+  if (isStructureId(target.id) && !target.seen?.[side]) return invalid; // no fog leak: only a building the side has seen
   const tanks = [];
   for (const id of ids) {
     const t = liveTank(match, id);
@@ -216,14 +219,14 @@ function attackAngles(target, tanks) {
   fan.forEach((t, i) => { t.attackAngle = wrapAngle(base + (i - (fan.length - 1) / 2) * step); });
 }
 
-/** Metres from `target`'s centre to a firing spot for a gun of `range` (an HQ: from its edge). */
+/** Metres from `target`'s centre to a firing spot for a gun of `range` (a building: from its edge). */
 function ring(target, range) {
-  return ATTACK_RING * range + (target.kind === 'hq' ? target.length / 2 : 0);
+  return ATTACK_RING * range + (isBuildingId(target.id) ? target.length / 2 : 0);
 }
 
-/** Metres from `from` to `target`: to the footprint for an HQ, to the centre for a tank. */
+/** Metres from `from` to `target`: to the footprint for a building (HQ or placed), to the centre for a tank. */
 function gap(target, from) {
-  return target.kind === 'hq' ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
+  return isBuildingId(target.id) ? hqGap(target, from.x, from.z) : Math.hypot(target.x - from.x, target.z - from.z);
 }
 
 function wrapAngle(a) {
@@ -312,14 +315,22 @@ export function sees(match, t, o) {
   return clear;
 }
 
-/** The cache key of a pair: a tank pair as before, a tank and an HQ (negative id) in a key space of its own (negative). */
-function sightKey(t, o) {
-  return o.id < 0 ? -(t.id * 4 - o.id) : t.id * 65536 + o.id;
+const KEY_SHIFT = 2 ** 21, KEY_OFFSET = 2 ** 20; // ids from -2^20 to 2^20 - 1 (HQs, tanks, structures, mines) fit one key
+
+/** The cache key of a pair: any shooter id below 2^20 and any target id in [-2^20, 2^20) (an HQ, a tank, a structure). */
+export function sightKey(t, o) {
+  return t.id * KEY_SHIFT + (o.id + KEY_OFFSET);
 }
 
-/** sight.js for `o` a tank or an HQ, uncached. */
+/** The two ids of a sight key: [shooter, target]. */
+export function sightKeyIds(key) {
+  return [Math.floor(key / KEY_SHIFT), (key % KEY_SHIFT) - KEY_OFFSET];
+}
+
+/** sight.js for `o` a tank or a building, uncached; placed buildings block the line. */
 function canLook(match, t, o) {
-  return o.kind === 'hq' ? canSeeBase(match.level, t, o, match.wrecks) : canSee(match.level, t, o, match.wrecks);
+  const boxes = sightBoxes(match);
+  return isBuildingId(o.id) ? canSeeBase(match.level, t, o, match.wrecks, boxes) : canSee(match.level, t, o, match.wrecks, boxes);
 }
 
 /** Whether `t` sees `o`: the kept answer when there is one, else sight.js; never writes the cache. */
@@ -363,8 +374,8 @@ export function stepCombat(match) {
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
-    // An ordered HQ (never auto-aimed): in range and in sight it is the target before any tank.
-    const hq = t.target !== null && t.target < 0 ? targetOf(match, t.target) : null;
+    // An ordered building (HQ or placed; never auto-aimed): in range and in sight it is the target before any tank.
+    const hq = t.target !== null && isBuildingId(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
       if (gap(hq, t) <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && sees(match, t, hq)) aim = hq;
@@ -389,8 +400,8 @@ export function stepCombat(match) {
     // Forget the lines of sight of the destroyed (ids are never reused).
     if (match.sight) {
       for (const key of match.sight.keys()) {
-        const gone = key < 0 ? (id) => id === Math.floor(-key / 4) : (id) => id === Math.floor(key / 65536) || id === key % 65536;
-        if (dead.some(({ tank }) => gone(tank.id))) match.sight.delete(key);
+        const [a, b] = sightKeyIds(key);
+        if (dead.some(({ tank }) => tank.id === a || tank.id === b)) match.sight.delete(key);
       }
     }
     let keep = 0;
@@ -404,11 +415,12 @@ export function stepCombat(match) {
 /** A shell lands (see the header); a target it destroys goes on `dead`. */
 function land(match, s, dead) {
   const { level, events } = match;
-  if (s.hit && s.target < 0) {
-    const hq = match.hqs[-1 - s.target];
-    const damage = hq.hp > 0 ? s.damage : 0; // a shell landing after the HQ fell strikes the ruin
-    damageHq(match, hq, s.damage, s.shooter);
-    events.push({ type: 'hit', id: hq.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: hq.hp });
+  if (s.hit && isBuildingId(s.target)) {
+    const b = s.target < 0 ? match.hqs[-1 - s.target] : match.structures.find((k) => k.id === s.target);
+    const damage = b.hp > 0 ? s.damage : 0; // a shell landing after the building fell strikes the ruin
+    if (s.target < 0) damageHq(match, b, s.damage, s.shooter);
+    else damageStructure(match, b, s.damage, s.shooter);
+    events.push({ type: 'hit', id: b.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp });
     return;
   }
   const inBay = s.hit && s.target >= 0 && match.tanks.some((k) => k.id === s.target && k.exit && !k.exit.arrived); // a unit in the bay (or hidden in a door) cannot be hit: the shell lands as a miss
@@ -443,8 +455,8 @@ function land(match, s, dead) {
  */
 export function fireShell(match, shooter, target, rule = RULES[shooter.kind], from = null) {
   const { level } = match;
-  const atHq = target.kind === 'hq';
-  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at an HQ hits, no draw
+  const atHq = isBuildingId(target.id); // an HQ or a placed building
+  const hit = atHq || match.rng() < hitChance(match, shooter, target, rangeOver(rule.range, sampleHeight(level, shooter.x, shooter.z) - sampleHeight(level, target.x, target.z))); // every shell at a building hits, no draw
   // `rule` and `from` are the HQ launcher's (hq_defence.js): its own numbers and muzzle point.
   from ??= {
     x: shooter.x + Math.cos(shooter.turret) * rule.muzzleForward,

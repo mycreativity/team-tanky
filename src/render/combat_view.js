@@ -38,6 +38,7 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
+import { STRUCTURE_ID } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
@@ -436,7 +437,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
-          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' ? HQ_BLAST_SCALE : 1);
+          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' || e.id >= STRUCTURE_ID ? HQ_BLAST_SCALE : 1); // a building's blast is the HQ's
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;
         }
@@ -455,12 +456,12 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < units.length; k++) {
       const u = units[k];
-      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2, u.z), 8))) continue; // off screen: no smoke, no frames
-      const max = RULES[u.kind]?.hp;
+      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(u.x, groundAt(u.x, u.z) + 2 + (u.lift ?? 0), u.z), 8))) continue; // off screen: no smoke, no frames
+      const max = u.maxHp ?? RULES[u.kind]?.hp; // buildings' smoke points carry theirs (ui/health_bars.js smokePoints)
       if (!(u.hp > 0) || !(max > 0)) continue;
       const level = smokeLevel(u.hp, max, RULES.damageSmoke);
       if (level) smoking++;
-      if (level) emitDamageSmoke(fx, level, u.x, groundAt(u.x, u.z), u.z, u.heading ?? 0, dt, Math.random);
+      if (level) emitDamageSmoke(fx, level, u.x, groundAt(u.x, u.z) + (u.lift ?? 0), u.z, u.heading ?? 0, dt, Math.random);
     }
   }
 

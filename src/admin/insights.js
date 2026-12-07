@@ -18,13 +18,14 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
     total: list.length, byMode: Object.create(null), wins: { sides: [0, 0], decided: 0 }, winsByLevel: Object.create(null), draws: 0,
     duration: { avg: avg(list.map((g) => num(g.duration))), median: median(list.map((g) => num(g.duration))) },
     reasons: Object.create(null), bought: Object.create(null), lost: Object.create(null), // no prototype: log strings like 'constructor' stay plain keys
-    perSide: [0, 1].map(() => ({ salvaged: 0, spent: 0, repairSpent: 0 })),
+    built: Object.create(null), buildingsLost: 0, // placed buildings (story 09); older records have none
+    perSide: [0, 1].map(() => ({ salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0 })),
     humanVsBot: { matches: 0, humanWins: 0, botWins: 0, draws: 0 },
     perDay: [], // 14 entries oldest first: {day: 'YYYY-MM-DD', count}
   };
   const days = new Map();
   for (let i = 13; i >= 0; i--) days.set(new Date(now - i * DAY).toISOString().slice(0, 10), 0);
-  const sideTotals = [0, 1].map(() => ({ n: 0, salvaged: 0, spent: 0, repairSpent: 0 }));
+  const sideTotals = [0, 1].map(() => ({ n: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0 }));
   for (const g of list) {
     bump(out.byMode, g.mode ?? 'unknown');
     bump(out.reasons, g.reason ?? 'unknown');
@@ -40,7 +41,9 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
       if (!s || typeof s !== 'object') continue;
       for (const [k, n] of Object.entries(obj(s.bought))) bump(out.bought, unitName(k), num(n));
       for (const [k, n] of Object.entries(obj(s.lost))) bump(out.lost, unitName(k), num(n));
-      sideTotals[i].n++; sideTotals[i].salvaged += num(s.salvaged); sideTotals[i].spent += num(s.spent); sideTotals[i].repairSpent += num(s.repairSpent);
+      for (const [k, n] of Object.entries(obj(s.built))) bump(out.built, unitName(k), num(n));
+      out.buildingsLost += num(s.structuresLost);
+      sideTotals[i].n++; sideTotals[i].salvaged += num(s.salvaged); sideTotals[i].spent += num(s.spent); sideTotals[i].repairSpent += num(s.repairSpent); sideTotals[i].buildSpent += num(s.buildSpent);
     }
     if (g.mode === 'computer') {
       const h = sides.findIndex((s) => s?.player === 'human'), hv = out.humanVsBot;
@@ -49,7 +52,7 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
     const day = typeof g.ended === 'string' ? g.ended.slice(0, 10) : '';
     if (days.has(day)) days.set(day, days.get(day) + 1);
   }
-  out.perSide = sideTotals.map((t) => ({ salvaged: t.n ? t.salvaged / t.n : 0, spent: t.n ? t.spent / t.n : 0, repairSpent: t.n ? t.repairSpent / t.n : 0 }));
+  out.perSide = sideTotals.map((t) => ({ salvaged: t.n ? t.salvaged / t.n : 0, spent: t.n ? t.spent / t.n : 0, repairSpent: t.n ? t.repairSpent / t.n : 0, buildSpent: t.n ? t.buildSpent / t.n : 0 }));
   out.perDay = [...days].map(([day, count]) => ({ day, count }));
   return out;
 }

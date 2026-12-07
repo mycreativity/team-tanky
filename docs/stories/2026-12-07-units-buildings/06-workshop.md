@@ -64,6 +64,8 @@ New in `src/sim/structures.js`. Refusals in this order, nothing changes: `'ended
 
 Workshop door layout (local frame, u along heading, v across; match the model in `tools/blender/kit/buildings.py`): `build` door in the front wall (u = +7, v = 0, face 0, width 6), `repair` door in the side wall (u = -2, v = -6, face -PI/2, width 5).
 
+**Door apron (from story 09):** `structures.js` `canPlace` keeps every new footprint (plus `build.minGap`) at least `APRON` (10 m) from the point `DOOR_OUT` (6 m) in front of each HQ door, so no building blocks a door. The Workshop's two doors need the same apron: extend that check to the doors of every own finished or rising Workshop (via `doorPlane(site, i, 'workshop')`), and test that a turret cannot be placed in front of the Workshop's build or repair door.
+
 ### Spawn spot
 
 `spawnSpot(match, side, kind)` (match.js) uses the side's HQ site and `BAY_V`. Give it the building: `spawnSpot(match, side, kind, site, lane)`; for the workshop, the lane is its build door's `v` (0). `makeRoom` the same.

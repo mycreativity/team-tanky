@@ -71,7 +71,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.ok(env.lobby.match.tanks.some((t) => t.side === 1 && (t.dest || t.target !== null)), 'the bot gave orders');
   assert.ok(env.lobby.bot.stats.orders > 0);
   const snap = env.last(a, 'snap');
-  assert.deepEqual(Object.keys(snap).sort(), ['build', 'events', 'hq', 'money', 'rate', 'routes', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
+  assert.deepEqual(Object.keys(snap).sort(), ['build', 'events', 'hq', 'money', 'rate', 'routes', 'shells', 'stamps', 'structures', 't', 'tanks', 'time', 'type']);
   for (const id of Object.keys(snap.routes)) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
 });
 

@@ -454,3 +454,18 @@ test('an HQ shot aims that HQ\'s launcher at the target and update gets the fram
   assert.deepEqual(aims, [[1, Math.PI / 2]], 'only the HQ shot (id -2 is HQ 1) aims');
   assert.equal(dts.at(-1), 0.016);
 });
+
+test('a building\'s build progress and hit points ease towards the newest message\'s; a ruin snaps', () => {
+  const v = createOnlineView();
+  const S = (built, hp, ruin = 0) => [[200000, 0, 'depot', 10, 10, 0, hp, built, ruin, 1, 0]];
+  v.applyFull(full({ structures: S(0.2, 100) }), 100);
+  assert.equal(v.frame(100).structures[0].built, 0.2, 'the first sight is as sent');
+  v.applySnap(snap(5.25, { structures: S(0.4, 200) }), 100.25);
+  const a = v.frame(100.05).structures[0];
+  assert.ok(a.built > 0.2 && a.built < 0.4, `built ${a.built} on its way`);
+  assert.ok(a.hp > 100 && a.hp < 200, `hp ${a.hp} on its way`);
+  assert.ok(Math.abs(v.frame(102).structures[0].built - 0.4) < 1e-3, 'there in the end');
+  v.applySnap(snap(5.5, { structures: S(1, 0, 1) }), 102.25);
+  const r = v.frame(102.26).structures[0];
+  assert.equal(r.hp, 0); assert.equal(r.built, 1); assert.equal(r.ruin, true);
+});

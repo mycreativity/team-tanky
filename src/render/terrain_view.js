@@ -1033,15 +1033,28 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     uniforms.uPlace.value.set(place.x, place.z, place.spacing);
   }
 
+  /** Turns a define (TERRAIN_GRID, TERRAIN_PLACE) on or off, recompiling only on a change. */
+  function setDefine(name, on) {
+    // The define's value is '' (falsy), so test for the key, not the value: reading the value
+    // made a grid that was on look off, and switching it off then did nothing.
+    if (on === (name in (material.defines ?? {}))) return;
+    const d = { ...(material.defines ?? {}) };
+    if (on) d[name] = ''; else delete d[name];
+    material.defines = d;
+    material.needsUpdate = true;
+  }
+
   /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
   function setGrid(on) {
     on = !!on;
     if (on) gridOverlay.prepare();
-    // The define's value is '' (falsy), so test for the key, not the value: reading the value
-    // made a grid that was on look off, and switching it off then did nothing.
-    if (on === ('TERRAIN_GRID' in (material.defines ?? {}))) return;
-    material.defines = on ? { TERRAIN_GRID: '' } : {};
-    material.needsUpdate = true;
+    setDefine('TERRAIN_GRID', on);
+  }
+
+  /** The placement hexes [{q, r, ok}] (story 09, grid_overlay.js setPlacement); null or [] turns the mode off. */
+  function setPlacement(list) {
+    gridOverlay.setPlacement(list);
+    setDefine('TERRAIN_PLACE', !!list?.length);
   }
 
   /** Remakes every texture from the Level arrays (after a lost WebGL context). */
@@ -1062,5 +1075,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, heightRange: range, wear };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, heightRange: range, wear };
 }

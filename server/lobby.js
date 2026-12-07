@@ -51,7 +51,8 @@
 // orderAttack ignore them), and only a move refused as 'blocked' or 'unreachable' is answered
 // ('refused'; a salvage order the same, at the wreck; an auto order is never answered). A buy ({type: 'buy', kind}, task 17) is an order like the others: the same queue
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
-// for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}.
+// for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
+// story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -105,7 +106,7 @@
 
 import { RULES } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderPlace, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
@@ -234,7 +235,8 @@ export function createLobby({
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
-          salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent),
+          salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
+          built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0,
         })),
       });
     } catch (err) {
@@ -341,9 +343,12 @@ export function createLobby({
       if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
     } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
     else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
-    else {
+    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
+      const r = orderPlace(match, c.side, o.kind, o.x, o.z);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
+    } else {
       const foe = match.tanks.find((k) => k.id === o.target);
-      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable)
+      if (foe && !seesTank(match, c.side, foe)) return; // 'invalid': a tank the side cannot see (the HQ stays targetable; orderAttack refuses an unseen building itself)
       orderAttack(match, c.side, o.ids, o.target);
     }
   }
@@ -374,7 +379,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },

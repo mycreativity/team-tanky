@@ -389,6 +389,11 @@ export function createStage(canvas, opts = {}) {
     if (redraw) shadowPass++;
     for (const m of staticCasters) m.visible = redraw || !m.isInstancedMesh || m.count > 0;
   };
+  /** A static caster taken out of the scene (structure_view.js on a new match): forgotten, and the cached map drawn again. */
+  function dropCaster(mesh) {
+    if (staticCasters.delete(mesh)) dirty = true;
+  }
+
   function staticCaster(mesh) {
     staticCasters.add(mesh);
     let mainCount = 0;
@@ -459,7 +464,7 @@ export function createStage(canvas, opts = {}) {
   }
 
   return {
-    renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, addMover, updateMovers,
+    renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, dropCaster, addMover, updateMovers,
     setHazeDistance, resize,
     /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
     get shadowRedraws() { return shadowRedraws; },
