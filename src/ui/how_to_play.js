@@ -51,7 +51,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Salvage',
-    text: 'Wrecks are worth money. A salvage tank tows one home to your base. Tap Automatic to let it work alone.',
+    text: 'Wrecks and scrap are worth money. A salvage tank tows one home to your base. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let it work alone.',
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
   },
 ];

@@ -34,7 +34,7 @@
 // (the page puts the wreck back on the ground from it).
 //
 // Automatic mode (`auto`): every AUTO_EVERY s of match time (`autoAt`) an idle tank (no load, no
-// claim, no path) picks the nearest wreck that no other live salvage tank of its side has claimed
+// claim, no path) picks the wreck with the most value per distance (wreckValue / (metres + VALUE_DISTANCE); neutral scrap included) that no other live salvage tank of its side has claimed
 // and that has no live enemy tank within dangerRange (both sides see the whole island); a wreck
 // with no route is skipped for skipTime s (`skip`: wreck id -> match time, decision memory only,
 // not in snapshots; at most MAX_SEARCHES route searches per decision). With none it
@@ -45,17 +45,18 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, sp
 import { baseOf } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES } from './rules.js';
+import { RULES, bodyRadiusOf } from './rules.js';
 import { LANE_CLEAR } from './build.js';
 import { doorPlane } from './doors.js';
 
 const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
+const VALUE_DISTANCE = 20; // metres added to a wreck's distance when auto mode ranks wrecks by value per distance (so a wreck at the tank's feet does not win by dividing by almost nothing)
 const MAX_SEARCHES = 3; // route searches in one automatic decision
 const TOW_GAP = 0.6; // metres between the tank's body and its load
 const PUSH_EVERY = 0.25; // seconds of match time between two re-blocks of the grid and 'wreckMoved' events
 const DROP_SNAP = 6; // metres a dropped wreck may move to reach drivable ground
 const SALVAGE_DOOR = 1; // index in doors.js
-const APPROACH = 8; // metres in front of the salvage door where a loaded tank turns in
+export const APPROACH = 8; // metres in front of the salvage door where a loaded tank turns in
 const DOCK_NEAR = 6; // metres from that point at which a loaded tank may start its trip through the door
 const UNLOAD_WAIT = 0.6; // seconds a tank stands inside before it drives out
 const OUT_SIDE = 5; // metres along the wall the tank leaves to, clear of the next one waiting in front of the door
@@ -77,19 +78,20 @@ export function salvageNav(match) {
 /** The grid tank `t` plans and drives on. */
 export const navOf = (match, t) => (t.kind === 'salvage' ? salvageNav(match) : match.nav);
 
-/** True for a wreck a salvage tank may claim: a tank's wreck, never an HQ ruin (negative id, kind 'hq'). */
+/** True for a wreck a salvage tank may claim: a tank's wreck or neutral scrap (side null), never an HQ ruin (negative id, kind 'hq'). */
 export function salvageable(w) {
-  return w.id > 0 && Number.isFinite(RULES.cost[w.kind]);
+  return w.id > 0 && (Number.isFinite(RULES.cost[w.kind]) || w.kind in RULES.scrap);
 }
 
 /** Where the load hangs at pick-up: straight behind the tank, its front a TOW_GAP behind the hook (see towing). */
 export function towPoint(tank, wreckKind) {
-  const d = bodyRadius(tank) + RULES.salvage.hookReach + RULES[wreckKind].bodyRadius + TOW_GAP;
+  const d = bodyRadius(tank) + RULES.salvage.hookReach + bodyRadiusOf(wreckKind) + TOW_GAP;
   return { x: tank.x - Math.cos(tank.heading) * d, z: tank.z - Math.sin(tank.heading) * d };
 }
 
 /** The money `side` gets for delivering `wreck`. */
 export function wreckValue(wreck, side) {
+  if (wreck.side === null) return RULES.scrap[wreck.kind]; // neutral scrap: a fixed value for either side
   return Math.round(RULES.cost[wreck.kind] * (wreck.side === side ? RULES.salvage.ownShare : RULES.salvage.enemyShare));
 }
 
@@ -159,7 +161,7 @@ export function orderAuto(match, side, ids, on) {
 export function reblockWrecks(match) {
   const { nav } = match;
   nav.speed.set(nav.baseSpeed);
-  for (const w of match.wrecks) blockCircle(nav, w.x, w.z, RULES[w.kind].bodyRadius + TANK_RADIUS);
+  for (const w of match.wrecks) blockCircle(nav, w.x, w.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   relabelRegions(nav);
 }
 
@@ -171,7 +173,7 @@ export function dropTow(match, tank) {
   tank.tow = null; tank.liftFrom = null;
   delete w.lift; // a wreck dropped mid-lift lies where it hung
   match.wrecks.push({ ...w, x: p.x, z: p.z });
-  blockCircle(match.nav, p.x, p.z, RULES[w.kind].bodyRadius + TANK_RADIUS);
+  blockCircle(match.nav, p.x, p.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   match.events.push({ type: 'dropped', id: tank.id, wreck: w.id, x: p.x, z: p.z, wreckSide: w.side, kind: w.kind, heading: w.heading, turret: w.turret });
 }
 
@@ -323,7 +325,7 @@ const outerSide = (p, t) => (t.x - p.x) * p.nx + (t.z - p.z) * p.nz >= 3;
 
 /** Starts the trip through the door: the tank turns to it while the door opens, then rolls in until its load is wholly inside. */
 function startDock(match, t) {
-  const p = salvageDoor(match, t.side), r = bodyRadius(t), wr = RULES[t.tow.kind].bodyRadius;
+  const p = salvageDoor(match, t.side), r = bodyRadius(t), wr = bodyRadiusOf(t.tow.kind);
   const at = (d) => ({ x: p.x + p.nx * d, z: p.z + p.nz * d });
   const from = { x: t.x, z: t.z }, via = at(r + 1), to = at(-(r + RULES.salvage.hookReach + 2 * wr + TOW_GAP + 4)); // the load is wholly inside well before this: the trip ends when it is (build.js stepExit), this is only the limit
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
@@ -353,7 +355,7 @@ export function finishDock(match, t) {
 function trail(t) {
   const w = t.tow, reach = bodyRadius(t) + RULES.salvage.hookReach;
   const hx = t.x - Math.cos(t.heading) * reach, hz = t.z - Math.sin(t.heading) * reach;
-  const L = RULES[w.kind].bodyRadius + TOW_GAP;
+  const L = bodyRadiusOf(w.kind) + TOW_GAP;
   let dx = w.x - hx, dz = w.z - hz;
   const d = Math.hypot(dx, dz);
   if (d > 1e-9) { dx /= d; dz /= d; } else { dx = -Math.cos(t.heading); dz = -Math.sin(t.heading); }
@@ -392,8 +394,8 @@ function automatic(match, t) {
   for (const id of Object.keys(t.skip)) if (t.skip[id] <= match.time || !match.wrecks.some((w) => w.id === +id)) delete t.skip[id];
   const candidates = match.wrecks
     .filter((w) => salvageable(w) && !(w.id in t.skip) && !claimed.has(w.id) && !enemyNear(match, t.side, w))
-    .map((w) => ({ w, d: Math.hypot(w.x - t.x, w.z - t.z) }))
-    .sort((a, b) => a.d - b.d || a.w.id - b.w.id);
+    .map((w) => ({ w, score: wreckValue(w, t.side) / (Math.hypot(w.x - t.x, w.z - t.z) + VALUE_DISTANCE) }))
+    .sort((a, b) => b.score - a.score || a.w.id - b.w.id);
   if (!candidates.length) { t.autoAt = match.time + AUTO_EVERY; goHome(match, t); return; }
   if (!askPlan(match, t)) return;
   t.autoAt = match.time + AUTO_EVERY;

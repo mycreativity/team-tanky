@@ -7,11 +7,11 @@
 //     Error('Could not load level <name>: <file>: <reason>')
 //   - a level name other than letters, digits, '_' and '-' (only folders directly in levels/):
 //     Error('Could not load level <name>: not a level name')
-//   - base_sites.json is optional: HTTP 404 means the level has none (level.js)
+//   - base_sites.json and scrap.json are optional: HTTP 404 means the level has none (level.js)
 //   - a file that is there but wrong: Error('Invalid level: <what>'), from level.js, or
 //     'Invalid level: <file>: <reason>' for a PNG or JSON file that does not decode.
 
-import { parseLevelJson, buildLevel, BASE_SITES } from '../world/level.js';
+import { parseLevelJson, buildLevel, BASE_SITES, SCRAP_FILE } from '../world/level.js';
 import { decodePng } from '../world/png.js';
 import { progress, track } from './loading.js';
 
@@ -98,8 +98,8 @@ export async function loadLevel(name, opts = {}) {
   const meta = parseLevelJson(await text('level.json')); // throws 'Invalid level: ...'
   // the size list may name files this level does not fetch (path_dir.png): they leave the total
   progress.only('level', ['level.json', meta.height.file, ...meta.ground.files, meta.bake.file, meta.shore.file, meta.props, meta.decals,
-    ...(meta.pathDir ? [meta.pathDir.file] : []), BASE_SITES].map((f) => dir + f));
-  const [height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites] = await Promise.all([
+    ...(meta.pathDir ? [meta.pathDir.file] : []), BASE_SITES, SCRAP_FILE].map((f) => dir + f));
+  const [height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites, scrap] = await Promise.all([
     bytes(meta.height.file),
     png(meta.ground.files[0]),
     png(meta.ground.files[1]),
@@ -109,6 +109,7 @@ export async function loadLevel(name, opts = {}) {
     json(meta.decals),
     meta.pathDir ? png(meta.pathDir.file) : undefined, // optional: only when level.json names it
     optionalJson(BASE_SITES), // optional: a 404 is no file (no base buildings)
+    optionalJson(SCRAP_FILE), // optional: a 404 is no scrap
   ]);
-  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites });
+  return buildLevel(meta, { height, groundA, groundB, bake, shore, props, decals, pathDir, baseSites, scrap });
 }

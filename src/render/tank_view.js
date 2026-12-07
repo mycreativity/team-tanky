@@ -51,6 +51,8 @@
 // units (update drops it) and its wreck appears in the same place: the same model with the
 // char on (uChar: cool soot black, ash grey on top, small rust spots, a little old paint), sunk WRECK.sink
 // into the ground, tilted a few degrees and with the turret at its last angle knocked askew.
+// Neutral scrap (side null, kind heap | car | bars; wreck records like any other, assets/models/scrap_<kind>.glb) is drawn the
+// same way with the same burnt look: one mesh as the hull, no turret, sunk SCRAP_SINK into the ground; lifted and towed like a wreck.
 // A wreck being picked up (tow.lift 0..1, salvage.js: the sim moves it from where it lay to the tow point) is the same
 // mesh: the jib lowers over the first LIFT_LAG of the lift, the cable runs from the hook at once, the wreck rises up to
 // LIFT_RISE m (a sine over the lift) and turns from its lying tilt to the tow tilt, so nothing jumps. A tank wholly
@@ -71,8 +73,8 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose } from './tank_pose.js';
-import { baseDistance, baseGroundRange, sampleHeight } from '../world/level.js';
-import { RULES } from '../sim/rules.js';
+import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
+import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { SIDES } from '../ui/sides.js';
 
 export { towedPose };
@@ -91,6 +93,8 @@ const TANK_FAMILY = { wrap: 0.15, albedo: [1.15, 1.15, 1.12], sat: 0.5, gain: 0.
 // hull sinks into the ground (m), its tilt (rad, roll and pitch, either way by the wreck's
 // id), the turret knocked askew (rad), the contact blob's darkness.
 // Board r6-B: cool soot black, ash grey on the top faces, only small rust spots.
+const SCRAP_CHAR = 0.55; // how much of the burnt-out look scrap gets: sooty, but the rust still shows
+const SCRAP_SINK = 0.1; // metres a scrap item sinks into the ground (a wreck's hull: WRECK.sink)
 const TOW_LIFT = 0.105; // rad (6 degrees): a towed wreck's front end is lifted by the hook
 const LIFT_RISE = 1.1; // metres a wreck rises while the crane swings it
 const LIFT_LAG = 0.15; // the share of the lift the hook takes to come down (as salvage.js)
@@ -120,9 +124,23 @@ const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull
 
 const HULL_DIMS = { light: { L: 5.6, W: 3.0 }, heavy: { L: 7.2, W: 3.7 }, salvage: { L: 6.2, W: 3.2 } }; // metres: stand-in boxes and the size fallback
 
-/** The model names a tank view needs: near and far for every kind. */
+/** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
-  return KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]);
+  return [...KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
+}
+
+/** A scrap model's drawing parts: its one mesh `scrap` as the hull, no turret (`top` null); a box of the kind's size when the model is missing. */
+function scrapParts(model, kind) {
+  let g = model?.parts.find((p) => p.name === 'scrap')?.geometry;
+  if (!g) {
+    console.warn(`tanks: model scrap_${kind} is not available; scrap ${kind} is drawn as a box`);
+    const r = bodyRadiusOf(kind);
+    g = new THREE.BoxGeometry(r * 1.6, r * 0.7, r * 1.2).toNonIndexed().translate(0, r * 0.35, 0);
+    const n = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.45), 3));
+    g.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(n).fill(5), 1));
+  }
+  return { hull: g, top: null, turretAt: new THREE.Vector3(), gunAt: new THREE.Vector3(), jib: null };
 }
 
 /** Box stand-in in the model format of loadKitModel: hull (with tracks), turret, gun. */
@@ -614,6 +632,10 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     kits.set(kind, { near, far, size: hullSize(near, kind) });
   }
+  for (const kind of SCRAP_KINDS) {
+    const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
+    kits.set(kind, { near: parts, far: parts, size: hullSize(parts, kind), scrap: true });
+  }
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
@@ -636,7 +658,7 @@ export function createTankView(stage, level, models, opts = {}) {
   function buildTank(unit, burnt = false) {
     const kit = kits.get(unit.kind) ?? kits.get('light');
     const material = createTankMaterial(shared, unit.side);
-    if (burnt) material.userData.own.uChar.value = 1;
+    if (burnt) material.userData.own.uChar.value = kit.scrap ? SCRAP_CHAR : 1;
     const lod = new THREE.LOD();
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
@@ -644,10 +666,14 @@ export function createTankView(stage, level, models, opts = {}) {
     const jibs = [], hooks = [];
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
       const hull = new THREE.Mesh(parts.hull, material);
-      const top = new THREE.Mesh(parts.top, material); // turret and gun, turning about the turret node
-      top.position.copy(parts.turretAt);
-      hull.add(top);
-      const parts3 = [hull, top];
+      const parts3 = [hull];
+      let top = null; // scrap has no turret
+      if (parts.top) {
+        top = new THREE.Mesh(parts.top, material); // turret and gun, turning about the turret node
+        top.position.copy(parts.turretAt);
+        hull.add(top);
+        parts3.push(top);
+      }
       if (parts.jib) {
         const jib = new THREE.Mesh(parts.jib, material); // the crane jib, pitching about the mantlet
         jib.position.copy(parts.gunAt);
@@ -658,13 +684,13 @@ export function createTankView(stage, level, models, opts = {}) {
         jibs.push(jib); hooks.push(hook); parts3.push(jib);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
-      pivots.push(top);
+      if (top) pivots.push(top);
       lod.addLevel(hull, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     group.add(lod);
     return {
       id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
-      radius: RULES[unit.kind]?.bodyRadius ?? 3, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
+      radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null,
     };
   }
@@ -853,7 +879,8 @@ export function createTankView(stage, level, models, opts = {}) {
   function poseWreck(t, w, lift, blend = 1, rise = 0) {
     const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
     const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
-    t.lod.position.set(pose.x, pose.y - WRECK.sink + rise, pose.z);
+    const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
+    t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
     _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
     _qy.setFromAxisAngle(_up, -pose.heading);
     const lr = sign(3) * WRECK.roll, lp = sign(7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
@@ -864,7 +891,7 @@ export function createTankView(stage, level, models, opts = {}) {
     t.drawn.set(pose.x, pose.y, pose.z);
     t.heading = pose.heading;
     const b = bakeAt(level, pose.x, pose.z);
-    t.material.userData.own.uBake.value.set(pose.y - WRECK.sink, b.clear, b.sun, b.sky);
+    t.material.userData.own.uBake.value.set(pose.y - sink, b.clear, b.sun, b.sky);
     t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
     t.sky = b.sky;
   }

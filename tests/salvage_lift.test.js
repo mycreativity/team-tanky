@@ -134,7 +134,7 @@ test('delivery goes through the salvage door: the door opens first, the pay come
     assert.ok(paidAt !== null, `${name} side ${side}: delivered`);
     assert.ok(opened, 'the salvage door was asked open');
     assert.equal(s.tow, null, 'the wreck is gone');
-    assert.ok(m.money[side] - moneyBefore >= 50);
+    assert.ok(m.money[side] - moneyBefore >= 25);
     assert.equal(s.exit.door, 1);
     assert.equal(s.exit.hid & 1, 1, 'the tank is hidden inside');
     assert.ok(door);
