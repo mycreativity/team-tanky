@@ -99,7 +99,7 @@
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
 import { findNavPath, uphillFactor } from './navpath.js';
-import { RULES } from './rules.js';
+import { RULES, bodyRadiusOf } from './rules.js';
 
 export const SIM_DT = 1 / 30; // seconds per step
 export const TRACK_SPACING = 0.5; // metres between track stamps
@@ -169,7 +169,7 @@ export function createTrackLog() {
 
 /** The radius of a tank or wreck as a circle: its own `r`, or the body radius of its kind. */
 export function bodyRadius(o) {
-  return o.r ?? RULES[o.kind].bodyRadius;
+  return o.r ?? bodyRadiusOf(o.kind);
 }
 
 /**
