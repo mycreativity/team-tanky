@@ -839,10 +839,11 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
   position: fixed; left: 50%; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 48px); z-index: 17;
   max-width: 90vw; transform: translateX(-50%); padding: var(--space-2) var(--space-4); border-radius: var(--radius-m);
   background: rgba(var(--panel-rgb), 0.78); color: var(--ink); font: 600 var(--text-m)/1.3 var(--font-ui);
-  text-align: center; pointer-events: none; visibility: hidden; opacity: 0;
+  text-align: center; visibility: hidden; opacity: 0; pointer-events: none;
   transition: opacity var(--dur-fade), visibility 0s var(--dur-fade);
 }
-#note.note-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
+#note button { margin-left: var(--space-2); font: inherit; }
+#note.note-on { pointer-events: auto; visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-top { bottom: auto; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 92px); } /* under the turn line (#match-moments) */
 #hint[data-hint="noRoute"] { box-shadow: inset 0 -3px 0 var(--danger); }

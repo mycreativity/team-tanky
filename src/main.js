@@ -110,7 +110,7 @@ import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
+  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { msaaSamples } from './render/effects_maps.js';
@@ -164,6 +164,7 @@ const PRESET_KEY = 'tanky.preset'; // localStorage
 const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
 const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
+const AUTO_WARMUP_MS = 2000; // more after the adaptive warm-up before the automatic downgrade samples
 const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
@@ -177,8 +178,9 @@ const phone = isPhone({
 const preset = resolvePreset(params, phone);
 const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
 // The automatic downgrade's remembered step: only for an auto preset, never above the preset's level, and ?q= wins.
-const autoTextures = preset.source === 'auto' ? readAutoTextures() : null;
-if (autoTextures && !/(^|,)textures:/.test(params.get('q') ?? '')) quality.textures = autoTextures;
+const autoPinned = pinsTextures(params.get('q'));
+const autoTextures = preset.source === 'auto' && !autoPinned ? readAutoTextures() : null;
+if (autoTextures) quality.textures = autoTextures;
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
@@ -417,11 +419,14 @@ async function main() {
     const next = lighterTextures(autoStep ?? quality.textures);
     if (!next) return;
     autoStep = next;
-    try { localStorage.setItem(AUTO_TEXTURES_KEY, next); } catch { /* private mode: this visit only */ }
+    try { localStorage.setItem(AUTO_TEXTURES_KEY, JSON.stringify({ level: next, at: Date.now() })); } catch { /* private mode: this visit only */ }
     const note = document.getElementById('note');
-    note.textContent = 'Lighter ground for smoother play (from the next load)';
+    note.replaceChildren('Lighter ground for smoother play ');
+    const btn = note.appendChild(document.createElement('button'));
+    btn.textContent = 'Reload';
+    btn.addEventListener('click', () => location.reload());
     note.classList.add('note-on');
-    setTimeout(() => note.classList.remove('note-on'), 5000);
+    setTimeout(() => note.classList.remove('note-on'), 8000);
   }
 
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
@@ -429,13 +434,17 @@ async function main() {
   function frameTime(ms, now = Infinity) {
     meter.frame(ms);
     if (now < adaptFrom) return;
-    if (preset.source === 'auto' && autoDown.frame(ms, now)) autoStepDown();
+    // Auto downgrade: only real frames (feedFrames has no clock, so it never stores a step), after the shader
+    // compiles, and only once the adaptive resolution is at its floor: a ratio cut may be fix enough.
+    if (preset.source === 'auto' && !autoPinned && Number.isFinite(now) && now >= adaptFrom + AUTO_WARMUP_MS
+        && resolution.ratio === resolution.steps[resolution.steps.length - 1] && autoDown.frame(ms, now)) autoStepDown();
     const ratio = resolution.frame(ms);
     if (ratio !== null) setPixelRatio(ratio);
   }
 
   /** Draws at another pixel ratio from the next frame on: canvas and render targets follow. */
   function setPixelRatio(ratio) {
+    autoDown.reset(); // the window measured the old ratio
     stage.renderer.setPixelRatio(ratio); // three.js resizes the drawing buffer at the same CSS size
     if (effects) effects.resize();
     hudTime = 0;
@@ -747,8 +756,7 @@ function readStoredPreset() {
 /** The remembered automatic textures step, or null; read as a layer level. */
 function readAutoTextures() {
   try {
-    const v = localStorage.getItem(AUTO_TEXTURES_KEY);
-    return ['low', 'lite'].includes(v) ? v : null;
+    return parseAutoStep(localStorage.getItem(AUTO_TEXTURES_KEY), Date.now());
   } catch {
     return null;
   }

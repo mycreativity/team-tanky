@@ -152,29 +152,48 @@ export function createFpsMeter() {
   return meter;
 }
 
-const AUTO_STALL_MS = 1000; // a frame gap above this is a pause (hidden tab, load), not slowness; the readout's 250 ms would hide a 3 fps device
+const AUTO_STALL_MS = 500; // a frame gap above this is a pause (hidden tab, load), not slowness
+const AUTO_DROP_WORST = 3; // the slowest frames of a window left out, as in adaptive_resolution: one hitch is no verdict
+export const AUTO_EXPIRY_MS = 7 * 24 * 3600 * 1000; // a remembered step is forgotten after a week: auto measures again
 
 /** The textures level one notch lighter than `level` (high and medium -> lite -> low), or null at the bottom. */
 export function lighterTextures(level) {
   return level === 'high' || level === 'medium' ? 'lite' : level === 'lite' ? 'low' : null;
 }
 
+/** The remembered step from its stored JSON {level, at}: 'lite' or 'low' when under a week old, else null. */
+export function parseAutoStep(raw, nowMs) {
+  try {
+    const { level, at } = JSON.parse(raw);
+    return (level === 'lite' || level === 'low') && nowMs - at >= 0 && nowMs - at < AUTO_EXPIRY_MS ? level : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the ?q= text sets the textures layer: the owner's pin, so auto must not touch it. */
+export function pinsTextures(qText) {
+  return /(^|,)textures:/.test(qText ?? '');
+}
+
 /**
  * Automatic downgrade for weak GPUs (preset from 'auto' only; the caller checks). Feed it every
  * continuously drawn frame time (idle gaps never reach it: render-on-demand frames are not fed, and
- * a gap above AUTO_STALL_MS is skipped). After `windowMs` of drawn frames with a mean rate below
- * `threshold` fps, and at least `cooldownMs` after the last step, frame() returns true: step down.
- * The window restarts after every verdict, so a step needs a fresh sustained window.
+ * a gap above AUTO_STALL_MS is skipped). After `windowMs` of drawn frames, leaving out the slowest
+ * three, with a mean rate below `threshold` fps, and at least `cooldownMs` after the last step,
+ * frame() returns true: step down. The window restarts after every verdict (and on reset()).
  */
 export function createAutoDowngrade({ threshold = 24, windowMs = 4000, cooldownMs = 10000 } = {}) {
-  let sum = 0, n = 0, lastStep = -Infinity;
+  let times = [], sum = 0, lastStep = -Infinity;
   return {
+    reset() { times = []; sum = 0; },
     frame(ms, now) {
       if (!(ms >= 0) || ms > AUTO_STALL_MS) return false;
-      sum += ms; n++;
+      times.push(ms); sum += ms;
       if (sum < windowMs) return false;
-      const slow = n * 1000 / sum < threshold;
-      sum = 0; n = 0;
+      const kept = times.sort((a, b) => a - b).slice(0, Math.max(1, times.length - AUTO_DROP_WORST));
+      const slow = kept.length * 1000 / kept.reduce((a, b) => a + b, 0) < threshold;
+      times = []; sum = 0;
       if (!slow || now - lastStep < cooldownMs) return false;
       lastStep = now;
       return true;

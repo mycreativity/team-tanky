@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP,
+  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, AUTO_EXPIRY_MS, PIXEL_RATIO_CAP,
   PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
@@ -164,4 +164,38 @@ test('auto downgrade: pauses (idle gaps, hidden tab) are ignored, not counted as
   for (let i = 0; i < 5; i++) { t += 30000; assert.equal(a.frame(30000, t), false); } // long gaps
   for (let i = 0; i < 40; i++) { t += 16; assert.equal(a.frame(16, t), false); } // fast again: the gaps did not make it slow
   assert.equal(a.frame(NaN, t), false);
+});
+
+test('auto downgrade: a hitch (three slow frames) in a fast window is left out; 600 ms gaps are pauses', () => {
+  const a = createAutoDowngrade();
+  let t = 0, fired = false;
+  for (let i = 0; i < 300; i++) { t += 16; fired ||= a.frame(i % 100 === 0 ? 400 : 16, t); } // 3 hitches of 400 ms
+  for (let i = 0; i < 80; i++) { t += 16; fired ||= a.frame(16, t); }
+  assert.equal(fired, false);
+  assert.equal(a.frame(600, t), false);
+});
+
+test('auto downgrade: reset restarts the window', () => {
+  const a = createAutoDowngrade();
+  let t = 0;
+  for (let i = 0; i < 20; i++) { t += 140; a.frame(140, t); }
+  a.reset();
+  for (let i = 0; i < 20; i++) { t += 140; assert.equal(a.frame(140, t), false); } // 2.8 s since reset
+});
+
+test('remembered auto step: valid for a week, then forgotten; garbage and old plain values ignored', () => {
+  const now = 1e12, raw = (level, at) => JSON.stringify({ level, at });
+  assert.equal(parseAutoStep(raw('lite', now - 1000), now), 'lite');
+  assert.equal(parseAutoStep(raw('low', now - AUTO_EXPIRY_MS + 1), now), 'low');
+  assert.equal(parseAutoStep(raw('low', now - AUTO_EXPIRY_MS), now), null);
+  assert.equal(parseAutoStep(raw('high', now), now), null);
+  assert.equal(parseAutoStep('lite', now), null);
+  assert.equal(parseAutoStep(null, now), null);
+});
+
+test('?q pinning textures is detected', () => {
+  assert.equal(pinsTextures('textures:low'), true);
+  assert.equal(pinsTextures('effects:off,textures:high'), true);
+  assert.equal(pinsTextures('effects:off'), false);
+  assert.equal(pinsTextures(null), false);
 });
