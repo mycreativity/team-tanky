@@ -36,6 +36,7 @@
 //   smoke   dark smoke of a hit or a destruction: the first burst and the column's puffs
 //   haze    brown-grey dust and smoke of a miss on land (its column)
 //   muzzle  light grey smoke at the muzzle, pushed forward, 1-1.6 s
+//   trail   the same smoke shed along a rocket's flight (its own lane: 80 puffs/s x 1.6 s x 2 rockets)
 //   dust    light earth dust racing out low over the ground
 //   plume   the slow column over a wreck (plumes below)
 //   earth   the brown fountain of thrown earth: soft, thrown up, slowed by the air and falling
@@ -74,7 +75,9 @@
 // thin^THIN_SIZE, from THIN_VIEW metres of view width down to `thinFloor`). high keeps the
 // full look: no cap but the GPU's own, no thinning.
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'dirt', 'metal', 'drop', 'spark'];
+import { shellAt } from '../sim/combat.js';
+
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -88,7 +91,7 @@ export const LANES = {
   glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160]],
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
@@ -101,6 +104,7 @@ export const SPEC = {
   smoke: { pool: 'matte', lane: 'smoke', life: [3.5, 5.5], size: [2.4, 3.4], grow: 2.2, drag: 0.9, falls: false, lift: 1.3, alpha: 0.9 },
   haze: { pool: 'matte', lane: 'haze', life: [2.6, 4.0], size: [2.2, 3.2], grow: 2.4, drag: 1.1, falls: false, lift: 0.9, alpha: 0.7 },
   muzzle: { pool: 'matte', lane: 'muzzle', life: [1.0, 1.6], size: [0.6, 0.9], grow: 1.3, drag: 2.2, falls: false, lift: 0.3, alpha: 0.34 },
+  trail: { pool: 'matte', lane: 'trail', life: [1.0, 1.6], size: [0.6, 0.9], grow: 1.3, drag: 2.2, falls: false, lift: 0.3, alpha: 0.34 }, // a rocket's smoke trail: its own lane
   dust: { pool: 'matte', lane: 'dust', life: [1.4, 2.2], size: [1.6, 2.4], grow: 3, drag: 2.4, falls: false, lift: 0.1, alpha: 0.55 },
   plume: { pool: 'matte', lane: 'plume', life: [5, 7.5], size: [1.6, 2.3], grow: 1.2, drag: 0.6, falls: false, lift: 0.25, alpha: 0.62 },
   earth: { pool: 'matte', lane: 'earth', life: [1.4, 2.0], size: [1.2, 2.2], grow: 1.6, drag: 1.3, falls: true, lift: 0, alpha: 0.9 },
@@ -538,15 +542,18 @@ export function tracerAt(shell, now, trail, out) {
   const flight = shell.flight > 0 ? shell.flight : 1e-6;
   const k = (now - shell.t0) / flight;
   if (!(k < 1)) return false;
-  const p = Math.max(0, k);
+  const p = Math.max(0, k), arc = shell.arc ?? 0;
   const f = shell.from, t = shell.to;
   const dx = t.x - f.x, dy = t.y - f.y, dz = t.z - f.z;
   const len = Math.hypot(dx, dy, dz) || 1;
-  out.hx = f.x + dx * p; out.hy = f.y + dy * p; out.hz = f.z + dz * p;
-  const back = Math.min(trail, len * p) / len; // the trail never reaches behind the muzzle
-  out.tx = out.hx - dx * back; out.ty = out.hy - dy * back; out.tz = out.hz - dz * back;
+  const head = shellAt(f, t, arc, p, _p), path = len * (1 + (8 / 3) * (arc / len) ** 2); // the parabola's length, near enough for a trail
+  out.hx = head.x; out.hy = head.y; out.hz = head.z;
+  const tail = shellAt(f, t, arc, Math.max(0, p - Math.min(trail, path * p) / path), _p); // the trail never reaches behind the muzzle
+  out.tx = tail.x; out.ty = tail.y; out.tz = tail.z;
+  out.dx = dx; out.dy = dy + 4 * arc * (1 - 2 * p); out.dz = dz; // the way it flies now
   return true;
 }
+const _p = {};
 
 // ---------------------------------------------------------------------------
 // Craters stamped

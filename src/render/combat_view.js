@@ -42,7 +42,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt,
+  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, spawn,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -66,6 +66,7 @@ const COLORS = {
   smoke: ['#221e1b', '#5c5752'], // near black at first, greying as it thins
   haze: ['#4a3c30', '#857866'], // a miss on land: brown dust and smoke
   muzzle: ['#c8bfaf', '#d6d0c4'],
+  trail: ['#c8bfaf', '#d6d0c4'],
   dust: ['#9c8566', '#b9ab91'],
   plume: ['#2c2825', '#66605a'],
   earth: ['#2f2318', '#6a5642'], // dark thrown earth, dusty as it falls
@@ -337,7 +338,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
-  const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0 };
+  const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
     let n = 0;
     const list = shells ?? [];
@@ -346,7 +347,7 @@ export function createCombatView(stage, level, opts = {}) {
       if (!tracerAt(sh, now, TRACER.trail.length, seg)) continue;
       // The slug: a short dark piece at the head along the flight line, at least
       // TRACER.minPx long on screen (it may reach back into the barrel at launch).
-      let ux = sh.to.x - sh.from.x, uy = sh.to.y - sh.from.y, uz = sh.to.z - sh.from.z;
+      let ux = seg.dx, uy = seg.dy, uz = seg.dz;
       const ul = Math.hypot(ux, uy, uz) || 1;
       ux /= ul; uy /= ul; uz /= ul;
       let headLen = TRACER.head.length;
@@ -362,6 +363,30 @@ export function createCombatView(stage, level, opts = {}) {
     if (!n) return;
     for (let k = 0; k < tAttrs.length; k++) tAttrs[k].needsUpdate = true; // small buffers: sent whole (no update-range objects)
     tGeometry.setDrawRange(0, n * 12);
+  }
+
+  // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head.
+  const TRAIL_RATE = 80; // smoke puffs a second per rocket
+  let trailDebt = 0;
+  const prev = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
+  function rocketTrail(shells, now, dt, camera) {
+    if (!(dt > 0) || !shells) return;
+    trailDebt += dt * TRAIL_RATE * fx.thin;
+    const n = Math.floor(trailDebt);
+    trailDebt -= n;
+    if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (let k = 0; k < shells.length; k++) {
+      const sh = shells[k];
+      if (!(sh.arc > 0) || !tracerAt(sh, now, 1, seg)) continue;
+      if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
+      tracerAt(sh, now - dt, 1, prev); // where the head was last frame: the puffs fill the path between
+      const l = Math.hypot(seg.dx, seg.dy, seg.dz) || 1, bx = -seg.dx / l, by = -seg.dy / l, bz = -seg.dz / l, floor = groundAt(seg.hx, seg.hz);
+      spawn(fx, 'flash', seg.hx + bx * 0.3, seg.hy + by * 0.3, seg.hz + bz * 0.3, bx, by, bz, floor, Math.random, 0.35); // the flame
+      for (let i = 0; i < n; i++) {
+        const r = (i + Math.random()) / n;
+        spawn(fx, 'trail', prev.hx + (seg.hx - prev.hx) * r + bx * 0.4, prev.hy + (seg.hy - prev.hy) * r + by * 0.4, prev.hz + (seg.hz - prev.hz) * r + bz * 0.4, (Math.random() - 0.5) * 0.4, 0.2, (Math.random() - 0.5) * 0.4, floor, Math.random, 1.1);
+      }
+    }
   }
 
   // ---- Events
@@ -461,6 +486,7 @@ export function createCombatView(stage, level, opts = {}) {
     tMaterial.uniforms.uViewport.value.set(_size.x / 2, _size.y / 2);
     tMaterial.uniforms.uPxRatio.value = pxRatio;
     drawShells(shells, now, camera);
+    rocketTrail(shells, now, dt, camera);
 
     if (dt > 0) {
       markLanes();

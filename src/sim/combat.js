@@ -43,7 +43,7 @@
 // surface (height 0) where the ground there is below WATER_LEVEL (a miss in the water).
 // Shells are {id, from: {x, y, z}, to: {x, y, z}, t0, flight, hit, shooter, target, damage, crater}:
 // t0 the match time after the step that fired, flight in seconds, so a view draws a shell at
-// from + (to - from) * (time - t0) / flight. The shell lands in the first step that ends at
+// from + (to - from) * (time - t0) / flight (plus the arc: shellAt; `arc` is the apex height in metres, 0 for a straight flight). The shell lands in the first step that ends at
 // or after t0 + flight:
 //   - a hit takes RULES[kind].damage (the shooter's kind) off the target's hp, wherever the
 //     target is by then; the 'hit' event is at the shell's end, where it was drawn landing.
@@ -463,13 +463,34 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
     const g = sampleHeight(level, x, z);
     to = { x, y: g < WATER_LEVEL ? 0 : g, z }; // in the water (as land() counts it): on its surface
   }
-  const flight = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater };
+  const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
+  const flight = arcLength(from, to, arc) / rule.shellSpeed;
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc };
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
   const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
   shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
   return shell;
+}
+
+/** The point of a shell's path at share k (0..1) of its flight: the straight line plus a parabola of height `arc` at k = 0.5. */
+export function shellAt(from, to, arc, k, out = {}) {
+  out.x = from.x + (to.x - from.x) * k;
+  out.y = from.y + (to.y - from.y) * k + 4 * (arc ?? 0) * k * (1 - k);
+  out.z = from.z + (to.z - from.z) * k;
+  return out;
+}
+
+const _a = {}, _b = {};
+/** The length of the path shellAt draws, summed over 32 chords (the flight time is this over the shell speed). */
+export function arcLength(from, to, arc) {
+  let len = 0, a = shellAt(from, to, arc, 0, _a), b = _b;
+  for (let i = 1; i <= 32; i++) {
+    shellAt(from, to, arc, i / 32, b);
+    len += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    const t = a; a = b; b = t; // the two scratch points swap
+  }
+  return len;
 }
 
 /** The chance that a shot from `shooter` hits `target` where both stand now (see the header). */

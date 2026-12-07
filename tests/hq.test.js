@@ -6,7 +6,7 @@ import { BASE_HQ } from '../src/world/level.js';
 import { RULES } from '../src/sim/rules.js';
 import { createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
-import { orderAttack } from '../src/sim/combat.js';
+import { orderAttack, arcLength, shellAt } from '../src/sim/combat.js';
 import { createHqs, damageHq, hqGap, hqId, isHqId, targetOf } from '../src/sim/hq.js';
 import { duelResult } from '../src/sim/result.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
@@ -257,4 +257,20 @@ test('HQ shots are deterministic per seed and deal RULES.hq.defence.damage per h
   assert.ok(hits.length >= 1);
   for (const h of hits) assert.equal(h.damage, RULES.hq.defence.damage);
   assert.notDeepEqual(run(underFire(8, { seed: 7 }), 600), a);
+});
+
+test('Hornet rockets fly an arc: apex scales with distance, flight time is the arc length over the speed, damage 20', () => {
+  const d = RULES.hq.defence;
+  assert.equal(d.damage, 20);
+  const m = underFire(25);
+  const shots = hqShots(run(m, 100));
+  assert.ok(shots.length >= 1);
+  const e = shots[0], dist = Math.hypot(e.to.x - e.x, e.to.z - e.z);
+  assert.ok(Math.abs(e.arc - d.arc * dist) < 1e-9, 'apex = arc * distance');
+  assert.ok(e.arc > 3);
+  const straight = Math.hypot(e.to.x - e.x, e.to.y - e.y, e.to.z - e.z);
+  assert.ok(e.flight * d.shellSpeed > straight, 'longer than the straight line');
+  assert.ok(Math.abs(arcLength({ x: e.x, y: e.y, z: e.z }, e.to, e.arc) / d.shellSpeed - e.flight) < 1e-9);
+  const mid = shellAt({ x: e.x, y: e.y, z: e.z }, e.to, e.arc, 0.5);
+  assert.ok(Math.abs(mid.y - ((e.y + e.to.y) / 2 + e.arc)) < 1e-9);
 });

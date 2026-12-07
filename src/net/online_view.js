@@ -48,6 +48,7 @@
 // events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
 import { doorWanted, newDoorFlags } from '../sim/doors.js';
+import { launchPitch } from '../sim/hq_defence.js';
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
 import { decodeFull, decodeSnap } from './protocol.js';
 import { STAMP_FLOATS } from '../sim/drive.js';
@@ -315,8 +316,8 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.rebuild || f.craters.length !== craterCount) { craterCount = f.craters.length; combat.syncCraters(f.craters); }
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (bases) {
-        for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
-        bases.update(f.hq, dt, doorWanted(f.units, doors));
+        for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
+        bases.update(f.hq, dt, doorWanted(f.units, doors), f.units);
       }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },

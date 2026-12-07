@@ -126,6 +126,7 @@ import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
 import { createBaseView, baseModelNames } from './render/base_view.js';
+import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
@@ -690,7 +691,7 @@ async function main() {
   if (debug) {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
-      effects, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
       awareness: { // edge markers (ui/awareness.js): a source at a world point for screenshots, and the camera glide
@@ -978,7 +979,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.events.length) {
         combat.onEvents(play.events);
         tanks.onHits(play.events);
-        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x)); // an HQ's launcher turns to its target
+        for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
         if (play.onEvents) play.onEvents(play.events);
@@ -990,7 +991,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(shown, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp, dt, doorWanted(shown, doors));
+      bases.update(hqHp, dt, doorWanted(shown, doors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       shellsSeen.length = 0;
