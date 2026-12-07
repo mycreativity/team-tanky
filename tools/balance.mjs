@@ -44,7 +44,7 @@ import { fixtureLevel } from '../tests/helpers/level_fixture.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
 const JITTER = 2; // metres a tank stands off its spot at most
-const GAP = { light: 8, heavy: 10 }; // metres between neighbours in a line
+const GAP = { light: 8, heavy: 10, buggy: 6 }; // metres between neighbours in a line
 
 /** side: [kinds], d: metres between the two lines, hold: kinds of side 1 that hold (no orders). */
 export const CASES = [
@@ -54,6 +54,8 @@ export const CASES = [
   { name: '1L v 1L, 50 m', sides: [lights(1), lights(1)], d: 50 },
   { name: '1H v 1H, 50 m', sides: [heavies(1), heavies(1)], d: 50 },
   { name: '1L v 1H, 50 m', sides: [lights(1), heavies(1)], d: 50 },
+  { name: '1B v 1L, 50 m', sides: [['buggy'], lights(1)], d: 50 },
+  { name: '2B v 1L, 50 m', sides: [['buggy', 'buggy'], lights(1)], d: 50 },
   { name: '3L1H v 3L1H, 50 m', sides: [[...lights(3), 'heavy'], [...lights(3), 'heavy']], d: 50 },
 ];
 

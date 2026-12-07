@@ -12,22 +12,22 @@ const NONNEG = { min: 0 };
 const SHARE = { min: 0, max: 1 };
 const COUNT = { min: 1, integer: true };
 
-const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG };
+const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS };
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 
 export const LIMITS = {
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
-  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG,
+  ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG, waterFactor: POS,
     towSpeedFactor: POS, deliverRadius: POS, ownShare: SHARE, enemyShare: SHARE, dangerRange: NONNEG, pickupSlack: NONNEG, skipTime: NONNEG, hookReach: NONNEG, pushSpeed: POS, pushSlow: { min: 0, max: 1, exclusiveMin: true }, liftTime: { min: 0.5 } }).map(([f, l]) => [`salvage.${f}`, l])),
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, treeCover: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
   'soot.factor': NONNEG, 'soot.hq': NONNEG,
-  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.base': NONNEG,
+  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.base': NONNEG,
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG, 'hq.defence.arc': { min: 0, max: 1 },
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
-  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS,
-  unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, buildQueueMax: COUNT,
+  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS,
+  unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
 };

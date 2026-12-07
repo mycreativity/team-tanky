@@ -50,3 +50,10 @@ test('balance table has reasons from {base, damage, draw} only and a salvaged co
   assert.ok(rows[0].salvaged.every((v) => Number.isFinite(v)));
   assert.match(botTable(rows), /salvaged/);
 });
+
+test('the Hare (buggy) against the Jackal: the light tank wins most 1-on-1 fights, and one light beats two buggies', () => {
+  const one = measure(arena, byName('1B v 1L'), SEEDS), two = measure(arena, byName('2B v 1L'), SEEDS);
+  console.log(`# light wins ${one.win[1]} % against one buggy, ${two.win[1]} % against two`);
+  assert.ok(one.win[1] >= 80, `1 buggy v 1 light: the light wins ${one.win[1]} %`);
+  assert.ok(two.win[1] >= 50, `2 buggies v 1 light: the light wins ${two.win[1]} %`);
+});

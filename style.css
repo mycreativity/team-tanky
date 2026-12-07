@@ -426,6 +426,7 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #match-hud .force-enemy .pip { background: var(--enemy); }
 #match-hud .pip-light { width: 6px; height: 6px; }
 #match-hud .pip-heavy { width: 9px; height: 9px; }
+#match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { opacity: 0.22; }
 
 /* The end screen: over the game's buttons (#controls 18), under the rotate notice (40). */

@@ -10,6 +10,7 @@ export const KINDS = {
   light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy' },
   salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
+  buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'light', model: false },
 };
 export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the admin group order
 export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);

@@ -67,8 +67,9 @@ export function ambienceLevels(share, groundY, viewWidth, out) {
 // ---- Engines
 
 export const ENGINE_SLOTS = 4;
-export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind)
+export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7, buggy: 12 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind)
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
+const ENGINE_PITCH = { buggy: 1.25 }; // the Hare reuses the light engine loops, a higher version of them
 const IDLE_RATE = [0.95, 1.05], DRIVE_RATE = [0.8, 1.3]; // playback rate at standstill and at ENGINE_TOP
 const REV = 0.06; // playback rate added while accelerating at ACCEL (and taken off while braking): the engine revs and settles
 const ACCEL = 4; // m/s^2 (src/sim/drive.js)
@@ -86,8 +87,9 @@ export function engineLevels(speed, kind, mud, out) {
   const x = clamp01(speed / IDLE_TO_DRIVE) * Math.PI / 2;
   out.idle = Math.cos(x);
   out.drive = Math.sin(x) * (0.7 + 0.3 * s);
-  out.rateIdle = IDLE_RATE[0] + (IDLE_RATE[1] - IDLE_RATE[0]) * s;
-  out.rateDrive = DRIVE_RATE[0] + (DRIVE_RATE[1] - DRIVE_RATE[0]) * s;
+  const pitch = ENGINE_PITCH[kind] ?? 1;
+  out.rateIdle = (IDLE_RATE[0] + (IDLE_RATE[1] - IDLE_RATE[0]) * s) * pitch;
+  out.rateDrive = (DRIVE_RATE[0] + (DRIVE_RATE[1] - DRIVE_RATE[0]) * s) * pitch;
   out.cutoff = CUTOFF[0] + (CUTOFF[1] - CUTOFF[0]) * clamp01(mud);
   return out;
 }

@@ -8,8 +8,8 @@ import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
-// Recorded on feat/polish (e5eeaa7), fixture level, seed 7, 400 s.
-const RECORDED = {"time":400.0000000001026,"stats":[{"destroyed":5,"lost":2,"shots":68,"hits":50,"bought":5,"salvaged":50,"spent":750,"repairSpent":0,"boughtBy":{"light":2,"heavy":1,"salvage":2},"lostBy":{"light":2,"heavy":0,"salvage":0}},{"destroyed":2,"lost":5,"shots":60,"hits":31,"bought":5,"salvaged":25,"spent":700,"repairSpent":0,"boughtBy":{"light":3,"heavy":1,"salvage":1},"lostBy":{"light":4,"heavy":1,"salvage":0}}],"hp":[[3,"light",10],[5,"salvage",110],[6,"salvage",20],[8,"heavy",40],[90,"light",110],[127,"light",90],[133,"salvage",110]]};
+// Recorded on feat/polish (e5eeaa7), fixture level, seed 7, 400 s; re-recorded for story 04: the bot now also buys scouts (2 buggies each, after its first salvage tank), which changes its buy mix and the fights.
+const RECORDED = {"time":400.0000000001026,"stats":[{"destroyed":2,"lost":2,"shots":59,"hits":35,"bought":6,"salvaged":0,"spent":770,"repairSpent":0,"boughtBy":{"light":1,"heavy":1,"salvage":2,"buggy":2},"lostBy":{"light":1,"heavy":1,"salvage":0,"buggy":0}},{"destroyed":2,"lost":2,"shots":57,"hits":28,"bought":6,"salvaged":0,"spent":770,"repairSpent":0,"boughtBy":{"light":1,"heavy":1,"salvage":2,"buggy":2},"lostBy":{"light":1,"heavy":0,"salvage":0,"buggy":1}}],"hp":[[2,"light",16],[3,"light",20],[5,"salvage",110],[6,"salvage",110],[7,"buggy",42],[10,"buggy",30],[11,"buggy",42],[66,"heavy",84],[101,"light",110],[102,"light",110],[129,"salvage",110],[130,"salvage",110]]};
 
 test('a seeded bot-vs-bot match gives the numbers recorded before the kinds table', () => {
   const level = fixtureLevel();

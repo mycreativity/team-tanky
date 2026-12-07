@@ -14,7 +14,7 @@
 // sampled every metre with speedAt and the uphill factor along the segment). That repeats
 // until nothing changes, so on open ground a route is a single straight line.
 
-import { cellIndex, segmentClear, speedAt } from '../world/navgrid.js';
+import { cellIndex, cellSpeed, segmentClear, speedAt } from '../world/navgrid.js';
 import { RULES } from './rules.js';
 
 const MAX_SPEED = 9; // m/s, the fastest ground (worn trail)
@@ -25,18 +25,21 @@ const SQRT2 = Math.SQRT2;
  * The speed factor of a tank on a `grade` (rise per metre along its way): uphill
  * max(RULES.uphillMin, 1 - k * grade), flat ground and downhill 1. `k` is the kind's uphillK.
  */
+// The route profile of the light tank: what findNavPath and segmentTime use when no kind is given.
+const DEFAULT_PROFILE = { uphillK: RULES.light.uphillK, waterFactor: 1 };
+
 export function uphillFactor(grade, k) {
   return grade > 0 ? Math.max(RULES.uphillMin, 1 - k * grade) : 1;
 }
 
 /**
- * Fastest route from `from` to `to` ({x, z} in metres) for a tank whose uphillK is `k` (the
- * light tank's by default; planRoute passes the tank's).
+ * Fastest route from `from` to `to` ({x, z} in metres) for a kind's route profile `k` ({uphillK, waterFactor}:
+ * the light tank's by default; planRoute passes the tank's, drive.js routeProfile).
  * Returns {points, cost}: points start at `from` and end at `to` exactly, cost is the travel
  * time in seconds. Null when either end is blocked or outside the grid, or the two ends lie
  * in different regions.
  */
-export function findNavPath(nav, from, to, k = RULES.light.uphillK) {
+export function findNavPath(nav, from, to, k = DEFAULT_PROFILE) {
   const start = cellIndex(nav, from.x, from.z), goal = cellIndex(nav, to.x, to.z);
   if (start < 0 || goal < 0 || nav.speed[start] === 0 || nav.speed[goal] === 0) return null;
   if (nav.region[start] !== nav.region[goal]) return null;
@@ -88,7 +91,7 @@ function searchBuffers(nav) {
 /** A* over cells. Returns the cell indices from start to goal inclusive, or null. */
 function searchCells(nav, start, goal, k) {
   const { nx, nz, cell, speed, gx: sx, gz: sz } = nav;
-  const slopes = !!sx && k > 0;
+  const slopes = !!sx && k.uphillK > 0, wf = k.waterFactor;
   const { g, prev, seen, done, run, heap } = searchBuffers(nav);
   const gx = goal % nx, gz = Math.floor(goal / nx);
   const estimate = (ix, iz) => (Math.hypot(ix - gx, iz - gz) * cell) / MAX_SPEED;
@@ -99,11 +102,11 @@ function searchCells(nav, start, goal, k) {
     if (done[o] === run) continue;
     done[o] = run;
     if (o === goal) break;
-    const ix = o % nx, iz = (o - ix) / nx, so = speed[o], go = g[o];
+    const ix = o % nx, iz = (o - ix) / nx, so = cellSpeed(nav, o, wf), go = g[o];
     for (let n = 0; n < 8; n++) {
       const jx = ix + DX[n], jz = iz + DZ[n];
       if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
-      const p = jz * nx + jx, sp = speed[p];
+      const p = jz * nx + jx, sp = cellSpeed(nav, p, wf);
       if (sp === 0 || done[p] === run) continue;
       // diagonal: both orthogonal cells beside the step must be drivable
       if (n >= 4 && (speed[iz * nx + jx] === 0 || speed[jz * nx + ix] === 0)) continue;
@@ -111,7 +114,7 @@ function searchCells(nav, start, goal, k) {
       if (slopes) {
         // The grade along the step: the mean slope of the two cells along its direction.
         const grade = ((sx[o] + sx[p]) * DX[n] + (sz[o] + sz[p]) * DZ[n]) / (n >= 4 ? 2 * SQRT2 : 2);
-        s *= uphillFactor(grade, k);
+        s *= uphillFactor(grade, k.uphillK);
       }
       const cost = go + ((n >= 4 ? SQRT2 : 1) * cell) / s;
       if (seen[p] !== run || cost < g[p]) {
@@ -132,18 +135,18 @@ function searchCells(nav, start, goal, k) {
  * Travel time in seconds along the straight segment a-b, speed sampled every metre, each
  * sample times the uphill factor of its cell's slope along the segment (uphillK `k`).
  */
-export function segmentTime(nav, a, b, k = RULES.light.uphillK) {
+export function segmentTime(nav, a, b, k = DEFAULT_PROFILE) {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   if (len === 0) return 0;
   const steps = Math.max(1, Math.ceil(len / TIME_STEP)), ds = len / steps;
-  const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, slopes = !!nav.gx && k > 0;
+  const ux = (b.x - a.x) / len, uz = (b.z - a.z) / len, slopes = !!nav.gx && k.uphillK > 0;
   let t = 0;
   for (let i = 0; i < steps; i++) {
     const f = (i + 0.5) / steps;
     const o = cellIndex(nav, a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
-    const s = o < 0 ? 0 : nav.speed[o];
+    const s = o < 0 ? 0 : cellSpeed(nav, o, k.waterFactor);
     if (s === 0) return Infinity;
-    t += ds / (slopes ? s * uphillFactor(nav.gx[o] * ux + nav.gz[o] * uz, k) : s);
+    t += ds / (slopes ? s * uphillFactor(nav.gx[o] * ux + nav.gz[o] * uz, k.uphillK) : s);
   }
   return t;
 }

@@ -93,6 +93,7 @@ export function buildNavGrid(level) {
     minX, minZ, cell, nx, nz,
     speed: new Float32Array(n),
     mud: new Uint8Array(n),
+    dry: new Float32Array(n), // water cells only: the ground speed before the water cap (a kind with a waterFactor reaches min(dry, cap x factor))
     region: new Int32Array(n),
     gx: new Float32Array(n), gz: new Float32Array(n),
     height: h,
@@ -125,7 +126,7 @@ export function buildNavGrid(level) {
   for (const b of findWaterBodies(level, nx, nz, samples)) {
     for (const o of b.cells) {
       if (b.sea) nav.speed[o] = 0;
-      else if (b.muddy || samples.ground[o] < 0) { nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; }
+      else if (b.muddy || samples.ground[o] < 0) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; }
     }
   }
   blockBases(nav, level.baseSites ?? []);
@@ -312,9 +313,15 @@ export function relabelRegions(nav) {
 }
 
 /** Speed in m/s at (x, z); 0 when blocked or outside the grid. */
-export function speedAt(nav, x, z) {
+export function speedAt(nav, x, z, waterFactor = 1) {
   const o = cellIndex(nav, x, z);
-  return o < 0 ? 0 : nav.speed[o];
+  return o < 0 ? 0 : cellSpeed(nav, o, waterFactor);
+}
+
+/** Speed of cell `o` for a kind whose water speed cap is `waterFactor` times as high: in water min(dry ground speed, cap x factor). */
+export function cellSpeed(nav, o, waterFactor = 1) {
+  const s = nav.speed[o];
+  return waterFactor !== 1 && nav.dry?.[o] > 0 && s > 0 ? Math.min(nav.dry[o], s * waterFactor) : s;
 }
 
 /** Mud weight (0 to 255) at (x, z); 0 outside the grid. */

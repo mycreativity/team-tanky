@@ -223,7 +223,7 @@ export function planRoute(nav, tank, x, z) {
   if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - tank.x, dest.z - tank.z) <= SAME_SPOT) {
     return { ok: true, dest };
   }
-  const route = findNavPath(nav, start, dest, RULES[tank.kind].uphillK);
+  const route = findNavPath(nav, start, dest, routeProfile(tank.kind));
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
   tank.dest = { x: dest.x, z: dest.z };
@@ -303,7 +303,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   if (stranded && error > STOP_ERROR) tank.speed = 0;
 
   // Speed: ground speed, less when facing away, braking in time, limited acceleration.
-  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z) * speedFactor * uphillAt(nav, tank);
+  const ground = stranded ? CRAWL_SPEED : speedAt(nav, tank.x, tank.z, RULES[tank.kind].waterFactor) * speedFactor * uphillAt(nav, tank);
   let wanted = error > STOP_ERROR ? 0 : ground * (1 - error / STOP_ERROR);
   if (!stranded) wanted = Math.min(wanted, Math.sqrt(2 * ACCEL * left));
   if (waiting) wanted = 0;
@@ -359,6 +359,9 @@ export function gradeAt(nav, tank) {
   const half = bodyRadius(tank), c = Math.cos(tank.heading) * half, s = Math.sin(tank.heading) * half;
   return (sampleHeight(nav, tank.x + c, tank.z + s) - sampleHeight(nav, tank.x - c, tank.z - s)) / (2 * half);
 }
+
+/** What the router needs of a kind: its uphill and water numbers (read at use: ?admin overrides RULES after load). */
+export const routeProfile = (kind) => ({ uphillK: RULES[kind].uphillK, waterFactor: RULES[kind].waterFactor ?? 1 });
 
 /** The tank's uphill speed factor where it stands, along its heading (see the header). */
 export function uphillAt(nav, tank) {
@@ -569,7 +572,7 @@ function replan(nav, tank) {
     if (!dest) return false;
     tank.dest = dest;
   }
-  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, RULES[tank.kind].uphillK);
+  const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, routeProfile(tank.kind));
   if (!route) return false;
   tank.path = route.points.slice(1);
   return true;
