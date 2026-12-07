@@ -11,15 +11,21 @@
 
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
+
+/** A building kind's card picture (rendered with its model by stories 06 and 05; hidden until it exists). */
+export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
 import { structureName } from './names.js';
 
 const CRANE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h13M5 4l4 4M9 4v4M18 4v6"/><path d="M15.5 10h5l-1 3h-3z"/><path d="M3 21h9"/></svg>';
 
-/** A card's look into `out`: `state` 'ready' | 'short' | 'full' and `note` ('Max N' when full, else ''). */
-export function cardStateInto(kind, money, live, out) {
+/**
+ * A card's look into `out`: `state` 'ready' | 'short' | 'full' | 'locked' and `note` ('Max N' when full, 'Needs <name>'
+ * when `missing` names the kind it needs first (structures.js missingUnlock), else '').
+ */
+export function cardStateInto(kind, money, live, out, missing = null) {
   const cap = STRUCTURES[kind]?.cap ?? 0, cost = RULES.structure?.[kind]?.cost ?? Infinity;
-  out.state = live >= cap ? 'full' : money >= cost ? 'ready' : 'short';
-  out.note = out.state === 'full' ? `Max ${cap}` : '';
+  out.state = missing ? 'locked' : live >= cap ? 'full' : money >= cost ? 'ready' : 'short';
+  out.note = out.state === 'locked' ? `Needs ${structureName(missing)}` : out.state === 'full' ? `Max ${cap}` : '';
   return out;
 }
 
@@ -71,7 +77,8 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.innerHTML = `<span class="build-name">${structureName(kind)}</span><span class="build-price">${RULES.structure?.[kind]?.cost ?? ''}</span><span class="build-note"></span>`;
+      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${RULES.structure?.[kind]?.cost ?? ''}</span><span class="build-note"></span>`;
+      b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       sheet.appendChild(b);
       return { kind, b, note: b.querySelector('.build-note'), state: null };
@@ -82,9 +89,9 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
     button, sheet,
     /**
      * `open` the sheet is shown, `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
-     * structures of a kind. Writes the DOM only on change.
+     * structures of a kind, `missing(kind)` the kind it still needs (or null). Writes the DOM only on change.
      */
-    update({ open = false, placing = null, money = 0, live = () => 0 }) {
+    update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
       const any = cards.length > 0;
@@ -93,7 +100,7 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
       button.setAttribute('aria-pressed', String(open || !!placing));
       if (sheetOn) for (const c of cards) {
-        cardStateInto(c.kind, money, live(c.kind), _c);
+        cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind));
         if (_c.state !== c.state) { c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready')); }
       }
       const hint = placing ? placeHint(placing) : '';

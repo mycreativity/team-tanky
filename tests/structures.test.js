@@ -1,7 +1,7 @@
 // Placed buildings (story 09): src/sim/structures.js and its hooks in combat, sight, vision, stats and the protocol.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNavGrid, cellIndex, forEachCellInCircle, TANK_RADIUS } from '../src/world/navgrid.js';
+import { buildNavGrid, cellIndex, forEachCellInCircle, relabelRegions, TANK_RADIUS } from '../src/world/navgrid.js';
 import { BASE_HQ, baseDistance } from '../src/world/level.js';
 import { hexCenter, worldToHex } from '../src/world/hexgrid.js';
 import { RULES } from '../src/sim/rules.js';
@@ -11,7 +11,8 @@ import { orderAttack, sightKey, sightKeyIds } from '../src/sim/combat.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { reblockWrecks } from '../src/sim/salvage.js';
 import { lineClear } from '../src/sim/sight.js';
-import { STRUCTURES, STRUCTURE_ID, canPlace, orderPlace, sightBoxes } from '../src/sim/structures.js';
+import { STRUCTURES, STRUCTURE_ID, canPlace, missingUnlock, orderPlace, sightBoxes } from '../src/sim/structures.js';
+import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -20,13 +21,15 @@ const saved = {};
 
 beforeEach(() => {
   STRUCTURES.test = { ...TEST };
-  saved.structure = RULES.structure; saved.build = { ...RULES.build };
+  saved.structure = RULES.structure; saved.build = { ...RULES.build }; saved.vision = { ...RULES.vision };
   RULES.structure = { test: { hp: 400, cost: 100, buildTime: 10 } };
 });
 afterEach(() => {
   for (const k of Object.keys(STRUCTURES)) delete STRUCTURES[k];
   if (saved.structure === undefined) delete RULES.structure; else RULES.structure = saved.structure;
   Object.assign(RULES.build, saved.build);
+  for (const k of Object.keys(RULES.vision)) if (!(k in saved.vision)) delete RULES.vision[k];
+  Object.assign(RULES.vision, saved.vision);
 });
 
 /** The fixture island with base buildings (the HQs face each other along x). */
@@ -86,6 +89,7 @@ test('a placed structure snaps to the hex centre, faces the island centre, is pa
   assert.equal(s.built, 0);
   assert.deepEqual(s.seen, [true, false]);
   assert.equal(m.stats[0].builtBy.test, 1);
+  assert.equal(m.stats[0].buildSpent, 100); assert.equal(m.stats[0].spent, 0, 'building money is its own stat');
   const e = drainEvents(m).find((k) => k.type === 'placed');
   assert.deepEqual(e, { type: 'placed', id: s.id, side: 0, kind: 'test', x: s.x, z: s.z, heading: s.heading });
 });
@@ -367,4 +371,86 @@ test('damage smoke: 2 or 3 roof points per damaged finished building; none while
   assert.equal(smokePoints([{ ...s, built: 0.5 }], max).length, 0, 'being built');
   assert.equal(smokePoints([{ ...s, hp: 400 }], max).length, 0, 'unhurt');
   assert.equal(smokePoints([{ ...s, ruin: true }], max).length, 0, 'ruin');
+});
+
+test('a unit cut off only by wrecks still counts: a building may not seal its pocket for good', () => {
+  // A walled box east of a gap at the hex centre nearest (205, 141); its only way in is the gap.
+  const g = hex(205, 141);
+  const cliffs = [
+    { x0: g.x - 5, z0: g.z - 25, x1: g.x + 5, z1: g.z - 9 }, { x0: g.x - 5, z0: g.z + 9, x1: g.x + 5, z1: g.z + 25 },
+    { x0: g.x - 5, z0: g.z - 25, x1: g.x + 55, z1: g.z - 15 }, { x0: g.x - 5, z0: g.z + 15, x1: g.x + 55, z1: g.z + 25 },
+    { x0: g.x + 45, z0: g.z - 25, x1: g.x + 55, z1: g.z + 25 },
+  ];
+  const level = sited({ cliffs });
+  const m = matchWith(level, [{ side: 0, kind: 'light', x: g.x + 32, z: g.z }]);
+  RULES.build.radius = 400; RULES.build.minGap = 0;
+  let lo = g.z, hi = g.z;
+  while (m.nav.speed[cellIndex(m.nav, g.x, lo - 2)] > 0) lo -= 2;
+  while (m.nav.speed[cellIndex(m.nav, g.x, hi + 2)] > 0) hi += 2;
+  STRUCTURES.test.width = 2 * Math.min(g.z - lo, hi - g.z) - 0.5;
+  STRUCTURES.test.length = 4;
+  assert.ok(canPlace(m, 0, 'test', g.x, g.z, { connect: false }), 'fits the ground');
+  assert.ok(!canPlace(m, 0, 'test', g.x, g.z), 'the unit in the box would be shut in');
+  // Wrecks (speed only, not baseSpeed) cut the box across between the gap and the unit.
+  for (let z = g.z - 16; z <= g.z + 16; z += 1) for (let dx = 0; dx <= 4; dx += 1) m.nav.speed[cellIndex(m.nav, g.x + 14 + dx, z)] = 0;
+  relabelRegions(m.nav);
+  assert.ok(!canPlace(m, 0, 'test', g.x, g.z), 'still refused: the wrecks go, the building stays');
+});
+
+test('placing through the fog: an unseen enemy unit does not refuse the spot (it is nudged out); an unseen enemy building refuses as ground does', () => {
+  RULES.vision.base = 1; // the HQ sees nothing, side 0 has no units: everything of side 1 is hidden
+  const m = matchWith(sited(), [{ side: 1, kind: 'light', x: SPOT.x, z: SPOT.z }]);
+  assert.ok(canPlace(m, 0, 'test', SPOT.x, SPOT.z), 'the hidden unit gives nothing away');
+  RULES.vision.base = 80;
+  assert.ok(!canPlace(m, 0, 'test', SPOT.x, SPOT.z), 'a unit the side sees refuses it');
+  RULES.vision.base = 1;
+  m.tanks = [];
+  RULES.build.radius = 400;
+  assert.ok(orderPlace(m, 1, 'test', SPOT.x, SPOT.z).ok);
+  assert.equal(m.structures[0].seen[0], false);
+  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'spot' }, 'the same reason as blocked ground');
+});
+
+test('the owner always hears of hits on its building, even a scaffold that sees nothing; the enemy only where it sees', () => {
+  RULES.vision.base = 1;
+  const m = matchWith(sited());
+  assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
+  const s = m.structures[0], e = { type: 'hit', id: s.id, shell: 9, x: s.x, y: 1, z: s.z, damage: 10, hp: 30 };
+  assert.equal(eventVisibleTo(m, 0, e), true, 'the owner');
+  assert.equal(eventVisibleTo(m, 1, e), false, 'the enemy cannot see it');
+  assert.equal(eventVisibleTo(m, 0, { ...e, id: 5 }), false, 'a hit on something else stays fogged');
+});
+
+test('page fog: a finished building of a kind with vision lights its circle, as visibleTo; a scaffold or a blind kind does not', () => {
+  STRUCTURES.test.vision = true; RULES.vision.test = 40; RULES.vision.base = 1;
+  const level = sited(), grid = createVisionGrid(level);
+  const s = { id: STRUCTURE_ID, side: 0, kind: 'test', x: SPOT.x, z: SPOT.z, built: 1, ruin: false };
+  const lit = (structures) => { buildVisionGrid({ level, tanks: [], hqs: null, structures }, 0, grid); return grid.data[Math.floor((s.z - grid.minZ) / grid.cell) * grid.nx + Math.floor((s.x - grid.minX) / grid.cell)] > 0; };
+  assert.equal(lit([s]), true);
+  assert.equal(lit([{ ...s, built: 0.5 }]), false);
+  assert.equal(lit([{ ...s, side: 1 }]), false);
+  STRUCTURES.test.vision = false;
+  assert.equal(lit([s]), false);
+});
+
+test('locked: a kind that needs a finished building first is refused before cap and money, and its card says so', async () => {
+  const { cardStateInto } = await import('../src/ui/build_mode.js');
+  const { STRUCTURE_NAMES } = await import('../src/ui/names.js');
+  STRUCTURES.test.needs = 'workshop';
+  STRUCTURES.workshop = { length: 8, width: 8, height: 4, cap: 1, near: ['hq'], vision: false };
+  RULES.structure.workshop = { hp: 400, cost: 100, buildTime: 1 };
+  const m = matchWith(sited());
+  m.money[0] = 0;
+  assert.deepEqual(orderPlace(m, 0, 'test', SPOT.x, SPOT.z), { ok: false, reason: 'locked' });
+  assert.equal(missingUnlock(m, 0, 'test'), 'workshop');
+  STRUCTURE_NAMES.workshop = 'Workshop';
+  try {
+    assert.deepEqual(cardStateInto('test', 1000, 0, {}, 'workshop'), { state: 'locked', note: 'Needs Workshop' });
+  } finally { delete STRUCTURE_NAMES.workshop; }
+  m.money[0] = 10000;
+  assert.ok(orderPlace(m, 0, 'workshop', SPOT.x, SPOT.z - 30).ok);
+  assert.equal(missingUnlock(m, 0, 'test'), 'workshop', 'not finished yet');
+  run(m, 40);
+  assert.equal(missingUnlock(m, 0, 'test'), null);
+  assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
 });

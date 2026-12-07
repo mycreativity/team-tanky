@@ -398,13 +398,16 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 }
 #build-sheet[hidden], #build-hint[hidden], #build-confirm[hidden] { display: none; }
 #controls .build-card {
-  width: 96px; height: 64px; padding: var(--space-1) var(--space-2);
+  width: 96px; height: 84px; padding: var(--space-1) var(--space-2);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font: 700 var(--text-m)/1 var(--font-ui);
 }
+#controls .build-card .build-picture { height: 28px; width: auto; pointer-events: none; }
+#controls .build-card .build-picture[hidden] { display: none; }
+#controls .build-card[data-state="short"] .build-picture, #controls .build-card[data-state="full"] .build-picture, #controls .build-card[data-state="locked"] .build-picture { opacity: 0.45; }
 #controls .build-card .build-name { font: 600 var(--text-s)/1 var(--font-ui); }
 #controls .build-card .build-note { font: 600 var(--text-xs)/1 var(--font-ui); color: var(--lose); }
-#controls .build-card[data-state="short"], #controls .build-card[data-state="full"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#controls .build-card[data-state="short"], #controls .build-card[data-state="full"], #controls .build-card[data-state="locked"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
 #build-hint {
   position: absolute;
   left: 50%;

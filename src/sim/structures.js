@@ -42,7 +42,7 @@ import { baseOf, islandCentre } from './match.js';
 import { navOf } from './salvage.js';
 import { addSoot } from './hq.js';
 import { DOOR_COUNT, doorPlane } from './doors.js';
-import { visibleTo } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
 import { baseDistance, baseGroundRange } from '../world/level.js';
 import { TANK_RADIUS, blockBases, blockCircle, forEachCellInCircle, regionAt, relabelRegions } from '../world/navgrid.js';
@@ -56,6 +56,13 @@ export const SEEN_EVERY = 0.5; // seconds of match time between two checks of wh
 
 /** The structure kinds (see the header). Filled by stories 06 and 05; tests add their own. */
 export const STRUCTURES = {};
+
+/** The kind a structure of `kind` needs finished first (STRUCTURES[kind].needs, e.g. 'workshop'), or null when it has it or needs none. */
+export function missingUnlock(match, side, kind) {
+  const need = STRUCTURES[kind]?.needs;
+  if (!need) return null;
+  return (match.structures ?? []).some((s) => s.side === side && s.kind === need && s.built >= 1 && !s.ruin) ? null : need;
+}
 
 export const isStructureId = (id) => id >= STRUCTURE_ID && id < STRUCTURE_END;
 /** True for a building target: an HQ (negative id) or a placed structure. */
@@ -143,7 +150,8 @@ export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
   if (!ok) return false;
   const [lo, hi] = baseGroundRange(level, fp);
   if (hi - lo > MAX_TILT) return false;
-  for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS) return false;
+  // An enemy unit the side cannot see does not refuse the spot (no oracle through the fog): placing nudges it out (leaveBlocked).
+  for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t)) return false;
   for (const w of match.wrecks) if (baseDistance(fp, w.x, w.z) < bodyRadius(w) + TANK_RADIUS) return false;
   const site = (level.baseSites ?? []).find((s) => s.side === side);
   if (site) {
@@ -163,11 +171,14 @@ function staysConnected(match, side, fp) {
   relabelRegions(scratch);
   const home = hqRegion(match, scratch, side);
   if (!home || hqRegion(match, scratch, 1 - side) !== home) return false;
-  const homeNow = hqRegion(match, nav, side);
+  // Before, on the same grid without wrecks: a unit cut off only by wrecks gets out once they are picked up, so it counts.
+  const before = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
+  relabelRegions(before);
+  const homeBefore = hqRegion(match, before, side);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue;
-    const now = planStart(nav, t);
-    if (!now || regionAt(nav, now.x, now.z) !== homeNow) continue; // cut off already (by wrecks): not this building's doing
+    const now = planStart(before, t);
+    if (!now || regionAt(before, now.x, now.z) !== homeBefore) continue; // cut off by the ground itself: not this building's doing
     const after = planStart(scratch, t);
     if (!after || regionAt(scratch, after.x, after.z) !== home) return false;
   }
@@ -176,12 +187,13 @@ function staysConnected(match, side, fp) {
 
 /**
  * The side places a structure of `kind` at (x, z) (see the header): {ok: true, id}, or {ok: false, reason}
- * 'ended' | 'kind' | 'cap' | 'money' | 'spot', checked in that order; nothing changes on a refusal.
+ * 'ended' | 'kind' | 'locked' | 'cap' | 'money' | 'spot', checked in that order; nothing changes on a refusal.
  */
 export function orderPlace(match, side, kind, x, z) {
   if (match.result) return { ok: false, reason: 'ended' };
   const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null, rule = RULES.structure?.[kind];
   if (!shape || !rule || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (missingUnlock(match, side, kind)) return { ok: false, reason: 'locked' };
   if (liveStructures(match, side, kind) >= shape.cap) return { ok: false, reason: 'cap' };
   if (match.money[side] < rule.cost) return { ok: false, reason: 'money' };
   if (!canPlace(match, side, kind, x, z)) return { ok: false, reason: 'spot' };
@@ -196,7 +208,7 @@ export function orderPlace(match, side, kind, x, z) {
   match.structures.push(s);
   blockStructure(match, s);
   match.events.push({ type: 'placed', id: s.id, side, kind, x: s.x, z: s.z, heading: s.heading });
-  if (match.stats) { const st = match.stats[side]; st.builtBy[kind] = (st.builtBy[kind] ?? 0) + 1; st.spent += rule.cost; }
+  if (match.stats) { const st = match.stats[side]; st.builtBy[kind] = (st.builtBy[kind] ?? 0) + 1; st.buildSpent += rule.cost; }
   return { ok: true, id: s.id };
 }
 

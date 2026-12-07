@@ -2,7 +2,7 @@
 // bought. Pure JavaScript (no DOM, no Three.js), part of the match's step
 // (src/sim/match.js), so the server, the sandbox and the tests count alike. No randomness.
 //
-// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, boughtBy, lostBy} (the last two per kind),
+// match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, buildSpent, boughtBy, lostBy} (the last two per kind),
 // plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
 // destroyed and lost count units).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
@@ -28,7 +28,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0 }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0 }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */

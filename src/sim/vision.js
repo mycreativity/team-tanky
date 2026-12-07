@@ -24,7 +24,7 @@
 
 import { RULES } from './rules.js';
 import { sampleHeight } from '../world/level.js';
-import { STRUCTURES } from './structures.js';
+import { STRUCTURES, STRUCTURE_ID } from './structures.js';
 
 export const VISION_CELL = 4; // metres per grid cell
 
@@ -151,7 +151,11 @@ export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
   switch (e.type) {
     case 'shot': return visibleTo(match, side, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
-    case 'hit': case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
+    case 'hit': {
+      if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
+      return visibleTo(match, side, e.x, e.z);
+    }
+    case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);

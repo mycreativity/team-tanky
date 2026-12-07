@@ -93,7 +93,7 @@ import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
-import { STRUCTURES, canPlace, candidateHexes, footprint, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit } from '../ui/moments.js';
@@ -357,6 +357,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     return _smoke;
   }
 
+  const _known = { structures: [] };
+  const missingOf = (kind) => { _known.structures = structures; return missingUnlock(_known, side, kind); };
   const liveOfKind = (kind) => structures.reduce((n, k) => n + (k.side === side && k.kind === kind && !k.ruin ? 1 : 0), 0);
   const _card = { state: 'ready', note: '' };
 
@@ -441,7 +443,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A card: placement mode for `kind` when it can be had now, else the refused cue. */
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
-      if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card).state !== 'ready') { cues?.fire('refused'); return; }
+      if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
       placing = kind; ghost = null; buildOpen = false; hexesAt = -Infinity; selStructure = null;
       cues?.fire('button');
       requestRender();
@@ -488,7 +490,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (placing) placementFrame(f);
       structView.setGhost(placing && ghost ? ghost : null, side ?? 0, nowS() < badUntil);
       if (play.buildMode) {
-        play.buildMode.update({ open: buildOpen, placing, money: f.money?.[side] ?? 0, live: liveOfKind });
+        play.buildMode.update({ open: buildOpen, placing, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf });
         let at = null;
         if (placing && ghost && camera && size) {
           _v.set(ghost.x, sampleHeight(level, ghost.x, ghost.z) + ghost.height / 2, ghost.z).project(camera);
@@ -531,15 +533,6 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets, as the HQ
-      if (!selection.count()) { // an own building: selected (its outline and bar), not a unit selection
-        const own = structures.find((k) => {
-          if (k.side !== side || k.ruin || k.built < 1) return false;
-          const p = project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
-          return p && Math.hypot(p.x - x, p.y - y) <= p.r;
-        });
-        selStructure = own ? (selStructure === own.id ? null : own.id) : null;
-        if (own) { cues?.fire('button'); return; }
-      } else selStructure = null;
       const all = units.concat(result ? [] : hqs.filter((h) => h.hp > 0), foes);
       const screen = new Map(), wreckScreen = new Map();
       for (const u of all) {
@@ -549,6 +542,17 @@ export function createOnline(level, stage, terrain, models, wear, {
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
       for (const w of wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
+      // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
+      const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
+      const own = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin && k.built >= 1
+        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
+      if (own) {
+        selStructure = selStructure === own.id ? null : own.id;
+        if (selection.count()) { selection.clear(); showSelection(); }
+        cues?.fire('button');
+        return;
+      }
+      selStructure = null;
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units: all, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
