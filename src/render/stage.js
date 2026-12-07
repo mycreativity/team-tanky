@@ -164,7 +164,7 @@ const HAZE_GLSL = /* glsl */ `
     float seen = mix(fg.r, fg.g, uFogT);
     float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
     vec3 fogged = mix(vec3(lum), gl_FragColor.rgb, 0.45) * 0.62;
-    fogged = mix(fogged, uHazeAway * 0.6, 0.22);
+    fogged = mix(fogged, uHazeAway * 0.6, 0.3);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogged, (1.0 - seen) * uFogAmt);
   }
 }

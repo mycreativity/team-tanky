@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { buildVisionGrid, createVisionGrid } from '../sim/vision.js';
 import { hazeUniforms } from './stage.js';
 
-export const FOG_STRENGTH = 0.8; // view constant (not a RULES value): how far fogged ground goes towards its fogged colour (about 35 to 40 % darker overall, see stage.js)
+export const FOG_STRENGTH = 0.9; // view constant (not a RULES value): how far fogged ground goes towards its fogged colour (about 40 to 45 % darker overall, see stage.js; owner 7 December 2026: a little denser)
 export const UPDATE_S = 0.25; // seconds between vision updates
 export const EASE_S = 0.3; // seconds the picture takes to follow an update
 const EDGE = 14; // metres, the soft rim of a vision circle
