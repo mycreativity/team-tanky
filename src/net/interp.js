@@ -158,7 +158,7 @@ export function createSnapshotBuffer({
 function unit(t, x, z, heading, turret, hp, mud, speed) {
   return {
     id: t.id, side: t.side, kind: t.kind, x, z, heading, turret, hp, mud, speed,
-    tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, exit: t.exit ?? null, // from the newer snapshot, not interpolated
+    tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, autoRepair: t.autoRepair ?? false, repair: t.repair ?? null, exit: t.exit ?? null, // from the newer snapshot, not interpolated
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: turret,
   };
 }

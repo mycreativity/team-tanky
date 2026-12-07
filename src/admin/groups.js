@@ -6,6 +6,8 @@ import { RULES } from '../sim/rules.js';
 export const GROUPS = { light: 'Light tank', heavy: 'Heavy tank', salvage: 'Salvage tank', hq: 'Base' };
 export const BY_KEY = {
   income: 'Money and buying', startMoney: 'Money and buying', cost: 'Money and buying', unitCap: 'Money and buying',
+  buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', repair: 'Repair', exitSpeed: 'Build queue',
+  scrap: 'Scrap', scrapRadius: 'Scrap',
   buildTime: 'Build queue', buildQueueMax: 'Build queue', doorTime: 'Build queue', exitSpeed: 'Build queue',
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover',
   damageSlow: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
@@ -38,8 +40,8 @@ const SALVAGE = {
   crater: 'Always 0: the salvage tank fires no shells, so this does nothing.',
   towSpeedFactor: 'Share of its normal speed while it tows a wreck. Higher (1 = full speed): deliveries are quicker; lower: the slow trip home is riskier.',
   deliverRadius: 'Metres around the own base centre where a towed wreck counts as delivered and pays out. Higher: it can drop the load from further away; lower: it must drive closer in.',
-  ownShare: 'Share of the price of the wreck\'s tank paid when an own wreck is delivered (0.3 = 30 %). Higher: recovering your own losses pays more.',
-  enemyShare: 'Share of the price of the wreck\'s tank paid when an enemy wreck is delivered (0.5 = 50 %). Higher: stealing enemy wrecks pays more.',
+  ownShare: 'Share of the price of the wreck\'s tank paid when an own wreck is delivered (0.35 = 35 %). Higher: recovering your own losses pays more.',
+  enemyShare: 'Share of the price of the wreck\'s tank paid when an enemy wreck is delivered (0.25 = 25 %). Higher: stealing enemy wrecks pays more.',
   dangerRange: 'Metres from a wreck within which an enemy tank makes automatic mode skip it. Higher: auto mode is more careful; lower: it takes more risks.',
   pickupSlack: 'Metres beyond touching at which the crane still picks up a wreck. Higher: pickup is more forgiving; lower: it must line up closely.',
   skipTime: 'Seconds automatic mode keeps trying a wreck it found no route to before it leaves it alone. Higher: more patience; lower: gives up sooner.',
@@ -81,6 +83,12 @@ const E = {
   startMoney: 'Money each side has at the start. Higher: an instant first buy; 0: everyone waits for income.',
   'cost.light': 'Price of a light tank. Higher: fewer light tanks per minute; lower: more of them.',
   'cost.heavy': 'Price of a heavy tank. Higher: heavies are rarer; lower: they come quickly.',
+  'scrap.heap': 'Money paid for delivering a scrap heap, to whichever side tows it home (neutral scrap has no owner). Higher: the scrapyard is worth more fighting for.',
+  'scrap.car': 'Money paid for delivering a scrap car wreck, to whichever side tows it home. Higher: the small cars around the island are worth a trip.',
+  'scrap.bars': 'Money paid for delivering a bundle of steel bars, to whichever side tows it home. Higher: bars are worth more.',
+  'scrapRadius.heap': 'Body radius in metres of a scrap heap: the ground it blocks and how close a salvage tank must come to lift it.',
+  'scrapRadius.car': 'Body radius in metres of a scrap car wreck: the ground it blocks and how close a salvage tank must come to lift it.',
+  'scrapRadius.bars': 'Body radius in metres of a bundle of steel bars: the ground it blocks and how close a salvage tank must come to lift it.',
   'cost.salvage': 'Price of a salvage tank. Higher: fewer salvagers, so wrecks stay on the field longer.',
   unitCap: 'Most tanks a side may have, live plus queued (wrecks do not count). Higher: bigger armies; lower: smaller, more tactical fights.',
   'buildTime.light': 'Seconds the base needs to build one light tank. Higher: slower reinforcements; lower: faster.',
@@ -89,6 +97,10 @@ const E = {
   buildQueueMax: 'Units a side may have in its build queue (the one being built plus those waiting). Higher: more can be queued ahead; lower: buying must be paced.',
   doorTime: 'Seconds the garage door takes to open, and again to close. Higher: a longer wait before each unit rolls out; lower: quicker exits.',
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
+  'repair.rate': 'Hit points a tank gets back every second inside the repair door (free). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
+  'repair.autoBelow': 'Share of its health below which a tank with Auto repair on drives home for repair by itself (0.4 = below 40 %). Higher: tanks leave the fight sooner; 0: auto repair never starts.',
+  'repair.grace': 'Seconds Auto repair leaves a tank alone after you cancel its trip to the repair door with a move, attack or salvage order. Higher: your order is not undone for longer; 0: a hurt tank turns back at once.',
+  'repair.quietTime': 'Seconds no enemy may have been within a tank\'s gun range before Auto repair sends it home. Higher: it keeps fighting longer; 0: it leaves as soon as it is hurt enough.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 

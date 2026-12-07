@@ -553,6 +553,7 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-xs); background: var(--health); transform-origin: left center; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
 #health-bars .health-bar[data-tone="critical"] .health-fill { background: var(--danger); }
+#health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--you); }
 
 
 /* The online lobby (ui/play_overlay.js): a card in the middle with [Play] or [Rematch], and a
@@ -1095,5 +1096,6 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 }
 #options[hidden] { display: none; }
 #controls .option-button { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--space-4); font: 700 var(--text-m)/1 var(--font-ui); }
+#controls .option-status { align-self: center; padding: 0 var(--space-3); font: 700 var(--text-s)/1 var(--font-ui); color: var(--ink); }
 #controls .option-button[aria-pressed="true"] { background: var(--you); color: var(--ink-dark); }
 html[data-lobby]:not([data-lobby="playing"]) #options { display: none; }

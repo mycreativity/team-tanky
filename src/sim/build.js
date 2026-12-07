@@ -26,13 +26,14 @@ import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank } from './drive.js';
 import { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted } from './doors.js';
 import { finishDock } from './salvage.js';
+import { beginFix, stepFix, stepRepair } from './repair.js';
 
 export { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted }; // the doors live in doors.js (build, salvage; the list is the place to add one)
 export const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
 const EXIT_TURN = 3; // rad/s a scripted tank turns to the direction of its leg
 
 export function createBuild() {
-  return [0, 1].map(() => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, roomId: null }));
+  return [0, 1].map(() => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, repairId: null, repairSeq: 0, roomId: null }));
 }
 
 /** Units of `side` queued or waiting to drive out (they count against RULES.unitCap). */
@@ -43,7 +44,7 @@ export function pendingCount(match, side) {
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
-  return !!match.build?.some((b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null);
+  return !!match.build?.some((b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null);
 }
 
 /** Puts `kind` at the end of the side's queue; the caller has checked the limits. */
@@ -74,8 +75,14 @@ export function stepBuild(match, spawnSpot, makeRoom) {
       if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
       if (!t || t.hp <= 0 || !t.exit) b.dockId = null;
     }
+    if (b.repairId !== null) { // the repair door's trip (repair.js): one tank at a time
+      const t = match.tanks.find((k) => k.id === b.repairId);
+      if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
+      if (!t || t.hp <= 0 || !t.exit) b.repairId = null;
+    }
     if (b.exitId === null && b.ready.length) startExit(match, side, spawnSpot, makeRoom);
   }
+  stepRepair(match);
 }
 
 function startExit(match, side, spawnSpot, makeRoom) {
@@ -102,6 +109,7 @@ function startExit(match, side, spawnSpot, makeRoom) {
 function stepExit(match, t, spawnSpot) {
   const e = t.exit;
   e.t += SIM_DT;
+  if (e.fix) { stepFix(match, t); return; } // inside the repair door, mending
   if (!e.arrived) {
     t.prevX = t.x; t.prevZ = t.z; t.prevHeading = t.heading; t.prevTurret = t.turret;
     const s = Math.min(e.len, Math.max(0, e.t - e.go) * RULES.exitSpeed);
@@ -114,6 +122,7 @@ function stepExit(match, t, spawnSpot) {
       if (!t.tow) t.turret = t.heading; // a crane with a load follows it (combat.js)
     }
     if (e.plane) e.hid = hiddenBits(t, e.plane);
+    if (e.repair && e.enter && ((e.hid & 1) || s >= e.len)) { beginFix(t); return; } // wholly inside: the door shuts and the mending starts
     if (e.enter && ((e.hid & 2) || s >= e.len)) { finishDock(match, t); return; } // the wreck is inside: paid, gone, the tank turns round and drives out
     if (s >= e.len) {
       if (e.plane || !spotTaken(match, t)) e.arrived = true;

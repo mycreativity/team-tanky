@@ -20,10 +20,10 @@
 // sim's atan2(dz, dx)) it turns to at LAUNCHER_RATE rad/s (update's dt); the HQ's shot events call it.
 // It is not part of the cached sun map (it moves), but casts a normal shadow.
 //
-// The garage doors (t33 build, t34 salvage; src/sim/doors.js DOORS lists them): the model's vehicle bay is open to the
+// The garage doors (t33 build, t34 salvage, t40 repair on the vehicle bay's outer side wall; src/sim/doors.js DOORS lists them): the model's vehicle bay is open to the
 // front, so each base gets separate simple roller doors (boxes in the side's paint colour, not in the exported model):
 // the build door in the bay's opening (measured on tools/blender/kit/base_hq.py's bay), the salvage door on the command
-// block's outer side wall, in front of a dark panel that reads as the opening. update's
+// block's outer side wall (the repair door likewise on the bay's), in front of a dark panel that reads as the opening. update's
 // third argument `doors` (index side * DOOR_COUNT + door, doors.js doorWanted) says whether a door is wanted open (1)
 // or shut (0) (a unit is passing it); a door rolls up (its height shrinks into the lintel) or down
 // at 1 / RULES.doorTime a second. Only the door's own change touches anything; `animating` is true while a door

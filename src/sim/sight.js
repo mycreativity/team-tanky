@@ -36,7 +36,7 @@
 // (combat.js SIGHT_EVERY).
 
 import { baseGroundRange, propColliders, sampleHeight } from '../world/level.js';
-import { RULES } from './rules.js';
+import { RULES, bodyRadiusOf } from './rules.js';
 
 export const TREES_BLOCK = false; // the ruling: trees give cover, they do not block the line
 export const SIGHT_STEP = 1; // metres between terrain samples along the line
@@ -117,7 +117,7 @@ export function lineClear(level, a, b, wrecks = []) {
   }
   for (const w of wrecks) {
     const top = sampleHeight(level, w.x, w.z) + WRECK_TOP;
-    if (blocks(a, dx, dy, dz, { x: w.x, z: w.z, r: WRECK_R * RULES[w.kind].bodyRadius, top })) return false;
+    if (blocks(a, dx, dy, dz, { x: w.x, z: w.z, r: WRECK_R * bodyRadiusOf(w.kind), top })) return false;
   }
   // The blockers in the bins under the line's bounding box, each tested once.
   const g = sightBlockers(level);

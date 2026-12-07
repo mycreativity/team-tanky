@@ -37,10 +37,10 @@ const home = (side) => baseOf(level, side);
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 const salvageAt = (side, p, extra = {}) => ({ side, kind: 'salvage', x: p.x, z: p.z, heading: side === 0 ? 0 : Math.PI, ...extra });
 
-test('RULES.salvage values: cost 150, ownShare 0.30, enemyShare 0.50, towSpeedFactor < 1, hp equals light hp', () => {
+test('RULES.salvage values: cost 150, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
   assert.equal(RULES.cost.salvage, 150);
-  assert.equal(RULES.salvage.ownShare, 0.3);
-  assert.equal(RULES.salvage.enemyShare, 0.5);
+  assert.equal(RULES.salvage.ownShare, 0.35);
+  assert.equal(RULES.salvage.enemyShare, 0.25);
   assert.ok(RULES.salvage.towSpeedFactor < 1);
   assert.equal(RULES.salvage.hp, RULES.light.hp);
   assert.equal(RULES.salvage.range, 0);
@@ -114,8 +114,8 @@ test('a loaded tank is slower by towSpeedFactor', () => {
   assert.ok(Math.abs(ratio - RULES.salvage.towSpeedFactor) < 0.05 * RULES.salvage.towSpeedFactor, `ratio ${ratio}`);
 });
 
-test('after pickup it drives home itself and delivers: money += 30 for an own light wreck, 50 for an enemy light, 125 for an enemy heavy', () => {
-  for (const [side, kind, value] of [[0, 'light', 30], [1, 'light', 50], [1, 'heavy', 125]]) {
+test('after pickup it drives home itself and delivers: money += 35 for an own light wreck, 25 for an enemy light, 63 for an enemy heavy', () => {
+  for (const [side, kind, value] of [[0, 'light', 35], [1, 'light', 25], [1, 'heavy', 63]]) {
     const w = near(0, 70);
     const m = setup([salvageAt(0, near(0, 40))], [{ id: 900, side, kind, x: w.x, z: w.z }]);
     const s = m.tanks[0];
@@ -298,7 +298,7 @@ test('a fetch whose wreck was taken by the enemy salvage tank first clears and n
   assert.equal(ev.filter((e) => e.type === 'towed').length, 1);
   assert.equal(ev.filter((e) => e.type === 'salvaged').length, 1);
   assert.equal(a.fetch, null);
-  assert.equal(m.money[0] + m.money[1], 30, 'own light wreck for side 1: paid once to its taker');
+  assert.equal(m.money[0] + m.money[1], 35, 'own light wreck for side 1: paid once to its taker');
 });
 
 test('an unreachable nearest wreck: auto searches at most 3 routes per AUTO_EVERY and goes for the next', () => {

@@ -59,6 +59,8 @@
 // light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap and the money are checked first),
 // and only when its build queue is empty (one unit at a time: no money locked up in the queue; src/sim/build.js). A new salvage tank gets {type: 'auto'} at
 // the next think.
+// Repair (t40): a retreated tank below RULES.repair.autoBelow of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen) gets
+// {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -71,6 +73,10 @@ import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, orderMove, orderBuy } from './match.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
+import { orderRepair } from './repair.js';
+
+const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to send a hurt tank home
+const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { canAfford } from './money.js';
 import { effectiveRange, hasGun, orderAttack } from './combat.js';
 import { hqId } from './hq.js';
@@ -175,6 +181,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   const orders = [];
+  const repairAt = new Map(); // tank id -> match time before which it is not sent for repair again
   /** A move of tank t towards its role's goal (varied by its failures); false when none. */
   function sendHome(match, t, m, why) {
     let p = roleGoal(m);
@@ -206,7 +213,7 @@ export function createBot(side, { seed = 1 } = {}) {
     const now = match.time;
     bad = bad.filter((b) => b.until > now);
 
-    const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet
+    const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
     const combat = mine.filter((t) => hasGun(t.kind));
     const salvage = mine.filter((t) => t.kind === 'salvage');
     if (salvage.length) everSalvage = true;
@@ -244,6 +251,14 @@ export function createBot(side, { seed = 1 } = {}) {
         const m = mem.get(t.id);
         if (m.role === 'retreat') { m.role = 'hold'; m.lastStand = true; m.goal = null; m.fails = 0; fighting.push(t); }
       }
+    }
+
+    // Repair: a retreated tank below RULES.repair.autoBelow of its hp, with no enemy near (as last seen), goes through the repair door.
+    const unsafe = (t) => foes.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
+    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && t.hp < RULES.repair.autoBelow * RULES[t.kind].hp && !(repairAt.get(t.id) > now) && !unsafe(t));
+    if (hurt.length) {
+      for (const t of hurt) { repairAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); }
+      orders.push({ type: 'repair', ids: hurt.map((t) => t.id), why: 'repair' });
     }
 
     // 2. Focus fire on the weakest enemy in range.
@@ -437,7 +452,8 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
     const r = o.type === 'move' ? orderMove(match, bot.side, o.ids, o.x, o.z)
       : o.type === 'buy' ? orderBuy(match, bot.side, o.kind)
       : o.type === 'salvage' ? orderSalvage(match, bot.side, o.ids, o.wreck)
-      : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on) : orderAttack(match, bot.side, o.ids, o.target);
+      : o.type === 'auto' ? orderAuto(match, bot.side, o.ids, o.on)
+      : o.type === 'repair' ? orderRepair(match, bot.side, o.ids) : orderAttack(match, bot.side, o.ids, o.target);
     const dt = clock() - t0;
     stats.why[o.why] = (stats.why[o.why] ?? 0) + 1;
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);
