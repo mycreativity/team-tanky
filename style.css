@@ -420,7 +420,7 @@ html[data-lobby]:not([data-lobby="playing"]) #buy { display: none; }
 #match-hud .side-enemy { box-shadow: inset 0 -3px 0 var(--enemy); }
 /* The force count (ui/force_count.js) between each label and the middle of the row: a pip per tank, a heavy's larger;
    a lost tank's pip dims. */
-#match-hud .force { display: flex; align-items: center; gap: 3px; }
+#match-hud .force { display: flex; align-items: center; gap: 3px; min-width: 40px; min-height: 9px; } /* room for a few pips: the force starts empty (buy first) and must not make the bar jump */
 #match-hud .force-enemy { flex-direction: row-reverse; }
 #match-hud .pip { flex: none; border-radius: 50%; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
 #match-hud .force-enemy .pip { background: var(--enemy); }

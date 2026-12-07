@@ -1,5 +1,6 @@
 // The salvage tank in the sim (src/sim/salvage.js): towing, delivery, automatic mode, its orders,
 // and the gunless rules in combat.js.
+import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TANK_RADIUS, blockCircle, buildNavGrid, relabelRegions, speedAt } from '../src/world/navgrid.js';

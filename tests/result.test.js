@@ -1,5 +1,6 @@
 // The duel result (src/sim/result.js) and what the rings' removal left behind: no capture or
 // score keys in RULES or in a match, a flat income, the base kill, the clock, the 'ended' freeze.
+import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
