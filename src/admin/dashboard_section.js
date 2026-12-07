@@ -1,7 +1,6 @@
 // The Dashboard section of ?admin (t43): insights from the game log (GET /admin/api/games, same token as publishing),
 // as stat tiles and plain-HTML bars. The numbers come from insights.js.
 import { insights } from './insights.js';
-import { LEVELS } from '../net/levels.js';
 
 export const DASH_CSS = `
 .adm .dash{max-width:1100px}
@@ -49,7 +48,7 @@ export function renderInsights(r) {
 /** Builds the pane; returns {refresh}. The games are fetched on build and on [Refresh]. */
 export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...a) => fetch(...a) }) {
   pane.innerHTML = `<div class="dash"><div class="dash-bar"><select id="dmode" aria-label="Mode"><option value="">All modes</option><option>online</option><option>computer</option><option>auto-bot</option></select>
-    <select id="dlvl" aria-label="Level"><option value="">All levels</option>${LEVELS.map((l) => `<option value="${esc(l.name)}">${esc(l.label)}</option>`).join('')}</select>
+    <select id="dlvl" aria-label="Level"><option value="">All levels</option></select>
     <button id="dref">Refresh</button></div><div id="dbody" role="status"></div></div>`;
   const $ = (id) => pane.querySelector(`#${id}`);
   let games = null;
@@ -66,6 +65,9 @@ export function createDashboardSection({ pane, storage, tokenKey, fetchFn = (...
       if (r.status === 503) return say('The server has no ADMIN_TOKEN (32+ characters), so the game log is not available here.');
       if (!r.ok) return say(`The server answered ${r.status}.`);
       games = (await r.json()).games ?? [];
+      const keep = $('dlvl').value; // the level options come from the games, so every logged level can be picked
+      $('dlvl').innerHTML = '<option value="">All levels</option>' + [...new Set(games.map((g) => g.level).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+      $('dlvl').value = games.some((g) => g.level === keep) ? keep : '';
       draw();
     } catch { say('The server did not answer.'); }
   }
