@@ -5,6 +5,7 @@
 // A match is compared by identity with assert.ok(x === y), never assert.equal: a failing
 // assert.equal prints and diffs the whole match (its navigation grid too), which takes minutes.
 
+import './helpers/old_opening.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';

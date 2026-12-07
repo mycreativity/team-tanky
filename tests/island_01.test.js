@@ -12,6 +12,7 @@
 // the bases facing the centre, and a group of eight crosses the Old Bridge single file and
 // drives up the Tableland's gully ramp.
 
+import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';

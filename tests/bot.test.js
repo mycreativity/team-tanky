@@ -3,6 +3,7 @@
 // can be chosen on (src/net/levels.js), the orders it gives, its behaviours
 // (salvage buying and auto, the base strike, defence, focus fire, pulling back, dead ends) and its cost.
 
+import './helpers/old_opening.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
