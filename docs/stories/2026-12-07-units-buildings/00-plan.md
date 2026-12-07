@@ -101,7 +101,7 @@ Existing for comparison: Jackal 100 money / 110 hp / range 30 / 10 dmg per 1.0 s
 
 ## Risks
 
-1. **The HIMARS against the base.** The HQ is always visible and shells at it always hit today. A 110 m launcher outranges the Hornet (35 m) by far. Defaults in 01 (half damage to buildings, a hit draw for rockets at buildings, 6 s reveal after a volley, 90 hp) bring one launcher to about 17 minutes for an HQ alone. Needs a balance run (`tools/balance.mjs --bots`) and the owner's call.
+1. **The HIMARS against the base.** The HQ is always visible and shells at it always hit today. A 110 m launcher outranges the Hornet (35 m) by far. Defaults in 01 (half damage to buildings, a hit draw for rockets at buildings, 6 s reveal after a volley, 90 hp) bring one launcher to about 13 to 17 minutes for an HQ alone (depending on its distance). Needs a balance run (`tools/balance.mjs --bots`) and the owner's call.
 2. **No Bison before the Workshop.** Matches start with 200 money and no units. With a 300 Workshop the first Bison comes about two minutes in. The opening changes: more Jackals and Hares. Watch the bot-vs-bot match length.
 3. **Placement can break the island.** A building in a choke can cut the bases apart or trap units. 09 has a connectivity check on a scratch copy of the grid, run on the server for every placement. It must also keep `nav.baseSpeed` in step, or a wreck pick-up reopens the building's cells.
 4. **Determinism.** Crushing, volleys, mines and building construction all run inside the step. Each story fixes its order (`match.tanks`, then HQs, then structures, then mines by id) and its rng draws. Each has a two-run determinism test.
@@ -116,7 +116,7 @@ Existing for comparison: Jackal 100 money / 110 hp / range 30 / 10 dmg per 1.0 s
 Asked in Dutch-friendly short form; each story repeats its own. Defaults are what will be built if there is no answer.
 
 **Balance and rules**
-1. HIMARS and the base: one launcher needs about 17 minutes alone to kill an HQ with the defaults. Stronger? (01; default as proposed)
+1. HIMARS and the base: one launcher needs about 13 to 17 minutes alone to kill an HQ with the defaults. Stronger? (01; default as proposed)
 2. HIMARS fires at anything its side sees (needs scouts), not only what it sees itself. OK? (01; default yes)
 3. HIMARS is visible to the enemy for 6 s after each volley. OK? (01; default yes)
 4. Splash hurts own units? (10; default no)

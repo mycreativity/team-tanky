@@ -69,6 +69,7 @@ Builder's constants (not RULES): `EYE_INFANTRY = 1.7` m (vision.js; they see ove
   - An **infantry** squad avoids every live unit and wreck (as tanks do).
   - A **vehicle** avoids own infantry (no friendly crush, it steers round them) but **not enemy infantry**: leave those out of the vehicle's `others` list. So it drives straight over them.
   - Build the lists once per step: `bodiesFor(side, vehicle)`; keep it allocation-light (two pre-filtered arrays per side).
+- Overlaps: a parked or slow enemy vehicle can end up on top of a squad (it ignores them). `stepDrive` already refuses only steps that bring a body **closer** to a circle it overlaps (`drive.js`, the overlap test near line 546), so a squad can always walk out from under a vehicle. Keep that, and add a test: a squad under a parked enemy tank walks out when ordered.
 - Yielding (`giveWay`): infantry never ask a vehicle to yield and are asked like any idle unit.
 
 ### Crushing

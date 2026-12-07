@@ -26,7 +26,7 @@ New file `src/sim/kinds.js` (pure data, no DOM):
 export const KINDS = {
   light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', code: 1, engine: 'light', shot: 'light' },
   heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', code: 2, engine: 'heavy', shot: 'heavy' },
-  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', code: 3, engine: 'heavy', shot: null },
+  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', code: 3, engine: 'salvage', shot: null }, // no loop exists: see soundscape row
 };
 export const UNIT_KINDS = Object.keys(KINDS);
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
@@ -49,7 +49,7 @@ The order of `UNIT_KINDS` is the buy-button order and the admin group order.
 | `src/ui/names.js` | `UNIT_NAMES` | unchanged file; the test checks every kind has a name |
 | `src/ui/buy_panel.js` | `BUY_KINDS`, `BUY_IMAGE` | `BUY_KINDS = UNIT_KINDS`, `BUY_IMAGE[k] = assets/ui/tank_${k}.png` (same files) |
 | `src/audio/mix.js` `eventSound` | `kindOf(e.id) === 'heavy' ? 'shot_heavy' : 'shot_light'` | `shot_${KINDS[kind]?.shot ?? 'light'}`, so story 04 can add `shot_mg` with one table entry |
-| `src/audio/soundscape.js` | engine names keyed `light`/`heavy` | `KINDS[kind].engine` picks the loop pair (salvage keeps using the heavy pair, as it does today through its fallback; check what it does now and keep it) |
+| `src/audio/soundscape.js`, `src/audio/ambience.js` | `SOUND_NAMES.idle/drive` keyed `light`/`heavy`; `ENGINE_TOP = {light: 9, heavy: 6, salvage: 7}` | `KINDS[kind].engine` picks the loop pair. **Found while writing:** `ENGINE_TOP` has `salvage`, so an engine slot keeps kind `'salvage'`, but `SOUND_NAMES` has no salvage loop, so `audio.loop(names.idle['salvage'])` gets `undefined`: the Mule probably plays no engine. Keep today's behaviour in this refactor and report it; fixing it (the Mule on the heavy pair, `engine: 'heavy'`) is a one-line follow-up the owner can approve. |
 | `src/render/combat_view.js` line ~406 | `kindOf(e.id) === 'heavy'` for the shot flash size | a size table keyed by `KINDS[kind].shot` |
 | `src/render/tank_view.js` | placeholder sizes `kind === 'heavy'`, `kind === 'salvage'` | a small per-kind table in the file; the model name stays `tank_${kind}` |
 | `src/ui/force_count.js` | `kind === 'light'` pip ordering | pip size and order from a per-kind table in the file |

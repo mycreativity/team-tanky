@@ -63,7 +63,7 @@ The enemy HQ is always visible, and today every shell at an HQ hits with no draw
 Mitigations in this story (defaults, all tunable):
 
 - `buildingShare` 0.5.
-- Rockets at a building **do** draw for a hit (not the HQ's sure hit): use the normal hit chance with distance. At 110 m that is about 45 %, so the real number is about 1.5 hp a second per launcher (17 minutes alone: longer than a match).
+- Rockets at a building **do** draw for a hit (not the HQ's sure hit): use the normal hit chance with distance (`hitChance` measures to the HQ centre, the range check uses the footprint gap). At 110 m that is about 45 %; an attack order parks it at `ATTACK_RING` 0.8, about 88 m, where it is about 55 %. One volley cycle is 1.5 s of rockets plus 18 s reload. So one launcher does about 1.5 to 1.9 hp a second to an HQ: **about 13 to 17 minutes alone**, longer than a match.
 - `revealTime` 6 s: every volley shows the enemy where it is.
 - It is fragile (90 hp) and has a minimum range.
 
@@ -184,7 +184,7 @@ The standard smoke shares. When destroyed, the pod's rockets "cook off": two or 
 ## Open questions
 
 1. **Name:** "Scorpion" (proposal; alternatives Rhino, Mantis). Avoid the real name HIMARS on screen?
-2. **Base siege:** with the defaults one launcher takes about 17 minutes to kill an HQ alone (hit draws and half damage). Is that the strength he wants for "can hit the base"? Or stronger?
+2. **Base siege:** with the defaults one launcher takes about 13 to 17 minutes to kill an HQ alone (hit draws and half damage). Is that the strength he wants for "can hit the base"? Or stronger?
 3. **Indirect fire:** it fires at anything its side sees. Or must it see the target itself like every other unit? Default: side vision (needs scouts).
 4. **Reveal after firing:** 6 s visible to the enemy. OK?
 5. **Hold fire:** should there be a [Hold fire] toggle so it does not give its position away by auto-firing? Default: no button, it auto-fires.

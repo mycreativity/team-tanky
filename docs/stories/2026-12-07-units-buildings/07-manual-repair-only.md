@@ -43,7 +43,7 @@ The bot still needs a "hurt enough to go home" share. It moves into `src/sim/bot
 - `src/sim/drive.js` `createTank`: drop `autoRepair: false` and `quiet: 0`; keep `repair: null`. Update the comment on that line.
 - Cancelling a trip: `match.js` `endOrders`, `combat.js` `orderAttack` (line ~194) and `salvage.js` (line ~142) set `t.repairAt = match.time + RULES.repair.grace`. Change all three to `t.repair = null` only.
 - `src/sim/combat.js` `matchBusy` (line ~572): drop the `t.autoRepair && t.hp < RULES.repair.autoBelow * ...` term.
-- `src/sim/bot.js`: replace `RULES.repair.autoBelow` (header comment and line ~270) with `REPAIR_BELOW`. Behaviour stays the same.
+- `src/sim/bot.js`: replace `RULES.repair.autoBelow` (header comment and line ~270) with `REPAIR_BELOW`. Behaviour stays the same. The bot's own `const repairAt = new Map()` (line ~190, the `REPAIR_RETRY` memory) is unrelated to `tank.repairAt` and **must stay**: rename it `repairRetryAt` so the grep below is clean.
 
 ## Protocol
 
@@ -98,7 +98,7 @@ Nothing (no Auto repair field was logged).
 
 ## Acceptance criteria
 
-- [ ] `grep -rn "autoRepair\|Auto repair\|autoBelow\|quietTime\|repair.grace\|repairAt" src server tests` finds nothing except `REPAIR_BELOW` in bot.js.
+- [ ] `grep -rn "autoRepair\|Auto repair\|autoBelow\|quietTime\|repair.grace\|repairAt" src server tests` finds nothing (the bot's map is renamed `repairRetryAt`; `REPAIR_BELOW` does not match).
 - [ ] Selecting any unit never shows [Auto repair].
 - [ ] A tank at 10 % hp standing alone at the base for a minute does not go for repair.
 - [ ] [Repair] still works end to end, online and in `?sandbox` (queue, door, rate, drive-out).

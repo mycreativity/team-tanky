@@ -39,7 +39,7 @@ This story adds only `splashFriendly` and the code. `splash`/`splashShare` arriv
 export function blast(match, x, z, r, dmg, share, side, by, skip, dead)
 ```
 
-- Called from `land()` after the direct hit or the miss, when `s.splash > 0` (copy `rule.splash` and `rule.splashShare` onto the shell in `fireShell`, as `damage` and `crater` are, since the shooter may be gone).
+- Called from `land()` when `s.splash > 0`, on **every** branch: `land()` today returns early after an HQ hit and after a tank hit or wreck strike, so the call must sit in each of the three hit branches as well as the miss path (or restructure `land()` to fall through to one blast call at the end) (copy `rule.splash` and `rule.splashShare` onto the shell in `fireShell`, as `damage` and `crater` are, since the shooter may be gone).
 - Order: `match.tanks` order, then `match.hqs`, then `match.structures` (by id). Deterministic, no rng.
 - Each damaged unit gets a `'hit'` event with `splash: true` and the same fields as a direct hit (`dx, dz` pointing away from the blast centre, for the soot mark on the hull).
 - A unit killed by splash goes on `dead` with `by` (the shooter), so `stepCombat` turns it into a wreck and stats credit the shooter's side. The kill credit works as today.

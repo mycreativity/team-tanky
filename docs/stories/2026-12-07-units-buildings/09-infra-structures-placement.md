@@ -111,6 +111,7 @@ Vision (fog, t47 on feat/polish) is terrain only and stays so (its documented sh
 
 ### Targeting and damage
 
+- **No fog leak through orders:** `orderAttack` refuses `'invalid'` for a structure id unless that structure's `seen[side]` is true (below). Today `server/lobby.js` `carryOut` only fog-checks ids found in `match.tanks`; structure ids are sequential from 200000 and easy to guess, and the attacker's route in `routes` would show where an unseen building stands. Put the check in `orderAttack` itself, so the bot and the sandbox get it too.
 - A structure is a target for an explicit attack order only (as the HQ): never auto-aimed, except turrets, which story 05 makes auto-aimable because they shoot back.
 - Generalise the HQ path: `hq.js` `targetOf(match, id)` returns a live structure for an id ≥ `STRUCTURE_ID`. `combat.js` `orderAttack` accepts it (enemy side only). `combat.js` `stepCombat` treats a structure target like the HQ (in range by footprint gap, line of sight to the nearest footprint point with `baseAimPoint`). `fireShell` hits a structure without an rng draw, as for the HQ (`atHq` becomes "is a building"). `land()` calls `damageStructure(match, s, dmg, by)`.
 - `damageStructure`: subtract, set `hitAt`, event `{type: 'hit', id, ...}` as for the HQ. At hp ≤ 0: `ruin = true`, `hp = 0`, event `{type: 'destroyed', id, side, kind: <structure kind>, x, z, heading, by}`, `addSoot(match, x, z, RULES.soot.structure)`. A structure under construction can be destroyed too (its money is lost).
