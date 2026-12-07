@@ -36,14 +36,20 @@ test('the buggy drives in standing water at min(dry, cap x waterFactor) x speedF
   assert.equal(cellSpeed(nav, o, 1), nav.speed[o], 'a kind with factor 1 gets the cap');
   assert.equal(cellSpeed(nav, o, RULES.buggy.waterFactor), Math.min(nav.dry[o], nav.speed[o] * RULES.buggy.waterFactor));
   for (const kind of ['light', 'heavy', 'salvage']) assert.equal(RULES[kind].waterFactor, 1);
-  const tank = createTank({ id: 1, side: 0, kind: 'buggy', x: 200, z: Z, heading: 0 });
-  tank.path = [{ x: 280, z: Z }]; tank.dest = { x: 280, z: Z };
-  const tracks = createTrackLog();
-  let slowest = Infinity;
-  for (let i = 0; i < 30 * 100 && tank.path; i++) {
-    stepDrive(nav, tank, RULES.buggy.speedFactor, [], tracks);
-    if (Math.abs(tank.x - POND.x) < 9) slowest = Math.min(slowest, tank.speed); // braked down to the water's speed by then
-  }
+  const slowestIn = (kind) => {
+    const tank = createTank({ id: 1, side: 0, kind, x: 200, z: Z, heading: 0 });
+    tank.path = [{ x: 280, z: Z }]; tank.dest = { x: 280, z: Z };
+    const tracks = createTrackLog();
+    let slowest = Infinity;
+    for (let i = 0; i < 30 * 100 && tank.path; i++) {
+      stepDrive(nav, tank, RULES[kind].speedFactor, [], tracks);
+      if (Math.abs(tank.x - POND.x) < 9) slowest = Math.min(slowest, tank.speed); // braked down to the water's speed by then
+    }
+    return slowest;
+  };
+  const slowest = slowestIn('buggy');
+  // a light tank is unchanged: the water's cap times its speed factor
+  assert.ok(slowestIn('light') <= nav.speed[o] * RULES.light.speedFactor + 1e-6, 'the light tank keeps the old cap');
   // the strip's edge cells are shallower, so the buggy may be a little slower than at the centre
   const want = cellSpeed(nav, o, RULES.buggy.waterFactor) * RULES.buggy.speedFactor;
   assert.ok(slowest > 0.8 * want && slowest < 1.05 * want, `${slowest.toFixed(2)} m/s in the pond, want about ${want.toFixed(2)}`);

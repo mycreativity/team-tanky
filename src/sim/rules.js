@@ -31,7 +31,7 @@ export const RULES = {
   light: { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1 },
   heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
-  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.5, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2 },
+  buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2 },
   // The salvage tank (salvage step 1; src/sim/salvage.js): a gunless kind (range 0, no muzzle) that tows wrecks home.
   // The economy values live here too: towSpeedFactor times its speed while loaded, deliverRadius
   // metres round the own HQ centre where a load is paid, ownShare / enemyShare of the wreck kind's

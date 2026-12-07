@@ -208,6 +208,72 @@
       }
     },
     {
+      "name": "shot_mg",
+      "when": "shot by a recon buggy: a burst of three rounds",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.5,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Light machine gun burst: three cuts of the 37 mm gun, pitched up (craigsmith)",
+          "max": 0.7,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 0.3,
+                  "delay": 0,
+                  "af": "asetrate=52920,aresample=44100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 0.3,
+                  "delay": 0.11,
+                  "af": "asetrate=52920,aresample=44100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 0.3,
+                  "delay": 0.22,
+                  "af": "asetrate=52920,aresample=44100"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 7.74,
+                  "len": 0.3,
+                  "delay": 0,
+                  "af": "asetrate=52920,aresample=44100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 7.74,
+                  "len": 0.3,
+                  "delay": 0.11,
+                  "af": "asetrate=52920,aresample=44100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 7.74,
+                  "len": 0.3,
+                  "delay": 0.22,
+                  "af": "asetrate=52920,aresample=44100"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "shot_heavy",
       "when": "shot by a heavy tank",
       "category": "shot",

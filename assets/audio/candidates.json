@@ -12,6 +12,15 @@
       "gain": 0.6
     },
     {
+      "name": "shot_mg/a",
+      "files": [
+        "shot_mg_a1.m4a",
+        "shot_mg_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.5
+    },
+    {
       "name": "shot_heavy/b",
       "files": [
         "shot_heavy_b1.m4a",
@@ -362,6 +371,44 @@
               "len": 1.96,
               "centroid": 1431,
               "kb": 20.9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_mg",
+      "when": "shot by a recon buggy: a burst of three rounds",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Light machine gun burst: three cuts of the 37 mm gun, pitched up (craigsmith)",
+          "line": {
+            "name": "shot_mg",
+            "files": [
+              "shot_mg_a1.m4a",
+              "shot_mg_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.5
+          },
+          "measured": [
+            {
+              "lufs": -19.2,
+              "tp": -4.5,
+              "limited": 0,
+              "len": 0.42,
+              "centroid": 2081,
+              "kb": 5.4
+            },
+            {
+              "lufs": -19.1,
+              "tp": -6.6,
+              "limited": 0,
+              "len": 0.39,
+              "centroid": 1940,
+              "kb": 5.2
             }
           ]
         }
