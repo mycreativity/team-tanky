@@ -9,3 +9,5 @@ Measured (desktop Chrome, `?sandbox&debug`, 844x390 phone emulation at dpr 3, `-
 Screenshots: `fog-hidden-*` (enemy 100 m away: gone, fog edge round own tank), `fog-seen-*` (enemy 50 m away: shown), at 844x390 and 1440x900.
 
 Not done or to judge: no terrain occlusion; the bot is omniscient; enemy track stamps in the fog still leak through the wear map; the fade is a dither (no blending); fog strength constant `FOG_STRENGTH` in `fog_view.js` plus the colours in `stage.js` need the owner's eye; no on-phone measurement.
+
+Review fixes (2026-12-07): findings 1 to 9 done (see the README section Fog of war). Samplers measured after the merge with feat/polish (headless Chrome, `?sandbox&debug&q=textures:<level>`, debug panel line `samplers`, vertex stage counted too): low 9, lite 12, medium 12, high 12, of 16.
