@@ -38,7 +38,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, LOD_DISTANCE } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
-import { baseGroundRange } from '../world/level.js';
+import { baseGroundRange, baseDistance } from '../world/level.js';
 import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
 import { RULES } from '../sim/rules.js';
 import { SIDES } from '../ui/sides.js';
@@ -48,6 +48,7 @@ const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
 const RUIN_TILT = 0.04; // radians it leans
 const LAUNCHER_RATE = 6; // radians a second the turret turns
 const LAUNCHER_PITCH_RATE = 2.5; // and tips
+const IDLE_PITCH = 0.3; // rad the head rests at
 const RECOIL = 0.45, RECOIL_TIME = 0.7; // metres the head kicks back on a launch, and seconds it takes to settle
 const ROOF = new THREE.Vector3(-3.4, 3.36, 0); // the turret's pivot on the command block's roof (model frame; hq_defence.js MOUNT) when the model has no launcher node
 const NEUTRAL = '#ececec', DARK = '#2b2d2e', STEEL = '#4a4d4f', MOUTH = '#0c0c0d'; // paint (tinted by the side), steel, tube mouths
@@ -136,6 +137,7 @@ export function createBaseView(stage, level, models) {
       const head = new THREE.Group(); // pitch and recoil
       head.position.y = HEAD_Y;
       for (const [g, parent] of [[hornet.pedestal, pivot], [hornet.head, head]]) {
+        if (distance > 0 && g === hornet.head) continue; // the far level has no head: too small to see, and it casts no shadow
         const m = new THREE.Mesh(g, material);
         m.castShadow = stage.shadows !== 'off';
         m.receiveShadow = true;
@@ -171,7 +173,7 @@ export function createBaseView(stage, level, models) {
       }
       return { mesh, open: 0, wantOpen: 0 };
     });
-    bySide[b.side] = { lod, material, y, ruin: false, pivots, heads, heading: b.heading, want: null, turn: 0, wantPitch: 0.3, pitch: 0.3, recoil: 0, doors };
+    bySide[b.side] = { site: b, lod, material, y, ruin: false, pivots, heads, heading: b.heading, want: null, turn: 0, wantPitch: IDLE_PITCH, pitch: IDLE_PITCH, recoil: 0, doors };
   }
   stage.invalidateShadow();
   function setRuin(side, on) {
@@ -198,7 +200,22 @@ export function createBaseView(stage, level, models) {
     if (!b || b.ruin) return;
     b.want = angle - b.heading; // relative to the building (the LOD turns with it)
     b.wantPitch = pitch;
-    if (fired) b.recoil = 1;
+    if (fired) { b.recoil = 1; b.turn = b.want; } // a launch snaps the turret onto its target
+  }
+  /** The turret of side `s` turns to the nearest enemy tank within the Hornet's range (the sim's pick, without the sight test) and tips to the launch pitch; no one near: it rests. */
+  function preAim(b, s, tanks) {
+    const range = RULES.hq.defence.range;
+    let best = null, bestGap = Infinity;
+    for (let i = 0; i < tanks.length; i++) {
+      const t = tanks[i];
+      if (t.side === s || !(t.hp > 0) || (t.exit && !t.exit.arrived)) continue;
+      const gap = baseDistance(b.site, t.x, t.z);
+      if (gap <= range && gap < bestGap) { best = t; bestGap = gap; }
+    }
+    if (best) {
+      b.want = Math.atan2(best.z - b.site.z, best.x - b.site.x) - b.heading;
+      b.wantPitch = Math.atan(4 * (RULES.hq.defence.arc ?? 0));
+    } else b.wantPitch = IDLE_PITCH;
   }
   return {
     group,
@@ -208,9 +225,10 @@ export function createBaseView(stage, level, models) {
     get animating() { return moving; },
     /**
      * `hqHp` [side 0, side 1]: a side at 0 or less is a ruin; a full one is whole again (a rematch).
+     * `tanks` (live tanks with side, x, z, hp): each live base turns to the nearest enemy in range before it fires.
      * `doors` (index side * DOOR_COUNT + door, doors.js doorWanted): 1 wants that garage door open, 0 shut; absent leaves them.
      */
-    update(hqHp, dt = 0, doors = null) {
+    update(hqHp, dt = 0, doors = null, tanks = null) {
       moving = false;
       for (let s = 0; s < 2; s++) {
         const bd = bySide[s];
@@ -224,6 +242,7 @@ export function createBaseView(stage, level, models) {
         }
         if (hqHp[s] !== undefined) setRuin(s, hqHp[s] <= 0);
         const b = bySide[s];
+        if (b && tanks && !b.ruin) preAim(b, s, tanks);
         if (!b || b.want === null) continue;
         const d = Math.atan2(Math.sin(b.want - b.turn), Math.cos(b.want - b.turn)), step = LAUNCHER_RATE * dt;
         b.turn += Math.abs(d) <= step ? d : Math.sign(d) * step;

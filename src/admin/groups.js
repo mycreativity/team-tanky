@@ -71,7 +71,7 @@ const E = {
   'hq.defence.damage': 'Hit points a Hornet rocket takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.',
   'hq.defence.reload': 'Seconds between two Hornet rockets. Higher: fires less often; lower: a stream of rockets.',
   'hq.defence.muzzleHeight': 'Metres above the floor where base rockets leave the launcher. It changes where the rockets appear and what blocks the line of sight.',
-  'hq.defence.shellSpeed': 'Speed of base rockets in m/s. Higher: they land sooner and are harder to dodge; lower: easier to avoid.',
+  'hq.defence.shellSpeed': 'Speed of base rockets in m/s along their curved path (the horizontal speed is even, the climb and fall come with the arc). Flight time is the path length divided by this speed. Higher: they land sooner and are harder to dodge; lower: easier to avoid.',
   'hq.defence.arc': 'How high the Hornet rockets arc, as a share of the distance they fly (the apex above the straight line). Higher: steeper, longer flights, so they land later and are easier to dodge; 0: straight shots.',
   'hq.defence.crater': 'Radius in metres of the crater a missed base rocket digs. Looks only.',
   income: 'Money each side earns every second, always. Higher: more tanks sooner; lower: a slower, tighter match.',

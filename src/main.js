@@ -962,7 +962,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       tanks.update(match.tanks, alpha, view);
       tanks.setWrecks(match.wrecks);
       for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
-      bases.update(hqHp, dt, doorWanted(match.tanks, doors));
+      bases.update(hqHp, dt, doorWanted(match.tanks, doors), match.tanks);
       // Shells at the drawn time (the tanks are drawn `alpha` of a step past the previous
       // step); none once there is a result (match.shells then stays frozen for good).
       combat.update(match.result ? NO_SHELLS : match.shells, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : match.tanks);

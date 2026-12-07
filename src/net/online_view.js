@@ -317,7 +317,7 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
       if (f.rebuild || f.soot.length !== sootCount) { sootCount = f.soot.length; combat.syncSoot(f.soot); }
       if (bases) {
         for (const e of f.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
-        bases.update(f.hq, dt, doorWanted(f.units, doors));
+        bases.update(f.hq, dt, doorWanted(f.units, doors), f.units);
       }
       tanks.setWrecks(f.wrecks); // returns at once when the ids are the same (a pick-up and a new wreck can keep the count)
     },

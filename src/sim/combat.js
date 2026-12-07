@@ -480,13 +480,14 @@ export function shellAt(from, to, arc, k, out = {}) {
   return out;
 }
 
+const _a = {}, _b = {};
 /** The length of the path shellAt draws, summed over 32 chords (the flight time is this over the shell speed). */
 export function arcLength(from, to, arc) {
-  let len = 0, a = shellAt(from, to, arc, 0), b = {};
+  let len = 0, a = shellAt(from, to, arc, 0, _a), b = _b;
   for (let i = 1; i <= 32; i++) {
     shellAt(from, to, arc, i / 32, b);
     len += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-    a = { ...b };
+    const t = a; a = b; b = t; // the two scratch points swap
   }
   return len;
 }
