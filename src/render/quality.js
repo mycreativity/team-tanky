@@ -151,3 +151,33 @@ export function createFpsMeter() {
   };
   return meter;
 }
+
+const AUTO_STALL_MS = 1000; // a frame gap above this is a pause (hidden tab, load), not slowness; the readout's 250 ms would hide a 3 fps device
+
+/** The textures level one notch lighter than `level` (high and medium -> lite -> low), or null at the bottom. */
+export function lighterTextures(level) {
+  return level === 'high' || level === 'medium' ? 'lite' : level === 'lite' ? 'low' : null;
+}
+
+/**
+ * Automatic downgrade for weak GPUs (preset from 'auto' only; the caller checks). Feed it every
+ * continuously drawn frame time (idle gaps never reach it: render-on-demand frames are not fed, and
+ * a gap above AUTO_STALL_MS is skipped). After `windowMs` of drawn frames with a mean rate below
+ * `threshold` fps, and at least `cooldownMs` after the last step, frame() returns true: step down.
+ * The window restarts after every verdict, so a step needs a fresh sustained window.
+ */
+export function createAutoDowngrade({ threshold = 24, windowMs = 4000, cooldownMs = 10000 } = {}) {
+  let sum = 0, n = 0, lastStep = -Infinity;
+  return {
+    frame(ms, now) {
+      if (!(ms >= 0) || ms > AUTO_STALL_MS) return false;
+      sum += ms; n++;
+      if (sum < windowMs) return false;
+      const slow = n * 1000 / sum < threshold;
+      sum = 0; n = 0;
+      if (!slow || now - lastStep < cooldownMs) return false;
+      lastStep = now;
+      return true;
+    },
+  };
+}

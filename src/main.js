@@ -110,7 +110,7 @@ import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
+  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { msaaSamples } from './render/effects_maps.js';
@@ -161,6 +161,7 @@ import { applyStored, snapshot } from './admin/overrides.js';
 const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
 const RAY_MAX = 20000; // metres
 const PRESET_KEY = 'tanky.preset'; // localStorage
+const AUTO_TEXTURES_KEY = 'tanky.autoTextures'; // localStorage: the textures level the automatic downgrade settled on (preset 'auto' only)
 const WHEEL_HOLD_MS = 250; // a wheel turn keeps the game drawing continuously this long
 const HUD_INTERVAL_MS = 250; // the on-screen readout is updated at most this often
 const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
@@ -175,6 +176,9 @@ const phone = isPhone({
 });
 const preset = resolvePreset(params, phone);
 const quality = parseQuality(params.get('q'), PRESETS[preset.name]);
+// The automatic downgrade's remembered step: only for an auto preset, never above the preset's level, and ?q= wins.
+const autoTextures = preset.source === 'auto' ? readAutoTextures() : null;
+if (autoTextures && !/(^|,)textures:/.test(params.get('q') ?? '')) quality.textures = autoTextures;
 
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safari page zoom
 
@@ -405,11 +409,27 @@ async function main() {
   const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
+  // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
+  // scene is built, so the step is remembered and applies at the next load; the player gets a note now.
+  const autoDown = createAutoDowngrade();
+  let autoStep = autoTextures; // the level stepped to (this visit or remembered), for ?debug
+  function autoStepDown() {
+    const next = lighterTextures(autoStep ?? quality.textures);
+    if (!next) return;
+    autoStep = next;
+    try { localStorage.setItem(AUTO_TEXTURES_KEY, next); } catch { /* private mode: this visit only */ }
+    const note = document.getElementById('note');
+    note.textContent = 'Lighter ground for smoother play (from the next load)';
+    note.classList.add('note-on');
+    setTimeout(() => note.classList.remove('note-on'), 5000);
+  }
+
   let adaptFrom = Infinity; // set at the first frame: ADAPT_WARMUP_MS later
   /** One frame time from continuous rendering: the readout, then the adaptive resolution. */
   function frameTime(ms, now = Infinity) {
     meter.frame(ms);
     if (now < adaptFrom) return;
+    if (preset.source === 'auto' && autoDown.frame(ms, now)) autoStepDown();
     const ratio = resolution.frame(ms);
     if (ratio !== null) setPixelRatio(ratio);
   }
@@ -476,7 +496,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(), samplers: samplerCounts(stage.renderer),
+        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep,
       });
     }
     if (drawnContinuously) {
@@ -670,7 +690,7 @@ async function main() {
   function reloadWithPreset(name) {
     const next = new URLSearchParams(location.search);
     next.delete('q');
-    if (name === 'auto') { storePreset(null); next.delete('preset'); }
+    if (name === 'auto') { storePreset(null); storeAutoTextures(null); next.delete('preset'); }
     else if (storePreset(name)) next.delete('preset'); else next.set('preset', name);
     reload(next);
   }
@@ -709,7 +729,7 @@ async function main() {
  */
 function resolvePreset(params, phone) {
   const url = params.get('preset');
-  if (url === 'auto') storePreset(null);
+  if (url === 'auto') { storePreset(null); storeAutoTextures(null); }
   const choice = choosePreset({ url, stored: readStoredPreset(), phone });
   if (choice.source === 'url') storePreset(choice.name);
   return choice;
@@ -722,6 +742,22 @@ function readStoredPreset() {
   } catch {
     return null;
   }
+}
+
+/** The remembered automatic textures step, or null; read as a layer level. */
+function readAutoTextures() {
+  try {
+    const v = localStorage.getItem(AUTO_TEXTURES_KEY);
+    return ['low', 'lite'].includes(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeAutoTextures(level) {
+  try {
+    if (level) localStorage.setItem(AUTO_TEXTURES_KEY, level); else localStorage.removeItem(AUTO_TEXTURES_KEY);
+  } catch { /* nothing to forget */ }
 }
 
 /** Remembers `name` on this device (null forgets). Returns false when the browser does not allow it. */

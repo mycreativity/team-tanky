@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, PIXEL_RATIO_CAP,
+  QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, PIXEL_RATIO_CAP,
   PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
@@ -121,4 +121,47 @@ test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to 
   assert.deepEqual(zoomLimits(false), { min: 40, max: Infinity });
   assert.equal(zoomLimits(true), ZOOM_LIMITS.phone);
   assert.ok(Object.isFrozen(ZOOM_LIMITS.phone) && Object.isFrozen(ZOOM_LIMITS.desktop));
+});
+
+test('lighterTextures steps down one notch and stops at low', () => {
+  assert.equal(lighterTextures('high'), 'lite');
+  assert.equal(lighterTextures('medium'), 'lite');
+  assert.equal(lighterTextures('lite'), 'low');
+  assert.equal(lighterTextures('low'), null);
+});
+
+test('auto downgrade: steps after a sustained slow window, not before', () => {
+  const a = createAutoDowngrade();
+  let t = 0, fired = 0;
+  for (let i = 0; i < 28; i++) { t += 140; if (a.frame(140, t)) fired++; } // 3.9 s at 7 fps
+  assert.equal(fired, 0);
+  t += 140;
+  assert.equal(a.frame(140, t), true); // 4.06 s
+});
+
+test('auto downgrade: a fast or borderline-fast window never steps', () => {
+  const a = createAutoDowngrade();
+  let t = 0;
+  for (let i = 0; i < 600; i++) { t += 16; assert.equal(a.frame(16, t), false); } // 60 fps
+  const b = createAutoDowngrade({ threshold: 24 });
+  for (let i = 0; i < 400; i++) { t += 40; assert.equal(b.frame(40, t), false); } // 25 fps
+});
+
+test('auto downgrade: cooldown, then a fresh window steps again', () => {
+  const a = createAutoDowngrade();
+  let t = 0;
+  const run = (ms, seconds) => { let fired = 0; for (let e = 0; e < seconds * 1000; e += ms) { t += ms; if (a.frame(ms, t)) fired++; } return fired; };
+  assert.equal(run(100, 4.1), 1); // step at about 4 s
+  assert.equal(run(100, 4), 0); // slow again, but 4 s after the step: cooldown
+  assert.equal(run(100, 4), 0); // 8 s after
+  assert.equal(run(100, 4), 1); // past 10 s
+});
+
+test('auto downgrade: pauses (idle gaps, hidden tab) are ignored, not counted as slow or as time', () => {
+  const a = createAutoDowngrade();
+  let t = 0;
+  for (let i = 0; i < 200; i++) { t += 16; assert.equal(a.frame(16, t), false); } // 3.2 s fast
+  for (let i = 0; i < 5; i++) { t += 30000; assert.equal(a.frame(30000, t), false); } // long gaps
+  for (let i = 0; i < 40; i++) { t += 16; assert.equal(a.frame(16, t), false); } // fast again: the gaps did not make it slow
+  assert.equal(a.frame(NaN, t), false);
 });
