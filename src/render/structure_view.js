@@ -148,6 +148,7 @@ export function createStructureView(level, stage = null) {
 
   function drop(it) {
     if (it.unmove) it.unmove();
+    if (it.done && stage) { stage.dropCaster(it.mesh); stage.dropCaster(it.far); }
     group.remove(it.lod, it.dust);
     if (it.rubble) group.remove(it.rubble);
     it.mesh.material.dispose(); it.scaffold.geometry.dispose(); it.dust.geometry.dispose();
