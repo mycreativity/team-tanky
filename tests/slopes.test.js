@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
-import { createTank, createTrackLog, gradeAt, planRoute, stepDrive, uphillAt } from '../src/sim/drive.js';
+import { createTank, createTrackLog, gradeAt, planRoute, routeProfile, stepDrive, uphillAt } from '../src/sim/drive.js';
 import { findNavPath, segmentTime, uphillFactor } from '../src/sim/navpath.js';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
@@ -50,7 +50,7 @@ test('uphillFactor: 1 on flat ground and downhill, 1 - k * grade uphill, never b
 
 test('a tank on a ramp: speed on flat ground, uphill at 10 %, 20 % and 40 %, and downhill', () => {
   const rows = [];
-  for (const kind of ['light', 'heavy']) {
+  for (const kind of ['light', 'heavy', 'buggy']) {
     for (const grade of [0, 0.1, 0.2, 0.4]) {
       const level = rampLevel(grade);
       const up = topSpeed(level, kind, 110, 300, 185, 215);
@@ -85,14 +85,14 @@ test('the router goes round a steep hill when that is quicker, and over it costs
   const level = fixtureLevel({ rise: false, pocket: false, hills: [hill] });
   const nav = buildNavGrid(level);
   const a = { x: 160, z: Z }, b = { x: 320, z: Z };
-  const route = findNavPath(nav, a, b, RULES.heavy.uphillK);
+  const route = findNavPath(nav, a, b, routeProfile('heavy'));
   const off = Math.max(...route.points.map((p) => Math.abs(p.z - Z)));
-  const over = segmentTime(nav, a, b, RULES.heavy.uphillK);
+  const over = segmentTime(nav, a, b, routeProfile('heavy'));
   console.log(`# round the hill: ${route.cost.toFixed(1)} s, ${off.toFixed(0)} m off the line; straight over it ${over.toFixed(1)} s`);
   assert.ok(off > hill.r * 0.8, `the route bends round the hill (${off.toFixed(1)} m off the line)`);
   assert.ok(route.cost < over, 'and is quicker than straight over the top');
   // Without the uphill cost (k 0) the straight line is the fastest: one segment.
-  const blind = findNavPath(nav, a, b, 0);
+  const blind = findNavPath(nav, a, b, { uphillK: 0, waterFactor: 1 });
   assert.equal(blind.points.length, 2, 'blind to slopes the route runs straight over the hill');
   // The estimate never overestimates: no route beats the straight line at the fastest ground.
   assert.ok(route.cost >= Math.hypot(b.x - a.x, b.z - a.z) / 9);
@@ -100,4 +100,10 @@ test('the router goes round a steep hill when that is quicker, and over it costs
   const tank = createTank({ id: 1, side: 0, kind: 'heavy', x: a.x, z: a.z });
   assert.equal(planRoute(nav, tank, b.x, b.z).ok, true);
   assert.ok(Math.max(...tank.path.map((p) => Math.abs(p.z - Z))) > hill.r * 0.8, 'planRoute uses the uphill cost of the tank\'s kind');
+});
+
+test('the buggy keeps 82 % of its speed on a 20 % grade (the light tank 68 %)', () => {
+  const nav = buildNavGrid(rampLevel(0.2));
+  const buggy = createTank({ id: 1, side: 0, kind: 'buggy', x: 200, z: Z, heading: 0 });
+  assert.ok(Math.abs(uphillAt(nav, buggy) - 0.82) < 0.01, `buggy ${uphillAt(nav, buggy).toFixed(3)}`);
 });

@@ -38,8 +38,14 @@ export function tankPose(unit, alpha, heightAt, { length, width }) {
   const Fx = fx * length, Fy = hF - hB, Fz = fz * length;
   const Rx = rx * width, Ry = hR - hL, Rz = rz * width;
   let nx = Fy * Rz - Fz * Ry, ny = Fz * Rx - Fx * Rz, nz = Fx * Ry - Fy * Rx;
-  const l = Math.hypot(nx, ny, nz) || 1;
+  let l = Math.hypot(nx, ny, nz) || 1;
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  if (unit.kind === 'buggy' && unit.speed) {
+    // The Hare bounces: a small tilt that grows with speed, a function of where it is (so the same every frame for the same state). View only.
+    const k = Math.min(1, Math.abs(unit.speed) / 12) * 0.05 * l, ph = (x * 0.9 + z * 0.7) * 1.3 + (unit.id ?? 0);
+    nx += Math.sin(ph * 2.1) * k; nz += Math.cos(ph * 1.7) * k;
+    l = Math.hypot(nx, ny, nz) || 1;
+  }
   return { x, y, z, heading, turret, normal: { x: nx / l, y: ny / l, z: nz / l } };
 }
 

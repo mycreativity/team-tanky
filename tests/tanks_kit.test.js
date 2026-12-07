@@ -24,6 +24,7 @@ const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 3000, far: 600 },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 3000, far: 600 },
+  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 1500, far: 400 },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -148,7 +149,8 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
       if (kind !== 'salvage') { // the salvage tank's hook hangs over the cab: its own test below
-      assert.ok(muzzle[0] > h.max[0], `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
+      if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the buggy's gun stands on a ring above the cage, not past the nose
+        `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
       assert.ok(Math.abs(muzzle[2]) <= 0.01, 'the muzzle is on the centre line');
       }

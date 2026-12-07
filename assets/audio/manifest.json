@@ -12,6 +12,15 @@
       "gain": 0.6
     },
     {
+      "name": "shot_mg",
+      "files": [
+        "shot_mg_a1.m4a",
+        "shot_mg_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.5
+    },
+    {
       "name": "shot_heavy",
       "files": [
         "shot_heavy_b1.m4a",

@@ -68,11 +68,11 @@ export function pendingOf(build) {
 }
 
 /**
- * The queue's look into `out`: `light`, `heavy`, `salvage` the queued units of each kind, `head` the kind
+ * The queue's look into `out`: every kind's key the queued units of each kind, `head` the kind
  * being built (or null) and `progress` how much of it is done (0 to 1).
  */
 export function queueInfoInto(build, out) {
-  out.light = out.heavy = out.salvage = 0;
+  for (const k of UNIT_KINDS) out[k] = 0;
   out.head = null; out.progress = 0;
   if (!build) return out;
   for (const k of build.queue) out[k]++;
@@ -120,7 +120,7 @@ export function createBuyPanel(parent, { onBuy }) {
 
   const shown = { money: -1, rate: -1, live: -1 };
   const _s = { state: 'short', fill: 0 };
-  const _q = { light: 0, heavy: 0, salvage: 0, head: null, progress: 0 };
+  const _q = { head: null, progress: 0 };
   let noteText = '';
   return {
     money,

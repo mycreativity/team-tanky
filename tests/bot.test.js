@@ -307,6 +307,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   };
   const add = (kind) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x: 120, z: 141 + 10 * m.nextId }));
   add('light'); add('heavy'); add('salvage'); // the first purchase would be a salvage tank (tested below)
+  add('buggy'); add('buggy'); RULES.unitCap += 2; // BUGGY_MAX scouts stand already (the buggy buy is tested below); room for them under the cap
   m.money[0] = RULES.cost.light; // 1 light + 1 heavy (the start): a light first
   assert.equal(nextBuy()?.kind, 'light');
   add('light'); // 2 light + 1 heavy: a light again
@@ -334,6 +335,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   for (let i = 0; i < RULES.unitCap; i++) add('light');
   m.money[0] = 1000;
   assert.equal(nextBuy(), null);
+  RULES.unitCap -= 2;
 });
 
 /** The orders of the next think of `bot` that decides (the clock moves on to it). */
@@ -536,7 +538,7 @@ test('fog of war: the driver drops a queued attack whose target left sight befor
 test('repair money: what the tank in the repair bay still costs stays out of the buy money', () => {
   const think = (repairing) => {
     const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
-      { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
+      { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 170 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
     m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
     m.time = 61; // past RESERVE_AFTER (60)
     if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };

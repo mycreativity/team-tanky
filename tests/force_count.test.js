@@ -11,8 +11,8 @@ const u = (id, side, kind, hp = 100) => ({ id, side, kind, hp, x: 0, z: 0 });
 
 test('live tanks per kind from either side', () => {
   const units = [u(1, 0, 'light'), u(2, 0, 'heavy'), u(3, 1, 'light'), u(4, 1, 'light'), u(5, 0, 'light', 0)];
-  assert.deepEqual(forceCountInto(units, 0, forceCount()), { you: { light: 1, heavy: 1 }, enemy: { light: 2, heavy: 0 } });
-  assert.deepEqual(forceCountInto(units, 1, forceCount()), { you: { light: 2, heavy: 0 }, enemy: { light: 1, heavy: 1 } });
+  assert.deepEqual(forceCountInto(units, 0, forceCount()), { you: { light: 1, heavy: 1, buggy: 0 }, enemy: { light: 2, heavy: 0, buggy: 0 } });
+  assert.deepEqual(forceCountInto(units, 1, forceCount()), { you: { light: 2, heavy: 0, buggy: 0 }, enemy: { light: 1, heavy: 1, buggy: 0 } });
 });
 
 test('a side\'s start force is counted, and a loss takes one off', () => {
@@ -22,11 +22,11 @@ test('a side\'s start force is counted, and a loss takes one off', () => {
     ...Array.from({ length: start.light }, (_, i) => u(20 + i, 1, 'light')), ...Array.from({ length: start.heavy }, (_, i) => u(30 + i, 1, 'heavy')),
   ];
   const c = forceCountInto(units, 0, forceCount());
-  assert.deepEqual(c.you, start);
-  assert.deepEqual(c.enemy, start);
+  assert.deepEqual(c.you, { ...start, buggy: 0 });
+  assert.deepEqual(c.enemy, { ...start, buggy: 0 });
   const victim = units.find((t) => t.side === 1 && t.kind === 'light');
   victim.hp = 0;
-  assert.deepEqual(forceCountInto(units, 0, forceCount()).enemy, { light: start.light - 1, heavy: start.heavy });
+  assert.deepEqual(forceCountInto(units, 0, forceCount()).enemy, { light: start.light - 1, heavy: start.heavy, buggy: 0 });
 });
 
 test('after a reconnect mid-match the count comes from the full state', () => {
@@ -39,5 +39,5 @@ test('after a reconnect mid-match the count comes from the full state', () => {
     result: null, stamps: { from: 0, stride: STAMP_FLOATS, data: [] },
   }, 0);
   const f = view.frame(1);
-  assert.deepEqual(forceCountInto(f.units, f.side, forceCount()), { you: { light: 1, heavy: 0 }, enemy: { light: 1, heavy: 1 } });
+  assert.deepEqual(forceCountInto(f.units, f.side, forceCount()), { you: { light: 1, heavy: 0, buggy: 0 }, enemy: { light: 1, heavy: 1, buggy: 0 } });
 });

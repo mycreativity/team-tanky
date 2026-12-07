@@ -30,8 +30,8 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
   assert.equal(tankCountText(RULES.unitCap), `${RULES.unitCap}/${RULES.unitCap}`);
 });
 
-test('BUY_KINDS is light, heavy, salvage; every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['light', 'heavy', 'salvage']);
+test('BUY_KINDS is light, heavy, salvage, buggy; every kind has a price in RULES.cost, a label and an image path that exists', () => {
+  assert.deepEqual(BUY_KINDS, ['light', 'heavy', 'salvage', 'buggy']);
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
     assert.ok(BUY_IMAGE[k] && existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url)), `${k} image ${BUY_IMAGE[k]} exists`);

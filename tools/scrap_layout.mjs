@@ -60,7 +60,7 @@ const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bar
 const PAIRS_ROUTE = 3, PAIRS_SCOUT = 2;
 const YARD_REACH = 18; // metres: the radius in which the yard's centre counts balanced cells
 
-const k = RULES.salvage.uphillK;
+const k = RULES.salvage.uphillK, profile = { uphillK: k, waterFactor: RULES.salvage.waterFactor };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Where a loaded salvage tank turns in for `side`'s salvage door (salvage.js goHome), on the grid. */
@@ -114,7 +114,7 @@ export function context(level) {
   const door = [0, 1].map((s) => approachPoint(level, nav, s));
   const field = door.map((d) => timeField(nav, d));
   const bridges = level.props.filter((p) => String(p.kind).startsWith('bridge'));
-  const route = findNavPath(nav, door[0], door[1], k);
+  const route = findNavPath(nav, door[0], door[1], profile);
   return { level, nav, door, field, bridges, route };
 }
 
@@ -148,7 +148,7 @@ export function itemTimes(c, it) {
   const out = [], round = [];
   for (const side of [0, 1]) {
     const a = c.door[side];
-    const go = findNavPath(c.nav, a, it, k), back = findNavPath(c.nav, it, a, k);
+    const go = findNavPath(c.nav, a, it, profile), back = findNavPath(c.nav, it, a, profile);
     out.push(go ? go.cost : Infinity);
     round.push(go && back ? go.cost + back.cost / RULES.salvage.towSpeedFactor : Infinity);
   }
@@ -202,7 +202,7 @@ export function checkLayout(c, items) {
   }
   const nb = blocked(c.nav, items);
   const [d0, d1] = c.door;
-  const after = regionAt(nb, d0.x, d0.z) === regionAt(nb, d1.x, d1.z) ? findNavPath(nb, d0, d1, k) : null;
+  const after = regionAt(nb, d0.x, d0.z) === regionAt(nb, d1.x, d1.z) ? findNavPath(nb, d0, d1, profile) : null;
   if (!after) problems.push('with the scrap on it the doors are no longer connected');
   else if (after.cost > c.route.cost * (1 + ROUTE_SLACK)) problems.push(`the route between the doors costs ${(after.cost / c.route.cost * 100 - 100).toFixed(1)} % more with the scrap on it`);
   return { problems, rows, pairs, route: { before: c.route.cost, after: after?.cost ?? Infinity } };
@@ -235,7 +235,7 @@ function routePoint(c, s, side) {
   const pts = side === 0 ? c.route.points : [...c.route.points].reverse();
   let left = s;
   for (let i = 1; i < pts.length; i++) {
-    const t = findNavPath(c.nav, pts[i - 1], pts[i], k)?.cost ?? Infinity;
+    const t = findNavPath(c.nav, pts[i - 1], pts[i], profile)?.cost ?? Infinity;
     if (left <= t) { const f = left / t; return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, z: pts[i - 1].z + (pts[i].z - pts[i - 1].z) * f }; }
     left -= t;
   }

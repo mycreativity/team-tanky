@@ -62,6 +62,9 @@
 // light when the heavy is out of reach). It never asks for a buy the match would refuse (the cap and the money are checked first),
 // and only when its build queue is empty (one unit at a time: no money locked up in the queue; src/sim/build.js). A new salvage tank gets {type: 'auto'} at
 // the next think.
+// Scouts (story 04): the recon buggy ("buggy") is not a combat tank: it never strikes, holds or attacks the HQ. One is bought right after the first
+// salvage tank (BUGGY_MAX alive at most, the second only once STRIKE_MIN combat tanks stand: scouts must not slow the first strike; a dead one replaced after BUGGY_RETRY s). It visits the watch points (the scrapyard edge, the middle of the road, SCOUT_FRONT m in front of the enemy HQ), holding each SCOUT_HOLD s;
+// hit, or with an enemy gun unit within SCOUT_FLEE m, it drives back to the previous watch point (the retreat point before the first).
 // Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
@@ -78,6 +81,12 @@ import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
+export const BUGGY_MAX = 2; // scouts alive at most
+const BUGGY_RETRY = 60; // seconds before a dead scout is replaced
+const SCOUT_HOLD = 15; // seconds a scout holds a watch point
+const SCOUT_FLEE = 40; // metres: an enemy gun unit this close sends a scout back
+const SCOUT_FRONT = 70; // metres in front of the enemy HQ (outside the Hornet's 35 m)
+const SCOUT_YARD = 15; // metres from the scrapyard's middle towards the own base: its edge
 const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to send a hurt tank home
 const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
@@ -133,6 +142,8 @@ const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a mov
 export function createBot(side, { seed = 1 } = {}) {
   const rng = mulberry32(seed);
   const foe = 1 - side;
+  const scout = new Map(); // scout id -> {i: watch point (-1: the retreat point), going, sentAt, holdUntil, hp, cool}
+  let scoutsSeen = 0, buggyAt = -Infinity; // scouts alive at the previous think; the match time from which a dead one is replaced
   const mem = new Map(); // combat tank id -> {role: 'hold' | 'strike' | 'retreat', goal, kind: goal kind, slot, orderedAt, fails, lastX, lastZ, lastAt}
   let bad = []; // {x, z, until}: goals that failed MAX_FAILS times
   let prev = null; // the enemy as seen at the previous think: [{id, kind, x, z, hp, share}]
@@ -221,7 +232,11 @@ export function createBot(side, { seed = 1 } = {}) {
     bad = bad.filter((b) => b.until > now);
 
     const mine = match.tanks.filter((t) => t.side === side && t.hp > 0 && !t.repair && !(t.exit && !t.exit.arrived)); // a unit still driving out takes no order yet; one on its way to the repair door is left alone
-    const combat = mine.filter((t) => hasGun(t.kind));
+    const combat = mine.filter((t) => hasGun(t.kind) && t.kind !== 'buggy');
+    const scouts = mine.filter((t) => t.kind === 'buggy');
+    const buggies = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'buggy').length; // all alive, also those driving out or in the repair bay
+    if (buggies < scoutsSeen) buggyAt = now + BUGGY_RETRY;
+    scoutsSeen = buggies;
     const salvage = mine.filter((t) => t.kind === 'salvage');
     if (salvage.length) everSalvage = true;
     const seenNow = match.tanks.filter((t) => t.side === foe && t.hp > 0 && !(t.exit && !t.exit.arrived) && seesTank(match, side, t)) // nobody sees (or can target) a unit still inside the bay
@@ -240,10 +255,12 @@ export function createBot(side, { seed = 1 } = {}) {
     const known = [...lastSeen.values()];
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
-    const buy = buyOrder(match, mine, combat, salvage, known.filter((e) => hasGun(e.kind)).length, known);
+    const buy = buyOrder(match, mine, combat, salvage, buggies, known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy').length, known);
     if (buy) orders.push(buy);
     const manual = salvage.filter((t) => !t.auto).map((t) => t.id);
     if (manual.length) orders.push({ type: 'auto', ids: manual, on: true, why: 'auto' });
+
+    for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; scoutStep(match, t, seenNow, now); }
 
     const used = new Set(); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -387,7 +404,7 @@ export function createBot(side, { seed = 1 } = {}) {
   }
 
   /** The buy order of this think, or null (see the header). */
-  function buyOrder(match, mine, combat, salvage, foeGuns, known) {
+  function buyOrder(match, mine, combat, salvage, buggies, foeGuns, known) {
     // One unit in the build queue at a time (the same queue as a player's): money is not locked up in it, and the kinds it counts stay right.
     if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
     const money = match.money?.[side] ?? 0;
@@ -400,14 +417,45 @@ export function createBot(side, { seed = 1 } = {}) {
       if (want && !rush && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
       if (want && !rush) return canAfford(money, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
     }
+    if (!rush && everSalvage && buggies < (combat.length >= STRIKE_MIN ? BUGGY_MAX : 1) && match.time >= buggyAt && canAfford(money - owed(match), 'buggy')) return { type: 'buy', kind: 'buggy', why: 'buy' };
     let lights = 0, heavies = 0, hp = 0, foeHp = 0;
     for (const t of combat) { if (t.kind === 'heavy') heavies++; else lights++; hp += t.hp; }
-    for (const e of known) foeHp += e.hp;
+    for (const e of known) if (e.kind !== 'buggy') foeHp += e.hp; // scouts are no fighting force
     let kind = heavies * (hp < LOSING * foeHp ? 1 : MIX) < lights ? 'heavy' : 'light';
     if (rush || (!combat.length && !canAfford(money, kind))) kind = 'light';
     const reserve = (combat.length && match.time >= RESERVE_AFTER ? RESERVE : 0) + owed(match);
     if (!canAfford(money - reserve, kind)) return null;
     return { type: 'buy', kind, why: 'buy' };
+  }
+
+  /** The scout's watch points: the scrapyard edge (when the level has neutral scrap), the middle of the road, in front of the enemy HQ. */
+  function watchPoints(match) {
+    const { own, enemy, ux, uz } = geo, pts = [];
+    const yard = match.wrecks.filter((w) => w.side === null);
+    if (yard.length) {
+      const cx = yard.reduce((s, w) => s + w.x, 0) / yard.length, cz = yard.reduce((s, w) => s + w.z, 0) / yard.length;
+      const d = Math.hypot(own.x - cx, own.z - cz) || 1;
+      pts.push({ x: cx + (own.x - cx) / d * SCOUT_YARD, z: cz + (own.z - cz) / d * SCOUT_YARD });
+    }
+    pts.push({ x: (own.x + enemy.x) / 2, z: (own.z + enemy.z) / 2 }, { x: enemy.x - ux * SCOUT_FRONT, z: enemy.z - uz * SCOUT_FRONT });
+    return pts;
+  }
+
+  /** One think of one scout: hold, move on, or fall back. Only ever a move order: a scout is never sent to attack. */
+  function scoutStep(match, t, seenNow, now) {
+    const s = scout.get(t.id) ?? scout.set(t.id, { i: -1, going: false, sentAt: -Infinity, holdUntil: -Infinity, hp: t.hp, cool: -Infinity }).get(t.id);
+    const hit = t.hp < s.hp, threat = seenNow.some((e) => hasGun(e.kind) && distTo(e, t) <= SCOUT_FLEE);
+    s.hp = t.hp;
+    if (s.going && !t.path && now - s.sentAt > 3) { s.going = false; s.holdUntil = now + SCOUT_HOLD; } // arrived (or the move ended)
+    const pts = watchPoints(match);
+    let send = false;
+    if ((hit || threat) && now >= s.cool) { s.i = Math.max(-1, Math.min(s.i, pts.length - 1) - 1); s.cool = now + 5; send = true; }
+    else if (!s.going && now >= s.holdUntil) { s.i = (s.i + 1) % pts.length; send = true; }
+    if (!send) return;
+    const q = usable(match, t, jitter(s.i < 0 ? retreatPoint() : pts[s.i], 3), 14);
+    if (!q) { s.holdUntil = now + SCOUT_HOLD; return; }
+    s.going = true; s.sentAt = now;
+    orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'scout', kind: 'scout' });
   }
 
   function fail(m, now) {

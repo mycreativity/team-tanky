@@ -32,7 +32,7 @@ const exiting = (m, side) => m.tanks.find((t) => t.side === side && t.exit);
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('RULES: build times 8 / 10 / 15 s and a queue of 5', () => {
-  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15 });
+  assert.deepEqual(RULES.buildTime, { light: 8, salvage: 10, heavy: 15, buggy: 5 });
   assert.equal(RULES.buildQueueMax, 5);
 });
 
@@ -234,8 +234,8 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
 });
 
 test('buy panel helpers: counts per kind, the head\'s progress, a full queue and the limit', () => {
-  const out = { light: 0, heavy: 0, salvage: 0, head: null, progress: 0 };
-  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, head: null, progress: 0 });
+  const out = { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0 };
+  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0 });
   queueInfoInto({ queue: ['heavy', 'light', 'light'], left: RULES.buildTime.heavy / 4, ready: 1 }, out);
   assert.deepEqual([out.light, out.heavy, out.salvage, out.head], [2, 1, 0, 'heavy']);
   assert.ok(Math.abs(out.progress - 0.75) < 1e-9);

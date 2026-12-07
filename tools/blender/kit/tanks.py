@@ -14,8 +14,8 @@ reader, the check scene) come from props.py, imported as a module. props.py keep
 when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy, tank_salvage
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png: 160 px wide pictures for the buy buttons
+    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04)
+    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png: 160 px wide pictures for the buy buttons
     (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
 side 0 paint; `<kind>_view1_side1.png` in the side 1 paint), near and far side by side, and the
@@ -92,7 +92,7 @@ OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
-KINDS = ["tank_light", "tank_heavy", "tank_salvage"]
+KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 LIMITS = (3000, 600)  # triangles, near and far
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
@@ -273,6 +273,12 @@ SPECS = {
         "length": 5.6, "width": 3.0, "deck": 1.95,
         "turret_x": 0.25, "turret_h": 0.42, "gun_x": 0.42, "gun_z": 0.3, "barrel": 2.35,
         "antenna": 1.45, "mast": 1.45,
+    },
+    # the recon buggy "Hare" (story 04): the gun ring stands on the roll cage, the muzzle at (0.4, 2.1) as RULES.buggy says
+    "tank_buggy": {
+        "length": 3.6, "width": 2.0, "deck": 1.75,
+        "turret_x": -0.45, "turret_h": 0.55, "gun_x": 0.2, "gun_z": 0.35, "barrel": 0.65,
+        "antenna": 1.2,
     },
     # the crane: the jib's hook (the muzzle) hangs `rise` above the mantlet, `barrel` ahead of it
     "tank_salvage": {
@@ -538,6 +544,81 @@ def light_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
+# Buggy: a small open four-wheeled recon car with a roll cage and a pintle-mounted light machine gun
+# ---------------------------------------------------------------------------
+
+
+def buggy_hull(s, far):
+    g = Geo()
+    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
+    pt = paint()
+    fit = paint(grime=0.0, ao_lo=0.5)
+    r, tw = 0.46, 0.4
+    yc = hw - tw / 2
+    for side in (1, -1):
+        for x in (-1.15, 1.15):
+            wheel(g, x, side * yc, r, r, tw, side, 5 if far else 12, TYRE, hub=not far)
+    # the chassis, a sloped bonnet and a tail
+    add_hull(g, mirrored([(L - 0.2, 0.55, 0.4), (-L + 0.1, 0.55, 0.4), (L - 0.2, 0.55, 0.8), (-L + 0.1, 0.55, 0.85)]), P_HULL, pt)
+    add_hull(g, mirrored([(L, 0.5, 0.5), (0.5, 0.58, 0.55), (L - 0.12, 0.5, 0.95), (0.5, 0.58, 1.08)]), P_HULL, pt)
+    # two seats (not on the far model)
+    for side in (1, -1) if not far else ():
+        box_at(g, (-0.25, side * 0.33, 0.98), (0.5, 0.42, 0.16), P_HULL, pt)
+        box_at(g, (-0.5, side * 0.33, 1.2), (0.12, 0.42, 0.45), P_HULL, pt)
+    # the roll cage: four posts, rails along the sides, cross bars (the gun ring stands on the middle one)
+    for x in (0.55, -1.0):
+        for side in (1, -1):
+            box_at(g, (x, side * 0.62, 1.3), (0.07, 0.07, 0.9), P_FIT, fit)
+    for side in (1, -1):
+        box_at(g, (-0.225, side * 0.62, 1.7), (1.62, 0.07, 0.07), P_FIT, fit)
+    for x in (0.55, -0.45, -1.0):
+        box_at(g, (x, 0.0, 1.7), (0.07, 1.24, 0.07), P_FIT, fit)
+    # a rack at the tail, the whip antenna with its pennant
+    box_at(g, (-L + 0.15, 0.0, 1.0), (0.5, 1.0, 0.25), P_FIT, fit)
+    whip(g, -L + 0.1, 0.62, 0.95, s["antenna"])
+    box_at(g, (-L + 0.1 - 0.17, 0.62, 0.95 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, paint(grime=0.0, ao_lo=0.7))
+    if far:
+        return g
+    for side in (1, -1):
+        box_at(g, (L - 0.04, side * 0.38, 0.82), (0.08, 0.2, 0.16), P_METAL, glow(LAMP))
+        box_at(g, (-L - 0.01, side * 0.4, 0.82), (0.04, 0.14, 0.1), P_METAL, glow(REAR_LAMP))
+        box_at(g, (-L + 0.5, side * 0.45, 1.19), (0.3, 0.2, 0.3), P_FIT, fit)
+    box_at(g, (0.4, 0.0, 1.12), (0.5, 0.06, 0.3), P_METAL, glow(GLASS))  # a windscreen frame
+    return g
+
+
+def buggy_turret(s, far, ring_p):
+    """The gun ring: a low drum on the cage, a shield plate in front of the gun, an ammunition box."""
+    g = Geo()
+    tx, deck = ring_p.x, s["deck"]
+    pt = paint(grime=0.0, ao_lo=0.5)
+    fit = paint(grime=0.0, ao_lo=0.5)
+    ac = paint(grime=0.0, ao_lo=0.7)
+    n = 8 if far else 12
+    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.14), 0.3, 0.28, n, P_TURRET, pt)
+    box_at(g, (tx + 0.34, 0.0, deck + 0.38), (0.05, 0.52, 0.42), P_TURRET, pt)
+    box_at(g, (tx - 0.12, 0.28, deck + 0.24), (0.26, 0.16, 0.2), P_FIT, fit)
+    box_at(g, (tx - 0.1, 0.0, deck + 0.145), (0.3, 0.3, 0.03), P_FLAG, ac)
+    if far:
+        return g
+    cyl(g, (tx, 0, deck + 0.02), (tx, 0, deck + 0.1), 0.32, 0.32, n, P_FLAG, ac)
+    return g
+
+
+def buggy_gun(s, far, gun_p):
+    g = Geo()
+    n = 6 if far else 8
+    pt = paint(grime=0.0, ao_lo=0.55)
+    z = gun_p.z
+    x0 = gun_p.x - 0.2
+    tip = gun_p.x + s["barrel"]
+    tube(g, [(x0, 0.07), (x0 + 0.4, 0.07), (x0 + 0.42, 0.04), (tip, 0.04)], 0.0, z, n, P_GUN, pt)
+    if not far:
+        box_at(g, (gun_p.x - 0.1, 0.0, z - 0.1), (0.14, 0.06, 0.2), P_METAL, metal(METAL))  # the pintle
+    return g
+
+
+# ---------------------------------------------------------------------------
 # Salvage: a tracked recovery tank with a crane
 # ---------------------------------------------------------------------------
 
@@ -645,6 +726,7 @@ BUILDERS = {
     "tank_heavy": (heavy_hull, heavy_turret, heavy_gun),
     "tank_light": (light_hull, light_turret, light_gun),
     "tank_salvage": (salvage_hull, salvage_crane, salvage_jib),
+    "tank_buggy": (buggy_hull, buggy_turret, buggy_gun),
 }
 
 
@@ -781,6 +863,7 @@ SHEET_VIEWS = {
     "tank_heavy": [(212, 30), (180, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_light": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_salvage": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
+    "tank_buggy": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
 }
 
 
@@ -809,9 +892,9 @@ def render_checks(cam, kinds):
         kit.frame_camera(cam, objs, elevation=40.0, res=(1600, 800), margin=1.08)
         kit.render(os.path.join(SHOT_DIR, kind + "_near_far.png"))
         remove_tank(objs)
+    render_ui(cam, kinds)
     if set(kinds) != set(KINDS):
         return
-    render_ui(cam)
     # the game camera on a phone (844 x 390 at DPR 2): a skirmish of both sides on grass, at the
     # near zoom, the default view, a medium zoom and the overview
     layout = [("tank_light", -16, -6, 0.3), ("tank_light", -19, 3, 0.1), ("tank_heavy", -10, -1, 0.2),
@@ -829,7 +912,7 @@ def render_checks(cam, kinds):
         remove_tank(objs)
 
 
-def render_ui(cam):
+def render_ui(cam, kinds=KINDS):
     """The buy buttons' pictures: assets/ui/<kind>.png, 160 x 100, transparent, the three-quarter
     view, in the neutral steel paint."""
     sc = bpy.context.scene
@@ -840,7 +923,7 @@ def render_ui(cam):
     if ground is not None:
         ground.hide_render = True
     try:
-        for kind in KINDS:
+        for kind in kinds:
             objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=NEUTRAL_SIDE)
             kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
             kit.render(os.path.join(UI_DIR, kind + ".png"))
