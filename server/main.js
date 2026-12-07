@@ -45,7 +45,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
 import { createLobby } from './lobby.js';
-import { createGameLog, gameLogPath } from './game_log.js';
+import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
 import crypto from 'node:crypto';
 import { createRulesStore, handleRulesRequest, DEFAULTS, MIN_TOKEN_LENGTH } from './rules_store.js';
@@ -209,6 +209,7 @@ export async function startServer({
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+    if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
     serveStatic(req, res, root);
   });
   server.keepAliveTimeout = KEEP_ALIVE_MS;

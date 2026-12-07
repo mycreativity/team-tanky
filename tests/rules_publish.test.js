@@ -229,3 +229,20 @@ test('a token under 32 characters disables publishing and says so', async () => 
   });
   assert.ok(logs.some((m) => /ADMIN_TOKEN is shorter than 32/.test(m)));
 });
+
+test('GET /admin/api/games needs the token, skips bad lines, and a missing log is empty', async () => {
+  const dir = tmp(), file = path.join(dir, 'games.jsonl');
+  const get = (port, token) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: '/admin/api/games', headers: token ? { Authorization: `Bearer ${token}` } : {} }, (res) => {
+      let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(t) }));
+    }).on('error', reject);
+  });
+  await withServer({ rulesDir: tmp(), adminToken: null, gameLogFile: file }, async (s) => assert.equal((await get(s.port, 'x')).status, 503));
+  await withServer({ rulesDir: tmp(), adminToken: TOKEN, gameLogFile: file }, async (s) => {
+    assert.equal((await get(s.port)).status, 401);
+    assert.equal((await get(s.port, 'wrong')).status, 401);
+    assert.deepEqual((await get(s.port, TOKEN)).json, { games: [] }); // no file yet
+    fs.writeFileSync(file, '{"level":"a","winner":0}\nnot json\n{"torn":\n[1]\n\n{"level":"b","winner":null}\n');
+    assert.deepEqual((await get(s.port, TOKEN)).json.games, [{ level: 'a', winner: 0 }, { level: 'b', winner: null }]);
+  });
+});
