@@ -123,7 +123,8 @@ const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull
 // ---------------------------------------------------------------------------
 // Models
 
-const HULL_DIMS = { light: { L: 5.6, W: 3.0 }, heavy: { L: 7.2, W: 3.7 }, salvage: { L: 6.2, W: 3.2 } }; // metres: stand-in boxes and the size fallback
+// metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
+const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 } };
 
 /** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
@@ -158,7 +159,7 @@ function placeholderModel(kind) {
     g.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
     return g;
   };
-  const trackW = W * 0.22, hullH = kind === 'heavy' ? 1.5 : 1.2;
+  const trackW = W * 0.22, hullH = HULL_DIMS[kind].H;
   const hull = mergeGeometries([
     box(L * 0.9, hullH, W - 2 * trackW, 0, 0.5 + hullH / 2, 0, colour, 0),
     box(L, 1.0, trackW, 0, 0.5, (W - trackW) / 2, track, 1),
@@ -166,7 +167,7 @@ function placeholderModel(kind) {
   ]);
   const ty = 0.5 + hullH, tr = W * 0.32;
   const turret = box(tr * 2.2, 0.9, tr * 2, 0, 0.45, 0, colour, 2);
-  const gunL = kind === 'heavy' ? 4.5 : kind === 'salvage' ? 3.4 : 3; // the salvage tank's jib
+  const gunL = HULL_DIMS[kind].gun; // the salvage tank's jib
   const gun = box(gunL, 0.3, 0.3, gunL / 2, 0, 0, colour, 3);
   for (const g of [hull, turret, gun]) g.computeBoundingSphere();
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);

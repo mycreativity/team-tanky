@@ -10,13 +10,14 @@
 // live count of a kind changes. forceCountInto is pure (Node tests); createForceCount makes DOM.
 
 import { RULES } from '../sim/rules.js';
+import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 
-export const FORCE_KINDS = ['light', 'heavy']; // from the outside towards the bar
+export const FORCE_KINDS = UNIT_KINDS.filter((k) => KINDS[k].gun); // the gun kinds, in table order; // from the outside towards the bar
 const WHO = ['you', 'enemy'];
 
 /** Live tanks per kind from `side`'s view, into `out` {you: {light, heavy}, enemy: {light, heavy}}. */
 export function forceCountInto(units, side, out) {
-  out.you.light = 0; out.you.heavy = 0; out.enemy.light = 0; out.enemy.heavy = 0;
+  for (const k of FORCE_KINDS) { out.you[k] = 0; out.enemy[k] = 0; }
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!(u.hp > 0) || !FORCE_KINDS.includes(u.kind)) continue;
@@ -27,7 +28,8 @@ export function forceCountInto(units, side, out) {
 
 /** A fresh count object for forceCountInto. */
 export function forceCount() {
-  return { you: { light: 0, heavy: 0 }, enemy: { light: 0, heavy: 0 } };
+  const zero = () => Object.fromEntries(FORCE_KINDS.map((k) => [k, 0]));
+  return { you: zero(), enemy: zero() };
 }
 
 /**
@@ -52,7 +54,7 @@ export function createForceCount({ start = RULES.duelStart } = {}) {
     }
     groups[who] = g;
   }
-  const shown = { you: { light: -1, heavy: -1 }, enemy: { light: -1, heavy: -1 } };
+  const shown = { you: Object.fromEntries(FORCE_KINDS.map((k) => [k, -1])), enemy: Object.fromEntries(FORCE_KINDS.map((k) => [k, -1])) };
   const count = forceCount();
   return {
     you: groups.you,
@@ -70,14 +72,14 @@ export function createForceCount({ start = RULES.duelStart } = {}) {
           while (list.length < live) { // a bought tank beyond the pips: one more, lights before heavies
             const p = document.createElement('span');
             p.className = `pip pip-${kind}`;
-            const heavy0 = pips[who].heavy[0];
-            if (kind === 'light' && heavy0) heavy0.before(p);
+            const later = FORCE_KINDS.slice(FORCE_KINDS.indexOf(kind) + 1).map((k) => pips[who][k][0]).find(Boolean);
+            if (later) later.before(p);
             else groups[who].appendChild(p);
             list.push(p);
           }
           for (let i = 0; i < list.length; i++) list[i].classList.toggle('pip-lost', i >= live);
         }
-        if (changed) groups[who].setAttribute('aria-label', `${who === 'you' ? 'Your' : 'Enemy'} tanks: ${count[who].light} light, ${count[who].heavy} heavy`);
+        if (changed) groups[who].setAttribute('aria-label', `${who === 'you' ? 'Your' : 'Enemy'} tanks: ${FORCE_KINDS.map((k) => `${count[who][k]} ${k}`).join(', ')}`);
       }
     },
   };

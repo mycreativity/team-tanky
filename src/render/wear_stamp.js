@@ -86,7 +86,9 @@ const MESSY_CELL = 3; // texels between the lattice points of a turning stamp's 
 
 // Per tank kind (tools/blender/kit/tanks.py running_gear: the band centre is the track's
 // middle, the width its track_w); 'unknown' (a stamp without a kind) between the two.
-export const KIND_NAMES = ['unknown', ...Object.entries(KINDS).sort((a, b) => a[1].code - b[1].code).map(([k]) => k)]; // by the stamp's flags & 15 (drive.js KIND_CODE; codes are 1.. without gaps)
+export const KIND_NAMES = []; // by the stamp's flags & 15 (drive.js KIND_CODE): names[code] = kind, 0 stays unknown
+KIND_NAMES[0] = 'unknown';
+for (const [k, v] of Object.entries(KINDS)) KIND_NAMES[v.code] = k;
 export const GAUGE = { unknown: 1.25, light: 1.11, heavy: 1.39, salvage: 1.2 }; // metres, stamp to band centre
 export const BAND = { unknown: 0.64, light: 0.57, heavy: 0.71, salvage: 0.6 }; // metres, band width
 export const LENGTH = { unknown: 6.2, light: 5.5, heavy: 7.0, salvage: 5.8 }; // metres, a track's length on the ground
