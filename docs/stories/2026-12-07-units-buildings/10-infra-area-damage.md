@@ -13,7 +13,7 @@ No owner quote of its own. Today every shell damages exactly one target (`combat
 - The explosion is drawn bigger for a bigger radius (the existing kill blast, scaled).
 - Nothing changes for today's guns: their splash is 0.
 
-## RULES (proposed)
+## RULES
 
 Two optional numbers per weapon rule (a unit kind, `hq.defence`, a turret kind, a mine):
 
@@ -46,7 +46,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead)
 - A unit inside a door (`exit && !exit.arrived`) takes nothing (as for shells).
 - Buildings: `damageHq` / `damageStructure` (story 09).
 - Mines (story 03) call `blast` directly with their own numbers; they are not shells.
-- Infantry (story 02) take splash per squad (the squad's hp pool), which is why splash is strong against them.
+- Infantry (story 02) take splash per squad (the squad's hp pool), which is why splash is strong against them. **Cover:** a squad among trees (`amongTrees`, combat.js) takes its splash damage times `RULES.marines.coverShare` (0.5): splash has no hit draw, so the cover works on the damage instead (owner: marines are much less vulnerable in forests). Other kinds take the full amount.
 
 ## Protocol
 
@@ -91,6 +91,8 @@ None. Stats count a splash hit as a hit only if it was the shell's direct target
 - `tests/combat.test.js` (or a new `tests/blast.test.js`): three enemy tanks at 0, 2 and 5 m from a point, r = 4: damages `share * dmg`, `share * dmg * (1 - edge/4)`, 0. An own tank at 1 m takes nothing with `splashFriendly` 0, and the right share with 0.5.
 - A kill by splash makes a wreck and credits the shooter in stats; `hits` does not grow from splash.
 - A unit in a door takes nothing.
+- A squad among trees takes `coverShare` (0.5) of the splash damage of the same blast that does full damage in the open (needs story 02's `marines.coverShare`; without it the factor is 1).
+- A squad among trees takes `coverShare` (0.5) of the splash damage of the same blast that does full damage in the open (needs story 02's `marines.coverShare`; without it the factor is 1).
 - An HQ and a structure in range take damage.
 - Determinism: the event order is the same on two runs.
 
@@ -109,6 +111,6 @@ None. Stats count a splash hit as a hit only if it was the shell's direct target
 - Splash that damages the ground, trees or props.
 - Damage types or armour classes.
 
-## Open questions
+## Decisions (owner, 7 December 2026)
 
-1. **Friendly fire:** default off (`splashFriendly` 0). Should rockets and mines hurt own units?
+1. **Friendly fire:** off (`splashFriendly` 0): splash does not hurt own units (default accepted).

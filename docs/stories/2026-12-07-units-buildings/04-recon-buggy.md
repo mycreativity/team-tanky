@@ -1,4 +1,4 @@
-# 04 Recon buggy (proposed name: Hare)
+# 04 Recon buggy (name: Hare)
 
 **Size:** M. **Model:** Sonnet (a new kind on existing rails, plus one router change).
 **Depends on:** 08 (unit kind table). **Adds shared pieces:** a per-kind water factor in driving and routing, the `shot_mg` sound (story 02 reuses it).
@@ -19,7 +19,7 @@ A cheap, very fast, fragile scout. It sees farther than any other unit, crosses 
 - **Fragile:** one Bison hit (50) kills it. Five Jackal hits kill it. Damage smoke shows early because its hp is low (same shares as tanks).
 - **Feedback:** the select cue as for any unit. Its engine sound is a higher, buzzier version of the light engine.
 
-## RULES (proposed)
+## RULES
 
 New kind key `buggy`. Values are relative to `RULES.light` (hp 110, speedFactor 1.3, range 30, damage 10, reload 1.0, vision 70, cost 100, buildTime 8).
 
@@ -97,7 +97,7 @@ The buggy leaves a wreck like every vehicle. Towable. Value: `cost.buggy x ownSh
 
 ## Repair
 
-At the HQ's repair door, manually (story 07). It is small, so a repair is quick: 50 hp at 5 hp/s is at most 10 s.
+At the HQ's repair door, manually (story 07), for money per hp: 0.78 per hp, so a full repair costs about 39 (a new Hare costs 60). It is small, so a repair is quick: 50 hp at 5 hp/s is at most 10 s.
 
 ## Damage visuals
 
@@ -136,12 +136,12 @@ Nothing new by hand: `bought.buggy` and `lost.buggy` appear through `stats.bough
 ## Out of scope
 
 - Carrying infantry, smoke screens, or a vision mast toggle.
-- A per-kind eye height (see the open question).
+- A per-kind eye height (the owner accepted the same eye as the tanks).
 
-## Open questions
+## Decisions (owner, 7 December 2026)
 
-1. **Name:** "Hare" (proposal; alternatives Ferret, Fox). The owner picks.
-2. **Gun vs infantry:** the MG should be strong against the marines (story 02). Default: it uses the marines' normal damage (no bonus). Should light guns get a bonus against infantry? Default no.
-3. **One-shot by a Bison:** hp 50 means one heavy hit kills it. Owner said "snel kapot". Is a one-shot fine, or should it be 60 (two hits)? Default 50.
-4. **Higher eye:** should the scout see over small hills (eye 4 m instead of 3)? Default: no, same eye as the tanks.
-5. **Water for others:** should the Jackal (wheeled) also get a water factor above 1? Default: 1 for all three existing kinds (no change).
+1. **Name:** Hare (default accepted).
+2. **Gun vs infantry:** the MG uses the marines' normal damage, no bonus (default accepted).
+3. **One-shot by a Bison:** "yes, buggy fast but fragile": hp 50, one Bison hit kills it.
+4. **Higher eye:** no, the same eye as the tanks (default accepted).
+5. **Water for others:** 1 for the existing kinds, no change (default accepted).
