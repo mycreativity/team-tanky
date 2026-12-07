@@ -24,7 +24,7 @@ export const LIMITS = {
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG,
   income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS,
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, buildQueueMax: COUNT,
-  'repair.rate': POS, 'repair.autoBelow': SHARE, 'repair.quietTime': NONNEG,
+  'repair.rate': POS, 'repair.autoBelow': SHARE, 'repair.quietTime': NONNEG, 'repair.grace': NONNEG,
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
 };
 

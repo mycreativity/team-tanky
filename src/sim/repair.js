@@ -75,13 +75,11 @@ function goQueue(match, t, p) {
 function send(match, t, p) {
   const b = match.build[t.side];
   const back = t.dest ? { x: t.dest.x, z: t.dest.z } : { x: t.x, z: t.z };
-  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null; t.fetch = null;
   t.repair = { seq: b.repairSeq++, phase: 'go', back, k: 0, at: 0 };
-  const nav = navOf(match, t);
   t.repair.k = queueIndex(match, t);
   const { q } = slot(match, t, p, t.repair.k);
-  const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(nav, t, q.x, q.z);
-  if (!r.ok) t.repair = null;
+  const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(navOf(match, t), t, q.x, q.z);
+  if (r.ok) { t.target = null; t.attackAngle = null; t.chase = null; t.sight = null; t.fetch = null; } else t.repair = null;
   return r;
 }
 
@@ -151,8 +149,11 @@ export function stepRepair(match) {
     const p = repairDoor(match, t.side);
     if (!p) { t.repair = null; continue; }
     const k = queueIndex(match, t), a = slot(match, t, p, 0).raw;
-    if (match.build[t.side].repairId === null && Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { startDock(match, t, p); continue; }
-    if ((k !== r.k || !t.path) && match.time >= r.at && askPlan(match, t) && !goQueue(match, t, p) && !t.path) r.at = match.time + RETRY_AFTER;
+    if (k === 0 && match.build[t.side].repairId === null && Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { startDock(match, t, p); continue; }
+    if ((k === r.k && t.path) || match.time < r.at) continue;
+    const q = slot(match, t, p, k).q;
+    if (!t.path && Math.hypot(t.x - q.x, t.z - q.z) < 1.5) continue; // already at its place
+    if (askPlan(match, t) && !goQueue(match, t, p) && !t.path) r.at = match.time + RETRY_AFTER;
   }
 }
 

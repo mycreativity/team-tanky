@@ -8,7 +8,7 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
+import { createMatch, orderMove, orderAttack, stepMatch, drainEvents, matchBusy } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderRepair, orderAutoRepair, repairDoor } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
@@ -34,7 +34,7 @@ function setup(hps = [40], { name = 'island_03', side = 0, kind = 'light' } = {}
 const run = (m, n, until = () => false) => { for (let i = 0; i < secs(n) && !until(); i++) stepMatch(m); };
 
 test('RULES.repair: 5 hp/s, auto below 0.4, quiet 3 s', () => {
-  assert.deepEqual(RULES.repair, { rate: 5, autoBelow: 0.4, quietTime: 3 });
+  assert.deepEqual(RULES.repair, { rate: 5, autoBelow: 0.4, quietTime: 3, grace: 15 });
 });
 
 test('the repair door is the third door, on a face of its own, off the footprint and reachable on every level and side', () => {
@@ -217,4 +217,24 @@ test('deterministic: the same match twice gives the same trace', () => {
     return out.join('|');
   };
   assert.equal(trace(), trace());
+});
+
+test('review fixes: grace after a cancelling order, only the queue head docks, matchBusy while auto repair is due', () => {
+  const m = setup([60]);
+  const t = m.tanks[0];
+  t.autoRepair = true; t.hp = 10;
+  assert.equal(matchBusy(m), true, 'a hurt auto-repair tank keeps the match stepping');
+  orderRepair(m, 0, [t.id]);
+  orderMove(m, 0, [t.id], t.x, t.z + 30);
+  assert.equal(t.repairAt, m.time + RULES.repair.grace);
+  run(m, RULES.repair.grace - 1);
+  assert.equal(t.repair, null, 'grace: not sent again');
+  const n = setup([40, 40]);
+  const [a, b] = n.tanks;
+  orderRepair(n, 0, [a.id, b.id]);
+  const tail = a.repair.seq > b.repair.seq ? a : b;
+  const p = repairDoor(n, 0), at = { x: p.x + p.nx * 5, z: p.z + p.nz * 5 };
+  tail.x = at.x; tail.z = at.z; tail.path = null; tail.speed = 0; // the tail stands at the door, the head is not there
+  run(n, 0.5);
+  assert.notEqual(tail.repair?.phase, 'in', 'the tail does not dock before the head');
 });

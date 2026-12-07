@@ -136,7 +136,8 @@ export function orderSalvage(match, side, ids, wreckId) {
   let refused = null, any = false;
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
-    if (r.ok) { t.fetch = wreckId; t.auto = false; t.repair = null; any = true; } else refused ??= r.reason;
+    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true;
+      if (t.repair) { t.repair = null; t.repairAt = match.time + RULES.repair.grace; } } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
 }

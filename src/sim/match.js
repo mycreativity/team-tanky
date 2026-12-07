@@ -196,7 +196,7 @@ export function orderMove(match, side, ids, x, z) {
   const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
-    if (r.ok) endOrders(tanks[0]);
+    if (r.ok) endOrders(match, tanks[0]);
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
 
@@ -241,7 +241,7 @@ export function orderMove(match, side, ids, x, z) {
   for (const t of tanks) {
     const p = slotOf.get(t);
     const r = planRoute(nav, t, p.x, p.z);
-    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(t); } else refused ??= r.reason;
+    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(match, t); } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
@@ -328,7 +328,7 @@ function makeRoom(match, side) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !t.exit && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -348,9 +348,10 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 }
 
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
-function endOrders(t) {
+function endOrders(match, t) {
   endAttack(t);
-  t.auto = false; t.fetch = null; t.repair = null; // a move order also cancels a trip to the repair door
+  t.auto = false; t.fetch = null;
+  if (t.repair) { t.repair = null; t.repairAt = match.time + RULES.repair.grace; } // a move order cancels a trip to the repair door; Auto repair waits
 }
 
 /** An attack order ends. */

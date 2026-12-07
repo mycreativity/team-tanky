@@ -70,8 +70,8 @@ export const RULES = {
   buildQueueMax: 5, // units a side may have in its queue (being built or waiting to be built) at most
   // Repair (t40; src/sim/repair.js): a damaged tank drives through the base's repair door, one at a time, and gets `rate` hp a
   // second until it is full (free). A tank with Auto repair on goes by itself below `autoBelow` of its max hp once no enemy
-  // has been within its gun's range for `quietTime` seconds.
-  repair: { rate: 5, autoBelow: 0.4, quietTime: 3 },
+  // has been within its gun's range for `quietTime` seconds. `grace`: seconds Auto repair waits after the player cancels a trip with another order.
+  repair: { rate: 5, autoBelow: 0.4, quietTime: 3, grace: 15 },
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   abandonTime: 120, // seconds with both players gone before a match ends
