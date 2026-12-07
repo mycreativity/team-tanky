@@ -38,6 +38,7 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
+import { STRUCTURE_ID } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
@@ -422,7 +423,7 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         case 'destroyed': {
           const y = groundAt(e.x, e.z);
-          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' ? HQ_BLAST_SCALE : 1);
+          emitBlast(fx, 'destroyed', e.x, y + 1.6, e.z, y, Math.random, e.kind === 'hq' || e.id >= STRUCTURE_ID ? HQ_BLAST_SCALE : 1); // a building's blast is the HQ's
           startPlume(fx, e.x, y, e.z, e.heading ?? 0);
           break;
         }

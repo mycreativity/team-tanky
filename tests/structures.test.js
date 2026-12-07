@@ -335,3 +335,23 @@ test('candidateHexes and the page grid: the radius area, and syncPlacementGrid g
   assert.deepEqual(Array.from(nav.speed), Array.from(m.nav.speed));
   assert.deepEqual(Array.from(nav.baseSpeed), Array.from(m.nav.baseSpeed));
 });
+
+test('page helpers: the build card state, the hint, and the "under attack" line for an own building', async () => {
+  const { cardStateInto, placeHint } = await import('../src/ui/build_mode.js');
+  const { ownBuildingHit, createMoments } = await import('../src/ui/moments.js');
+  const out = {};
+  assert.deepEqual(cardStateInto('test', 100, 0, out), { state: 'ready', note: '' });
+  assert.equal(cardStateInto('test', 99, 0, out).state, 'short');
+  assert.deepEqual(cardStateInto('test', 1000, 2, out), { state: 'full', note: 'Max 2' });
+  assert.equal(placeHint('test'), 'Tap a green hex to place the test');
+  const list = [{ id: STRUCTURE_ID, side: 0, kind: 'test' }, { id: STRUCTURE_ID + 1, side: 1, kind: 'test' }];
+  assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID, damage: 5 }], 0, list), 'test');
+  assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID + 1, damage: 5 }], 0, list), null, 'not ours');
+  assert.equal(ownBuildingHit([{ type: 'hit', id: STRUCTURE_ID, damage: 0 }], 0, list), null, 'the ruin');
+  const mo = createMoments();
+  mo.update(20, 0, null);
+  assert.equal(mo.update(21, 0, null, false, 'test').line, 'buildingHit');
+  const seq = mo.state.seq;
+  assert.equal(mo.update(25, 0, null, false, 'test').seq, seq, 'at most every 10 s');
+  assert.equal(mo.update(31.5, 0, null, false, 'test').seq, seq + 1);
+});

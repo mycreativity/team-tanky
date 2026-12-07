@@ -167,7 +167,7 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null } = {}) {
       if (units) force.update(units, side);
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const pYou = hqPercent(hq?.[mine]), pEnemy = hqPercent(hq?.[1 - mine]);
@@ -188,11 +188,11 @@ export function createMatchHud({ onRematch } = {}) {
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
-      const m = model.update(time, side, result, hqHit);
+      const m = model.update(time, side, result, hqHit, buildingHit);
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;
-        line.textContent = TEXTS.lines[m.line];
+        line.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
         line.dataset.run = line.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
       }
       set('lineOn', m.line !== null, (v) => line.classList.toggle('on', v));

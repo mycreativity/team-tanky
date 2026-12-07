@@ -47,6 +47,7 @@
 // at most MAX_PENDING snapshots wait; older ones are applied as they are pushed out (their
 // events are not handed out), so a page hidden for an hour does not hoard every snapshot.
 
+import { isStructureId } from '../sim/structures.js';
 import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { createSnapshotBuffer, INTERP_DELAY } from './interp.js';
@@ -110,6 +111,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let soot = [];
+  let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's: static, not interpolated
   const hq = [RULES.hq.hp, RULES.hq.hp]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
@@ -134,6 +136,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     soot = [];
+    structures = [];
     hq[0] = hq[1] = RULES.hq.hp;
     routes = {};
     money = [0, 0];
@@ -162,6 +165,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   function applyEvent(e) {
     if (e.type === 'destroyed') {
       if (e.kind === 'hq') { hq[e.side] = 0; return; } // a ruin, drawn by the base view: never a tank wreck
+      if (isStructureId(e.id)) return; // a building's ruin comes with the structures list
       if (wrecks.some((w) => w.id === e.id)) return;
       const last = lastDrawn.get(e.id);
       wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
@@ -206,6 +210,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       soot = f.soot.map((c) => ({ ...c }));
+      structures = f.structures;
       hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
       routes = f.routes ?? {};
       money = f.money ?? money;
@@ -230,6 +235,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (!buffer.push(s, arrival)) return;
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
+      structures = s.structures;
       routes = s.routes ?? {};
       money = s.money ?? money;
       rate = s.rate ?? rate;
@@ -264,7 +270,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, structures, hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;

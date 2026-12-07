@@ -92,12 +92,20 @@ import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
+import { createStructureView } from '../render/structure_view.js';
+import { STRUCTURES, canPlace, candidateHexes, footprint, syncPlacementGrid } from '../sim/structures.js';
+import { buildNavGrid } from '../world/navgrid.js';
+import { cardStateInto } from '../ui/build_mode.js';
+import { ownBuildingHit } from '../ui/moments.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
 const START_VIEW_WIDTH = 130; // metres, as the sandbox's opening view
 const SETTLE_S = 0.6; // seconds of drawing after the last message outside play
 const NO_SHELLS = [];
+const HEX_EVERY = 0.5; // seconds between two colourings of the placement hexes (units move)
+const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
+const NO_SHAPE = { length: 8, width: 8, height: 4 }; // a kind this page does not know (an older page): drawn as a box of this size
 
 const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before any published diff changes RULES (createOnline may run again)
 
@@ -138,6 +146,14 @@ export function createOnline(level, stage, terrain, models, wear, {
   const fade = createUnitFade(); // enemies fade in and out of the fog (render/unit_fade.js)
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
+  // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
+  const structView = createStructureView(level);
+  stage.scene.add(structView.group);
+  let structures = [];
+  let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null;
+  let gridKey = null, hexesAt = -Infinity, pristine = null;
+  const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
+  const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
 
   let side = null;
   let state = null; // the lobby state of the last welcome
@@ -274,6 +290,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       requestRender();
     },
     onRefused(msg) {
+      if (msg.place) { // a placement the server refused: placement mode again, the ghost red where it stood
+        cues?.fire('refused');
+        if (STRUCTURES[msg.place]) { placing = msg.place; ghost = footprint(level, msg.place, msg.x, msg.z); badUntil = nowS() + REFUSED_FOR; hexesAt = -Infinity; }
+        requestRender();
+        return;
+      }
       if (msg.buy) { cues?.fire('refused'); requestRender(); return; } // a buy the server refused: no point to mark
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
@@ -296,7 +318,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null }; // reused every frame
   const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
   const _hq = { visible: false, share: 1, low: false };
   let events = [], newMatch = false; // the last frame's, for the edge markers
@@ -306,10 +328,40 @@ export function createOnline(level, stage, terrain, models, wear, {
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
+  /** Placement mode ends (no cost): the sheet, the hexes and the ghost go away. */
+  function leavePlacement() {
+    placing = null; ghost = null; buildOpen = false;
+    structView.setHexes([]); structView.setGhost(null);
+  }
+
+  /** While placing: the page's grid in step with the known buildings and wrecks, the hexes coloured every HEX_EVERY s. */
+  function placementFrame(f) {
+    if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
+    placeMatch.hqs = hqs; placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
+    const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join();
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks); hexesAt = -Infinity; }
+    if (nowS() - hexesAt < HEX_EVERY) return;
+    hexesAt = nowS();
+    structView.setHexes(candidateHexes(placeMatch, side, placing).map((c) => ({ x: c.x, z: c.z, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
+  }
+
+  const liveOfKind = (kind) => structures.reduce((n, k) => n + (k.side === side && k.kind === kind && !k.ruin ? 1 : 0), 0);
+  const _card = { state: 'ready', note: '' };
+
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
   function drawBars(camera, size) {
     if (!play.bars || !camera || !size) return;
     let n = 0;
+    for (const s of structures) { // placed buildings: damaged, building up, or selected
+      const max = RULES.structure?.[s.kind]?.hp ?? s.hp;
+      if (n >= BAR_MAX || s.ruin || !(max > 0) || (s.hp >= max && s.id !== selStructure)) continue;
+      _v.set(s.x, sampleHeight(level, s.x, s.z) + s.height + 2, s.z).project(camera);
+      if (_v.z > 1 || _v.z < -1) continue;
+      const x = ((_v.x + 1) / 2) * size.width, y = ((1 - _v.y) / 2) * size.height;
+      if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
+      const it = barItems[n++];
+      it.x = x; it.y = y; it.fill = Math.max(0, Math.min(1, s.hp / max)); it.tone = s.hp / max < 0.3 ? 'critical' : 'ok';
+    }
     for (const u of units) {
       if (n >= BAR_MAX) break;
       const it = barItems[n];
@@ -361,6 +413,35 @@ export function createOnline(level, stage, terrain, models, wear, {
     get units() { return units; },
     /** The two HQs, for the fog. */
     get hqs() { return hqs; },
+    /** The placed buildings this side knows of, for the edge markers. */
+    get structures() { return structures; },
+    /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
+    buildMode: null,
+    /** [Build]: opens or closes the sheet, or leaves placement mode. */
+    buildToggle() {
+      if (!seated() || state !== 'playing' || result) return;
+      if (placing) leavePlacement(); else buildOpen = !buildOpen;
+      cues?.fire('button');
+      requestRender();
+    },
+    /** A card: placement mode for `kind` when it can be had now, else the refused cue. */
+    buildPick(kind) {
+      if (!seated() || state !== 'playing' || result) return;
+      if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card).state !== 'ready') { cues?.fire('refused'); return; }
+      placing = kind; ghost = null; buildOpen = false; hexesAt = -Infinity; selStructure = null;
+      cues?.fire('button');
+      requestRender();
+    },
+    /** [✓]: sends the placement; the server's refusal brings placement mode back (onRefused). */
+    buildConfirm() {
+      if (!placing || !ghost) return;
+      const sent = client.send({ type: 'place', kind: placing, x: ghost.x, z: ghost.z });
+      cues?.fire(sent ? 'move' : 'refused');
+      if (sent) leavePlacement(); else badUntil = nowS() + REFUSED_FOR;
+      requestRender();
+    },
+    /** [✗]: placement mode ends, no cost. */
+    buildCancel() { leavePlacement(); requestRender(); },
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
@@ -384,11 +465,27 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const u of units) kinds.set(u.id, u.kind);
       const ids = new Set(selection.ids());
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
-      if (f.newMatch) fade.reset();
+      if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
+      structures = (f.structures ?? []).map(withShape);
+      if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
+      structView.update(structures, selStructure);
+      const canBuild = seated() && state === 'playing' && !f.result;
+      if (!canBuild && (placing || buildOpen)) leavePlacement();
+      if (placing) placementFrame(f);
+      structView.setGhost(placing && ghost ? ghost : null, side ?? 0, nowS() < badUntil);
+      if (play.buildMode) {
+        play.buildMode.update({ open: buildOpen, placing, money: f.money?.[side] ?? 0, live: liveOfKind });
+        let at = null;
+        if (placing && ghost && camera && size) {
+          _v.set(ghost.x, sampleHeight(level, ghost.x, ghost.z) + ghost.height / 2, ghost.z).project(camera);
+          if (_v.z <= 1 && _v.z >= -1) at = { x: ((_v.x + 1) / 2) * size.width, y: ((1 - _v.y) / 2) * size.height };
+        }
+        play.buildMode.setConfirmAt(at);
+      }
       tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
       combat.update(f.result ? NO_SHELLS : f.shells, f.t, undefined, camera, f.result || !hud ? null : units); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures);
         hud.update(hudArgs);
       }
       money = f.money; build = f.build;
@@ -412,9 +509,27 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** A tap (as the sandbox's): select, or order the selected tanks at once. */
     tap(x, y, now, project, ground) {
       if (!seated() || state !== 'playing') return;
-      const all = units.concat(result ? [] : hqs.filter((h) => h.hp > 0));
+      if (placing) { // placement mode: a tap picks the hex (the full check, connectivity too), nothing else
+        if (!ground) return;
+        const fp = footprint(level, placing, ground.x, ground.z);
+        if (canPlace(placeMatch, side, placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
+        else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
+        return;
+      }
+      const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets, as the HQ
+      if (!selection.count()) { // an own building: selected (its outline and bar), not a unit selection
+        const own = structures.find((k) => {
+          if (k.side !== side || k.ruin || k.built < 1) return false;
+          const p = project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2);
+          return p && Math.hypot(p.x - x, p.y - y) <= p.r;
+        });
+        selStructure = own ? (selStructure === own.id ? null : own.id) : null;
+        if (own) { cues?.fire('button'); return; }
+      } else selStructure = null;
+      const all = units.concat(result ? [] : hqs.filter((h) => h.hp > 0), foes);
       const screen = new Map(), wreckScreen = new Map();
       for (const u of all) {
+        if (u.building) { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + u.height / 2, z: u.z }, Math.max(u.length, u.width) / 2)); continue; }
         if (u.kind === 'hq') { screen.set(u.id, project({ x: u.x, y: sampleHeight(level, u.x, u.z) + 2, z: u.z }, u.width / 2)); continue; }
         const p = tanks.centreOf(u.id);
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
@@ -440,7 +555,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (r.attack) {
         if (client.send({ type: 'attack', ids: r.attack.ids, target: r.attack.target })) {
           cues?.fire('attack'); hints?.event('attack');
-          const hq = hqs.find((h) => h.id === r.attack.target);
+          const hq = hqs.find((h) => h.id === r.attack.target) ?? foes.find((h) => h.id === r.attack.target);
           if (hq) tanks.showOrder({ x: hq.x, z: hq.z, ok: true }); else tanks.showTarget(r.attack.target);
         }
         else {

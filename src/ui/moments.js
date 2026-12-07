@@ -22,6 +22,8 @@
 // The computer opponent is never named.
 
 import { RULES } from '../sim/rules.js';
+import { STRUCTURE_ID } from '../sim/structures.js';
+import { structureName } from './names.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
@@ -37,6 +39,7 @@ export const TEXTS = {
   lines: {
     lastMinute: 'One minute left',
     hqHit: 'Your base is under attack',
+    buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
   },
   stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
 };
@@ -50,6 +53,16 @@ export function openingText(side) {
   return { name: `${o.team} · ${o.place}`, goal: TEXTS.goal };
 }
 
+/** The name of a placed building of `side` (in `structures`, {id, side, kind}) that `events` hold a damaging hit on, or null. */
+export function ownBuildingHit(events, side, structures) {
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.type !== 'hit' || !(e.damage > 0) || !(e.id >= STRUCTURE_ID)) continue;
+    for (const s of structures) if (s.id === e.id && s.side === side) return structureName(s.kind);
+  }
+  return null;
+}
+
 /** True when `events` hold a hit that damaged the HQ of `side` (ids -1 - side; damage 0 is a shell on the ruin). Allocates nothing. */
 export function ownHqHit(events, side) {
   for (let i = 0; i < events.length; i++) {
@@ -61,29 +74,31 @@ export function ownHqHit(events, side) {
 
 /** The moments model: update(t, side, result, hqHit) once per frame -> {banner, line, seq} (the same object). */
 export function createMoments() {
-  const out = { banner: false, line: null, seq: 0 };
-  let primed = false, prevT = 0, prevSide = null, prevLeft = 0, lastHq = -Infinity;
+  const out = { banner: false, line: null, name: null, seq: 0 };
+  let primed = false, prevT = 0, prevSide = null, prevLeft = 0, lastHq = -Infinity, lastBuilding = -Infinity;
   return {
     /** The last state {banner, line, seq}. */
     get state() { return out; },
-    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame. */
-    update(t, side, result, hqHit = false) {
+    /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null). */
+    update(t, side, result, hqHit = false, buildingHit = null) {
       const time = Number.isFinite(t) ? t : 0;
       const left = RULES.matchTime - time;
       out.banner = !result && isSide(side) && time < OPENING_S;
       if (result || !isSide(side)) {
         out.line = null;
         primed = false;
-        lastHq = -Infinity;
+        lastHq = lastBuilding = -Infinity;
       } else if (!primed || time < prevT - NEW_MATCH_BACK || side !== prevSide) {
         out.line = null;
         primed = true;
-        lastHq = -Infinity;
+        lastHq = lastBuilding = -Infinity;
       } else if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) {
         out.line = 'lastMinute'; out.seq++;
       }
       if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
         out.line = 'hqHit'; out.seq++; lastHq = time;
+      } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
+        out.line = 'buildingHit'; out.name = buildingHit; out.seq++; lastBuilding = time;
       }
       prevT = time; prevSide = side; prevLeft = left;
       return out;

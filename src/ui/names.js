@@ -3,6 +3,10 @@
 // hints, How to play, the end card, the ?admin page) comes from here.
 export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare' };
 export const DEFENCE_NAME = 'Hornet';
+export const STRUCTURE_NAMES = {}; // placed buildings (story 09; stories 06 and 05 add the Workshop and the turrets)
+
+/** The on-screen name of a structure kind; an unknown kind comes back as it is. */
+export const structureName = (kind) => STRUCTURE_NAMES[kind] ?? kind;
 
 /** The on-screen name of a unit kind; an unknown kind comes back as it is. */
 export const unitName = (kind) => UNIT_NAMES[kind] ?? kind;
