@@ -1,5 +1,6 @@
 // Repair (t40): a damaged tank that can still drive goes home and through the base's repair door (doors.js, the third door),
-// is mended there at RULES.repair.rate hp a second until it is full (free), and drives out again. Pure JavaScript, no randomness;
+// is mended there at RULES.repair.rate hp a second until it is full, and drives out again. Every hp costs money (repairCostPerHp), paid in step
+// with the hp; out of money the tank waits in the bay (the page derives 'paused' from the money) and goes on when income comes. Pure JavaScript, no randomness;
 // part of the match's step (build.js stepBuild calls stepRepair), so the page, the server and the bot run the same rules.
 //
 // tank.repair = null | {seq, phase, back, k, at}:
@@ -10,9 +11,7 @@
 // build[side].repairId is the tank in the door (one at a time; the next may start once the door has closed behind the last).
 // seq numbers the trips of a side: the queue is in seq order. A move, attack or salvage order given to a tank in phase 'go' cancels the trip.
 //
-// Orders: orderRepair (the options bar's Repair) and orderAutoRepair (its Auto repair toggle: tank.autoRepair). With Auto repair on, a tank
-// below RULES.repair.autoBelow of its hp that has had no enemy within its gun's range for RULES.repair.quietTime seconds (tank.quiet, server memory) goes
-// by itself; a salvage tank only when it has no load (it finishes its delivery first) and its automatic mode (salvage.js) goes on afterwards.
+// Orders: orderRepair only (the options bar's Repair, or the bot's own order); a unit never goes by itself.
 // A level without a base building has no repair door: orders are refused 'invalid'.
 
 import { regionAt, nearestDrivable } from '../world/navgrid.js';
@@ -22,6 +21,7 @@ import { RULES } from './rules.js';
 import { DOORS, doorPlane } from './doors.js';
 import { LANE_CLEAR } from './build.js';
 import { lifted, navOf } from './salvage.js';
+import { SLACK } from './money.js';
 
 const REPAIR_DOOR = DOORS.findIndex((d) => d.name === 'repair');
 const APPROACH = 5; // metres in front of the door where the first tank of the queue stands
@@ -29,7 +29,7 @@ const DOCK_NEAR = 6; // metres from that point at which a tank may start its tri
 const IN_DEPTH = 3; // metres past 'wholly inside' the trip's limit lies
 const OUT_SIDE = -5; // metres along the wall the tank leaves to (away from the queue, which stands the other way)
 const REPLAN_EVERY = 0.5; // seconds between two route searches of a waiting tank
-const RETRY_AFTER = 5; // seconds before an automatic trip that found no route is tried again
+const RETRY_AFTER = 5; // seconds before a queued tank whose route search failed tries again
 
 const maxHp = (t) => RULES[t.kind].hp;
 const inDoor = (t) => !!t.exit && !t.exit.arrived;
@@ -86,7 +86,7 @@ function send(match, t, p) {
 /**
  * The side's tanks `ids` go for repair. {ok: true}, or {ok: false, reason}: 'ended' once match.result is set, 'invalid' (no such tank, or the
  * level has no repair door), 'busy' (every one is in a door, lifting a wreck, loaded, or already on its way), 'full' (nobody is damaged),
- * else the first route's reason ('blocked' | 'unreachable').
+ * 'money' (the side cannot pay one second of repair), else the first route's reason ('blocked' | 'unreachable').
  */
 export function orderRepair(match, side, ids) {
   if (match.result) return { ok: false, reason: 'ended' };
@@ -101,6 +101,8 @@ export function orderRepair(match, side, ids) {
   if (!free.length) return { ok: false, reason: 'busy' };
   const hurt = free.filter((t) => t.hp < maxHp(t));
   if (!hurt.length) return { ok: false, reason: 'full' };
+  const perSec = RULES.repair.rate * Math.max(...hurt.map((t) => repairCostPerHp(t.kind)));
+  if (match.money[side] < perSec - SLACK) return { ok: false, reason: 'money' };
   let refused = null, any = false;
   for (const t of hurt.sort((a, b) => a.hp / maxHp(a) - b.hp / maxHp(b) || a.id - b.id)) { // the most hurt first in the queue
     const r = send(match, t, p);
@@ -109,39 +111,16 @@ export function orderRepair(match, side, ids) {
   return any ? { ok: true } : { ok: false, reason: refused };
 }
 
-/** Sets Auto repair on the side's live tanks in `ids`: {ok: true, ids} (those tanks) or {ok: false, reason: 'ended' | 'invalid'}. */
-export function orderAutoRepair(match, side, ids, on) {
-  if (match.result) return { ok: false, reason: 'ended' };
-  if (!Array.isArray(ids) || typeof on !== 'boolean') return { ok: false, reason: 'invalid' };
-  const set = [];
-  for (const id of ids) {
-    const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && !set.includes(t)) { t.autoRepair = on; set.push(t); }
-  }
-  return set.length ? { ok: true, ids: set.map((t) => t.id) } : { ok: false, reason: 'invalid' };
-}
+/** Money per hp of mending a tank of `kind`: its price times costShare over its hp (every kind scales with its own price). */
+export const repairCostPerHp = (kind) => RULES.cost[kind] * RULES.repair.costShare / RULES[kind].hp;
 
-/** The range an enemy must be outside of for a tank's quiet time: its gun's (the salvage tank, which has none, takes the light tank's). */
-const watchRange = (t) => RULES[t.kind].range || RULES.light.range;
+/** What mending tank `t` from its hp to full costs. */
+export const repairCost = (t) => (maxHp(t) - t.hp) * repairCostPerHp(t.kind);
 
-function enemyInRange(match, t) {
-  const r = watchRange(t);
-  for (const o of match.tanks) if (o.side !== t.side && o.hp > 0 && !inDoor(o) && Math.hypot(o.x - t.x, o.z - t.z) <= r) return true;
-  return false;
-}
-
-/** One step for every live tank: the automatic trips, the queue, the way back. */
+/** One step for every live tank: the queue, the way back. */
 export function stepRepair(match) {
   for (const t of match.tanks) {
     if (t.hp <= 0) continue;
-    if (t.autoRepair) {
-      t.quiet = enemyInRange(match, t) ? 0 : t.quiet + SIM_DT;
-      if (!t.repair && !hidden(t) && !t.exit && !lifted(t) && !t.tow && t.hp < RULES.repair.autoBelow * maxHp(t) && t.quiet >= RULES.repair.quietTime
-        && match.time >= (t.repairAt ?? 0)) {
-        const p = repairDoor(match, t.side);
-        if (p && askPlan(match, t) && !send(match, t, p).ok) t.repairAt = match.time + RETRY_AFTER;
-      }
-    }
     const r = t.repair;
     if (!r) continue;
     if (r.phase === 'out') { if (!t.exit || t.exit.arrived) back(match, t); continue; }
@@ -177,8 +156,11 @@ export function beginFix(t) {
 
 /** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. */
 export function stepFix(match, t) {
-  const max = maxHp(t);
-  t.hp = Math.min(max, t.hp + RULES.repair.rate * SIM_DT);
+  const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = dHp * repairCostPerHp(t.kind);
+  if (match.money[t.side] < cost - SLACK) return; // no money: it holds its place in the bay
+  match.money[t.side] = Math.max(0, match.money[t.side] - cost);
+  if (match.stats) match.stats[t.side].repairSpent += cost;
+  t.hp += dHp;
   if (t.hp < max - 1e-9) return;
   t.hp = max;
   const e = t.exit, p = e.plane, r = bodyRadius(t);

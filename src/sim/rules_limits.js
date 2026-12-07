@@ -26,7 +26,7 @@ export const LIMITS = {
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
   income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS,
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, buildQueueMax: COUNT,
-  'repair.rate': POS, 'repair.autoBelow': SHARE, 'repair.quietTime': NONNEG, 'repair.grace': NONNEG,
+  'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
 };
 

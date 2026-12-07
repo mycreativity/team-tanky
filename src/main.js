@@ -135,7 +135,7 @@ import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
-import { orderRepair, orderAutoRepair } from './sim/repair.js';
+import { orderRepair } from './sim/repair.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -606,7 +606,6 @@ async function main() {
       onToggle(id, ids, on) {
         if (id === 'auto') play.auto(ids, on);
         else if (id === 'repair') play.repair(ids);
-        else if (id === 'autoRepair') play.autoRepair(ids, on);
         else return;
         requestRender();
       },
@@ -1043,7 +1042,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
-        play.optionsBar.update(selUnits);
+        play.optionsBar.update(selUnits, match.money[side]);
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
@@ -1140,13 +1139,6 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** The options bar's Repair: the damaged tanks `ids` go to the repair door (sim/repair.js orderRepair). */
     repair(ids) {
       const result = orderRepair(match, side, ids);
-      cues.fire(result.ok ? 'move' : 'refused');
-      if (result.ok) wake();
-      return result;
-    },
-    /** The options bar's Auto repair: the tanks `ids` repair by themselves or not (orderAutoRepair). */
-    autoRepair(ids, on) {
-      const result = orderAutoRepair(match, side, ids, on);
       cues.fire(result.ok ? 'move' : 'refused');
       if (result.ok) wake();
       return result;

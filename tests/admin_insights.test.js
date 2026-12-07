@@ -28,7 +28,7 @@ test('wins, draws, durations, reasons, units, economy', () => {
   assert.deepEqual({ ...r.reasons }, { base: 2, abandoned: 1 });
   assert.deepEqual({ ...r.bought }, { Jackal: 11, tank9: 3 }); // unknown kinds keep their key
   assert.equal(r.lost.Jackal, 6);
-  assert.deepEqual(r.perSide[0], { salvaged: 10, spent: 100 });
+  assert.deepEqual(r.perSide[0], { salvaged: 10, spent: 100, repairSpent: 0 });
   assert.deepEqual(r.humanVsBot, { matches: 2, humanWins: 1, botWins: 1, draws: 0 });
   assert.equal(r.perDay.at(-1).count, 3);
 });

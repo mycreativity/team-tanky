@@ -458,6 +458,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
       { side: 0, kind: 'heavy', x: 150, z: 141, hp: 50 }, { side: 0, kind: 'light', x: 150, z: 160 }, { side: 0, kind: 'light', x: 150, z: 120 },
       { side: 1, kind: 'light', ...foe },
     ], 2);
+    m.money[0] = 500; // enough for a full repair plus the reserve
     return { m, bot: createBot(0, { seed: 2 }) };
   };
   const far = setupRepair({ x: 385, z: 141 });
@@ -466,6 +467,9 @@ test('repair: a retreated tank below the auto level goes through the repair door
   assert.ok(o, 'a repair order');
   assert.deepEqual(o.ids, [far.m.tanks[0].id]);
   assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
+  const poor = setupRepair({ x: 385, z: 141 });
+  poor.m.money[0] = 10; // a full repair of the hurt heavy costs ~122: it stays out
+  for (let i = 0; i < 6; i++) assert.equal(nextThink(poor.m, poor.bot).find((k) => k.type === 'repair'), undefined, 'cannot pay');
   const near = setupRepair({ x: 170, z: 141 });
   for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
 });
@@ -527,4 +531,17 @@ test('fog of war: the driver drops a queued attack whose target left sight befor
   for (let i = 0; i < 20; i++) d.step(m);
   assert.equal(d.stats.orders, 0, 'not carried out');
   assert.equal(mine.target, null);
+});
+
+test('repair money: what the tank in the repair bay still costs stays out of the buy money', () => {
+  const think = (repairing) => {
+    const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
+      { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
+    m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
+    m.time = 61; // past RESERVE_AFTER (60)
+    if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };
+    return nextThink(m, createBot(0, { seed: 2 })).find((o) => o.type === 'buy');
+  };
+  assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
+  assert.equal(think(true), undefined, 'the repair is owed first');
 });

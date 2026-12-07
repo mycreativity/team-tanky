@@ -24,7 +24,6 @@
 //                                  id; src/sim/salvage.js orderSalvage)
 //   {type: 'auto', ids, on}        the sender's salvage tanks `ids` go automatic (`on` true) or not (false)
 //   {type: 'repair', ids}          the sender's damaged tanks `ids` go for repair (src/sim/repair.js)
-//   {type: 'autoRepair', ids, on}  Auto repair on (`on` true) or off for the sender's tanks `ids`
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -64,13 +63,13 @@
 //   t        match time in seconds (match.time), for interpolating between snaps
 //   time     seconds left on the duel clock (RULES.matchTime - t, at least 0); null in a sandbox
 //   tanks    one tuple per live tank the receiver sees (its own, and the enemy's inside its vision: fog of war,
-//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, autoRepair, repair]
+//            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
 //            tow null or [wreck id, wreck side, wreck kind, x, z, heading, lift, turret] (the wreck's pose, it trails the tank; lift 0..1 while the crane hoists it from where it lay) for a salvage tank with a load,
 //            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid]: a unit passing a door of its base (bay: driving out;
 //            salvage door: in and out), seconds since the door began to open, when it starts to close, the door's index
 //            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
-//            autoRepair 0 | 1: Auto repair on, repair 0 or [phase, k]: on a trip to the repair door (src/sim/repair.js), phase 0 going / waiting
+//            repair 0 or [phase, k]: on a trip to the repair door (src/sim/repair.js), phase 0 going / waiting
 //            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
@@ -150,8 +149,6 @@ export function parseClientMessage(text) {
       return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'auto', ids: [...m.ids], on: m.on } : null;
     case 'repair':
       return validIds(m.ids) ? { type: 'repair', ids: [...m.ids] } : null;
-    case 'autoRepair':
-      return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'autoRepair', ids: [...m.ids], on: m.on } : null;
     default:
       return null;
   }
@@ -169,7 +166,7 @@ function coord(v) {
 const PHASES = ['go', 'in', 'out'];
 
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0] : 0, t.autoRepair ? 1 : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -306,10 +303,10 @@ export function encodeSnap(match, events, fromStamp, side = null) {
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, autoRepair, repair} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0 } : null, autoRepair: a[12] === 1, repair: Array.isArray(a[13]) ? { phase: PHASES[a[13][0]] ?? 'go', k: a[13][1] ?? 0 } : null };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0 } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null };
 }
 
 function decodeShell(a) {

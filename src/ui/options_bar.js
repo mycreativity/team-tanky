@@ -7,13 +7,15 @@
 // are on. A tap sets all of them to the opposite of what is shown.
 
 // Repair (a button, not a toggle) shows for selected tanks that are damaged and not already on their way, in a door or loaded;
-// Auto repair (toggle) for every selected tank (src/sim/repair.js).
+// its label carries the price of mending the selected ones to full (src/sim/repair.js: money per hp; no automatic repair exists).
 import { RULES } from '../sim/rules.js';
+import { repairCost, repairCostPerHp } from '../sim/repair.js';
+import { SIM_DT } from '../sim/drive.js';
+import { SLACK } from '../sim/money.js';
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
-  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived) },
-  { id: 'autoRepair', label: 'Auto repair', toggle: true, appliesTo: () => true },
+  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
 ];
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
@@ -21,29 +23,31 @@ export function optionButtons(units, defs = OPTION_DEFS) {
   const out = [];
   for (const def of defs) {
     const ids = [];
-    let on = true;
+    let on = true, price = 0;
     for (const u of units) {
       if (!def.appliesTo(u)) continue;
       ids.push(u.id);
+      if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.label, toggle: def.toggle, on, ids });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids });
   }
   return out;
 }
 
 const PHASE = { go: 1, in: 2, out: 3 };
-/** A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent. */
-export function repairKey(u) {
+/** A number that changes when what the repair line says changes: 0 for a unit not on a repair trip, else phase, queue place and progress in per cent; phase 4: in the bay with `money` below one step of repair (as stepFix). */
+export function repairKey(u, money = Infinity) {
   const r = u.repair;
   if (!r) return 0;
+  if (r.phase === 'in' && money < RULES.repair.rate * SIM_DT * repairCostPerHp(u.kind) - SLACK) return 4e6; // the sim's own test: one step's cost
   return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
 }
 
 /** The repair line for a repairKey: the queue place while waiting, the progress while mending. */
 export function repairText(key) {
   const phase = Math.floor(key / 1e6), k = Math.floor((key % 1e6) / 1e3), pct = key % 1e3;
-  return phase === 1 ? (k === 0 ? 'Repair: next in line' : `Repair queue: ${k + 1}`) : phase === 2 ? `Repairing ${pct} %` : phase === 3 ? 'Repaired' : '';
+  return phase === 1 ? (k === 0 ? 'Repair: next in line' : `Repair queue: ${k + 1}`) : phase === 2 ? `Repairing ${pct} %` : phase === 3 ? 'Repaired' : phase === 4 ? 'Repair paused: no money' : '';
 }
 
 /** What a tap on `button` sets its units to. */
@@ -69,7 +73,7 @@ export function createOptionsBar(parent, { onToggle }) {
   return {
     element,
     /** Call every frame with the selected units; allocates and writes the DOM only when the buttons change. */
-    update(selected) {
+    update(selected, money = Infinity) {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
         const n = now[i];
@@ -77,14 +81,14 @@ export function createOptionsBar(parent, { onToggle }) {
         for (let k = 0; k < selected.length; k++) {
           const u = selected[k];
           if (!def.appliesTo(u)) continue;
-          n[0]++; n[2] = (n[2] * 31 + u.id) | 0;
+          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0)) | 0;
           if (!(def.isOn ? def.isOn(u) : u[def.id])) n[1] = 0;
         }
         const o = sig[i];
         if (!o || o[0] !== n[0] || o[1] !== n[1] || o[2] !== n[2]) changed = true;
       });
       let key = 0;
-      for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k]);
+      for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       if (key !== statusKey) { statusKey = key; status.textContent = repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
       if (!changed) return;
       sig = now.map((n) => n.slice());

@@ -352,8 +352,6 @@ export function createOnline(level, stage, terrain, models, wear, {
     auto(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'auto', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
-    /** The options bar's Auto repair: sends {type: 'autoRepair', ids, on}. */
-    autoRepair(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'autoRepair', ids, on }) ? 'move' : 'refused'); },
     get side() { return side; },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
@@ -397,7 +395,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
-        play.optionsBar.update(selUnits);
+        play.optionsBar.update(selUnits, money[side] ?? Infinity);
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build;
