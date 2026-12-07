@@ -46,7 +46,7 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' ? { on: o.on } : { target: o.target }) };
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
         if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {
@@ -447,4 +447,22 @@ test('gunless tanks: attack orders never list a salvage tank, and a side of only
   const log2 = [];
   runBot(only, checked(createBot(0, { seed: 2 }), log2), 30);
   assert.ok(!log2.some((l) => l.order.type === 'attack' || l.order.type === 'move'), 'no combat order for a gunless-only side');
+});
+
+test('repair: a retreated tank below the auto level goes through the repair door when no enemy is near; not while one is, not again for a while', () => {
+  const setupRepair = (foe) => {
+    const m = staged([
+      { side: 0, kind: 'heavy', x: 150, z: 141, hp: 50 }, { side: 0, kind: 'light', x: 150, z: 160 }, { side: 0, kind: 'light', x: 150, z: 120 },
+      { side: 1, kind: 'light', ...foe },
+    ], 2);
+    return { m, bot: createBot(0, { seed: 2 }) };
+  };
+  const far = setupRepair({ x: 385, z: 141 });
+  let o = null;
+  for (let i = 0; i < 6 && !o; i++) o = nextThink(far.m, far.bot).find((k) => k.type === 'repair');
+  assert.ok(o, 'a repair order');
+  assert.deepEqual(o.ids, [far.m.tanks[0].id]);
+  assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
+  const near = setupRepair({ x: 170, z: 141 });
+  for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
 });

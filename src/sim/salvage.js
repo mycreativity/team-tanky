@@ -136,7 +136,7 @@ export function orderSalvage(match, side, ids, wreckId) {
   let refused = null, any = false;
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
-    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true; } else refused ??= r.reason;
+    if (r.ok) { t.fetch = wreckId; t.auto = false; t.repair = null; any = true; } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
 }
@@ -181,7 +181,7 @@ export function stepSalvage(match) {
     if (t.exit && !t.exit.arrived) { if (t.tow) trail(t); continue; } // moved by build.js (the bay, the salvage door)
     if (t.fetch !== null) fetching(match, t);
     if (t.tow) towing(match, t);
-    else if (t.auto && t.fetch === null) automatic(match, t);
+    else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);
     push(match, t);
   }
   const moved = match.wreckMoved;

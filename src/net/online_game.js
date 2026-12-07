@@ -347,6 +347,10 @@ export function createOnline(level, stage, terrain, models, wear, {
     optionsBar: null,
     /** The options bar's Automatic: sends {type: 'auto', ids, on}. */
     auto(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'auto', ids, on }) ? 'move' : 'refused'); },
+    /** The options bar's Repair: sends {type: 'repair', ids}. */
+    repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
+    /** The options bar's Auto repair: sends {type: 'autoRepair', ids, on}. */
+    autoRepair(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'autoRepair', ids, on }) ? 'move' : 'refused'); },
     get side() { return side; },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */

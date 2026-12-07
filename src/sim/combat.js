@@ -191,6 +191,7 @@ export function orderAttack(match, side, ids, targetId) {
   attackAngles(target, tanks);
   for (const t of tanks) {
     t.target = target.id;
+    t.repair = null; // an attack order cancels a trip to the repair door
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
@@ -547,7 +548,7 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {

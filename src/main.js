@@ -46,7 +46,7 @@
 //   ?view=<x>,<z>,<width>   start at that focus and view width, in metres; without ?view the
 //                           level's opening view (level.json "view"), else the bay base
 //   ?debug                  open the debug panel at load (draw calls, triangles, pixel ratio, presets, quality layers;
-//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy,
+//                           with ?sandbox also tanky.sandbox.place / order / attack / fight / skip / setMoney / buy / hurt / repair,
 //                           test hooks that drive the duel;
 //                           the menu sheet's Developer row opens and closes it at any time, without ?debug;
 //                           ?debug also shows the frame-rate readout);
@@ -131,6 +131,7 @@ import { createMatchHud } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
+import { orderRepair, orderAutoRepair } from './sim/repair.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -573,7 +574,13 @@ async function main() {
     });
     // The options bar (ui/options_bar.js): Automatic for the selected salvage tanks, bottom centre.
     play.optionsBar = createOptionsBar(controls.element, {
-      onToggle(id, ids, on) { if (id === 'auto') { play.auto(ids, on); requestRender(); } },
+      onToggle(id, ids, on) {
+        if (id === 'auto') play.auto(ids, on);
+        else if (id === 'repair') play.repair(ids);
+        else if (id === 'autoRepair') play.autoRepair(ids, on);
+        else return;
+        requestRender();
+      },
     });
     // The match HUD (clock, side row, end screen with [Rematch]) and the health bars, for
     // the sandbox and the online match alike. In the sandbox [Rematch] also brings the camera
@@ -1065,6 +1072,20 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (result.ok) wake();
       return result;
     },
+    /** The options bar's Repair: the damaged tanks `ids` go to the repair door (sim/repair.js orderRepair). */
+    repair(ids) {
+      const result = orderRepair(match, side, ids);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** The options bar's Auto repair: the tanks `ids` repair by themselves or not (orderAutoRepair). */
+    autoRepair(ids, on) {
+      const result = orderAutoRepair(match, side, ids, on);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
       const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
@@ -1104,6 +1125,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         Object.assign(t, { x: p.x, z: p.z, prevX: p.x, prevZ: p.z, heading: facing, prevHeading: facing, turret: facing, prevTurret: facing, speed: 0, path: null, dest: null, target: null, chase: null });
       });
       return { ok: true, n: ts.length };
+    },
+    /** Debug: sets the hit points of the side's live tanks (or `ids`) to `hp`, for the repair screenshots. */
+    hurt(s, hp, ids = live(s).map((t) => t.id)) {
+      for (const t of live(s)) if (ids.includes(t.id)) t.hp = hp;
+      wake();
+    },
+    /** Debug: the side's live tanks as {id, hp, repair, exit door and hidden bits}, for the repair screenshots. */
+    state(s) {
+      return live(s).map((t) => ({ id: t.id, hp: Math.round(t.hp), repair: t.repair?.phase ?? null, k: t.repair?.k ?? null, door: t.exit?.door ?? null, hid: t.exit?.hid ?? null, fix: !!t.exit?.fix, x: Math.round(t.x), z: Math.round(t.z) }));
     },
     /** Debug: orders the side's live tanks to (x, z) as a tap would. */
     order(s, x, z) {

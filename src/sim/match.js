@@ -350,7 +350,7 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */
 function endOrders(t) {
   endAttack(t);
-  t.auto = false; t.fetch = null;
+  t.auto = false; t.fetch = null; t.repair = null; // a move order also cancels a trip to the repair door
 }
 
 /** An attack order ends. */

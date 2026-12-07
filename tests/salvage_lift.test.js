@@ -88,7 +88,7 @@ test('lift and the door state ride in snapshots and full state: a reconnect mid-
 
 test('the salvage door is on another face than the build door, off the footprint, reachable on every level and side', () => {
   assert.equal(DOOR_COUNT, DOORS.length);
-  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage']);
+  assert.deepEqual(DOORS.map((d) => d.name), ['build', 'salvage', 'repair']);
   for (const name of LEVELS) {
     const level = levels[name], nav = buildNavGrid(level);
     for (const site of level.baseSites) {
@@ -154,7 +154,7 @@ test('afterwards the tank drives out, the door closes, and automatic mode carrie
   const flags = newDoorFlags();
   for (let i = 0; i < secs(20) && s.exit; i++) stepMatch(m);
   assert.equal(s.exit, null, 'out and the door shut');
-  assert.deepEqual(doorWanted(m.tanks, flags), [0, 0, 0, 0]);
+  assert.deepEqual(doorWanted(m.tanks, flags), [0, 0, 0, 0, 0, 0]);
   assert.ok(baseDistance(site, s.x, s.z) > 0, 'outside the footprint');
   assert.equal(m.build[0].dockId, null);
   let again = false;
