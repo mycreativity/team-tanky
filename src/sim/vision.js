@@ -1,8 +1,10 @@
 // Fog of war (t37): what a side can see. Pure JavaScript, no DOM.
 //
 // A side sees the union of circles round its own live tanks (RULES.vision[kind] metres) and its
-// HQ (RULES.vision.base). shortcut: radius only, no terrain or prop occlusion (cliffs do not hide
-// anything), upgrade to sight.js lines per tank when the fog should respect the island's shape.
+// HQ (RULES.vision.base), minus what a hill hides (t47): a point is seen only when the straight line from the
+// viewer's eye (EYE_TANK / EYE_BASE above the ground under it) to TARGET_H above the ground at the point stays
+// above the terrain at every VISION_CELL step (sampleHeight, as sight.js does for shots). shortcut: terrain only,
+// props and wrecks do not hide anything, and a ridge narrower than VISION_CELL can slip between two samples.
 //
 // visibleTo(match, side, x, z)       is the point in the side's vision? side null: always (spectator)
 // seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo
@@ -21,29 +23,48 @@
 // passes (the wreck position is public); 'salvaged' stays hidden; 'wreckMoved' follows the wreck's own spot.
 
 import { RULES } from './rules.js';
+import { sampleHeight } from '../world/level.js';
 
 export const VISION_CELL = 4; // metres per grid cell
+
+export const EYE_TANK = 3; // metres above the ground: a tank's viewpoint
+export const EYE_BASE = 9; // the HQ looks from higher
+export const TARGET_H = 1.5; // metres above the ground: the point that must be in view
+
+/** True when the line from eye height `ey` at (sx, sz) to (tx, tz) at `ty` clears the ground between. */
+function clearLine(level, sx, ey, sz, tx, ty, tz) {
+  const dx = tx - sx, dz = tz - sz, n = Math.ceil(Math.sqrt(dx * dx + dz * dz) / VISION_CELL);
+  for (let k = 1; k < n; k++) {
+    const t = k / n;
+    if (ey + (ty - ey) * t <= sampleHeight(level, sx + dx * t, sz + dz * t)) return false;
+  }
+  return true;
+}
 
 const radiusOf = (t) => RULES.vision[t.kind] ?? RULES.vision.light;
 
 /** The circles {x, z, r} of `side`: its live tanks, then its HQ. Calls `f(x, z, r)` for each. */
 function eachSource(match, side, f) {
-  for (const t of match.tanks) if (t.side === side && t.hp > 0) f(t.x, t.z, radiusOf(t));
+  for (const t of match.tanks) if (t.side === side && t.hp > 0) f(t.x, t.z, radiusOf(t), EYE_TANK);
   const hq = match.hqs?.[side];
-  if (hq && hq.hp > 0) f(hq.x, hq.z, RULES.vision.base);
+  if (hq && hq.hp > 0) f(hq.x, hq.z, RULES.vision.base, EYE_BASE);
 }
 
 export function visibleTo(match, side, x, z) {
   if (side !== 0 && side !== 1) return true;
-  for (const t of match.tanks) {
-    if (t.side !== side || t.hp <= 0) continue;
-    const r = radiusOf(t);
-    if ((t.x - x) ** 2 + (t.z - z) ** 2 <= r * r) return true;
-  }
+  const level = match.level;
+  const ty = level ? sampleHeight(level, x, z) + TARGET_H : 0;
   const hq = match.hqs?.[side];
-  if (hq && hq.hp > 0) {
-    const r = RULES.vision.base;
-    if ((hq.x - x) ** 2 + (hq.z - z) ** 2 <= r * r) return true;
+  // no closure: this runs per tank and event on the server
+  for (let k = -1; k < match.tanks.length; k++) {
+    let sx, sz, r, eye;
+    if (k < 0) { if (!hq || hq.hp <= 0) continue; sx = hq.x; sz = hq.z; r = RULES.vision.base; eye = EYE_BASE; } else {
+      const t = match.tanks[k];
+      if (t.side !== side || t.hp <= 0) continue;
+      sx = t.x; sz = t.z; r = radiusOf(t); eye = EYE_TANK;
+    }
+    if ((sx - x) ** 2 + (sz - z) ** 2 > r * r) continue;
+    if (!level || clearLine(level, sx, sampleHeight(level, sx, sz) + eye, sz, x, ty, z)) return true;
   }
   return false;
 }
@@ -58,21 +79,51 @@ export function createVisionGrid(level) {
   return { cell: VISION_CELL, nx, nz, minX: level.minX, minZ: level.minZ, data: new Uint8Array(nx * nz) };
 }
 
+// Horizon slopes of one viewer, a (2K+1)^2 square of cells round its own cell: grown on demand, reused.
+let slopes = new Float32Array(0);
+
+/**
+ * Cell by cell, nearest first, each cell's ray is checked against the highest slope met so far on
+ * the way to the cell one step nearer along it (cell centres' ground), so the cost is one ground
+ * sample per cell rather than one per step of every ray. Close to visibleTo's exact rays, not the
+ * same at the rim of a shadow (a cell's ground is taken at its centre).
+ */
 export function buildVisionGrid(match, side, out, edge = 0) {
   const { cell, nx, nz, minX, minZ, data } = out;
   if (side !== 0 && side !== 1) { data.fill(255); return out; }
   data.fill(0);
-  eachSource(match, side, (sx, sz, r) => {
-    const reach = r + edge / 2;
-    const i0 = Math.max(0, Math.floor((sx - reach - minX) / cell)), i1 = Math.min(nx - 1, Math.floor((sx + reach - minX) / cell));
-    const j0 = Math.max(0, Math.floor((sz - reach - minZ) / cell)), j1 = Math.min(nz - 1, Math.floor((sz + reach - minZ) / cell));
-    for (let j = j0; j <= j1; j++) {
-      const dz = minZ + (j + 0.5) * cell - sz;
-      for (let i = i0; i <= i1; i++) {
-        const dx = minX + (i + 0.5) * cell - sx;
-        const d2 = dx * dx + dz * dz;
-        const v = edge > 0 ? Math.max(0, Math.min(1, (r - Math.sqrt(d2)) / edge + 0.5)) * 255 : d2 <= r * r ? 255 : 0;
-        if (v > data[j * nx + i]) data[j * nx + i] = v;
+  const level = match.level;
+  eachSource(match, side, (sx, sz, r, eye) => {
+    const reach = r + edge / 2, K = Math.ceil(reach / cell) + 1, W = 2 * K + 1;
+    const vi = Math.floor((sx - minX) / cell), vj = Math.floor((sz - minZ) / cell);
+    const ey = level ? sampleHeight(level, sx, sz) + eye : 0;
+    if (level && slopes.length < W * W) slopes = new Float32Array(W * W);
+    const lit = (i, j, di, dj, d2, dist) => {
+      if (d2 > reach * reach || i < 0 || j < 0 || i >= nx || j >= nz) return;
+      const v = edge > 0 ? Math.max(0, Math.min(1, (r - dist) / edge + 0.5)) * 255 : d2 <= r * r ? 255 : 0;
+      if (v > data[j * nx + i]) data[j * nx + i] = v;
+    };
+    if (!level) { // no ground: plain circles
+      for (let dj = -K; dj <= K; dj++) for (let di = -K; di <= K; di++) {
+        const dx = minX + (vi + di + 0.5) * cell - sx, dz = minZ + (vj + dj + 0.5) * cell - sz, d2 = dx * dx + dz * dz;
+        lit(vi + di, vj + dj, di, dj, d2, Math.sqrt(d2));
+      }
+      return;
+    }
+    slopes[K * W + K] = -Infinity;
+    lit(vi, vj, 0, 0, 0, 0);
+    for (let k = 1; k <= K; k++) {
+      for (let dj = -k; dj <= k; dj++) {
+        const step = Math.abs(dj) === k ? 1 : 2 * k;
+        for (let di = -k; di <= k; di += step) {
+          const dx = minX + (vi + di + 0.5) * cell - sx, dz = minZ + (vj + dj + 0.5) * cell - sz;
+          const d2 = dx * dx + dz * dz, dist = Math.sqrt(d2);
+          const dd = Math.sqrt(di * di + dj * dj), pi = Math.round(di * (1 - 1 / dd)), pj = Math.round(dj * (1 - 1 / dd));
+          const m = slopes[(pj + K) * W + pi + K];
+          const g = sampleHeight(level, sx + dx, sz + dz);
+          slopes[(dj + K) * W + di + K] = Math.max(m, (g - ey) / dist);
+          if ((g + TARGET_H - ey) / dist > m) lit(vi + di, vj + dj, di, dj, d2, dist);
+        }
       }
     }
   });
