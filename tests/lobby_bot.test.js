@@ -3,6 +3,7 @@
 // is over, rematch, a second player taking over the bot's side (playing and ended), leaving,
 // and that nothing a player receives tells a bot match from a match against a person.
 
+import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';

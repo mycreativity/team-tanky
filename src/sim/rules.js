@@ -55,7 +55,7 @@ export const RULES = {
   movingDodge: 0.35,
   dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
   matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
-  duelStart: { light: 2, heavy: 0 }, // tanks per side at the start of a duel (owner, 6 December 2026: two light)
+  duelStart: { light: 0, heavy: 0 }, // tanks per side at the start of a duel (owner, 7 December 2026: none, start with money instead)
   soot: { factor: 1.3, hq: 14 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's scorch radius in metres (permanent, picture only)
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
@@ -66,7 +66,7 @@ export const RULES = {
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
-  startMoney: 0, // money per side at the start (owner: 300 made the start too easy)
+  startMoney: 200, // money per side at the start (owner, 7 December 2026: 200 instead of two tanks; 300 made the start too easy)
   cost: { light: 100, heavy: 250, salvage: 150 }, // the price of a tank
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.

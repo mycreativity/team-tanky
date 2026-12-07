@@ -1,3 +1,4 @@
+import './helpers/old_opening.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

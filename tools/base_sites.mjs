@@ -114,6 +114,12 @@ export function checkSites(level, sites) {
 /** Start-block problems: a tank too close to a footprint, or moved by the buildings. */
 export function startProblems(level, sites) {
   const problems = [];
+  const own = RULES.duelStart;
+  RULES.duelStart = { light: 2, heavy: 0 }; // the default start has no tanks, so check the block of two lights as before
+  try { return startProblemsOf(level, sites, problems); } finally { RULES.duelStart = own; }
+}
+
+function startProblemsOf(level, sites, problems) {
   const before = createMatch(withSites(level, []), buildNavGrid(withSites(level, [])), { mode: 'duel', opening: false, seed: 1 }).tanks;
   let after;
   try {

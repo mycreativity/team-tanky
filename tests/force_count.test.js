@@ -15,8 +15,8 @@ test('live tanks per kind from either side', () => {
   assert.deepEqual(forceCountInto(units, 1, forceCount()), { you: { light: 2, heavy: 0 }, enemy: { light: 1, heavy: 1 } });
 });
 
-test('a duel starts at RULES.duelStart a side, and a loss takes one off', () => {
-  const start = RULES.duelStart;
+test('a side\'s start force is counted, and a loss takes one off', () => {
+  const start = { light: 2, heavy: 1 }; // a duel's start force (RULES.duelStart is none: the game starts by buying)
   const units = [
     ...Array.from({ length: start.light }, (_, i) => u(i, 0, 'light')), ...Array.from({ length: start.heavy }, (_, i) => u(10 + i, 0, 'heavy')),
     ...Array.from({ length: start.light }, (_, i) => u(20 + i, 1, 'light')), ...Array.from({ length: start.heavy }, (_, i) => u(30 + i, 1, 'heavy')),

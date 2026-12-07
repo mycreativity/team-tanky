@@ -2,6 +2,7 @@
 // the navigation grid (tanks drive round it), and the three islands' sites passing the checks of
 // tools/base_sites.mjs (the same as `node tools/base_sites.mjs --check`).
 
+import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
