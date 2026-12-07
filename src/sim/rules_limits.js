@@ -3,6 +3,8 @@
 // {min, max, integer, exclusiveMin}: exclusiveMin makes min itself invalid (a divisor must stay > 0).
 // tests/rules_publish.test.js checks that every RULES number has an entry. Pure data: no DOM.
 
+import { KINDS, UNIT_KINDS } from './kinds.js';
+
 export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
@@ -14,7 +16,7 @@ const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 
 export const LIMITS = {
-  ...Object.fromEntries(['light', 'heavy'].flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
+  ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG,
     towSpeedFactor: POS, deliverRadius: POS, ownShare: SHARE, enemyShare: SHARE, dangerRange: NONNEG, pickupSlack: NONNEG, skipTime: NONNEG, hookReach: NONNEG, pushSpeed: POS, pushSlow: { min: 0, max: 1, exclusiveMin: true }, liftTime: { min: 0.5 } }).map(([f, l]) => [`salvage.${f}`, l])),
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,

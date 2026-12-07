@@ -1,0 +1,17 @@
+// The one table of unit kinds (pure data, no DOM). Adding a kind: add a row here, then make tests/kinds.test.js green.
+// class: 'vehicle' (crushes infantry, triggers mines, uses repair doors) | 'infantry' (story 02)
+// gun:   'cannon' | 'mg' | 'rockets' | null (salvage)
+// buyAt: 'hq' | 'workshop' (story 06; until then everything is 'hq')
+// needLevel: Workshop level that unlocks a kind bought there (story 06); 1 for 'hq' kinds, unused
+// code:  track stamp code (1..15), never reused
+// engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
+// model: false = no art yet (tests/kinds.test.js skips the model files)
+export const KINDS = {
+  light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
+  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy' },
+  salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
+};
+export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the admin group order
+export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);
+export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
+export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';

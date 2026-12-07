@@ -92,6 +92,7 @@ import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgr
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { RULES, hurtShare } from './rules.js';
+import { isKind } from './kinds.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
@@ -261,7 +262,7 @@ export function orderMove(match, side, ids, x, z) {
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
-  if ((kind !== 'light' && kind !== 'heavy' && kind !== 'salvage') || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (match.build[side].queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };

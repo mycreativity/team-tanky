@@ -102,6 +102,7 @@
 
 import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
+import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
@@ -142,7 +143,7 @@ export function parseClientMessage(text) {
     case 'attack':
       return validIds(m.ids) && Number.isSafeInteger(m.target) ? { type: 'attack', ids: [...m.ids], target: m.target } : null;
     case 'buy':
-      return m.kind === 'light' || m.kind === 'heavy' || m.kind === 'salvage' ? { type: 'buy', kind: m.kind } : null;
+      return isKind(m.kind) ? { type: 'buy', kind: m.kind } : null;
     case 'salvage':
       return validIds(m.ids) && Number.isSafeInteger(m.wreck) && m.wreck > 0 ? { type: 'salvage', ids: [...m.ids], wreck: m.wreck } : null;
     case 'auto':

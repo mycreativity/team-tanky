@@ -36,8 +36,8 @@
 //     above WET_MUD; nothing lowers it in this step.
 //   - Every TRACK_SPACING metres driven adds a track stamp; turning on the spot adds one per
 //     TURN_STAMP rad. The log has no maximum and never expires. A stamp is STAMP_FLOATS
-//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (1 light, 2 heavy, 3 salvage)
-//     plus STAMP_PIVOT when it was made turning on the spot. The view draws the tracks from
+//     floats: x, z, heading, wet (0 or 1), flags = the tank's KIND_CODE (kinds.js code, bits 0-3)
+//     plus STAMP_PIVOT (16) when it was made turning on the spot. The view draws the tracks from
 //     it alone (src/render/wear_stamp.js), so it needs the kind (track gauge) and the pivot.
 //
 // Avoidance: other tanks and wrecks (`others`, circles of their body radius) are avoided in
@@ -100,6 +100,7 @@ import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
 import { findNavPath, uphillFactor } from './navpath.js';
 import { RULES, bodyRadiusOf } from './rules.js';
+import { KINDS } from './kinds.js';
 
 export const SIM_DT = 1 / 30; // seconds per step
 export const TRACK_SPACING = 0.5; // metres between track stamps
@@ -118,8 +119,8 @@ const TURN_STAMP = 0.2; // rad per stamp when turning on the spot
 const CRAWL_SPEED = 2.5; // m/s while driving out of a blocked cell
 const EXIT_MARGIN = 1; // metres; wider search for a new exit when the first one became blocked
 export const STAMP_FLOATS = 5; // x, z, heading, wet, flags (see the header)
-export const KIND_CODE = { light: 1, heavy: 2, salvage: 3 }; // a stamp's flags & 3
-export const STAMP_PIVOT = 4; // a stamp's flags bit: made turning on the spot
+export const KIND_CODE = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.code])); // a stamp's flags & 15
+export const STAMP_PIVOT = 16; // a stamp's flags bit: made turning on the spot
 
 // Avoidance (see the header).
 const PROBE = 13; // metres; how far ahead a heading is checked for others

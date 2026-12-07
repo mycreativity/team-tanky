@@ -19,9 +19,13 @@
 //     other's lost;
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
+import { UNIT_KINDS } from './kinds.js';
+
+const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
+
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0 } }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, boughtBy: perKind(), lostBy: perKind() }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */

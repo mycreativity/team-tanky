@@ -22,6 +22,7 @@
 
 import { hash2 } from '../sim/rng.js';
 import { RULES } from '../sim/rules.js';
+import { KINDS } from '../sim/kinds.js';
 import { craterAfter } from '../render/combat_fx.js';
 
 export const BUSES = ['effects', 'ambience', 'interface', 'music'];
@@ -153,7 +154,7 @@ export function eventSound(events, k, kindOf, out) {
   out.gain = 1;
   out.rate = 1;
   switch (e.type) {
-    case 'shot': out.name = kindOf(e.id) === 'heavy' ? 'shot_heavy' : 'shot_light'; return true;
+    case 'shot': out.name = `shot_${KINDS[kindOf(e.id)]?.shot ?? 'light'}`; return true;
     case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; return true;
     case 'destroyed': out.name = 'destroyed'; return true;
     case 'miss': {
