@@ -143,15 +143,14 @@ test('group slots are distinct', () => {
   }
 });
 
-test('choke point does not deadlock', (t0) => {
-  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t0.after(() => { RULES.chaseLeash = keep; }); // the slots lie near an enemy HQ: an idle tank would step out to fire at it (t61 chase)
+test('choke point does not deadlock', () => {
   // Eight tanks in a block west of a bridge, ordered as one group to a point east of it:
   // over richLevel's bridge (14 m wide, two abreast) and over a bridge only 4 m wide on the
   // drivable grid, where they must cross single file.
 
   const cases = [
-    { name: 'richLevel bridge', level: bridgeLevel, x0: 190, z0: 108.5, chokeX: BRIDGE.x, dest: { x: BRIDGE.x + 58, z: BRIDGE.z + 4 } },
-    { name: 'single-file bridge', level: narrowLevel, x0: 170, z0: 141, chokeX: 240, dest: { x: 310, z: 141 } },
+    { name: 'richLevel bridge', level: bridgeLevel, x0: 190, z0: 108.5, chokeX: BRIDGE.x, dest: { x: BRIDGE.x + 30, z: BRIDGE.z + 4 } }, // slots stay beyond heavy range + RULES.chaseLeash of the enemy HQ (x 390)
+    { name: 'single-file bridge', level: narrowLevel, x0: 170, z0: 141, chokeX: 240, dest: { x: 290, z: 141 } },
   ];
   for (const c of cases) {
     const at = [];

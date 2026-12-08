@@ -239,7 +239,7 @@ export function createLobby({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0,
-          workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null,
+          workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
         })),
       });
     } catch (err) {

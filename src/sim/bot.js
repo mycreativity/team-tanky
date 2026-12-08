@@ -74,7 +74,10 @@
 // kind that needs level 2 in the game (KINDS needLevel 2: the Scorpion, story 01), upgradeCost + RESERVE in hand and no threat, it
 // sends {type: 'upgrade'} (one try per UPGRADE_RETRY s). A hit on its Workshop starts the defence as a hit on its HQ does (raiders
 // nearest the building that was hit). A strike goes for the enemy Workshop instead of the HQ STRIKE_WORKSHOP_SHARE of the time when it
-// has seen it and it lies within WS_ON_PATH m of the way from its muster to the enemy HQ; the HQ stays the main goal.
+// has seen it and it lies within WS_ON_PATH m of the way from its muster to the enemy HQ; else the HQ. Story 11 (a side is out only
+// with its HQ and every Workshop down): once the enemy HQ fell the strike goes on against its seen, standing vital building nearest
+// the muster (lastBuilding; the fall shows it, hq.js). With its own HQ down it buys only at its Workshop (heavies), sends only
+// Workshop kinds for repair and does not save for a new Workshop (nothing can be placed without the HQ).
 // Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
@@ -107,7 +110,7 @@ import { effectiveRange, hasGun, isSoft, orderAttack } from './combat.js';
 import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { isStructureId, liveStructure, sightBoxes, workshopLevel } from './structures.js';
+import { STRUCTURES, isStructureId, liveStructure, sightBoxes, workshopLevel } from './structures.js';
 import { seesTank } from './vision.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
@@ -149,7 +152,7 @@ const THREAT_FOR = 20; // seconds such a sighting holds them back
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
-export const STRIKE_WORKSHOP_SHARE = 0; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 default 0.3; tuned to 0: any share cost base kills, 0.1 gave 3 of 12)
+export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 
@@ -291,7 +294,7 @@ export function createBot(side, { seed = 1 } = {}) {
     const foeGuns = known.filter((e) => hasGun(e.kind) && e.kind !== 'buggy').length;
     // Saving up for the Workshop (see the header): only while calm, not defending, not outnumbered, with a site, and after a loss
     // for at most SAVE_HOLD s; then it buys as usual and places once the money is there anyway.
-    const saving = !ws && everSalvage && calm && now >= defendUntil && foeGuns <= combat.length && !siteless
+    const saving = !ws && match.hqs[side].hp > 0 && everSalvage && calm && now >= defendUntil && foeGuns <= combat.length && !siteless
       && !(wsHadAt > -Infinity && now - wsHadAt > SAVE_HOLD);
     for (const id of [...mem.keys()]) if (!combat.some((t) => t.id === id)) mem.delete(id);
     for (const t of combat) if (!mem.has(t.id)) mem.set(t.id, fresh('hold', mem.size));
@@ -327,7 +330,7 @@ export function createBot(side, { seed = 1 } = {}) {
 
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
-    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && (KINDS[t.kind].buyAt !== 'workshop' || workshopLevel(match, side) > 0) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
+    const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && (KINDS[t.kind].buyAt === 'workshop' ? workshopLevel(match, side) > 0 : match.hqs[side].hp > 0) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
       let purse = match.money[side] - RESERVE - owed(match); // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
@@ -355,9 +358,10 @@ export function createBot(side, { seed = 1 } = {}) {
     // 3. Strike or muster: who goes for the enemy HQ.
     const foeHq = match.hqs[foe];
     const wasStriking = striking;
-    striking = foeHq.hp > 0 && (fighting.length >= STRIKE_MIN || (now >= STRIKE_AT && fighting.length >= 2) || (striking && fighting.length >= 2));
+    const goalUp = (id) => (id < 0 ? foeHq.hp > 0 : !!liveStructure(match, id));
+    striking = (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && (fighting.length >= STRIKE_MIN || (now >= STRIKE_AT && fighting.length >= 2) || (striking && fighting.length >= 2));
     if (striking && !wasStriking) strikeTarget = pickStrikeTarget(match, foeHq);
-    if (!striking || (strikeTarget !== hqId(foe) && !liveStructure(match, strikeTarget))) strikeTarget = hqId(foe);
+    if (!striking || !goalUp(strikeTarget)) strikeTarget = foeHq.hp > 0 || !striking ? hqId(foe) : lastBuilding(match, foeHq).id; // story 11: the HQ down, its Workshop next
     const home = match.hqs[side];
     const byHome = [...fighting].sort((a, b) => distTo(a, home) - distTo(b, home) || a.id - b.id);
     byHome.forEach((t, i) => {
@@ -452,8 +456,20 @@ export function createBot(side, { seed = 1 } = {}) {
     return orders.splice(0, MAX_ORDERS);
   }
 
-  /** The strike's goal (see the header): the enemy Workshop STRIKE_WORKSHOP_SHARE of the time when it was seen and lies on the way, else the HQ. */
+  /** The enemy's seen, standing vital structure nearest the muster (story 11: what is left to destroy once its HQ fell), or null. */
+  function lastBuilding(match, foeHq) {
+    let best = null, bd = Infinity;
+    for (const k of match.structures ?? []) {
+      if (k.side !== foe || k.ruin || !k.seen[side] || !STRUCTURES[k.kind]?.vital) continue;
+      const d = distTo(k, geo.site);
+      if (d < bd) { best = k; bd = d; }
+    }
+    return best;
+  }
+
+  /** The strike's goal (see the header): the enemy Workshop STRIKE_WORKSHOP_SHARE of the time when it was seen and lies on the way, else the HQ (once it fell: lastBuilding). */
   function pickStrikeTarget(match, foeHq) {
+    if (foeHq.hp <= 0) return lastBuilding(match, foeHq).id;
     const w = (match.structures ?? []).find((k) => k.side === foe && k.kind === 'workshop' && !k.ruin && k.seen[side]);
     if (!w || segDist(w, geo.site, foeHq) > WS_ON_PATH) return hqId(foe);
     return rng() < STRIKE_WORKSHOP_SHARE ? w.id : hqId(foe);
@@ -485,6 +501,7 @@ export function createBot(side, { seed = 1 } = {}) {
     // One unit in the build queue at a time (the same queue as a player's): money is not locked up in it, and the kinds it counts stay right.
     if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap || pendingCount(match, side) > 0) return null;
     const money = match.money?.[side] ?? 0;
+    if (match.hqs[side].hp <= 0) return workshopLevel(match, side) >= KINDS.heavy.needLevel && canAfford(money - owed(match), 'heavy') ? { type: 'buy', kind: 'heavy', why: 'buy' } : null; // story 11: no HQ, only the Workshop builds
     const wrecks = match.wrecks.filter(salvageable).length;
     let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
     if (combat.length) {

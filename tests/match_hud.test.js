@@ -22,12 +22,13 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(won, 1), 'You lose');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Draw');
   assert.equal(resultTitle(null, 0), '');
-  assert.match(reasonText(won, 0, 100), /enemy base is destroyed/);
-  assert.match(reasonText(won, 1, 100), /Your base is destroyed/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy base had taken more damage/);
-  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your base had taken more damage/);
-  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /equal damage/);
+  assert.match(reasonText(won, 0, 100), /Every enemy building is destroyed/);
+  assert.match(reasonText(won, 1, 100), /Every building of yours is destroyed/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy buildings had taken more damage/);
+  assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your buildings had taken more damage/);
+  assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
+  assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /same moment/, 'a wipe in the clock\'s last step is still a wipe (the reason decides, not the time)');
   assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'The match is over.');
 });
 

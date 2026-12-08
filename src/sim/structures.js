@@ -3,10 +3,11 @@
 // JavaScript (no DOM, no Three.js), part of the match (src/sim/match.js); no randomness, structures
 // are handled in match.structures order (by id). Buildings are never repaired (owner).
 //
-// STRUCTURES holds the shapes: {length, width, height, cap, near, vision}. length runs along the
+// STRUCTURES holds the shapes: {length, width, height, cap, near, vision, vital}. length runs along the
 // heading, width across, height counts for sight; `cap` live (not ruined) ones per side; `near` the
 // anchors it may stand by ('hq', 'workshop'); `vision` whether a finished one gives its side sight
-// (RULES.vision[kind], eye EYE_BASE). The tunable numbers are RULES.structure[kind].{hp, cost, buildTime}.
+// (RULES.vision[kind], eye EYE_BASE); `vital` whether it keeps its side in the match after the HQ fell (story 11, standing; the
+// workshop, never a turret). The tunable numbers are RULES.structure[kind].{hp, cost, buildTime}.
 // Story 06 adds the workshop, story 05 the turrets; the tests add a test kind.
 //
 // The Workshop (story 06): max one per side; its finished, live one unlocks the kinds bought there (kinds.js buyAt 'workshop',
@@ -69,8 +70,14 @@ export const SEEN_EVERY = 0.5; // seconds of match time between two checks of wh
 /** The structure kinds (see the header). Story 05 adds the turrets; tests add their own. */
 export const STRUCTURES = {
   // A low hangar 14 x 8 m plus a 14 x 4 m yard strip (the level-2 annex), 5 m high (tools/blender/kit/buildings.py).
-  workshop: { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true },
+  workshop: { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true, vital: true },
 };
+
+/** True while `side` is still in the match (story 11): its HQ has hp left, or it has a vital structure (STRUCTURES[kind].vital) not ruined, finished or rising. */
+export function standing(match, side) {
+  if (match.hqs[side].hp > 0) return true;
+  return (match.structures ?? []).some((s) => s.side === side && !s.ruin && STRUCTURES[s.kind]?.vital);
+}
 
 /** The side's finished, live workshop, or null. */
 export function workshopOf(match, side) {
