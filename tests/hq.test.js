@@ -114,14 +114,14 @@ test('a tank without line of sight to the HQ (a cliff between) chases until it s
   assert.ok(hq.hp < RULES.hq.hp);
 });
 
-test('auto-aim never fires at an HQ', () => {
+test('auto-aim fires at an enemy HQ when no unit is a target (t61)', () => {
   const m = matchWith(sited(), [{ side: 0, kind: 'light', x: 0, z: 0 }]);
   const hq = m.hqs[1], t = m.tanks[0];
   hq.reload = Infinity; // its own launcher stays quiet here
   t.x = t.prevX = hq.x - hq.length / 2 - 10; t.z = t.prevZ = hq.z;
   const ev = run(m, 300);
-  assert.equal(ev.filter((e) => e.type === 'shot').length, 0);
-  assert.equal(hq.hp, RULES.hq.hp);
+  assert.ok(ev.some((e) => e.type === 'shot' && e.target === hq.id));
+  assert.ok(hq.hp < RULES.hq.hp);
 });
 
 test('the HQ at 0 hp adds destroyed(kind hq) and ends the match with winner = the other side, reason base', () => {

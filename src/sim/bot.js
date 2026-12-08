@@ -106,7 +106,7 @@ const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to 
 const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
 import { canAfford } from './money.js';
-import { effectiveRange, hasGun, orderAttack } from './combat.js';
+import { effectiveRange, hasGun, isSoft, orderAttack } from './combat.js';
 import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
@@ -418,12 +418,13 @@ export function createBot(side, { seed = 1 } = {}) {
         continue;
       }
       if (t.target !== null) { m.lastX = t.x; m.lastZ = t.z; m.lastAt = now; continue; }
-      if (t.path && !goalOk) {
+      const moving = t.path && !isSoft(t); // an auto chase (combat.js) is not an order: the tank counts as standing
+      if (moving && !goalOk) {
         // On its way to the goal of an old role (it pulled back, or stopped striking).
         if (sendHome(match, t, m, 'goal')) used.add(t.id);
         continue;
       }
-      if (t.path) {
+      if (moving) {
         // On its way: only a tank that does not get on is given another goal.
         if (Math.hypot(t.x - m.lastX, t.z - m.lastZ) >= STUCK_MOVE) { m.lastX = t.x; m.lastZ = t.z; m.lastAt = now; }
         else if (now - m.lastAt >= STUCK_TIME) { fail(m, now); if (sendHome(match, t, m, 'stuck')) used.add(t.id); }

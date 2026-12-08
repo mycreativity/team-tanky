@@ -146,7 +146,8 @@ test('the turret turns to the target before the first shot, at the rate of its k
   }
 });
 
-test('out of range, no shot', () => {
+test('out of range, no shot', (t) => {
+  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   for (const kind of ['light', 'heavy']) {
     const m = matchWith(flatLevel, [
       { side: 0, kind, x: 150, z: 141 },
@@ -174,7 +175,8 @@ test('without an order, a tank fires at the nearest enemy in range', () => {
   assert.ok(shots.every((s) => s.target === near.id));
 });
 
-test('height bonus extends range by 1% per metre up to 30%', () => {
+test('height bonus extends range by 1% per metre up to 30%', (t) => {
+  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   for (const { h, bonus } of [{ h: 12, bonus: 0.12 }, { h: 45, bonus: 0.3 }]) {
     const level = raised(h);
     const range = RULES.heavy.range * (1 + bonus);
@@ -476,7 +478,8 @@ function wreckOnBridge(level, deck, from, to, enemyKind = 'light') {
   return { m, ours, wreck, dests: r.dests, events };
 }
 
-test('a wreck closing a bridge', () => {
+test('a wreck closing a bridge', (t) => {
+  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The single-file bridge: the wreck closes it. The tanks behind stop (their routes are cut
   // off: they give up, 'halted'), and a new order across is unreachable.
   const { m, ours, events } = wreckOnBridge(narrowLevel, { x: 240, z: 141 }, { x: 175, z: 141 }, { x: 310, z: 141 });
@@ -491,7 +494,8 @@ test('a wreck closing a bridge', () => {
   assert.deepEqual(orderMove(m, 0, [ours[0].id], 310, 141), { ok: false, reason: 'unreachable' });
 });
 
-test('a wreck on the 14 m bridge: the tanks cross, or the grid says closed', () => {
+test('a wreck on the 14 m bridge: the tanks cross, or the grid says closed', (t) => {
+  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // The grid and the bodies agree: either every tank gets across past the wreck, or the
   // wreck's footprint closes the bridge on the grid and an order across is unreachable.
   // Never the old failure: the grid open beside a wreck the bodies cannot pass.

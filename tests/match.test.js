@@ -149,8 +149,8 @@ test('choke point does not deadlock', () => {
   // drivable grid, where they must cross single file.
 
   const cases = [
-    { name: 'richLevel bridge', level: bridgeLevel, x0: 190, z0: 108.5, chokeX: BRIDGE.x, dest: { x: BRIDGE.x + 58, z: BRIDGE.z + 4 } },
-    { name: 'single-file bridge', level: narrowLevel, x0: 170, z0: 141, chokeX: 240, dest: { x: 310, z: 141 } },
+    { name: 'richLevel bridge', level: bridgeLevel, x0: 190, z0: 108.5, chokeX: BRIDGE.x, dest: { x: BRIDGE.x + 30, z: BRIDGE.z + 4 } }, // slots stay beyond heavy range + RULES.chaseLeash of the enemy HQ (x 390)
+    { name: 'single-file bridge', level: narrowLevel, x0: 170, z0: 141, chokeX: 240, dest: { x: 290, z: 141 } },
   ];
   for (const c of cases) {
     const at = [];
