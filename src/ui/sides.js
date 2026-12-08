@@ -21,3 +21,9 @@ export const SIDES = [
 ];
 
 export const SIDE_COLOR = SIDES.map((s) => s.mark);
+
+// Story 19: selection rings, outlines, route lines and the move marker are all this one yellow (the side colours
+// stay for side identity: edge markers, bars, flags). A target (an attack tap, a selected tank's target) is the
+// deeper orange, so "mine, selected" and "to be shot" stay apart; a refused order stays red.
+export const SELECT_COLOR = '#ffd633';
+export const TARGET_COLOR = '#ff7a2e';

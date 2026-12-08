@@ -76,7 +76,8 @@ import { tankPose, towedPose } from './tank_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
-import { SIDES } from '../ui/sides.js';
+import { rectGrid, rectLoop } from './mark_shapes.js';
+import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
 
 export { towedPose };
 export const KINDS = UNIT_KINDS;
@@ -105,17 +106,19 @@ const CABLE = { radius: 0.08, colour: 0x1c1b1a }; // metres, sRGB
 const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35', sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
 
 // Marks: colours (sRGB, written to the screen as they are), sizes in metres and screen pixels.
-const MARK = '#f4efe2';
+const MARK = SELECT_COLOR; // story 19: one yellow for every selection and route mark
 const REFUSED = '#d9483b';
-const TARGET = '#e3a33f'; // an attack tap's ring on the enemy (amber: not the refused red)
-const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95 }; // radius = body radius + margin
+const TARGET = TARGET_COLOR; // an attack tap's ring on the enemy (orange: apart from the yellow selection and the refused red)
+const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: 0.5 }; // fill: the hatch's strength // radius = body radius + margin
 const DEST_RING = { radius: 1.6, minPx: 6, halfPx: 1.1, alpha: 0.85 };
-const ROUTE = { halfPx: 1.0, alpha: 0.55, step: 3 }; // resampled every `step` metres to follow the ground
+const ROUTE = { halfPx: 1.1, alpha: 0.75, step: 1.5 }; // resampled every `step` metres to follow the ground
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const RING_SEGMENTS = 40;
+const HATCH_METRES = 1.1; // the spacing of a selection fill's diagonal lines
+const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
 const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull's footprint
@@ -380,6 +383,7 @@ attribute vec4 aColor;
 uniform float uPxWorld; // metres per CSS pixel at 1 m from the camera
 varying vec4 vColor;
 varying float vEdge;
+varying vec2 vWorld;
 void main() {
   vec2 c = aCentreDir.xy;
   float cy = terrainSurface(c);
@@ -396,6 +400,7 @@ void main() {
   vColor = aColor;
   vColor.a *= 1.0 - smoothstep(${(RING_DROP * 0.5).toFixed(2)}, ${RING_DROP.toFixed(2)}, cy - ground);
   vEdge = aParams.w;
+  vWorld = wxz;
   gl_Position = projectionMatrix * viewMatrix * vec4(wxz.x, y, wxz.y, 1.0);
 }
 `;
@@ -403,7 +408,15 @@ void main() {
 const MARK_FRAGMENT = /* glsl */ `
 varying vec4 vColor;
 varying float vEdge;
+varying vec2 vWorld;
 void main() {
+  if (vEdge > 1.5) { // a fill (side 2): diagonal hatch lines in world space, a faint tint between (blurred to their average far away)
+    float s = (vWorld.x + vWorld.y) / ${HATCH_METRES.toFixed(2)};
+    float w = fwidth(s);
+    float line = mix(smoothstep(0.7 - w, 0.7 + w, abs(fract(s) - 0.5) * 2.0), 0.3, clamp(w * 1.5, 0.0, 1.0));
+    gl_FragColor = vec4(vColor.rgb, vColor.a * (0.12 + 0.88 * line));
+    return;
+  }
   gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.4, 1.0, abs(vEdge))));
 }
 `;
@@ -527,6 +540,35 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
         }
         ax = bx; az = bz;
       }
+    },
+    /**
+     * A hatched disc: `rings` concentric rings of RING_SEGMENTS/2 points from the centre out, each
+     * its share of the radius (and of minPx), so the fill follows the ground between centre and edge.
+     */
+    fillDisc(x, z, radius, minPx, hex, alpha, rings = 3) {
+      const seg = RING_SEGMENTS / 2, per = seg + 1;
+      if (verts + (rings + 1) * per > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts;
+      for (let k = 0; k <= rings; k++) {
+        for (let j = 0; j <= seg; j++) {
+          const a = (j / seg) * Math.PI * 2;
+          vertex(x, z, Math.cos(a), Math.sin(a), (radius * k) / rings, (minPx * k) / rings, 0, 2, rgb, alpha);
+        }
+      }
+      for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
+    /** A hatched rectangle: footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
+    fillRect(f, grow, hex, alpha) {
+      const { nu, nv, points } = rectGrid(f, grow, FILL_STEP), per = nv + 1;
+      if (verts + points.length > capacity) return;
+      const rgb = _c.setStyle(hex, THREE.LinearSRGBColorSpace), base = verts;
+      for (const p of points) vertex(p.x, p.z, 0, 0, 0, 0, 0, 2, rgb, alpha);
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = base + i * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
+    /** The closed outline of footprint `f` grown by `grow` metres, a line along its edges (resampled like any line, so it follows the ground). */
+    outlineRect(f, grow, halfPx, hex, alpha) {
+      const { start, path } = rectLoop(f, grow);
+      builder.line(start.x, start.z, path, halfPx, hex, alpha);
     },
     end() {
       // Upload only what was written (the buffers hold `capacity` vertices), nothing without marks.
@@ -1049,7 +1091,9 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     for (const id of selection) {
       const t = tanks.get(id);
-      if (t) m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
+      if (!t) continue;
+      m.fillDisc(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, MARK, SELECT_RING.fill);
+      m.ring(t.drawn.x, t.drawn.z, t.radius + SELECT_RING.margin, SELECT_RING.minPx, SELECT_RING.halfPx, MARK, SELECT_RING.alpha);
     }
     for (let i = 0; i < attackCount; i++) {
       const a = attacks[i], t = tanks.get(a.target);

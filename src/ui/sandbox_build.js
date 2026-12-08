@@ -125,7 +125,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       for (const k of m.structures ?? []) if (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s]))) known.push(k);
       if (remembered && !m.result) for (const k of remembered()) known.push(k); // the enemy's as last seen (story 14, sim/fog_memory.js)
       if (selStructure !== null && (selStructure === -1 - s ? m.hqs[s].hp <= 0 : !known.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or a building fell
-      structView?.update(known, selStructure, dt, wsDoors);
+      structView?.update(known, selStructure, dt, wsDoors, selStructure === -1 - s ? m.hqs[s] : null);
       if (!playing() && placing) leave();
       if (!playing()) selStructure = null;
       if (placing && clock - hexesAt >= HEX_EVERY) {
