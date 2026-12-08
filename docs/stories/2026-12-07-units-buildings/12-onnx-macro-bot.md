@@ -31,12 +31,31 @@ Add the kind to `kinds.js` (a `buy_<kind>` action and own/enemy count entries ap
 
 ## Acceptance
 
-- [ ] `ai/ai_schema.json` with version, observation list, action list; equal to the constants in `bot_brain.js`; per-kind entries follow `UNIT_KINDS`.
-- [ ] `tools/ai/record.mjs`, `ai/train_and_export.py`, `ai/requirements.txt`, `tools/ai/.venv` gitignored; `ai/rts_bot.onnx` committed (opset 17, `observation` / `action_probs`, batch 1).
-- [ ] `src/sim/onnx.js` matches onnxruntime-node to 1e-5 on random inputs (test).
-- [ ] The bot builds the observation every 1.5 s, masks, samples with temperature from RULES `bot.*`, maps the action to orderBuy / orderPlace (pickSite) / orderUpgrade / strike / defend / scout. The scripted macro rules (incl. the interim turret rule) are gone from `bot.js`; fallback only when the model fails to load (logged once).
-- [ ] Tests: evaluator parity, schema length and order, action masking, same seed twice gives the same match, the model is the one playing (no silent fallback).
-- [ ] Bot vs bot island_03 seeds 1-24: at least 7 destruction wins, each side at least 6 wins; numbers reported (and if the model is weaker than the rule bot, by how much).
-- [ ] Server serves `ai/` and the Docker image contains the model; the sandbox fetches it.
-- [ ] `ai/web/aiWorker.js`, `ai/web/BotController.js` (optional onnxruntime-web path), `ai/unity/UnityBotController.cs`.
-- [ ] README section.
+- [x] `ai/ai_schema.json` with version, observation list, action list; equal to the constants in `bot_brain.js`; per-kind entries follow `UNIT_KINDS`.
+- [x] `tools/ai/record.mjs`, `ai/train_and_export.py`, `ai/requirements.txt`, `tools/ai/.venv` gitignored; `ai/rts_bot.onnx` committed (opset 17, `observation` / `action_probs`, batch 1).
+- [x] `src/sim/onnx.js` matches onnxruntime-node to 1e-5 on random inputs (test).
+- [x] The bot builds the observation every 1.5 s, masks, samples with temperature from RULES `bot.*`, maps the action to orderBuy / orderPlace (pickSite) / orderUpgrade / strike / defend / scout. The scripted macro rules (incl. the interim turret rule) are gone from `bot.js`; fallback only when the model fails to load (logged once).
+- [x] Tests: evaluator parity, schema length and order, action masking, same seed twice gives the same match, the model is the one playing (no silent fallback).
+- [ ] Bot vs bot island_03 seeds 1-24: at least 7 destruction wins, each side at least 6 wins; numbers reported (and if the model is weaker than the rule bot, by how much). **Not met: side 1 wins 3** (see Built).
+- [x] Server serves `ai/` and the Docker image contains the model; the sandbox fetches it.
+- [x] `ai/web/aiWorker.js`, `ai/web/BotController.js` (optional onnxruntime-web path), `ai/unity/UnityBotController.cs`.
+- [x] README section.
+
+## Built (8 December 2026)
+
+- `src/sim/bot_brain.js` (schema lists, observation, mask, sampling, model loading), `src/sim/onnx.js` (protobuf reader, Gemm / MatMul / Add / Relu / Softmax / Identity / Constant), `src/sim/bot.js` (macroFacts, act; the scripted buy / build / turret / strike-start / defence-trigger rules removed), `tools/ai/teacher.mjs`, `tools/ai/record.mjs`, `tools/ai/schema.mjs`, `ai/train_and_export.py`, `ai/requirements.txt` (torch 2.2.2 on Python 3.12: the last wheel for an Intel Mac), `ai/rts_bot.onnx` (37 KB), `ai/ai_schema.json`, `ai/web/*`, `ai/unity/UnityBotController.cs`, RULES `bot.easy / normal / hard` = 1.2 / 0.5 / 0.2.
+- The observation is 53 facts plus the 11 `valid_*` bits of the mask (64 inputs): with the mask as input the model does not have to learn the mask's rules (it is trained on all logits, so invalid actions get near-zero probability by themselves, which keeps float32 runtimes safe).
+- Data: teacher-played duels (island_03 seeds 1001-1090 with the tests' old opening, 1001-1040 with the game's rules, island_01/02 1001-1020), each macro tick plus 3 varied copies (money, army, threat, hits, time, ... drawn at random, labelled by the teacher) so states the duels rarely reach still get the teacher's answer. Holdout accuracy 0.998 (every action 0.986 or more).
+- Where the teacher differs from the old rule bot on purpose: one action per macro tick (a buy can wait 1.5 s behind a strike start); the defence (`defend_base`) needs a raider in sight and lasts DEFEND_FOR from the last hit (as before, each hit extends it); a new scout waits at home until `scout`; the macro tick sees `fighting` after the retreat step.
+- Tests changed: `tests/bot.test.js` `nextThink` (and the buying test's `nextBuy`, 3 ticks) wait for the macro tick; the turret, buying and repair-money tests play the teacher as the bot's policy (states no duel reaches: no units with 5000 money, a raised unitCap); `SALVAGE_AFTER`, `STRIKE_MIN` come from the teacher; `tests/kinds_determinism.test.js` re-recorded. New: `tests/bot_brain.test.js` (schema, model I/O, onnxruntime-node parity 1e-5, unknown op refused, mask, sampling, observe range, the model plays and the same seed gives the same duel, the model agrees with the teacher on 1595/1595 macro ticks of two island_03 duels).
+- Known deviation: in a rich state with no units at all (5000 money, t = 100 s), the model picks a gun turret about 30% of the time where the teacher buys a light.
+
+### Numbers (island_03, bot vs bot, old opening)
+
+| bot | seeds 1-24: wins side 0 / 1, destruction wins | seeds 1001-1050 |
+|---|---|---|
+| the old rule bot (before this story) | 17 / 7, 10 | 43 / 7, 21 |
+| the teacher on the 1.5 s tick | 22 / 2, 8 | 34 / 16, 20 |
+| the model (normal, T 0.5) | 21 / 3, 8 | 35 / 15, 19 |
+
+The model plays like its teacher; on fresh seeds both are better balanced than the old rule bot (which would fail "each side at least N/4" on 1001-1050). The bar test (seeds 1-24) passes the destruction bar (8 >= 7) but **fails "each side at least 6"** (side 1 wins 3): island_03 favours side 0 for every version of the bot, and 7 for the old bot on these seeds was luck. Left unchanged for the owner to decide (proposal: a bar relative to the rule bot's baseline over a wider seed set, e.g. 48 seeds).
