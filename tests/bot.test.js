@@ -81,10 +81,10 @@ function checked(bot, log) {
  * A whole duel on `level` with bots on `sides` (the other side idles), stepped as the server
  * does: each bot's driver before stepMatch. Returns {match, events, logs, drivers}.
  */
-function duel(level, seed, { sides = [0, 1], maxTime = RULES.matchTime + 1, onStep = null } = {}) {
+function duel(level, seed, { sides = [0, 1], maxTime = RULES.matchTime + 1, onStep = null, botOpts = {} } = {}) {
   const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
   const logs = [[], []];
-  const drivers = sides.map((s) => createBotDriver(checked(createBot(s, { seed: seed * 31 + s }), logs[s])));
+  const drivers = sides.map((s) => createBotDriver(checked(createBot(s, { seed: seed * 31 + s, ...botOpts }), logs[s])));
   const events = [];
   while (!match.result && match.time < maxTime) {
     for (const d of drivers) {
@@ -100,11 +100,11 @@ function duel(level, seed, { sides = [0, 1], maxTime = RULES.matchTime + 1, onSt
 }
 
 /** Whole bot duels on `level` for seeds 1..n: checks every duel and returns {wins: [0, 1], reasons, length}. */
-function botMatches(level, n, name) {
+function botMatches(level, n, name, botOpts = {}) {
   const wins = [0, 0], reasons = {};
   let length = 0;
   for (let seed = 1; seed <= n; seed++) {
-    const { match, events, drivers } = duel(level, seed);
+    const { match, events, drivers } = duel(level, seed, { botOpts });
     assert.ok(match.result, `${name} seed ${seed} ends`);
     if (match.result.winner !== null) wins[match.result.winner]++;
     reasons[match.result.reason] = (reasons[match.result.reason] ?? 0) + 1;
@@ -122,17 +122,19 @@ function botMatches(level, n, name) {
   return { wins, reasons, length: length / n };
 }
 
-test('bot against bot on island_03 (the level played): duels end by a base kill often, no side favoured, both salvage', async () => {
+test('bot against bot on island_03 (the level played): duels end by a base kill often, the model no worse than its teacher, both salvage', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
-  const N = 24;
-  const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic, before story 11): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
-  // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7. Story 11 ('base' now means
-  // the HQ and the Workshop down; the clock counts all building damage), seeds 1-24: STRIKE_WORKSHOP_SHARE 0 gave 8 (12 HQs fell,
-  // 4 with the Workshop standing at the clock), 0.3 5, 0.5 8, 0.7 8, 1 (the Workshop first when seen and on the way) 9, wins 16 / 8.
-  // The bar is 0.3 N (7): a third in spirit, with a margin for later bot tuning.
-  assert.ok((reasons.base ?? 0) >= Math.floor(0.3 * N), `every building still falls often (${JSON.stringify(reasons)})`);
-  assert.ok(wins[0] >= N / 4 && wins[1] >= N / 4, `neither side wins much more than the other (${wins})`);
+  const N = 48;
+  // Story 12 (coordinator, 8 December 2026): 48 seeds, the bar from the old rule bot (before the learned policy) on seeds 1-48:
+  // OLD_BASE destruction wins (wins 0 / 1: see OLD_WINS). The learned model then must reach OLD_BASE - SLACK, and not fall more than
+  // SLACK behind its teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. No per-side check here: island_03 favours
+  // side 0 for every version of the bot (old rule bot 43 / 7 on seeds 1001-1050); that is a level / rules fairness bug, its own task.
+  const OLD_BASE = 18, SLACK = 3; // the old rule bot on seeds 1-48 (old opening): wins 38 / 10, 18 by destruction (measured at 12c2501)
+  const model = botMatches(level, N, 'island_03 model');
+  const taught = botMatches(level, N, 'island_03 teacher', TEACH);
+  const base = (r) => r.reasons.base ?? 0;
+  assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
+  assert.ok(base(model) >= base(taught) - SLACK, `the model no worse than its teacher: ${base(model)} vs ${base(taught)}`);
 });
 
 test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it, and upgrades it from minute 4 when a kind needs level 2', async () => {

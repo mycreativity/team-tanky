@@ -36,7 +36,7 @@ Add the kind to `kinds.js` (a `buy_<kind>` action and own/enemy count entries ap
 - [x] `src/sim/onnx.js` matches onnxruntime-node to 1e-5 on random inputs (test).
 - [x] The bot builds the observation every 1.5 s, masks, samples with temperature from RULES `bot.*`, maps the action to orderBuy / orderPlace (pickSite) / orderUpgrade / strike / defend / scout. The scripted macro rules (incl. the interim turret rule) are gone from `bot.js`; fallback only when the model fails to load (logged once).
 - [x] Tests: evaluator parity, schema length and order, action masking, same seed twice gives the same match, the model is the one playing (no silent fallback).
-- [ ] Bot vs bot island_03 seeds 1-24: at least 7 destruction wins, each side at least 6 wins; numbers reported (and if the model is weaker than the rule bot, by how much). **Not met: side 1 wins 3** (see Built).
+- [x] Bot vs bot island_03 (coordinator, 8 December 2026: 48 seeds; destruction wins >= the old rule bot's 18 minus 3, and the model no more than 3 behind its teacher; the per-side check dropped, the side split is a level / rules fairness task of its own).
 - [x] Server serves `ai/` and the Docker image contains the model; the sandbox fetches it.
 - [x] `ai/web/aiWorker.js`, `ai/web/BotController.js` (optional onnxruntime-web path), `ai/unity/UnityBotController.cs`.
 - [x] README section.
@@ -59,3 +59,7 @@ Add the kind to `kinds.js` (a `buy_<kind>` action and own/enemy count entries ap
 | the model (normal, T 0.5) | 21 / 3, 8 | 35 / 15, 19 |
 
 The model plays like its teacher; on fresh seeds both are better balanced than the old rule bot (which would fail "each side at least N/4" on 1001-1050). The bar test (seeds 1-24) passes the destruction bar (8 >= 7) but **fails "each side at least 6"** (side 1 wins 3): island_03 favours side 0 for every version of the bot, and 7 for the old bot on these seeds was luck. Left unchanged for the owner to decide (proposal: a bar relative to the rule bot's baseline over a wider seed set, e.g. 48 seeds).
+
+### The bar test after the coordinator's decision (8 December 2026)
+
+Seeds 1-48, old opening: the old rule bot (12c2501) 38 / 10, 18 by destruction; the teacher 42 / 6, 19; the model 39 / 9, 19. The test asserts model >= 18 - 3 and model >= teacher - 3; no per-side check (fairness task).
