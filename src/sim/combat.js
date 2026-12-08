@@ -193,7 +193,7 @@ export function orderAttack(match, side, ids, targetId) {
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
   for (const t of tanks) {
-    t.target = target.id;
+    t.target = target.id; t.stand = null;
     if (t.repair) t.repair = null; // an attack order cancels a trip to the repair door
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
@@ -241,6 +241,13 @@ export function steerAttacks(match) {
 /** One tank's attack order (see the header). */
 function follow(match, t) {
   const target = targetOf(match, t.target);
+  if (t.stand && (!target || Math.hypot(t.x - t.stand.x, t.z - t.stand.z) > RULES.chaseLeash)) { // an auto chase ends: target gone or leash reached, back to the stand spot
+    if (!askPlan(match, t)) return;
+    const { x, z } = t.stand;
+    t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
+    planRoute(match.nav, t, x, z);
+    return;
+  }
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
@@ -287,7 +294,7 @@ function chase(match, t, target) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }
-  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
   stopSoon(nav, t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
@@ -379,6 +386,32 @@ export function stepCombat(match) {
     if (hq) {
       ordered = hq;
       if (gap(hq, t) <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && sees(match, t, hq)) aim = hq;
+    }
+    // No enemy unit to shoot and no order: the nearest enemy building (HQ or seen structure) in range and sight.
+    if (!aim && t.target === null) {
+      let bd = Infinity;
+      for (const b of [...(match.hqs ?? []), ...(match.structures ?? [])]) {
+        if (b.side === t.side || b.hp <= 0 || b.ruin || (b.id > 0 && !b.seen?.[t.side])) continue;
+        const d = gap(b, t);
+        if (d >= bd || d > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
+        aim = b; bd = d;
+      }
+    }
+    // Idle and nothing in range: go after the nearest enemy seen within the leash (units before buildings); follow() drives, and brings it back.
+    if (!aim && t.target === null && !t.path && !t.repair && !t.tow && RULES.chaseLeash > 0) {
+      const reach = rule.range + RULES.chaseLeash;
+      let pick = null, pd = Infinity;
+      for (const pass of [0, 1]) {
+        const cands = pass === 0 ? live : [...(match.hqs ?? []), ...(match.structures ?? [])];
+        for (const o of cands) {
+          if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (o.id > 0 && pass === 1 && !o.seen?.[t.side])) continue;
+          const d = gap(o, t);
+          if (d >= pd || d > reach || !sees(match, t, o)) continue;
+          pick = o; pd = d;
+        }
+        if (pick) break;
+      }
+      if (pick) { t.target = pick.id; t.stand = { x: t.x, z: t.z }; }
     }
     const at = aim ?? ordered;
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);

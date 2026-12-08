@@ -51,6 +51,7 @@ export const RULES = {
   reloadJitter: 0.08, // each reload is reload x (1 +- up to this share), drawn from match.rng, so guns do not fire in unison
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
+  chaseLeash: 30, // metres an idle gun unit drives from its stand spot after a target it sees outside its range (then back)
   heightBonusMax: 0.3, // the range bonus at most
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by

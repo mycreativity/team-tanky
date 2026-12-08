@@ -380,7 +380,7 @@ function endOrders(match, t) {
 
 /** An attack order ends. */
 function endAttack(t) {
-  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
 }
 
 /**

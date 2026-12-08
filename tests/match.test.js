@@ -143,7 +143,8 @@ test('group slots are distinct', () => {
   }
 });
 
-test('choke point does not deadlock', () => {
+test('choke point does not deadlock', (t) => {
+  const keep = RULES.chaseLeash; RULES.chaseLeash = 0; t.after(() => { RULES.chaseLeash = keep; }); // no chasing: the test holds the tanks where they stand
   // Eight tanks in a block west of a bridge, ordered as one group to a point east of it:
   // over richLevel's bridge (14 m wide, two abreast) and over a bridge only 4 m wide on the
   // drivable grid, where they must cross single file.

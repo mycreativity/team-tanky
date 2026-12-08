@@ -202,10 +202,10 @@ test('line of sight: a structure between two tanks blocks their shots, and its r
   assert.ok(lineClear(m.level, a, b, [], sightBoxes(m)));
   assert.ok(orderPlace(m, 0, 'test', SPOT.x, SPOT.z).ok);
   assert.ok(!lineClear(m.level, a, b, [], sightBoxes(m)));
-  assert.ok(!run(m, 60).some((e) => e.type === 'shot'), 'nobody fires through it');
+  assert.ok(!run(m, 60).some((e) => e.type === 'shot' && e.target < 100000 && m.tanks.some((k) => k.id === e.target)), 'nobody fires at a tank through it');
   m.structures[0].ruin = true; m.structures[0].hp = 0;
   m.sight?.clear();
-  assert.ok(!run(m, 30).some((e) => e.type === 'shot'), 'the ruin still blocks');
+  assert.ok(!run(m, 30).some((e) => e.type === 'shot' && m.tanks.some((k) => k.id === e.target)), 'the ruin still blocks');
 });
 
 test('attack: an enemy structure is attacked only once seen, every shell hits, at 0 it is a ruin with soot and counted', () => {
