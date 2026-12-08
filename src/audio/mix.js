@@ -155,9 +155,10 @@ export function eventSound(events, k, kindOf, out) {
   const e = events[k];
   out.gain = 1;
   out.rate = 1;
+  const big = e.blast > 0 ? 1 + e.blast / 10 : 1; // a splash shell lands louder and deeper
   switch (e.type) {
     case 'shot': out.name = `shot_${KINDS[kindOf(e.id)]?.shot ?? 'light'}`; return true;
-    case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; return true;
+    case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
@@ -166,6 +167,7 @@ export function eventSound(events, k, kindOf, out) {
       const s = Math.min(1, Math.max(0, (craterAfter(events, k, (CRATER_SMALL + CRATER_BIG) / 2) - CRATER_SMALL) / (CRATER_BIG - CRATER_SMALL)));
       out.gain = MISS_SMALL.gain + (MISS_BIG.gain - MISS_SMALL.gain) * s;
       out.rate = MISS_SMALL.rate + (MISS_BIG.rate - MISS_SMALL.rate) * s;
+      out.gain *= big; out.rate /= big;
       return true;
     }
     default: return false;

@@ -83,6 +83,7 @@ const COLORS = {
   spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
+const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
 const POINT_VERTEX = /* glsl */ `
@@ -423,11 +424,11 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'hit':
-          emitBlast(fx, e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          emitBlast(fx, e.splash ? 'sparks' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast));
           break;
         case 'miss':
-          if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random);
-          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF);
+          if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast));
+          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast));
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);

@@ -87,7 +87,7 @@
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
 //            target and whether the tank sees it (combat.js; the ring is dashed while false)
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
-//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc] per shell in flight: it
+//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   soot     [x, z, r] per permanent explosion mark (src/sim/hq.js addSoot), rounded to 1/1000; the
 //            'soot' event passes through roundDeep
@@ -218,7 +218,7 @@ function thin(path) {
 }
 
 function shellTuple(s) {
-  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0)];
+  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0)];
 }
 
 /** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js). */
@@ -359,7 +359,7 @@ export function decodeTank(a) {
 }
 
 function decodeShell(a) {
-  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0 };
+  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0 };
 }
 
 /** A received snap with its tanks and shells as objects. */
