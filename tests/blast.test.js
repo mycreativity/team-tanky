@@ -6,6 +6,9 @@ import { createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, stepMatch } from '../src/sim/match.js';
 import { blast, fireShell } from '../src/sim/combat.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
+import { eventVisibleTo } from '../src/sim/vision.js';
+import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const flat = fixtureLevel();
@@ -88,4 +91,40 @@ test('a splash shell: the wreck and stats credit the shooter, hits stay at the o
   assert.ok(hq.hp < hp0, 'the HQ took splash');
   const a = JSON.stringify(run().m.events), b = JSON.stringify(m.events);
   assert.equal(a, b);
+});
+
+test('blast: a structure in range is damaged, a kill makes a ruin with by, the ruin is skipped by a second blast; the event sits on the footprint', () => {
+  const m = matchWith([]);
+  const w = { id: STRUCTURE_ID, side: 1, kind: 'workshop', x: 200, z: 141, heading: 0, length: 10, width: 10, hp: 100, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
+  m.structures.push(w);
+  const dead = [];
+  blast(m, 190, 141, 8, 40, 0.5, 0, 77, null, dead); // 5 m from the footprint edge (x 195)
+  assert.ok(Math.abs(100 - w.hp - 20 * (1 - 5 / 8)) < 1e-9);
+  let e = splashEvents(m).at(-1);
+  assert.equal(e.id, w.id);
+  assert.equal(e.x, 195, 'on the nearest footprint point');
+  assert.equal(e.dx, 1); assert.equal(e.dz, 0);
+  const own = matchWith([]); own.structures.push({ ...w, side: 0, hp: 100 });
+  blast(own, 190, 141, 8, 40, 0.5, 0, 77, null, []);
+  assert.equal(own.structures[0].hp, 100, 'own building takes nothing');
+  m.events.length = 0;
+  blast(m, 195, 141, 8, 1000, 1, 0, 77, null, dead);
+  assert.ok(w.ruin && w.hp === 0);
+  const d = m.events.find((x) => x.type === 'destroyed');
+  assert.equal(d.id, w.id); assert.equal(d.by, 77);
+  m.events.length = 0;
+  blast(m, 195, 141, 8, 1000, 1, 0, 77, null, dead);
+  assert.equal(m.events.length, 0, 'a ruin takes nothing');
+});
+
+test('an HQ owner is always told of splash hits on its own HQ; the wire keeps a shell splash', () => {
+  const m = matchWith([]);
+  const hq = m.hqs[1];
+  blast(m, hq.x, hq.z, 8, 40, 0.5, 0, 1, null, []);
+  const e = splashEvents(m).find((x) => x.id === hq.id);
+  assert.ok(e);
+  assert.equal(eventVisibleTo(m, 1, e), true);
+  m.shells.push({ id: 100, from: { x: 1, y: 2, z: 3 }, to: { x: 4, y: 5, z: 6 }, t0: 0.3, flight: 0.5, arc: 0, splash: 6.5 });
+  const full = decodeFull(JSON.parse(JSON.stringify(encodeFull(m, null))));
+  assert.equal(full.shells.find((x) => x.id === 100).splash, 6.5);
 });

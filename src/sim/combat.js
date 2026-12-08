@@ -449,8 +449,16 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead) {
     const amount = hurt(b, 1);
     if (amount <= 0) continue;
     if (b.id < 0) damageHq(match, b, amount, by); else damageStructure(match, b, amount, by);
-    events.push({ type: 'hit', id: b.id, x, y: sampleHeight(level, x, z) + HIT_HEIGHT, z, damage: amount, hp: b.hp, splash: true });
+    const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
+    events.push({ type: 'hit', id: b.id, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
   }
+}
+
+/** The point of the footprint of building `b` ({x, z, heading, length, width}) nearest to (x, z); (x, z) itself when inside. */
+function nearestOnFootprint(b, x, z) {
+  const c = Math.cos(b.heading), s = Math.sin(b.heading), dx = x - b.x, dz = z - b.z;
+  const u = Math.max(-b.length / 2, Math.min(b.length / 2, dx * c + dz * s)), v = Math.max(-b.width / 2, Math.min(b.width / 2, -dx * s + dz * c));
+  return { x: b.x + u * c - v * s, z: b.z + u * s + v * c };
 }
 
 function landOne(match, s, dead) {
@@ -474,7 +482,7 @@ function landOne(match, s, dead) {
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
       const w = match.wrecks.find((k) => k.id === s.target) ?? match.tanks.find((k) => k.id === s.target) ?? s.to;
-      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0 });
+      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0, ...(s.splash > 0 && { blast: s.splash }) });
     }
     return;
   }
