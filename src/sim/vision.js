@@ -56,6 +56,13 @@ function eachSource(match, side, f) {
   for (const s of match.structures ?? []) { const r = structureEye(s, side); if (r > 0) f(s.x, s.z, r, EYE_BASE); }
 }
 
+/** True when some viewer of `side` has (x, z) within its radius plus `pad` metres (no hill test): a cheap pre-check before visibleTo. */
+export function nearSight(match, side, x, z, pad) {
+  let near = false;
+  eachSource(match, side, (sx, sz, r) => { if (!near && (sx - x) ** 2 + (sz - z) ** 2 <= (r + pad) ** 2) near = true; });
+  return near;
+}
+
 export function visibleTo(match, side, x, z) {
   if (side !== 0 && side !== 1) return true;
   const level = match.level;

@@ -10,20 +10,23 @@
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
 //               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen).
 //   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
-//               An own unit's wreck is known where it fell. `wrecksChanged`: the list changed in the last update.
+//               An own unit's wreck is known where it fell. `wrecksChanged`: the list changed since settle().
 //   hq          [side 0, side 1] hp: the own live, the enemy's as last seen (footprintSeen).
-//   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed in the last update
+//   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
+// settle() after the changes were handed on (a snapshot sent, a frame drawn): `fresh` and `wrecksChanged` are kept
+// until then, so an extra update (the server's before a full) loses nothing for the next snapshot.
 //   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
 //               made in the fog once their spot is seen.
 // Known at the start: the level's scrap (side null wrecks) and both HQs (map knowledge). Hidden stamps, craters
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
-import { visibleTo } from './vision.js';
+import { nearSight, visibleTo } from './vision.js';
 import { footprintSeen } from './structures.js';
 import { STAMP_FLOATS } from './drive.js';
 
 export const RECHECK_S = 0.5;
+const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
 
 export function createFogMemory(side) {
   const tanks = new Map(); // enemy id -> its last seen copy
@@ -37,7 +40,8 @@ export function createFogMemory(side) {
   const liveIds = new Set();
   const hq = [0, 0];
   const craters = [], soot = [], fresh = [];
-  const hiddenCraters = [], hiddenSoot = [], hiddenStamps = [];
+  const hiddenCraters = [], hiddenSoot = [];
+  const hiddenStamps = new Map(); // square key -> {x, z (its centre), list: stamp numbers}
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
   let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false;
 
@@ -79,8 +83,6 @@ export function createFogMemory(side) {
   }
 
   function update(match) {
-    fresh.length = 0;
-    wrecksChanged = false;
     if (!started) {
       started = true;
       for (const w of match.wrecks) if (w.side === null) learnWreck(w);
@@ -137,23 +139,33 @@ export function createFogMemory(side) {
     for (; stampAt < src.count; stampAt++) {
       const o = stampAt * STAMP_FLOATS;
       if (visibleTo(match, side, src.data[o], src.data[o + 1])) addStamp(src.data, stampAt);
-      else hiddenStamps.push(stampAt);
+      else {
+        const i = Math.floor(src.data[o] / BUCKET), j = Math.floor(src.data[o + 1] / BUCKET), key = i * 65536 + j;
+        let b = hiddenStamps.get(key);
+        if (!b) { b = { x: (i + 0.5) * BUCKET, z: (j + 0.5) * BUCKET, list: [] }; hiddenStamps.set(key, b); }
+        b.list.push(stampAt);
+      }
     }
     if (match.time >= recheckAt) {
       recheckAt = match.time + RECHECK_S;
       revealMarks(hiddenCraters, craters, 'crater', match);
       revealMarks(hiddenSoot, soot, 'soot', match);
-      let k = 0;
-      for (const i of hiddenStamps) {
-        if (visibleTo(match, side, src.data[i * STAMP_FLOATS], src.data[i * STAMP_FLOATS + 1])) addStamp(src.data, i);
-        else hiddenStamps[k++] = i;
+      for (const [key, b] of hiddenStamps) {
+        if (!nearSight(match, side, b.x, b.z, BUCKET * 0.71)) continue;
+        let k = 0;
+        for (const i of b.list) {
+          if (visibleTo(match, side, src.data[i * STAMP_FLOATS], src.data[i * STAMP_FLOATS + 1])) addStamp(src.data, i);
+          else b.list[k++] = i;
+        }
+        b.list.length = k;
+        if (!k) hiddenStamps.delete(key);
       }
-      hiddenStamps.length = k;
     }
   }
 
   return {
     side, hq, craters, soot, tracks, update,
+    settle() { fresh.length = 0; wrecksChanged = false; },
     get ghosts() { return ghosts; },
     get structures() { return structList; },
     get wrecks() { return wreckList; },

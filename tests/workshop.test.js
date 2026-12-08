@@ -246,7 +246,9 @@ test('protocol: buildWs, exit[4], refused locked, the structure level and upgrad
   assert.equal(eventVisibleTo(m, 0, e), true);
   assert.equal(eventVisibleTo(m, 1, e), false, 'the enemy has not seen it');
   ws.seen[1] = true;
-  assert.equal(eventVisibleTo(m, 1, e), true);
+  assert.equal(eventVisibleTo(m, 1, e), false, 'seen once is not enough: only while seen now (story 14)');
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: ws.x, z: ws.z, heading: 0 })); // an enemy right on it
+  assert.equal(eventVisibleTo(m, 1, e), true, 'in sight');
 });
 
 test('stats: workshopAt and workshopL2At from the events', () => {

@@ -98,7 +98,7 @@ test('scrap pickup and wrecks show only after re-sight; an own wreck is known wh
   mem2.update(m);
   assert.deepEqual(mem2.wrecks.map((w) => w.id), [100000], 'the level scrap is known from the start');
   m.wrecks.splice(0, 1); // picked up in the fog
-  mem2.update(m);
+  mem2.settle(); mem2.update(m);
   assert.deepEqual(mem2.wrecks.map((w) => w.id), [100000], 'still there under the fog');
   assert.equal(mem2.wrecksChanged, false);
   own.x = 290;
@@ -128,12 +128,13 @@ test('craters, soot and track stamps made in the fog come once seen, the seen on
   assert.equal(mem.fresh.length, 0, 'a seen crater came as its own event');
   assert.equal(mem.tracks.count, base + 1, 'only the seen stamp');
   own.x = 390;
+  mem.settle();
   m.time += RECHECK_S;
   mem.update(m);
   assert.deepEqual(mem.craters.map((c) => c.x), [110, 400]);
   assert.deepEqual(mem.fresh.map((e) => e.type).sort(), ['crater', 'soot']);
   assert.equal(mem.tracks.count, base + 2);
-  m.time += RECHECK_S;
+  mem.settle(); m.time += RECHECK_S;
   mem.update(m);
   assert.equal(mem.fresh.length, 0, 'told once');
 });
@@ -178,6 +179,7 @@ test('protocol: a player gets the memory, a reconnect gets it back, a spectator 
   assert.deepEqual(f.wrecks, [], 'a wreck never seen is not sent');
   assert.equal(f.hq[1], RULES.hq.hp, 'the enemy HQ as last known');
   assert.equal(f.stamps.data.length, mem.tracks.count * STAMP_FLOATS, 'stamps from the side\'s own log');
+  mem.settle();
   const snap = decodeSnap(wire(encodeSnap(m, [], 0, 0, mem)));
   assert.equal(snap.ghosts.length, 1);
   assert.equal(snap.wrecks, undefined, 'wrecks only when they changed');

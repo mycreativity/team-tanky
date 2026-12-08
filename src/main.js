@@ -1064,6 +1064,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         play.events.length = k;
         memory.update(match);
         for (const e of memory.fresh) play.events.push(e); // craters and soot made in the fog, seen now
+        memory.settle();
       }
       if (play.events.length) {
         combat.onEvents(play.events);

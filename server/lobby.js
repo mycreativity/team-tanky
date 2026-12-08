@@ -185,6 +185,7 @@ export function createLobby({
     const c = conns.get(conn);
     if (!match || c.side === null) return;
     const mem = memories[c.side];
+    mem.update(match); // up to this step: the events since the last snap are in the full, not sent again
     const full = encodeFull(match, c.side, state, level, mem);
     const rules = rulesInfo?.();
     if (rules) full.rules = rules;
@@ -280,6 +281,7 @@ export function createLobby({
       if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem)) !== false) c.stamps = mem.tracks.count;
       else c.stale = true;
     }
+    for (const m of memories) m.settle();
     clearEvents();
   }
 
@@ -487,6 +489,8 @@ export function createLobby({
     /** Whether the new match waits for pages to move to its level (the level-change hold). */
     get held() { return holdUntil !== null; },
     get match() { return match; },
+    /** [side 0, side 1] fog memories of the match (story 14; for tests). */
+    get memories() { return memories; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
     /** The bot's side while it plays (null in a match of two players or none). */
     get botSide() { return botSide; },

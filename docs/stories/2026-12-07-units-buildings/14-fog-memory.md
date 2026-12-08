@@ -60,4 +60,4 @@ Everything under the fog freezes at what the side last saw. It changes only when
 
 ## Built
 
-Commits on `feat/t65-fog-memory`. Tests: `tests/fog_memory.test.js`, plus updated `tests/vision.test.js`.
+Commits on `feat/t65-fog-memory`. Tests: `tests/fog_memory.test.js` (9), and updated fog cases in `tests/vision.test.js`, `tests/protocol.test.js`, `tests/server_match.test.js`, `tests/lobby_bot.test.js`, `tests/workshop.test.js`. Hidden stamps are kept in 32 m squares, and a square no viewer comes near is skipped: a recheck of 50k hidden stamps on island_03 costs about 1.6 ms per side. A box building kind without a model keeps its paint when remembered (shortcut).
