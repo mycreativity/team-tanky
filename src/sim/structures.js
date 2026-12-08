@@ -45,6 +45,7 @@
 // {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land(),
 // {type: 'upgrading', id, side} and {type: 'upgraded', id, side, level} (story 06).
 //   - the doors keep their apron also for every own finished or rising (not ruined) Workshop's two doors.
+//   - a Workshop's own two doors keep that apron from the HQ and every building or ruin the side knows of (both directions).
 
 import { RULES, bodyRadiusOf } from './rules.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
@@ -188,6 +189,14 @@ export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
   for (const w of match.structures ?? []) {
     if (w.side !== side || w.kind !== 'workshop' || w.ruin) continue;
     for (let i = 0; i < WORKSHOP_DOORS.length; i++) if (apron(doorPlane(w, i, 'workshop'))) return false;
+  }
+  if (kind === 'workshop') { // and the other way round: a new Workshop's own doors keep their apron from the HQ and every known building or ruin
+    const me = { ...fp, side };
+    for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
+      const d = doorPlane(me, i, 'workshop'), px = d.x + d.nx * DOOR_OUT, pz = d.z + d.nz * DOOR_OUT;
+      if (site && baseDistance(site, px, pz) < APRON + gap) return false;
+      for (const k of match.structures ?? []) if ((k.side === side || k.ruin || k.seen?.[side]) && baseDistance(k, px, pz) < APRON + gap) return false; // an unseen enemy building: no oracle
+    }
   }
   return !connect || staysConnected(match, side, fp);
 }

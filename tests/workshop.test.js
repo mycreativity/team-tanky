@@ -14,7 +14,7 @@ import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.
 import { pendingCount } from '../src/sim/build.js';
 import { WORKSHOP_DOORS, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderRepair, repairDoor, repairDoorFor } from '../src/sim/repair.js';
-import { APRON, DOOR_OUT, STRUCTURES, canPlace, damageStructure, orderPlace, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
+import { APRON, DOOR_OUT, STRUCTURES, canPlace, candidateHexes, footprint, damageStructure, orderPlace, orderUpgrade, structureMaxHp, workshopLevel } from '../src/sim/structures.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { giveWorkshop } from './helpers/workshop.js';
@@ -203,6 +203,24 @@ test('the door apron: a building cannot stand in front of the Workshop\'s build 
     }
     assert.ok(APRON > 0);
   } finally { delete STRUCTURES.test; delete RULES.structure.test; }
+});
+
+test('the door apron the other way: a new Workshop\'s own doors may not face an own building, a known enemy one or any ruin', () => {
+  const m = fresh();
+  const h = candidateHexes(m, 0, 'workshop').find((c) => canPlace(m, 0, 'workshop', c.x, c.z, { connect: false }));
+  assert.ok(h, 'a free hex');
+  const fp = footprint(m.level, 'workshop', h.x, h.z);
+  for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
+    const d = doorPlane({ ...fp, side: 0 }, i, 'workshop');
+    const x = d.x + d.nx * (DOOR_OUT + 4), z = d.z + d.nz * (DOOR_OUT + 4);
+    const block = (o) => { m.structures = [{ id: 299999, side: 0, kind: 'test', x, z, heading: 0, length: 4, width: 4, height: 3, hp: 1, built: 1, ruin: false, seen: [true, false], ...o }]; return canPlace(m, 0, 'workshop', h.x, h.z, { connect: false }); };
+    const name = WORKSHOP_DOORS[i].name;
+    assert.ok(!block({}), `${name}: an own building`);
+    assert.ok(!block({ side: 1, seen: [true, true] }), `${name}: a known enemy building`);
+    assert.ok(!block({ side: 1, ruin: true, hp: 0, seen: [true, true] }), `${name}: a ruin`);
+    assert.ok(block({ side: 1, seen: [false, true] }), `${name}: an enemy building it never saw does not refuse (no fog oracle)`);
+  }
+  m.structures = [];
 });
 
 test('protocol: buildWs, exit[4], refused locked, the structure level and upgrade, the client upgrade, the upgraded event hidden from an enemy that never saw it', () => {
