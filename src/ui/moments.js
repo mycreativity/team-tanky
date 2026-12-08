@@ -15,8 +15,9 @@
 //   - Your base under attack: update's `hqHit` (ownHqHit of this frame's events) raises the line
 //     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
 //   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
-//     'workshopUpgraded' when its upgrade finished) raises that line, unless an attack line came in the same frame. The cue is
-//     cues.js's ('button').
+//     'workshopUpgraded' when its upgrade finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell and the match goes on,
+//     a Workshop still standing; the step that ends the match has a result, which clears the line) raises that line, unless an
+//     attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
 // TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay"); the
@@ -38,13 +39,15 @@ export const TEXTS = {
     { team: 'Green', place: 'west bay' }, // side 0: the bay base, green / dark blue
     { team: 'Red', place: 'east massif' }, // side 1: the massif base, red / brown
   ],
-  goal: 'Destroy the enemy base.',
+  goal: 'Destroy the enemy HQ and Workshop.',
   lines: {
     lastMinute: 'One minute left',
     hqHit: 'Your base is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
+    hqLostFoe: 'Enemy HQ destroyed: destroy the Workshop to win', // story 11: the match goes on while a Workshop stands
+    hqLostOwn: 'Your HQ is destroyed: defend the Workshop',
   },
   stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
 };
@@ -68,11 +71,12 @@ export function ownBuildingHit(events, side, structures) {
   return null;
 }
 
-/** 'workshopUpgraded' / 'workshopReady' when `events` hold the upgrade or the finish of a Workshop of `side` (the upgrade wins), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
+    if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
     if (e.type === 'upgraded') return 'workshopUpgraded';
     if (e.type === 'finished' && e.kind === 'workshop') news = 'workshopReady';

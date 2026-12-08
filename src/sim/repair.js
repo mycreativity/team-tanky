@@ -63,7 +63,7 @@ function doorOf(match, t) {
     const w = workshop(match, t.side);
     return w ? { p: doorPlane(w, WS_REPAIR, 'workshop'), rec: w.build, id: w.id, door: WS_REPAIR } : null;
   }
-  const p = repairDoor(match, t.side);
+  const p = match.hqs[t.side].hp > 0 ? repairDoor(match, t.side) : null; // a fallen HQ has no repair door (story 11)
   return p ? { p, rec: match.build[t.side], id: null, door: REPAIR_DOOR } : null;
 }
 
@@ -182,10 +182,10 @@ export function beginFix(t) {
   t.speed = 0;
 }
 
-/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. In a fallen Workshop: out at once. */
+/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. In a fallen Workshop or HQ: out at once. */
 export function stepFix(match, t) {
   const e = t.exit;
-  if (e.building && !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin)) { driveOut(t); return; }
+  if (e.building ? !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin) : match.hqs[t.side].hp <= 0) { driveOut(t); return; }
   const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = dHp * repairCostPerHp(t.kind);
   if (match.money[t.side] < cost - SLACK) return; // no money: it holds its place in the bay
   match.money[t.side] = Math.max(0, match.money[t.side] - cost);

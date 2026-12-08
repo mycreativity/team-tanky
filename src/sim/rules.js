@@ -68,7 +68,7 @@ export const RULES = {
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   structure: { workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 } },
   hq: {
-    hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
+    hp: 1500, // hit points of each side's HQ; destroying it and every Workshop of that side wins the duel (src/sim/hq.js, result.js)
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` metres of the footprint and in sight from the launcher, `muzzleHeight` metres
     // above the floor; `damage` per hit, `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.

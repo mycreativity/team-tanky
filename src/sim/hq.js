@@ -6,7 +6,12 @@
 // negative (-1 - side), so they never meet a tank's or wreck's id; a tank's `target` may hold one.
 // Shells at an HQ always hit (no match.rng draw; combat.js fireShell) and an HQ is only shot on
 // an explicit attack order (never by auto-aim). At hp 0 it adds
-// {type: 'destroyed', id, side, kind: 'hq', x, z, heading, by}; result.js ends the match then.
+// {type: 'destroyed', id, side, kind: 'hq', x, z, heading, by}; result.js ends the match then unless the side still has a
+// vital structure (a Workshop, story 11). A side without its HQ (hqLost): its HQ build queue is cleared as a fallen Workshop's
+// (the unit in progress lost, the queued and ready ones refunded; one driving out keeps driving), HQ kinds are refused 'locked'
+// (match.js orderBuy), the HQ's repair door is gone (repair.js), a Mule drops its load at the ruin (salvage.js dockSite), the
+// defence gun and base vision stop, nothing can be placed (no live anchor), the income goes on; and the enemy is shown its
+// remaining vital structures (seen), so it can go for them.
 // An HQ fires back: hq_defence.js (a rocket launcher, RULES.hq.defence); `reload` is its gun's.
 // Soot (addSoot): match.soot [{x, z, r}] holds one permanent mark per explosion (a tank's, r =
 // RULES.soot.factor x its bodyRadius; an HQ's, r = RULES.soot.hq), each with a {type: 'soot'} event.
@@ -14,7 +19,7 @@
 import { BASE_HQ, baseDistance } from '../world/level.js';
 import { RULES } from './rules.js';
 import { baseOf, islandCentre } from './match.js';
-import { isStructureId, liveStructure } from './structures.js';
+import { STRUCTURES, isStructureId, liveStructure } from './structures.js';
 
 /** The id of the HQ of `side`. */
 export const hqId = (side) => -1 - side;
@@ -46,6 +51,20 @@ export function damageHq(match, hq, dmg, by) {
   hq.hp = 0;
   match.events.push({ type: 'destroyed', id: hq.id, side: hq.side, kind: 'hq', x: hq.x, z: hq.z, heading: hq.heading, by });
   addSoot(match, hq.x, hq.z, RULES.soot.hq);
+  hqLost(match, hq.side);
+}
+
+/** The HQ of `side` fell (see the header): its queue refunded but for the unit in progress, its vital structures shown to the enemy. */
+function hqLost(match, side) {
+  const b = match.build?.[side];
+  if (b) {
+    let refund = 0;
+    for (const k of b.queue.slice(1)) refund += RULES.cost[k];
+    for (const k of b.ready) refund += RULES.cost[k];
+    match.money[side] += refund;
+    b.queue.length = 0; b.ready.length = 0; b.left = 0;
+  }
+  for (const s of match.structures ?? []) if (s.side === side && !s.ruin && STRUCTURES[s.kind]?.vital) s.seen[1 - side] = true;
 }
 
 /** A permanent soot mark {x, z, r} (picture only; never removed, a salvaged wreck leaves it) and its 'soot' event. */

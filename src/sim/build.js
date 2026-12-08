@@ -92,9 +92,9 @@ export function stepBuild(match, spawnSpot, makeRoom) {
   stepRepair(match);
 }
 
-/** One step of one building's record `b`: `building` the workshop structure, or null for the side's HQ. A ruin only finishes its trips. */
+/** One step of one building's record `b`: `building` the workshop structure, or null for the side's HQ. A ruin (a fallen HQ too) only finishes its trips. */
 export function stepBuildRecord(match, side, b, building, spawnSpot, makeRoom) {
-  const working = !building?.ruin;
+  const working = building ? !building.ruin : !(match.hqs?.[side]?.hp <= 0);
   if (working && b.queue.length) {
     b.left -= SIM_DT;
     if (b.left <= 1e-9) {

@@ -16,7 +16,7 @@ const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hi
 export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. A hurt tank can still drive: tap Repair to send it through your base's repair door.`;
 
 /** The goal line under the title. */
-export const GOAL = 'Destroy the enemy base. If 15 minutes run out first, the side whose base took more damage loses.';
+export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose HQ took more damage loses.';
 /** The ring legend, one line under the cards (it was a card of its own). */
 export const RINGS_NOTE = 'Rings: pale, on its way. Amber, attacking (dashed: no sight). Red, no route there.';
 

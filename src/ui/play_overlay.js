@@ -29,7 +29,7 @@
 
 const TITLE = 'Team Tanky';
 export const REASONS = {
-  base: 'A base was destroyed.',
+  base: 'A side lost every building.',
   damage: 'Time is up: the base that took less damage wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The match was ended.',

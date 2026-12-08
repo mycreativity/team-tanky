@@ -16,7 +16,7 @@ import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SALVAGE_AFTER, SEEN_FOR, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { orderAttack } from '../src/sim/match.js';
-import { hqId } from '../src/sim/hq.js';
+import { damageHq, hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
@@ -123,8 +123,10 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   const N = 12;
   const { wins, reasons } = botMatches(level, N, 'island_03');
   // Seeds 1-12 (deterministic): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
-  // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7.
-  assert.ok((reasons.base ?? 0) >= N / 3, `base kills still happen (${JSON.stringify(reasons)})`);
+  // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7. Story 11 ('base' now means
+  // the HQ and the Workshop down): with STRIKE_WORKSHOP_SHARE 0 only 3 (two HQs fell with the Workshop standing at the clock);
+  // 0.3 gave 1, 0.6 gave 2, 1 (the Workshop first when it is seen and on the way) 4, wins 6 / 6.
+  assert.ok((reasons.base ?? 0) >= N / 3, `every building still falls often (${JSON.stringify(reasons)})`);
   assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
 });
 
@@ -494,6 +496,34 @@ test('strike: with STRIKE_MIN combat tanks it orders an attack on the enemy HQ f
     const again = nextThink(m, bot).find((o) => o.type === 'attack' && o.target === hqId(1));
     assert.equal(again, undefined, 'tanks that already have the HQ as target are not re-ordered');
   }
+});
+
+/** A finished Workshop of `side` 20 m behind its HQ on the open fixture (no placement site there): only what the bot reads. */
+function fakeWorkshop(m, side) {
+  const hq = m.hqs[side], back = side === 0 ? -20 : 20;
+  const s = { id: 200000 + side, side, kind: 'workshop', x: hq.x + back, z: hq.z, heading: hq.heading, length: 14, width: 12, height: 5, hp: 900, built: 1, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: -Infinity };
+  m.structures.push(s);
+  return s;
+}
+
+test('story 11: with the enemy HQ down its Workshop is the strike goal; with its own HQ down the bot buys only at its Workshop', () => {
+  const m = strikeMatch(STRIKE_MIN);
+  const ws = fakeWorkshop(m, 1);
+  damageHq(m, m.hqs[1], 1e9, null);
+  assert.equal(ws.seen[0], true, 'the enemy is shown the Workshop when the HQ falls');
+  const bot = createBot(0, { seed: 1 });
+  let strike = null;
+  for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.why === 'strike');
+  assert.equal(strike?.target, ws.id);
+  const own = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
+  own.money[0] = 1000;
+  own.time = SALVAGE_AFTER + 1;
+  damageHq(own, own.hqs[0], 1e9, null);
+  const b0 = createBot(0, { seed: 3 });
+  assert.equal(nextThink(own, b0).find((o) => o.type === 'buy'), undefined, 'no HQ, no Workshop: nothing to buy');
+  fakeWorkshop(own, 0);
+  const b1 = createBot(0, { seed: 3 });
+  assert.equal(nextThink(own, b1).find((o) => o.type === 'buy')?.kind, 'heavy');
 });
 
 test('defence: when its HQ loses hp the combat tanks go for the nearest enemy tank within HQ_DEFEND_R, then back to the base attack after DEFEND_FOR', () => {

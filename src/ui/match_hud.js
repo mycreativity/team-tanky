@@ -80,7 +80,7 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
   const won = result.winner === side;
   switch (result.reason) {
     case 'base':
-      return won ? 'The enemy base is destroyed.' : 'Your base is destroyed.';
+      return won ? 'Every enemy building is destroyed.' : 'Every building of yours is destroyed.'; // story 11: the HQ and every Workshop
     case 'damage':
       return won
         ? 'Time ran out; the enemy base had taken more damage.'
@@ -88,7 +88,7 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
     case 'draw':
       return time >= matchTime - TIME_SLACK
         ? 'Time ran out with equal damage on both bases.'
-        : 'Both bases were destroyed at the same moment.';
+        : 'Both sides lost their last building at the same moment.';
     default:
       return 'The match is over.';
   }

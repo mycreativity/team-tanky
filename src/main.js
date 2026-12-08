@@ -1088,7 +1088,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
-        const ws = match.structures?.find((k) => k.side === side && k.kind === 'workshop' && !k.ruin); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = build.wsLevel(); // story 06
+        const ws = match.structures?.find((k) => k.side === side && k.kind === 'workshop' && !k.ruin); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = match.hqs[side].hp > 0; // story 06, 11
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);

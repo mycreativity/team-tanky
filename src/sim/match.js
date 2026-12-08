@@ -264,12 +264,13 @@ export function orderMove(match, side, ids, x, z) {
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
  * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'cap' | 'queue' | 'money'} (nothing changes). 'locked' (story 06): a kind bought at
  * the Workshop (KINDS[kind].buyAt) while the side has no finished, live Workshop of at least KINDS[kind].needLevel (an upgrade still
- * under way counts as level 1). 'queue' counts the queue of the kind's own building only.
+ * under way counts as level 1); also a kind bought at the HQ once the side's HQ fell (story 11). 'queue' counts the queue of the kind's own building only.
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (KINDS[kind].buyAt === 'workshop' && workshopLevel(match, side) < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
+  if (KINDS[kind].buyAt !== 'workshop' && match.hqs[side].hp <= 0) return { ok: false, reason: 'locked' }; // story 11: no HQ, no HQ kinds
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (recordFor(match, side, kind).queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
