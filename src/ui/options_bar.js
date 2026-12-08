@@ -17,6 +17,7 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairCostPerHp } from '../sim/repair.js';
 import { SIM_DT } from '../sim/drive.js';
 import { SLACK } from '../sim/money.js';
+import { describe } from './help.js';
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
@@ -121,6 +122,7 @@ export function createOptionsBar(parent, { onToggle }) {
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
         if (b.busy || (b.short && money < b.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the status line ("Upgrading 40 %") or the money
         el.addEventListener('click', () => onToggle(b.id, b.ids, toggleTarget(b)));
+        describe(el, `option:${b.id}`); // the long-press tooltip (help.js)
         element.appendChild(el);
         buttons++;
       }

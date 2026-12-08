@@ -1,4 +1,4 @@
-// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: [Build], a card, a hex, [✓] places a
+// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: the HQ menu, a card, a hex, [✓] places a
 // Workshop on the page's own match, the Bison unlocks once it stands, [Upgrade] runs, the fog hides an unseen enemy building.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,14 +19,17 @@ function setup() {
   return { match, b, fired, views };
 }
 
-test('sandbox: [Build], the Workshop card, a hex and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
+test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
   const { match, b, fired } = setup();
   match.money[0] = 1000;
-  assert.equal(b.lockedBuy('heavy', { flash: () => fired.push('flash') }), true, 'the Bison is locked');
-  assert.deepEqual(fired.slice(-2), ['refused', 'flash']);
-  b.toggle();
-  assert.equal(b.open, true);
+  assert.equal(b.lockedBuy('heavy'), true, 'the Bison is locked');
+  assert.deepEqual(fired.slice(-1), ['refused']);
+  assert.ok(b.tapOwn(() => false, false, true), 'a tap on the own HQ is used');
+  assert.equal(b.menu(), 'hq', 'and opens its menu');
+  const head = b.menuInto({});
+  assert.deepEqual(head, { status: '', options: [] });
   b.pick('workshop');
+  assert.equal(b.menu(), null, 'placing closes the menu');
   assert.equal(b.placing, 'workshop');
   b.frame(0.1, null);
   const h = candidateHexes(match, 0, 'workshop').find((c) => canPlace(match, 0, 'workshop', c.x, c.z));
@@ -40,7 +43,18 @@ test('sandbox: [Build], the Workshop card, a hex and [✓] place a Workshop on t
   assert.equal(b.wsLevel(), 0, 'still rising');
   ws.built = 1;
   assert.equal(b.wsLevel(), 1);
-  assert.equal(b.lockedBuy('heavy', null), false, 'the Bison unlocks');
+  assert.equal(b.lockedBuy('heavy'), false, 'the Bison unlocks');
+  b.frame(0.1, null);
+  b.openMenu('workshop');
+  assert.equal(b.menu(), 'workshop', 'W opens the Workshop menu');
+  assert.equal(b.menuInto({}).options[0].id, 'upgrade', 'its [Upgrade] is in the menu header');
+  assert.deepEqual(b.optionsInto([]), '', 'not in the options bar');
+  b.openMenu(null);
+  assert.equal(b.menu(), null, '[✕] / Escape closes it');
+  b.openMenu('hq');
+  match.hqs[0].hp = 0;
+  b.frame(0.1, null);
+  assert.equal(b.menu(), null, 'a fallen HQ closes its menu');
 });
 
 test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade, an unseen enemy building stays hidden', () => {
@@ -52,14 +66,11 @@ test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade
   b.frame(0.1, null);
   assert.deepEqual(views.at(-1), [ws.id], 'own building drawn, the unseen enemy one not');
   assert.ok(b.tapOwn((k) => k.id === ws.id, false));
-  const sel = [];
-  assert.equal(b.optionsInto(sel), '');
-  assert.equal(sel[0].id, ws.id);
+  assert.equal(b.menu(), 'workshop');
   assert.ok(b.upgrade().ok);
   for (let i = 0; i < 30; i++) stepMatch(match);
   b.frame(0.1, null);
-  const sel2 = [];
-  assert.match(b.optionsInto(sel2), /^Upgrading \d+ %$/);
+  assert.match(b.menuInto({}).status, /^Upgrading \d+ %$/);
   assert.deepEqual(b.foes(), [], 'no target in the fog');
   foe.seen[0] = true;
   b.frame(0.1, null);

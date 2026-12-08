@@ -1,5 +1,5 @@
 // The default page: a duel against the other phone, run by the game server (server/main.js).
-// createOnline gives main.js the same object as its ?sandbox (frame, tap, busy, selectAll,
+// createOnline gives main.js the same object as its ?sandbox (frame, tap, busy, openMenu,
 // startView, restoreContext, rematch, tanks, combat, hud, bars), so the render loop, the
 // gestures and the [All] button work alike; there is no side switch (the server gives the side).
 //
@@ -38,8 +38,9 @@
 //   tank, when the order could not be sent); a 'refused' answer draws the red ring at the
 //   refused point. A buy button sends {type: 'buy', kind} (task 17) when the snapshot's money
 //   and tanks say it can buy; a refused buy has only the refused cue.
-// - Money and buy buttons (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
-//   the newest snapshot's money and rate for this player's side.
+// - Money and the building menu (ui/buy_panel.js, main.js sets play.buyPanel): fed every frame from
+//   the newest snapshot's money and rate for this player's side. Story 15: a tap on the own HQ (selStructure its id, -1 - side)
+//   or the own Workshop opens its menu (menu()); a tap on the ground, a unit, [✕] or Escape closes it.
 // - Camera: at the player's own base when the side is first known and at every new match
 //   (the own tanks once they are there); a reconnect leaves it where it is. With ?view the
 //   camera stays where ?view put it until the first match state has come (so the debug
@@ -105,7 +106,7 @@ import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews } from '../ui/moments.js';
 import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
-import { structureStatus } from '../ui/options_bar.js';
+import { optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked } from '../ui/buy_panel.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
@@ -160,7 +161,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const structView = createStructureView(level, stage);
   stage.scene.add(structView.group);
   let structures = [];
-  let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null;
+  let placing = null, ghost = null, badUntil = 0, selStructure = null;
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
@@ -340,12 +341,14 @@ export function createOnline(level, stage, terrain, models, wear, {
   /** The own finished, live Workshop on the picture, or null; its level (0 without one) for the buy buttons. */
   const ownWorkshop = () => structures.find((k) => k.side === side && k.kind === 'workshop' && k.built >= 1 && !k.ruin) ?? null;
   const wsLevel = () => ownWorkshop()?.level ?? 0;
+  /** The open building menu (story 15): 'hq', 'workshop' or null. */
+  const menu = () => (selStructure === null || placing ? null : selStructure === -1 - side ? 'hq' : structures.find((k) => k.id === selStructure)?.kind === 'workshop' ? 'workshop' : null);
   const _buy = { state: 'short', fill: 0 };
   const _v = new THREE.Vector3();
 
   /** Placement mode ends (no cost): the sheet, the hexes and the ghost go away. */
   function leavePlacement() {
-    placing = null; ghost = null; buildOpen = false;
+    placing = null; ghost = null;
     terrain.setPlacement?.(null); structView.setGhost(null);
   }
 
@@ -454,18 +457,18 @@ export function createOnline(level, stage, terrain, models, wear, {
     get structures() { return structures; },
     /** The build sheet and placement controls (main.js sets them: ui/build_mode.js). */
     buildMode: null,
-    /** [Build]: opens or closes the sheet, or leaves placement mode. */
-    buildToggle() {
-      if (!seated() || state !== 'playing' || result) return;
-      if (placing) leavePlacement(); else buildOpen = !buildOpen;
-      cues?.fire('button');
+    /** Opens the building menu `which` ('hq' | 'workshop', when this side has it) or closes it (null), story 15. */
+    openMenu(which) {
+      if (!seated() || state !== 'playing' || result || placing) return;
+      selStructure = which === 'hq' && hqs[side].hp > 0 ? -1 - side : which === 'workshop' ? ownWorkshop()?.id ?? null : null;
+      if (selStructure !== null && selection.count()) { selection.clear(); showSelection(); }
       requestRender();
     },
     /** A card: placement mode for `kind` when it can be had now, else the refused cue. */
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
       if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; buildOpen = false; hexesAt = -Infinity; selStructure = null;
+      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null;
       cues?.fire('button');
       requestRender();
     },
@@ -505,16 +508,17 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = (f.structures ?? []).map(withShape);
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
-      if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
+      if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
       doorWanted(units, doorFlags, wsDoors);
       structView.update(structures, selStructure, dt, wsDoors);
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
-      if (!canBuild && (placing || buildOpen)) leavePlacement();
+      if (!canBuild && placing) leavePlacement();
+      if (!canBuild) selStructure = null;
       if (placing) placementFrame(f);
       structView.setGhost(placing && ghost ? ghost : null, side ?? 0, nowS() < badUntil);
       if (play.buildMode) {
-        play.buildMode.update({ open: buildOpen, placing, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf });
+        play.buildMode.update({ open: menu() === 'hq', placing, money: f.money?.[side] ?? 0, live: liveOfKind, missing: missingOf });
         let at = null;
         if (placing && ghost && camera && size) {
           _v.set(ghost.x, sampleHeight(level, ghost.x, ghost.z) + ghost.height / 2, ghost.z).project(camera);
@@ -533,11 +537,14 @@ export function createOnline(level, stage, terrain, models, wear, {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
-        if (sel) selUnits.push({ ...sel, building: true }); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel ? structureStatus(sel, buildWs) : '');
+        if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
+        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '');
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;
+        const open = menu(), ws = open === 'workshop' ? ownWorkshop() : null; // story 15: the open menu and its header
+        buyArgs.menu = open; buyArgs.status = open === 'hq' ? structureStatus({ kind: 'hq' }, build) : ws ? structureStatus(ws, buildWs) : '';
+        buyArgs.options = ws ? optionButtons([{ ...ws, building: true }]) : [];
         play.buyPanel.update(buyArgs);
       }
       if (hints) hintFrame(time, viewRect, f.t);
@@ -570,8 +577,10 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const w of wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       // An own finished building under the tap (and no own unit on it): selected (its outline and bar), the unit selection dropped.
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
+      const ownHq = hqs[side].hp > 0 && !result ? hqs[side] : null; // story 15: a tap on the own HQ opens its menu
       const own = units.some((u) => u.side === side && hitAt(screen.get(u.id))) ? null : structures.find((k) => k.side === side && !k.ruin && k.built >= 1
-        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)));
+        && hitAt(project({ x: k.x, y: sampleHeight(level, k.x, k.z) + k.height / 2, z: k.z }, Math.max(k.length, k.width) / 2)))
+        ?? (ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2)) ? ownHq : null);
       if (own) {
         selStructure = selStructure === own.id ? null : own.id;
         if (selection.count()) { selection.clear(); showSelection(); }
@@ -618,13 +627,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     buy(kind) {
       if (!seated() || state !== 'playing' || result) return;
       const lv = wsLevel();
-      if (isLocked(kind, lv)) { // story 06: show the way to the unlock
-        cues?.fire('refused');
-        if (lv === 0) play.buildMode?.flash();
-        else { selStructure = ownWorkshop().id; if (selection.count()) { selection.clear(); showSelection(); } }
-        requestRender();
-        return;
-      }
+      if (isLocked(kind, lv)) { cues?.fire('refused'); return; } // story 06: the reason is on the button
       const queued = (isWs(kind) ? buildWs : build)?.queue.length ?? 0;
       const ok = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, hqs[side].hp > 0).state === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');
@@ -634,13 +637,6 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (!seated() || state !== 'playing') return;
       const res = selection.box({ ...r, units, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
       if (res) { showSelection(); cues?.select(res.select); hintSelect(res.select); }
-    },
-    selectAll() {
-      if (!seated()) return;
-      const ids = selection.all(units, side);
-      cues?.select(ids);
-      hintSelect(ids);
-      showSelection();
     },
   };
   overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, loading }); // no frame request yet: main.js is still setting up

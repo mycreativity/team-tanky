@@ -1,14 +1,14 @@
 // The sandbox's buildings (?sandbox, and ?sandbox&vsbot, the admin's "Test starten": a human against the bot): the same build
-// flow as online (net/online_game.js) on the page's own match, so both sides play by the same rules. [Build] and the cards
-// (ui/build_mode.js, wired by main.js when play.buildToggle exists), placement mode with the hexes (canPlace on the match
+// flow as online (net/online_game.js) on the page's own match, so both sides play by the same rules. The building menus (story 15:
+// a tap on the own HQ or Workshop selects it and opens its menu, ui/buy_panel.js and ui/build_mode.js; menu()), placement mode with the hexes (canPlace on the match
 // itself: no picture grid to keep in step), the ghost and [✓] (orderPlace at once, a refusal turns the ghost red), a tap on an
-// own finished building selects it (options bar: [Upgrade], its line), enemy buildings are attack targets, the structure view
+// own finished building selects it (a turret: its line in the options bar; the Workshop: its menu with [Upgrade]), enemy buildings are attack targets, the structure view
 // draws what the side knows (own, seen, ruins) with the Workshop's doors, damaged buildings smoke. No three.js here: main.js passes the structure view
 // (render/structure_view.js) in, so tests drive it with a stub.
 
 import { capCount, canPlace, candidateHexes, footprint, missingUnlock, orderPlace, orderUpgrade, structureMaxHp, workshopOf } from '../sim/structures.js';
 import { cardStateInto } from './build_mode.js';
-import { structureStatus } from './options_bar.js';
+import { optionButtons, structureStatus } from './options_bar.js';
 import { isLocked } from './buy_panel.js';
 import { smokePoints } from './health_bars.js';
 
@@ -19,7 +19,7 @@ const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
  * @param {{level, terrain, structView, cues, match(): object, side(): number, wake(): void, selection, showSelection(): void, requestRender?(): void}} o
  */
 export function createSandboxBuild({ level, terrain, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {} }) {
-  let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null, hexesAt = -Infinity, clock = 0;
+  let placing = null, ghost = null, badUntil = 0, selStructure = null, hexesAt = -Infinity, clock = 0;
   const wsDoors = new Map(), known = [], _card = { state: 'ready', note: '' }, _hurt = [];
   const maxOf = (kind, k) => structureMaxHp(k);
   const liveOfKind = (kind) => capCount(match().structures, side(), kind); // counts the whole cap group (both turret kinds)
@@ -28,30 +28,37 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
   const playing = () => !match().result;
 
   function leave() {
-    placing = null; ghost = null; buildOpen = false;
+    placing = null; ghost = null;
     terrain?.setPlacement?.(null); structView?.setGhost(null);
   }
 
   const api = {
     get placing() { return placing; },
     get ghost() { return ghost; },
-    get open() { return buildOpen; },
     get selected() { return selStructure; },
+    /** The open building menu: 'hq' (the own HQ selected, its id -1 - side), 'workshop' (the own finished Workshop selected) or null. */
+    menu() {
+      if (selStructure === null || placing) return null;
+      if (selStructure === -1 - side()) return 'hq';
+      return known.find((k) => k.id === selStructure)?.kind === 'workshop' ? 'workshop' : null;
+    },
+    /** Opens the menu of `which` ('hq' | 'workshop', when the side has it) or closes it (null); the unit selection is dropped on open. */
+    openMenu(which) {
+      const id = which === 'hq' && match().hqs[side()].hp > 0 ? -1 - side() : which === 'workshop' ? ownWorkshop()?.id ?? null : null;
+      if (!playing() || placing) return;
+      selStructure = id;
+      if (id !== null && selection.count()) { selection.clear(); showSelection(); }
+    },
     /** The buildings `side` knows of: its own, the enemy's it has seen, every ruin (the fog, as the server's). */
     get known() { return known; },
     /** The Workshop doors wanted open (Map id -> flags): main.js fills it with doorWanted(shown, doors, wsDoors) before frame. */
     wsDoors,
     /** The own Workshop's level (0 without a finished one), for the buy buttons. */
     wsLevel() { return ownWorkshop()?.level ?? 0; },
-    toggle() {
-      if (!playing()) return;
-      if (placing) leave(); else buildOpen = !buildOpen;
-      cues?.fire('button');
-    },
     pick(kind) {
       if (!playing()) return;
       if (cardStateInto(kind, match().money[side()], liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; buildOpen = false; hexesAt = -Infinity; selStructure = null;
+      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null;
       cues?.fire('button');
     },
     confirm() {
@@ -69,13 +76,10 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       if (r.ok) wake();
       return r;
     },
-    /** A locked buy button (story 06): the refused cue, then [Build] flashes (no Workshop) or the Workshop is selected. True when `kind` was locked. */
-    lockedBuy(kind, buildMode) {
-      const lv = api.wsLevel();
-      if (!isLocked(kind, lv)) return false;
+    /** A locked buy button (story 06; its reason is on the button): the refused cue. True when `kind` was locked. */
+    lockedBuy(kind) {
+      if (!isLocked(kind, api.wsLevel())) return false;
       cues?.fire('refused');
-      if (lv === 0) buildMode?.flash();
-      else { selStructure = ownWorkshop().id; if (selection.count()) { selection.clear(); showSelection(); } }
       return true;
     },
     /** In placement mode a tap picks the hex (true: the tap is used). */
@@ -87,9 +91,9 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       else { cues?.fire('refused'); if (ghost) badUntil = clock + REFUSED_FOR; }
       return true;
     },
-    /** A tap on an own finished building `hit(k) -> bool` selects it (true: the tap is used); any other tap clears it. */
-    tapOwn(hit, ownUnitHit) {
-      const own = ownUnitHit ? null : known.find((k) => k.side === side() && !k.ruin && k.built >= 1 && hit(k));
+    /** A tap on an own finished building `hit(k) -> bool`, or on the own HQ (`hqHit`), selects it (true: the tap is used); any other tap clears it. */
+    tapOwn(hit, ownUnitHit, hqHit = false) {
+      const own = ownUnitHit ? null : known.find((k) => k.side === side() && !k.ruin && k.built >= 1 && hit(k)) ?? (hqHit ? { id: -1 - side() } : null);
       if (!own) { selStructure = null; return false; }
       selStructure = selStructure === own.id ? null : own.id;
       if (selection.count()) { selection.clear(); showSelection(); }
@@ -98,12 +102,20 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
     },
     /** The enemy buildings the side may target (known, not ruined), marked `building`. */
     foes() { return known.filter((k) => k.side !== side() && !k.ruin).map((k) => ({ ...k, building: true })); },
-    /** The selected own building for the options bar ({...s, building: true}) and its line, or null. */
+    /** A selected own turret for the options bar ({...s, building: true}) and its line ('' when none; the HQ and the Workshop have their menus instead). */
     optionsInto(selUnits) {
       const sel = selStructure === null ? null : known.find((k) => k.id === selStructure && k.side === side());
-      if (!sel) return '';
+      if (!sel || sel.kind === 'workshop') return '';
       selUnits.push({ ...sel, building: true });
       return structureStatus(sel, sel.build ?? null);
+    },
+    /** The open menu's header for the buy panel: {status, options} (the queue or upgrade line; [Upgrade]). */
+    menuInto(out) {
+      const which = api.menu(), m = match();
+      const ws = which === 'workshop' ? known.find((k) => k.id === selStructure) : null;
+      out.status = which === 'hq' ? structureStatus({ kind: 'hq' }, m.build[side()]) : ws ? structureStatus(ws, ws.build ?? null) : '';
+      out.options = ws ? optionButtons([{ ...ws, building: true }]) : [];
+      return out;
     },
     /** One frame: `dt` seconds, `buildMode` the sheet (or null), `ghostAt(fp) -> {x, y} | null` the ghost on screen for [✓]. */
     frame(dt, buildMode, ghostAt) {
@@ -111,16 +123,17 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       const m = match(), s = side();
       known.length = 0;
       for (const k of m.structures ?? []) if (m.result || k.side === s || k.ruin || k.seen?.[s]) known.push(k);
-      if (selStructure !== null && !known.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
+      if (selStructure !== null && (selStructure === -1 - s ? m.hqs[s].hp <= 0 : !known.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or a building fell
       structView?.update(known, selStructure, dt, wsDoors);
-      if (!playing() && (placing || buildOpen)) leave();
+      if (!playing() && placing) leave();
+      if (!playing()) selStructure = null;
       if (placing && clock - hexesAt >= HEX_EVERY) {
         hexesAt = clock;
         terrain?.setPlacement?.(candidateHexes(m, s, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(m, s, placing, c.x, c.z, { connect: false }) })));
       }
       structView?.setGhost(placing && ghost ? ghost : null, s, clock < badUntil);
       if (buildMode) {
-        buildMode.update({ open: buildOpen, placing, money: m.money[s], live: liveOfKind, missing: missingOf });
+        buildMode.update({ open: api.menu() === 'hq', placing, money: m.money[s], live: liveOfKind, missing: missingOf });
         buildMode.setConfirmAt(placing && ghost ? ghostAt?.(ghost) ?? null : null);
       }
     },

@@ -25,10 +25,14 @@
 //   wreck is just ground.
 // - Ground, with a selection: the selected tanks drive there. Without a selection, or without
 //   a ground point (above the horizon), nothing happens.
+// - Double tap on the ground (story 15): a second ground tap within doubleTapMs and GROUND_DOUBLE_PX of the first clears the
+//   selection ({select: []}). The first tap stays a plain tap (with a selection it has sent the move: waiting for a second
+//   tap would delay every move order). A tap on a unit or a wreck, or a box, starts over.
 // - The selection keeps only live tanks of the side tapping (pruned at every tap and by all()).
 
 import { hasGun } from '../sim/combat.js';
 
+const GROUND_DOUBLE_PX = 30; // how far apart the two taps of a ground double tap may be (a quick re-aim elsewhere is a new move, not a deselect)
 const gun = (u) => !!u && u.kind !== 'hq' && hasGun(u.kind);
 
 /**
@@ -37,6 +41,7 @@ const gun = (u) => !!u && u.kind !== 'hq' && hasGun(u.kind);
 export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
   let selected = [];
   let lastTap = null; // {id, now} of the last tap on an own tank, for the double-tap
+  let lastGround = null; // {x, y, now} of the last tap on the ground, for the double tap that deselects
 
   /** Keeps the selected ids that are live tanks of `side`, in their order. */
   function prune(units, side) {
@@ -80,6 +85,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
         const first = live.find((u) => u.id === lastTap.id && u.side === side);
         if (first && reach(x, y, first, screenOf)) target = first; // the second tap of a double-tap
       }
+      if (target) lastGround = null;
       if (target && target.side === side) {
         const double = lastTap && lastTap.id === target.id && now - lastTap.now <= doubleTapMs;
         if (double) {
@@ -100,8 +106,11 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       if (selected.length && wreckScreenOf && wrecks.length) {
         const w = hit(x, y, wrecks, wreckScreenOf);
         const ids = w ? selected.filter((id) => live.find((u) => u.id === id)?.kind === 'salvage') : [];
-        if (ids.length) return { salvage: { ids, wreck: w.id } };
+        if (ids.length) { lastGround = null; return { salvage: { ids, wreck: w.id } }; }
       }
+      const double = lastGround && now - lastGround.now <= doubleTapMs && Math.hypot(x - lastGround.x, y - lastGround.y) <= GROUND_DOUBLE_PX;
+      lastGround = double ? null : { x, y, now };
+      if (double) { selected = []; return { select: [] }; }
       if (!selected.length || !ground) return null;
       return { move: { ids: selected.slice(), x: ground.x, z: ground.z } };
     },
@@ -120,11 +129,11 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       }).map((u) => u.id);
       if (!ids.length) return null;
       selected = ids;
-      lastTap = null;
+      lastTap = null; lastGround = null;
       return { select: ids.slice() };
     },
 
-    /** Selects every live tank of `side` ([All]); returns their ids. */
+    /** Selects every live tank of `side`; returns their ids (the [All] button is gone, story 15: kept as the tests' helper). */
     all(units, side) {
       selected = units.filter((u) => u.side === side && u.kind !== 'hq' && u.hp > 0).map((u) => u.id);
       lastTap = null;

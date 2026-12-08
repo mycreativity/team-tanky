@@ -1,8 +1,12 @@
-// Money and the buy buttons (polish task 17; style.css #money, #buy), driven by plain data so the
+// Money and the building menu (polish task 17, story 15; style.css #money, #build-menu, #buy), driven by plain data so the
 // sandbox and the online game use it alike:
+//   - story 15: the buy buttons live in a context menu (#build-menu, bottom right) that is open only while the own HQ ('hq') or the own
+//     Workshop ('workshop') is selected: a header (the building's name, its line: the queue or the upgrade, its options such as
+//     [Upgrade], and [✕]), the units row (#buy: only the kinds bought at that building, cheap to expensive) and, for the HQ, the
+//     buildings row (ui/build_mode.js #build-sheet). Focus moves to the first item when it opens; [✕] (onClose) closes it.
 //   - top left, beside the menu button: your money and what it earns, "340 · +14/s" (whole units,
 //     src/sim/money.js).
-//   - bottom right, within thumb reach: one button per tank kind with a small picture of the tank
+//   - in the menu, within thumb reach: one button per tank kind with a small picture of the tank
 //     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
 //     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
 //     cap (RULES.unitCap live tanks) both look greyed (data-state 'full'; the one tank counter
@@ -18,8 +22,7 @@
 //     Workshop's own queue (`buildWs`, same shape; its count and build bar show on the kind's button as the HQ's do, its 'queue'
 //     state counts that queue only). Without a finished Workshop of the kind's needLevel (`wsLevel`: 0 none, 1, 2; an upgrade
 //     under way counts as 1) the button is 'locked': greyed, a small lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
-//     level-1 Workshop) in place of the picture; still tappable (the caller flashes [Build] or selects the Workshop). A small badge
-//     at the bottom left says where a kind comes from (the HQ's flag or the Workshop's hangar).
+//     level-1 Workshop) in place of the picture; still tappable (the caller gives the refused cue).
 //   - story 11: with the own HQ destroyed (`hqUp` false) a kind bought at the HQ is 'locked' too, its line "Needs HQ" (the match goes
 //     on while a Workshop stands; the sim refuses those buys 'locked').
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
@@ -31,8 +34,9 @@ import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
 import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { describe } from './help.js';
 
-export const BUY_KINDS = UNIT_KINDS;
+export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, `assets/ui/tank_${k}.png`])); // rendered by tools/blender/kit/tanks.py
@@ -105,18 +109,14 @@ export function queueInfoInto(build, out, buildWs = null) {
 }
 
 const LOCK = '<svg class="buy-lock-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>';
-/** The badge of the building a kind comes from: the HQ's flag, or the Workshop's hangar. */
-const BADGE = {
-  hq: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 15V2M4 3h8l-2 3 2 3H4"/></svg>',
-  workshop: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M1.5 14.5V7l6.5-4 6.5 4v7.5zM5 14.5v-4h6v4"/></svg>',
-};
+const TITLE = { hq: 'HQ', workshop: 'Workshop' };
 
 /**
  * @param {HTMLElement} parent the game's buttons layer (ui/hud.js #controls)
- * @param {{onBuy(kind: string): void}} opts
- * @returns {{money: HTMLElement, buttons: HTMLElement, update({money, rate, side, units}): void}}
+ * @param {{onBuy(kind: string): void, onClose?(): void, onOption?(id: string): void}} opts
+ * @returns {{money: HTMLElement, menu: HTMLElement, buttons: HTMLElement, update(args): void}}
  */
-export function createBuyPanel(parent, { onBuy }) {
+export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = () => {} }) {
   const money = document.createElement('div');
   money.id = 'money';
   money.setAttribute('role', 'status');
@@ -124,10 +124,18 @@ export function createBuyPanel(parent, { onBuy }) {
   money.innerHTML = '<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span><span class="money-count" aria-label="Tanks">0/8</span>';
   const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count');
 
+  const menu = document.createElement('div');
+  menu.id = 'build-menu';
+  menu.setAttribute('role', 'group');
+  menu.hidden = true;
+  menu.innerHTML = '<div class="menu-head"><span class="menu-title"></span><span class="menu-status" role="status"></span><span class="menu-options"></span><button type="button" class="menu-close" aria-label="Close menu">✕</button></div>';
+  const titleEl = menu.querySelector('.menu-title'), statusEl = menu.querySelector('.menu-status'), optionsEl = menu.querySelector('.menu-options');
+  menu.querySelector('.menu-close').addEventListener('click', () => onClose());
+  describe(menu.querySelector('.menu-close'), 'close');
   const group = document.createElement('div');
   group.id = 'buy';
   group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', 'Buy a tank');
+  group.setAttribute('aria-label', 'Buy a unit');
   const buttons = BUY_KINDS.map((kind) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -136,54 +144,90 @@ export function createBuyPanel(parent, { onBuy }) {
     b.dataset.ownCue = ''; // the caller gives the buy or refused cue, not the plain button click
     const at = KINDS[kind].buyAt === 'workshop' ? 'workshop' : 'hq';
     b.dataset.at = at;
-    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-badge" aria-hidden="true">${BADGE[at]}</span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
+    b.hidden = true;
+    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
     b.addEventListener('click', () => onBuy(kind));
+    describe(b, `unit:${kind}`); // the long-press tooltip (help.js)
     group.appendChild(b);
     return { kind, at, b, price: b.querySelector('.buy-price'), fill: b.querySelector('.buy-fill'), queued: b.querySelector('.buy-queued'), build: b.querySelector('.buy-build'), buildFill: b.querySelector('.buy-build-fill'), lockNote: b.querySelector('.buy-lock-note'), note: '', state: null, fillStep: -1, count: -1, buildStep: -1 };
   });
   const note = document.createElement('div');
   note.id = 'buy-note';
   note.setAttribute('role', 'status');
-  group.appendChild(note);
+  menu.append(group, note);
   parent.appendChild(money);
-  parent.appendChild(group);
+  parent.appendChild(menu);
 
-  const shown = { money: -1, rate: -1, live: -1 };
+  const shown = { money: -1, rate: -1, live: -1, menu: null, status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
   const _q = { head: null, progress: 0, wsHead: null, wsProgress: 0 };
   let noteText = '';
   return {
     money,
+    menu,
     buttons: group,
     /** The button of `kind` (for tests and the caller's flashes). */
     button: (kind) => buttons.find((k) => k.kind === kind)?.b ?? null,
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true } = {}) {
+    /**
+     * `menu` 'hq' | 'workshop' | null: the open menu; `status` its line; `options` the building's option buttons
+     * (options_bar.js optionButtons: [Upgrade]). The rest: the money and the buttons' states (see the header).
+     */
+    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true, menu: open = null, status = '', options = [] } = {}) {
       const whole = wholeMoney(cash), r = Number.isFinite(rate) ? Math.round(rate) : 0;
       if (whole !== shown.money) { shown.money = whole; amount.textContent = String(whole); }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = `+${r}/s`; }
       const live = liveOf(units, side) + pendingOf(build, buildWs);
       const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
-      queueInfoInto(build, _q, buildWs);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
+      if (open !== shown.menu) {
+        shown.menu = open;
+        menu.hidden = !open;
+        menu.dataset.menu = open ?? '';
+        titleEl.textContent = TITLE[open] ?? '';
+        menu.setAttribute('aria-label', `${TITLE[open] ?? ''} menu`);
+        for (const k of buttons) k.b.hidden = k.at !== open;
+        if (open) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
+      }
+      if (!open) return;
+      if (status !== shown.status) { shown.status = status; statusEl.textContent = status; }
+      let key = '';
+      for (const o of options) key += `${o.id}|${o.label}|${o.busy || (o.short && cash < o.price)};`;
+      if (key !== shown.options) {
+        shown.options = key;
+        optionsEl.replaceChildren(...options.map((o) => {
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'option-button';
+          el.textContent = o.label;
+          if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
+          el.addEventListener('click', () => onOption(o.id));
+          describe(el, `option:${o.id}`);
+          return el;
+        }));
+      }
+      queueInfoInto(build, _q, buildWs);
       for (const k of buttons) {
+        if (k.at !== open) continue;
         const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel, hqUp);
         const note = lockNote(k.kind, wsLevel, hqUp);
         if (s.state !== k.state || note !== k.note) {
           k.state = s.state; k.note = note;
           k.b.dataset.state = s.state;
           k.lockNote.textContent = note;
+          describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
           k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
         }
-        if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `\u00d7${k.count}` : ''; }
+        if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;
         const bstep = p >= 0 ? Math.round(p * FILL_STEPS) + 1 : 0; // 0: not a head; 1..: progress
         if (bstep !== k.buildStep) { k.buildStep = bstep; k.build.style.visibility = bstep ? 'visible' : 'hidden'; if (bstep) k.buildFill.style.transform = `scaleX(${(bstep - 1) / FILL_STEPS})`; }
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }
       }
-      const text = live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : queuedWs >= RULES.buildQueueMax ? 'Workshop queue full' : '';
+      const q = open === 'workshop' ? queuedWs : queued;
+      const text = live >= RULES.unitCap ? 'Unit limit' : q >= RULES.buildQueueMax ? 'Build queue full' : '';
       if (text !== noteText) { noteText = text; note.textContent = text; }
     },
   };

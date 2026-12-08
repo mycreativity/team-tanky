@@ -16,7 +16,7 @@ import { MARKER_MAX, MARKER_R } from './awareness.js';
 import { SIDE_COLOR } from './sides.js';
 
 export const LABEL = { hit: 'Your tank under fire', hq: 'Your base is under attack', lost: 'Your tank lost', selected: 'Your selected tanks' };
-const KEEP_OUT = ['#match-hud', '#menu-button', '#select-all', '#select-box', '#side-switch', '#hud', '#money', '#buy'];
+const KEEP_OUT = ['#match-hud', '#menu-button', '#select-box', '#side-switch', '#hud', '#money', '#build-menu'];
 
 /**
  * @param {{onTap(x: number, z: number): void, parent?: HTMLElement}} opts

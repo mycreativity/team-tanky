@@ -254,8 +254,7 @@ test('tap on the own HQ is a ground move, not a select', () => {
   const units = [unit(1, 0, 'light', 100, 100), hq(0, 400, 300)];
   sel.all(units, 0);
   assert.deepEqual(tapW(sel, units, [], 400, 300), { move: { ids: [1], x: GROUND.x, z: GROUND.z } });
-  sel.clear();
-  assert.equal(tapW(sel, units, [], 400, 300), null, 'nothing selected: nothing');
+  assert.equal(tapW(createSelection(), units, [], 400, 300), null, 'nothing selected: nothing'); // a fresh selection: the same tap again would be a double tap
 });
 
 test('a salvage tank among the selected is left out of an attack order', () => {
@@ -294,4 +293,26 @@ test('a tank under the tap beats a wreck under it', () => {
   const units = [salv(2, 0, 200, 100), unit(3, 0, 'light', 500, 300)];
   sel.all(units, 0);
   assert.deepEqual(tapW(sel, units, [wreck(9, 500, 300)], 500, 300), { select: [3] });
+});
+
+test('story 15: a double tap on the ground clears the selection; far apart, slow, or after a unit tap it does not', () => {
+  const sel = createSelection({ hitRadiusPx: 28, doubleTapMs: 350 });
+  const tap = tapper(sel, scene());
+  sel.all(scene(), 0);
+  assert.ok(tap(400, 250, 0).move, 'the first tap is still a move');
+  assert.deepEqual(tap(410, 255, 200), { select: [] }, 'the second, close and quick, deselects');
+  assert.deepEqual(sel.ids(), []);
+  assert.equal(tap(400, 250, 300), null, 'a third tap with nothing selected: nothing');
+  sel.all(scene(), 0);
+  tap(400, 250, 1000);
+  assert.ok(tap(400, 250, 1400).move, 'too slow: a second move');
+  assert.ok(tap(600, 250, 1500).move, 'too far apart: a second move');
+  sel.all(scene(), 0);
+  tap(400, 250, 3000);
+  tap(102, 98, 3100);
+  assert.deepEqual(sel.ids(), [1]);
+  assert.ok(tap(400, 250, 3200).move, 'a unit tap in between starts over');
+  sel.clear();
+  tap(102, 98, 4000);
+  assert.deepEqual(tap(102, 98, 4100), { select: [1, 2, 4] }, 'a double tap on a unit still selects its kind on screen');
 });
