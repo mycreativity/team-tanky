@@ -566,16 +566,18 @@ export const HQ_LAUNCHER_RAISE = 1.06;
 export const TIP_BLEND = 6; // metres of flight over which the drawn shell eases from the tip onto the sim's path
 
 /**
- * Where a building's shot leaves, relative to the sim's start: `shot` {x, y, z, to, arc} (an event or a shell with `from`), `hq` for
- * the HQ's launcher. A rocket (arc > 0) points along its launch pitch, a gun level. Writes {x, y, z} into `out`.
+ * Where a building's shot leaves, relative to the sim's start: `shot` {x, y, z, to, arc} (an event, or a shell with `from`), `shooter`
+ * 'gunTurret' (the Badger, level), 'rocketTurret' (the Hornet turret) or 'hq' (the HQ launcher, also a Hornet pod, drawn
+ * HQ_LAUNCHER_RAISE higher): the pods point along the launch pitch. Writes {x, y, z} into `out`; null for any other shooter or a shot without `to`.
  */
-export function barrelTip(shot, hq, out = {}) {
+export function barrelTip(shot, shooter, out = {}) {
+  if (!shot.to || (shooter !== 'gunTurret' && shooter !== 'rocketTurret' && shooter !== 'hq')) return null;
   const f = shot.from ?? shot, dx = shot.to.x - f.x, dz = shot.to.z - f.z, d = Math.hypot(dx, dz) || 1;
-  const rocket = (shot.arc ?? 0) > 0, len = rocket ? BARREL.rocket : BARREL.gun;
-  const pitch = rocket ? Math.atan((shot.to.y - f.y + 4 * shot.arc) / d) : 0;
+  const gun = shooter === 'gunTurret', len = gun ? BARREL.gun : BARREL.rocket;
+  const pitch = gun ? 0 : Math.atan((shot.to.y - f.y + 4 * (shot.arc ?? 0)) / d);
   out.x = (dx / d) * len * Math.cos(pitch);
   out.z = (dz / d) * len * Math.cos(pitch);
-  out.y = len * Math.sin(pitch) + (hq ? HQ_LAUNCHER_RAISE : 0);
+  out.y = len * Math.sin(pitch) + (shooter === 'hq' ? HQ_LAUNCHER_RAISE : 0);
   return out;
 }
 

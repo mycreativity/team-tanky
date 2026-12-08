@@ -103,7 +103,7 @@ export function createStructureView(level, stage = null) {
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const scaffoldMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#9a8f7a' })); // hazed: the fog darkens it like the ground
   const rubbleMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#3a3633' })); // the ruin's rubble lies under the fog, not over it
-  const dustMat = new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false });
+  const dustMat = applyHaze(new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false }));
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far} once both have loaded

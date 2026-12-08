@@ -38,7 +38,7 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
-import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
+import { STRUCTURE_ID, isBuildingId, isStructureId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
@@ -346,10 +346,11 @@ export function createCombatView(stage, level, opts = {}) {
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
+  const shooterOf = (id) => (id < 0 ? 'hq' : isStructureId(id) ? kindOf(id) : null); // the building kind that fired
   const tipOf = (sh) => {
     if (!isBuildingId(sh.shooter)) return null;
     let t = tips.get(sh.id);
-    if (!t) { t = barrelTip(sh, sh.shooter < 0); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
+    if (t === undefined) { t = barrelTip(sh, shooterOf(sh.shooter)); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
     return t;
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
@@ -431,7 +432,8 @@ export function createCombatView(stage, level, opts = {}) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          const tip = isBuildingId(e.id) && e.to ? barrelTip(e, e.id < 0) : null; // the flash and smoke at the barrel tip
+          const tip = e.to ? barrelTip(e, shooterOf(e.id)) : null; // the flash and smoke at the barrel tip, along the shot from there
+          if (tip) { dx = e.to.x - (e.x + tip.x); dz = e.to.z - (e.z + tip.z); const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
           emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
           break;
         }
