@@ -1,0 +1,67 @@
+// The sandbox's buildings (ui/sandbox_build.js): ?sandbox&vsbot plays by the online rules: [Build], a card, a hex, [✓] places a
+// Workshop on the page's own match, the Bison unlocks once it stands, [Upgrade] runs, the fog hides an unseen enemy building.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { createMatch, stepMatch } from '../src/sim/match.js';
+import { candidateHexes, canPlace } from '../src/sim/structures.js';
+import { createSandboxBuild } from '../src/ui/sandbox_build.js';
+import { fixtureLevel } from './helpers/level_fixture.js';
+import { giveWorkshop } from './helpers/workshop.js';
+
+function setup() {
+  const level = fixtureLevel();
+  const match = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
+  const fired = [], views = [];
+  const structView = { update: (list) => views.push(list.map((k) => k.id)), setGhost() {}, reset() {} };
+  const selection = { count: () => 0, clear() {} };
+  const b = createSandboxBuild({ level, terrain: null, structView, cues: { fire: (c) => fired.push(c) }, match: () => match, side: () => 0, wake() {}, selection, showSelection() {} });
+  return { match, b, fired, views };
+}
+
+test('sandbox: [Build], the Workshop card, a hex and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
+  const { match, b, fired } = setup();
+  match.money[0] = 1000;
+  assert.equal(b.lockedBuy('heavy', { flash: () => fired.push('flash') }), true, 'the Bison is locked');
+  assert.deepEqual(fired.slice(-2), ['refused', 'flash']);
+  b.toggle();
+  assert.equal(b.open, true);
+  b.pick('workshop');
+  assert.equal(b.placing, 'workshop');
+  b.frame(0.1, null);
+  const h = candidateHexes(match, 0, 'workshop').find((c) => canPlace(match, 0, 'workshop', c.x, c.z));
+  assert.ok(b.tapPlace({ x: h.x, z: h.z }), 'the tap is used in placement mode');
+  assert.ok(b.ghost);
+  const r = b.confirm();
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(b.placing, null);
+  assert.equal(match.money[0], 700);
+  const ws = match.structures.find((k) => k.kind === 'workshop');
+  assert.equal(b.wsLevel(), 0, 'still rising');
+  ws.built = 1;
+  assert.equal(b.wsLevel(), 1);
+  assert.equal(b.lockedBuy('heavy', null), false, 'the Bison unlocks');
+});
+
+test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade, an unseen enemy building stays hidden', () => {
+  const { match, b, views } = setup();
+  const ws = giveWorkshop(match, 0);
+  const foe = giveWorkshop(match, 1);
+  foe.seen = [false, true];
+  match.money[0] = 500;
+  b.frame(0.1, null);
+  assert.deepEqual(views.at(-1), [ws.id], 'own building drawn, the unseen enemy one not');
+  assert.ok(b.tapOwn((k) => k.id === ws.id, false));
+  const sel = [];
+  assert.equal(b.optionsInto(sel), '');
+  assert.equal(sel[0].id, ws.id);
+  assert.ok(b.upgrade().ok);
+  for (let i = 0; i < 30; i++) stepMatch(match);
+  b.frame(0.1, null);
+  const sel2 = [];
+  assert.match(b.optionsInto(sel2), /^Upgrading \d+ %$/);
+  assert.deepEqual(b.foes(), [], 'no target in the fog');
+  foe.seen[0] = true;
+  b.frame(0.1, null);
+  assert.equal(b.foes()[0].id, foe.id);
+});
