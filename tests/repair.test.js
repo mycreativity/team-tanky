@@ -98,7 +98,7 @@ test('the repair door is the third door, on a face of its own, off the footprint
   }
 });
 
-test('a damaged tank drives in, hides, is mended at 5 hp/s to full hp, drives out, the door shuts, and it goes back where it was', () => {
+test('a damaged tank drives in, hides, is mended at 5 hp/s to full hp, drives out, the door shuts, and it stays by the door (story 15)', () => {
   const m = setup([60]);
   const t = m.tanks[0], start = { x: t.x, z: t.z }, flags = newDoorFlags();
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
@@ -115,8 +115,11 @@ test('a damaged tank drives in, hides, is mended at 5 hp/s to full hp, drives ou
   assert.equal(m.build[0].repairId, null);
   const took = (RULES.light.hp - hp0) / RULES.repair.rate;
   assert.ok(took > 5 && took < 20);
-  run(m, 20, () => !t.path && Math.hypot(t.x - start.x, t.z - start.z) < 8);
-  assert.ok(Math.hypot(t.x - start.x, t.z - start.z) < 8, 'back at its place');
+  const after = { x: t.x, z: t.z }, door = repairDoor(m, 0);
+  run(m, 20);
+  assert.ok(!t.path && Math.hypot(t.x - after.x, t.z - after.z) < 1, 'it stays where it came out');
+  assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 12, 'by the repair door');
+  assert.ok(Math.hypot(start.x - door.x, start.z - door.z) > 12, 'the test sends it from away from the door');
 });
 
 test('the rate is RULES.repair.rate: 10 s of mending give 50 hp', () => {
@@ -243,4 +246,15 @@ test('review fixes: a hurt tank alone stays put (no automatic trip), only the qu
   tail.x = at.x; tail.z = at.z; tail.path = null; tail.speed = 0; // the tail stands at the door, the head is not there
   run(n, 0.5);
   assert.notEqual(tail.repair?.phase, 'in', 'the tail does not dock before the head');
+});
+
+test('story 15: two repaired tanks stay by the door without standing on each other', () => {
+  const m = setup([60, 60]);
+  m.money[0] = 1000;
+  assert.deepEqual(orderRepair(m, 0, m.tanks.map((t) => t.id)), { ok: true });
+  run(m, 120, () => m.tanks.every((t) => !t.repair && !t.exit));
+  run(m, 10);
+  const [a, b] = m.tanks;
+  assert.ok(!a.repair && !b.repair && a.hp === RULES.light.hp && b.hp === RULES.light.hp, 'both mended');
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 2 * RULES.light.bodyRadius - 0.3, `apart: ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m`);
 });

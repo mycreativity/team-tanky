@@ -134,6 +134,7 @@ function startExit(match, side, b, building, spawnSpot, makeRoom) {
     tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len };
     if (building) tank.exit.building = building.id;
   }
+  if (kind === 'salvage') tank.auto = true; // story 15: a newly built salvage tank starts in automatic mode
   match.tanks.push(tank);
   b.exitId = tank.id;
   match.events.push({ type: 'built', side, kind, id: tank.id });
