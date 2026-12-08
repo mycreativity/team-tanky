@@ -1,7 +1,7 @@
 """Trains the computer player's macro policy (story 12) by imitation and exports ai/rts_bot.onnx.
 
 Data: JSON lines from tools/ai/record.mjs, {o: observation, m: mask 0/1, a: teacher action} (ai/ai_schema.json order).
-Model: MLP observation -> 64 -> 64 -> actions, ReLU, Softmax output. Trained on masked logits (invalid actions never compete),
+Model: MLP observation -> 64 -> 64 -> actions, ReLU, Softmax output. Trained on all logits (the bot masks at play time),
 with class weights (inverse frequency ** --weight-power, capped) so the rare actions are not drowned by `wait`.
 Export: opset 17, input `observation` [1, N], output `action_probs` [1, A], fixed batch 1 (Unity Sentis friendly).
 
@@ -70,9 +70,11 @@ def main():
     lossf = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32))
     Xt, Mt, Yt = torch.tensor(X), torch.tensor(M), torch.tensor(Y)
 
-    def logits(ix):
-        z = net.body(Xt[ix])
-        return z.masked_fill(~Mt[ix], -1e9)
+    def logits(ix):  # all actions compete in training: the model itself learns to keep invalid ones near 0 (robust in float32)
+        return net.body(Xt[ix])
+
+    def masked(ix):  # as the bot plays: invalid actions masked
+        return net.body(Xt[ix]).masked_fill(~Mt[ix], -1e9)
 
     for ep in range(a.epochs):
         net.train()
@@ -84,7 +86,7 @@ def main():
         if ep % 10 == 9 or ep == a.epochs - 1:
             net.eval()
             with torch.no_grad():
-                pred = logits(torch.tensor(te)).argmax(-1).numpy()
+                pred = masked(torch.tensor(te)).argmax(-1).numpy()
             print(f"epoch {ep + 1} loss {loss.item():.4f} holdout accuracy {(pred == Y[te]).mean():.4f}")
 
     print("holdout per action (accuracy, n):")

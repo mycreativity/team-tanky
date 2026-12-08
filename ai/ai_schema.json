@@ -278,6 +278,61 @@
       "index": 52,
       "name": "spare_rocket_turret",
       "doc": "1 when money minus owed minus RESERVE pays a rocket turret"
+    },
+    {
+      "index": 53,
+      "name": "valid_buy_light",
+      "doc": "1 when buy_light is valid now (the mask)"
+    },
+    {
+      "index": 54,
+      "name": "valid_buy_heavy",
+      "doc": "1 when buy_heavy is valid now (the mask)"
+    },
+    {
+      "index": 55,
+      "name": "valid_buy_salvage",
+      "doc": "1 when buy_salvage is valid now (the mask)"
+    },
+    {
+      "index": 56,
+      "name": "valid_buy_buggy",
+      "doc": "1 when buy_buggy is valid now (the mask)"
+    },
+    {
+      "index": 57,
+      "name": "valid_place_workshop",
+      "doc": "1 when place_workshop is valid now (the mask)"
+    },
+    {
+      "index": 58,
+      "name": "valid_upgrade_workshop",
+      "doc": "1 when upgrade_workshop is valid now (the mask)"
+    },
+    {
+      "index": 59,
+      "name": "valid_place_gun_turret",
+      "doc": "1 when place_gun_turret is valid now (the mask)"
+    },
+    {
+      "index": 60,
+      "name": "valid_place_rocket_turret",
+      "doc": "1 when place_rocket_turret is valid now (the mask)"
+    },
+    {
+      "index": 61,
+      "name": "valid_defend_base",
+      "doc": "1 when defend_base is valid now (the mask)"
+    },
+    {
+      "index": 62,
+      "name": "valid_attack_enemy",
+      "doc": "1 when attack_enemy is valid now (the mask)"
+    },
+    {
+      "index": 63,
+      "name": "valid_scout",
+      "doc": "1 when scout is valid now (the mask)"
     }
   ],
   "actions": [

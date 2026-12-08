@@ -14,7 +14,8 @@ import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
-import { RETREAT_SHARE, SALVAGE_AFTER, SEEN_FOR, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
+import { RETREAT_SHARE, SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
+import { SALVAGE_AFTER, STRIKE_MIN } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
 import { orderAttack } from '../src/sim/match.js';
 import { damageHq, hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
@@ -414,13 +415,15 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
 
 /** The orders of the next think of `bot` that decides (the clock moves on to it). */
 function nextThink(m, bot) {
-  const before = bot.decisions;
-  for (let i = 0; i < 200 && bot.decisions === before; i++) {
-    const orders = bot.think(m);
-    if (bot.decisions !== before) return orders;
+  // Story 12: up to and including the next think with a macro decision (every MACRO_EVERY s), the orders of all those thinks.
+  const before = bot.macros, out = [];
+  for (let i = 0; i < 400 && bot.macros === before; i++) {
+    const d = bot.decisions, orders = bot.think(m);
+    if (bot.decisions !== d) out.push(...orders);
+    if (bot.macros !== before) return out;
     m.time += SIM_DT;
   }
-  return [];
+  return out;
 }
 
 /** Carries out the bot's orders as the driver does, without the credit. */

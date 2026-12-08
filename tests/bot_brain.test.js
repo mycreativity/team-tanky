@@ -68,7 +68,7 @@ const facts = (over = {}) => ({
   now: 100, money: 0, owed: 0, hqHp: 1, foeHqHp: 1, own: { light: 2 }, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, hp: 400, foeHp: 0, foeGuns: 0,
   ws: null, wsLevel: 0, wsHadAt: -Infinity, siteless: false, turrets: 0, foeWsSeen: false, foeBuildingsSeen: 0, threatAt: -Infinity, raiderNear: false,
   hqHurtAt: -Infinity, wsHurtAt: -Infinity, lastMacroAt: 98.5, defendUntil: -Infinity, striking: false, strikeable: true, heavySeenAt: -Infinity,
-  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, ...over,
+  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, ...over,
 });
 const valid = (f) => ACTIONS.filter((a, i) => maskOf(f)[i]);
 

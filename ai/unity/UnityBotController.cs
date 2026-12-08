@@ -23,7 +23,7 @@ public class BotFacts
     public float wsHadAt = float.NegativeInfinity, threatAt = float.NegativeInfinity, hqHurtAt = float.NegativeInfinity, wsHurtAt = float.NegativeInfinity;
     public float lastMacroAt = float.NegativeInfinity, defendUntil = float.NegativeInfinity, heavySeenAt = float.NegativeInfinity, buggyAt = float.NegativeInfinity;
     public float placeAt = float.NegativeInfinity, upgradeAt = float.NegativeInfinity;
-    public bool siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, anyKindNeedsLevel2;
+    public bool siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, needsLevel2;
 }
 
 public class UnityBotController : MonoBehaviour
@@ -90,7 +90,7 @@ public class UnityBotController : MonoBehaviour
         return new[] {
             true, Buy(0), Buy(1), Buy(2), Buy(3),
             !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt,
-            f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.anyKindNeedsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
+            f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.needsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
             Turret(GunTurretCost), Turret(RocketTurretCost),
             f.fighting > 0 && f.raiderNear,
             !f.striking && f.fighting >= 2 && f.strikeable,

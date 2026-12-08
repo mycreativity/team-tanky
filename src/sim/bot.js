@@ -165,7 +165,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   let lastWsHp = null, wsId = null; // its Workshop's health at the previous think, and which Workshop that was
   let defendAt = null; // the building {x, z} whose hit started the defence
   let strikeTarget = null; // the strike's goal: the enemy HQ's id, or the enemy Workshop's
-  let lastAction = null; // the macro action of the last tick (ACTIONS)
+  let lastAction = null, macros = 0; // the macro action of the last tick (ACTIONS), and the macro ticks so far
   const lastSeen = new Map(); // enemy tank id -> {id, kind, x, z, hp, share, at}: where it was last in sight (fog of war)
 
   const jitter = (p, m) => ({ x: p.x + (rng() * 2 - 1) * m, z: p.z + (rng() * 2 - 1) * m });
@@ -309,10 +309,10 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
       const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now });
-      const mask = maskOf(f), obs = observe(f);
+      const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
-      lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now);
+      lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
@@ -478,6 +478,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       foeWsSeen, foeBuildingsSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
+      needsLevel2: Object.values(KINDS).some((k) => k.needLevel >= 2), // the upgrade unlocks something
     };
   }
 
@@ -563,7 +564,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     }
   }
 
-  return { side, think, report, get usesModel() { return !policy && !!model; }, get lastAction() { return lastAction; }, get decisions() { return decisions; }, get roles() { return new Map([...mem].map(([id, m]) => [id, m.role])); } };
+  return { side, think, report, get usesModel() { return !policy && !!model; }, get lastAction() { return lastAction; }, get macros() { return macros; }, get decisions() { return decisions; }, get roles() { return new Map([...mem].map(([id, m]) => [id, m.role])); } };
 }
 
 /**

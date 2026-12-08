@@ -154,6 +154,23 @@ An iPhone with its silent switch on plays no Web Audio at all: that is the platf
 
 `src/render/effects.js` draws the scene into a render target with a depth texture and finishes it in three passes: soft contact shadows (a light screen-space ambient occlusion at half size, only where something rises steeply next to a surface, so open ground stays clean), a depth-aware blur of them, and one composite to the canvas with the tilt-shift blur (by screen height, a little more for far points; the centre band stays sharp), the contact shadows, the veil (a faint warm milky haze, strongest at the top and towards the sun, clear at the bottom) and the sun glow. How much of each a part of the screen gets comes from `src/render/effects_maps.js` (no Three.js, tested), tuned against the board (numbers in the Task 15 report). The corner vignette stays a CSS overlay. Costs are in `docs/cost-log.md`. With `?debug`, `tanky.effects.show(n)` shows one effect's amount in grey (1 contact shadows, 2 veil, 3 blur, 4 glow, 0 the picture) and `tanky.effects.mix.set(blur, shadows, veil, glow)` scales them (1 = as tuned). The effects path antialiases its render target like the canvas (4x MSAA) at a pixel ratio of 1, with 2x from 1.5 and none from 2 (a pixel is then a quarter of a CSS pixel, and MSAA under the blended sea cost about 2 ms at 3200 x 1800). Nothing at or below the sea surface gets contact shadows (`SEA_SURFACE_Y` + `SEA_SHADE_MARGIN` in `effects_maps.js`), so the water is never darkened by the seabed under it or by a rock standing in it.
 
+### The computer player's brain (`ai/`, story 12)
+
+The computer opponent's **macro** decisions are not scripted: every 1.5 s a small learned policy, `ai/rts_bot.onnx` (an MLP: 53 inputs, two hidden layers of 64 with ReLU, a Softmax over 12 actions), chooses one of `wait`, `buy_light`, `buy_heavy`, `buy_salvage`, `buy_buggy`, `place_workshop`, `upgrade_workshop`, `place_gun_turret`, `place_rocket_turret`, `defend_base`, `attack_enemy`, `scout`. Micro (driving, aiming, focus fire, retreat, repair trips, the scout's tour, which building the strike goes for) stays code in `src/sim/bot.js`.
+
+- **The contract** is `ai/ai_schema.json` (written from `src/sim/bot_brain.js` by `node tools/ai/schema.mjs`; a test keeps them equal): the ordered observation (all values 0..1: money, match time and phases, both HQs' health, own and seen enemy units per kind, queue and unit room, army strength ratio, Workshop state and level, turrets, seen enemy buildings, threat and hits at home, the strike and defence postures, what the purse pays) and the ordered actions. Unity builds the same vector (`ai/unity/UnityBotController.cs`, Sentis).
+- **Invalid actions are masked** before the draw (can't afford, queue busy, unit cap, Workshop level, caps, a placement retry, no raider to defend against, strike already on). The draw uses the bot's seeded rng and a temperature per difficulty: `RULES.bot.easy` / `normal` / `hard` (admin group "Computer player"); the default bot is normal.
+- **Deterministic, synchronous:** `src/sim/onnx.js` reads the `.onnx` (a small protobuf reader) and runs Gemm / Relu / Softmax in plain JavaScript inside the step; any other op fails at load. Node loads the file at import; the sandbox (`?vsbot`) fetches `ai/rts_bot.onnx` (served by `server/static.js`, copied by the Dockerfile). Without the file the bot plays a tiny fallback (strike, else a light, else wait) and logs once. `ai/web/aiWorker.js` + `ai/web/BotController.js` are an optional onnxruntime-web (wasm) path for non-sim use; the sim never uses them.
+- **Training** (imitation of the rule bot it replaced, which lives on only as the teacher in `tools/ai/teacher.mjs`):
+
+```bash
+uv venv --python 3.12 tools/ai/.venv && uv pip install --python tools/ai/.venv/bin/python -r ai/requirements.txt  # torch 2.2.2: the last Intel-Mac wheel
+node tools/ai/record.mjs --levels island_03 --seeds 1001-1050 --old --out tools/ai/data/a.jsonl     # seeded bot duels, teacher labels
+tools/ai/.venv/bin/python ai/train_and_export.py tools/ai/data/*.jsonl                             # -> ai/rts_bot.onnx (opset 17, batch 1)
+```
+
+  Adding a unit kind or action (stories 01-03): extend `bot_brain.js`, bump `SCHEMA_VERSION`, `node tools/ai/schema.mjs`, re-record, retrain, commit the new `.onnx`.
+
 ## Build a level
 
 Each level folder holds a `build.py` that shapes the level through `tools/blender/level_lib.py`. Blender 5.2 turns it into the files the game reads (`level.json`, `height.u16`, the ground, bake and shore PNGs, `props.json`, `decals.json`). From the repository root:

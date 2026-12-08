@@ -75,7 +75,9 @@ const FEATURES = [
   ['spare_gun_turret', '1 when money minus owed minus RESERVE pays a gun turret', (f) => +(f.money - f.owed - RESERVE >= STRUCT().gunTurret.cost)],
   ['spare_rocket_turret', '1 when money minus owed minus RESERVE pays a rocket turret', (f) => +(f.money - f.owed - RESERVE >= STRUCT().rocketTurret.cost)],
 ];
-export const OBSERVATION = FEATURES.map(([name, doc]) => ({ name, doc }));
+// Last: which actions are valid now (maskOf), so the model knows what it may choose without learning the rules of the mask.
+const VALID = ACTIONS.slice(1).map((a) => [`valid_${a}`, `1 when ${a} is valid now (the mask)`]);
+export const OBSERVATION = [...FEATURES, ...VALID].map(([name, doc]) => ({ name, doc }));
 
 /** ai/ai_schema.json's text: the data contract for every engine (tools/ai/schema.mjs writes it; a test keeps it current). */
 export const schemaJson = () => `${JSON.stringify({
@@ -88,9 +90,10 @@ export const schemaJson = () => `${JSON.stringify({
 }, null, 2)}\n`;
 
 /** The observation vector of facts `f` (OBSERVATION order, each clamped to 0..1). */
-export function observe(f) {
-  const v = new Float32Array(FEATURES.length);
+export function observe(f, mask = maskOf(f)) {
+  const v = new Float32Array(FEATURES.length + VALID.length);
   for (let i = 0; i < FEATURES.length; i++) v[i] = clamp(FEATURES[i][2](f));
+  for (let i = 1; i < mask.length; i++) v[FEATURES.length + i - 1] = +mask[i];
   return v;
 }
 
@@ -105,7 +108,7 @@ export function maskOf(f) {
     if (a === 'wait') return true;
     if (a.startsWith('buy_')) return buy(a.slice(4));
     if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt;
-    if (a === 'upgrade_workshop') return !!(f.ws && f.ws.built >= 1 && f.ws.level === 1 && !(f.ws.upgrade > 0)) && Object.values(KINDS).some((k) => k.needLevel >= 2)
+    if (a === 'upgrade_workshop') return !!(f.ws && f.ws.built >= 1 && f.ws.level === 1 && !(f.ws.upgrade > 0)) && f.needsLevel2
       && free >= s.workshop.upgradeCost && f.now >= f.upgradeAt;
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
     if (a === 'defend_base') return f.fighting > 0 && f.raiderNear;
@@ -135,7 +138,7 @@ let model = null, warned = false;
 /** Reads the .onnx bytes (Uint8Array / ArrayBuffer) as the bot's model; returns it. Throws on a file the evaluator cannot run. */
 export function loadBotModel(bytes) {
   const m = parseOnnx(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
-  const n = runOnnx(m, new Float32Array(FEATURES.length)).length;
+  const n = runOnnx(m, new Float32Array(OBSERVATION.length)).length;
   if (n !== ACTIONS.length) throw new Error(`model has ${n} actions, the schema ${ACTIONS.length}`);
   return (model = m);
 }
