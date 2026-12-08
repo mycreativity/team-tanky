@@ -210,6 +210,8 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     const ca = collector(fa, 'a'), cb = collector(fb, 'b');
     const collect = ca.collect;
     a.send({ type: 'move', ids: [id], x: 200, z: 298 });
+    const bTank = fb.tanks.find((t) => t[1] === 1);
+    b.send({ type: 'move', ids: [bTank[0]], x: bTank[3] - 40, z: bTank[4] }); // b's own tank drives too: its stamps must reach b
     let s, tries = 0;
     do s = collect(await a.snap()); while (!(s.routes[id] && s.routes[id].dest) && ++tries < 60);
     const { dest, path } = s.routes[id];
@@ -229,11 +231,15 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     while (cb.expected < mems[1].tracks.count) cb.collect(await b.snap());
     for (const [who, got, side] of [['a', ca, 0], ['b', cb, 1]]) {
       const tracks = mems[side].tracks;
-      if (who === 'a') assert.ok(got.expected > got.first, `${who} got new stamps`);
+      assert.ok(got.expected > got.first, `${who} got new stamps (its own tank's)`);
       assert.ok(got.expected <= tracks.count);
       assert.equal(got.stamps.length, got.expected * STAMP_FLOATS);
       for (let i = 0; i < got.stamps.length; i++) assert.ok(Math.abs(got.stamps[i] - tracks.data[i]) <= 0.005, `${who}: stamp float ${i}`);
     }
+    // b's new stamps include its own tank's tracks, by its start.
+    let mine = false;
+    for (let i = cb.first * STAMP_FLOATS; i < cb.stamps.length; i += STAMP_FLOATS) if (Math.hypot(cb.stamps[i] - bTank[3], cb.stamps[i + 1] - bTank[4]) < 45) mine = true;
+    assert.ok(mine, 'b got the stamps of its own driving tank');
     a.close(); b.close();
   });
 });
@@ -356,7 +362,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.deepEqual(fb.result, { winner: 0, reason: 'eliminated' });
     assert.deepEqual(fb.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(fb.craters.length >= 1);
-    assert.equal(fb.stamps.data.length, server.lobby.memories[1].tracks.count * STAMP_FLOATS);
+    assert.equal(fb.stamps.data.length, match.tracks.count * STAMP_FLOATS); // after the result: the match's own log, all live
     a2.close(); b2.close();
   });
 });

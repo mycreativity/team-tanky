@@ -10,7 +10,8 @@
 //   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
 //               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen).
 //   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
-//               An own unit's wreck is known where it fell. `wrecksChanged`: the list changed since settle().
+//               An own unit's wreck is known where it fell. `wrecksChanged`: the list should be sent again (since
+//               settle(): one added or gone at once, moves at most every WRECK_MOVE_S).
 //   hq          [side 0, side 1] hp: the own live, the enemy's as last seen (footprintSeen).
 //   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
@@ -26,6 +27,7 @@ import { footprintSeen } from './structures.js';
 import { STAMP_FLOATS } from './drive.js';
 
 export const RECHECK_S = 0.5;
+export const WRECK_MOVE_S = 1; // seconds of match time between two wreck lists sent for moves alone (a shove moves a pile every 0.25 s; the page's own 'wreckMoved' events move the seen ones meanwhile)
 const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
 
 export function createFogMemory(side) {
@@ -38,12 +40,13 @@ export function createFogMemory(side) {
   const wreckList = [];
   const met = new Set(); // wreck ids ever in match.wrecks (an own wreck is learnt once, where it fell)
   const liveIds = new Set();
+  const liveWrecks = new Map(); // id -> the match's wreck, this update
   const hq = [0, 0];
   const craters = [], soot = [], fresh = [];
   const hiddenCraters = [], hiddenSoot = [];
   const hiddenStamps = new Map(); // square key -> {x, z (its centre), list: stamp numbers}
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
-  let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false;
+  let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false, listDirty = false, movePending = false, moveSentAt = -Infinity;
 
   function addStamp(src, i) {
     if ((tracks.count + 1) * STAMP_FLOATS > tracks.data.length) {
@@ -59,7 +62,8 @@ export function createFogMemory(side) {
     const k = wrecks.get(w.id);
     if (k && k.x === w.x && k.z === w.z && k.heading === w.heading && k.turret === w.turret) return;
     wrecks.set(w.id, { id: w.id, side: w.side, kind: w.kind, x: w.x, z: w.z, heading: w.heading, turret: w.turret });
-    wrecksChanged = true;
+    listDirty = true;
+    if (k) movePending = true; else wrecksChanged = true;
   }
 
   /** The marks of `list` from `at` on: seen ones known (their event told the page), the rest hidden. */
@@ -124,14 +128,19 @@ export function createFogMemory(side) {
     const foe = match.hqs[1 - side];
     if (footprintSeen(match, side, foe)) hq[1 - side] = foe.hp;
     // Wrecks and scrap.
-    liveIds.clear();
+    liveWrecks.clear();
     for (const w of match.wrecks) {
-      liveIds.add(w.id);
+      liveWrecks.set(w.id, w);
       if (!met.has(w.id)) { met.add(w.id); if (w.side === side) { learnWreck(w); continue; } }
       if (visibleTo(match, side, w.x, w.z)) learnWreck(w);
     }
-    for (const [id, k] of wrecks) if (!liveIds.has(id) && visibleTo(match, side, k.x, k.z)) { wrecks.delete(id); wrecksChanged = true; }
-    if (wrecksChanged) { wreckList.length = 0; for (const k of wrecks.values()) wreckList.push(k); }
+    for (const [id, k] of wrecks) {
+      const w = liveWrecks.get(id);
+      if ((!w || w.x !== k.x || w.z !== k.z) && visibleTo(match, side, k.x, k.z)) { wrecks.delete(id); wrecksChanged = listDirty = true; } // gone, or shoved off into the fog: not at its seen spot
+    }
+    if (movePending && match.time - moveSentAt >= WRECK_MOVE_S) wrecksChanged = true;
+    if (wrecksChanged) { movePending = false; moveSentAt = match.time; }
+    if (listDirty) { listDirty = false; wreckList.length = 0; for (const k of wrecks.values()) wreckList.push(k); }
     // Craters, soot, track stamps.
     craterAt = newMarks(match.craters, craterAt, craters, hiddenCraters, match);
     sootAt = newMarks(match.soot ?? [], sootAt, soot, hiddenSoot, match);

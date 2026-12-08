@@ -189,7 +189,7 @@ export function createLobby({
     const full = encodeFull(match, c.side, state, level, mem);
     const rules = rulesInfo?.();
     if (rules) full.rules = rules;
-    if (send(conn, full) !== false) { c.stamps = mem.tracks.count; c.stale = false; }
+    if (send(conn, full) !== false) { c.stamps = match.result ? match.tracks.count : mem.tracks.count; c.stale = false; } // after the result the full sends the match's own log
     else c.stale = true;
   }
 

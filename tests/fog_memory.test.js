@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { STAMP_FLOATS } from '../src/sim/drive.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
-import { createFogMemory, RECHECK_S } from '../src/sim/fog_memory.js';
+import { createFogMemory, RECHECK_S, WRECK_MOVE_S } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -199,4 +199,48 @@ test('determinism: a match stepped with a memory updating beside it is the same 
     return JSON.stringify({ t: m.tanks.map((t) => [t.id, t.x, t.z, t.hp]), w: m.wrecks, c: m.craters, n: m.tracks.count });
   };
   assert.equal(run(true), run(false));
+});
+
+test('a wreck shoved from a seen spot into the fog leaves no ghost in sight; moves are sent at most every WRECK_MOVE_S', () => {
+  const { m, mem, own } = setup({ x: 100, z: 100 }, { x: 900, z: 900 });
+  const w = { id: 55, side: 1, kind: 'light', x: 120, z: 100, heading: 0, turret: 0 };
+  m.wrecks.push(w);
+  mem.update(m); mem.settle();
+  w.x = 125; mem.update(m);
+  assert.equal(mem.wrecks[0].x, 125, 'the known list follows at once (a full sends it)');
+  assert.equal(mem.wrecksChanged, false, 'a move right after the last list waits');
+  m.time += 0.25; w.x = 130; mem.update(m);
+  assert.equal(mem.wrecksChanged, false, 'the next move waits');
+  m.time += WRECK_MOVE_S; mem.update(m);
+  assert.equal(mem.wrecksChanged, true, 'and goes out after WRECK_MOVE_S, at its last spot');
+  assert.equal(mem.wrecks[0].x, 130);
+  mem.settle();
+  w.x = 400; // shoved off into the fog (no update while it went)
+  mem.update(m);
+  assert.deepEqual(mem.wrecks, [], 'not at its seen spot any more: gone from sight');
+  assert.equal(mem.wrecksChanged, true);
+  own.x = 390; mem.update(m);
+  assert.deepEqual(mem.wrecks.map((k) => k.x), [400], 'seen where it is now');
+});
+
+test('after the result a player gets everything live: no ghosts, live buildings, wrecks and HQ', () => {
+  const { m, mem, own, foe } = setup({ x: 100, z: 100 }, { x: 120, z: 100 });
+  const s = building(m, 140, 100);
+  mem.update(m);
+  foe.x = 600; own.x = -100; s.hp = 1; m.hqs[1].hp = 3;
+  m.wrecks.push({ id: 66, side: 1, kind: 'light', x: 500, z: 500, heading: 0, turret: 0 });
+  mem.update(m); mem.settle();
+  m.result = { winner: 0, reason: 'base' };
+  const f = decodeFull(wire(encodeFull(m, 0, 'ended', null, mem)));
+  assert.equal(f.ghosts.length, 0);
+  assert.deepEqual(f.tanks.map((t) => t.id), [own.id], 'units: what the side sees now, as before');
+  assert.equal(f.structures[0].hp, 1);
+  assert.equal(f.structures[0].memory, undefined);
+  assert.deepEqual(f.wrecks.map((w) => w[0] ?? w.id), [66]);
+  assert.equal(f.hq[1], 3);
+  assert.equal(f.stamps.data.length, m.tracks.count * STAMP_FLOATS, 'the match\'s own log');
+  const snap = decodeSnap(wire(encodeSnap(m, [], mem.tracks.count, 0, mem)));
+  assert.equal(snap.ghosts.length, 0);
+  assert.deepEqual(snap.wrecks.map((w) => w.id), [66], 'the snap that ends the match carries the live wrecks');
+  assert.equal(snap.stamps.from, mem.tracks.count, 'its stamps still follow on from the side\'s own log');
 });

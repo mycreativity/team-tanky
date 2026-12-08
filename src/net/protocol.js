@@ -283,7 +283,7 @@ const structureTuple = (s) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.head
 function structuresFor(match, side, memory = null) {
   const out = [];
   for (const s of match.structures ?? []) {
-    if ((side === 0 || side === 1) && s.side !== side && (memory || !s.seen[side])) continue;
+    if ((side === 0 || side === 1) && !match.result && s.side !== side && (memory || !s.seen[side])) continue; // the end screen: all, as the sandbox's
     out.push(structureTuple(s));
   }
   if (memory) for (const s of memory.structures) out.push(structureTuple(s));
@@ -320,7 +320,7 @@ function roundDeep(v) {
  * receiver's lobby state, sent along for convenience; `level` the match's level folder.
  */
 export function encodeFull(match, side = null, state = null, level = null, memory = null) {
-  const mem = side === 0 || side === 1 ? memory : null;
+  const mem = (side === 0 || side === 1) && !match.result ? memory : null; // after the result all is live (the end screen)
   return {
     type: 'full',
     side, state, level, mode: match.mode,
@@ -349,7 +349,9 @@ export function encodeFull(match, side = null, state = null, level = null, memor
  * track stamps from number `fromStamp` on (the first the client has not had).
  */
 export function encodeSnap(match, events, fromStamp, side = null, memory = null) {
-  const mem = side === 0 || side === 1 ? memory : null;
+  const seat = (side === 0 || side === 1) && memory ? memory : null; // its stamp log numbers this connection's stamps, also in the snap that ends the match
+  const mem = seat && !match.result ? seat : null;
+  const wrecks = seat && match.result ? match.wrecks : mem?.wrecksChanged ? mem.wrecks : null; // the result: all live
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
   if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters and soot made in the fog, seen now
@@ -358,7 +360,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null)
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
     ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
-    ...(mem?.wrecksChanged && { wrecks: mem.wrecks.map(wreckTuple) }),
+    ...(wrecks && { wrecks: wrecks.map(wreckTuple) }),
     routes: routesOf(match, side),
     shells: shellsFor(match, side).map(shellTuple),
     money: moneyOf(match, side),
@@ -368,7 +370,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null)
     hq: hqOf(match, mem),
     structures: structuresFor(match, side, mem),
     events: told,
-    stamps: stampsFrom(mem ? mem.tracks : match.tracks, fromStamp),
+    stamps: stampsFrom(seat ? seat.tracks : match.tracks, fromStamp),
   };
 }
 
