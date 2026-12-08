@@ -18,14 +18,17 @@ import { fixtureLevel } from './helpers/level_fixture.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, near: ['hq'], vision: false };
 const saved = {};
+const REAL = { ...STRUCTURES }; // the game's own kinds (story 06: the workshop), put back after each test
 
 beforeEach(() => {
+  for (const k of Object.keys(STRUCTURES)) delete STRUCTURES[k]; // these tests bring their own kinds
   STRUCTURES.test = { ...TEST };
   saved.structure = RULES.structure; saved.build = { ...RULES.build }; saved.vision = { ...RULES.vision };
   RULES.structure = { test: { hp: 400, cost: 100, buildTime: 10 } };
 });
 afterEach(() => {
   for (const k of Object.keys(STRUCTURES)) delete STRUCTURES[k];
+  Object.assign(STRUCTURES, REAL);
   if (saved.structure === undefined) delete RULES.structure; else RULES.structure = saved.structure;
   Object.assign(RULES.build, saved.build);
   for (const k of Object.keys(RULES.vision)) if (!(k in saved.vision)) delete RULES.vision[k];

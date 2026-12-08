@@ -275,7 +275,7 @@ function structuresFor(match, side) {
   const out = [];
   for (const s of match.structures ?? []) {
     if ((side === 0 || side === 1) && s.side !== side && !s.seen[side]) continue;
-    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, r3(s.upgrade)]);
+    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0]);
   }
   return out;
 }
