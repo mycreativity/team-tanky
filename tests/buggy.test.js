@@ -1,5 +1,6 @@
 // The recon buggy "Hare" (story 04): fast, crosses inland water (RULES.buggy.waterFactor) and the router knows it.
 import './helpers/old_opening.js';
+import { giveWorkshop } from './helpers/workshop.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixtureLevel } from './helpers/level_fixture.js';
@@ -93,6 +94,7 @@ test('the bot buys a buggy after its salvage tank, and no scout is ever ordered 
   m.tanks = m.tanks.filter((t) => t.side === 1);
   const add = (kind, x, z) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z }));
   add('light', 120, 150); add('salvage', 120, 160);
+  giveWorkshop(m, 0); // story 06: the scout comes after the Workshop
   m.money[0] = 1000; m.time = 30;
   let bought = null;
   for (let i = 0; i < 400 && !bought; i++) { bought = bot.think(m).find((o) => o.type === 'buy'); m.time += 1 / 30; }

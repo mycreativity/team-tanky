@@ -307,3 +307,13 @@ test('kit: only the trees have mid models, the files are exactly MID_KINDS, and 
     for (const kind of kinds) if (kind.startsWith('pine_')) assert.ok(hasMidModel(kind), `${level}: ${kind} has no mid model`);
   }
 });
+
+test('kit: the Workshop has its moving nodes, fits round its footprint (14 x 12 m, a metre or so of plinth, fence and lamps beyond) and stays under its triangle budget', () => {
+  const nodes = (name) => readGlb(`${MODELS}${name}.glb`).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name).sort();
+  assert.deepEqual(nodes('workshop'), ['base', 'crane_arm', 'door_build', 'door_repair', 'lvl2']);
+  assert.deepEqual(nodes('workshop_far'), ['base', 'lvl2']);
+  const m = model('workshop');
+  assert.ok(m.min[0] >= -8.6 && m.max[0] <= 8.6 && m.min[2] >= -7.2 && m.max[2] <= 7.2, `footprint ${m.min} .. ${m.max}`);
+  assert.ok(m.min[1] >= -1.3 && m.min[1] < 0, 'the plinth reaches below the floor');
+  assert.ok(m.tris <= 5200 && model('workshop_far').tris <= 1000);
+});

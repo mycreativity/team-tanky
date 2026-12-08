@@ -13,12 +13,19 @@
 //
 // Orders: orderRepair only (the options bar's Repair, or the bot's own order); a unit never goes by itself.
 // A level without a base building has no repair door: orders are refused 'invalid'.
+//
+// Per building (story 06): a kind bought at the Workshop (kinds.js buyAt 'workshop': the Bison, the Scorpion) is mended at the
+// side's finished, live Workshop's repair door (doors.js WORKSHOP_DOORS), never at the HQ's; with no Workshop it cannot be repaired
+// (refused 'invalid'). Every other kind uses the HQ's door. The queue is per door: tank.repair.building is the structure id (null for
+// the HQ), the place in the queue counts only the tanks bound for the same door, and repairSeq / repairId live on that building's
+// record (build.js). A Workshop that falls cancels the trips to it; a tank inside its door is put out at once, unmended further.
 
 import { regionAt, nearestDrivable } from '../world/navgrid.js';
 import { SIM_DT, bodyRadius, planRoute, planStart } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
-import { DOORS, doorPlane } from './doors.js';
+import { DOORS, doorIndex, doorPlane } from './doors.js';
+import { KINDS } from './kinds.js';
 import { LANE_CLEAR } from './build.js';
 import { lifted, navOf } from './salvage.js';
 import { SLACK } from './money.js';
@@ -40,10 +47,29 @@ function site(match, side) {
   return s?.length ? s : null;
 }
 
-/** The repair door's plane of `side` {x, z, nx, nz, tx, tz}, or null without a base building. */
+/** The HQ repair door's plane of `side` {x, z, nx, nz, tx, tz}, or null without a base building. */
 export function repairDoor(match, side) {
   const s = site(match, side);
   return s ? doorPlane(s, REPAIR_DOOR) : null;
+}
+
+const WS_REPAIR = doorIndex('workshop', 'repair');
+/** The side's finished, live workshop (structures.js workshopOf, without the import cycle). */
+const workshop = (match, side) => (match.structures ?? []).find((s) => s.side === side && s.build && s.built >= 1 && !s.ruin) ?? null;
+
+/** The repair door tank `t` uses (see the header): {p (the plane), rec (the building's build record), id (structure id, null for the HQ), door}, or null when it has none. */
+function doorOf(match, t) {
+  if (KINDS[t.kind]?.buyAt === 'workshop') {
+    const w = workshop(match, t.side);
+    return w ? { p: doorPlane(w, WS_REPAIR, 'workshop'), rec: w.build, id: w.id, door: WS_REPAIR } : null;
+  }
+  const p = repairDoor(match, t.side);
+  return p ? { p, rec: match.build[t.side], id: null, door: REPAIR_DOOR } : null;
+}
+
+/** The plane of the repair door tank `t` uses (the Workshop's for a kind bought there, else the HQ's), or null when it has none. */
+export function repairDoorFor(match, t) {
+  return doorOf(match, t)?.p ?? null;
 }
 
 const outerSide = (p, t) => (t.x - p.x) * p.nx + (t.z - p.z) * p.nz >= 3;
@@ -58,7 +84,7 @@ function slot(match, t, p, k) {
 
 const queueIndex = (match, t) => {
   let k = 0;
-  for (const o of match.tanks) if (o !== t && o.side === t.side && o.hp > 0 && o.repair?.phase === 'go' && o.repair.seq < t.repair.seq) k++;
+  for (const o of match.tanks) if (o !== t && o.side === t.side && o.hp > 0 && o.repair?.phase === 'go' && o.repair.building === t.repair.building && o.repair.seq < t.repair.seq) k++;
   return k;
 };
 
@@ -71,11 +97,11 @@ function goQueue(match, t, p) {
   return planRoute(navOf(match, t), t, q.x, q.z).ok;
 }
 
-/** Sends tank `t` for repair: {ok: true} or {ok: false, reason} (the route's). */
-function send(match, t, p) {
-  const b = match.build[t.side];
+/** Sends tank `t` for repair at `door` (doorOf): {ok: true} or {ok: false, reason} (the route's). */
+function send(match, t, door) {
+  const p = door.p;
   const back = t.dest ? { x: t.dest.x, z: t.dest.z } : { x: t.x, z: t.z };
-  t.repair = { seq: b.repairSeq++, phase: 'go', back, k: 0, at: 0 };
+  t.repair = { seq: door.rec.repairSeq++, phase: 'go', back, k: 0, at: 0, building: door.id };
   t.repair.k = queueIndex(match, t);
   const { q } = slot(match, t, p, t.repair.k);
   const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(navOf(match, t), t, q.x, q.z);
@@ -91,12 +117,12 @@ function send(match, t, p) {
 export function orderRepair(match, side, ids) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!Array.isArray(ids)) return { ok: false, reason: 'invalid' };
-  const p = repairDoor(match, side), set = [];
+  const set = [];
   for (const id of ids) {
     const t = match.tanks.find((k) => k.id === id);
-    if (t && t.side === side && t.hp > 0 && !set.includes(t)) set.push(t);
+    if (t && t.side === side && t.hp > 0 && !set.includes(t) && doorOf(match, t)) set.push(t); // a Bison without a Workshop has no door
   }
-  if (!p || !set.length) return { ok: false, reason: 'invalid' };
+  if (!set.length) return { ok: false, reason: 'invalid' };
   const free = set.filter((t) => !hidden(t) && !lifted(t) && !t.tow && !t.repair);
   if (!free.length) return { ok: false, reason: 'busy' };
   const hurt = free.filter((t) => t.hp < maxHp(t));
@@ -105,7 +131,7 @@ export function orderRepair(match, side, ids) {
   if (match.money[side] < perSec - SLACK) return { ok: false, reason: 'money' };
   let refused = null, any = false;
   for (const t of hurt.sort((a, b) => a.hp / maxHp(a) - b.hp / maxHp(b) || a.id - b.id)) { // the most hurt first in the queue
-    const r = send(match, t, p);
+    const r = send(match, t, doorOf(match, t));
     if (r.ok) any = true; else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
@@ -125,10 +151,11 @@ export function stepRepair(match) {
     if (!r) continue;
     if (r.phase === 'out') { if (!t.exit || t.exit.arrived) back(match, t); continue; }
     if (r.phase !== 'go' || t.exit) continue;
-    const p = repairDoor(match, t.side);
-    if (!p) { t.repair = null; continue; }
+    const door = doorOf(match, t);
+    if (!door || door.id !== (r.building ?? null)) { t.repair = null; continue; } // its door is gone (the Workshop fell)
+    const p = door.p;
     const k = queueIndex(match, t), a = slot(match, t, p, 0).raw;
-    if (k === 0 && match.build[t.side].repairId === null && Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { startDock(match, t, p); continue; }
+    if (k === 0 && door.rec.repairId === null && Math.hypot(t.x - a.x, t.z - a.z) <= DOCK_NEAR && outerSide(p, t)) { startDock(match, t, door); continue; }
     if ((k === r.k && t.path) || match.time < r.at) continue;
     const q = slot(match, t, p, k).q;
     if (!t.path && Math.hypot(t.x - q.x, t.z - q.z) < 1.5) continue; // already at its place
@@ -137,14 +164,15 @@ export function stepRepair(match) {
 }
 
 /** Starts the trip through the door: the tank turns to it while the door opens, then rolls in until it is wholly inside (build.js stepExit). */
-function startDock(match, t, p) {
-  const r = bodyRadius(t), at = (d) => ({ x: p.x + p.nx * d, z: p.z + p.nz * d });
+function startDock(match, t, door) {
+  const p = door.p, r = bodyRadius(t), at = (d) => ({ x: p.x + p.nx * d, z: p.z + p.nz * d });
   const from = { x: t.x, z: t.z }, via = at(r + 1), to = at(-(r + IN_DEPTH));
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
   t.path = null; t.dest = null; t.speed = 0; t.stranded = null;
-  t.exit = { door: REPAIR_DOOR, enter: true, repair: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
+  t.exit = { door: door.door, enter: true, repair: true, plane: p, t: 0, go: RULES.doorTime, clear: 1e6, arrived: false, from, via, to, len, hid: 0 };
+  if (door.id) t.exit.building = door.id;
   t.repair.phase = 'in';
-  match.build[t.side].repairId = t.id;
+  door.rec.repairId = t.id;
 }
 
 /** The tank is wholly inside: the door shuts (clear 0) and the mending runs on (stepFix). */
@@ -154,8 +182,10 @@ export function beginFix(t) {
   t.speed = 0;
 }
 
-/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. */
+/** One step of mending; at full hp the tank turns round and drives out along the wall, the door opening for it. In a fallen Workshop: out at once. */
 export function stepFix(match, t) {
+  const e = t.exit;
+  if (e.building && !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin)) { driveOut(t); return; }
   const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = dHp * repairCostPerHp(t.kind);
   if (match.money[t.side] < cost - SLACK) return; // no money: it holds its place in the bay
   match.money[t.side] = Math.max(0, match.money[t.side] - cost);
@@ -163,6 +193,11 @@ export function stepFix(match, t) {
   t.hp += dHp;
   if (t.hp < max - 1e-9) return;
   t.hp = max;
+  driveOut(t);
+}
+
+/** The tank turns round inside the door and drives out along the wall, the door opening for it. */
+function driveOut(t) {
   const e = t.exit, p = e.plane, r = bodyRadius(t);
   const at = (d, along = 0) => ({ x: p.x + p.nx * d + p.tx * along, z: p.z + p.nz * d + p.tz * along });
   const from = at(-(r + 0.3)), via = at(r + 1), to = at(r + 3, OUT_SIDE);
@@ -171,6 +206,7 @@ export function stepFix(match, t) {
   t.heading = t.prevHeading = t.turret = t.prevTurret = Math.atan2(p.nz, p.nx);
   const len = Math.hypot(via.x - from.x, via.z - from.z) + Math.hypot(to.x - via.x, to.z - via.z);
   t.exit = { door: e.door, enter: false, plane: p, t: 0, go, clear: go + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, hid: 1 };
+  if (e.building) t.exit.building = e.building;
   if (t.repair) t.repair.phase = 'out';
 }
 

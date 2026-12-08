@@ -14,6 +14,12 @@
 //     kind's button). With RULES.buildQueueMax units queued all buttons look greyed (data-state
 //     'queue') and the note above the buttons says "Build queue full" (a full unit limit says
 //     "Unit limit"). `build` is the own side's {queue, left, ready} (the match's, or the snapshot's).
+//   - the Workshop (story 06): a kind bought there (kinds.js buyAt 'workshop': the Bison, later the Scorpion) is queued in the
+//     Workshop's own queue (`buildWs`, same shape; its count and build bar show on the kind's button as the HQ's do, its 'queue'
+//     state counts that queue only). Without a finished Workshop of the kind's needLevel (`wsLevel`: 0 none, 1, 2; an upgrade
+//     under way counts as 1) the button is 'locked': greyed, a small lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
+//     level-1 Workshop) in place of the picture; still tappable (the caller flashes [Build] or selects the Workshop). A small badge
+//     at the bottom left says where a kind comes from (the HQ's flag or the Workshop's hangar).
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
 // its bar in steps of FILL_STEPS); a frame allocates nothing unless one of them changed. The pure
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
@@ -22,7 +28,7 @@
 import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
 import { UNIT_NAMES } from './names.js';
-import { UNIT_KINDS } from '../sim/kinds.js';
+import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 
 export const BUY_KINDS = UNIT_KINDS;
 const FILL_STEPS = 50; // the bar moves in 2 % steps
@@ -51,37 +57,56 @@ export function liveOf(units, side) {
   return n;
 }
 
+/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked). */
+export const isLocked = (kind, wsLevel = Infinity) => KINDS[kind]?.buyAt === 'workshop' && wsLevel < KINDS[kind].needLevel;
+
+/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level; '' when not locked. */
+export function lockNote(kind, wsLevel = Infinity) {
+  if (!isLocked(kind, wsLevel)) return '';
+  return wsLevel >= 1 ? 'Needs Workshop upgrade' : 'Needs Workshop';
+}
+
 /**
- * A buy button's look into `out`: `state` 'ready' | 'short' | 'full' and `fill` (0 to 1, how
- * much of the price `money` covers; 1 when ready or full).
+ * A buy button's look into `out`: `state` 'locked' | 'full' | 'queue' | 'ready' | 'short' and `fill` (0 to 1, how
+ * much of the price `money` covers; 1 when ready or full). `queued`: the queue of the kind's own building; `wsLevel` see the header.
  */
-export function buyStateInto(money, live, kind, out, queued = 0) {
+export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity) {
   const cost = RULES.cost[kind];
-  out.state = live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
+  out.state = isLocked(kind, wsLevel) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
   out.fill = out.state === 'short' ? Math.max(0, Math.min(1, (Number.isFinite(money) ? money : 0) / cost)) : 1;
   return out;
 }
 
-/** Units waiting to drive out plus those in the queue: what counts with the live tanks against RULES.unitCap. */
-export function pendingOf(build) {
-  return build ? build.queue.length + (Array.isArray(build.ready) ? build.ready.length : build.ready) : 0; // the match's `ready` is a list, the protocol's a count
+/** Units waiting to drive out plus those in the queue: what counts with the live tanks against RULES.unitCap. `buildWs`: the Workshop's, added. */
+export function pendingOf(build, buildWs = null) {
+  const one = (b) => (b ? b.queue.length + (Array.isArray(b.ready) ? b.ready.length : b.ready) : 0); // the match's `ready` is a list, the protocol's a count
+  return one(build) + one(buildWs);
 }
 
 /**
- * The queue's look into `out`: every kind's key the queued units of each kind, `head` the kind
- * being built (or null) and `progress` how much of it is done (0 to 1).
+ * The queue's look into `out`: every kind's key the queued units of each kind (both buildings), `head` the kind
+ * being built at the HQ (or null) and `progress` how much of it is done (0 to 1); `wsHead`, `wsProgress` the same at the Workshop.
  */
-export function queueInfoInto(build, out) {
+export function queueInfoInto(build, out, buildWs = null) {
   for (const k of UNIT_KINDS) out[k] = 0;
-  out.head = null; out.progress = 0;
-  if (!build) return out;
-  for (const k of build.queue) out[k]++;
-  if (build.queue.length) {
-    out.head = build.queue[0];
-    out.progress = Math.max(0, Math.min(1, 1 - build.left / RULES.buildTime[out.head]));
+  out.head = null; out.progress = 0; out.wsHead = null; out.wsProgress = 0;
+  for (const [b, head, prog] of [[build, 'head', 'progress'], [buildWs, 'wsHead', 'wsProgress']]) {
+    if (!b) continue;
+    for (const k of b.queue) out[k] = (out[k] ?? 0) + 1;
+    if (b.queue.length) {
+      out[head] = b.queue[0];
+      out[prog] = Math.max(0, Math.min(1, 1 - b.left / RULES.buildTime[out[head]]));
+    }
   }
   return out;
 }
+
+const LOCK = '<svg class="buy-lock-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>';
+/** The badge of the building a kind comes from: the HQ's flag, or the Workshop's hangar. */
+const BADGE = {
+  hq: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 15V2M4 3h8l-2 3 2 3H4"/></svg>',
+  workshop: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M1.5 14.5V7l6.5-4 6.5 4v7.5zM5 14.5v-4h6v4"/></svg>',
+};
 
 /**
  * @param {HTMLElement} parent the game's buttons layer (ui/hud.js #controls)
@@ -106,10 +131,12 @@ export function createBuyPanel(parent, { onBuy }) {
     b.className = 'buy-button';
     b.dataset.kind = kind;
     b.dataset.ownCue = ''; // the caller gives the buy or refused cue, not the plain button click
-    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
+    const at = KINDS[kind].buyAt === 'workshop' ? 'workshop' : 'hq';
+    b.dataset.at = at;
+    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-badge" aria-hidden="true">${BADGE[at]}</span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
     b.addEventListener('click', () => onBuy(kind));
     group.appendChild(b);
-    return { kind, b, price: b.querySelector('.buy-price'), fill: b.querySelector('.buy-fill'), queued: b.querySelector('.buy-queued'), build: b.querySelector('.buy-build'), buildFill: b.querySelector('.buy-build-fill'), state: null, fillStep: -1, count: -1, buildStep: -1 };
+    return { kind, at, b, price: b.querySelector('.buy-price'), fill: b.querySelector('.buy-fill'), queued: b.querySelector('.buy-queued'), build: b.querySelector('.buy-build'), buildFill: b.querySelector('.buy-build-fill'), lockNote: b.querySelector('.buy-lock-note'), note: '', state: null, fillStep: -1, count: -1, buildStep: -1 };
   });
   const note = document.createElement('div');
   note.id = 'buy-note';
@@ -120,35 +147,40 @@ export function createBuyPanel(parent, { onBuy }) {
 
   const shown = { money: -1, rate: -1, live: -1 };
   const _s = { state: 'short', fill: 0 };
-  const _q = { head: null, progress: 0 };
+  const _q = { head: null, progress: 0, wsHead: null, wsProgress: 0 };
   let noteText = '';
   return {
     money,
     buttons: group,
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null } = {}) {
+    /** The button of `kind` (for tests and the caller's flashes). */
+    button: (kind) => buttons.find((k) => k.kind === kind)?.b ?? null,
+    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity } = {}) {
       const whole = wholeMoney(cash), r = Number.isFinite(rate) ? Math.round(rate) : 0;
       if (whole !== shown.money) { shown.money = whole; amount.textContent = String(whole); }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = `+${r}/s`; }
-      const live = liveOf(units, side) + pendingOf(build);
-      const queued = build ? build.queue.length : 0;
-      queueInfoInto(build, _q);
+      const live = liveOf(units, side) + pendingOf(build, buildWs);
+      const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
+      queueInfoInto(build, _q, buildWs);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
       for (const k of buttons) {
-        const s = buyStateInto(cash, live, k.kind, _s, queued);
-        if (s.state !== k.state) {
-          k.state = s.state;
+        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel);
+        const note = lockNote(k.kind, wsLevel);
+        if (s.state !== k.state || note !== k.note) {
+          k.state = s.state; k.note = note;
           k.b.dataset.state = s.state;
+          k.lockNote.textContent = note;
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `\u00d7${k.count}` : ''; }
-        const bstep = _q.head === k.kind ? Math.round(_q.progress * FILL_STEPS) + 1 : 0; // 0: not the head; 1..: progress
+        const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;
+        const bstep = p >= 0 ? Math.round(p * FILL_STEPS) + 1 : 0; // 0: not a head; 1..: progress
         if (bstep !== k.buildStep) { k.buildStep = bstep; k.build.style.visibility = bstep ? 'visible' : 'hidden'; if (bstep) k.buildFill.style.transform = `scaleX(${(bstep - 1) / FILL_STEPS})`; }
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }
       }
-      const text = live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : '';
+      const text = live >= RULES.unitCap ? 'Unit limit' : queued >= RULES.buildQueueMax ? 'Build queue full' : queuedWs >= RULES.buildQueueMax ? 'Workshop queue full' : '';
       if (text !== noteText) { noteText = text; note.textContent = text; }
     },
   };

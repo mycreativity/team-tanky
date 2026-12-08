@@ -7,7 +7,15 @@
 // heading, width across, height counts for sight; `cap` live (not ruined) ones per side; `near` the
 // anchors it may stand by ('hq', 'workshop'); `vision` whether a finished one gives its side sight
 // (RULES.vision[kind], eye EYE_BASE). The tunable numbers are RULES.structure[kind].{hp, cost, buildTime}.
-// Stories 06 and 05 add the workshop and the turrets; the tests add a test kind.
+// Story 06 adds the workshop, story 05 the turrets; the tests add a test kind.
+//
+// The Workshop (story 06): max one per side; its finished, live one unlocks the kinds bought there (kinds.js buyAt 'workshop',
+// needLevel 1 or 2), has its own build record `s.build` (build.js) and doors (doors.js WORKSHOP_DOORS: build, repair). Level 1 at
+// first; orderUpgrade pays RULES.structure.workshop.upgradeCost and `upgrade` runs from a tiny start to 1 over upgradeTime seconds
+// (the Workshop keeps building and repairing meanwhile), then level 2 and upgradeHp more health (structureMaxHp). When it is
+// destroyed (workshopLost): its queue is cleared, the units not yet started (queue[1..]) and those ready but not out are refunded,
+// the one in progress, the level and a running upgrade are lost. A tank driving out keeps driving; one inside its repair door is
+// put out (repair.js). The footprint is the same at both levels (the level-2 annex fills the level-1 yard strip).
 //
 // match.structures = [{id, side, kind, x, z, heading, length, width, height, hp, built, level, upgrade,
 // ruin, seen, hitAt}]: ids from STRUCTURE_ID (match.nextStructure counts), positive, so isHqId stays
@@ -34,14 +42,18 @@
 // every tank's leaveBlocked. Nothing is ever unblocked: a ruin keeps blocking.
 //
 // Events: {type: 'placed', id, side, kind, x, z, heading}, {type: 'finished', id, side, kind},
-// {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land().
+// {type: 'destroyed', id, side, kind, x, z, heading, by} (and its soot), 'hit' from combat.js land(),
+// {type: 'upgrading', id, side} and {type: 'upgraded', id, side, level} (story 06).
+//   - the doors keep their apron also for every own finished or rising (not ruined) Workshop's two doors.
+//   - a Workshop's own two doors keep that apron from the HQ and every building or ruin the side knows of (both directions).
 
 import { RULES, bodyRadiusOf } from './rules.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, islandCentre } from './match.js';
 import { navOf } from './salvage.js';
 import { addSoot } from './hq.js';
-import { DOOR_COUNT, doorPlane } from './doors.js';
+import { DOOR_COUNT, WORKSHOP_DOORS, doorPlane } from './doors.js';
+import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
 import { baseDistance, baseGroundRange } from '../world/level.js';
@@ -54,8 +66,26 @@ export const APRON = 10; // metres a footprint (plus minGap) keeps from the poin
 export const DOOR_OUT = 6; // metres in front of a door where that point lies
 export const SEEN_EVERY = 0.5; // seconds of match time between two checks of what the enemy has seen
 
-/** The structure kinds (see the header). Filled by stories 06 and 05; tests add their own. */
-export const STRUCTURES = {};
+/** The structure kinds (see the header). Story 05 adds the turrets; tests add their own. */
+export const STRUCTURES = {
+  // A low hangar 14 x 8 m plus a 14 x 4 m yard strip (the level-2 annex), 5 m high (tools/blender/kit/buildings.py).
+  workshop: { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true },
+};
+
+/** The side's finished, live workshop, or null. */
+export function workshopOf(match, side) {
+  for (const s of match.structures ?? []) if (s.side === side && s.kind === 'workshop' && s.built >= 1 && !s.ruin) return s;
+  return null;
+}
+
+/** The level of the side's finished, live workshop: 0 without one; a running upgrade still counts as level 1. */
+export const workshopLevel = (match, side) => workshopOf(match, side)?.level ?? 0;
+
+/** The full health of structure `s` ({kind, level}): its kind's hp, plus upgradeHp at level 2. */
+export function structureMaxHp(s) {
+  const rule = RULES.structure?.[s.kind];
+  return rule ? rule.hp + (s.level >= 2 ? rule.upgradeHp ?? 0 : 0) : 0;
+}
 
 /** The kind a structure of `kind` needs finished first (STRUCTURES[kind].needs, e.g. 'workshop'), or null when it has it or needs none. */
 export function missingUnlock(match, side, kind) {
@@ -154,10 +184,18 @@ export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
   for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t)) return false;
   for (const w of match.wrecks) if (baseDistance(fp, w.x, w.z) < bodyRadius(w) + TANK_RADIUS) return false;
   const site = (level.baseSites ?? []).find((s) => s.side === side);
-  if (site) {
-    for (let i = 0; i < DOOR_COUNT; i++) {
-      const d = doorPlane(site, i);
-      if (baseDistance(fp, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap) return false;
+  const apron = (d) => baseDistance(fp, d.x + d.nx * DOOR_OUT, d.z + d.nz * DOOR_OUT) < APRON + gap;
+  if (site) for (let i = 0; i < DOOR_COUNT; i++) if (apron(doorPlane(site, i))) return false;
+  for (const w of match.structures ?? []) {
+    if (w.side !== side || w.kind !== 'workshop' || w.ruin) continue;
+    for (let i = 0; i < WORKSHOP_DOORS.length; i++) if (apron(doorPlane(w, i, 'workshop'))) return false;
+  }
+  if (kind === 'workshop') { // and the other way round: a new Workshop's own doors keep their apron from the HQ and every known building or ruin
+    const me = { ...fp, side };
+    for (let i = 0; i < WORKSHOP_DOORS.length; i++) {
+      const d = doorPlane(me, i, 'workshop'), px = d.x + d.nx * DOOR_OUT, pz = d.z + d.nz * DOOR_OUT;
+      if (site && baseDistance(site, px, pz) < APRON + gap) return false;
+      for (const k of match.structures ?? []) if ((k.side === side || k.ruin || k.seen?.[side]) && baseDistance(k, px, pz) < APRON + gap) return false; // an unseen enemy building: no oracle
     }
   }
   return !connect || staysConnected(match, side, fp);
@@ -204,6 +242,7 @@ export function orderPlace(match, side, kind, x, z) {
     id: STRUCTURE_ID + (match.nextStructure ?? 0), side, kind, ...fp,
     hp: RULES.build.startShare * rule.hp, built: 0, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
   };
+  if (kind === 'workshop') s.build = createRecord(); // its own build queue, exits and repair door (build.js)
   match.nextStructure = (match.nextStructure ?? 0) + 1;
   match.structures.push(s);
   blockStructure(match, s);
@@ -236,13 +275,54 @@ export function damageStructure(match, s, dmg, by) {
   s.hp = 0; s.ruin = true; s.seen = [true, true]; // a ruin is static and public, like a wreck
   match.events.push({ type: 'destroyed', id: s.id, side: s.side, kind: s.kind, x: s.x, z: s.z, heading: s.heading, by });
   addSoot(match, s.x, s.z, RULES.soot.structure);
+  if (s.build) workshopLost(match, s);
 }
 
-/** One step: construction (hp grows with progress, 'finished' at 1) and, every SEEN_EVERY s, what each side has seen. */
+/** The workshop `s` fell (see the header): its queue refunded but for the unit in progress, the level and the upgrade lost. */
+function workshopLost(match, s) {
+  const b = s.build;
+  let refund = 0;
+  for (const k of b.queue.slice(1)) refund += RULES.cost[k];
+  for (const k of b.ready) refund += RULES.cost[k];
+  match.money[s.side] += refund;
+  b.queue.length = 0; b.ready.length = 0; b.left = 0;
+  s.upgrade = 0; s.level = 1;
+}
+
+/**
+ * The side upgrades its workshop to level 2 (see the header): {ok: true, id}, or {ok: false, reason} 'ended' | 'invalid' (no finished,
+ * live workshop) | 'max' (already level 2, or an upgrade runs) | 'money', checked in that order; nothing changes on a refusal.
+ */
+export function orderUpgrade(match, side) {
+  if (match.result) return { ok: false, reason: 'ended' };
+  const s = workshopOf(match, side), rule = RULES.structure?.workshop;
+  if (!s || !rule) return { ok: false, reason: 'invalid' };
+  if (s.level >= 2 || s.upgrade > 0) return { ok: false, reason: 'max' };
+  if (match.money[side] < rule.upgradeCost) return { ok: false, reason: 'money' };
+  match.money[side] -= rule.upgradeCost;
+  s.upgrade = UPGRADE_START;
+  match.events.push({ type: 'upgrading', id: s.id, side });
+  if (match.stats) match.stats[side].buildSpent += rule.upgradeCost;
+  return { ok: true, id: s.id };
+}
+
+const UPGRADE_START = 1e-6; // the upgrade's first value: > 0 marks it running
+
+/** One step of a running upgrade of `s`: at 1 level 2, the health grows, 'upgraded'. */
+function stepUpgrade(match, s) {
+  const rule = RULES.structure[s.kind];
+  s.upgrade = Math.min(1, s.upgrade + SIM_DT / rule.upgradeTime);
+  if (s.upgrade < 1 - 1e-9) return;
+  s.upgrade = 0; s.level = 2; s.hp += rule.upgradeHp;
+  match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: 2 });
+}
+
+/** One step: construction (hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */
 export function stepStructures(match) {
   const list = match.structures;
   if (!list?.length) return;
   for (const s of list) {
+    if (!s.ruin && s.upgrade > 0) stepUpgrade(match, s);
     if (s.ruin || s.built >= 1) continue;
     const rule = RULES.structure[s.kind], k = Math.min(1 - s.built, SIM_DT / rule.buildTime);
     s.built += k;

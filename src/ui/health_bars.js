@@ -134,7 +134,7 @@ export function createHealthBars(parent = document.body, { avoid = null } = {}) 
 export function smokePoints(list, maxOf, out = []) {
   out.length = 0;
   for (const s of list) {
-    const max = maxOf(s.kind);
+    const max = maxOf(s.kind, s); // the structure too: a level-2 Workshop has more (story 06)
     if (s.ruin || (s.built ?? 1) < 1 || !(max > 0) || s.hp >= max) continue; // no smoke while it is built (its hit points are still rising)
     const c = Math.cos(s.heading), n = Math.sin(s.heading), lift = s.height;
     const pts = s.length * s.width > 80 ? [[-0.25, 0.2], [0.2, -0.25], [0.05, 0.3]] : [[-0.2, 0.15], [0.2, -0.15]];

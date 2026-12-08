@@ -92,7 +92,7 @@ import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgr
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { RULES, hurtShare } from './rules.js';
-import { isKind } from './kinds.js';
+import { KINDS, isKind } from './kinds.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
@@ -101,11 +101,12 @@ import { navOf, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from
 import { createHqs } from './hq.js';
 import { createStats, tallyStep } from './stats.js';
 import { canAfford, incomeRate, stepMoney } from './money.js';
-import { BAY_V, createBuild, enqueue, pendingCount, stepBuild } from './build.js';
-import { stepStructures } from './structures.js';
+import { BAY_V, createBuild, enqueue, pendingCount, recordFor, stepBuild } from './build.js';
+import { WORKSHOP_DOORS } from './doors.js';
+import { stepStructures, workshopLevel } from './structures.js';
 
 export { orderAttack, matchBusy } from './combat.js';
-export { orderPlace } from './structures.js';
+export { orderPlace, orderUpgrade } from './structures.js';
 
 const START_AHEAD = 16; // metres from the base towards the centre to the middle of the start block
 const SLOT_SPACING = 8; // metres between neighbouring slots of a group
@@ -170,7 +171,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     const from = planStart(nav, base);
     const region = from ? regionAt(nav, from.x, from.z) : 0;
     const kinds = [...Array(RULES.duelStart.light).fill('light'), ...Array(RULES.duelStart.heavy).fill('heavy')];
-    if (opening) { match.build[side].ready.push(...kinds); continue; }
+    if (opening) { match.build[side].ready.push(...kinds); continue; } // start heavies too drive out of the HQ (story 06: there is no Workshop yet)
     // In front of the base, or around the base itself when there is no room in front.
     let slots = groupSlots(nav, region, block.x, block.z, kinds.length, facing, startGap());
     if (!slots.ok || slots.points.length < kinds.length) slots = groupSlots(nav, region, base.x, base.z, kinds.length, facing, startGap());
@@ -261,19 +262,22 @@ export function orderMove(match, side, ids, x, z) {
 
 /**
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
- * {ok: false, reason: 'ended' | 'kind' | 'cap' | 'queue' | 'money'} (nothing changes).
+ * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'cap' | 'queue' | 'money'} (nothing changes). 'locked' (story 06): a kind bought at
+ * the Workshop (KINDS[kind].buyAt) while the side has no finished, live Workshop of at least KINDS[kind].needLevel (an upgrade still
+ * under way counts as level 1). 'queue' counts the queue of the kind's own building only.
  */
 export function orderBuy(match, side, kind) {
   if (match.result) return { ok: false, reason: 'ended' };
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
+  if (KINDS[kind].buyAt === 'workshop' && workshopLevel(match, side) < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
-  if (match.build[side].queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
+  if (recordFor(match, side, kind).queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
   match.money[side] = Math.max(0, match.money[side] - RULES.cost[kind]);
   enqueue(match, side, kind);
   if (match.stats) { const st = match.stats[side]; st.bought++; st.boughtBy[kind]++; st.spent += RULES.cost[kind]; } // here, not from the event: a buy between steps lands before the step's events
   match.events.push({ type: 'queued', side, kind });
-  return { ok: true, queued: match.build[side].queue.length };
+  return { ok: true, queued: recordFor(match, side, kind).queue.length };
 }
 
 /** Live tanks of `side`. */
@@ -283,20 +287,27 @@ export function liveCount(match, side) {
   return n;
 }
 
+/** The building a unit drives out of: `building` (a workshop structure: its build door's lane, doors.js) or the side's HQ base site (the bay's lane). */
+function exitSite(level, side, building) {
+  if (building) return { site: building, lane: WORKSHOP_DOORS[0].v };
+  return { site: (level.baseSites ?? []).find((s) => s.side === side) ?? null, lane: BAY_V };
+}
+
 /**
  * Where a tank of `kind` bought by `side` appears (see the header): {x, z, heading} facing the
- * island centre, or null when no spot within the search is free.
+ * island centre, or null when no spot within the search is free. `building`: the workshop it leaves (story 06), null for the HQ.
+ * Heavies of RULES.duelStart are placed by createMatch at the HQ, never at a workshop (there is none at the start).
  */
-export function spawnSpot(match, side, kind) {
+export function spawnSpot(match, side, kind, building = null) {
   const { level, nav } = match;
   const centre = islandCentre(level);
   const base = baseOf(level, side);
-  const site = (level.baseSites ?? []).find((s) => s.side === side) ?? null;
+  const { site, lane: siteLane } = exitSite(level, side, building);
   const from = site ?? base;
   // With a building: straight out of its bay (build.js), along its heading; else towards the centre.
   const facing = site ? site.heading : Math.atan2(centre.z - from.z, centre.x - from.x);
   const ahead = site ? (site.length ? site.length / 2 + EXIT_RUN : BUILDING_R) + spawnClear() : START_AHEAD;
-  const lane = site ? BAY_V : 0;
+  const lane = site ? siteLane : 0;
   const ax = from.x + Math.cos(facing) * ahead - Math.sin(facing) * lane, az = from.z + Math.sin(facing) * ahead + Math.cos(facing) * lane;
   const fx = from.x + Math.cos(facing) * (site?.length ? site.length / 2 : 0) - Math.sin(facing) * lane, fz = from.z + Math.sin(facing) * (site?.length ? site.length / 2 : 0) + Math.cos(facing) * lane; // the lane at the building's front
   const start = planStart(nav, base);
@@ -330,14 +341,14 @@ export function spawnSpot(match, side, kind) {
  * A finished unit cannot get out (no free spot): the idle own tank nearest the bay's front drives
  * off the apron, to a free point just beyond the search area. One tank at a time.
  */
-function makeRoom(match, side) {
-  const b = match.build[side];
+function makeRoom(match, side, building = null) {
+  const b = building ? building.build : match.build[side];
   const busy = match.tanks.find((t) => t.id === b.roomId);
   if (busy && busy.hp > 0 && busy.path && busy.held < YIELD_AFTER) return; // one at a time, unless it is stuck
-  const site = (match.level.baseSites ?? []).find((s) => s.side === side);
+  const { site, lane } = exitSite(match.level, side, building);
   const from = site ?? baseOf(match.level, side), h = site ? site.heading : 0;
   const u = site?.length ? site.length / 2 : 0;
-  const fx = from.x + Math.cos(h) * u - Math.sin(h) * (site ? BAY_V : 0), fz = from.z + Math.sin(h) * u + Math.cos(h) * (site ? BAY_V : 0);
+  const fx = from.x + Math.cos(h) * u - Math.sin(h) * (site ? lane : 0), fz = from.z + Math.sin(h) * u + Math.cos(h) * (site ? lane : 0);
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);

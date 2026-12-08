@@ -15,6 +15,7 @@
 //   money     [side 0, side 1] each side's money, the newest snapshot's ([0, 0] before one)
 //   rate      [side 0, side 1] the money each side earns a second, the newest snapshot's
 //   build     the own side's build queue {queue, left, ready} (protocol.js), the newest snapshot's, or null
+//   buildWs   the own Workshop's build queue, the same shape (story 06), or null
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
@@ -120,6 +121,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let money = [0, 0];
   let rate = [0, 0];
   let build = null; // the own side's build queue (protocol.js), the newest snapshot's
+  let buildWs = null; // the own Workshop's (story 06)
   let time = null;
   let lastT = null; // the newest match time received
   let result = null;
@@ -145,7 +147,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     routes = {};
     money = [0, 0];
     rate = [0, 0];
-    build = null;
+    build = null; buildWs = null;
     time = null;
     lastT = null;
     result = null;
@@ -234,7 +236,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = f.routes ?? {};
       money = f.money ?? money;
       rate = f.rate ?? rate;
-      build = f.build ?? null;
+      build = f.build ?? null; buildWs = f.buildWs ?? null;
       time = f.time ?? null;
       lastT = f.t;
       result = f.result ?? null;
@@ -258,7 +260,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       routes = s.routes ?? {};
       money = s.money ?? money;
       rate = s.rate ?? rate;
-      build = s.build ?? build;
+      build = s.build ?? build; if ('buildWs' in s) buildWs = s.buildWs;
       time = s.time ?? null;
       lastT = s.t;
       pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null });
@@ -289,7 +291,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, shells: flying, wrecks, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;

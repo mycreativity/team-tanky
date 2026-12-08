@@ -161,7 +161,7 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return t ? visibleTo(match, side, t.x, t.z) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
-    case 'placed': case 'finished': { // a placed building: its side, or a side that has seen it (structures.js)
+    case 'placed': case 'finished': case 'upgrading': case 'upgraded': { // a placed building: its side, or a side that has seen it (structures.js)
       if (e.side === side) return true;
       const s = match.structures?.find((k) => k.id === e.id);
       return !!s?.seen[side];

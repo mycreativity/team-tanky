@@ -167,7 +167,7 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null } = {}) {
       if (units) force.update(units, side);
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const pYou = hqPercent(hq?.[mine]), pEnemy = hqPercent(hq?.[1 - mine]);
@@ -188,7 +188,7 @@ export function createMatchHud({ onRematch } = {}) {
         bannerName.textContent = o.name;
         bannerGoal.textContent = o.goal;
       });
-      const m = model.update(time, side, result, hqHit, buildingHit);
+      const m = model.update(time, side, result, hqHit, buildingHit, news);
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;

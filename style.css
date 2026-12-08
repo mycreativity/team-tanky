@@ -370,6 +370,17 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   visibility: hidden;
 }
 #controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--warn); transform: scaleX(0); transform-origin: left center; }
+/* The Workshop (story 06): a locked kind shows a lock and the building it needs in place of its picture; a badge at the
+   bottom left says where each kind comes from (the HQ's flag, the Workshop's hangar). */
+#controls .buy-button .buy-lock { display: none; align-items: center; gap: 2px; margin-top: 10px; height: 26px; font: 600 9px/1.05 var(--font-ui); text-align: left; color: rgba(var(--ink-rgb), 0.8); pointer-events: none; }
+#controls .buy-button .buy-lock-icon { flex: none; }
+#controls .buy-button[data-state="locked"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
+#controls .buy-button[data-state="locked"] .buy-picture { display: none; }
+#controls .buy-button[data-state="locked"] .buy-lock { display: flex; }
+#controls .buy-button[data-state="locked"] .buy-bar { visibility: hidden; }
+#controls .buy-button .buy-badge { position: absolute; left: var(--space-1); bottom: calc(var(--space-1) + 4px); opacity: 0.7; line-height: 0; pointer-events: none; }
+#controls .buy-button.flash, #controls #build-button.flash { animation: buy-flash 0.35s ease-in-out 2; }
+@keyframes buy-flash { 50% { background: var(--warn); color: var(--ink-dark); } }
 #buy-note {
   position: absolute;
   right: 0;
@@ -1105,4 +1116,5 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #controls .option-button { min-width: var(--tap); min-height: var(--tap); padding: 0 var(--space-4); font: 700 var(--text-m)/1 var(--font-ui); }
 #controls .option-status { align-self: center; padding: 0 var(--space-3); font: 700 var(--text-s)/1 var(--font-ui); color: var(--ink); }
 #controls .option-button[aria-pressed="true"] { background: var(--you); color: var(--ink-dark); }
+#controls .option-button[data-state="short"] { background: rgba(var(--panel-rgb), 0.35); color: rgba(var(--ink-rgb), 0.6); }
 html[data-lobby]:not([data-lobby="playing"]) #options { display: none; }

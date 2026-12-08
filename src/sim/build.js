@@ -21,10 +21,19 @@
 // door starts to close, whether the tank is at the spot, the polyline (bay, building front, spot)
 // and its length. A level without base sites (or a site without a footprint) has no bay: the tank appears at the spot at once.
 // An exiting tank cannot be targeted (hq.js targetOf, combat.js) and takes no order until it is at the spot.
+//
+// Per building (story 06): match.build[side] stays the HQ's record; a workshop structure has its own record `s.build` = {queue, left,
+// ready, exitId, dockId (always null: salvage delivers at the HQ), repairId, repairSeq, roomId}. A kind is queued at the building of
+// KINDS[kind].buyAt (recordFor). Each building builds one unit at a time, in parallel with the other; its finished units drive out of
+// its own build door (doors.js: the HQ's bay, the Workshop's front door) and tank.exit.building is the structure id (null for the HQ).
+// stepBuild steps the HQ records, then every workshop's record in match.structures order (by id). A ruined workshop's record keeps
+// stepping the trips already under way (a unit driving out, a tank in its repair door) until they are done; its queue was cleared and
+// refunded by structures.js (workshopLost). RULES.unitCap counts the queued and ready units of both buildings (pendingCount).
 
 import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank } from './drive.js';
-import { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted } from './doors.js';
+import { BAY_FRONT, BAY_V, DOOR_COUNT, DOORS_OF, doorWanted } from './doors.js';
+import { KINDS } from './kinds.js';
 import { finishDock } from './salvage.js';
 import { beginFix, stepFix, stepRepair } from './repair.js';
 
@@ -32,74 +41,98 @@ export { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted }; // the doors live in doors.
 export const LANE_CLEAR = 0.5; // metres past the door the tank's rear must be before the door closes
 const EXIT_TURN = 3; // rad/s a scripted tank turns to the direction of its leg
 
+/** An empty build record (a building's queue, exits and repair door). */
+export const createRecord = () => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, repairId: null, repairSeq: 0, roomId: null });
+
 export function createBuild() {
-  return [0, 1].map(() => ({ queue: [], left: 0, ready: [], exitId: null, dockId: null, repairId: null, repairSeq: 0, roomId: null }));
+  return [0, 1].map(createRecord);
 }
 
-/** Units of `side` queued or waiting to drive out (they count against RULES.unitCap). */
+/** The side's workshop structures that have a build record (live or ruined), in match.structures order. */
+function workshops(match, side) {
+  const out = [];
+  for (const s of match.structures ?? []) if (s.build && (side === undefined || s.side === side)) out.push(s);
+  return out;
+}
+
+/** The side's finished, live workshop, or null (structures.js workshopOf, here without the import cycle). */
+const liveWorkshop = (match, side) => (match.structures ?? []).find((s) => s.side === side && s.build && s.built >= 1 && !s.ruin) ?? null;
+
+/** The record a unit of `kind` bought by `side` is queued at: the HQ's, or the finished live workshop's (null when it has none). */
+export function recordFor(match, side, kind) {
+  return KINDS[kind]?.buyAt === 'workshop' ? liveWorkshop(match, side)?.build ?? null : match.build[side];
+}
+
+/** Units of `side` queued or waiting to drive out at any of its buildings (they count against RULES.unitCap). */
 export function pendingCount(match, side) {
   const b = match.build[side];
-  return b.queue.length + b.ready.length;
+  let n = b.queue.length + b.ready.length;
+  for (const s of workshops(match, side)) n += s.build.queue.length + s.build.ready.length;
+  return n;
 }
+
+const busyRecord = (b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null;
 
 /** True while either side is building a unit or has one driving out (the page keeps stepping for it). */
 export function buildBusy(match) {
-  return !!match.build?.some((b) => b.queue.length > 0 || b.exitId !== null || b.dockId !== null || b.repairId !== null);
+  return !!match.build?.some(busyRecord) || workshops(match).some((s) => busyRecord(s.build));
 }
 
-/** Puts `kind` at the end of the side's queue; the caller has checked the limits. */
+/** Puts `kind` at the end of the queue of its building (recordFor); the caller has checked the limits. */
 export function enqueue(match, side, kind) {
-  const b = match.build[side];
+  const b = recordFor(match, side, kind);
   if (!b.queue.length) b.left = RULES.buildTime[kind];
   b.queue.push(kind);
 }
 
-/** One step of both sides' queues, builds and exits. */
+/** One step of both sides' queues, builds and exits: the HQ records, then every workshop's (by id). */
 export function stepBuild(match, spawnSpot, makeRoom) {
-  for (const side of [0, 1]) {
-    const b = match.build[side];
-    if (b.queue.length) {
-      b.left -= SIM_DT;
-      if (b.left <= 1e-9) {
-        b.ready.push(b.queue.shift());
-        b.left = b.queue.length ? b.left + RULES.buildTime[b.queue[0]] : 0;
-      }
-    }
-    if (b.exitId !== null) {
-      const t = match.tanks.find((k) => k.id === b.exitId);
-      if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
-      if (!t || t.hp <= 0 || !t.exit) b.exitId = null;
-    }
-    if (b.dockId !== null) { // the salvage door's trip (salvage.js startDock): one tank at a time
-      const t = match.tanks.find((k) => k.id === b.dockId);
-      if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
-      if (!t || t.hp <= 0 || !t.exit) b.dockId = null;
-    }
-    if (b.repairId !== null) { // the repair door's trip (repair.js): one tank at a time
-      const t = match.tanks.find((k) => k.id === b.repairId);
-      if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
-      if (!t || t.hp <= 0 || !t.exit) b.repairId = null;
-    }
-    if (b.exitId === null && b.ready.length) startExit(match, side, spawnSpot, makeRoom);
-  }
+  for (const side of [0, 1]) stepBuildRecord(match, side, match.build[side], null, spawnSpot, makeRoom);
+  for (const s of workshops(match)) stepBuildRecord(match, s.side, s.build, s, spawnSpot, makeRoom);
   stepRepair(match);
 }
 
-function startExit(match, side, spawnSpot, makeRoom) {
-  const b = match.build[side], kind = b.ready[0];
-  const spot = spawnSpot(match, side, kind);
-  if (!spot) { makeRoom(match, side); return; } // the apron is blocked: it waits inside, and idle own tanks give way
+/** One step of one building's record `b`: `building` the workshop structure, or null for the side's HQ. A ruin only finishes its trips. */
+export function stepBuildRecord(match, side, b, building, spawnSpot, makeRoom) {
+  const working = !building?.ruin;
+  if (working && b.queue.length) {
+    b.left -= SIM_DT;
+    if (b.left <= 1e-9) {
+      b.ready.push(b.queue.shift());
+      b.left = b.queue.length ? b.left + RULES.buildTime[b.queue[0]] : 0;
+    }
+  }
+  for (const key of ['exitId', 'dockId', 'repairId']) { // the build door's exit, the salvage door's trip (salvage.js startDock), the repair door's (repair.js): one tank each at a time
+    if (b[key] === null) continue;
+    const t = match.tanks.find((k) => k.id === b[key]);
+    if (t && t.hp > 0 && t.exit) stepExit(match, t, spawnSpot);
+    if (!t || t.hp <= 0 || !t.exit) b[key] = null;
+  }
+  if (working && b.exitId === null && b.ready.length) startExit(match, side, b, building, spawnSpot, makeRoom);
+}
+
+/** The building a unit leaves from: the workshop structure, or the side's HQ base site (null on a level without one); its build door's lane. */
+function exitFrame(match, side, building) {
+  if (building) { const d = DOORS_OF.workshop[0]; return { site: building, front: d.u, lane: d.v }; }
+  return { site: (match.level.baseSites ?? []).find((s) => s.side === side) ?? null, front: BAY_FRONT, lane: BAY_V };
+}
+
+function startExit(match, side, b, building, spawnSpot, makeRoom) {
+  const kind = b.ready[0];
+  const spot = spawnSpot(match, side, kind, building);
+  if (!spot) { makeRoom(match, side, building); return; } // the apron is blocked: it waits inside, and idle own tanks give way
   b.ready.shift();
-  const site = (match.level.baseSites ?? []).find((s) => s.side === side);
+  const { site, front, lane } = exitFrame(match, side, building);
   let tank;
   if (!site?.length) tank = createTank({ id: match.nextId++, side, kind, x: spot.x, z: spot.z, heading: spot.heading });
   else {
     const h = site.heading, c = Math.cos(h), s = Math.sin(h), r = RULES[kind].bodyRadius;
-    const at = (u) => ({ x: site.x + c * u - s * BAY_V, z: site.z + s * u + c * BAY_V });
-    const from = at(BAY_FRONT - r - 0.3), via = at(site.length / 2), to = { x: spot.x, z: spot.z };
+    const at = (u) => ({ x: site.x + c * u - s * lane, z: site.z + s * u + c * lane });
+    const from = at(front - r - 0.3), via = at(Math.max(front, site.length / 2)), to = { x: spot.x, z: spot.z };
     const l1 = Math.hypot(via.x - from.x, via.z - from.z), len = l1 + Math.hypot(to.x - via.x, to.z - via.z);
     tank = createTank({ id: match.nextId++, side, kind, x: from.x, z: from.z, heading: h });
-    tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (BAY_FRONT + r + LANE_CLEAR - (BAY_FRONT - r - 0.3)) / RULES.exitSpeed, arrived: false, from, via, to, len };
+    tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len };
+    if (building) tank.exit.building = building.id;
   }
   match.tanks.push(tank);
   b.exitId = tank.id;
@@ -127,7 +160,7 @@ function stepExit(match, t, spawnSpot) {
     if (s >= e.len) {
       if (e.plane || !spotTaken(match, t)) e.arrived = true;
       else { // someone parked on the spot meanwhile: roll on to a free one, or wait here
-        const p = spawnSpot(match, t.side, t.kind);
+        const p = spawnSpot(match, t.side, t.kind, e.building ? match.structures.find((k) => k.id === e.building) ?? null : null);
         if (p) { e.from = { x: t.x, z: t.z }; e.via = e.to = { x: p.x, z: p.z }; e.len = Math.hypot(p.x - t.x, p.z - t.z); e.go = e.t; }
       }
     }

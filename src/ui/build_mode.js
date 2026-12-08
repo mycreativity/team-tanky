@@ -106,6 +106,13 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
       const hint = placing ? placeHint(placing) : '';
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
+    /** Flashes [Build] briefly (story 06: a tap on a buy button that needs a Workshop first). */
+    flash() {
+      button.classList.remove('flash');
+      void button.offsetWidth; // restarts the animation
+      button.classList.add('flash');
+      setTimeout(() => button.classList.remove('flash'), 800);
+    },
     /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. */
     setConfirmAt(p) {
       confirm.hidden = !p;

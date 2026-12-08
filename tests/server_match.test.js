@@ -801,8 +801,8 @@ test('a lone player plays the computer after BOT_WAIT on the real server; the bo
 });
 
 test('buying online: the unit is queued and built; each page sees only its own money, the queue comes to the buyer only, a reconnect restores it, onlookers cannot buy', async () => {
-  const oldTime = RULES.buildTime.heavy;
-  RULES.buildTime.heavy = 2; // seconds of match time: a real-time test cannot wait for 15
+  const oldTime = RULES.buildTime.salvage;
+  RULES.buildTime.salvage = 2; // seconds of match time: a real-time test cannot wait for 15
   try {
     await withServer({}, async (server) => {
       const { a, b, tokenA, fa, fb } = await twoPlayers(server);
@@ -811,19 +811,19 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
       assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
-      match.money = [300, 300]; // the start holds no money: give both sides enough for a heavy
+      match.money = [200, 200]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
-      a.send({ type: 'buy', kind: 'heavy' });
+      a.send({ type: 'buy', kind: 'salvage' });
       const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
       const sb = await b.snap(() => true, 'a snap on b');
-      assert.deepEqual(sa.build.queue, ['heavy']);
+      assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
       assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
-      assert.ok(sa.money[0] < 300 - RULES.cost.heavy + 10, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 200 - RULES.cost.salvage + 10, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
-      // Refused: not enough money left for a heavy.
-      a.send({ type: 'buy', kind: 'heavy' });
-      assert.deepEqual(await a.next((m) => m.type === 'refused'), { type: 'refused', reason: 'money', buy: 'heavy' });
+      // Refused: not enough money left for a second one.
+      a.send({ type: 'buy', kind: 'salvage' });
+      assert.deepEqual(await a.next((m) => m.type === 'refused'), { type: 'refused', reason: 'money', buy: 'salvage' });
       // A reconnect while it is queued restores the queue.
       a.drop();
       await sleep(200);
@@ -831,11 +831,11 @@ test('buying online: the unit is queued and built; each page sees only its own m
       a2.send({ type: 'hello', token: tokenA });
       await a2.welcome('playing');
       const f = await a2.full();
-      assert.equal(f.build.queue[0], 'heavy', 'the queue is restored');
+      assert.equal(f.build.queue[0], 'salvage', 'the queue is restored');
       assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null]);
       assert.equal(f.stats[0].bought, 1);
       // Built: the tank drives out of the bay (an `exit` in its tuple while it does) and takes orders after.
-      const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'heavy'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'heavy');
+      const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'salvage'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'salvage');
       assert.ok(!f.tanks.some((t) => t[0] === built.id), 'a new id');
       await a2.snap((m) => m.tanks.some((t) => t[0] === built.id), 'the tank is in the snaps');
       await a2.snap((m) => m.build.queue.length === 0, 'the queue is empty again');
@@ -851,7 +851,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       a2.close(); b.close(); c.close();
     });
   } finally {
-    RULES.buildTime.heavy = oldTime;
+    RULES.buildTime.salvage = oldTime;
   }
 });
 

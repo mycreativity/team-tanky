@@ -44,31 +44,31 @@ test('a buy takes the money, queues, and the tank appears at the spawn spot in f
   drainEvents(m);
   m.money = [300, 300];
   const before = m.tanks.length, id = m.nextId;
-  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: true, queued: 1 });
-  assert.equal(m.money[0], 300 - RULES.cost.heavy);
+  assert.deepEqual(orderBuy(m, 0, 'salvage'), { ok: true, queued: 1 });
+  assert.equal(m.money[0], 300 - RULES.cost.salvage);
   assert.equal(m.money[1], 300);
   assert.equal(m.tanks.length, before); // nothing spawns at once
-  assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'heavy' }]);
+  assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'salvage' }]);
   assert.equal(m.stats[0].bought, 1);
   assert.equal(m.stats[1].bought, 0);
   const secs = stepUntil(m, () => m.tanks.length > before);
-  assert.ok(Math.abs(secs - RULES.buildTime.heavy) < 0.2, `built after ${secs.toFixed(2)} s`);
+  assert.ok(Math.abs(secs - RULES.buildTime.salvage) < 0.2, `built after ${secs.toFixed(2)} s`);
   const t = m.tanks.at(-1);
-  assert.ok(t.id >= id); assert.equal(t.side, 0); assert.equal(t.kind, 'heavy'); assert.equal(t.hp, RULES.heavy.hp);
+  assert.ok(t.id >= id); assert.equal(t.side, 0); assert.equal(t.kind, 'salvage'); assert.equal(t.hp, RULES.salvage.hp);
   assert.equal(t.path, null); assert.equal(t.target, null);
   const site = withSites.baseSites[0], centre = islandCentre(withSites);
   const d = Math.hypot(t.x - site.x, t.z - site.z);
-  assert.ok(d >= 10 + RULES.heavy.bodyRadius && d <= 30, `spawned ${d.toFixed(1)} m from the building`);
+  assert.ok(d >= 10 + RULES.salvage.bodyRadius && d <= 30, `spawned ${d.toFixed(1)} m from the building`);
   assert.ok((t.x - site.x) * (centre.x - site.x) > 0, 'on the side facing the island centre');
   assert.ok(speedAt(m.nav, t.x, t.z) > 0);
   const face = Math.atan2(centre.z - t.z, centre.x - t.x);
   assert.ok(Math.abs(t.heading - face) < 1e-9);
-  for (const o of m.tanks) if (o !== t) assert.ok(Math.hypot(o.x - t.x, o.z - t.z) >= RULES.heavy.bodyRadius + RULES[o.kind].bodyRadius);
-  assert.ok(drainEvents(m).some((e) => e.type === 'built' && e.id === t.id && e.kind === 'heavy'));
+  for (const o of m.tanks) if (o !== t) assert.ok(Math.hypot(o.x - t.x, o.z - t.z) >= RULES.salvage.bodyRadius + RULES[o.kind].bodyRadius);
+  assert.ok(drainEvents(m).some((e) => e.type === 'built' && e.id === t.id && e.kind === 'salvage'));
   // A second unit stands beside the first, not on it.
   m.money[0] = RULES.cost.light;
   const u = buyOut(m, 0, 'light');
-  assert.ok(Math.hypot(u.x - t.x, u.z - t.z) >= RULES.heavy.bodyRadius + RULES.light.bodyRadius);
+  assert.ok(Math.hypot(u.x - t.x, u.z - t.z) >= RULES.salvage.bodyRadius + RULES.light.bodyRadius);
 });
 
 test('without a base building the tank spawns at the side\'s start point', () => {
@@ -85,8 +85,9 @@ test('without a base building the tank spawns at the side\'s start point', () =>
 test('refusals: money, cap, a full queue; nothing changes', () => {
   const m = duel(withSites);
   drainEvents(m);
-  m.money[0] = RULES.cost.heavy - 0.01;
-  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'money' });
+  m.money[0] = RULES.cost.salvage - 0.01;
+  assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'locked' }, 'story 06: no Bison without a Workshop');
+  assert.deepEqual(orderBuy(m, 0, 'salvage'), { ok: false, reason: 'money' });
   assert.ok(orderBuy(m, 0, 'light').ok); // a light is affordable
   m.money[0] = 10000;
   for (let i = 1; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'light').ok);

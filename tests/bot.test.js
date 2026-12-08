@@ -12,11 +12,13 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
+import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SALVAGE_AFTER, SEEN_FOR, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { orderAttack } from '../src/sim/match.js';
 import { hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
+import { giveWorkshop } from './helpers/workshop.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { LEVELS } from '../src/net/levels.js';
 
@@ -47,6 +49,12 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
+        if (o.type === 'place' || o.type === 'upgrade') { // story 06: the Workshop
+          const m = o.type === 'place' ? { type: 'place', kind: o.kind, x: o.x, z: o.z } : { type: 'upgrade' };
+          assert.deepEqual(parseClientMessage(JSON.stringify(m)), m, `a valid ${o.type}: ${JSON.stringify(o)}`);
+          log.push({ time: match.time, order: o });
+          continue;
+        }
         const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
         if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
@@ -55,8 +63,8 @@ function checked(bot, log) {
           assert.ok(t && t.side === bot.side && t.hp > 0, `order for own live tank ${id}`);
         }
         if (o.type === 'attack') {
-          const e = o.target < 0 ? match.hqs[-1 - o.target] : match.tanks.find((k) => k.id === o.target);
-          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy or HQ');
+          const e = o.target < 0 ? match.hqs[-1 - o.target] : match.tanks.find((k) => k.id === o.target) ?? match.structures?.find((k) => k.id === o.target && !k.ruin);
+          assert.ok(e && e.side !== bot.side && e.hp > 0, 'attack on a live enemy, HQ or building');
         }
         log.push({ time: match.time, order: o });
       }
@@ -114,9 +122,33 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 12;
   const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic): 5 base kills (with the build queue), the rest the 900 s damage tiebreak, wins 7 / 5.
-  assert.ok((reasons.base ?? 0) >= N / 3, `at least a third end with a base kill (${JSON.stringify(reasons)})`);
+  // Seeds 1-12 (deterministic): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
+  // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7.
+  assert.ok((reasons.base ?? 0) >= N / 3, `base kills still happen (${JSON.stringify(reasons)})`);
   assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
+});
+
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it, and upgrades it from minute 4 when a kind needs level 2', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  KINDS.testArty = { ...KINDS.heavy, needLevel: 2 }; // story 01's Scorpion is not in yet: the upgrade waits for a kind that needs it
+  try {
+    const { match, events, logs } = duel(level, 3, { maxTime: 800 });
+    for (const side of [0, 1]) {
+      const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
+      const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
+      assert.ok(placed && placed.time <= 210, `side ${side} places its Workshop as soon as the economy allows (${placed?.time} s; 196 s with the old opening's empty purse)`);
+      const own = match.hqs[side], foe = match.hqs[1 - side];
+      assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
+      const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
+      assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
+      assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
+      const up = logs[side].find((l) => l.order.type === 'upgrade');
+      assert.ok(up && up.time >= 240, `side ${side} upgrades from minute 4 (${up?.time})`);
+    }
+    assert.ok(events.some((e) => e.type === 'upgraded'), 'an upgrade finishes');
+  } finally { delete KINDS.testArty; }
+  const { logs } = duel(level, 3, { maxTime: 420 });
+  assert.ok(!logs.flat().some((l) => l.order.type === 'upgrade'), 'no kind needs level 2: no upgrade (the 200 would buy nothing)');
 });
 
 test('bot against bot on the other levels of the level choice: duels end in fights, no order refused or invalid', async () => {
@@ -295,6 +327,7 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 4 });
   const bot = createBot(0, { seed: 5 });
   m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
+  giveWorkshop(m, 0); // story 06: heavies only with a Workshop
   /** The buy of the next think that decides (the clock moved on to it), or null. */
   const nextBuy = () => {
     const before = bot.decisions;
@@ -385,10 +418,52 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'light', 'outnumbered: a light first');
 });
 
+test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', () => {
+  const setup = () => {
+    const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
+    m.time = 61; m.money[0] = 200; // a light fits with the reserve, the Workshop (300) does not
+    return { m, bot: createBot(0, { seed: 4 }) };
+  };
+  const buy = (m, bot) => nextThink(m, bot).find((o) => o.type === 'buy' || o.type === 'place');
+  { // calm: it saves
+    const { m, bot } = setup();
+    assert.equal(buy(m, bot), undefined, 'calm: saving, no light');
+  }
+  { // an enemy near its HQ: it buys a light at once
+    const { m, bot } = setup();
+    const foe = m.tanks.find((t) => t.side === 1);
+    foe.x = m.hqs[0].x + 40; foe.z = m.hqs[0].z;
+    nextThink(m, bot);
+    assert.equal(buy(m, bot)?.kind, 'light', 'threat: the light comes first (no scout either)');
+  }
+  { // no site anywhere: it stops saving after the failed try
+    const { m, bot } = setup();
+    const radius = RULES.build.radius;
+    RULES.build.radius = -1; // no hex qualifies
+    try {
+      m.money[0] = 320;
+      assert.equal(buy(m, bot), undefined, 'the placement try finds no site');
+      m.money[0] = 200;
+      assert.equal(buy(m, bot)?.type, 'buy', 'no site: it buys again');
+    } finally { RULES.build.radius = radius; }
+  }
+  { // a lost Workshop: saved for SAVE_HOLD s at most
+    const { m, bot } = setup();
+    const ws = giveWorkshop(m, 0);
+    nextThink(m, bot);
+    ws.ruin = true; ws.hp = 0;
+    m.time += 30;
+    assert.equal(buy(m, bot), undefined, 'just lost: saving for a new one');
+    m.time += 120;
+    assert.equal(buy(m, bot)?.type, 'buy', 'lost long ago: it buys again');
+  }
+});
+
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
   m.time = 100; m.money[0] = 1000;
+  giveWorkshop(m, 0); // story 06: without a Workshop the second salvage tank waits for it
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
   for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
   for (let i = 0; i < 5; i++) assert.notEqual(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage');
@@ -460,6 +535,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
       { side: 0, kind: 'heavy', x: 150, z: 141, hp: 50 }, { side: 0, kind: 'light', x: 150, z: 160 }, { side: 0, kind: 'light', x: 150, z: 120 },
       { side: 1, kind: 'light', ...foe },
     ], 2);
+    giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
     m.money[0] = 500; // enough for a full repair plus the reserve
     return { m, bot: createBot(0, { seed: 2 }) };
   };
@@ -539,6 +615,7 @@ test('repair money: what the tank in the repair bay still costs stays out of the
   const think = (repairing) => {
     const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
       { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 170 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
+    giveWorkshop(m, 0); // story 06: not saving up for one
     m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
     m.time = 61; // past RESERVE_AFTER (60)
     if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };

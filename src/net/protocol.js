@@ -27,6 +27,8 @@
 //   {type: 'place', kind, x, z}    the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
 //                                  at (x, z) (src/sim/structures.js orderPlace; snapped to the hex centre).
 //                                  Buildings are never repaired: there is no message for it
+//   {type: 'upgrade'}              the sender's side upgrades its Workshop to level 2 (src/sim/structures.js orderUpgrade; no fields:
+//                                  a side has one Workshop). Refused 'invalid' | 'max' | 'money': {type: 'refused', reason, upgrade: 'workshop'}
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -59,8 +61,10 @@
 //       A salvage order refused 'blocked' or 'unreachable' is answered the same way at the wreck.
 //       Orders for tanks that are not the sender's live tanks are ignored without an answer.
 //   {type: 'refused', reason, buy}
-//       A buy the match refused: `buy` the kind, `reason` 'money' | 'cap' | 'queue' (orderBuy;
-//       no x or z: there is no point to mark).
+//       A buy the match refused: `buy` the kind, `reason` 'money' | 'locked' | 'cap' | 'queue' (orderBuy;
+//       no x or z: there is no point to mark). 'locked': a kind bought at the Workshop without one of its level (story 06).
+//   {type: 'refused', reason, upgrade}
+//       An upgrade the match refused (orderUpgrade): `upgrade` 'workshop', `reason` 'invalid' | 'max' | 'money' (no point either).
 //   {type: 'refused', reason, place, x, z}
 //       A placement the match refused (orderPlace): `place` the kind, `reason` 'money' | 'cap' | 'spot' | 'kind',
 //       x and z as ordered, so the page shows it at the spot.
@@ -72,9 +76,10 @@
 //            src/sim/vision.js; side null sees all): [id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair]
 //            (kind 'light' | 'heavy' | 'salvage', angles in radians as atan2(dz, dx), mud 0-1,
 //            tow null or [wreck id, wreck side, wreck kind, x, z, heading, lift, turret] (the wreck's pose, it trails the tank; lift 0..1 while the crane hoists it from where it lay) for a salvage tank with a load,
-//            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid]: a unit passing a door of its base (bay: driving out;
+//            auto 0 | 1: automatic mode, exit 0 or [t, clear, door, hid, building]: a unit passing a door of its base (bay: driving out;
 //            salvage door: in and out), seconds since the door began to open, when it starts to close, the door's index
 //            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
+//            building 0 for the HQ's doors, else the id of the Workshop whose door it passes (story 06),
 //            repair 0 or [phase, k]: on a trip to the repair door (src/sim/repair.js), phase 0 going / waiting
 //            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
@@ -92,11 +97,12 @@
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
 //            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
+//   buildWs  the receiver's own Workshop's build queue, the same shape (story 06), null without a Workshop (or a side)
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   structures  [id, side, kind, x, z, heading, hp, built, ruin, level, upgrade] per placed building the receiver
 //            may know of (src/sim/structures.js): its own, and the enemy's once that side has seen it (`seen`; then always,
 //            with live hp; a spectator gets all), in full and snap; positions to the centimetre, hp to 1/100, built and
-//            upgrade to 1/1000, ruin 0 | 1. Their 'placed' and 'finished' events follow the same rule (vision.js)
+//            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
@@ -163,6 +169,8 @@ export function parseClientMessage(text) {
       return validIds(m.ids) ? { type: 'repair', ids: [...m.ids] } : null;
     case 'place':
       return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) ? { type: 'place', kind: m.kind, x: m.x, z: m.z } : null;
+    case 'upgrade':
+      return { type: 'upgrade' };
     default:
       return null;
   }
@@ -180,7 +188,7 @@ function coord(v) {
 const PHASES = ['go', 'in', 'out'];
 
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -237,10 +245,18 @@ function statsOf(match, side = null) {
   return match.stats.map((s, i) => !match.result && (side === 0 || side === 1) && i !== side ? null : ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
+/** A build record as sent: {queue, left, ready}, or null. */
+const recordOf = (b) => (b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null);
+
 /** The receiver's own build queue {queue, left, ready} (see the header), or null (no side, or a match without one). */
 function buildOf(match, side) {
-  const b = match.build?.[side];
-  return b ? { queue: [...b.queue], left: r2(b.left), ready: b.ready.length } : null;
+  return recordOf(match.build?.[side]);
+}
+
+/** The receiver's own live Workshop's build queue (story 06), or null. */
+function buildWsOf(match, side) {
+  if (side !== 0 && side !== 1) return null;
+  return recordOf((match.structures ?? []).find((s) => s.side === side && s.build && !s.ruin)?.build);
 }
 
 /** [side 0, side 1] of `f(value)`, the enemy's null for a player (a spectator, side null, gets both). */
@@ -259,7 +275,7 @@ function structuresFor(match, side) {
   const out = [];
   for (const s of match.structures ?? []) {
     if ((side === 0 || side === 1) && s.side !== side && !s.seen[side]) continue;
-    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, r3(s.upgrade)]);
+    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0]);
   }
   return out;
 }
@@ -304,6 +320,7 @@ export function encodeFull(match, side = null, state = null, level = null) {
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     build: buildOf(match, side),
+    buildWs: buildWsOf(match, side),
     hq: hqOf(match),
     structures: structuresFor(match, side),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
@@ -326,6 +343,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     build: buildOf(match, side),
+    buildWs: buildWsOf(match, side),
     hq: hqOf(match),
     structures: structuresFor(match, side),
     events: (events ?? []).filter( // the other side's buys and what the fog hides are not sent
@@ -337,7 +355,7 @@ export function encodeSnap(match, events, fromStamp, side = null) {
 /** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0 } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null };
 }
 
 function decodeShell(a) {

@@ -50,20 +50,20 @@ test('a buy pays at once, queues, and spawns nothing until its build time is ove
 
 test('first in first out, one unit builds at a time: the times add up', () => {
   const m = fresh({ opening: false });
-  for (const k of ['heavy', 'light', 'salvage']) assert.ok(orderBuy(m, 0, k).ok);
-  assert.deepEqual(m.build[0].queue, ['heavy', 'light', 'salvage']);
-  assert.equal(m.build[0].left, RULES.buildTime.heavy);
+  for (const k of ['salvage', 'light', 'buggy']) assert.ok(orderBuy(m, 0, k).ok);
+  assert.deepEqual(m.build[0].queue, ['salvage', 'light', 'buggy']);
+  assert.equal(m.build[0].left, RULES.buildTime.salvage);
   const order = [], at = [];
   for (let i = 0; i < 40 / SIM_DT && order.length < 3; i++) {
     stepMatch(m);
     for (const e of drainEvents(m)) if (e.type === 'built') { order.push(e.kind); at.push(m.time); }
   }
-  assert.deepEqual(order, ['heavy', 'light', 'salvage']);
+  assert.deepEqual(order, ['salvage', 'light', 'buggy']);
   const T = RULES.buildTime;
   // Each unit is finished at the sum of the times so far; it leaves at once when the bay is free (the next exit waits for the door).
-  assert.ok(Math.abs(at[0] - T.heavy) < 2 * SIM_DT);
-  assert.ok(at[1] >= T.heavy + T.light - 2 * SIM_DT);
-  assert.ok(at[2] >= T.heavy + T.light + T.salvage - 2 * SIM_DT);
+  assert.ok(Math.abs(at[0] - T.salvage) < 2 * SIM_DT);
+  assert.ok(at[1] >= T.salvage + T.light - 2 * SIM_DT);
+  assert.ok(at[2] >= T.salvage + T.light + T.buggy - 2 * SIM_DT);
 });
 
 test('the queue holds RULES.buildQueueMax: the next buy is refused \'queue\', nothing changes', () => {
@@ -195,7 +195,7 @@ test('the queue is deterministic: the same buys and steps give the same match', 
     const m = fresh();
     const out = [];
     for (let i = 0; i < 25 / SIM_DT; i++) {
-      if (i === 30) orderBuy(m, 0, 'heavy');
+      if (i === 30) orderBuy(m, 0, 'buggy');
       if (i === 90) orderBuy(m, 1, 'light');
       if (i === 120) orderBuy(m, 0, 'salvage');
       stepMatch(m);
@@ -215,15 +215,15 @@ test('buildBusy: a queue or an exit keeps a match stepping; an idle one does not
 
 test('the protocol carries the own queue and the exit of a unit; a reconnect gets it back', () => {
   const m = fresh({ opening: false });
-  orderBuy(m, 0, 'heavy'); orderBuy(m, 0, 'light');
+  orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
   stepUntil(m, () => false, 3);
   const f0 = decodeFull(wire(encodeFull(m, 0)));
-  assert.deepEqual(f0.build.queue, ['heavy', 'light']);
-  assert.ok(Math.abs(f0.build.left - (RULES.buildTime.heavy - 3)) < 0.1);
+  assert.deepEqual(f0.build.queue, ['salvage', 'light']);
+  assert.ok(Math.abs(f0.build.left - (RULES.buildTime.salvage - 3)) < 0.1);
   assert.equal(f0.build.ready, 0);
   assert.equal(decodeFull(wire(encodeFull(m, 1))).build.queue.length, 0, 'the other side sees its own queue only');
   assert.equal(decodeFull(wire(encodeFull(m, null))).build, null);
-  assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.queue, ['heavy', 'light']);
+  assert.deepEqual(decodeSnap(wire(encodeSnap(m, [], 0, 0))).build.queue, ['salvage', 'light']);
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
   const tuple = wire(encodeSnap(m, [], 0, null)).tanks.find((a) => a[0] === t.id);
@@ -235,7 +235,7 @@ test('the protocol carries the own queue and the exit of a unit; a reconnect get
 
 test('buy panel helpers: counts per kind, the head\'s progress, a full queue and the limit', () => {
   const out = { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0 };
-  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0 });
+  assert.deepEqual(queueInfoInto(null, out), { light: 0, heavy: 0, salvage: 0, buggy: 0, head: null, progress: 0, wsHead: null, wsProgress: 0 });
   queueInfoInto({ queue: ['heavy', 'light', 'light'], left: RULES.buildTime.heavy / 4, ready: 1 }, out);
   assert.deepEqual([out.light, out.heavy, out.salvage, out.head], [2, 1, 0, 'heavy']);
   assert.ok(Math.abs(out.progress - 0.75) < 1e-9);
@@ -307,12 +307,12 @@ test('an exiting light tank cannot be ordered to attack', () => {
 
 test('a unit finding its spot taken on arrival picks a free one: no overlap', () => {
   const m = fresh({ opening: false });
-  orderBuy(m, 0, 'heavy');
+  orderBuy(m, 0, 'salvage');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
   const squatter = buyOutSquat(m, t);
   stepUntil(m, () => !t.exit, 20);
-  assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.heavy.bodyRadius + RULES.light.bodyRadius, 'no overlap');
+  assert.ok(Math.hypot(t.x - squatter.x, t.z - squatter.z) >= RULES.salvage.bodyRadius + RULES.light.bodyRadius, 'no overlap');
 });
 function buyOutSquat(m, t) {
   const sq = createTank({ id: m.nextId++, side: 0, kind: 'light', x: t.exit.to.x + 0.5, z: t.exit.to.z, heading: 0 });
