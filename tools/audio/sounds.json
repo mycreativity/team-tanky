@@ -274,6 +274,42 @@
       }
     },
     {
+      "name": "shot_rocket",
+      "when": "shot by a rocket turret: a rocket leaving its tube",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.55,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith)",
+          "max": 1.6,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 1.8,
+                  "af": "asetrate=38000,aresample=44100,lowpass=f=5200"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs675587",
+                  "at": 7.74,
+                  "len": 1.8,
+                  "af": "asetrate=38000,aresample=44100,lowpass=f=5200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "shot_heavy",
       "when": "shot by a heavy tank",
       "category": "shot",

@@ -155,4 +155,4 @@ Story 09 smoke and ruin; the head of a destroyed turret tilts and its barrel dro
 
 ## Built (t62)
 
-All acceptance items built. Deviations: card names "Gun turret" / "Rocket turret" (Badger / Hornet in README); the bot builds turrets only while its HQ was hit in the last 60 s (two-at-once gave 0-1 base kills on island_03); no artillery counter (story 01 not built).
+All acceptance items built. Deviations: card and line names are Badger / Hornet (owner-accepted); a turret counts before other buildings for auto-aim only when finished; minRange < range is enforced in checkDiff; `shot_rocket` added; the bot (interim, the owner is replacing the scripted bot) builds turrets only while its HQ was hit in the last 60 s (two-at-once gave 0-1 base kills on island_03); no artillery counter (story 01 not built).

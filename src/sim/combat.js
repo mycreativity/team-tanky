@@ -445,7 +445,7 @@ export function stepCombat(match) {
       let bd = Infinity;
       for (const b of buildings) {
         if (b.side === t.side || b.hp <= 0 || b.ruin || (b.id > 0 && !b.seen?.[t.side])) continue;
-        const d = gap(b, t) - (STRUCTURES[b.kind]?.gun ? TURRET_FIRST : 0); // a turret shoots back: it counts before a workshop or the HQ
+        const d = gap(b, t) - (STRUCTURES[b.kind]?.gun && b.built >= 1 ? TURRET_FIRST : 0); // a finished turret shoots back: it counts before a workshop or the HQ
         if (d >= bd || gap(b, t) > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
         aim = b; bd = d;
       }

@@ -21,6 +21,15 @@
       "gain": 0.5
     },
     {
+      "name": "shot_rocket/a",
+      "files": [
+        "shot_rocket_a1.m4a",
+        "shot_rocket_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
       "name": "shot_heavy/b",
       "files": [
         "shot_heavy_b1.m4a",
@@ -409,6 +418,44 @@
               "len": 0.39,
               "centroid": 1940,
               "kb": 5.2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_rocket",
+      "when": "shot by a rocket turret (and the HQ's Hornet): a rocket leaving its tube",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith)",
+          "line": {
+            "name": "shot_rocket",
+            "files": [
+              "shot_rocket_a1.m4a",
+              "shot_rocket_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.55
+          },
+          "measured": [
+            {
+              "lufs": -19,
+              "tp": -4.6,
+              "limited": 0,
+              "len": 1.59,
+              "centroid": 1143,
+              "kb": 17.2
+            },
+            {
+              "lufs": -19.1,
+              "tp": -5.5,
+              "limited": 0,
+              "len": 1.59,
+              "centroid": 1138,
+              "kb": 17.6
             }
           ]
         }

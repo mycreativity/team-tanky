@@ -299,6 +299,14 @@ test('the build cards: both turret cards say "Max 4" when the group is full, the
   list[0].ruin = true;
   assert.equal(cardStateInto('gunTurret', 1000, capCount(list, 0, 'gunTurret'), {}).state, 'ready');
   assert.equal(cardStateInto('gunTurret', 100, 0, {}).state, 'short');
-  assert.equal(structureStatus({ kind: 'gunTurret', hp: 209.2, level: 1, ruin: false }), 'Gun turret · 210/350');
+  assert.equal(structureStatus({ kind: 'gunTurret', hp: 209.2, level: 1, ruin: false }), 'Badger · 210/350');
   assert.equal(structureStatus({ kind: 'rocketTurret', hp: 300, level: 1, ruin: true }), '');
+});
+
+test('the rocket turret\'s minRange must stay below its range, whichever of the two a diff changes', async () => {
+  const { checkDiff } = await import('../src/sim/rules_diff.js');
+  const d = RULES;
+  assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 70 } } }, d).problems.length, 1);
+  assert.equal(checkDiff({ structure: { rocketTurret: { range: 5 } } }, d).problems.length, 1);
+  assert.equal(checkDiff({ structure: { rocketTurret: { minRange: 20, range: 70 } } }, d).problems.length, 0);
 });
