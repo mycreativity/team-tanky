@@ -154,7 +154,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let lastFrame = 0; // the last drawn frame's time (ms), for the launcher's turn rate
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   const view = createOnlineView();
-  const fade = createUnitFade(); // enemies fade in and out of the fog (render/unit_fade.js)
+  const fade = createUnitFade(); // enemies fade in when first seen (render/unit_fade.js)
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
@@ -526,7 +526,9 @@ export function createOnline(level, stage, terrain, models, wear, {
         }
         play.buildMode.setConfirmAt(at);
       }
-      tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
+      const drawn = fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events); // the server sends no hidden enemy
+      if (!f.result) for (const g of f.ghosts) drawn.push(g); // the remembered ones under the fog (story 14): drawn only, never tapped or counted
+      tanks.update(drawn, 1, viewRect);
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
         hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, f.hq, structures);

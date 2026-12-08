@@ -140,6 +140,13 @@ async function twoPlayers(server) {
  * Stages a shell landing in the coming step (the real combat path makes the wreck, the crater
  * and the events): a hit that destroys `targetId`, or a miss on the ground at `at`.
  */
+/** Story 14 (fog memory): enemy tanks `ids` moved next to an own tank of side 0, so side 0 sees what happens to them (and they see it). Returns that spot. */
+function inSight(match, ids) {
+  const own = match.tanks.find((t) => t.side === 0 && t.hp > 0);
+  ids.forEach((id, i) => Object.assign(match.tanks.find((t) => t.id === id), { x: own.x + 15, z: own.z + 8 * i }));
+  return { x: own.x, z: own.z };
+}
+
 function strike(match, targetId, at = null) {
   const t = match.tanks.find((k) => k.id === targetId);
   const to = at ? { x: at.x, y: sampleHeight(match.level, at.x, at.z), z: at.z } : { x: t.x, y: 1, z: t.z };
@@ -203,6 +210,8 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     const ca = collector(fa, 'a'), cb = collector(fb, 'b');
     const collect = ca.collect;
     a.send({ type: 'move', ids: [id], x: 200, z: 298 });
+    const bTank = fb.tanks.find((t) => t[1] === 1);
+    b.send({ type: 'move', ids: [bTank[0]], x: bTank[3] - 40, z: bTank[4] }); // b's own tank drives too: its stamps must reach b
     let s, tries = 0;
     do s = collect(await a.snap()); while (!(s.routes[id] && s.routes[id].dest) && ++tries < 60);
     const { dest, path } = s.routes[id];
@@ -217,15 +226,20 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     do s = collect(await a.snap()); while (Math.abs(s.tanks.find((t) => t[0] === id)[3] - x0) <= 3 && Date.now() < deadline);
     assert.ok(Math.abs(s.tanks.find((t) => t[0] === id)[3] - x0) > 3, 'the tank moved');
     for (let i = 0; i < 5; i++) collect(await a.snap());
-    // b's snaps, in order, until b has had as many stamps as a: each player has its own count.
-    while (cb.expected < ca.expected) cb.collect(await b.snap());
-    const tracks = server.lobby.match.tracks;
-    for (const [who, got] of [['a', ca], ['b', cb]]) {
-      assert.ok(got.expected > got.first, `${who} got new stamps`);
+    // b's snaps, in order, until b has had as many stamps as its own log (story 14: each side's stamps are its own fog memory's).
+    const mems = server.lobby.memories;
+    while (cb.expected < mems[1].tracks.count) cb.collect(await b.snap());
+    for (const [who, got, side] of [['a', ca, 0], ['b', cb, 1]]) {
+      const tracks = mems[side].tracks;
+      assert.ok(got.expected > got.first, `${who} got new stamps (its own tank's)`);
       assert.ok(got.expected <= tracks.count);
       assert.equal(got.stamps.length, got.expected * STAMP_FLOATS);
       for (let i = 0; i < got.stamps.length; i++) assert.ok(Math.abs(got.stamps[i] - tracks.data[i]) <= 0.005, `${who}: stamp float ${i}`);
     }
+    // b's new stamps include its own tank's tracks, by its start.
+    let mine = false;
+    for (let i = cb.first * STAMP_FLOATS; i < cb.stamps.length; i += STAMP_FLOATS) if (Math.hypot(cb.stamps[i] - bTank[3], cb.stamps[i + 1] - bTank[4]) < 45) mine = true;
+    assert.ok(mine, 'b got the stamps of its own driving tank');
     a.close(); b.close();
   });
 });
@@ -302,6 +316,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     a.send({ type: 'move', ids: own, x: 200, z: 298 });
     await a.snap((m) => m.stamps.data.length > 0, 'stamps', 8000);
     const victim = match.tanks.find((t) => t.id === enemy[0]);
+    inSight(match, enemy.slice(0, 2)); // a sees the kill and its wreck
     strike(match, enemy[0]);
     strike(match, enemy[1], { x: victim.x - 6, z: victim.z });
     await a.snap((m) => m.events.some((e) => e.type === 'destroyed'), 'the wreck');
@@ -319,7 +334,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.ok(count >= 1 && count <= match.tracks.count, 'all stamps so far');
     assert.deepEqual(f.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(f.craters.length >= 1);
-    assert.equal(f.tanks.length, OWN_TANKS);
+    assert.equal(f.tanks.filter((t) => t[1] === 0).length, OWN_TANKS);
     assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null], 'and its own money');
     assert.ok(f.routes[own[0]], 'own routes in the full state');
     // Then snaps carry on from where the full state ended.
@@ -347,7 +362,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.deepEqual(fb.result, { winner: 0, reason: 'eliminated' });
     assert.deepEqual(fb.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(fb.craters.length >= 1);
-    assert.equal(fb.stamps.data.length, match.tracks.count * STAMP_FLOATS);
+    assert.equal(fb.stamps.data.length, match.tracks.count * STAMP_FLOATS); // after the result: the match's own log, all live
     a2.close(); b2.close();
   });
 });
@@ -376,7 +391,9 @@ test('a reconnect late in a busy match (a full of megabytes) gets snaps again ri
     // gave this connection nothing but fulls. A real match reaches that with about 1.5 MB
     // (60k stamps, 9 minutes of ten tanks driving) between two machines; in one process over
     // loopback the socket drains faster, so the test needs more to show it.
-    stageStamps(server.lobby.match, 150000);
+    const staged = {};
+    stageStamps(staged, 150000);
+    Object.assign(server.lobby.memories[0].tracks, staged.tracks); // a's own stamp log (story 14: the full sends the side's fog memory's)
     a.drop();
     await sleep(100);
     const a2 = await Client.open(server.port);
@@ -400,6 +417,7 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
     const { a, b, tokenA, fa } = await twoPlayers(server);
     const match = server.lobby.match;
     const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    inSight(match, [enemy[0]]);
     strike(match, enemy[0]);
     await a.snap((m) => m.events.some((e) => e.type === 'soot'), 'the soot event');
     assert.equal(match.soot.length, 1);
@@ -485,6 +503,7 @@ test('rematch when both ask', async () => {
     const { a, b, fa } = await twoPlayers(server);
     const old = server.lobby.match;
     const enemy = server.lobby.match.tanks.filter((t) => t.side === 1).map((t) => t.id); // the page is not sent them (fog), the server knows
+    inSight(old, [enemy[0]]);
     const victim = { ...old.tanks.find((t) => t.id === enemy[0]) };
     strike(old, enemy[0]);
     await a.snap((m) => m.events.some((e) => e.type === 'destroyed'), 'the wreck');
@@ -540,7 +559,9 @@ test('a backed-up connection gets the full state again instead of its next snap'
   for (let i = 0; i < 20; i++) lobby.step();
   // a backs up: its snaps are refused while the match goes on (and a wreck appears).
   refuse = a;
-  strike(lobby.match, lobby.match.tanks.find((t) => t.side === 1).id);
+  const foe = lobby.match.tanks.find((t) => t.side === 1).id;
+  inSight(lobby.match, [foe]);
+  strike(lobby.match, foe);
   for (let i = 0; i < 20; i++) lobby.step();
   refuse = null;
   const before = sent.get(a).length;
@@ -549,7 +570,7 @@ test('a backed-up connection gets the full state again instead of its next snap'
   assert.equal(next.length, 1);
   assert.equal(next[0].type, 'full', 'a full in place of the snap');
   assert.equal(next[0].wrecks.length, 1, 'with the wreck it missed the event of');
-  assert.equal(next[0].stamps.data.length, lobby.match.tracks.count * STAMP_FLOATS);
+  assert.equal(next[0].stamps.data.length, lobby.memories[0].tracks.count * STAMP_FLOATS);
   lobby.step(); lobby.step();
   const after = sent.get(a).at(-1);
   assert.equal(after.type, 'snap');
@@ -637,25 +658,29 @@ test('a reconnect between two snaps does not get the events its full already hol
   const { lobby, sent } = env;
   const { b, tokenA } = env.match();
   const craters = (m) => m.events.filter((e) => e.type === 'crater').map((e) => [e.x, e.z, e.r]);
+  const p = inSight(lobby.match, [lobby.match.tanks.find((t) => t.side === 1).id]); // both sides see the craters (story 14)
+  const c1 = { x: p.x + 1, z: p.z + 2, r: 3 }, c2 = { x: p.x + 4, z: p.z + 5, r: 6 };
   lobby.step(); lobby.step(); // a snap
   // An event on the odd step (no snap after it), its effect in the match.
-  lobby.match.craters.push({ x: 1, z: 2, r: 3 });
-  lobby.match.events.push({ type: 'crater', x: 1, z: 2, r: 3 });
+  lobby.match.craters.push({ ...c1 });
+  lobby.match.events.push({ type: 'crater', ...c1 });
   lobby.step();
   const a2 = env.join(tokenA);
   const full = sent.get(a2).find((m) => m.type === 'full');
-  assert.deepEqual(full.craters, [[1, 2, 3]]);
+  const r3 = (v) => Math.round(v * 1000) / 1000, t = (c) => [r3(c.x), r3(c.z), c.r];
+  assert.deepEqual(full.craters, [t(c1)]);
   // An event on the next step, after the full: a2 must get that one.
-  lobby.match.craters.push({ x: 4, z: 5, r: 6 });
-  lobby.match.events.push({ type: 'crater', x: 4, z: 5, r: 6 });
+  lobby.match.craters.push({ ...c2 });
+  lobby.match.events.push({ type: 'crater', ...c2 });
   lobby.step(); // a snap
   const snapA2 = sent.get(a2).filter((m) => m.type === 'snap');
   assert.equal(snapA2.length, 1);
-  assert.deepEqual(craters(snapA2[0]), [[4, 5, 6]], 'only the event after the full');
-  assert.deepEqual(craters(sent.get(b).filter((m) => m.type === 'snap').at(-1)), [[1, 2, 3], [4, 5, 6]], 'b had no full: both');
+  assert.deepEqual(craters(snapA2[0]), [t(c2)], 'only the event after the full');
+  assert.deepEqual(craters(sent.get(b).filter((m) => m.type === 'snap').at(-1)), [t(c1), t(c2)], 'b had no full: both');
   // And the snap after that carries no old events for anyone.
   lobby.step(); lobby.step();
-  assert.deepEqual(craters(sent.get(a2).filter((m) => m.type === 'snap').at(-1)), []);
+  const last = JSON.stringify(craters(sent.get(a2).filter((m) => m.type === 'snap').at(-1))); // the tanks next to each other fight: their own craters may come
+  assert.ok(!last.includes(JSON.stringify(t(c1))) && !last.includes(JSON.stringify(t(c2))));
 });
 
 test('a connection backed up when the match ends still gets the result', () => {

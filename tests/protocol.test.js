@@ -129,12 +129,13 @@ test('full carries wrecks, craters, shells, stamps, and result', () => {
   assert.ok(Object.keys(wire(encodeFull(match, 0)).routes).length > 0);
 });
 
+// side null: these read the wire format; what a player is told under the fog is tests/fog_memory.test.js
 test('full carries soot tuples and decodeFull returns objects; the soot event is rounded', () => {
   const match = freshMatch();
   match.soot.push({ x: 100.12345, z: 50.5, r: 3.7 }, { x: 1, z: 2, r: 14 });
-  const full = decodeFull(wire(encodeFull(match, 0)));
+  const full = decodeFull(wire(encodeFull(match, null)));
   assert.deepEqual(full.soot, [{ x: 100.123, z: 50.5, r: 3.7 }, { x: 1, z: 2, r: 14 }]);
-  const e = wire(encodeSnap(match, [{ type: 'soot', x: 100.12345, z: 50.5, r: 3.7 }], 0, 0)).events[0];
+  const e = wire(encodeSnap(match, [{ type: 'soot', x: 100.12345, z: 50.5, r: 3.7 }], 0, null)).events[0];
   assert.deepEqual(e, { type: 'soot', x: 100.123, z: 50.5, r: 3.7 });
   assert.deepEqual(full.soot[0], { x: e.x, z: e.z, r: e.r }, 'event and full state agree by position');
 });
@@ -143,8 +144,8 @@ test('a crater reads the same in its event and in a later full state (the page m
   const match = freshMatch();
   const crater = { type: 'crater', x: 210.0049, z: 133.0031, r: 1.2 };
   match.craters.push({ x: crater.x, z: crater.z, r: crater.r });
-  const snap = wire(encodeSnap(match, [crater], 0, 0));
-  const full = decodeFull(wire(encodeFull(match, 0)));
+  const snap = wire(encodeSnap(match, [crater], 0, null));
+  const full = decodeFull(wire(encodeFull(match, null)));
   const e = snap.events[0];
   assert.deepEqual(full.craters, [{ x: e.x, z: e.z, r: e.r }]);
 });

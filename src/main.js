@@ -102,6 +102,7 @@ import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
 import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
+import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
@@ -914,7 +915,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
   const structView = createStructureView(level, stage);
   stage.scene.add(structView.group);
-  const build = createSandboxBuild({ level, terrain, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection() });
+  const build = createSandboxBuild({ level, terrain, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
   // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
   // of (the server does the same online). `shown` is the tanks to draw this frame (enemies fade, unit_fade.js).
   const fade = createUnitFade();
@@ -926,6 +927,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
   // ?vsbot (the ?admin test start): the page gets a random side, the computer the other (the plain sandbox keeps west)
   let side = botMod && Math.random() < 0.5 ? 1 : 0;
+  // Fog memory (story 14, sim/fog_memory.js): what the page's side last saw under the fog, as the server keeps it online.
+  let memory = createFogMemory(side);
+  const drawn = []; // the tanks to draw: `shown` and the remembered enemies, reused every frame
+  const wrecksShown = () => (match.result ? match.wrecks : memory.wrecks);
   let driver = null;
   const newDriver = () => { driver = botMod ? botMod.createBotDriver(botMod.createBot(1 - side, { seed: (Math.random() * 2 ** 32) >>> 0 })) : null; };
   newDriver();
@@ -991,7 +996,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     }
     let h = 0;
     for (const hq of match.hqs) {
-      hqBarInto(hq, hqTargeted(match.tanks, selection.has, hq), _hq);
+      hqBarInto(hqHp[hq.side] === hq.hp ? hq : { ...hq, hp: hqHp[hq.side] }, hqTargeted(match.tanks, selection.has, hq), _hq); // the enemy's as last seen (story 14)
       if (!_hq.visible) continue;
       _p.x = hq.x; _p.y = sampleHeight(level, hq.x, hq.z) + HQ_BAR_ABOVE; _p.z = hq.z;
       if (!projectInto(camera, _p, size, _s) || !_s.onScreen) continue;
@@ -1058,7 +1063,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         lastAt = time;
       }
       if (awake) alpha = clock.advance(match, dt);
-      wear.stampNew(match.tracks);
+      wear.stampNew(memory.tracks);
       spray.update(awake ? shown : [], dt, stage.renderer.getDrawingBufferSize(_size).y, camera);
       // The events of this frame's steps, all of them even from the deciding step (shots,
       // destructions and 'ended' together): to the combat view and the sound, then kept for the caller in
@@ -1068,6 +1073,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         let k = 0;
         for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = e;
         play.events.length = k;
+        memory.update(match);
+        for (const e of memory.fresh) play.events.push(e); // craters and soot made in the fog, seen now
+        memory.settle();
       }
       if (play.events.length) {
         combat.onEvents(play.events);
@@ -1082,9 +1090,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       for (const t of match.tanks) if (selection.has(t.id)) routeUnits.push(t);
       tanks.showRoutes(routeUnits);
       shown = fade.update(match.tanks, match.result ? null : side, dt, isSeen, play.events);
-      tanks.update(shown, alpha, view);
-      tanks.setWrecks(match.wrecks);
-      for (let s = 0; s < 2; s++) hqHp[s] = match.hqs[s].hp;
+      drawn.length = 0;
+      for (const u of shown) drawn.push(u);
+      if (!match.result) for (const g of memory.ghosts) drawn.push(g); // drawn only, never tapped or counted
+      tanks.update(drawn, alpha, view);
+      tanks.setWrecks(wrecksShown());
+      for (let s = 0; s < 2; s++) hqHp[s] = match.result || s === side ? match.hqs[s].hp : memory.hq[s];
       bases.update(hqHp, dt, doorWanted(shown, doors, build.wsDoors), shown); // shown: fog-filtered, so the Hornet only pre-aims at tanks this side sees
       build.frame(dt, play.buildMode, (g) => { // the buildings, placement mode, the sheet; [✓] beside the ghost
         if (!camera || !size) return null;
@@ -1124,7 +1135,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (!awake && !spray.active && !combat.active) lastAt = 0;
     },
     /** After a lost WebGL context: the wear map draws the whole track log again (and the craters). */
-    restoreContext() { wear.restampAll(match.tracks); },
+    restoreContext() { wear.restampAll(memory.tracks); },
     /**
      * A fresh duel (the end screen's [Rematch]): a new navigation grid (the old one has the
      * wrecks in it) and match, the tracks and craters cleared from the wear map, no smoke, no
@@ -1133,6 +1144,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     rematch() {
       nav = buildNavGrid(level);
       match = createMatch(level, nav, { mode: 'duel' });
+      memory = createFogMemory(side);
       fade.reset();
       newDriver();
       clock = createClock(stepBot);
@@ -1167,13 +1179,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         // The hull's middle, and half its length as the tank's radius on screen.
         screen.set(u.id, p ? project({ x: p.x, y: p.y + 1.3, z: p.z }, tanks.lengthOf(u.id) / 2) : null);
       }
-      for (const w of match.wrecks) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
+      for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       const ownHq = match.hqs[side].hp > 0 && !match.result ? match.hqs[side] : null;
       const hqHit = !!ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2));
       if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && u.kind !== 'hq' && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
-      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: match.wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
+      const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
       if (r.select) { showSelection(); cues.select(r.select); hintSelect(r.select); }
       if (r.move) {
@@ -1187,7 +1199,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         const result = orderSalvage(match, side, r.salvage.ids, r.salvage.wreck);
         cues.fire(result.ok ? 'move' : 'refused');
         hints.event(result.ok ? 'move' : 'refused');
-        const w = match.wrecks.find((x) => x.id === r.salvage.wreck);
+        const w = wrecksShown().find((x) => x.id === r.salvage.wreck);
         if (w) tanks.showOrder({ x: w.x, z: w.z, ok: result.ok });
         if (result.ok) wake();
       }
@@ -1243,6 +1255,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     setSide(s) {
       build.openMenu(null); // the menu belongs to the side left
       side = s;
+      memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
+      wear.clear(); wear.restampAll(memory.tracks);
       selection.clear();
       showSelection();
     },

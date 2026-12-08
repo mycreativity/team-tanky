@@ -330,6 +330,7 @@ export function createStructureView(level, stage = null) {
         if (it && !it.model && models[s.kind]) { drop(it); items.delete(s.id); it = null; } // its model has arrived
         if (!it) { it = make(s); items.set(s.id, it); }
         const done = s.built >= 1;
+        if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
         it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : 0);
         const key = `${done}|${s.ruin}`;
         if (key !== it.key) {

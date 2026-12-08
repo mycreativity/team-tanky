@@ -193,3 +193,15 @@ All accepted as proposed ("neem verder alle standaarden over, die zijn prima"), 
 5. **Hold fire:** no toggle, it auto-fires.
 6. **Friendly fire:** off (story 10).
 7. **Workshop upgrade:** needed. The HIMARS unlocks at Workshop level 2 (story 06).
+
+## Owner decisions, 8 December 2026 (these win over everything above)
+
+Owner's words: "wbt HIMARS, ik zie een tactisch spel voor me waarbij er raketsalvo's afgevuurd kunnen worden, 2 stuks. Met een upgrade via de workbuilding kunnen dat 3 raketten tegelijk worden. Herlaadtijd is lang. Ook moet een HIMARS eerst even 'uitklappen', staanders komen uit de zijkanten bij de wielen voor stabiliteit. De rocket barrels achterop de vrachtwagen wordt omhoog gezet en dan pas kun je hem gebruiken. HIMARS kan het hele eiland raken. HIMARS heeft relatief klein line-of-sight. Met een buggy kun je dan snel verkennen bij de tegenstander waar interessante doelen staan. Dan de HIMARS selecteren en mikken op een plek waar de raket salvo moet neerkomen. HIMARS schiet dus niet automatisch."
+
+Built as:
+- **Manual fire only.** The Scorpion never auto-fires (no auto-target, no chase, no side-vision targeting: the old "fires at anything its side sees" decision is replaced). The player selects it, taps [Fire] (or a fire mode in its options bar) and taps a ground point; the volley lands there. Any point on the island may be targeted, also under fog (scouting with a Hare tells you where to aim). The bot does the same through the macro model: it picks a target point from what its side has seen.
+- **Volley of 2 rockets**, 3 after an upgrade bought at the Workshop (a Workshop upgrade beyond level 2, e.g. "Rocket rack", default 200 money / 20 s, shown on the building). Long reload (default 30 s). Rockets scatter a little around the aim point (default spread grows with distance, a few metres) and use splash (story 10 `blast()`). Default damage per rocket 60, splash 5 m; tune with a balance run.
+- **Deploy before firing.** It must stand still and unfold: stabiliser legs come out of the sides by the wheels, then the rocket pod on the back raises; only then it can fire (default 4 s). Moving folds it back (default 3 s, legs in, pod down) and cancels a pending fire order. All visible on the model (animated legs and pod).
+- **Range: the whole island.** No minimum range beyond a small safety distance (default 25 m).
+- **Small line of sight** (default 30 m vision).
+- Keep from earlier decisions: built at the Workshop level 2, the 6 s reveal to the enemy after each volley, half damage to buildings, "HIMARS" never shown on screen (name Scorpion).
