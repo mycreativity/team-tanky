@@ -21,10 +21,13 @@ export const SAVE_HOLD = 120; // seconds after losing its Workshop that count as
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend_base)
 export const RESERVE = 50; // money the `spare_*` inputs keep back
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
+export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
 const clamp = (v) => (v > 1 ? 1 : v < 0 || !(v === v) ? 0 : v);
 const recent = (now, at, win) => clamp(1 - (now - at) / win); // 1 just now, 0 after `win` seconds (or never)
 const STRUCT = () => RULES.structure;
+/** The match time of the last hit on its HQ or Workshop. */
+export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 
 /** The actions, in output order. */
 export const ACTIONS = ['wait', ...UNIT_KINDS.map((k) => `buy_${k}`), 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout'];
@@ -41,12 +44,12 @@ const FEATURES = [
   ...PHASES.map((s) => [`phase_${s}s`, `1 once the match is ${s} s old`, (f) => +(f.now >= s)]),
   ['own_hq_hp', 'own HQ health share', (f) => f.hqHp],
   ['enemy_hq_hp', 'enemy HQ health share', (f) => f.foeHqHp],
-  ...UNIT_KINDS.map((k) => [`own_${k}`, `own live ${k} units (also in a door) / RULES.unitCap`, (f) => (f.own[k] ?? 0) / RULES.unitCap]),
-  ...UNIT_KINDS.map((k) => [`enemy_${k}`, `enemy ${k} units in sight or seen lately / RULES.unitCap`, (f) => (f.foe[k] ?? 0) / RULES.unitCap]),
+  ...UNIT_KINDS.map((k) => [`own_${k}`, `own live ${k} units (also in a door) / COUNT_SCALE`, (f) => (f.own[k] ?? 0) / COUNT_SCALE]),
+  ...UNIT_KINDS.map((k) => [`enemy_${k}`, `enemy ${k} units in sight or seen lately / COUNT_SCALE`, (f) => (f.foe[k] ?? 0) / COUNT_SCALE]),
   ['queue_busy', '1 when a unit is in the own build queue', (f) => +(f.pending > 0)],
   ['unit_room', '(RULES.unitCap - live - queued) / RULES.unitCap', (f) => (RULES.unitCap - f.live - f.pending) / RULES.unitCap],
-  ['fighting', 'own gun units taking orders and not pulled back / RULES.unitCap', (f) => f.fighting / RULES.unitCap],
-  ['combat', 'own gun units taking orders (also pulled back) / RULES.unitCap', (f) => f.combat / RULES.unitCap],
+  ['fighting', 'own gun units taking orders and not pulled back / COUNT_SCALE', (f) => f.fighting / COUNT_SCALE],
+  ['combat', 'own gun units taking orders (also pulled back) / COUNT_SCALE', (f) => f.combat / COUNT_SCALE],
   ['army_ratio', 'own gun units health / (own + seen enemy); 0.5 when both are 0', (f) => (f.hp + f.foeHp > 0 ? f.hp / (f.hp + f.foeHp) : 0.5)],
   ['outnumbered', '1 when the enemy has more gun units (seen) than it has', (f) => +(f.foeGuns > f.combat)],
   ['ws_state', 'own Workshop: 0 none, 0.5 rising, 1 finished', (f) => (!f.ws ? 0 : f.ws.built >= 1 ? 1 : 0.5)],
@@ -111,7 +114,7 @@ export function maskOf(f) {
     if (a === 'upgrade_workshop') return !!(f.ws && f.ws.built >= 1 && f.ws.level === 1 && !(f.ws.upgrade > 0)) && f.needsLevel2
       && free >= s.workshop.upgradeCost && f.now >= f.upgradeAt;
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
-    if (a === 'defend_base') return f.fighting > 0 && f.raiderNear;
+    if (a === 'defend_base') return f.fighting > 0 && f.raiderNear && f.now < lastHit(f) + DEFEND_FOR && f.now >= f.defendUntil; // hit lately, a raider seen, not defending yet
     if (a === 'attack_enemy') return !f.striking && f.fighting >= 2 && f.strikeable;
     if (a === 'scout') return f.idleScouts > 0;
     return false;

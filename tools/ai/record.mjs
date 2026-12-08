@@ -34,7 +34,8 @@ function vary(f, rng) {
   if (p(0.2)) g.wrecks = Math.floor(rng() * 6);
   if (p(0.2)) g.own.salvage = Math.floor(rng() * 3);
   if (p(0.15)) g.hqHurtAt = f.now - rng() * 3 * 60;
-  if (p(0.1)) g.raiderNear = !g.raiderNear;
+  if (p(0.15)) g.raiderNear = !g.raiderNear;
+  if (p(0.1)) g.defendUntil = f.now + rng() * 20 - 5;
   if (p(0.1)) g.siteless = !g.siteless;
   if (p(0.1)) g.foeGuns = Math.floor(rng() * 6);
   if (p(0.25)) g.now = rng() * 900;

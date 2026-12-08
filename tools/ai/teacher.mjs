@@ -24,8 +24,8 @@ const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the roc
 export function teacher(f, mask) {
   const ok = (a) => mask[ACTION[a]] && ACTION[a];
   const now = f.now, money = f.money, calm = now - f.threatAt >= THREAT_FOR, hqUp = f.hqHp > 0;
-  // Defend: a hit since the last tick, unless a defence runs (bot.js keeps it going while the base is hit).
-  if (Math.max(f.hqHurtAt, f.wsHurtAt) > f.lastMacroAt && now >= f.defendUntil && ok('defend_base')) return ACTION.defend_base;
+  // Defend whenever it may (bot.js keeps it going while the base is hit).
+  if (ok('defend_base')) return ACTION.defend_base; // the mask: hit in the last DEFEND_FOR s, a raider seen, not defending yet
   if ((f.fighting >= STRIKE_MIN || (now >= STRIKE_AT && f.fighting >= 2)) && ok('attack_enemy')) return ACTION.attack_enemy;
   // Build: the Workshop once it has had a salvage tank, the upgrade from minute 4, turrets only while its HQ is being hit.
   const ws = RULES.structure.workshop;

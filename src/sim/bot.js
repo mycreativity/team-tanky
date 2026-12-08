@@ -76,7 +76,7 @@ import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, orderMove, orderBuy, orderPlace, orderUpgrade } from './match.js';
 import { KINDS } from './kinds.js';
-import { ACTION, ACTIONS, BUGGY_MAX, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
+import { ACTION, ACTIONS, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
@@ -492,7 +492,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       return o ? { ...o, why: 'build' } : null;
     }
     if (a === 'upgrade_workshop') { upgradeAt = now + UPGRADE_RETRY; return { type: 'upgrade', why: 'upgrade' }; }
-    if (a === 'defend_base') defendUntil = now + DEFEND_FOR;
+    if (a === 'defend_base') defendUntil = lastHit({ hqHurtAt, wsHurtAt }) + DEFEND_FOR; // DEFEND_FOR from the last hit (each further hit extends it)
     if (a === 'attack_enemy') { striking = true; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
     return null;

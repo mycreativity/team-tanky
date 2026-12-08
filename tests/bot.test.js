@@ -370,10 +370,10 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   const bot = createBot(0, { seed: 5 });
   m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
   giveWorkshop(m, 0); // story 06: heavies only with a Workshop
-  /** The buy of the next think that decides (the clock moved on to it), or null. */
+  /** The buy of the thinks up to the next macro decision (story 12; the clock moved on to it), or null. */
   const nextBuy = () => {
-    const before = bot.decisions;
-    for (let i = 0; i < 200 && bot.decisions === before; i++) {
+    const before = bot.macros;
+    for (let i = 0; i < 400 && bot.macros === before; i++) {
       const o = bot.think(m).find((k) => k.type === 'buy');
       if (o) return o;
       m.time += SIM_DT;

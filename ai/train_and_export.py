@@ -67,6 +67,7 @@ def main():
 
     net = Policy(n_in, n_out)
     opt = torch.optim.Adam(net.parameters(), lr=2e-3)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     lossf = nn.CrossEntropyLoss(weight=torch.tensor(w, dtype=torch.float32))
     Xt, Mt, Yt = torch.tensor(X), torch.tensor(M), torch.tensor(Y)
 
@@ -83,6 +84,7 @@ def main():
             ix = perm[b:b + 512]
             loss = lossf(logits(ix), Yt[ix])
             opt.zero_grad(); loss.backward(); opt.step()
+        sched.step()
         if ep % 10 == 9 or ep == a.epochs - 1:
             net.eval()
             with torch.no_grad():

@@ -33,7 +33,7 @@ public class UnityBotController : MonoBehaviour
     public int seed = 1;
 
     // RULES the model was trained with (src/sim/rules.js) and the brain's constants (src/sim/bot_brain.js).
-    const float MatchTime = 900, UnitCap = 8, TurretCap = 4, Reserve = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
+    const float CountScale = 10, MatchTime = 900, UnitCap = 8, TurretCap = 4, Reserve = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
     static readonly float[] Phases = { 20, 60, 240, 300 };
     static readonly float[] Cost = { 100, 250, 150, 60 };          // light, heavy, salvage, buggy
     static readonly bool[] AtWorkshop = { false, true, false, false };
@@ -61,10 +61,10 @@ public class UnityBotController : MonoBehaviour
         var v = new System.Collections.Generic.List<float> { f.money / 1000, f.now / MatchTime };
         foreach (var s in Phases) v.Add(B(f.now >= s));
         v.Add(f.hqHp); v.Add(f.foeHqHp);
-        for (int k = 0; k < 4; k++) v.Add(f.own[k] / UnitCap);
-        for (int k = 0; k < 4; k++) v.Add(f.foe[k] / UnitCap);
+        for (int k = 0; k < 4; k++) v.Add(f.own[k] / CountScale);
+        for (int k = 0; k < 4; k++) v.Add(f.foe[k] / CountScale);
         v.Add(B(f.pending > 0)); v.Add((UnitCap - f.live - f.pending) / UnitCap);
-        v.Add(f.fighting / UnitCap); v.Add(f.combat / UnitCap);
+        v.Add(f.fighting / CountScale); v.Add(f.combat / CountScale);
         v.Add(f.hp + f.foeHp > 0 ? f.hp / (f.hp + f.foeHp) : 0.5f); v.Add(B(f.foeGuns > f.combat));
         v.Add(!f.hasWorkshop ? 0 : f.wsBuilt >= 1 ? 1 : 0.5f); v.Add(f.hasWorkshop ? f.wsLevel / 2f : 0); v.Add(B(f.hasWorkshop && f.wsUpgrading));
         v.Add(B(!f.hasWorkshop && !float.IsNegativeInfinity(f.wsHadAt) && f.now - f.wsHadAt > SaveHold)); v.Add(B(f.siteless));
@@ -92,7 +92,7 @@ public class UnityBotController : MonoBehaviour
             !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt,
             f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.needsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
             Turret(GunTurretCost), Turret(RocketTurretCost),
-            f.fighting > 0 && f.raiderNear,
+            f.fighting > 0 && f.raiderNear && f.now < Mathf.Max(f.hqHurtAt, f.wsHurtAt) + DefendFor && f.now >= f.defendUntil,
             !f.striking && f.fighting >= 2 && f.strikeable,
             f.idleScouts > 0,
         };

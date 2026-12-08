@@ -57,42 +57,42 @@
     {
       "index": 8,
       "name": "own_light",
-      "doc": "own live light units (also in a door) / RULES.unitCap"
+      "doc": "own live light units (also in a door) / COUNT_SCALE"
     },
     {
       "index": 9,
       "name": "own_heavy",
-      "doc": "own live heavy units (also in a door) / RULES.unitCap"
+      "doc": "own live heavy units (also in a door) / COUNT_SCALE"
     },
     {
       "index": 10,
       "name": "own_salvage",
-      "doc": "own live salvage units (also in a door) / RULES.unitCap"
+      "doc": "own live salvage units (also in a door) / COUNT_SCALE"
     },
     {
       "index": 11,
       "name": "own_buggy",
-      "doc": "own live buggy units (also in a door) / RULES.unitCap"
+      "doc": "own live buggy units (also in a door) / COUNT_SCALE"
     },
     {
       "index": 12,
       "name": "enemy_light",
-      "doc": "enemy light units in sight or seen lately / RULES.unitCap"
+      "doc": "enemy light units in sight or seen lately / COUNT_SCALE"
     },
     {
       "index": 13,
       "name": "enemy_heavy",
-      "doc": "enemy heavy units in sight or seen lately / RULES.unitCap"
+      "doc": "enemy heavy units in sight or seen lately / COUNT_SCALE"
     },
     {
       "index": 14,
       "name": "enemy_salvage",
-      "doc": "enemy salvage units in sight or seen lately / RULES.unitCap"
+      "doc": "enemy salvage units in sight or seen lately / COUNT_SCALE"
     },
     {
       "index": 15,
       "name": "enemy_buggy",
-      "doc": "enemy buggy units in sight or seen lately / RULES.unitCap"
+      "doc": "enemy buggy units in sight or seen lately / COUNT_SCALE"
     },
     {
       "index": 16,
@@ -107,12 +107,12 @@
     {
       "index": 18,
       "name": "fighting",
-      "doc": "own gun units taking orders and not pulled back / RULES.unitCap"
+      "doc": "own gun units taking orders and not pulled back / COUNT_SCALE"
     },
     {
       "index": 19,
       "name": "combat",
-      "doc": "own gun units taking orders (also pulled back) / RULES.unitCap"
+      "doc": "own gun units taking orders (also pulled back) / COUNT_SCALE"
     },
     {
       "index": 20,

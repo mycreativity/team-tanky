@@ -91,7 +91,11 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid({ ...rich, placeAt: 101 }).some((a) => a.startsWith('place_')), 'a placement retry pending');
   const down = valid({ ...ws, hqHp: 0 });
   assert.ok(down.includes('buy_heavy') && !down.includes('buy_light') && !down.some((a) => a.startsWith('place_')), 'HQ down: only the Workshop builds');
-  assert.ok(valid(facts({ raiderNear: true })).includes('defend_base') && !valid(facts({ raiderNear: true, fighting: 0 })).includes('defend_base'), 'defend: a raider and someone to send');
+  const hit = facts({ raiderNear: true, hqHurtAt: 95 });
+  assert.ok(valid(hit).includes('defend_base'), 'defend: hit lately, a raider seen');
+  assert.ok(!valid({ ...hit, fighting: 0 }).includes('defend_base') && !valid({ ...hit, raiderNear: false }).includes('defend_base'), 'someone to send, someone to answer');
+  assert.ok(!valid({ ...hit, hqHurtAt: 80 }).includes('defend_base') && !valid({ ...hit, defendUntil: 110 }).includes('defend_base'), 'not long after the hit, not while defending');
+  assert.ok(valid({ ...ws, needsLevel2: true }).includes('upgrade_workshop'), 'the upgrade once a kind needs level 2');
   assert.ok(valid(facts({ idleScouts: 1 })).includes('scout'), 'scout: a scout waits at home');
 });
 
