@@ -100,8 +100,8 @@
 //   buildWs  the receiver's own Workshop's build queue, the same shape (story 06), null without a Workshop (or a side)
 //   hq       [side 0, side 1] the hit points of each side's HQ (src/sim/hq.js), rounded to 1/100
 //   structures  [id, side, kind, x, z, heading, hp, built, ruin, level, upgrade[, turret: head angle in 1/1000 rad, turret kinds only]] per placed building the receiver
-//            may know of (src/sim/structures.js): its own, and the enemy's once that side has seen it (`seen`; then always,
-//            with live hp; a spectator gets all), in full and snap; positions to the centimetre, hp to 1/100, built and
+//            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
+//            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
 //            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
@@ -114,6 +114,12 @@
 //            here), flattened into `data`
 // Positions are rounded to the centimetre and angles and other fractions to 1/1000 to keep
 // the text short (a full state can carry tens of thousands of stamps).
+// Fog memory (story 14, src/sim/fog_memory.js; the server keeps one per side and passes it as `memory`): for a
+// player, `structures` are the own live and the enemy's as last seen (a remembered tuple: index 11 the turret
+// or null, index 12 = 1), `wrecks`, `craters`, `soot` and `hq` (the enemy's) are as last seen, `stamps` come
+// from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
+// tank tuples of the remembered enemy units, a snap carries `wrecks` only when the side's known wrecks changed,
+// and 'crater' / 'soot' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
 import { STAMP_FLOATS } from '../sim/drive.js';
@@ -227,8 +233,8 @@ function shellsFor(match, side) {
 }
 
 /** Track stamps number `from` to the end, flattened, rounded. */
-function stampsFrom(match, from) {
-  const { count, data } = match.tracks;
+function stampsFrom(tracks, from) {
+  const { count, data } = tracks;
   const start = Math.max(0, Math.min(count, Number.isInteger(from) ? from : 0));
   const out = new Array((count - start) * STAMP_FLOATS);
   for (let i = 0, o = start * STAMP_FLOATS; i < out.length; i++) out[i] = r3(data[o + i]);
@@ -270,24 +276,31 @@ function rateOf(match, side) {
   return ownOnly(match.rate ?? [0, 0], side, r3);
 }
 
-/** The placed buildings `side` may know of (see the header), as tuples. */
-function structuresFor(match, side) {
+const structureTuple = (s) => [s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0,
+  ...(s.memory ? [s.turret !== undefined ? Math.round(s.turret * 1000) : null, 1] : s.turret !== undefined ? [Math.round(s.turret * 1000)] : [])];
+
+/** The placed buildings `side` may know of (see the header), as tuples: with a fog memory the own live and the enemy's as remembered (story 14). */
+function structuresFor(match, side, memory = null) {
   const out = [];
   for (const s of match.structures ?? []) {
-    if ((side === 0 || side === 1) && s.side !== side && !s.seen[side]) continue;
-    out.push([s.id, s.side, s.kind, r2(s.x), r2(s.z), r3(s.heading), r2(s.hp), r3(s.built), s.ruin ? 1 : 0, s.level, s.upgrade > 0 ? Math.max(0.001, r3(s.upgrade)) : 0, ...(s.turret !== undefined ? [Math.round(s.turret * 1000)] : [])]);
+    if ((side === 0 || side === 1) && s.side !== side && (memory || !s.seen[side])) continue;
+    out.push(structureTuple(s));
   }
+  if (memory) for (const s of memory.structures) out.push(structureTuple(s));
   return out;
 }
 
+const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
+const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
+
 /** A structure tuple as an object {id, side, kind, x, z, heading, hp, built, ruin, level, upgrade[, turret]}. */
 export function decodeStructure(a) {
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0, ...(a[11] !== undefined && { turret: a[11] / 1000 }) };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], hp: a[6], built: a[7], ruin: a[8] === 1, level: a[9] ?? 1, upgrade: a[10] ?? 0, ...(a[11] != null && { turret: a[11] / 1000 }), ...(a[12] === 1 && { memory: true }) };
 }
 
-/** The hit points of both HQs, rounded to 1/100. */
-function hqOf(match) {
-  return match.hqs.map((h) => r2(h.hp));
+/** The hit points of both HQs, rounded to 1/100 (with a fog memory the enemy's as last seen, story 14). */
+function hqOf(match, memory = null) {
+  return (memory ? memory.hq : match.hqs.map((h) => h.hp)).map(r2);
 }
 
 /** Numbers rounded to 1/1000 all through an event (events are plain JSON data). */
@@ -306,26 +319,28 @@ function roundDeep(v) {
  * The whole match for the player of `side` (0 | 1; null for no routes). `state` is the
  * receiver's lobby state, sent along for convenience; `level` the match's level folder.
  */
-export function encodeFull(match, side = null, state = null, level = null) {
+export function encodeFull(match, side = null, state = null, level = null, memory = null) {
+  const mem = side === 0 || side === 1 ? memory : null;
   return {
     type: 'full',
     side, state, level, mode: match.mode,
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
+    ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
     routes: routesOf(match, side),
-    wrecks: match.wrecks.map((w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)]),
+    wrecks: (mem ? mem.wrecks : match.wrecks).map(wreckTuple),
     shells: shellsFor(match, side).map(shellTuple),
-    craters: match.craters.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'crater' events: the page's ledger matches the two by position
-    soot: match.soot.map((c) => [r3(c.x), r3(c.z), r3(c.r)]), // as their 'soot' events
+    craters: (mem ? mem.craters : match.craters).map(markTuple),
+    soot: (mem ? mem.soot : match.soot).map(markTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     build: buildOf(match, side),
     buildWs: buildWsOf(match, side),
-    hq: hqOf(match),
-    structures: structuresFor(match, side),
+    hq: hqOf(match, mem),
+    structures: structuresFor(match, side, mem),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
-    stamps: stampsFrom(match, 0),
+    stamps: stampsFrom(mem ? mem.tracks : match.tracks, 0),
   };
 }
 
@@ -333,22 +348,27 @@ export function encodeFull(match, side = null, state = null, level = null) {
  * A snapshot for the player of `side` (null: no routes): `events` since the last snap and the
  * track stamps from number `fromStamp` on (the first the client has not had).
  */
-export function encodeSnap(match, events, fromStamp, side = null) {
+export function encodeSnap(match, events, fromStamp, side = null, memory = null) {
+  const mem = side === 0 || side === 1 ? memory : null;
+  const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
+    (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
+  if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters and soot made in the fog, seen now
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
     tanks: match.tanks.filter((t) => t.hp > 0 && seesTank(match, side, t)).map(tankTuple),
+    ...(mem && { ghosts: mem.ghosts.map(tankTuple) }),
+    ...(mem?.wrecksChanged && { wrecks: mem.wrecks.map(wreckTuple) }),
     routes: routesOf(match, side),
     shells: shellsFor(match, side).map(shellTuple),
     money: moneyOf(match, side),
     rate: rateOf(match, side),
     build: buildOf(match, side),
     buildWs: buildWsOf(match, side),
-    hq: hqOf(match),
-    structures: structuresFor(match, side),
-    events: (events ?? []).filter( // the other side's buys and what the fog hides are not sent
-      (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e)))),
-    stamps: stampsFrom(match, fromStamp),
+    hq: hqOf(match, mem),
+    structures: structuresFor(match, side, mem),
+    events: told,
+    stamps: stampsFrom(mem ? mem.tracks : match.tracks, fromStamp),
   };
 }
 
@@ -362,9 +382,13 @@ function decodeShell(a) {
   return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0 };
 }
 
-/** A received snap with its tanks and shells as objects. */
+const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] });
+/** Remembered enemy units (story 14): tank objects marked `memory`. */
+const decodeGhosts = (list) => (list ?? []).map((a) => ({ ...decodeTank(a), memory: true }));
+
+/** A received snap with its tanks and shells as objects (ghosts always a list; wrecks only when sent). */
 export function decodeSnap(msg) {
-  return { ...msg, tanks: msg.tanks.map(decodeTank), shells: msg.shells.map(decodeShell), structures: (msg.structures ?? []).map(decodeStructure) };
+  return { ...msg, tanks: msg.tanks.map(decodeTank), ghosts: decodeGhosts(msg.ghosts), shells: msg.shells.map(decodeShell), structures: (msg.structures ?? []).map(decodeStructure), ...(msg.wrecks && { wrecks: msg.wrecks.map(decodeWreck) }) };
 }
 
 /** A received full state with its tanks, shells, wrecks and craters as objects. */
@@ -373,8 +397,9 @@ export function decodeFull(msg) {
     ...msg,
     tanks: msg.tanks.map(decodeTank),
     shells: msg.shells.map(decodeShell),
+    ghosts: decodeGhosts(msg.ghosts),
     structures: (msg.structures ?? []).map(decodeStructure),
-    wrecks: msg.wrecks.map((a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] })),
+    wrecks: msg.wrecks.map(decodeWreck),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
     soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
   };

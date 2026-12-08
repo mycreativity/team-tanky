@@ -112,6 +112,7 @@ import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, stepMatch, 
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
 export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
@@ -151,6 +152,7 @@ export function createLobby({
   let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
   let holdUntil = null; // now() until which a new match waits for pages to move to its level (null: not held)
   let match = null;
+  let memories = []; // [side 0, side 1] fog memories of the match (src/sim/fog_memory.js)
   let steps = 0;
   let events = []; // match events since the last snap
   let rematch = [false, false];
@@ -182,10 +184,11 @@ export function createLobby({
   function sendFull(conn) {
     const c = conns.get(conn);
     if (!match || c.side === null) return;
-    const full = encodeFull(match, c.side, state, level);
+    const mem = memories[c.side];
+    const full = encodeFull(match, c.side, state, level, mem);
     const rules = rulesInfo?.();
     if (rules) full.rules = rules;
-    if (send(conn, full) !== false) { c.stamps = match.tracks.count; c.stale = false; }
+    if (send(conn, full) !== false) { c.stamps = mem.tracks.count; c.stale = false; }
     else c.stale = true;
   }
 
@@ -214,6 +217,8 @@ export function createLobby({
     nextLevel = null;
     match = createMatch(level);
     drainEvents(match);
+    memories = [createFogMemory(0), createFogMemory(1)]; // story 14: what each side last saw, kept whether its player is here or not (a reconnect gets it back)
+    for (const m of memories) m.update(match);
     holdUntil = null;
     state = 'playing';
     steps = 0;
@@ -266,11 +271,13 @@ export function createLobby({
   }
 
   function snaps() {
+    for (const m of memories) m.update(match);
     for (const [conn, c] of conns) {
       if (c.side === null) continue;
       if (c.stale) { sendFull(conn); continue; }
       const mine = c.eventsFrom ? events.slice(c.eventsFrom) : events;
-      if (send(conn, encodeSnap(match, mine, c.stamps, c.side)) !== false) c.stamps = match.tracks.count;
+      const mem = memories[c.side];
+      if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem)) !== false) c.stamps = mem.tracks.count;
       else c.stale = true;
     }
     clearEvents();

@@ -358,12 +358,12 @@ export function stepStructures(match) {
   if (match.time + 1e-9 < (match.seenAt ?? 0)) return;
   match.seenAt = match.time + SEEN_EVERY;
   for (const s of list) {
-    for (const side of [0, 1]) if (!s.seen[side] && cornersSeen(match, side, s)) s.seen[side] = true;
+    for (const side of [0, 1]) if (!s.seen[side] && footprintSeen(match, side, s)) s.seen[side] = true;
   }
 }
 
-/** Whether `side` sees the centre or a corner of the footprint of `s`. */
-function cornersSeen(match, side, s) {
+/** Whether `side` sees the centre or a corner of the footprint of `s` (also the fog memory's test for buildings and HQs, fog_memory.js). */
+export function footprintSeen(match, side, s) {
   if (visibleTo(match, side, s.x, s.z)) return true;
   const c = Math.cos(s.heading), n = Math.sin(s.heading), hu = s.length / 2, hv = s.width / 2;
   for (const [u, v] of [[hu, hv], [hu, -hv], [-hu, hv], [-hu, -hv]]) {

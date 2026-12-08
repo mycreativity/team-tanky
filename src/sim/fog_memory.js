@@ -1,0 +1,163 @@
+// Fog memory (story 14): the last-known snapshot one side has of everything it does not own, frozen under
+// the fog and replaced only when the side sees that spot again. Pure JavaScript, no DOM. The sim never
+// imports or reads it: it keeps copies and never writes to the match, so the sim stays deterministic.
+// The server keeps one per side (server/lobby.js, sent through protocol.js, so a reconnect gets it back);
+// the sandbox keeps one for the page's side (main.js).
+//
+// createFogMemory(side), then update(match) once per snapshot (the server) or drawn frame (the sandbox):
+//   ghosts      the enemy units last seen and not seen now, frozen copies ({..., memory: true}). One goes
+//               when its spot is seen and it is not (vision.js visibleTo).
+//   structures  the enemy buildings last seen (a copy each, `memory` true while not seen now): state frozen
+//               (built, hp, ruin, level, upgrade, turret). Seen = centre or a corner (structures.js footprintSeen).
+//   wrecks      every wreck and scrap pile as last seen; a gone or moved one changes once its spot is seen.
+//               An own unit's wreck is known where it fell. `wrecksChanged`: the list changed in the last update.
+//   hq          [side 0, side 1] hp: the own live, the enemy's as last seen (footprintSeen).
+//   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed in the last update
+//               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
+//   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
+//               made in the fog once their spot is seen.
+// Known at the start: the level's scrap (side null wrecks) and both HQs (map knowledge). Hidden stamps, craters
+// and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
+
+import { visibleTo } from './vision.js';
+import { footprintSeen } from './structures.js';
+import { STAMP_FLOATS } from './drive.js';
+
+export const RECHECK_S = 0.5;
+
+export function createFogMemory(side) {
+  const tanks = new Map(); // enemy id -> its last seen copy
+  const seenNow = new Set();
+  const ghosts = [];
+  const structs = new Map(); // enemy building id -> its last seen copy
+  const structList = [];
+  const wrecks = new Map(); // id -> copy
+  const wreckList = [];
+  const met = new Set(); // wreck ids ever in match.wrecks (an own wreck is learnt once, where it fell)
+  const liveIds = new Set();
+  const hq = [0, 0];
+  const craters = [], soot = [], fresh = [];
+  const hiddenCraters = [], hiddenSoot = [], hiddenStamps = [];
+  const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
+  let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false;
+
+  function addStamp(src, i) {
+    if ((tracks.count + 1) * STAMP_FLOATS > tracks.data.length) {
+      const grown = new Float32Array(tracks.data.length * 2);
+      grown.set(tracks.data);
+      tracks.data = grown;
+    }
+    tracks.data.set(src.subarray(i * STAMP_FLOATS, (i + 1) * STAMP_FLOATS), tracks.count * STAMP_FLOATS);
+    tracks.count++;
+  }
+
+  function learnWreck(w) {
+    const k = wrecks.get(w.id);
+    if (k && k.x === w.x && k.z === w.z && k.heading === w.heading && k.turret === w.turret) return;
+    wrecks.set(w.id, { id: w.id, side: w.side, kind: w.kind, x: w.x, z: w.z, heading: w.heading, turret: w.turret });
+    wrecksChanged = true;
+  }
+
+  /** The marks of `list` from `at` on: seen ones known (their event told the page), the rest hidden. */
+  function newMarks(list, at, known, hidden, match) {
+    for (; at < list.length; at++) {
+      const c = list[at];
+      if (visibleTo(match, side, c.x, c.z)) known.push({ x: c.x, z: c.z, r: c.r });
+      else hidden.push(c);
+    }
+    return at;
+  }
+
+  function revealMarks(hidden, known, type, match) {
+    let k = 0;
+    for (const c of hidden) {
+      if (!visibleTo(match, side, c.x, c.z)) { hidden[k++] = c; continue; }
+      known.push({ x: c.x, z: c.z, r: c.r });
+      fresh.push({ type, x: c.x, z: c.z, r: c.r });
+    }
+    hidden.length = k;
+  }
+
+  function update(match) {
+    fresh.length = 0;
+    wrecksChanged = false;
+    if (!started) {
+      started = true;
+      for (const w of match.wrecks) if (w.side === null) learnWreck(w);
+      for (let s = 0; s < 2; s++) hq[s] = match.hqs[s].hp;
+      wrecksChanged = true;
+    }
+    // Units: a copy of every enemy seen now; the others stay frozen until their spot is seen.
+    seenNow.clear();
+    for (const t of match.tanks) {
+      if (t.side === side || t.hp <= 0 || !visibleTo(match, side, t.x, t.z)) continue;
+      seenNow.add(t.id);
+      const g = tanks.get(t.id) ?? { memory: true };
+      g.id = t.id; g.side = t.side; g.kind = t.kind; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
+      g.tow = t.tow ? { id: t.tow.id, side: t.tow.side, kind: t.tow.kind, x: t.tow.x, z: t.tow.z, heading: t.tow.heading, lift: t.tow.lift ?? 1, turret: t.tow.turret ?? t.tow.heading } : null;
+      g.auto = !!t.auto; g.exit = t.exit ? { ...t.exit } : null; g.repair = null;
+      tanks.set(t.id, g);
+    }
+    ghosts.length = 0;
+    for (const [id, g] of tanks) {
+      if (seenNow.has(id)) continue;
+      if (visibleTo(match, side, g.x, g.z)) { tanks.delete(id); continue; } // its spot is seen and it is not there
+      ghosts.push(g);
+    }
+    // Buildings.
+    structList.length = 0;
+    liveIds.clear();
+    for (const s of match.structures ?? []) {
+      if (s.side === side) continue;
+      liveIds.add(s.id);
+      if (footprintSeen(match, side, s)) structs.set(s.id, { ...s, build: null, seen: null, memory: false });
+      else if (structs.has(s.id)) structs.get(s.id).memory = true;
+    }
+    for (const [id, c] of structs) {
+      if (!liveIds.has(id) && footprintSeen(match, side, c)) { structs.delete(id); continue; } // gone, and its spot is seen
+      structList.push(c);
+    }
+    // HQs.
+    hq[side] = match.hqs[side].hp;
+    const foe = match.hqs[1 - side];
+    if (footprintSeen(match, side, foe)) hq[1 - side] = foe.hp;
+    // Wrecks and scrap.
+    liveIds.clear();
+    for (const w of match.wrecks) {
+      liveIds.add(w.id);
+      if (!met.has(w.id)) { met.add(w.id); if (w.side === side) { learnWreck(w); continue; } }
+      if (visibleTo(match, side, w.x, w.z)) learnWreck(w);
+    }
+    for (const [id, k] of wrecks) if (!liveIds.has(id) && visibleTo(match, side, k.x, k.z)) { wrecks.delete(id); wrecksChanged = true; }
+    if (wrecksChanged) { wreckList.length = 0; for (const k of wrecks.values()) wreckList.push(k); }
+    // Craters, soot, track stamps.
+    craterAt = newMarks(match.craters, craterAt, craters, hiddenCraters, match);
+    sootAt = newMarks(match.soot ?? [], sootAt, soot, hiddenSoot, match);
+    const src = match.tracks;
+    for (; stampAt < src.count; stampAt++) {
+      const o = stampAt * STAMP_FLOATS;
+      if (visibleTo(match, side, src.data[o], src.data[o + 1])) addStamp(src.data, stampAt);
+      else hiddenStamps.push(stampAt);
+    }
+    if (match.time >= recheckAt) {
+      recheckAt = match.time + RECHECK_S;
+      revealMarks(hiddenCraters, craters, 'crater', match);
+      revealMarks(hiddenSoot, soot, 'soot', match);
+      let k = 0;
+      for (const i of hiddenStamps) {
+        if (visibleTo(match, side, src.data[i * STAMP_FLOATS], src.data[i * STAMP_FLOATS + 1])) addStamp(src.data, i);
+        else hiddenStamps[k++] = i;
+      }
+      hiddenStamps.length = k;
+    }
+  }
+
+  return {
+    side, hq, craters, soot, tracks, update,
+    get ghosts() { return ghosts; },
+    get structures() { return structList; },
+    get wrecks() { return wreckList; },
+    get wrecksChanged() { return wrecksChanged; },
+    get fresh() { return fresh; },
+  };
+}

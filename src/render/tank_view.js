@@ -253,13 +253,15 @@ const TANK_VERTEX_MAIN = /* glsl */ `
   }
 `;
 
+export const MEMORY_LOOK = '0.65'; // view constant: how far a remembered enemy (story 14) goes to a darker grey
 const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
-uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in or out (a dither, no blending)
+uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in (a dither, no blending)
+uniform float uMemory; // fog memory (story 14): 1 a remembered enemy under the fog, drawn desaturated and darker
 uniform vec4 uSoot[${SOOT_MAX}];
 varying vec3 vTankL;
 varying float vTankTop;
@@ -317,6 +319,7 @@ const TANK_LIGHT = /* glsl */ `
     burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.72, 0.86, n1) * 0.4) + grey * 0.03;
     diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
   }
+  if (uMemory > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.8, ${MEMORY_LOOK} * uMemory);
   float liveShadow = 1.0;
   ${LIVE_SHADOW_GLSL}
   float sunVis = min(vTankLit, liveShadow);
@@ -342,6 +345,7 @@ export function createTankMaterial(shared, side = 0) {
     uMud: { value: new THREE.Vector2(MUD_BAND, 0) },
     uChar: { value: 0 },
     uFade: { value: 1 },
+    uMemory: { value: 0 },
     uSoot: { value: Array.from({ length: SOOT_MAX }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
     uFamily: { value: new THREE.Vector3(TANK_FAMILY.wrap, TANK_FAMILY.sat, TANK_FAMILY.gain) },
@@ -761,6 +765,7 @@ export function createTankView(stage, level, models, opts = {}) {
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.material.userData.own.uFade.value = fadeOf ? fadeOf(u.id) : 1;
+      t.material.userData.own.uMemory.value = u.memory ? 1 : 0;
       t.sky = b.sky;
       if (tp) {
         const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
