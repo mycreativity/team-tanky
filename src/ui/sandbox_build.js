@@ -18,7 +18,7 @@ const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
 /**
  * @param {{level, terrain, structView, cues, match(): object, side(): number, wake(): void, selection, showSelection(): void, requestRender?(): void}} o
  */
-export function createSandboxBuild({ level, terrain, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {} }) {
+export function createSandboxBuild({ level, terrain, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {}, remembered = null }) {
   let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null, hexesAt = -Infinity, clock = 0;
   const wsDoors = new Map(), known = [], _card = { state: 'ready', note: '' }, _hurt = [];
   const maxOf = (kind, k) => structureMaxHp(k);
@@ -37,7 +37,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
     get ghost() { return ghost; },
     get open() { return buildOpen; },
     get selected() { return selStructure; },
-    /** The buildings `side` knows of: its own, the enemy's it has seen, every ruin (the fog, as the server's). */
+    /** The buildings `side` knows of: its own, and the enemy's as `remembered()` gives them (story 14; without it: seen, and every ruin). */
     get known() { return known; },
     /** The Workshop doors wanted open (Map id -> flags): main.js fills it with doorWanted(shown, doors, wsDoors) before frame. */
     wsDoors,
@@ -110,7 +110,8 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       clock += dt;
       const m = match(), s = side();
       known.length = 0;
-      for (const k of m.structures ?? []) if (m.result || k.side === s || k.ruin || k.seen?.[s]) known.push(k);
+      for (const k of m.structures ?? []) if (m.result || k.side === s || (!remembered && (k.ruin || k.seen?.[s]))) known.push(k);
+      if (remembered && !m.result) for (const k of remembered()) known.push(k); // the enemy's as last seen (story 14, sim/fog_memory.js)
       if (selStructure !== null && !known.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
       structView?.update(known, selStructure, dt, wsDoors);
       if (!playing() && (placing || buildOpen)) leave();

@@ -19,12 +19,13 @@
 // Design decision (owner's default): being shot at reveals the shooter. A 'shot' is sent when either end
 // is in vision, so a hidden enemy that fires on a tank we see shows its muzzle flash and the shell's
 // origin (position only). maskEvent drops the hidden shooter's tank id from that 'shot' (an HQ launcher
-// is public), and the killer's `by` from a 'destroyed' when the killer is hidden. A 'towed' event always
-// passes (the wreck position is public); 'salvaged' stays hidden; 'wreckMoved' follows the wreck's own spot.
+// is public), and the killer's `by` from a 'destroyed' when the killer is hidden. Story 14 (fog memory): a
+// 'destroyed', 'towed', 'dropped', 'crater' or 'soot' in the fog is not told (an own loss is); 'salvaged' stays
+// hidden; 'wreckMoved' follows the wreck's own spot.
 
 import { RULES } from './rules.js';
 import { sampleHeight } from '../world/level.js';
-import { STRUCTURES, STRUCTURE_ID } from './structures.js';
+import { STRUCTURES, STRUCTURE_ID, footprintSeen } from './structures.js';
 
 export const VISION_CELL = 4; // metres per grid cell
 
@@ -53,6 +54,13 @@ function eachSource(match, side, f) {
   const hq = match.hqs?.[side];
   if (hq && hq.hp > 0) f(hq.x, hq.z, RULES.vision.base, EYE_BASE);
   for (const s of match.structures ?? []) { const r = structureEye(s, side); if (r > 0) f(s.x, s.z, r, EYE_BASE); }
+}
+
+/** True when some viewer of `side` has (x, z) within its radius plus `pad` metres (no hill test): a cheap pre-check before visibleTo. */
+export function nearSight(match, side, x, z, pad) {
+  let near = false;
+  eachSource(match, side, (sx, sz, r) => { if (!near && (sx - x) ** 2 + (sz - z) ** 2 <= (r + pad) ** 2) near = true; });
+  return near;
 }
 
 export function visibleTo(match, side, x, z) {
@@ -145,7 +153,7 @@ export function buildVisionGrid(match, side, out, edge = 0) {
  * Whether `side` may be told of event `e` (match.events, see protocol.js): events that show where
  * an enemy tank is (shots, hits, misses, tank-bound events) only when that spot is in vision, either
  * end of a shot counting (the muzzle flash, or the shell that lands on something the side sees).
- * Static things (craters, soot, wrecks, the end) always pass. Side null: everything.
+ * Craters, soot, wrecks and destructions only where the side sees (story 14; an own loss always). Side null: everything.
  */
 export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
@@ -162,12 +170,23 @@ export function eventVisibleTo(match, side, e) {
       const t = match.tanks.find((k) => k.id === e.id);
       return t ? visibleTo(match, side, t.x, t.z) : e.side === undefined; // a tank gone since: unknown, hide it unless sideless
     }
-    case 'placed': case 'finished': case 'upgrading': case 'upgraded': { // a placed building: its side, or a side that has seen it (structures.js)
+    case 'placed': case 'finished': case 'upgrading': case 'upgraded': { // a placed building: its side, or a side that sees it now (story 14: no news from the fog)
       if (e.side === side) return true;
       const s = match.structures?.find((k) => k.id === e.id);
-      return !!s?.seen[side];
+      return !!s && footprintSeen(match, side, s);
     }
-    default: return true; // destroyed (leaves a wreck or a ruin, static), dropped, crater, soot, queued, ended
+    case 'destroyed': { // story 14: an own loss always, an enemy's only where the side sees (an HQ ends the match: public)
+      if (e.kind === 'hq' || e.side === side) return true;
+      const s = e.id >= STRUCTURE_ID ? match.structures?.find((k) => k.id === e.id) : null;
+      return s ? footprintSeen(match, side, s) : visibleTo(match, side, e.x, e.z);
+    }
+    case 'towed': { // its salvage tank's spot (the fog memory keeps the pile until then)
+      if (e.side === side) return true;
+      const t = match.tanks.find((k) => k.id === e.id);
+      return !!t && visibleTo(match, side, t.x, t.z);
+    }
+    case 'dropped': case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
+    default: return true; // queued, ended
   }
 }
 
