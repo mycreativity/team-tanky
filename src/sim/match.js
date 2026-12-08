@@ -94,7 +94,7 @@ import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { RULES, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
-import { attackInRange, steerAttacks, stepCombat } from './combat.js';
+import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
 import { stepResult } from './result.js';
 import { navOf, salvageNav, stepSalvage, lifted, isLifting, reblockWrecks } from './salvage.js';
@@ -352,7 +352,7 @@ function makeRoom(match, side, building = null) {
   let idle = null, best = SPAWN_SEARCH + EXIT_RUN;
   for (const t of match.tanks) {
     const d = Math.hypot(t.x - fx, t.z - fz);
-    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && !t.path && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
+    if (t.side === side && t.hp > 0 && !t.exit && !t.repair && (!t.path || isSoft(t)) && t.target === null && !t.tow && !t.fetch && d < best) { idle = t; best = d; }
   }
   if (!idle) return;
   const away = Math.atan2(idle.z - fz, idle.x - fx); // outwards from the front, the way the tank is already facing out of the block
@@ -380,7 +380,7 @@ function endOrders(match, t) {
 
 /** An attack order ends. */
 function endAttack(t) {
-  t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null;
 }
 
 /**
@@ -404,6 +404,7 @@ export function stepMatch(match) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
     if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan)) {
+      if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.
       if (match.combat && attackInRange(match, t)) t.chase = null;
@@ -430,7 +431,7 @@ export function stepMatch(match) {
  */
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
-  if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.path || idle.target !== null) return;
+  if (!idle || idle.side !== mover.side || idle.hp <= 0 || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) return;
   const nav = navOf(match, idle);

@@ -52,27 +52,28 @@ export function stepHqDefence(match) {
   for (const hq of match.hqs ?? []) {
     if (hq.hp <= 0) continue;
     hq.reload = Math.max(0, (hq.reload ?? 0) - SIM_DT);
-    if (hq.reload > 1e-6) continue;
     const from = launcherPoint(match, hq);
-    // A valid target: live enemy, out of the bay, in range, line clear.
     const gapOf = (t) => hqGap(hq, t.x, t.z);
+    // A valid target: live enemy, out of the bay, in range, line clear.
     const valid = (t) => {
       if (t.hp <= 0 || t.side === hq.side || (t.exit && !t.exit.arrived) || gapOf(t) > rule.range) return false;
       const edge = baseAimPoint(hq, t.x, t.z); // the line starts just outside the HQ's own box, as canSeeBase's ends
       const to = { x: t.x, y: sampleHeight(match.level, t.x, t.z) + SIGHT_HEIGHT, z: t.z };
       return lineClear(match.level, { x: edge.x, y: from.y, z: edge.z }, to, match.wrecks, sightBoxes(match));
     };
-    // The lock: keep the target until it is gone, out of range or out of sight; only then pick the nearest again.
+    // The lock: checked every step (never stale), kept until the target is gone, out of range or out of sight.
     let best = hq.lock == null ? null : match.tanks.find((t) => t.id === hq.lock) ?? null;
     if (best && !valid(best)) best = null;
+    if (!best) hq.lock = null;
+    if (hq.reload > 1e-6) continue;
     if (!best) {
       let bestGap = Infinity;
       for (const t of match.tanks) {
         const gap = gapOf(t);
         if (gap < bestGap && valid(t)) { best = t; bestGap = gap; }
       }
+      hq.lock = best ? best.id : null;
     }
-    hq.lock = best ? best.id : null;
     if (best) fireShell(match, hq, best, { ...rule, muzzleForward: 0 }, from);
   }
 }

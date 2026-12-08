@@ -18,7 +18,7 @@ Two defensive buildings the player places himself near his base with the story-0
 - **Behaviour:** once finished it fires by itself at the nearest enemy unit it **sees** (own line of sight, as tanks) within range. It cannot be ordered (no target orders, it does not move). It turns its head smoothly towards its target, as the HQ's Hornet does.
 - **Selected** (tap): range circle on the ground (a ring at its range) and a line "Gun turret · 210/350". No options: **a damaged turret cannot be repaired** (owner: buildings cannot be repaired).
 - **Under attack / destroyed:** story 09 (edge marker, line, ruin, soot).
-- **Enemy view:** enemy units auto-aim at turrets (unlike the workshop and the HQ), because turrets shoot back: a tank driving past returns fire.
+- **Enemy view:** since t61 every enemy building (HQ, workshop, turret) is auto-aimed when no enemy unit is a valid auto target; a turret is a priority target on top of that, because it shoots back (see Auto-aim at turrets).
 
 ## RULES
 
@@ -62,7 +62,7 @@ Footprints (table in `src/sim/structures.js`): both `length 4, width 4, height 3
 2. **One defence loop.** `src/sim/hq_defence.js` `stepHqDefence(match)` fires each live HQ at the nearest enemy unit it sees in range. Generalise to `stepDefences(match)`: the HQs (rule `RULES.hq.defence`, as today) **and** every finished, non-ruined turret (rule `RULES.structure[kind]`), in that order (HQs first, then structures by id). Same parts: reload countdown, target pick (nearest enemy unit with `gap <= range`, `gap >= minRange`, not in a door, line of sight from the launcher point at `muzzleHeight` through `lineClear` with wrecks and the structure boxes of story 09, excluding the turret's own box), then `fireShell(match, turret, target, {...rule, muzzleForward: 0}, from)`.
    - The turret's head turn: today the HQ launcher turns only in the view (`base_view.js` turns to "the sim's pick, without the sight test"). For turrets add a sim `turret` angle and turn it at `turretRate` (`turnTurret` in drive.js), and fire only within `AIM_TOLERANCE`, so a turret has a real reaction time against a fast buggy. Keep the HQ as it is (no behaviour change).
    - `hqEnemyInRange` (for `matchBusy`) covers turrets too.
-3. **Auto-aim at turrets.** In `stepCombat`'s target loop, units also consider enemy finished turrets that their side has seen (`seen[side]`, story 09; a sight line can reach past the side's vision radius with the height bonus, so do not rely on range alone), in range and in sight (`canSeeBase`-style line to the footprint with `baseAimPoint`). Ordered targets come first as today; then the nearest of units and turrets. Workshops and HQs stay order-only.
+3. **Auto-aim at turrets.** In `stepCombat`'s target loop, units also consider enemy finished turrets that their side has seen (`seen[side]`, story 09; a sight line can reach past the side's vision radius with the height bonus, so do not rely on range alone), in range and in sight (`canSeeBase`-style line to the footprint with `baseAimPoint`). Ordered targets come first as today; then the nearest enemy unit; then (t61, already built in `stepCombat`) the nearest enemy building, where a seen finished turret counts before a workshop or HQ (turrets shoot back). The turret gun reuses the HQ gun's lock loop (`stepHqDefence`, `hq.lock`: keep the nearest valid target until it is destroyed, out of range or out of sight, then pick again).
 4. **Placement rule:** `canPlace` (story 09) with `near: ['hq', 'workshop']`: within `build.radius` (100 m) of the footprint of an own finished HQ or Workshop, anywhere in that area. Turrets are not anchors. `orderPlace` refuses `'cap'` when the side's live turrets (both kinds) reach `turretCap`.
 5. **Shooter ids:** turret shots use the structure id as the shooter (positive, ≥ `STRUCTURE_ID`). `stats.js` `sideOf(match, id)` must find structures (today: HQ by negative id, tanks by search). `maskEvent` in vision.js: a turret is a building; once seen it is public, so do not mask its id (like the HQ launcher).
 6. **Determinism:** turrets fire in id order after the HQs; same rng draws as any `fireShell`.
@@ -124,7 +124,7 @@ Story 09 smoke and ruin; the head of a destroyed turret tilts and its barrel dro
   - The head turns at `turretRate` and fires only when aimed (a buggy circling at speed takes fewer hits than a parked one).
   - Rocket turret: arc shots, no fire inside `minRange`, splash when story 10 is in.
   - `turretCap` counts both kinds (a fifth is refused `'cap'`); a turret may stand 95 m from the HQ and not 105 m; placement within 100 m of the workshop works; a turret is not an anchor for the next one; no repair order exists for a turret.
-  - Enemy tanks auto-aim at a turret; they never auto-aim at a workshop or HQ.
+  - Enemy tanks auto-aim at a turret, and at a workshop or HQ when no unit is a target (t61); a turret's gun keeps its lock until the target is gone.
   - Stats: a kill by a turret counts for its side (`sideOf` with a structure id) and in `turretKills`.
   - The HQ's Hornet behaves exactly as before (seeded comparison).
 - `tests/bot.test.js`: the bot places a gun turret on the enemy-facing side of its HQ.
@@ -151,4 +151,4 @@ Story 09 smoke and ruin; the head of a destroyed turret tilts and its barrel dro
 1. **Names:** Badger (gun turret) and Hornet (rocket turret), accepted.
 2. **Where:** "je mag ze vrij plaatsen tot 100 meter afstand vanaf een gebouw": anywhere within 100 m of an own building (HQ or Workshop).
 3. **How many:** max 4 per side ("idd").
-4. **Auto-aim:** enemy units fire at turrets by themselves (default accepted).
+4. **Auto-aim:** enemy units fire at buildings (turrets first) by themselves when no unit is a target (default accepted; t61).

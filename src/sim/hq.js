@@ -5,7 +5,7 @@
 // BASE_HQ.length x BASE_HQ.width at the side's base point facing the island centre. The ids are
 // negative (-1 - side), so they never meet a tank's or wreck's id; a tank's `target` may hold one.
 // Shells at an HQ always hit (no match.rng draw; combat.js fireShell) and an HQ is only shot on
-// an explicit attack order (never by auto-aim). At hp 0 it adds
+// an explicit attack order or, with no enemy unit to shoot, by a tank's auto-aim (t61). At hp 0 it adds
 // {type: 'destroyed', id, side, kind: 'hq', x, z, heading, by}; result.js ends the match then.
 // An HQ fires back: hq_defence.js (a rocket launcher, RULES.hq.defence); `reload` is its gun's.
 // Soot (addSoot): match.soot [{x, z, r}] holds one permanent mark per explosion (a tank's, r =

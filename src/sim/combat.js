@@ -109,7 +109,7 @@
 //
 // An HQ as the target (src/sim/hq.js): the ordered target may be the enemy's HQ (negative id; own
 // or destroyed HQ: 'invalid'). A placed building (structures.js, ids from STRUCTURE_ID) is a target
-// the same way in all that follows (an own, ruined or never seen one: 'invalid'); land() calls damageStructure. It is never picked by auto-aim, only by an explicit order. Range
+// the same way in all that follows (an own, ruined or never seen one: 'invalid'); land() calls damageStructure. A gun unit also auto-aims at it when no enemy unit is a target (t61); an explicit order always wins. Range
 // counts to its footprint (hqGap), not its centre; line of sight is sight.js canSeeBase (the aim
 // point just outside the footprint). The firing spots lie ATTACK_RING of the range from the
 // footprint's edge (ring radius plus half its length from the centre). Every shell at an HQ hits,
@@ -141,6 +141,7 @@ import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
+import { seesTank } from './vision.js';
 import { RULES, hurtShare } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
@@ -193,7 +194,7 @@ export function orderAttack(match, side, ids, targetId) {
   if (!tanks.length) return invalid;
   attackAngles(target, tanks);
   for (const t of tanks) {
-    t.target = target.id; t.stand = null;
+    t.target = target.id; t.pick = null; t.home = null;
     if (t.repair) t.repair = null; // an attack order cancels a trip to the repair door
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
@@ -235,19 +236,63 @@ function wrapAngle(a) {
 
 /** Before the tanks drive: every tank with an attack order chases or stops (see the header). */
 export function steerAttacks(match) {
-  for (const t of match.tanks) if (t.hp > 0 && t.target !== null && hasGun(t.kind)) follow(match, t);
+  for (const t of match.tanks) {
+    if (t.hp <= 0 || !hasGun(t.kind)) continue;
+    if (t.target !== null) follow(match, t);
+    else if (t.pick || t.home) softSteer(match, t);
+  }
+}
+
+const PICK_SKIP = 15; // seconds a target is not picked again after a failed plan or a leash return
+const HOME_RETRY = 5; // seconds between two tries to drive home
+
+/** True while `t` drives (or stands) on a soft auto pick or back to its stand spot: it counts as idle (movable, no 'halted'). */
+export function isSoft(t) {
+  return !!(t.pick || t.home);
+}
+
+/** A soft pick ends (match time `now`): the target is not picked again for PICK_SKIP seconds when `skip`. */
+export function dropPick(t, now, skip = true) {
+  if (t.pick && skip) t.skipPick[t.pick.id] = now + PICK_SKIP;
+  t.pick = null;
+  for (const id of Object.keys(t.skipPick)) if (t.skipPick[id] <= now) delete t.skipPick[id];
+}
+
+/**
+ * One idle tank's soft pick (see stepCombat): drives to a firing spot of the picked enemy while the
+ * side still sees it and the tank stays inside the leash (a hard cap: it turns back one braking
+ * distance early), then home to its stand spot (`home`, kept across cycles, so it never drifts).
+ * No order, no 'halted' event; any player or bot order clears both (match.js endAttack).
+ */
+function softSteer(match, t) {
+  const now = match.time;
+  if ((t.exit && !t.exit.arrived) || t.repair || t.tow || t.fetch) { t.pick = null; t.home = null; return; }
+  const home = t.home ?? (t.home = { x: t.x, z: t.z });
+  if (t.pick) {
+    const o = targetOf(match, t.pick.id);
+    const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed) >= RULES.chaseLeash;
+    const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
+    if (o && d <= range && sees(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
+    if (!o || out || !(isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
+    else {
+      const moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
+      if (now - t.pick.time >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
+        if (planChase(match, t, o)) t.pick = { id: o.id, time: now, x: o.x, z: o.z, at: true };
+        else { dropPick(t, now); stopSoon(match.nav, t); }
+      }
+      return;
+    }
+  }
+  // Back to the stand spot.
+  if (Math.hypot(t.x - home.x, t.z - home.z) <= 3 * ARRIVE) { if (!t.path) t.home = null; return; }
+  if (t.path || now - (t.homeTry ?? -Infinity) < HOME_RETRY - EPS || !askPlan(match, t)) return;
+  t.homeTry = now;
+  planRoute(match.nav, t, home.x, home.z); // a refused plan keeps `home`: it tries again
 }
 
 /** One tank's attack order (see the header). */
 function follow(match, t) {
   const target = targetOf(match, t.target);
-  if (t.stand && (!target || Math.hypot(t.x - t.stand.x, t.z - t.stand.z) > RULES.chaseLeash)) { // an auto chase ends: target gone or leash reached, back to the stand spot
-    if (!askPlan(match, t)) return;
-    const { x, z } = t.stand;
-    t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
-    planRoute(match.nav, t, x, z);
-    return;
-  }
   if (!target) {
     const chasing = t.chase !== null;
     t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
@@ -273,7 +318,7 @@ function follow(match, t) {
  * tank's firing spot, or to the target itself, whichever first snaps to drivable ground in
  * the tank's region within effective range of the target. Neither: gives up the order.
  */
-function chase(match, t, target) {
+function planChase(match, t, target) {
   const { nav, level } = match, range = RULES[t.kind].range;
   const from = planStart(nav, t);
   const region = from ? regionAt(nav, from.x, from.z) : 0;
@@ -290,11 +335,17 @@ function chase(match, t, target) {
   const hidden = gap(target, t) <= effectiveRange(match, t, target);
   const p = (hidden ? null : usable(target.x + Math.cos(a) * ring(target, range), target.z + Math.sin(a) * ring(target, range)))
     ?? usable(target.x, target.z);
-  if (p && planRoute(nav, t, p.x, p.z).ok) {
+  return !!p && planRoute(nav, t, p.x, p.z).ok;
+}
+
+/** An attack order's chase: plans the route, or gives the order up ('halted'). */
+function chase(match, t, target) {
+  const { nav } = match;
+  if (planChase(match, t, target)) {
     t.chase = { x: target.x, z: target.z, time: match.time };
     return;
   }
-  t.target = null; t.attackAngle = null; t.chase = null; t.stand = null; t.sight = null;
+  t.target = null; t.attackAngle = null; t.chase = null; t.sight = null;
   stopSoon(nav, t);
   t.haltedAt = match.time;
   match.events.push({ type: 'halted', id: t.id });
@@ -364,6 +415,7 @@ export function stepCombat(match) {
 
   // Every live tank reloads, aims and fires.
   const live = match.tanks.filter((t) => t.hp > 0);
+  const buildings = [...(match.hqs ?? []), ...(match.structures ?? [])];
   const ground = live.map((t) => sampleHeight(level, t.x, t.z));
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
@@ -381,37 +433,37 @@ export function stepCombat(match) {
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
-    // An ordered building (HQ or placed; never auto-aimed): in range and in sight it is the target before any tank.
+    // An ordered building (HQ or placed): in range and in sight it is the target before any tank.
     const hq = t.target !== null && isBuildingId(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
       if (gap(hq, t) <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && sees(match, t, hq)) aim = hq;
     }
-    // No enemy unit to shoot and no order: the nearest enemy building (HQ or seen structure) in range and sight.
+    // No enemy unit to shoot and no order: the nearest enemy building (HQ or seen structure, a one under construction too) in range and sight.
     if (!aim && t.target === null) {
       let bd = Infinity;
-      for (const b of [...(match.hqs ?? []), ...(match.structures ?? [])]) {
+      for (const b of buildings) {
         if (b.side === t.side || b.hp <= 0 || b.ruin || (b.id > 0 && !b.seen?.[t.side])) continue;
         const d = gap(b, t);
         if (d >= bd || d > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
         aim = b; bd = d;
       }
-    }
-    // Idle and nothing in range: go after the nearest enemy seen within the leash (units before buildings); follow() drives, and brings it back.
-    if (!aim && t.target === null && !t.path && !t.repair && !t.tow && RULES.chaseLeash > 0) {
+    } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
+    // Idle and nothing in range: pick the nearest enemy the side sees within the leash (units before buildings, not one given up lately); steerAttacks drives, and brings it back.
+    if (!aim && t.target === null && !t.pick && !t.path && !t.repair && !t.tow && !t.fetch && !(t.exit && !t.exit.arrived) && RULES.chaseLeash > 0) {
       const reach = rule.range + RULES.chaseLeash;
       let pick = null, pd = Infinity;
       for (const pass of [0, 1]) {
-        const cands = pass === 0 ? live : [...(match.hqs ?? []), ...(match.structures ?? [])];
-        for (const o of cands) {
-          if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (o.id > 0 && pass === 1 && !o.seen?.[t.side])) continue;
+        for (const o of pass === 0 ? live : buildings) {
+          if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
+          if (pass === 1 ? o.id > 0 && !o.seen?.[t.side] : !seesTank(match, t.side, o)) continue; // the side's fog, no peeking
           const d = gap(o, t);
           if (d >= pd || d > reach || !sees(match, t, o)) continue;
           pick = o; pd = d;
         }
         if (pick) break;
       }
-      if (pick) { t.target = pick.id; t.stand = { x: t.x, z: t.z }; }
+      if (pick) { t.pick = { id: pick.id, time: -Infinity }; t.home ??= { x: t.x, z: t.z }; }
     }
     const at = aim ?? ordered;
     const left = turnTurret(t, at ? Math.atan2(at.z - t.z, at.x - t.x) : t.heading, rule.turretRate);
