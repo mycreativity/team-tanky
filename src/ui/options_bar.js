@@ -20,7 +20,7 @@ import { SLACK } from '../sim/money.js';
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
   { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
-  { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && !(u.upgrade > 0) && u.built >= 1 && !u.ruin, price: () => RULES.structure.workshop.upgradeCost },
+  { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
 ];
 
 /** The line of a selected Workshop `s` ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
@@ -38,14 +38,15 @@ export function optionButtons(units, defs = OPTION_DEFS) {
   const out = [];
   for (const def of defs) {
     const ids = [];
-    let on = true, price = 0;
+    let on = true, price = 0, busy = false;
     for (const u of units) {
       if (!def.appliesTo(u)) continue;
       ids.push(u.id);
+      if (def.busy?.(u)) busy = true;
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
   }
   return out;
 }
@@ -96,7 +97,7 @@ export function createOptionsBar(parent, { onToggle }) {
         for (let k = 0; k < selected.length; k++) {
           const u = selected[k];
           if (!def.appliesTo(u)) continue;
-          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0)) | 0;
+          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0) + (def.busy?.(u) ? 13 : 0)) | 0;
           if (!(def.isOn ? def.isOn(u) : u[def.id])) n[1] = 0;
         }
         const o = sig[i];
@@ -116,7 +117,7 @@ export function createOptionsBar(parent, { onToggle }) {
         el.className = 'option-button';
         el.textContent = b.label;
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
-        if (b.short && money < b.price) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); }
+        if (b.busy || (b.short && money < b.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the status line ("Upgrading 40 %") or the money
         el.addEventListener('click', () => onToggle(b.id, b.ids, toggleTarget(b)));
         element.appendChild(el);
         buttons++;
