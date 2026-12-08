@@ -131,7 +131,7 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
-import { createMatchHud } from './ui/match_hud.js';
+import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
@@ -916,7 +916,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
   const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
 
@@ -1078,6 +1078,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
+        workshopLeftInto(hudArgs.ws, hudArgs.hq, build.known); // story 11: the Workshop left once an HQ fell
         play.hud.update(hudArgs);
       }
       if (play.optionsBar) {

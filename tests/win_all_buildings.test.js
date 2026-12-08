@@ -12,11 +12,12 @@ import { createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.
 import { damageHq } from '../src/sim/hq.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { deliveryPoint } from '../src/sim/salvage.js';
-import { duelResult } from '../src/sim/result.js';
+import { damageTaken, duelResult } from '../src/sim/result.js';
 import { STRUCTURES, damageStructure, standing } from '../src/sim/structures.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { TEXTS, createMoments, workshopNews } from '../src/ui/moments.js';
 import { buyStateInto, lockNote } from '../src/ui/buy_panel.js';
+import { workshopLeftInto } from '../src/ui/match_hud.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let level;
@@ -78,14 +79,23 @@ test('a structure kind without `vital` (a turret, story 05) does not keep a side
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'base' });
 });
 
-test('at the clock HQ damage decides as today, also with an HQ down and its Workshop up', () => {
+test('at the clock the damage to every vital building decides (HQ and Workshops; a ruin its whole health, a rising one against its progress)', () => {
   const m = fresh();
-  giveWorkshop(m, 0); giveWorkshop(m, 1);
+  const a = giveWorkshop(m, 0), b = giveWorkshop(m, 1);
   m.time = RULES.matchTime;
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'no damage: a draw on the clock');
+  assert.equal(damageTaken(m, 0), 0);
+  m.hqs[1].hp -= 100;
+  a.hp -= 150;
+  assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' }, 'the Workshop damage counts');
+  assert.equal(damageTaken(m, 0), 150);
   killHq(m, 0);
+  damageStructure(m, b, 1e9, null);
+  assert.equal(damageTaken(m, 1), 100 + RULES.structure.workshop.hp, 'a ruin counts its whole health');
+  assert.equal(damageTaken(m, 0), RULES.hq.hp + 150);
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
-  killHq(m, 1);
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' }, 'both HQs at 0: equal hp');
+  b.ruin = false; b.built = 0.5; b.hp = RULES.structure.workshop.hp * (RULES.build.startShare + 0.5 * (1 - RULES.build.startShare));
+  assert.equal(Math.round(damageTaken(m, 1)), 100, 'a rising Workshop at its build health has taken nothing');
 });
 
 test('without an HQ: its queue refunded but for the unit in progress, HQ kinds locked, the Bison still bought, no HQ repair, the enemy sees the Workshop', () => {
@@ -141,4 +151,15 @@ test('the moments: the HQ-lost line wins over the "under attack" line of the kil
   mo.update(100, 1, null);
   const s = mo.update(100.1, 1, null, true, null, 'hqLostOwn');
   assert.equal(s.line, 'hqLostOwn');
+});
+
+test('the HUD: a side whose HQ is down shows its standing Workshop\'s health; with the HQ up (or no Workshop left) the HQ', () => {
+  const ws = { side: 1, kind: 'workshop', hp: 450, level: 1, built: 1, ruin: false };
+  const hut = { side: 0, kind: 'testHut', hp: 10, level: 1, built: 1, ruin: false };
+  STRUCTURES.testHut = { length: 4, width: 4, height: 2, cap: 3, near: ['hq'], vision: false };
+  const out = [7, 7];
+  assert.deepEqual(workshopLeftInto(out, [1500, 0], [ws, hut]), [null, 0.5]);
+  assert.deepEqual(workshopLeftInto(out, [0, 1500], [ws, hut]), [null, null], 'a non-vital building is no Workshop; an HQ up shows the HQ');
+  ws.ruin = true;
+  assert.deepEqual(workshopLeftInto(out, [1500, 0], [ws]), [null, null]);
 });

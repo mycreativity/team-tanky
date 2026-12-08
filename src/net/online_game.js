@@ -96,6 +96,7 @@ import { connectGame, defaultStorage, socketUrl } from './client.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
+import { workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
 import { STRUCTURES, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
@@ -327,7 +328,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     }
   }
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
-  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null }; // reused every frame
+  const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
   const _hq = { visible: false, share: 1, low: false };
   let events = [], newMatch = false; // the last frame's, for the edge markers
@@ -522,7 +523,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.update(fade.update(units, inMatch() && !f.result && seated() ? side : null, dt, null, events), 1, viewRect); // the server sends no hidden enemy; ghosts fade out
       combat.update(f.result ? null : f.shells, f.t, undefined, camera, f.result || !hud ? null : smokeUnits(units)); // units: only what the side sees, so no smoke from the fog
       if (hud && inMatch() && view.hasMatch) {
-        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side);
+        hudArgs.time = f.t; hudArgs.side = side; hudArgs.result = f.result; hudArgs.units = units; hudArgs.stats = f.stats; hudArgs.hq = f.hq; hudArgs.hqHit = ownHqHit(events, side); hudArgs.buildingHit = ownBuildingHit(events, side, structures); hudArgs.news = workshopNews(events, side); workshopLeftInto(hudArgs.ws, f.hq, structures);
         hud.update(hudArgs);
       }
       money = f.money; build = f.build; buildWs = f.buildWs ?? null;

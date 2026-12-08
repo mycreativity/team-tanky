@@ -169,7 +169,7 @@ test('at matchTime the HQ with less hp loses (damage); equal hp is a draw', () =
   m.hqs[0].hp = 50;
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
   m.hqs[0].hp = 100;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' });
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
 test('RULES.matchTime is 900 and duelStart is none, startMoney 200', () => {

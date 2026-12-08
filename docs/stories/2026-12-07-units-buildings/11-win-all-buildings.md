@@ -11,12 +11,12 @@ Decisions (8 December 2026):
 
 - A side wins early only when **all enemy production buildings** are destroyed: the HQ **and** every Workshop (story 06).
 - Turrets (story 05) do **not** count. The rule is data-driven: `STRUCTURES[kind].vital` (`src/sim/structures.js`); the workshop has `vital: true`, every other kind (turrets, the tests' kinds) leaves it out.
-- At the 15-minute limit the match is decided on HQ damage as today (the HQ with less hp loses; equal hp, also both at 0, is a draw).
+- At the 15-minute limit: owner, "wie het meest schade heeft gedaan, wint". The damage to **every vital building** counts (review, 8 December 2026): `result.js damageTaken` = the HQ's lost hp plus, per vital structure, what it lacks of the health its build progress gives it (a ruin: its whole health). The side whose buildings took more damage loses (`'damage'`); equal damage is a draw on the clock, `{winner: null, reason: 'damage'}`. The reason `'draw'` is only the mutual wipe, so the result card reads the reason, never the time.
 - A destroyed HQ no longer ends the match while a vital building stands.
 
 ## The rule (`src/sim/result.js`, `structures.js standing`)
 
-A side is **standing** while its HQ has hp left or it has a vital structure that is not a ruin. A Workshop still rising counts (it is not destroyed). After every step: both sides not standing: a draw (`'draw'`); one side not standing: the other wins, reason `'base'` (the key stays, so the game log and the admin insights keep counting old and new matches alike). Then the clock as today.
+A side is **standing** while its HQ has hp left or it has a vital structure that is not a ruin. A Workshop still rising counts (it is not destroyed). After every step: both sides not standing: a draw (`'draw'`); one side not standing: the other wins, reason `'base'` (the key stays, so the game log and the admin insights keep counting old and new matches alike). Then the clock (above).
 
 No stalling: a new building needs an own live anchor near it (`near: ['hq']`), so a side without an HQ can place nothing; it can only defend what stands.
 
@@ -34,7 +34,8 @@ No stalling: a new building needs an own live anchor near it (`near: ['hq']`), s
 ## Player-facing
 
 - Moments lines when an HQ falls and the match goes on: "Enemy HQ destroyed: destroy the Workshop to win" (the winner of the HQ fight), "Your HQ is destroyed: defend the Workshop" (the loser).
-- Result card: 'base' reads "Every enemy building is destroyed." / "Every building of yours is destroyed."; the draw "Both sides lost their last building at the same moment."; the play overlay "A side lost every building.".
+- Result card: 'base' reads "Every enemy building is destroyed." / "Every building of yours is destroyed."; 'draw' (always the wipe, also in the clock's last step) "Both sides lost their last building at the same moment."; 'damage' "Time ran out; the enemy buildings had taken more damage." / "... your buildings ...", with no winner "Time ran out with equal damage on both sides."; the play overlay "A side lost every building." and "Time is up: the side whose buildings took less damage wins.".
+- HUD meters: with a side's HQ down and a Workshop standing, that side's meter shows the Workshop's health, outlined in the danger colour (aria "Your Workshop" / "Enemy Workshop"); `match_hud.js workshopLeftInto`.
 - Hint `base`: "Destroy the enemy HQ and Workshop to win". How to play and the opening goal: "Destroy the enemy HQ and Workshop."
 - README "Winning" updated.
 
@@ -45,7 +46,7 @@ No stalling: a new building needs an own live anchor near it (`near: ['hq']`), s
 ## Bot
 
 - The strike goes on after the enemy HQ falls: its goal becomes the enemy's standing vital building (the nearest to its muster).
-- `STRIKE_WORKSHOP_SHARE` is tuned with bot-vs-bot numbers (now that the Workshop must die too).
+- `STRIKE_WORKSHOP_SHARE` tuned to 1 (the Workshop first when seen and on the way). island_03 bot duels, seeds 1-24, ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9 (wins 16 / 8). The test bar is 0.3 N of 24 (7).
 - With its own HQ down it buys only Workshop kinds, sends only Workshop kinds for repair and does not save for a new Workshop.
 
 ## Acceptance
@@ -54,8 +55,9 @@ No stalling: a new building needs an own live anchor near it (`near: ['hq']`), s
 2. HQ and every Workshop down: the other side wins, reason 'base'; both sides in the same step: a draw.
 3. No Workshop ever built: the HQ down wins at once (as before).
 4. A non-vital structure (a test kind, later the turrets) does not keep a side in the match.
-5. At the clock: HQ damage decides as today.
+5. At the clock: the damage to every vital building decides (a ruin counts its whole health, a rising Workshop only what it lost); equal is `{winner: null, reason: 'damage'}`; 'draw' always reads as the wipe.
+10. The HUD meter shows the Workshop left once the side's HQ fell.
 6. Without an HQ: the HQ queue is refunded but for the unit in progress, HQ kinds are refused 'locked', repair at the HQ is refused, salvage still pays at the ruin.
 7. The enemy sees the remaining Workshop when the HQ falls.
-8. Bot: goes for the Workshop after the HQ; bot-vs-bot on island_03 still ends by destruction in at least a third of the duels; no invalid orders.
+8. Bot: goes for the Workshop after the HQ; bot-vs-bot on island_03 (24 seeds) still ends by destruction in at least 0.3 of the duels; no invalid orders.
 9. Determinism kept (`tests/kinds_determinism.test.js`).

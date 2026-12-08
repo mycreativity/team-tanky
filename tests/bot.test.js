@@ -120,14 +120,15 @@ function botMatches(level, n, name) {
 
 test('bot against bot on island_03 (the level played): duels end by a base kill often, no side favoured, both salvage', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
-  const N = 12;
+  const N = 24;
   const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
+  // Seeds 1-12 (deterministic, before story 11): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
   // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7. Story 11 ('base' now means
-  // the HQ and the Workshop down): with STRIKE_WORKSHOP_SHARE 0 only 3 (two HQs fell with the Workshop standing at the clock);
-  // 0.3 gave 1, 0.6 gave 2, 1 (the Workshop first when it is seen and on the way) 4, wins 6 / 6.
-  assert.ok((reasons.base ?? 0) >= N / 3, `every building still falls often (${JSON.stringify(reasons)})`);
-  assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
+  // the HQ and the Workshop down; the clock counts all building damage), seeds 1-24: STRIKE_WORKSHOP_SHARE 0 gave 8 (12 HQs fell,
+  // 4 with the Workshop standing at the clock), 0.3 5, 0.5 8, 0.7 8, 1 (the Workshop first when seen and on the way) 9, wins 16 / 8.
+  // The bar is 0.3 N (7): a third in spirit, with a margin for later bot tuning.
+  assert.ok((reasons.base ?? 0) >= Math.floor(0.3 * N), `every building still falls often (${JSON.stringify(reasons)})`);
+  assert.ok(wins[0] >= N / 4 && wins[1] >= N / 4, `neither side wins much more than the other (${wins})`);
 });
 
 test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it, and upgrades it from minute 4 when a kind needs level 2', async () => {

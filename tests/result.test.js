@@ -55,7 +55,7 @@ test('at matchTime the HQ with less hp loses (damage), equal hp is a draw; the H
   const m = duel();
   assert.equal(duelResult(m), null);
   m.time = RULES.matchTime;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' }, 'equal start');
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'equal start: a draw on the clock');
   m.hqs[1].hp -= 5;
   assert.deepEqual(duelResult(m), { winner: 0, reason: 'damage' });
   m.hqs[0].hp -= 10;

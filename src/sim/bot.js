@@ -152,7 +152,7 @@ const THREAT_FOR = 20; // seconds such a sighting holds them back
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
-export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too: 0 gave 3 of 12 island_03 bot duels ending by destruction, 0.3 gave 1, 0.6 gave 2, 1 gave 4)
+export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 

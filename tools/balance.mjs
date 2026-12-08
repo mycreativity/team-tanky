@@ -25,7 +25,7 @@
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
 // bought by kind (light / heavy / salvage), the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels).
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
-// RULES.matchTime (15 min) the side whose HQ lost more hp loses ('damage'), equal is a draw.
+// RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
 
 import path from 'node:path';
