@@ -152,6 +152,7 @@ export function eventVisibleTo(match, side, e) {
   switch (e.type) {
     case 'shot': return visibleTo(match, side, e.x, e.z) || (e.to ? visibleTo(match, side, e.to.x, e.to.z) : false);
     case 'hit': {
+      if (e.id < 0 && -1 - e.id === side) return true; // its HQ's owner always knows
       if (e.id >= STRUCTURE_ID && match.structures?.find((k) => k.id === e.id)?.side === side) return true; // its owner always knows (a scaffold or a blind kind sees nothing)
       return visibleTo(match, side, e.x, e.z);
     }

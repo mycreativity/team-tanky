@@ -52,6 +52,7 @@ export const RULES = {
   uphillMin: 0.35, // the slowest an uphill grade makes a tank: 35 % of its speed (near MAX_SLOPE_TAN)
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   heightBonusMax: 0.3, // the range bonus at most
+  splashFriendly: 0, // share of splash damage own units take (0: no friendly fire)
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
   // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.

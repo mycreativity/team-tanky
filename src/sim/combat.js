@@ -412,15 +412,63 @@ export function stepCombat(match) {
   }
 }
 
-/** A shell lands (see the header); a target it destroys goes on `dead`. */
+/** A shell lands (see the header); a target it destroys goes on `dead`; a splash shell then blasts round the landing point. */
 function land(match, s, dead) {
+  landOne(match, s, dead);
+  if (s.splash > 0) blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead);
+}
+
+/**
+ * Damage round (x, z): every live unit, HQ and live placed building of the side opposite `side` within `r` metres takes
+ * dmg * share * (1 - d / r), d the distance to its body edge (bodyRadius) or footprint; own units take
+ * RULES.splashFriendly of that (own buildings nothing). `skip` is the id that took the direct hit. Units inside a
+ * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
+ * `dead` with `by`. Order: match.tanks, then match.hqs, then match.structures. No rng.
+ */
+export function blast(match, x, z, r, dmg, share, side, by, skip, dead) {
+  const { level, events } = match;
+  const hurt = (b, f) => {
+    const d = isBuildingId(b.id) ? hqGap(b, x, z) : Math.max(0, Math.hypot(b.x - x, b.z - z) - bodyRadius(b));
+    return d >= r ? 0 : dmg * share * (1 - d / r) * f;
+  };
+  for (const t of match.tanks) {
+    if (t.hp <= 0 || t.id === skip || (t.exit && !t.exit.arrived)) continue;
+    let f = t.side === side ? RULES.splashFriendly : 1;
+    if (f <= 0) continue;
+    const cover = RULES[t.kind]?.coverShare; // story 02's marines: among trees a squad takes only this share
+    if (cover != null && amongTrees(level, t.x, t.z)) f *= cover;
+    const amount = hurt(t, f);
+    if (amount <= 0) continue;
+    t.hp -= amount;
+    const dl = Math.hypot(t.x - x, t.z - z) || 1; // away from the blast, for the soot mark
+    events.push({ type: 'hit', id: t.id, x: t.x, y: sampleHeight(level, t.x, t.z) + HIT_HEIGHT, z: t.z, dx: (t.x - x) / dl, dz: (t.z - z) / dl, damage: amount, hp: Math.max(0, t.hp), splash: true });
+    if (t.hp <= 0) dead.push({ tank: t, by });
+  }
+  for (const b of [...(match.hqs ?? []), ...(match.structures ?? [])]) {
+    if (b.side === side || b.hp <= 0 || b.id === skip) continue;
+    const amount = hurt(b, 1);
+    if (amount <= 0) continue;
+    if (b.id < 0) damageHq(match, b, amount, by); else damageStructure(match, b, amount, by);
+    const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
+    events.push({ type: 'hit', id: b.id, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
+  }
+}
+
+/** The point of the footprint of building `b` ({x, z, heading, length, width}) nearest to (x, z); (x, z) itself when inside. */
+function nearestOnFootprint(b, x, z) {
+  const c = Math.cos(b.heading), s = Math.sin(b.heading), dx = x - b.x, dz = z - b.z;
+  const u = Math.max(-b.length / 2, Math.min(b.length / 2, dx * c + dz * s)), v = Math.max(-b.width / 2, Math.min(b.width / 2, -dx * s + dz * c));
+  return { x: b.x + u * c - v * s, z: b.z + u * s + v * c };
+}
+
+function landOne(match, s, dead) {
   const { level, events } = match;
   if (s.hit && isBuildingId(s.target)) {
     const b = s.target < 0 ? match.hqs[-1 - s.target] : match.structures.find((k) => k.id === s.target);
     const damage = b.hp > 0 ? s.damage : 0; // a shell landing after the building fell strikes the ruin
     if (s.target < 0) damageHq(match, b, s.damage, s.shooter);
     else damageStructure(match, b, s.damage, s.shooter);
-    events.push({ type: 'hit', id: b.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp });
+    events.push({ type: 'hit', id: b.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, damage, hp: b.hp, ...(s.splash > 0 && { blast: s.splash }) });
     return;
   }
   const inBay = s.hit && s.target >= 0 && match.tanks.some((k) => k.id === s.target && k.exit && !k.exit.arrived); // a unit in the bay (or hidden in a door) cannot be hit: the shell lands as a miss
@@ -429,18 +477,18 @@ function land(match, s, dead) {
     if (t) {
       t.hp -= s.damage;
       const dl = Math.hypot(s.to.x - s.from.x, s.to.z - s.from.z) || 1; // the shell's way, for the soot mark on the tank (view)
-      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage: s.damage, hp: Math.max(0, t.hp) });
+      events.push({ type: 'hit', id: t.id, shell: s.id, x: s.to.x, y: s.to.y, z: s.to.z, dx: (s.to.x - s.from.x) / dl, dz: (s.to.z - s.from.z) / dl, damage: s.damage, hp: Math.max(0, t.hp), ...(s.splash > 0 && { blast: s.splash }) });
       if (t.hp <= 0) dead.push({ tank: t, by: s.shooter });
     } else {
       // Destroyed meanwhile: the shell strikes the wreck (or the tank dying in this step).
       const w = match.wrecks.find((k) => k.id === s.target) ?? match.tanks.find((k) => k.id === s.target) ?? s.to;
-      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0 });
+      events.push({ type: 'hit', id: s.target, shell: s.id, x: w.x, y: sampleHeight(level, w.x, w.z) + HIT_HEIGHT, z: w.z, damage: 0, hp: 0, ...(s.splash > 0 && { blast: s.splash }) });
     }
     return;
   }
   const { x, y, z } = s.to;
   const water = sampleHeight(level, x, z) < WATER_LEVEL;
-  events.push({ type: 'miss', shell: s.id, x, y, z, water });
+  events.push({ type: 'miss', shell: s.id, x, y, z, water, ...(s.splash > 0 && { blast: s.splash }) });
   if (!water) {
     const r = s.crater > 0 ? s.crater : CRATER_RADIUS;
     match.craters.push({ x, z, r });
@@ -477,7 +525,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   }
   const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc };
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, side: shooter.side };
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
   const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
