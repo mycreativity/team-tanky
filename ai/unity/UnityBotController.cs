@@ -55,8 +55,8 @@ public class UnityBotController : MonoBehaviour
     static float B(bool v) => v ? 1 : 0;
     static bool Afford(float money, float cost) => money >= cost - 1e-6f;
 
-    /// <summary>The observation vector, ai/ai_schema.json order (53 values).</summary>
-    public static float[] Observe(BotFacts f)
+    /// <summary>The observation vector, ai/ai_schema.json order: 53 facts, then the 11 valid_* bits (Mask without Wait): 64 values.</summary>
+    public static float[] Observe(BotFacts f, bool[] mask)
     {
         var v = new System.Collections.Generic.List<float> { f.money / 1000, f.now / MatchTime };
         foreach (var s in Phases) v.Add(B(f.now >= s));
@@ -76,6 +76,7 @@ public class UnityBotController : MonoBehaviour
         for (int k = 0; k < 4; k++) v.Add(B(Afford(free, Cost[k])));
         for (int k = 0; k < 4; k++) v.Add(B(Afford(free - Reserve, Cost[k])));
         v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Reserve >= UpgradeCost)); v.Add(B(free - Reserve >= GunTurretCost)); v.Add(B(free - Reserve >= RocketTurretCost));
+        for (int i = 1; i < mask.Length; i++) v.Add(B(mask[i]));
         return v.Select(Clamp).ToArray();
     }
 
@@ -101,12 +102,12 @@ public class UnityBotController : MonoBehaviour
     /// <summary>One macro decision: run the model, mask, sample with the temperature (log p / T, renormalised).</summary>
     public BotAction Decide(BotFacts f)
     {
-        float[] obs = Observe(f);
+        bool[] mask = Mask(f);
+        float[] obs = Observe(f, mask);
         using var input = new Tensor<float>(new TensorShape(1, obs.Length), obs);
         worker.Schedule(input);
         using var output = (worker.PeekOutput("action_probs") as Tensor<float>).ReadbackAndClone();
         float[] p = output.DownloadToArray();
-        bool[] mask = Mask(f);
         double max = double.NegativeInfinity, sum = 0;
         var w = new double[p.Length];
         for (int i = 0; i < p.Length; i++) if (mask[i]) max = Math.Max(max, Math.Log(Math.Max(p[i], 1e-30)) / temperature);

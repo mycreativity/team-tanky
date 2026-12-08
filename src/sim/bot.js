@@ -241,6 +241,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     decisions++;
     nextAt = match.time + THINK_EVERY + rng() * THINK_JITTER;
     orders.length = 0;
+    let spent = 0; // what this think's macro order costs (the repair purse leaves it)
     const now = match.time;
     bad = bad.filter((b) => b.until > now);
 
@@ -316,12 +317,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       lastAction = ACTIONS[a];
       const o = act(match, ACTIONS[a], now, scouts, foeHq);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
+      spent = o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? RULES.structure.workshop.upgradeCost : 0;
     }
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && (KINDS[t.kind].buyAt === 'workshop' ? workshopLevel(match, side) > 0 : match.hqs[side].hp > 0) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
     if (hurt.length) {
-      let purse = match.money[side] - RESERVE - owed(match); // each repair ordered takes its share, so the bay never waits for money
+      let purse = match.money[side] - RESERVE - owed(match) - spent; // each repair ordered takes its share, so the bay never waits for money
       const pay = [];
       for (const t of hurt) { const c = repairCost(t); if (purse >= c) { purse -= c; pay.push(t); repairRetryAt.set(t.id, now + REPAIR_RETRY); used.add(t.id); } }
       if (pay.length) orders.push({ type: 'repair', ids: pay.map((t) => t.id), why: 'repair' });
@@ -580,7 +582,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
   let credit = full;
   let queue = [];
   let waited = 0; // steps an order has waited for an empty route-search queue
-  const stats = { thinks: 0, thinkMs: 0, thinkMaxMs: 0, orders: 0, orderMs: 0, orderMaxMs: 0, refused: 0, invalid: 0, why: {} };
+  const stats = { thinks: 0, thinkMs: 0, thinkMaxMs: 0, orders: 0, orderMs: 0, orderMaxMs: 0, refused: 0, invalid: 0, invalidWhy: {}, why: {} };
   const clock = () => globalThis.performance.now(); // for the stats only: nothing decides by it
 
   function carry(match, o) {
@@ -597,7 +599,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
     stats.orders++; stats.orderMs += dt; stats.orderMaxMs = Math.max(stats.orderMaxMs, dt);
     if (!r.ok) {
       if (r.reason === 'blocked' || r.reason === 'unreachable') stats.refused++;
-      else stats.invalid++;
+      else { stats.invalid++; stats.invalidWhy[`${o.type}:${r.reason}`] = (stats.invalidWhy[`${o.type}:${r.reason}`] ?? 0) + 1; }
     }
     bot.report(o, r, match);
     return r;

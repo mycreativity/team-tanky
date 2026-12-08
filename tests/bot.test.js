@@ -15,7 +15,10 @@ import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
-import { SALVAGE_AFTER, STRIKE_MIN } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
+import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
+// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000 money,
+// a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
+const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack } from '../src/sim/match.js';
 import { damageHq, hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
@@ -158,7 +161,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
 test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
-  const bot = createBot(0, { seed: 5 });
+  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000-money state)
   m.tanks = [];
   giveWorkshop(m, 0);
   m.money[0] = 5000; m.time = 100;
@@ -367,13 +370,13 @@ test('cost: think() decides in well under 1 ms on average on island_01', () => {
 
 test('buying: about two lights for each heavy, saving for the heavy, a reserve after the first minute, and the wiped side buys', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 4 });
-  const bot = createBot(0, { seed: 5 });
+  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's buying rules (the test raises unitCap: a state the model never saw)
   m.tanks = m.tanks.filter((t) => t.side === 1); // the old start of 1 light + 1 heavy is set up below
   giveWorkshop(m, 0); // story 06: heavies only with a Workshop
-  /** The buy of the thinks up to the next macro decision (story 12; the clock moved on to it), or null. */
+  /** The buy of the thinks up to the third macro decision from now (story 12: one action a tick, the strike may take one), or null. */
   const nextBuy = () => {
     const before = bot.macros;
-    for (let i = 0; i < 400 && bot.macros === before; i++) {
+    for (let i = 0; i < 1000 && bot.macros < before + 3; i++) {
       const o = bot.think(m).find((k) => k.type === 'buy');
       if (o) return o;
       m.time += SIM_DT;
@@ -691,7 +694,7 @@ test('repair money: what the tank in the repair bay still costs stays out of the
     m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
     m.time = 61; // past RESERVE_AFTER (60)
     if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };
-    return nextThink(m, createBot(0, { seed: 2 })).find((o) => o.type === 'buy');
+    return nextThink(m, createBot(0, { seed: 2, ...TEACH })).find((o) => o.type === 'buy'); // story 12: the teacher (the mask keeps the owed money out for the model too)
   };
   assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
   assert.equal(think(true), undefined, 'the repair is owed first');

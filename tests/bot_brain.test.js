@@ -18,6 +18,7 @@ import { createBot, createBotDriver } from '../src/sim/bot.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MODEL = path.join(ROOT, 'ai/rts_bot.onnx');
+const AGREE_ALL = 0.98, AGREE_ACTS = 0.9; // measured: 1595/1595 ticks, 72/72 non-wait choices (seeds 11, 12)
 
 test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mjs writes it)', () => {
   const file = fs.readFileSync(path.join(ROOT, 'ai/ai_schema.json'), 'utf8');
@@ -133,4 +134,26 @@ test('the model plays both bots, and the same seed gives the same duel twice (is
   const a = run(), b = run();
   assert.ok(a.acts.includes('buy_'), 'it buys');
   assert.deepEqual(a, b);
+});
+
+test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', async () => {
+  const { teacher } = await import('../tools/ai/teacher.mjs');
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  let agree = 0, n = 0, acts = 0, actsAgree = 0;
+  for (const seed of [11, 12]) {
+    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    const policy = ({ obs, mask, facts }) => {
+      const p = runOnnx(botModel(), obs);
+      let a = 0;
+      for (let i = 1; i < p.length; i++) if (mask[i] && p[i] > p[a]) a = i;
+      const t = teacher(facts, mask);
+      n++; agree += a === t;
+      if (t !== ACTION.wait) { acts++; actsAgree += a === t; }
+      return a;
+    };
+    const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, policy })));
+    while (!match.result && match.time < 600) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
+  }
+  console.log(`# model vs teacher: ${agree}/${n} macro ticks agree, ${actsAgree}/${acts} of the teacher's non-wait choices`);
+  assert.ok(agree / n >= AGREE_ALL && actsAgree / acts >= AGREE_ACTS, `agreement ${(agree / n).toFixed(3)}, on actions ${(actsAgree / acts).toFixed(3)}`);
 });
