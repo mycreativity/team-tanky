@@ -85,7 +85,7 @@
 import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, orderMove, orderBuy, orderPlace, orderUpgrade } from './match.js';
-import { KINDS, UNIT_KINDS } from './kinds.js';
+import { KINDS } from './kinds.js';
 import { pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
@@ -458,12 +458,15 @@ export function createBot(side, { seed = 1 } = {}) {
       if (o) return { ...o, why: 'build' };
     }
     if (ws && ws.built >= 1 && ws.level === 1 && !(ws.upgrade > 0) && calm && now >= UPGRADE_AT && now >= upgradeAt
-      && UNIT_KINDS.some((k) => KINDS[k].needLevel >= 2) && money >= rule.upgradeCost + RESERVE + owed(match)) {
+      && Object.values(KINDS).some((k) => k.needLevel >= 2) && money >= rule.upgradeCost + RESERVE + owed(match)) {
       upgradeAt = now + UPGRADE_RETRY;
       return { type: 'upgrade', why: 'upgrade' };
     }
     return null;
   }
+
+  /** True while it has no Workshop (finished or rising) and is past its first salvage tank: the Workshop comes before a second one. */
+  const wsWanted = (match) => everSalvage && !(match.structures ?? []).some((k) => k.side === side && k.kind === 'workshop' && !k.ruin);
 
   /** The buy order of this think, or null (see the header). */
   function buyOrder(match, mine, combat, salvage, buggies, foeGuns, known, saving = false) {
@@ -474,7 +477,7 @@ export function createBot(side, { seed = 1 } = {}) {
     let rush = false; // outnumbered in gun tanks (an early rush): no waiting for salvage, a light first
     if (combat.length) {
       // The first salvage tank (or a new one after a loss, when a wreck lies) and a second (3 wrecks) are saved for.
-      const want = salvage.length === 0 ? !everSalvage || wrecks >= 1 : salvage.length < SALVAGE_MAX && wrecks >= SALVAGE_WRECKS;
+      const want = salvage.length === 0 ? !everSalvage || wrecks >= 1 : !wsWanted(match) && salvage.length < SALVAGE_MAX && wrecks >= SALVAGE_WRECKS; // no second one before the Workshop
       rush = want && foeGuns > combat.length;
       if (want && !rush && salvage.length === 0 && match.time < SALVAGE_AFTER) return null;
       if (want && !rush) return canAfford(money, 'salvage') ? { type: 'buy', kind: 'salvage', why: 'buy' } : null;
