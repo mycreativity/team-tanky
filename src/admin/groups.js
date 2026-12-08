@@ -15,7 +15,7 @@ export const BY_KEY = {
   damageSlow: 'Damage', splashFriendly: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
   build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
-  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
+  soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
 export const groupOf = (key, sub) => (key === 'structure' && /Turret$/.test(sub ?? '') ? 'Turrets' : GROUPS[key] ?? BY_KEY[key] ?? 'Other');
@@ -148,6 +148,9 @@ const E = {
   exitSpeed: 'Speed in m/s at which a finished unit rolls out of the bay across the apron. Higher: units clear the door sooner; lower: a longer traffic jam.',
   'repair.rate': 'Hit points a tank gets back every second inside the repair door (paid per hp, see repair.costShare). Higher: tanks are back in the fight sooner; lower: a long wait, and a queue of damaged tanks.',
   'repair.costShare': 'Share of a unit\'s price that a repair from nothing to full costs, paid per hp (0.65: a full Bison repair costs 162 of 250). Higher: repairs cost more; 0: free. Max 0.95.',
+  'bot.easy': 'Sampling temperature of the easy computer player (its learned choices, ai/rts_bot.onnx). Higher: more random, weaker play; lower: closer to the model\'s best choice.',
+  'bot.normal': 'Sampling temperature of the normal computer player (the default). Higher: more random; lower: more like its best choice.',
+  'bot.hard': 'Sampling temperature of the hard computer player. Lower: nearly always the model\'s best choice; higher: more random.',
   abandonTime: 'Seconds a match waits with both players gone before it ends. Higher: more time to come back; lower: dead matches end sooner.',
 };
 

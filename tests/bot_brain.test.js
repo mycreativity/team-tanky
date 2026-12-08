@@ -1,0 +1,179 @@
+// Story 12: the bot's learned macro policy. The data contract (ai/ai_schema.json), the ONNX evaluator against onnxruntime-node,
+// the action mask, temperature sampling, and that the model (not the fallback) plays, the same way for the same seed.
+import './helpers/old_opening.js';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { UNIT_KINDS } from '../src/sim/kinds.js';
+import { RULES } from '../src/sim/rules.js';
+import { ACTION, ACTIONS, OBSERVATION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
+import { parseOnnx } from '../src/sim/onnx.js';
+import { mulberry32 } from '../src/sim/rng.js';
+import { loadLevelFromDisk } from '../server/level_fs.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { createBot, createBotDriver } from '../src/sim/bot.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MODEL = path.join(ROOT, 'ai/rts_bot.onnx');
+const AGREE_ALL = 0.98, AGREE_ACTS = 0.9; // measured: 1595/1595 ticks, 72/72 non-wait choices (seeds 11, 12)
+
+test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mjs writes it)', () => {
+  const file = fs.readFileSync(path.join(ROOT, 'ai/ai_schema.json'), 'utf8');
+  assert.equal(file, schemaJson(), 'ai/ai_schema.json is stale: run node tools/ai/schema.mjs (and retrain when the lists changed)');
+  const s = JSON.parse(file);
+  assert.deepEqual(s.actions.map((a) => a.name), ACTIONS);
+  assert.deepEqual(s.observation.map((o) => o.name), OBSERVATION.map((o) => o.name));
+  assert.equal(new Set(s.observation.map((o) => o.name)).size, s.observation.length, 'unique observation names');
+  // The per-kind blocks follow kinds.js: a new kind changes the schema (version bump and retrain).
+  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), UNIT_KINDS.map((k) => `buy_${k}`));
+  for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
+    const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));
+    assert.deepEqual(names, UNIT_KINDS.map((k) => pre + k), `${pre}* follow UNIT_KINDS`);
+  }
+});
+
+test('ai/rts_bot.onnx: batch-1 input `observation`, output `action_probs` of the schema\'s sizes, loaded as the bot\'s model', () => {
+  const g = parseOnnx(fs.readFileSync(MODEL));
+  assert.equal(g.input, 'observation');
+  assert.equal(g.output, 'action_probs');
+  assert.ok(botModel(), 'Node loads the model at import: the bots of the server and the tests play it');
+  const p = runOnnx(g, new Float32Array(OBSERVATION.length));
+  assert.equal(p.length, ACTIONS.length);
+  assert.ok(Math.abs(p.reduce((a, b) => a + b, 0) - 1) < 1e-6, 'probabilities');
+});
+
+test('the JS evaluator matches onnxruntime-node to 1e-5 on random inputs', async () => {
+  const ort = await import('onnxruntime-node');
+  const session = await ort.InferenceSession.create(MODEL);
+  const g = parseOnnx(fs.readFileSync(MODEL));
+  const rng = mulberry32(7);
+  for (let k = 0; k < 50; k++) {
+    const x = Float32Array.from(OBSERVATION, () => (k % 5 === 0 ? (rng() < 0.5 ? 0 : 1) : rng()));
+    const want = (await session.run({ observation: new ort.Tensor('float32', x, [1, x.length]) })).action_probs.data;
+    const got = runOnnx(g, x);
+    for (let i = 0; i < want.length; i++) assert.ok(Math.abs(got[i] - want[i]) < 1e-5, `input ${k} action ${i}: ${got[i]} vs ${want[i]}`);
+  }
+});
+
+test('the evaluator refuses an op it cannot run (loudly, at load)', () => {
+  const bytes = new Uint8Array(fs.readFileSync(MODEL));
+  for (let at = Buffer.from(bytes).indexOf('Relu'); at >= 0; at = Buffer.from(bytes).indexOf('Relu')) bytes.set(Buffer.from('Tanh'), at); // same length: the file stays well formed
+  assert.throws(() => parseOnnx(bytes), /op Tanh is not supported/);
+});
+
+test('the evaluator throws cleanly on broken files (truncated, endless varint, lengths past the end, random bytes), never hangs', () => {
+  const good = new Uint8Array(fs.readFileSync(MODEL));
+  const bad = [
+    good.subarray(0, good.length >> 1), good.subarray(0, 37), new Uint8Array(64).fill(0x80), Uint8Array.of(0x3a, 0xff, 0xff, 0xff, 0x0f),
+    Uint8Array.of(0x0b), // wire type 3
+  ];
+  const rng = mulberry32(3);
+  for (let k = 0; k < 30; k++) bad.push(Uint8Array.from({ length: 200 }, () => Math.floor(rng() * 256)));
+  for (let k = 0; k < 30; k++) { const b = good.slice(); for (let j = 0; j < 8; j++) b[Math.floor(rng() * b.length)] = Math.floor(rng() * 256); bad.push(b); }
+  for (const b of bad) {
+    try { const g = parseOnnx(b); runOnnx(g, new Float32Array(OBSERVATION.length)); } // a flip may leave a valid file
+    catch (e) { assert.match(e.message, /^onnx: |is not supported|Invalid typed array length|Offset is outside/, e.message); }
+  }
+  // A fixed32 field the reader skips (wire type 5): a valid file with one prepended still reads.
+  const extra = new Uint8Array(good.length + 5); extra.set([0x7d, 0, 0, 0, 0]); extra.set(good, 5); // field 15, wire 5
+  assert.equal(parseOnnx(extra).output, 'action_probs');
+});
+
+/** Facts of a quiet start: money, an HQ, nothing else. */
+const facts = (over = {}) => ({
+  now: 100, money: 0, owed: 0, hqHp: 1, foeHqHp: 1, own: { light: 2 }, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, hp: 400, foeHp: 0, foeGuns: 0,
+  ws: null, wsLevel: 0, wsHadAt: -Infinity, siteless: false, turrets: 0, foeWsSeen: false, foeBuildingsSeen: 0, threatAt: -Infinity, raiderNear: false,
+  hqHurtAt: -Infinity, wsHurtAt: -Infinity, lastMacroAt: 98.5, defendUntil: -Infinity, striking: false, strikeable: true, heavySeenAt: -Infinity,
+  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, placing: false, ...over,
+});
+const valid = (f) => ACTIONS.filter((a, i) => maskOf(f)[i]);
+
+test('the mask: only what can be done now (money, queue, cap, Workshop level, postures, scouts)', () => {
+  assert.deepEqual(valid(facts({ fighting: 1 })), ['wait'], 'no money, 1 fighter: only wait');
+  assert.deepEqual(valid(facts()), ['wait', 'attack_enemy'], 'two fighters: the strike can start');
+  assert.ok(!valid(facts({ striking: true })).includes('attack_enemy'), 'not while it is on');
+  assert.ok(!valid(facts({ strikeable: false })).includes('attack_enemy'), 'nothing to strike');
+  const rich = facts({ money: 5000 });
+  assert.deepEqual(valid(rich), ['wait', 'buy_light', 'buy_salvage', 'buy_buggy', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy']);
+  assert.ok(!valid(facts({ money: 5000, owed: 4990 })).includes('buy_light'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid({ ...rich, pending: 1 }).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
+  assert.ok(!valid({ ...rich, live: RULES.unitCap }).some((a) => a.startsWith('buy_')), 'the unit cap');
+  const ws = { ...rich, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 };
+  assert.ok(valid(ws).includes('buy_heavy') && !valid(ws).includes('place_workshop'), 'the Bison needs a finished Workshop; one Workshop');
+  assert.ok(!valid({ ...ws, ws: { built: 0.5, level: 1, upgrade: 0 }, wsLevel: 1 }).includes('buy_heavy'), 'not while it rises');
+  assert.ok(!valid(ws).includes('upgrade_workshop'), 'no kind needs level 2 yet: the upgrade buys nothing');
+  assert.ok(!valid({ ...rich, own: { salvage: 2 } }).includes('buy_salvage') && !valid({ ...rich, own: { buggy: 2 } }).includes('buy_buggy'), 'salvage and scout caps');
+  assert.ok(!valid({ ...rich, turrets: RULES.turretCap }).some((a) => a.endsWith('_turret')), 'the turret cap');
+  assert.ok(!valid({ ...rich, placeAt: 101 }).some((a) => a.startsWith('place_')), 'a placement retry pending');
+  assert.ok(!valid({ ...rich, placing: true }).some((a) => a.startsWith('place_')), 'a placement ordered and not yet carried out');
+  assert.ok(!valid({ ...rich, buggyAt: 130 }).includes('buy_buggy'), 'a lost scout is replaced only after the cooldown');
+  const down = valid({ ...ws, hqHp: 0 });
+  assert.ok(down.includes('buy_heavy') && !down.includes('buy_light') && !down.some((a) => a.startsWith('place_')), 'HQ down: only the Workshop builds');
+  const hit = facts({ raiderNear: true, hqHurtAt: 95 });
+  assert.ok(valid(hit).includes('defend_base'), 'defend: hit lately, a raider seen');
+  assert.ok(!valid({ ...hit, fighting: 0 }).includes('defend_base') && !valid({ ...hit, raiderNear: false }).includes('defend_base'), 'someone to send, someone to answer');
+  assert.ok(!valid({ ...hit, hqHurtAt: 80 }).includes('defend_base') && !valid({ ...hit, defendUntil: 110 }).includes('defend_base'), 'not long after the hit, not while defending');
+  assert.ok(valid({ ...ws, needsLevel2: true }).includes('upgrade_workshop'), 'the upgrade once a kind needs level 2');
+  assert.ok(valid(facts({ idleScouts: 1 })).includes('scout'), 'scout: a scout waits at home');
+});
+
+test('sampling: masked actions never come, temperature sharpens (deterministic per rng)', () => {
+  const p = ACTIONS.map((a, i) => (i === ACTION.wait ? 0.5 : i === ACTION.buy_light ? 0.3 : 0.2 / (ACTIONS.length - 2)));
+  const mask = ACTIONS.map((a) => a === 'wait' || a === 'buy_light' || a === 'scout');
+  const draw = (t, seed) => { const r = mulberry32(seed), n = {}; for (let i = 0; i < 2000; i++) { const a = ACTIONS[sample(p, mask, t, r)]; n[a] = (n[a] ?? 0) + 1; } return n; };
+  const hot = draw(1, 1), cold = draw(0.2, 1);
+  assert.deepEqual(Object.keys(hot).sort(), ['buy_light', 'scout', 'wait']);
+  assert.ok(cold.wait > hot.wait && (cold.scout ?? 0) < hot.scout, `T 0.2 nearer the top choice (${JSON.stringify(cold)} vs ${JSON.stringify(hot)})`);
+  assert.deepEqual(draw(0.5, 3), draw(0.5, 3), 'the same rng, the same draws');
+});
+
+test('observe: one value per schema entry, all within 0..1', () => {
+  const v = observe(facts({ money: 99999, now: 5000, foeHp: 0, hp: 0 }));
+  assert.equal(v.length, OBSERVATION.length);
+  assert.ok(v.every((x) => x >= 0 && x <= 1));
+});
+
+test('the model plays both bots, and the same seed gives the same duel twice (island_03)', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  const run = () => {
+    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 5 });
+    const bots = [0, 1].map((s) => createBot(s, { seed: 5 * 31 + s }));
+    const drivers = bots.map((b) => createBotDriver(b));
+    const acts = [];
+    while (!match.result && match.time < 300) {
+      for (const d of drivers) d.step(match);
+      stepMatch(match); drainEvents(match);
+      for (const b of bots) if (b.lastAction && b.lastAction !== 'wait') acts.push(`${match.time.toFixed(2)}:${b.side}:${b.lastAction}`);
+    }
+    assert.ok(bots.every((b) => b.usesModel), 'the model decides, not the fallback');
+    return { acts: acts.join(','), tanks: match.tanks.map((t) => `${t.id}:${t.x.toFixed(4)}:${t.z.toFixed(4)}:${t.hp}`).join(','), money: match.money.join(',') };
+  };
+  const a = run(), b = run();
+  assert.ok(a.acts.includes('buy_'), 'it buys');
+  assert.deepEqual(a, b);
+});
+
+test('the model follows its teacher (tools/ai/teacher.mjs) on the macro ticks of island_03 duels it plays itself', async () => {
+  const { teacher } = await import('../tools/ai/teacher.mjs');
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  let agree = 0, n = 0, acts = 0, actsAgree = 0;
+  for (const seed of [11, 12]) {
+    const match = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
+    const policy = ({ obs, mask, facts }) => {
+      const p = runOnnx(botModel(), obs);
+      let a = 0;
+      for (let i = 1; i < p.length; i++) if (mask[i] && p[i] > p[a]) a = i;
+      const t = teacher(facts, mask);
+      n++; agree += a === t;
+      if (t !== ACTION.wait) { acts++; actsAgree += a === t; }
+      return a;
+    };
+    const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, policy })));
+    while (!match.result && match.time < 600) { for (const d of drivers) d.step(match); stepMatch(match); drainEvents(match); }
+  }
+  console.log(`# model vs teacher: ${agree}/${n} macro ticks agree, ${actsAgree}/${acts} of the teacher's non-wait choices`);
+  assert.ok(agree / n >= AGREE_ALL && actsAgree / acts >= AGREE_ACTS, `agreement ${(agree / n).toFixed(3)}, on actions ${(actsAgree / acts).toFixed(3)}`);
+});

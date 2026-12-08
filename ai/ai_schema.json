@@ -1,0 +1,388 @@
+{
+  "version": 1,
+  "macroEvery": 1.5,
+  "model": {
+    "file": "rts_bot.onnx",
+    "input": "observation",
+    "output": "action_probs",
+    "batch": 1,
+    "opset": 17
+  },
+  "sampling": "p = action_probs; invalid actions masked; w = exp(log(p) / temperature); draw by w / sum(w); temperature per difficulty: RULES.bot",
+  "range": [
+    0,
+    1
+  ],
+  "observation": [
+    {
+      "index": 0,
+      "name": "money",
+      "doc": "own money / 1000"
+    },
+    {
+      "index": 1,
+      "name": "time",
+      "doc": "match time / RULES.matchTime"
+    },
+    {
+      "index": 2,
+      "name": "phase_20s",
+      "doc": "1 once the match is 20 s old"
+    },
+    {
+      "index": 3,
+      "name": "phase_60s",
+      "doc": "1 once the match is 60 s old"
+    },
+    {
+      "index": 4,
+      "name": "phase_240s",
+      "doc": "1 once the match is 240 s old"
+    },
+    {
+      "index": 5,
+      "name": "phase_300s",
+      "doc": "1 once the match is 300 s old"
+    },
+    {
+      "index": 6,
+      "name": "own_hq_hp",
+      "doc": "own HQ health share"
+    },
+    {
+      "index": 7,
+      "name": "enemy_hq_hp",
+      "doc": "enemy HQ health share"
+    },
+    {
+      "index": 8,
+      "name": "own_light",
+      "doc": "own live light units (also in a door) / COUNT_SCALE"
+    },
+    {
+      "index": 9,
+      "name": "own_heavy",
+      "doc": "own live heavy units (also in a door) / COUNT_SCALE"
+    },
+    {
+      "index": 10,
+      "name": "own_salvage",
+      "doc": "own live salvage units (also in a door) / COUNT_SCALE"
+    },
+    {
+      "index": 11,
+      "name": "own_buggy",
+      "doc": "own live buggy units (also in a door) / COUNT_SCALE"
+    },
+    {
+      "index": 12,
+      "name": "enemy_light",
+      "doc": "enemy light units in sight or seen lately / COUNT_SCALE"
+    },
+    {
+      "index": 13,
+      "name": "enemy_heavy",
+      "doc": "enemy heavy units in sight or seen lately / COUNT_SCALE"
+    },
+    {
+      "index": 14,
+      "name": "enemy_salvage",
+      "doc": "enemy salvage units in sight or seen lately / COUNT_SCALE"
+    },
+    {
+      "index": 15,
+      "name": "enemy_buggy",
+      "doc": "enemy buggy units in sight or seen lately / COUNT_SCALE"
+    },
+    {
+      "index": 16,
+      "name": "queue_busy",
+      "doc": "1 when a unit is in the own build queue"
+    },
+    {
+      "index": 17,
+      "name": "unit_room",
+      "doc": "(RULES.unitCap - live - queued) / RULES.unitCap"
+    },
+    {
+      "index": 18,
+      "name": "fighting",
+      "doc": "own gun units taking orders and not pulled back / COUNT_SCALE"
+    },
+    {
+      "index": 19,
+      "name": "combat",
+      "doc": "own gun units taking orders (also pulled back) / COUNT_SCALE"
+    },
+    {
+      "index": 20,
+      "name": "army_ratio",
+      "doc": "own gun units health / (own + seen enemy); 0.5 when both are 0"
+    },
+    {
+      "index": 21,
+      "name": "outnumbered",
+      "doc": "1 when the enemy has more gun units (seen) than it has"
+    },
+    {
+      "index": 22,
+      "name": "ws_state",
+      "doc": "own Workshop: 0 none, 0.5 rising, 1 finished"
+    },
+    {
+      "index": 23,
+      "name": "ws_level",
+      "doc": "own Workshop level / 2"
+    },
+    {
+      "index": 24,
+      "name": "ws_upgrading",
+      "doc": "1 while the own Workshop is being upgraded"
+    },
+    {
+      "index": 25,
+      "name": "ws_lost_long",
+      "doc": "1 when its Workshop fell more than SAVE_HOLD s ago and none stands"
+    },
+    {
+      "index": 26,
+      "name": "siteless",
+      "doc": "1 when the last Workshop placement found no site"
+    },
+    {
+      "index": 27,
+      "name": "turrets",
+      "doc": "own turrets / RULES.turretCap"
+    },
+    {
+      "index": 28,
+      "name": "enemy_ws_seen",
+      "doc": "1 when a standing enemy Workshop was seen"
+    },
+    {
+      "index": 29,
+      "name": "enemy_buildings_seen",
+      "doc": "standing enemy buildings seen (not the HQ) / 5"
+    },
+    {
+      "index": 30,
+      "name": "threat_near_hq",
+      "doc": "enemy seen near the own HQ: 1 just now, 0 after THREAT_FOR s"
+    },
+    {
+      "index": 31,
+      "name": "raider_near",
+      "doc": "1 when a seen enemy is within reach of the own HQ or Workshop"
+    },
+    {
+      "index": 32,
+      "name": "hq_hit_recent",
+      "doc": "own HQ hit: 1 just now, 0 after RECENT s"
+    },
+    {
+      "index": 33,
+      "name": "base_hit_fresh",
+      "doc": "1 when the own HQ or Workshop lost health since the previous macro tick"
+    },
+    {
+      "index": 34,
+      "name": "defending",
+      "doc": "defence left / DEFEND_FOR"
+    },
+    {
+      "index": 35,
+      "name": "striking",
+      "doc": "1 while the strike is on"
+    },
+    {
+      "index": 36,
+      "name": "heavy_seen_recent",
+      "doc": "an enemy Workshop unit (Bison) seen: 1 just now, 0 after RECENT s"
+    },
+    {
+      "index": 37,
+      "name": "ever_salvage",
+      "doc": "1 once it has had a salvage tank"
+    },
+    {
+      "index": 38,
+      "name": "wrecks",
+      "doc": "salvageable wrecks on the map / 5"
+    },
+    {
+      "index": 39,
+      "name": "buggy_ready",
+      "doc": "1 when a lost scout may be replaced"
+    },
+    {
+      "index": 40,
+      "name": "idle_scouts",
+      "doc": "own scouts waiting at home / BUGGY_MAX"
+    },
+    {
+      "index": 41,
+      "name": "afford_light",
+      "doc": "1 when money minus repair owed pays a light"
+    },
+    {
+      "index": 42,
+      "name": "afford_heavy",
+      "doc": "1 when money minus repair owed pays a heavy"
+    },
+    {
+      "index": 43,
+      "name": "afford_salvage",
+      "doc": "1 when money minus repair owed pays a salvage"
+    },
+    {
+      "index": 44,
+      "name": "afford_buggy",
+      "doc": "1 when money minus repair owed pays a buggy"
+    },
+    {
+      "index": 45,
+      "name": "spare_light",
+      "doc": "1 when money minus repair owed minus SPARE pays a light"
+    },
+    {
+      "index": 46,
+      "name": "spare_heavy",
+      "doc": "1 when money minus repair owed minus SPARE pays a heavy"
+    },
+    {
+      "index": 47,
+      "name": "spare_salvage",
+      "doc": "1 when money minus repair owed minus SPARE pays a salvage"
+    },
+    {
+      "index": 48,
+      "name": "spare_buggy",
+      "doc": "1 when money minus repair owed minus SPARE pays a buggy"
+    },
+    {
+      "index": 49,
+      "name": "afford_workshop",
+      "doc": "1 when money pays the Workshop"
+    },
+    {
+      "index": 50,
+      "name": "spare_upgrade",
+      "doc": "1 when money minus owed minus SPARE pays the upgrade"
+    },
+    {
+      "index": 51,
+      "name": "spare_gun_turret",
+      "doc": "1 when money minus owed minus SPARE pays a gun turret"
+    },
+    {
+      "index": 52,
+      "name": "spare_rocket_turret",
+      "doc": "1 when money minus owed minus SPARE pays a rocket turret"
+    },
+    {
+      "index": 53,
+      "name": "valid_buy_light",
+      "doc": "1 when buy_light is valid now (the mask)"
+    },
+    {
+      "index": 54,
+      "name": "valid_buy_heavy",
+      "doc": "1 when buy_heavy is valid now (the mask)"
+    },
+    {
+      "index": 55,
+      "name": "valid_buy_salvage",
+      "doc": "1 when buy_salvage is valid now (the mask)"
+    },
+    {
+      "index": 56,
+      "name": "valid_buy_buggy",
+      "doc": "1 when buy_buggy is valid now (the mask)"
+    },
+    {
+      "index": 57,
+      "name": "valid_place_workshop",
+      "doc": "1 when place_workshop is valid now (the mask)"
+    },
+    {
+      "index": 58,
+      "name": "valid_upgrade_workshop",
+      "doc": "1 when upgrade_workshop is valid now (the mask)"
+    },
+    {
+      "index": 59,
+      "name": "valid_place_gun_turret",
+      "doc": "1 when place_gun_turret is valid now (the mask)"
+    },
+    {
+      "index": 60,
+      "name": "valid_place_rocket_turret",
+      "doc": "1 when place_rocket_turret is valid now (the mask)"
+    },
+    {
+      "index": 61,
+      "name": "valid_defend_base",
+      "doc": "1 when defend_base is valid now (the mask)"
+    },
+    {
+      "index": 62,
+      "name": "valid_attack_enemy",
+      "doc": "1 when attack_enemy is valid now (the mask)"
+    },
+    {
+      "index": 63,
+      "name": "valid_scout",
+      "doc": "1 when scout is valid now (the mask)"
+    }
+  ],
+  "actions": [
+    {
+      "index": 0,
+      "name": "wait"
+    },
+    {
+      "index": 1,
+      "name": "buy_light"
+    },
+    {
+      "index": 2,
+      "name": "buy_heavy"
+    },
+    {
+      "index": 3,
+      "name": "buy_salvage"
+    },
+    {
+      "index": 4,
+      "name": "buy_buggy"
+    },
+    {
+      "index": 5,
+      "name": "place_workshop"
+    },
+    {
+      "index": 6,
+      "name": "upgrade_workshop"
+    },
+    {
+      "index": 7,
+      "name": "place_gun_turret"
+    },
+    {
+      "index": 8,
+      "name": "place_rocket_turret"
+    },
+    {
+      "index": 9,
+      "name": "defend_base"
+    },
+    {
+      "index": 10,
+      "name": "attack_enemy"
+    },
+    {
+      "index": 11,
+      "name": "scout"
+    }
+  ]
+}
