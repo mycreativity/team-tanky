@@ -20,6 +20,8 @@
 //     under way counts as 1) the button is 'locked': greyed, a small lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
 //     level-1 Workshop) in place of the picture; still tappable (the caller flashes [Build] or selects the Workshop). A small badge
 //     at the bottom left says where a kind comes from (the HQ's flag or the Workshop's hangar).
+//   - story 11: with the own HQ destroyed (`hqUp` false) a kind bought at the HQ is 'locked' too, its line "Needs HQ" (the match goes
+//     on while a Workshop stands; the sim refuses those buys 'locked').
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
 // its bar in steps of FILL_STEPS); a frame allocates nothing unless one of them changed. The pure
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
@@ -57,12 +59,13 @@ export function liveOf(units, side) {
   return n;
 }
 
-/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked). */
-export const isLocked = (kind, wsLevel = Infinity) => KINDS[kind]?.buyAt === 'workshop' && wsLevel < KINDS[kind].needLevel;
+/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked) and the own HQ up or not (`hqUp`). */
+export const isLocked = (kind, wsLevel = Infinity, hqUp = true) => (KINDS[kind]?.buyAt === 'workshop' ? wsLevel < KINDS[kind].needLevel : !hqUp);
 
-/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level; '' when not locked. */
-export function lockNote(kind, wsLevel = Infinity) {
-  if (!isLocked(kind, wsLevel)) return '';
+/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level, "Needs HQ" for an HQ kind with the HQ down; '' when not locked. */
+export function lockNote(kind, wsLevel = Infinity, hqUp = true) {
+  if (!isLocked(kind, wsLevel, hqUp)) return '';
+  if (KINDS[kind]?.buyAt !== 'workshop') return 'Needs HQ';
   return wsLevel >= 1 ? 'Needs Workshop upgrade' : 'Needs Workshop';
 }
 
@@ -70,9 +73,9 @@ export function lockNote(kind, wsLevel = Infinity) {
  * A buy button's look into `out`: `state` 'locked' | 'full' | 'queue' | 'ready' | 'short' and `fill` (0 to 1, how
  * much of the price `money` covers; 1 when ready or full). `queued`: the queue of the kind's own building; `wsLevel` see the header.
  */
-export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity) {
+export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity, hqUp = true) {
   const cost = RULES.cost[kind];
-  out.state = isLocked(kind, wsLevel) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
+  out.state = isLocked(kind, wsLevel, hqUp) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
   out.fill = out.state === 'short' ? Math.max(0, Math.min(1, (Number.isFinite(money) ? money : 0) / cost)) : 1;
   return out;
 }
@@ -154,7 +157,7 @@ export function createBuyPanel(parent, { onBuy }) {
     buttons: group,
     /** The button of `kind` (for tests and the caller's flashes). */
     button: (kind) => buttons.find((k) => k.kind === kind)?.b ?? null,
-    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity } = {}) {
+    update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true } = {}) {
       const whole = wholeMoney(cash), r = Number.isFinite(rate) ? Math.round(rate) : 0;
       if (whole !== shown.money) { shown.money = whole; amount.textContent = String(whole); }
       if (r !== shown.rate) { shown.rate = r; rateEl.textContent = `+${r}/s`; }
@@ -163,8 +166,8 @@ export function createBuyPanel(parent, { onBuy }) {
       queueInfoInto(build, _q, buildWs);
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
       for (const k of buttons) {
-        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel);
-        const note = lockNote(k.kind, wsLevel);
+        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel, hqUp);
+        const note = lockNote(k.kind, wsLevel, hqUp);
         if (s.state !== k.state || note !== k.note) {
           k.state = s.state; k.note = note;
           k.b.dataset.state = s.state;

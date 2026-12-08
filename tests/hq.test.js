@@ -169,7 +169,7 @@ test('at matchTime the HQ with less hp loses (damage); equal hp is a draw', () =
   m.hqs[0].hp = 50;
   assert.deepEqual(duelResult(m), { winner: 1, reason: 'damage' });
   m.hqs[0].hp = 100;
-  assert.deepEqual(duelResult(m), { winner: null, reason: 'draw' });
+  assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
 test('RULES.matchTime is 900 and duelStart is none, startMoney 200', () => {
@@ -190,13 +190,14 @@ test('a match that a tank cannot afford to continue is not eliminated: no tanks,
   assert.equal(m.result, null);
 });
 
-test('stats ignore the HQ destroyed event', () => {
+test('stats: the HQ destroyed event only sets hqLostAt (story 11)', () => {
   const m = matchWith(sited(), [], 'duel');
   m.stats = createStats();
+  m.time = 12.34;
   m.events.push({ type: 'destroyed', id: -2, side: 1, kind: 'hq', x: 0, z: 0, heading: 0, by: 1 });
   tallyStep(m, 0);
   assert.deepEqual(m.stats[0], createStats()[0]);
-  assert.deepEqual(m.stats[1], createStats()[1]);
+  assert.deepEqual(m.stats[1], { ...createStats()[1], hqLostAt: 12.3 });
 });
 
 test('encodeFull and encodeSnap carry hq hit points', () => {

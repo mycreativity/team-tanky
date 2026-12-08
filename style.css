@@ -466,6 +466,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: right center; }
 #match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: left center; }
 #match-hud .hq-low .hq-fill { background: var(--danger); }
+#match-hud .hq-ws { box-shadow: 0 0 0 1px var(--danger); } /* story 11: the HQ is down, the meter shows the Workshop left */
 #match-hud .match-clock { display: flex; align-items: center; gap: var(--space-1); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 #match-hud .match-clock-icon { flex: none; opacity: 0.85; }
 #match-hud .match-clock-late { color: var(--late); }

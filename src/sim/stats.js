@@ -5,7 +5,8 @@
 // match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, buildSpent, boughtBy, lostBy} (the last two per kind),
 // plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
 // destroyed and lost count units), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
-// and first reached level 2, null if never; from the 'finished' and 'upgraded' events).
+// and first reached level 2, null if never; from the 'finished' and 'upgraded' events), hqLostAt (story 11: match seconds when the
+// side's HQ fell, null if never; the match may go on while a Workshop stands).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
@@ -16,7 +17,7 @@
 //     earlier shell, damage 0) still counts: it was an accurate shot. Each hit is a shell
 //     fired earlier by the same side, so hits never exceed shots;
 //   - 'salvaged' (salvage.js): its `value` (the money paid) for the side of the salvage tank, `salvaged` money;
-//   - 'destroyed' of kind 'hq' (an HQ, src/sim/hq.js) is not a tank and counts for nothing;
+//   - 'destroyed' of kind 'hq' (an HQ, src/sim/hq.js) is not a tank: it only sets hqLostAt;
 //   - 'destroyed': one lost for the victim's side and one destroyed for the other. Counted from
 //     the victim only (the shooter may be gone), so one side's destroyed always equals the
 //     other's lost;
@@ -29,7 +30,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, workshopAt: null, workshopL2At: null }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, workshopAt: null, workshopL2At: null, hqLostAt: null }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -65,7 +66,9 @@ export function tallyStep(match, from) {
     } else if (e.type === 'destroyed' && isStructureId(e.id) && isSide(e.side)) {
       stats[e.side].structuresLost++;
       stats[1 - e.side].structuresDestroyed++;
-    } else if (e.type === 'destroyed' && e.kind !== 'hq' && isSide(e.side)) {
+    } else if (e.type === 'destroyed' && e.kind === 'hq' && isSide(e.side)) {
+      stats[e.side].hqLostAt ??= Math.round(match.time * 10) / 10;
+    } else if (e.type === 'destroyed' && isSide(e.side)) {
       stats[e.side].lost++;
       if (e.kind in stats[e.side].lostBy) stats[e.side].lostBy[e.kind]++;
       stats[1 - e.side].destroyed++;

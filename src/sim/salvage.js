@@ -299,8 +299,9 @@ function lifting(match, t) {
   }
 }
 
-/** The base building of `side` when it has a salvage door (a footprint), else null. */
+/** The base building of `side` when it has a salvage door (a footprint) and stands, else null (a fallen HQ: the load is dropped at the ruin, story 11). */
 function dockSite(match, side) {
+  if (match.hqs?.[side]?.hp <= 0) return null;
   const site = (match.level.baseSites ?? []).find((s) => s.side === side);
   return site?.length ? site : null;
 }

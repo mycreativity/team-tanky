@@ -89,7 +89,7 @@ const E = {
   'structure.workshop.upgradeCost': 'Price of the Workshop upgrade to level 2 (the Scorpion unlock). Higher: the Scorpion comes later.',
   'structure.workshop.upgradeTime': 'Seconds the Workshop upgrade takes. The Workshop keeps building and repairing meanwhile. Higher: a longer wait for the Scorpion.',
   'structure.workshop.upgradeHp': 'Health the upgrade adds to the Workshop (to its maximum and its current health; damage taken stays taken). Higher: a level-2 Workshop is harder to raid.',
-  'hq.hp': 'Hit points of each side\'s base. Destroying the enemy base wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
+  'hq.hp': 'Hit points of each side\'s base (HQ). Destroying it and every enemy Workshop wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
   'hq.defence.range': `Metres from the base footprint within which its ${H} rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.`,
   'hq.defence.damage': `Hit points a ${H} rocket takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.`,
   'hq.defence.reload': `Seconds between two ${H} rockets. Higher: fires less often; lower: a stream of rockets.`,
