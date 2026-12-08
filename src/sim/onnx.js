@@ -21,7 +21,7 @@ function reader(buf, pos = 0, end = buf.length) {
     f32() { const v = view.getFloat32(pos, true); pos += 4; return v; },
     sub() { const n = r.varint(), s = reader(buf, pos, pos + n); pos += n; return s; },
     skip(wire) {
-      if (wire === 0) r.varint(); else if (wire === 1) pos += 8; else if (wire === 2) pos += r.varint(); else if (wire === 5) pos += 4;
+      if (wire === 0) r.varint(); else if (wire === 1) pos += 8; else if (wire === 2) { const n = r.varint(); pos += n; } // not `pos += r.varint()`: that reads pos before the length else if (wire === 5) pos += 4;
       else throw new Error(`onnx: wire type ${wire}`);
     },
     /** Calls fn(field, wire) for every field; fn returns false to skip it. */

@@ -1,0 +1,118 @@
+// Unity Sentis example for the Team Tanky macro policy (story 12): loads rts_bot.onnx, builds the observation in the order of
+// ai/ai_schema.json (the same vector src/sim/bot_brain.js builds), masks invalid actions and samples one with a temperature.
+// Written against Unity Sentis 2.x (com.unity.sentis; in Unity 6.2+ the package is called Inference Engine, namespace
+// Unity.InferenceEngine: same calls). Import rts_bot.onnx into Assets and assign it to `modelAsset`.
+// Your game fills a BotFacts each macro tick (every 1.5 s) from what the bot's side sees; Decide() returns the action index.
+// Keep the constants below equal to the game's RULES (src/sim/rules.js) the model was trained with.
+using System;
+using System.Linq;
+using Unity.Sentis;
+using UnityEngine;
+
+public enum BotAction { Wait, BuyLight, BuyHeavy, BuySalvage, BuyBuggy, PlaceWorkshop, UpgradeWorkshop, PlaceGunTurret, PlaceRocketTurret, DefendBase, AttackEnemy, Scout }
+
+/// <summary>What the bot's side knows this tick (src/sim/bot.js macroFacts). Times in match seconds; never seen = float.NegativeInfinity.</summary>
+public class BotFacts
+{
+    public static readonly string[] Kinds = { "light", "heavy", "salvage", "buggy" }; // kinds.js UNIT_KINDS order
+    public float now, money, owed, hqHp = 1, foeHqHp = 1;          // hp as shares 0..1
+    public int[] own = new int[4], foe = new int[4];               // live own units per kind (also in a door); enemies seen or remembered
+    public int pending, live, combat, fighting, foeGuns, turrets, foeBuildingsSeen, wrecks, idleScouts;
+    public float hp, foeHp;                                        // summed health of own gun units / seen enemy non-scouts
+    public bool hasWorkshop; public float wsBuilt; public int wsLevel; public bool wsUpgrading;
+    public float wsHadAt = float.NegativeInfinity, threatAt = float.NegativeInfinity, hqHurtAt = float.NegativeInfinity, wsHurtAt = float.NegativeInfinity;
+    public float lastMacroAt = float.NegativeInfinity, defendUntil = float.NegativeInfinity, heavySeenAt = float.NegativeInfinity, buggyAt = float.NegativeInfinity;
+    public float placeAt = float.NegativeInfinity, upgradeAt = float.NegativeInfinity;
+    public bool siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, anyKindNeedsLevel2;
+}
+
+public class UnityBotController : MonoBehaviour
+{
+    public ModelAsset modelAsset;
+    [Range(0.05f, 3f)] public float temperature = 0.5f; // RULES.bot: easy 1.2, normal 0.5, hard 0.2
+    public int seed = 1;
+
+    // RULES the model was trained with (src/sim/rules.js) and the brain's constants (src/sim/bot_brain.js).
+    const float MatchTime = 900, UnitCap = 8, TurretCap = 4, Reserve = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
+    static readonly float[] Phases = { 20, 60, 240, 300 };
+    static readonly float[] Cost = { 100, 250, 150, 60 };          // light, heavy, salvage, buggy
+    static readonly bool[] AtWorkshop = { false, true, false, false };
+    const float WorkshopCost = 300, UpgradeCost = 200, GunTurretCost = 150, RocketTurretCost = 200;
+
+    Worker worker;
+    System.Random rng;
+
+    void Start()
+    {
+        worker = new Worker(ModelLoader.Load(modelAsset), BackendType.CPU);
+        rng = new System.Random(seed);
+    }
+
+    void OnDestroy() => worker?.Dispose();
+
+    static float Clamp(float v) => float.IsNaN(v) ? 0 : Mathf.Clamp01(v);
+    static float Recently(float now, float at, float win) => Clamp(1 - (now - at) / win);
+    static float B(bool v) => v ? 1 : 0;
+    static bool Afford(float money, float cost) => money >= cost - 1e-6f;
+
+    /// <summary>The observation vector, ai/ai_schema.json order (53 values).</summary>
+    public static float[] Observe(BotFacts f)
+    {
+        var v = new System.Collections.Generic.List<float> { f.money / 1000, f.now / MatchTime };
+        foreach (var s in Phases) v.Add(B(f.now >= s));
+        v.Add(f.hqHp); v.Add(f.foeHqHp);
+        for (int k = 0; k < 4; k++) v.Add(f.own[k] / UnitCap);
+        for (int k = 0; k < 4; k++) v.Add(f.foe[k] / UnitCap);
+        v.Add(B(f.pending > 0)); v.Add((UnitCap - f.live - f.pending) / UnitCap);
+        v.Add(f.fighting / UnitCap); v.Add(f.combat / UnitCap);
+        v.Add(f.hp + f.foeHp > 0 ? f.hp / (f.hp + f.foeHp) : 0.5f); v.Add(B(f.foeGuns > f.combat));
+        v.Add(!f.hasWorkshop ? 0 : f.wsBuilt >= 1 ? 1 : 0.5f); v.Add(f.hasWorkshop ? f.wsLevel / 2f : 0); v.Add(B(f.hasWorkshop && f.wsUpgrading));
+        v.Add(B(!f.hasWorkshop && !float.IsNegativeInfinity(f.wsHadAt) && f.now - f.wsHadAt > SaveHold)); v.Add(B(f.siteless));
+        v.Add(f.turrets / TurretCap); v.Add(B(f.foeWsSeen)); v.Add(f.foeBuildingsSeen / 5f);
+        v.Add(Recently(f.now, f.threatAt, ThreatFor)); v.Add(B(f.raiderNear)); v.Add(Recently(f.now, f.hqHurtAt, Recent));
+        v.Add(B(Mathf.Max(f.hqHurtAt, f.wsHurtAt) > f.lastMacroAt)); v.Add((f.defendUntil - f.now) / DefendFor); v.Add(B(f.striking));
+        v.Add(Recently(f.now, f.heavySeenAt, Recent)); v.Add(B(f.everSalvage)); v.Add(f.wrecks / 5f); v.Add(B(f.now >= f.buggyAt)); v.Add(f.idleScouts / BuggyMax);
+        float free = f.money - f.owed;
+        for (int k = 0; k < 4; k++) v.Add(B(Afford(free, Cost[k])));
+        for (int k = 0; k < 4; k++) v.Add(B(Afford(free - Reserve, Cost[k])));
+        v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Reserve >= UpgradeCost)); v.Add(B(free - Reserve >= GunTurretCost)); v.Add(B(free - Reserve >= RocketTurretCost));
+        return v.Select(Clamp).ToArray();
+    }
+
+    /// <summary>Which actions are valid now (BotAction order); Wait always is. Same rules as bot_brain.js maskOf.</summary>
+    public static bool[] Mask(BotFacts f)
+    {
+        float free = f.money - f.owed;
+        bool room = f.pending == 0 && f.live + f.pending < UnitCap;
+        bool Buy(int k) => room && Afford(free, Cost[k]) && (AtWorkshop[k] ? (f.hasWorkshop && f.wsBuilt >= 1 ? f.wsLevel : 0) >= 1 : f.hqHp > 0)
+            && !(k == 2 && f.own[2] >= SalvageMax) && !(k == 3 && f.own[3] >= BuggyMax);
+        bool Turret(float cost) => f.hqHp > 0 && f.turrets < TurretCap && free >= cost && f.now >= f.placeAt;
+        return new[] {
+            true, Buy(0), Buy(1), Buy(2), Buy(3),
+            !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt,
+            f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.anyKindNeedsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
+            Turret(GunTurretCost), Turret(RocketTurretCost),
+            f.fighting > 0 && f.raiderNear,
+            !f.striking && f.fighting >= 2 && f.strikeable,
+            f.idleScouts > 0,
+        };
+    }
+
+    /// <summary>One macro decision: run the model, mask, sample with the temperature (log p / T, renormalised).</summary>
+    public BotAction Decide(BotFacts f)
+    {
+        float[] obs = Observe(f);
+        using var input = new Tensor<float>(new TensorShape(1, obs.Length), obs);
+        worker.Schedule(input);
+        using var output = (worker.PeekOutput("action_probs") as Tensor<float>).ReadbackAndClone();
+        float[] p = output.DownloadToArray();
+        bool[] mask = Mask(f);
+        double max = double.NegativeInfinity, sum = 0;
+        var w = new double[p.Length];
+        for (int i = 0; i < p.Length; i++) if (mask[i]) max = Math.Max(max, Math.Log(Math.Max(p[i], 1e-30)) / temperature);
+        for (int i = 0; i < p.Length; i++) if (mask[i]) sum += w[i] = Math.Exp(Math.Log(Math.Max(p[i], 1e-30)) / temperature - max);
+        double r = rng.NextDouble() * sum;
+        for (int i = 0; i < p.Length; i++) if (mask[i] && (r -= w[i]) < 0) return (BotAction)i;
+        return BotAction.Wait;
+    }
+}

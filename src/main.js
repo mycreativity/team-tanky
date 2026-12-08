@@ -233,7 +233,11 @@ async function main() {
   // ?admin's balance values: the offline match only (online play and the server never read them).
   // Constants derived from RULES at module load would not see them: match.js START_GAP and
   // SPAWN_CLEAR, audio/board.js SHELL_SPEED and audio/mix.js CRATER_* now read RULES at use.
-  if (params.has('vsbot')) botMod = await import('./sim/bot.js'); // only the test match needs the computer
+  if (params.has('vsbot')) {
+    botMod = await import('./sim/bot.js'); // only the test match needs the computer
+    // Its macro model (story 12): the same file the server's bot reads; without it the bot plays its fallback (logged once).
+    try { (await import('./sim/bot_brain.js')).loadBotModel(await (await fetch('ai/rts_bot.onnx')).arrayBuffer()); } catch (e) { console.warn(`bot: ai/rts_bot.onnx not loaded: ${e.message}`); }
+  }
   const overridden = sandbox ? applyStored(defaultStorage(), RULES, snapshot(RULES)) : 0;
   const wear = createWearMap(level, { renderer: stage.renderer, cell: WEAR_CELL[quality.tracks], atlas });
   const terrain = createTerrainView(level, stage.renderer, quality, ground, { wear });

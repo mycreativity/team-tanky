@@ -77,6 +77,16 @@ const FEATURES = [
 ];
 export const OBSERVATION = FEATURES.map(([name, doc]) => ({ name, doc }));
 
+/** ai/ai_schema.json's text: the data contract for every engine (tools/ai/schema.mjs writes it; a test keeps it current). */
+export const schemaJson = () => `${JSON.stringify({
+  version: SCHEMA_VERSION, macroEvery: MACRO_EVERY,
+  model: { file: 'rts_bot.onnx', input: 'observation', output: 'action_probs', batch: 1, opset: 17 },
+  sampling: 'p = action_probs; invalid actions masked; w = exp(log(p) / temperature); draw by w / sum(w); temperature per difficulty: RULES.bot',
+  range: [0, 1], // every observation value, clamped
+  observation: OBSERVATION.map((o, index) => ({ index, ...o })),
+  actions: ACTIONS.map((name, index) => ({ index, name })),
+}, null, 2)}\n`;
+
 /** The observation vector of facts `f` (OBSERVATION order, each clamped to 0..1). */
 export function observe(f) {
   const v = new Float32Array(FEATURES.length);

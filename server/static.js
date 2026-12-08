@@ -33,7 +33,7 @@ import { pipeline } from 'node:stream';
 const gzip = promisify(zlib.gzip);
 
 const TOP_FILES = new Set(['index.html', 'style.css', 'version.txt']);
-const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels']);
+const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels', 'ai']); // ai/: the bot's model and schema (story 12), fetched by the sandbox
 const SERVER_ONLY = new Set(); // under src/ but never loaded by the page (none now)
 const GZIP_MIN = 1024; // bytes
 
@@ -53,6 +53,7 @@ const MIME = {
   '.u16': 'application/octet-stream',
   '.bin': 'application/octet-stream',
   '.wasm': 'application/wasm',
+  '.onnx': 'application/octet-stream', // the bot's macro model (story 12)
   '.m4a': 'audio/mp4', // sound (AAC), not gzipped: already compressed
   '.mp3': 'audio/mpeg',
 };
