@@ -19,7 +19,10 @@
 //   shells    the shells in flight at render time ({id, from, to, t0, flight}); a shell is
 //             kept until render time passes its landing, even after the server dropped it
 //   wrecks    [{id, side, kind, x, z, heading, turret}] (a destroyed tank's turret is its last
-//             drawn one: the 'destroyed' event does not carry it)
+//             drawn one: the 'destroyed' event does not carry it); a snapshot's `wrecks` list (the
+//             server's fog memory, story 14: sent when the side's known wrecks changed) replaces it when due
+//   ghosts    the remembered enemy units under the fog (story 14: frozen, `memory` true), the due
+//             snapshot's, without any id that is among `units` (draw them, never tap or count them)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   soot      [{x, z, r}] the permanent soot marks, likewise
 //   hq        [side 0, side 1] hit points of the HQs: the last full state's, then each snapshot's as it
@@ -113,6 +116,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let soot = [];
+  let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
+  const ghostsShown = []; // ghosts without the live units' ids, reused every frame
+  const liveIds = new Set();
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
   const eased = new Map(); // id -> {built, hp} as last drawn
   let easedAt = null;
@@ -141,6 +147,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     soot = [];
+    ghosts = [];
     structures = [];
     eased.clear(); easedAt = null;
     hq[0] = hq[1] = RULES.hq.hp;
@@ -165,6 +172,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       applyEvent(e);
       if (out && (effects || !EFFECTS.has(e.type))) out.push(e);
     }
+    if (p.wrecks) wrecks = p.wrecks.map((w) => ({ ...w })); // copies: a wreckMoved event moves them
+    if (p.ghosts) ghosts = p.ghosts;
     due.count = Math.max(due.count, p.stampEnd);
   }
 
@@ -231,6 +240,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       soot = f.soot.map((c) => ({ ...c }));
+      ghosts = f.ghosts;
       structures = f.structures;
       hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
       routes = f.routes ?? {};
@@ -263,7 +273,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       build = s.build ?? build; if ('buildWs' in s) buildWs = s.buildWs;
       time = s.time ?? null;
       lastT = s.t;
-      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null });
+      pending.push({ t: s.t, events: s.events ?? [], stampEnd: log.count, hq: s.hq ?? null, wrecks: s.wrecks ?? null, ghosts: s.ghosts });
       if (pending.length > MAX_PENDING) release(pending.shift(), null, false); // no frames for a while
     },
 
@@ -285,13 +295,17 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null; }
         lastDrawn.set(u.id, u);
       }
+      liveIds.clear();
+      for (const u of units) liveIds.add(u.id);
+      ghostsShown.length = 0;
+      for (const g of ghosts) if (!liveIds.has(g.id)) ghostsShown.push(g);
       const flying = [];
       for (const [id, sh] of shells) {
         if (rt > sh.t0 + sh.flight) shells.delete(id);
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, ghosts: ghostsShown, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
