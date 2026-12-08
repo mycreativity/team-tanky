@@ -10,9 +10,8 @@ Owner, 8 December 2026:
 1. Shell start, flash and smoke leave the barrel tip along the head's direction: tanks (already: RULES muzzleForward along the turret), the Badger (`muzzleForward` 3.5), the Hornet turret and the HQ Hornet (2.3, `hq_defence.js` offsets `from` along the head). A turret fires only within AIM_TOLERANCE of its target (sim), the view follows the sim's `turret`. Test: `tests/tanks_kit.test.js` checks the model barrel tips against the rules.
 2. Ruin rubble and the yard scaffold use the haze (fog) material: they darken with the fog like the ground.
 3. HQ and Workshop fit the tallest unit (Mule jib 4.4 m, Jackal / Bison antennas 3.9 m): HQ block and bay raised (roof 4.6 m, bay roof 4.7 to 5.0 m), HQ door 4.4 m; Workshop eaves 4.9 m, doors 4.6 m.
-4. A visible own or enemy unit behind trees, rocks or buildings shows a light ring on a faint fill in about the occluder's tone (leaf green; stone grey within 10 m of a base). Occluded-only (GreaterDepth), boxes round the parts so the unit never ghosts on itself, near LOD only, units only (wrecks, fogged units are not drawn), off with shadows:off (the low-end switch).
+4. A visible own or enemy unit behind trees, rocks or buildings shows its own silhouette (its real meshes drawn again where something nearer is in front: GreaterDepth, stencil 1 on the unit's own visible pixels keeps it off the unit itself) as a light ring on a faint fill. Tint by what is in front, found per unit by walking the line to the camera (`createOccluders` in `tank_view.js`): trees and bushes leaf green, buildings (bases, structures, ruins) and rocks stone grey. Near LOD only, live units only, off with shadows:off. Needs the stencil buffer (stage renderer and the effects target).
 
 ## Notes
-- HQ `muzzleHeight` stays 6 m (the launcher pivot moved up with the raised roof, so the view is about 1 m above the sim's start; kept so the seeded bot bars hold).
+- The barrel tip is view-only (`barrelTip` in `combat_fx.js`): the sim shell keeps its start; the drawn shell eases from the tip onto the sim path over 6 m. HQ launcher drawn 1.06 m higher than the sim's `muzzleHeight` (raised roof).
 - BASE_HQ collider height stays 3.6 m (sight); the model is taller.
-- The Hornet's pitch is not added to the muzzle point (tips 0.3 rad: about 0.7 m high at the mouths).

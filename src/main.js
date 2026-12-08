@@ -888,7 +888,7 @@ async function loadModels(names) {
 function createSandbox(level, stage, terrain, models, wear, presetName, audio, cues, hints, bases) {
   let nav = buildNavGrid(level); // the match changes it (wrecks block their cells)
   let match = createMatch(level, nav, { mode: 'duel' });
-  const tanks = createTankView(stage, level, models, { terrain });
+  const tanks = createTankView(stage, level, models, { terrain, buildings: () => match.structures ?? [] });
   stage.scene.add(tanks.group);
   const spray = createSprayView(level, nav); // reads the mud only, which a match never changes
   stage.scene.add(spray.points);
