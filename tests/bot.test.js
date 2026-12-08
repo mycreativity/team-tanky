@@ -122,9 +122,9 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 12;
   const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic): 4 base kills before story 06; with the Workshop (300, no Bison before it, saved for from about
-  // minute 3) 2 base kills (seeds 2 and 12), the rest the 900 s damage tiebreak, wins 3 / 9.
-  assert.ok((reasons.base ?? 0) >= 2, `base kills still happen (${JSON.stringify(reasons)})`);
+  // Seeds 1-12 (deterministic): 4 base kills before story 06, and 4 with the Workshop (placed at about 196 s, saved for right
+  // after the first salvage tank, the scout after it), wins 3 / 9.
+  assert.ok((reasons.base ?? 0) >= N / 3, `base kills still happen (${JSON.stringify(reasons)})`);
   assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
 });
 
@@ -136,7 +136,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     for (const side of [0, 1]) {
       const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
       const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
-      assert.ok(placed && placed.time < 360, `side ${side} places its Workshop in the first 6 minutes (${placed?.time}; the old opening has no money at the start)`);
+      assert.ok(placed && placed.time <= 210, `side ${side} places its Workshop as soon as the economy allows (${placed?.time} s; 196 s with the old opening's empty purse)`);
       const own = match.hqs[side], foe = match.hqs[1 - side];
       assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
       const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
@@ -416,6 +416,47 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
   assert.ok(m.tanks.filter((t) => t.side === 1).length > mine);
   nextThink(m, bot); // the bot sees the enemy a think late
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'light', 'outnumbered: a light first');
+});
+
+test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', () => {
+  const setup = () => {
+    const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
+    m.time = 61; m.money[0] = 200; // a light fits with the reserve, the Workshop (300) does not
+    return { m, bot: createBot(0, { seed: 4 }) };
+  };
+  const buy = (m, bot) => nextThink(m, bot).find((o) => o.type === 'buy' || o.type === 'place');
+  { // calm: it saves
+    const { m, bot } = setup();
+    assert.equal(buy(m, bot), undefined, 'calm: saving, no light');
+  }
+  { // an enemy near its HQ: it buys a light at once
+    const { m, bot } = setup();
+    const foe = m.tanks.find((t) => t.side === 1);
+    foe.x = m.hqs[0].x + 40; foe.z = m.hqs[0].z;
+    nextThink(m, bot);
+    assert.equal(buy(m, bot)?.kind, 'light', 'threat: the light comes first (no scout either)');
+  }
+  { // no site anywhere: it stops saving after the failed try
+    const { m, bot } = setup();
+    const radius = RULES.build.radius;
+    RULES.build.radius = -1; // no hex qualifies
+    try {
+      m.money[0] = 320;
+      assert.equal(buy(m, bot), undefined, 'the placement try finds no site');
+      m.money[0] = 200;
+      assert.equal(buy(m, bot)?.type, 'buy', 'no site: it buys again');
+    } finally { RULES.build.radius = radius; }
+  }
+  { // a lost Workshop: saved for SAVE_HOLD s at most
+    const { m, bot } = setup();
+    const ws = giveWorkshop(m, 0);
+    nextThink(m, bot);
+    ws.ruin = true; ws.hp = 0;
+    m.time += 30;
+    assert.equal(buy(m, bot), undefined, 'just lost: saving for a new one');
+    m.time += 120;
+    assert.equal(buy(m, bot)?.type, 'buy', 'lost long ago: it buys again');
+  }
 });
 
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
