@@ -33,7 +33,8 @@ import { pipeline } from 'node:stream';
 const gzip = promisify(zlib.gzip);
 
 const TOP_FILES = new Set(['index.html', 'style.css', 'version.txt']);
-const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels', 'ai']); // ai/: the bot's model and schema (story 12), fetched by the sandbox
+const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels']);
+const AI_FILES = new Set(['ai/rts_bot.onnx', 'ai/ai_schema.json']); // story 12: the bot's model and schema only (not the training or Unity sources)
 const SERVER_ONLY = new Set(); // under src/ but never loaded by the page (none now)
 const GZIP_MIN = 1024; // bytes
 
@@ -148,6 +149,7 @@ export function allowedPath(url) {
   if (parts.length === 1 && parts[0] === 'admin') return ['index.html']; // the admin app (src/main.js opens it for this path)
   if (parts.length === 1) return TOP_FILES.has(parts[0]) ? parts : null;
   if (SERVER_ONLY.has(parts.join('/'))) return null;
+  if (parts[0] === 'ai') return AI_FILES.has(parts.join('/')) ? parts : null;
   return TOP_DIRS.has(parts[0]) ? parts : null;
 }
 

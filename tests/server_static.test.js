@@ -156,3 +156,10 @@ test('/admin serves the app (index.html), /admin/ redirects to it, nothing else 
   assert.deepEqual([slash.status, slash.headers.location], [301, '/admin?x=1']);
   for (const p of ['/admin/x', '/admin/api/rules', '/admin.html', '/admin/index.html']) assert.equal((await get(p)).status, 404, p);
 });
+
+test('ai/: only the bot\'s model and schema are served (story 12), not the training or Unity sources', async () => {
+  const { allowedPath } = await import('../server/static.js');
+  assert.deepEqual(allowedPath('/ai/rts_bot.onnx?v=abc'), ['ai', 'rts_bot.onnx']);
+  assert.deepEqual(allowedPath('/ai/ai_schema.json'), ['ai', 'ai_schema.json']);
+  for (const p of ['/ai/train_and_export.py', '/ai/requirements.txt', '/ai/unity/UnityBotController.cs', '/ai/web/aiWorker.js', '/ai/']) assert.equal(allowedPath(p), null, p);
+});

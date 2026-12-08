@@ -45,6 +45,8 @@ function vary(f, rng) {
     g.hp = l * RULES.light.hp + h * RULES.heavy.hp; g.live = Math.min(RULES.unitCap, g.combat + (g.own.salvage ?? 0) + (g.own.buggy ?? 0));
   }
   if (p(0.1)) g.foeHp = rng() * 2000;
+  if (p(0.05)) g.placing = !g.placing;
+  if (p(0.1)) g.buggyAt = f.now + rng() * 120 - 60;
   if (p(0.3)) g.needsLevel2 = true; // no level-2 kind exists yet (story 01's Scorpion): the upgrade is still learned
   if (p(0.15) && g.ws) g.ws = { ...g.ws, built: 1 };
   return g;

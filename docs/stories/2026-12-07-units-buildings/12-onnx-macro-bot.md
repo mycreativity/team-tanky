@@ -63,3 +63,7 @@ The model plays like its teacher; on fresh seeds both are better balanced than t
 ### The bar test after the coordinator's decision (8 December 2026)
 
 Seeds 1-48, old opening: the old rule bot (12c2501) 38 / 10, 18 by destruction; the teacher 42 / 6, 19; the model 39 / 9, 19. The test asserts model >= 18 - 3 and model >= teacher - 3; no per-side check (fairness task).
+
+### Review fixes (8 December 2026)
+
+onnx.js: the skipped fixed32 field (wire type 5) is read again (it had slipped into a comment); every read is bounds-checked (varints at most 10 bytes, lengths within the message, tensor shapes, value counts, Gemm / Add shapes, unknown tensor names), tested with truncated, corrupted and random files. The sandbox fetch checks the response, times out, busts the cache with version.txt and logs once. The mask also holds back a scout buy during the replacement cooldown and a placement while one is on its way. The server serves only ai/rts_bot.onnx and ai/ai_schema.json; .dockerignore keeps the rest of ai/ out of the image. The bar test stores the old bot's (18) and the teacher's (19) results; BOT_TEACHER=1 re-runs the teacher. bot_brain.js RESERVE is now SPARE (bot.js keeps REPAIR_RESERVE). Retrained: model on seeds 1-48 39 / 9, 18 by destruction.

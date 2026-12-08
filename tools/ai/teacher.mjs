@@ -6,7 +6,7 @@
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
 import { canAfford } from '../../src/sim/money.js';
-import { ACTION, BUGGY_MAX, RESERVE, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
+import { ACTION, BUGGY_MAX, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
 
 export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
 const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
@@ -14,6 +14,7 @@ export const STRIKE_MIN = 3; // fighting tanks to start the base attack
 export const STRIKE_AT = 240; // seconds: from then on 2 fighting tanks are enough
 const MIX = 2; // lights bought for each heavy
 const LOSING = 0.8; // own live health below this share of the enemy's: a heavy for each light
+const RESERVE = 50; // money kept back after RESERVE_AFTER (and for the upgrade and turrets)
 const RESERVE_AFTER = 60; // seconds into the match from which RESERVE is kept back
 export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
 const TURRET_AT = 300; // seconds into the match: turrets even without a Workshop

@@ -25,6 +25,7 @@ COPY assets/ assets/
 COPY levels/ levels/
 # The bot's macro model (story 12): the server's bot reads ai/rts_bot.onnx at start, the sandbox fetches it.
 COPY ai/ ai/
+# (.dockerignore lets only ai/rts_bot.onnx and ai/ai_schema.json into the context)
 
 # The deployed commit, served at /version.txt. Coolify passes SOURCE_COMMIT as a build
 # argument because the app has "include source commit in build" switched on. Late, so a new

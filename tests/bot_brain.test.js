@@ -64,12 +64,30 @@ test('the evaluator refuses an op it cannot run (loudly, at load)', () => {
   assert.throws(() => parseOnnx(bytes), /op Tanh is not supported/);
 });
 
+test('the evaluator throws cleanly on broken files (truncated, endless varint, lengths past the end, random bytes), never hangs', () => {
+  const good = new Uint8Array(fs.readFileSync(MODEL));
+  const bad = [
+    good.subarray(0, good.length >> 1), good.subarray(0, 37), new Uint8Array(64).fill(0x80), Uint8Array.of(0x3a, 0xff, 0xff, 0xff, 0x0f),
+    Uint8Array.of(0x0b), // wire type 3
+  ];
+  const rng = mulberry32(3);
+  for (let k = 0; k < 30; k++) bad.push(Uint8Array.from({ length: 200 }, () => Math.floor(rng() * 256)));
+  for (let k = 0; k < 30; k++) { const b = good.slice(); for (let j = 0; j < 8; j++) b[Math.floor(rng() * b.length)] = Math.floor(rng() * 256); bad.push(b); }
+  for (const b of bad) {
+    try { const g = parseOnnx(b); runOnnx(g, new Float32Array(OBSERVATION.length)); } // a flip may leave a valid file
+    catch (e) { assert.match(e.message, /^onnx: |is not supported|Invalid typed array length|Offset is outside/, e.message); }
+  }
+  // A fixed32 field the reader skips (wire type 5): a valid file with one prepended still reads.
+  const extra = new Uint8Array(good.length + 5); extra.set([0x7d, 0, 0, 0, 0]); extra.set(good, 5); // field 15, wire 5
+  assert.equal(parseOnnx(extra).output, 'action_probs');
+});
+
 /** Facts of a quiet start: money, an HQ, nothing else. */
 const facts = (over = {}) => ({
   now: 100, money: 0, owed: 0, hqHp: 1, foeHqHp: 1, own: { light: 2 }, foe: {}, pending: 0, live: 2, combat: 2, fighting: 2, hp: 400, foeHp: 0, foeGuns: 0,
   ws: null, wsLevel: 0, wsHadAt: -Infinity, siteless: false, turrets: 0, foeWsSeen: false, foeBuildingsSeen: 0, threatAt: -Infinity, raiderNear: false,
   hqHurtAt: -Infinity, wsHurtAt: -Infinity, lastMacroAt: 98.5, defendUntil: -Infinity, striking: false, strikeable: true, heavySeenAt: -Infinity,
-  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, ...over,
+  everSalvage: false, wrecks: 0, buggyAt: -Infinity, idleScouts: 0, placeAt: -Infinity, upgradeAt: -Infinity, needsLevel2: false, placing: false, ...over,
 });
 const valid = (f) => ACTIONS.filter((a, i) => maskOf(f)[i]);
 
@@ -90,6 +108,8 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid({ ...rich, own: { salvage: 2 } }).includes('buy_salvage') && !valid({ ...rich, own: { buggy: 2 } }).includes('buy_buggy'), 'salvage and scout caps');
   assert.ok(!valid({ ...rich, turrets: RULES.turretCap }).some((a) => a.endsWith('_turret')), 'the turret cap');
   assert.ok(!valid({ ...rich, placeAt: 101 }).some((a) => a.startsWith('place_')), 'a placement retry pending');
+  assert.ok(!valid({ ...rich, placing: true }).some((a) => a.startsWith('place_')), 'a placement ordered and not yet carried out');
+  assert.ok(!valid({ ...rich, buggyAt: 130 }).includes('buy_buggy'), 'a lost scout is replaced only after the cooldown');
   const down = valid({ ...ws, hqHp: 0 });
   assert.ok(down.includes('buy_heavy') && !down.includes('buy_light') && !down.some((a) => a.startsWith('place_')), 'HQ down: only the Workshop builds');
   const hit = facts({ raiderNear: true, hqHurtAt: 95 });

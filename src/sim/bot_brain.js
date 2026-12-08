@@ -19,7 +19,7 @@ export const THREAT_FOR = 20; // seconds an enemy seen near the HQ counts as a t
 export const RECENT = 60; // seconds of the 'recent' windows (HQ hit, Bison seen)
 export const SAVE_HOLD = 120; // seconds after losing its Workshop that count as 'lost lately'
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend_base)
-export const RESERVE = 50; // money the `spare_*` inputs keep back
+export const SPARE = 50; // money the `spare_*` inputs keep back
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
 export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
@@ -72,11 +72,11 @@ const FEATURES = [
   ['buggy_ready', '1 when a lost scout may be replaced', (f) => +(f.now >= f.buggyAt)],
   ['idle_scouts', 'own scouts waiting at home / BUGGY_MAX', (f) => f.idleScouts / BUGGY_MAX],
   ...UNIT_KINDS.map((k) => [`afford_${k}`, `1 when money minus repair owed pays a ${k}`, (f) => +canAfford(f.money - f.owed, k)]),
-  ...UNIT_KINDS.map((k) => [`spare_${k}`, `1 when money minus repair owed minus RESERVE pays a ${k}`, (f) => +canAfford(f.money - f.owed - RESERVE, k)]),
+  ...UNIT_KINDS.map((k) => [`spare_${k}`, `1 when money minus repair owed minus SPARE pays a ${k}`, (f) => +canAfford(f.money - f.owed - SPARE, k)]),
   ['afford_workshop', '1 when money pays the Workshop', (f) => +(f.money >= STRUCT().workshop.cost)],
-  ['spare_upgrade', '1 when money minus owed minus RESERVE pays the upgrade', (f) => +(f.money - f.owed - RESERVE >= STRUCT().workshop.upgradeCost)],
-  ['spare_gun_turret', '1 when money minus owed minus RESERVE pays a gun turret', (f) => +(f.money - f.owed - RESERVE >= STRUCT().gunTurret.cost)],
-  ['spare_rocket_turret', '1 when money minus owed minus RESERVE pays a rocket turret', (f) => +(f.money - f.owed - RESERVE >= STRUCT().rocketTurret.cost)],
+  ['spare_upgrade', '1 when money minus owed minus SPARE pays the upgrade', (f) => +(f.money - f.owed - SPARE >= STRUCT().workshop.upgradeCost)],
+  ['spare_gun_turret', '1 when money minus owed minus SPARE pays a gun turret', (f) => +(f.money - f.owed - SPARE >= STRUCT().gunTurret.cost)],
+  ['spare_rocket_turret', '1 when money minus owed minus SPARE pays a rocket turret', (f) => +(f.money - f.owed - SPARE >= STRUCT().rocketTurret.cost)],
 ];
 // Last: which actions are valid now (maskOf), so the model knows what it may choose without learning the rules of the mask.
 const VALID = ACTIONS.slice(1).map((a) => [`valid_${a}`, `1 when ${a} is valid now (the mask)`]);
@@ -105,12 +105,12 @@ export function maskOf(f) {
   const free = f.money - f.owed, s = STRUCT();
   const room = f.pending === 0 && f.live + f.pending < RULES.unitCap; // one unit in the queue at a time, and the cap
   const buy = (k) => room && canAfford(free, k) && (KINDS[k].buyAt === 'workshop' ? (f.ws?.built >= 1 ? f.ws.level : 0) >= KINDS[k].needLevel : f.hqHp > 0)
-    && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && (f.own.buggy ?? 0) >= BUGGY_MAX);
-  const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt;
+    && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)); // a lost scout is replaced only after the cooldown
+  const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
     if (a === 'wait') return true;
     if (a.startsWith('buy_')) return buy(a.slice(4));
-    if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt;
+    if (a === 'place_workshop') return !f.ws && f.hqHp > 0 && free >= s.workshop.cost && f.now >= f.placeAt && !f.placing; // not while a placement is on its way
     if (a === 'upgrade_workshop') return !!(f.ws && f.ws.built >= 1 && f.ws.level === 1 && !(f.ws.upgrade > 0)) && f.needsLevel2
       && free >= s.workshop.upgradeCost && f.now >= f.upgradeAt;
     if (TURRET_OF[a]) return turret(TURRET_OF[a]);
@@ -144,6 +144,10 @@ export function loadBotModel(bytes) {
   const n = runOnnx(m, new Float32Array(OBSERVATION.length)).length;
   if (n !== ACTIONS.length) throw new Error(`model has ${n} actions, the schema ${ACTIONS.length}`);
   return (model = m);
+}
+/** Logs (once) why no model could be loaded; the bot then plays fallbackPolicy. */
+export function noBotModel(why) {
+  if (!warned) { warned = true; console.warn(`bot: no macro model (ai/rts_bot.onnx): ${why}; playing the fallback`); }
 }
 /** The loaded model, or null (logged once: the bot then plays fallbackPolicy). */
 export function botModel() {

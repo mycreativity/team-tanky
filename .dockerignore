@@ -11,3 +11,7 @@ tests/
 shots/
 node_modules/
 **/.DS_Store
+# ai/: only the model and its schema go in (the server's bot and the sandbox read them); training, web and Unity sources stay in git
+ai/*
+!ai/rts_bot.onnx
+!ai/ai_schema.json

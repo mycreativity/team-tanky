@@ -242,22 +242,22 @@
     {
       "index": 45,
       "name": "spare_light",
-      "doc": "1 when money minus repair owed minus RESERVE pays a light"
+      "doc": "1 when money minus repair owed minus SPARE pays a light"
     },
     {
       "index": 46,
       "name": "spare_heavy",
-      "doc": "1 when money minus repair owed minus RESERVE pays a heavy"
+      "doc": "1 when money minus repair owed minus SPARE pays a heavy"
     },
     {
       "index": 47,
       "name": "spare_salvage",
-      "doc": "1 when money minus repair owed minus RESERVE pays a salvage"
+      "doc": "1 when money minus repair owed minus SPARE pays a salvage"
     },
     {
       "index": 48,
       "name": "spare_buggy",
-      "doc": "1 when money minus repair owed minus RESERVE pays a buggy"
+      "doc": "1 when money minus repair owed minus SPARE pays a buggy"
     },
     {
       "index": 49,
@@ -267,17 +267,17 @@
     {
       "index": 50,
       "name": "spare_upgrade",
-      "doc": "1 when money minus owed minus RESERVE pays the upgrade"
+      "doc": "1 when money minus owed minus SPARE pays the upgrade"
     },
     {
       "index": 51,
       "name": "spare_gun_turret",
-      "doc": "1 when money minus owed minus RESERVE pays a gun turret"
+      "doc": "1 when money minus owed minus SPARE pays a gun turret"
     },
     {
       "index": 52,
       "name": "spare_rocket_turret",
-      "doc": "1 when money minus owed minus RESERVE pays a rocket turret"
+      "doc": "1 when money minus owed minus SPARE pays a rocket turret"
     },
     {
       "index": 53,

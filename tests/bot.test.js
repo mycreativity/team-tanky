@@ -129,12 +129,14 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // OLD_BASE destruction wins (wins 0 / 1: see OLD_WINS). The learned model then must reach OLD_BASE - SLACK, and not fall more than
   // SLACK behind its teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. No per-side check here: island_03 favours
   // side 0 for every version of the bot (old rule bot 43 / 7 on seeds 1001-1050); that is a level / rules fairness bug, its own task.
+  // Stored results (a live teacher run doubles the time: BOT_TEACHER=1 runs it and checks the stored number is still right).
   const OLD_BASE = 18, SLACK = 3; // the old rule bot on seeds 1-48 (old opening): wins 38 / 10, 18 by destruction (measured at 12c2501)
+  const TEACHER_BASE = 19; // the teacher on seeds 1-48 (old opening): wins 42 / 6, 19 by destruction
   const model = botMatches(level, N, 'island_03 model');
-  const taught = botMatches(level, N, 'island_03 teacher', TEACH);
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
-  assert.ok(base(model) >= base(taught) - SLACK, `the model no worse than its teacher: ${base(model)} vs ${base(taught)}`);
+  assert.ok(base(model) >= TEACHER_BASE - SLACK, `the model no worse than its teacher: ${base(model)} vs ${TEACHER_BASE}`);
+  if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
 test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it, and upgrades it from minute 4 when a kind needs level 2', async () => {

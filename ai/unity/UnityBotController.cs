@@ -23,7 +23,7 @@ public class BotFacts
     public float wsHadAt = float.NegativeInfinity, threatAt = float.NegativeInfinity, hqHurtAt = float.NegativeInfinity, wsHurtAt = float.NegativeInfinity;
     public float lastMacroAt = float.NegativeInfinity, defendUntil = float.NegativeInfinity, heavySeenAt = float.NegativeInfinity, buggyAt = float.NegativeInfinity;
     public float placeAt = float.NegativeInfinity, upgradeAt = float.NegativeInfinity;
-    public bool siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, needsLevel2;
+    public bool placing, siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, needsLevel2;
 }
 
 public class UnityBotController : MonoBehaviour
@@ -33,7 +33,7 @@ public class UnityBotController : MonoBehaviour
     public int seed = 1;
 
     // RULES the model was trained with (src/sim/rules.js) and the brain's constants (src/sim/bot_brain.js).
-    const float CountScale = 10, MatchTime = 900, UnitCap = 8, TurretCap = 4, Reserve = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
+    const float CountScale = 10, MatchTime = 900, UnitCap = 8, TurretCap = 4, Spare = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
     static readonly float[] Phases = { 20, 60, 240, 300 };
     static readonly float[] Cost = { 100, 250, 150, 60 };          // light, heavy, salvage, buggy
     static readonly bool[] AtWorkshop = { false, true, false, false };
@@ -74,8 +74,8 @@ public class UnityBotController : MonoBehaviour
         v.Add(Recently(f.now, f.heavySeenAt, Recent)); v.Add(B(f.everSalvage)); v.Add(f.wrecks / 5f); v.Add(B(f.now >= f.buggyAt)); v.Add(f.idleScouts / BuggyMax);
         float free = f.money - f.owed;
         for (int k = 0; k < 4; k++) v.Add(B(Afford(free, Cost[k])));
-        for (int k = 0; k < 4; k++) v.Add(B(Afford(free - Reserve, Cost[k])));
-        v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Reserve >= UpgradeCost)); v.Add(B(free - Reserve >= GunTurretCost)); v.Add(B(free - Reserve >= RocketTurretCost));
+        for (int k = 0; k < 4; k++) v.Add(B(Afford(free - Spare, Cost[k])));
+        v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Spare >= UpgradeCost)); v.Add(B(free - Spare >= GunTurretCost)); v.Add(B(free - Spare >= RocketTurretCost));
         for (int i = 1; i < mask.Length; i++) v.Add(B(mask[i]));
         return v.Select(Clamp).ToArray();
     }
@@ -86,11 +86,11 @@ public class UnityBotController : MonoBehaviour
         float free = f.money - f.owed;
         bool room = f.pending == 0 && f.live + f.pending < UnitCap;
         bool Buy(int k) => room && Afford(free, Cost[k]) && (AtWorkshop[k] ? (f.hasWorkshop && f.wsBuilt >= 1 ? f.wsLevel : 0) >= 1 : f.hqHp > 0)
-            && !(k == 2 && f.own[2] >= SalvageMax) && !(k == 3 && f.own[3] >= BuggyMax);
-        bool Turret(float cost) => f.hqHp > 0 && f.turrets < TurretCap && free >= cost && f.now >= f.placeAt;
+            && !(k == 2 && f.own[2] >= SalvageMax) && !(k == 3 && (f.own[3] >= BuggyMax || f.now < f.buggyAt));
+        bool Turret(float cost) => f.hqHp > 0 && f.turrets < TurretCap && free >= cost && f.now >= f.placeAt && !f.placing;
         return new[] {
             true, Buy(0), Buy(1), Buy(2), Buy(3),
-            !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt,
+            !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt && !f.placing,
             f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.needsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
             Turret(GunTurretCost), Turret(RocketTurretCost),
             f.fighting > 0 && f.raiderNear && f.now < Mathf.Max(f.hqHurtAt, f.wsHurtAt) + DefendFor && f.now >= f.defendUntil,

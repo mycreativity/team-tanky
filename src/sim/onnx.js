@@ -6,23 +6,29 @@
 
 const OPS = new Set(['Gemm', 'MatMul', 'Add', 'Relu', 'Softmax', 'Identity', 'Constant']);
 
-/** A protobuf reader over `buf` (Uint8Array) from `pos` to `end`. */
+/** A protobuf reader over `buf` (Uint8Array) from `pos` to `end`. Every read is bounds-checked: a broken file throws, never hangs. */
 function reader(buf, pos = 0, end = buf.length) {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const bad = (what) => { throw new Error(`onnx: malformed file (${what})`); };
+  /** Moves past `n` bytes (checked); returns the old position. */
+  const take = (n) => { if (!(n >= 0) || pos + n > end) bad('length past the end'); const at = pos; pos += n; return at; };
   const r = {
     get done() { return pos >= end; },
-    varint() { // int64 as a Number (negative ints are 10-byte two's complement)
-      let v = 0n, shift = 0n, b;
-      do { b = buf[pos++]; v |= BigInt(b & 0x7f) << shift; shift += 7n; } while (b & 0x80);
+    varint() { // int64 as a Number (negative ints are 10-byte two's complement); at most 10 bytes
+      let v = 0n, shift = 0n, b, i = 0;
+      do { if (pos >= end || i++ >= 10) bad('varint'); b = buf[pos++]; v |= BigInt(b & 0x7f) << shift; shift += 7n; } while (b & 0x80);
       return Number(BigInt.asIntN(64, v));
     },
-    bytes() { const n = r.varint(), s = buf.subarray(pos, pos + n); pos += n; return s; },
+    bytes() { const n = r.varint(), at = take(n); return buf.subarray(at, at + n); },
     string() { return new TextDecoder().decode(r.bytes()); },
-    f32() { const v = view.getFloat32(pos, true); pos += 4; return v; },
-    sub() { const n = r.varint(), s = reader(buf, pos, pos + n); pos += n; return s; },
+    f32() { return view.getFloat32(take(4), true); },
+    sub() { const n = r.varint(), at = take(n); return reader(buf, at, at + n); },
     skip(wire) {
-      if (wire === 0) r.varint(); else if (wire === 1) pos += 8; else if (wire === 2) { const n = r.varint(); pos += n; } // not `pos += r.varint()`: that reads pos before the length else if (wire === 5) pos += 4;
-      else throw new Error(`onnx: wire type ${wire}`);
+      if (wire === 0) r.varint();
+      else if (wire === 1) take(8);
+      else if (wire === 2) take(r.varint());
+      else if (wire === 5) take(4);
+      else bad(`wire type ${wire}`);
     },
     /** Calls fn(field, wire) for every field; fn returns false to skip it. */
     each(fn) { while (pos < end) { const tag = r.varint(), field = tag >>> 3, wire = tag & 7; if (fn(field, wire) === false) r.skip(wire); } },
@@ -30,6 +36,7 @@ function reader(buf, pos = 0, end = buf.length) {
   return r;
 }
 
+const MAX_ELEMENTS = 1 << 22; // floats in one tensor at most (the bot's model has ~5000): a sanity cap, not a limit of the format
 const FLOAT = 1;
 function tensor(r) {
   const t = { name: '', dims: [], type: 0, floats: [], raw: null };
@@ -42,7 +49,10 @@ function tensor(r) {
     else return false;
   });
   if (t.type !== FLOAT) throw new Error(`onnx: tensor ${t.name} is not float32 (type ${t.type})`);
+  if (t.dims.some((d) => !Number.isInteger(d) || d < 0)) throw new Error(`onnx: tensor ${t.name} has a bad shape`);
   const n = t.dims.reduce((a, b) => a * b, 1);
+  if (n > MAX_ELEMENTS) throw new Error(`onnx: tensor ${t.name} is too big`);
+  if ((t.raw ? t.raw.byteLength : t.floats.length * 4) !== n * 4) throw new Error(`onnx: tensor ${t.name} has ${t.raw ? t.raw.byteLength / 4 : t.floats.length} values for ${n}`);
   const data = new Float64Array(n);
   if (t.raw) { const v = new DataView(t.raw.buffer, t.raw.byteOffset, t.raw.byteLength); for (let i = 0; i < n; i++) data[i] = v.getFloat32(i * 4, true); }
   else for (let i = 0; i < n; i++) data[i] = t.floats[i];
@@ -97,7 +107,9 @@ export function parseOnnx(bytes) {
 }
 
 function gemm(a, b, c, { alpha = 1, beta = 1, transA = 0, transB = 0 } = {}) {
+  if (a?.dims.length !== 2 || b?.dims.length !== 2) throw new Error('onnx: Gemm/MatMul needs 2-d inputs');
   const [m, k] = transA ? [a.dims[1], a.dims[0]] : a.dims, n = transB ? b.dims[0] : b.dims[1];
+  if ((transB ? b.dims[1] : b.dims[0]) !== k) throw new Error(`onnx: Gemm shapes ${a.dims} x ${b.dims} do not fit`);
   const out = new Float64Array(m * n);
   for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) {
     let s = 0;
@@ -110,6 +122,7 @@ function gemm(a, b, c, { alpha = 1, beta = 1, transA = 0, transB = 0 } = {}) {
 /** y + beta * c, c broadcast over the rows (shape [n], [1, n] or [m, n]) or a scalar. */
 function add(y, c, beta = 1) {
   const out = new Float64Array(y.data.length), n = c.data.length;
+  if (!n || out.length % n) throw new Error(`onnx: Add cannot broadcast ${c.dims} onto ${y.dims}`);
   for (let i = 0; i < out.length; i++) out[i] = y.data[i] + beta * c.data[n === out.length ? i : i % n];
   return { dims: y.dims, data: out };
 }
@@ -132,7 +145,7 @@ export function runOnnx(g, input) {
   const env = new Map(g.init);
   env.set(g.input, { dims: [1, input.length], data: Float64Array.from(input) });
   for (const n of g.nodes) {
-    const x = n.inputs.map((k) => (k ? env.get(k) : null));
+    const x = n.inputs.map((k) => { if (!k) return null; const t = env.get(k); if (!t) throw new Error(`onnx: unknown tensor ${k}`); return t; });
     let y;
     if (n.op === 'Gemm') y = gemm(x[0], x[1], x[2], { alpha: attr(n, 'alpha', 1), beta: attr(n, 'beta', 1), transA: attr(n, 'transA', 0), transB: attr(n, 'transB', 0) });
     else if (n.op === 'MatMul') y = gemm(x[0], x[1], null);
@@ -140,8 +153,10 @@ export function runOnnx(g, input) {
     else if (n.op === 'Relu') y = { dims: x[0].dims, data: x[0].data.map((v) => (v > 0 ? v : 0)) };
     else if (n.op === 'Softmax') y = softmax(x[0], attr(n, 'axis', -1));
     else if (n.op === 'Identity') y = x[0];
-    else y = n.attrs.value.t; // Constant
+    else if (n.attrs.value?.t) y = n.attrs.value.t; // Constant
+    else throw new Error('onnx: Constant without a tensor value');
     env.set(n.outputs[0], y);
   }
+  if (!env.has(g.output)) throw new Error(`onnx: no tensor ${g.output}`);
   return env.get(g.output).data;
 }
