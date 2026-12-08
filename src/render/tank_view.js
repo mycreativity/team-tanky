@@ -618,7 +618,7 @@ function createBlobs(terrainUniforms, capacity) {
 // Story 13: a unit hidden behind trees, rocks or a building shows its outline through them (a second draw of the near parts
 // that passes only where something nearer already is: GreaterDepth, no depth write), tinted roughly like the occluder.
 const OUTLINE_GREEN = new THREE.Color('#a8d476'), OUTLINE_STONE = new THREE.Color('#d9d3c4'), OUTLINE_NEAR = 10; // metres from a base footprint: the building's tone
-const OUTLINE_ALPHA = 0.9; // the rim's strength; the unit's own colour is not drawn, so a hidden unit is a light ring on a faint fill, not a ghost
+const OUTLINE_ALPHA = 0.55; // the rim's strength; the unit's own colour is not drawn, so a hidden unit is a light ring on a faint fill, not a ghost
 const proxies = new WeakMap();
 /** {geo, top}: a box a little bigger than `g`'s bounds, its floor at least `minY` (the hull's top, for the turret: no box inside the hull). */
 function proxy(g, minY = -Infinity) {
