@@ -558,7 +558,28 @@ export function trackBursts(tail, shells, now, isMg) {
   return tail;
 }
 
-export function tracerAt(shell, now, trail, out) {
+// View only (story 13): a building's shell leaves the barrel tip, the sim's start stays at the head's centre. Metres from the yaw axis
+// to the tip (tools/blender/kit/buildings.py: the Badger's brake, the Hornet's tube mouths), and how much higher the HQ's launcher
+// stands in the model (roof 4.6 m, pivot 4.36 + trunnion 2.25 + tube 0.45) than the sim's RULES.hq.defence.muzzleHeight above the floor.
+export const BARREL = { gun: 3.5, rocket: 2.3 };
+export const HQ_LAUNCHER_RAISE = 1.06;
+export const TIP_BLEND = 6; // metres of flight over which the drawn shell eases from the tip onto the sim's path
+
+/**
+ * Where a building's shot leaves, relative to the sim's start: `shot` {x, y, z, to, arc} (an event or a shell with `from`), `hq` for
+ * the HQ's launcher. A rocket (arc > 0) points along its launch pitch, a gun level. Writes {x, y, z} into `out`.
+ */
+export function barrelTip(shot, hq, out = {}) {
+  const f = shot.from ?? shot, dx = shot.to.x - f.x, dz = shot.to.z - f.z, d = Math.hypot(dx, dz) || 1;
+  const rocket = (shot.arc ?? 0) > 0, len = rocket ? BARREL.rocket : BARREL.gun;
+  const pitch = rocket ? Math.atan((shot.to.y - f.y + 4 * shot.arc) / d) : 0;
+  out.x = (dx / d) * len * Math.cos(pitch);
+  out.z = (dz / d) * len * Math.cos(pitch);
+  out.y = len * Math.sin(pitch) + (hq ? HQ_LAUNCHER_RAISE : 0);
+  return out;
+}
+
+export function tracerAt(shell, now, trail, out, tip = null) {
   const flight = shell.flight > 0 ? shell.flight : 1e-6;
   const k = (now - shell.t0) / flight;
   if (!(k < 1)) return false;
@@ -568,8 +589,14 @@ export function tracerAt(shell, now, trail, out) {
   const len = Math.hypot(dx, dy, dz) || 1;
   const head = shellAt(f, t, arc, p, _p), path = len * (1 + (8 / 3) * (arc / len) ** 2); // the parabola's length, near enough for a trail
   out.hx = head.x; out.hy = head.y; out.hz = head.z;
-  const tail = shellAt(f, t, arc, Math.max(0, p - Math.min(trail, path * p) / path), _p); // the trail never reaches behind the muzzle
+  const pt = Math.max(0, p - Math.min(trail, path * p) / path);
+  const tail = shellAt(f, t, arc, pt, _p); // the trail never reaches behind the muzzle
   out.tx = tail.x; out.ty = tail.y; out.tz = tail.z;
+  if (tip) { // the view's start at the barrel tip, eased out over TIP_BLEND metres
+    const wh = Math.max(0, 1 - path * p / TIP_BLEND), wt = Math.max(0, 1 - path * pt / TIP_BLEND);
+    out.hx += tip.x * wh; out.hy += tip.y * wh; out.hz += tip.z * wh;
+    out.tx += tip.x * wt; out.ty += tip.y * wt; out.tz += tip.z * wt;
+  }
   out.dx = dx; out.dy = dy + 4 * arc * (1 - 2 * p); out.dz = dz; // the way it flies now
   return true;
 }

@@ -38,12 +38,12 @@
 // A particle is depth-tested at the front of its ball (its point moved towards the camera by
 // half its size), so a big puff is not cut straight by the ground or a hull it overlaps.
 
-import { STRUCTURE_ID } from '../sim/structures.js';
+import { STRUCTURE_ID, isBuildingId } from '../sim/structures.js';
 import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, burstOffsets, trackBursts, spawn,
+  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts, spawn,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -344,6 +344,14 @@ export function createCombatView(stage, level, opts = {}) {
   let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
+  // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
+  const tips = new Map();
+  const tipOf = (sh) => {
+    if (!isBuildingId(sh.shooter)) return null;
+    let t = tips.get(sh.id);
+    if (!t) { t = barrelTip(sh, sh.shooter < 0); tips.set(sh.id, t); if (tips.size > 256) tips.delete(tips.keys().next().value); }
+    return t;
+  };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
     for (const sh of shells ?? []) if (sh.splash > 0) splashOf.set(sh.id, sh.splash);
@@ -359,7 +367,7 @@ export function createCombatView(stage, level, opts = {}) {
       const offs = burstOffsets(mg);
       for (let b = 0; b < offs.length && n < TRACER_MAX; b++) {
       if (b > 0 && now - offs[b] < sh.t0) continue; // this tracer is not fired yet
-      if (!tracerAt(sh, now - offs[b], TRACER.trail.length, seg)) continue;
+      if (!tracerAt(sh, now - offs[b], TRACER.trail.length, seg, tipOf(sh))) continue;
       // The slug: a short dark piece at the head along the flight line, at least
       // TRACER.minPx long on screen (it may reach back into the barrel at launch).
       let ux = seg.dx, uy = seg.dy, uz = seg.dz;
@@ -393,9 +401,9 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      if (!(sh.arc > 0) || !tracerAt(sh, now, 1, seg)) continue;
+      if (!(sh.arc > 0) || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
-      tracerAt(sh, now - dt, 1, prev); // where the head was last frame: the puffs fill the path between
+      tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
       const l = Math.hypot(seg.dx, seg.dy, seg.dz) || 1, bx = -seg.dx / l, by = -seg.dy / l, bz = -seg.dz / l, floor = groundAt(seg.hx, seg.hz);
       spawn(fx, 'flash', seg.hx + bx * 0.3, seg.hy + by * 0.3, seg.hz + bz * 0.3, bx, by, bz, floor, Math.random, 0.35); // the flame
       for (let i = 0; i < n; i++) {
@@ -423,7 +431,8 @@ export function createCombatView(stage, level, opts = {}) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          emitShot(fx, e.x, e.y, e.z, dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
+          const tip = isBuildingId(e.id) && e.to ? barrelTip(e, e.id < 0) : null; // the flash and smoke at the barrel tip
+          emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
           break;
         }
         case 'hit':
@@ -562,6 +571,7 @@ export function createCombatView(stage, level, opts = {}) {
       tracers.visible = false;
       burstTail.clear();
       splashOf.clear();
+      tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */

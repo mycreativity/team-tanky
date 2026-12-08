@@ -100,10 +100,7 @@ function stepOne(match, b, rule, from, turret) {
   }
   if (!best) return;
   const left = turret ? turnTurret(b, Math.atan2(best.z - b.z, best.x - b.x), rule.turretRate) : 0;
-  if (b.reload <= 1e-6 && left <= AIM_TOLERANCE) {
-    const a = turret ? b.turret : Math.atan2(best.z - from.z, best.x - from.x); // the HQ's launcher snaps onto its target in the view
-    fireShell(match, b, best, rule, { x: from.x + Math.cos(a) * rule.muzzleForward, y: from.y, z: from.z + Math.sin(a) * rule.muzzleForward }); // from the barrel tip, along the head
-  }
+  if (b.reload <= 1e-6 && left <= AIM_TOLERANCE) fireShell(match, b, best, { ...rule, muzzleForward: 0 }, from);
 }
 
 /** One step: every live HQ, then every finished live turret (by id), reloads and fires (see the header). */

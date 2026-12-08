@@ -244,10 +244,13 @@ test('base: base_hq (near and far) is the base node plus the launcher node in th
   }
 });
 
-test('turrets: the barrel tips are where the sim starts the Badger, Hornet and HQ shells (RULES muzzleForward / muzzleHeight above the floor)', () => {
-  for (const [name, rule] of [['turret_gun', RULES.structure.gunTurret], ['turret_rocket', RULES.structure.rocketTurret], ['turret_rocket', RULES.hq.defence]]) {
-    const m = model(name), head = m.nodes.head;
-    const tip = head.mesh.max[0] + 0; // the head's mesh is in the head's frame: forward along x from the yaw axis
-    assert.ok(Math.abs(tip - rule.muzzleForward) <= 0.25, `${name}: barrel tip ${tip.toFixed(2)} m forward, rule ${rule.muzzleForward}`);
+test('turrets: the barrel tips of the models are where the view draws building shots from (combat_fx BARREL)', async () => {
+  const { BARREL, barrelTip } = await import('../src/render/combat_fx.js');
+  for (const [name, want] of [['turret_gun', BARREL.gun], ['turret_rocket', BARREL.rocket]]) {
+    const tip = model(name).nodes.head.mesh.max[0]; // the head's mesh is in the head's frame: forward along x from the yaw axis
+    assert.ok(Math.abs(tip - want) <= 0.25, `${name}: barrel tip ${tip.toFixed(2)} m forward, view ${want}`);
   }
+  const level = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 } }, false), up = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 }, arc: 9 }, true);
+  assert.ok(Math.abs(level.x - BARREL.gun) < 1e-9 && level.y === 0 && Math.abs(level.z) < 1e-9, 'a gun points level along the shot');
+  assert.ok(up.y > 1.06 && up.x < BARREL.rocket, 'a rocket tips up with its launch pitch, the HQ launcher stands higher');
 });

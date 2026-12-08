@@ -281,7 +281,7 @@ test('the turrets are deterministic: the same match twice gives the same events'
   assert.deepEqual(play(), play());
 });
 
-test('the HQ\'s Hornet fires exactly as before story 05 (a seeded comparison, hash of the events of four duels recorded on the previous code; re-recorded in story 13: the rockets now leave the pod mouths, not the pivot)', () => {
+test('the HQ\'s Hornet fires exactly as before story 05 (a seeded comparison, hash of the events of four duels recorded on the previous code)', () => {
   const h = createHash('sha1');
   for (const [gap, seed] of [[8, 1], [20, 3], [30, 5], [33, 9]]) {
     const l = sited(), hq = createHqs(l)[1];
@@ -289,7 +289,7 @@ test('the HQ\'s Hornet fires exactly as before story 05 (a seeded comparison, ha
     m.tanks = [mk({ id: m.nextId++, side: 0, kind: 'heavy', x: hq.x - hq.length / 2 - gap, z: hq.z }), mk({ id: m.nextId++, side: 0, kind: 'light', x: hq.x - hq.length / 2 - gap - 6, z: hq.z + 5 })];
     for (let i = 0; i < 800; i++) { stepMatch(m); h.update(JSON.stringify(drainEvents(m))); }
   }
-  assert.equal(h.digest('hex'), '8a2149e173324291e8aba1519f8c47351641faff');
+  assert.equal(h.digest('hex'), '57ac537aa5b0054089b88582fd73824142ae7476');
 });
 
 test('the build cards: both turret cards say "Max 4" when the group is full, the selected line shows name and health', () => {

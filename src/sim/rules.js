@@ -70,11 +70,11 @@ export const RULES = {
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
-  // `turretRate` rad/s, `muzzleHeight` metres above the floor, `muzzleForward` metres along the head from its pivot to the barrel tip (where shots start). `turretCap` of them per side in all (both kinds).
+  // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
   structure: {
     workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 },
-    gunTurret: { hp: 350, cost: 150, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, turretRate: 1.5, muzzleForward: 3.5, muzzleHeight: 2.4, crater: 0.8 },
-    rocketTurret: { hp: 300, cost: 200, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleForward: 2.3, muzzleHeight: 2.8, crater: 0.8 },
+    gunTurret: { hp: 350, cost: 150, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
+    rocketTurret: { hp: 300, cost: 200, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
   },
   turretCap: 4, // turrets per side in all (owner, 7 December 2026: max 4)
   hq: {
@@ -82,7 +82,7 @@ export const RULES = {
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
     // enemy tank within `range` metres of the footprint and in sight from the launcher, `muzzleHeight` metres
     // above the floor; `damage` per hit, `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.
-    defence: { range: 35, damage: 20, reload: 2.5, muzzleForward: 2.3, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3 },
+    defence: { range: 35, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3 },
   },
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
