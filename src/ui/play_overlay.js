@@ -24,7 +24,7 @@
 // syncMatchHud keeps Task 7's match HUD in step with the lobby (see there).
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
 // It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
-// hides the [All] button unless it is 'playing', which only a seated player gets (a third
+// hides [Box] unless it is 'playing', which only a seated player gets (a third
 // visitor's state is 'full').
 
 const TITLE = 'Team Tanky';
@@ -239,7 +239,7 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
     get model() { return model; },
     set(s) {
       model = overlayModel(s);
-      // for style.css (the [All] button only while playing), screenshots and checks; before the
+      // for style.css ([Box] and the building menu only while playing), screenshots and checks; before the
       // early return: 'playing' and 'ended' under Task 7's HUD can give the same model
       document.documentElement.dataset.lobby = s.state ?? 'connecting';
       const k = JSON.stringify(model);

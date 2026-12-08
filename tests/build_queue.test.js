@@ -287,12 +287,38 @@ test('attack, salvage and auto orders ignore a tank still driving out; enemies c
   orderBuy(m, 0, 'salvage');
   stepUntil(m, () => exiting(m, 0), 30);
   const t = exiting(m, 0);
-  assert.equal(orderAuto(m, 0, [t.id], true).ok, false);
-  assert.equal(t.auto, false);
+  assert.equal(orderAuto(m, 0, [t.id], false).ok, false);
+  assert.equal(t.auto, true, 'a newly built salvage tank is in automatic mode (story 15) and keeps it');
   assert.equal(orderSalvage(m, 0, [t.id], 1).ok, false);
   assert.equal(t.fetch ?? null, null);
   assert.equal(targetOf(m, t.id), null, 'not a target inside the bay');
   assert.deepEqual(orderAttack(m, 1, [m.tanks.find((k) => k.side === 1 && k.hp > 0 && !k.exit)?.id ?? -99], t.id), { ok: false, reason: 'invalid' });
+});
+
+test('story 15: a newly built salvage tank starts in automatic mode (the opening ones too, they leave the bay as built ones); other kinds do not', () => {
+  const m = fresh({ opening: false });
+  const before = new Set(m.tanks.map((t) => t.id));
+  orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
+  const mine = () => m.tanks.filter((t) => t.side === 0 && !before.has(t.id));
+  stepUntil(m, () => mine().length === 2, 60);
+  assert.equal(mine().find((t) => t.kind === 'salvage').auto, true);
+  assert.equal(mine().find((t) => t.kind === 'light').auto, false);
+  const o = fresh();
+  stepUntil(o, () => o.build.every((b) => !b.ready.length) && !o.tanks.some((t) => t.exit && !t.exit.arrived), 60);
+  assert.ok(o.tanks.every((t) => t.auto === (t.kind === 'salvage')), 'opening units: the Mules automatic, the rest not');
+});
+
+test('story 15: the bot drives its Mules as before: once a new one is out of the bay its driver switches Automatic off', () => {
+  const m = fresh({ opening: false });
+  const driver = createBotDriver(createBot(0, { seed: 5 }));
+  const before = new Set(m.tanks.map((t) => t.id));
+  orderBuy(m, 0, 'salvage');
+  const mule = () => m.tanks.find((t) => t.side === 0 && t.kind === 'salvage' && !before.has(t.id));
+  stepUntil(m, () => mule() && !(mule().exit && !mule().exit.arrived), 60);
+  assert.equal(mule().auto, true, 'out of the bay in Automatic');
+  assert.equal(mule().fetch ?? null, null, 'no decision yet in the step it left');
+  driver.step(m);
+  assert.equal(mule().auto, false, 'the bot switched it off, as a player could');
 });
 
 test('an exiting light tank cannot be ordered to attack', () => {

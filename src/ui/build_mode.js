@@ -1,11 +1,9 @@
-// The [Build] button, the build sheet and the placement controls (story 09; style.css #build-*). Plain DOM, driven by
+// The build sheet and the placement controls (story 09; style.css #build-*). Plain DOM, driven by
 // plain data each frame (online_game.js), as the buy panel:
-//   - [Build] sits in the buy row, left of the buy buttons (it shows with them: only while this player's match plays),
-//     and only when there is a structure kind at all (structures.js STRUCTURES; none until stories 06 and 05).
-//   - The sheet: a row above the buy panel with one card per kind: name, price and a state (cardStateInto): 'ready',
-//     'short' (dimmed, still tappable: the caller gives the refused cue) or 'full' (greyed, "Max N"). A tap on a card
-//     picks the kind (onPick); a tap on [Build] again closes the sheet or leaves placement mode (onToggle); a tap
-//     anywhere else closes the sheet (onCancel).
+//   - The sheet (story 15): the buildings row of the HQ menu (buy_panel.js #build-menu, under its units row), shown while that menu
+//     is open, one card per kind, cheap to expensive: name, price and a state (cardStateInto): 'ready',
+//     'short' (dimmed, still tappable: the caller gives the refused cue), 'full' (greyed, "Max N") or 'locked' ("Needs
+//     Workshop"). A tap on a card picks the kind (onPick), which starts placement and closes the menu.
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
@@ -15,8 +13,8 @@ import { STRUCTURES, capOf } from '../sim/structures.js';
 /** A building kind's card picture (rendered with its model by stories 06 and 05; hidden until it exists). */
 export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
 import { structureName } from './names.js';
+import { describe } from './help.js';
 
-const CRANE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h13M5 4l4 4M9 4v4M18 4v6"/><path d="M15.5 10h5l-1 3h-3z"/><path d="M3 21h9"/></svg>';
 
 /**
  * A card's look into `out`: `state` 'ready' | 'short' | 'full' | 'locked' and `note` ('Max N' when full, 'Needs <name>'
@@ -33,23 +31,14 @@ export function cardStateInto(kind, money, live, out, missing = null) {
 export const placeHint = (kind) => `Tap a green hex to place the ${structureName(kind)}`;
 
 /**
- * @param {HTMLElement} buyRow the buy buttons' group (buy_panel.js #buy): [Build] goes first in it
- * @param {HTMLElement} layer the buttons' layer (#controls): the sheet, the line and [✓] [✗]
+ * @param {HTMLElement} menu the building menu (buy_panel.js #build-menu): the sheet goes in it, under the units row
+ * @param {HTMLElement} layer the buttons' layer (#controls): the line and [✓] [✗]
  */
-export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, onCancel }) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.id = 'build-button';
-  button.className = 'buy-button';
-  button.dataset.ownCue = '';
-  button.innerHTML = `${CRANE}<span class="build-label">Build</span>`;
-  button.addEventListener('click', () => onToggle());
-  buyRow.prepend(button);
-
+export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   const sheet = document.createElement('div');
   sheet.id = 'build-sheet';
   sheet.setAttribute('role', 'group');
-  sheet.setAttribute('aria-label', 'Build');
+  sheet.setAttribute('aria-label', 'Place a building');
   sheet.hidden = true;
   const line = document.createElement('div');
   line.id = 'build-hint';
@@ -61,57 +50,52 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
   confirm.innerHTML = '<button type="button" class="build-ok" aria-label="Build here" data-own-cue>✓</button><button type="button" class="build-cancel" aria-label="Cancel">✗</button>';
   confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
   confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
-  layer.append(sheet, line, confirm);
-  document.addEventListener('pointerdown', (e) => {
-    if (!sheet.hidden && !sheet.contains(e.target) && !button.contains(e.target)) onCancel();
-  }, true);
+  menu.appendChild(sheet);
+  layer.append(line, confirm);
 
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
-  const shown = { sheet: false, hint: '', button: null };
+  const shown = { sheet: false, hint: '' };
 
   function buildCards() {
     sheet.textContent = '';
-    cards = Object.keys(STRUCTURES).map((kind) => {
+    const costOf = (k) => RULES.structure?.[k]?.cost ?? Infinity;
+    cards = Object.keys(STRUCTURES).sort((a, b) => costOf(a) - costOf(b)).map((kind) => { // cheap to expensive
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
+      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${RULES.structure?.[kind]?.cost ?? ''}`);
       b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${RULES.structure?.[kind]?.cost ?? ''}</span><span class="build-note"></span>`;
       b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
+      describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
       sheet.appendChild(b);
       return { kind, b, note: b.querySelector('.build-note'), state: null };
     });
   }
 
   return {
-    button, sheet,
+    sheet,
     /**
-     * `open` the sheet is shown, `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
+     * `open` the sheet is shown (the HQ menu is open), `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
      * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null). Writes the DOM only on change.
      */
     update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null }) {
       const key = Object.keys(STRUCTURES).join();
       if (key !== kindsKey) { kindsKey = key; buildCards(); }
-      const any = cards.length > 0;
-      if (any !== shown.button) { shown.button = any; button.hidden = !any; }
-      const sheetOn = any && open && !placing;
+      const sheetOn = cards.length > 0 && open && !placing;
       if (sheetOn !== shown.sheet) { shown.sheet = sheetOn; sheet.hidden = !sheetOn; }
-      button.setAttribute('aria-pressed', String(open || !!placing));
       if (sheetOn) for (const c of cards) {
         cardStateInto(c.kind, money, live(c.kind), _c, missing(c.kind));
-        if (_c.state !== c.state) { c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready')); }
+        if (_c.state !== c.state) {
+          c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready'));
+          describe(c.b, `structure:${c.kind}`, _c.note);
+          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${RULES.structure?.[c.kind]?.cost ?? ''}`}`);
+        }
       }
       const hint = placing ? placeHint(placing) : '';
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
-    },
-    /** Flashes [Build] briefly (story 06: a tap on a buy button that needs a Workshop first). */
-    flash() {
-      button.classList.remove('flash');
-      void button.offsetWidth; // restarts the animation
-      button.classList.add('flash');
-      setTimeout(() => button.classList.remove('flash'), 800);
     },
     /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. */
     setConfirmAt(p) {

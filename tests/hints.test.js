@@ -99,7 +99,7 @@ test('the tips hint comes after the third single selection, not before', () => {
   h.start();
   h.event('select'); h.event('select');
   assert.equal(f(0, { selected: 1 }), null);
-  h.event('selectMany'); // [All] or a double tap is not a single selection
+  h.event('selectMany'); // a box or a double tap is not a single selection
   assert.equal(f(16, { selected: 3 }), null);
   h.event('select');
   assert.equal(f(32, { selected: 1 }), 'tips');
@@ -208,7 +208,7 @@ test('groundEvent: a tank of yours holding fire without sight, or driving up a h
 test('base hint after 120 s, salvage hint only with a wreck lying and no salvage tank', () => {
   assert.equal(BASE_AFTER_S, 120);
   assert.equal(HINTS.base.text, 'Destroy the enemy HQ and Workshop to win');
-  assert.equal(HINTS.salvage.text, 'Buy a Mule to tow wrecks and scrap for money');
+  assert.equal(HINTS.salvage.text, 'Tap your HQ to buy a Mule: it tows wrecks home');
   const a = make({ seen: ['select', 'move', 'attack'] });
   a.h.start();
   assert.equal(a.f(0, { selected: 1, time: 119 }), null, 'too early');

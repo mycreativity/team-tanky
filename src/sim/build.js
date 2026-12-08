@@ -34,7 +34,7 @@ import { RULES } from './rules.js';
 import { SIM_DT, bodyRadius, createTank } from './drive.js';
 import { BAY_FRONT, BAY_V, DOOR_COUNT, DOORS_OF, doorWanted } from './doors.js';
 import { KINDS } from './kinds.js';
-import { finishDock } from './salvage.js';
+import { AUTO_EVERY, finishDock } from './salvage.js';
 import { beginFix, stepFix, stepRepair } from './repair.js';
 
 export { BAY_FRONT, BAY_V, DOOR_COUNT, doorWanted }; // the doors live in doors.js (build, salvage; the list is the place to add one)
@@ -131,9 +131,10 @@ function startExit(match, side, b, building, spawnSpot, makeRoom) {
     const from = at(front - r - 0.3), via = at(Math.max(front, site.length / 2)), to = { x: spot.x, z: spot.z };
     const l1 = Math.hypot(via.x - from.x, via.z - from.z), len = l1 + Math.hypot(to.x - via.x, to.z - via.z);
     tank = createTank({ id: match.nextId++, side, kind, x: from.x, z: from.z, heading: h });
-    tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len };
+    tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, bay: true }; // bay: a new unit leaving its building (not a door trip)
     if (building) tank.exit.building = building.id;
   }
+  if (kind === 'salvage') { tank.auto = true; tank.autoAt = match.time + AUTO_EVERY; } // story 15: a new salvage tank starts in automatic mode; its first decision waits AUTO_EVERY (the bay keeps pushing it on, salvage.js)
   match.tanks.push(tank);
   b.exitId = tank.id;
   match.events.push({ type: 'built', side, kind, id: tank.id });

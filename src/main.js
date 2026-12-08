@@ -18,8 +18,8 @@
 //                           bases, and you order either side. Tap your tank to select it (again:
 //                           deselect; a double-tap selects every tank of its kind on screen), tap
 //                           the ground to send the selected tanks there, tap an enemy to attack it
-//                           (an amber ring on it; a refused order the red ring); [All] (bottom
-//                           left) selects all your tanks, the West / East switch (bottom right)
+//                           (an amber ring on it; a refused order the red ring); a tap on your HQ or
+//                           Workshop opens its menu (story 15), the West / East switch (bottom left)
 //                           picks the side you order (and whose view the HUD shows) and moves the
 //                           camera to it. Without ?view the camera starts on the west side's
 //                           tanks. The match steps on a fixed-step clock (sim/drive.js
@@ -132,6 +132,7 @@ import { WEAR_CELL } from './render/wear_stamp.js';
 import { createSprayView } from './render/spray_view.js';
 import { createSelection } from './input/selection.js';
 import { createHud } from './ui/hud.js';
+import { installHelp } from './ui/help.js';
 import { createMatchHud, workshopLeftInto } from './ui/match_hud.js';
 import { createBuyPanel } from './ui/buy_panel.js';
 import { createOptionsBar } from './ui/options_bar.js';
@@ -285,12 +286,11 @@ async function main() {
   const hintsView = createHintsView({ getSetting, onSettingChange });
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
-  // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). [All] has the
-  // select cue instead, a buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
+  // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
   // unlocks the audio), so the first click may be silent.
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
-    if (b && !b.disabled && b.id !== 'select-all' && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
+    if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
   });
   // Sea, wind, forest and the tank engines (audio/soundscape.js): the loops wait for the tap and the files.
   // The beds follow the camera; the engines are updated from the frame and, once frames stop, from a
@@ -596,12 +596,11 @@ async function main() {
   const boxEl = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'box-select', hidden: true }));
   bindPointerEvents(canvas, gestures);
 
-  // [All] at the bottom left; ?sandbox adds the West / East switch at the bottom right (online
+  // [Box] at the bottom left; ?sandbox adds the West / East switch beside it (online
   // the server gives the side). Switching side clears the selection and moves the camera to
   // that side's tanks (same zoom).
   if (play) {
     const controls = createHud({
-      onAll() { play.selectAll(); requestRender(); },
       onBox(held) { gestures.setBoxHeld(held); },
       onSide: sandbox ? (side) => {
         play.setSide(side);
@@ -612,14 +611,25 @@ async function main() {
       } : undefined,
     });
     if (sandbox) controls.setSide(play.side);
-    // Money top left and the buy buttons bottom right (ui/buy_panel.js), in the buttons' layer.
+    // Money top left and the building menu bottom right (ui/buy_panel.js, story 15: open while the own HQ or Workshop is selected).
+    installHelp(); // story 15: the long-press tooltip of the menu and options buttons
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
+      onClose() { play.openMenu(null); requestRender(); },
+      onOption(id) { if (id === 'upgrade' && play.upgrade) play.upgrade(); requestRender(); },
     });
-    // [Build], the build sheet and placement (ui/build_mode.js, story 09): online and in the sandbox, beside the buy buttons.
-    if (play.buildToggle) {
-      play.buildMode = createBuildMode(play.buyPanel.buttons, controls.element, {
-        onToggle() { audio.unlock(); play.buildToggle(); requestRender(); },
+    // Keyboard (story 15): H the HQ menu, W the Workshop menu, Escape closes it (and leaves placement mode).
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
+      else return;
+      requestRender();
+    });
+    // The build sheet (the HQ menu's buildings row) and placement (ui/build_mode.js, story 09): online and in the sandbox.
+    if (play.buildPick) {
+      play.buildMode = createBuildMode(play.buyPanel.menu, controls.element, {
         onPick(kind) { play.buildPick(kind); requestRender(); },
         onConfirm() { play.buildConfirm(); requestRender(); },
         onCancel() { play.buildCancel(); requestRender(); },
@@ -934,7 +944,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
-  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null }; // reused every frame
+  const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
   const doors = newDoorFlags(); // the garage doors wanted open, reused every frame
 
   // A duel steps until its result; a match in mode 'sandbox' (not what ?sandbox starts any
@@ -1002,11 +1012,12 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     tanks, selection, wear, spray, combat,
     hud: null,
     bars: null,
-    buyPanel: null, // money and the buy buttons (main.js sets it)
-    buildMode: null, // [Build] and its sheet (main.js sets it, as online)
+    buyPanel: null, // money and the building menu (main.js sets it)
+    buildMode: null, // the build sheet and placement (main.js sets it, as online)
     /** The buildings the page's side knows of (the fog, the edge markers). */
     get structures() { return build.known; },
-    buildToggle() { build.toggle(); },
+    /** Opens the building menu `which` ('hq' | 'workshop') or closes it (null), story 15. */
+    openMenu(which) { build.openMenu(which); },
     buildPick(kind) { build.pick(kind); },
     buildConfirm() { return build.confirm(); },
     buildCancel() { build.cancel(); },
@@ -1114,6 +1125,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
         const ws = match.structures?.find((k) => k.side === side && k.kind === 'workshop' && !k.ruin); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = build.wsLevel(); buyArgs.hqUp = match.hqs[side].hp > 0; // story 06, 11
+        buyArgs.menu = build.menu(); build.menuInto(buyArgs); // story 15: the open menu and its header
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);
@@ -1169,7 +1181,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       for (const w of wrecksShown()) wreckScreen.set(w.id, project({ x: w.x, y: sampleHeight(level, w.x, w.z) + 0.6, z: w.z }, 2));
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
-      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))))) { showSelection(); return; } // an own finished building: selected
+      const ownHq = match.hqs[side].hp > 0 && !match.result ? match.hqs[side] : null;
+      const hqHit = !!ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2));
+      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && u.kind !== 'hq' && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: wrecksShown(), wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
@@ -1222,17 +1236,11 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
       const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
-      if (ids) { showSelection(); cues.select(ids.select); hintSelect(ids.select); }
-    },
-    selectAll() {
-      const ids = selection.all(match.tanks, side);
-      cues.select(ids);
-      hintSelect(ids);
-      showSelection();
+      if (ids) { build.openMenu(null); showSelection(); cues.select(ids.select); hintSelect(ids.select); } // a box closes the building menu (story 15)
     },
     /** A buy button (and tanky.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
     buy(kind, s = side) {
-      if (s === side && build.lockedBuy(kind, play.buildMode)) return { ok: false, reason: 'locked' }; // story 06: the way to the unlock
+      if (s === side && build.lockedBuy(kind)) return { ok: false, reason: 'locked' }; // story 06: the way to the unlock
       const result = orderBuy(match, s, kind);
       cues.fire(result.ok ? 'buy' : 'refused');
       if (result.ok) wake();
@@ -1245,6 +1253,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return match.money;
     },
     setSide(s) {
+      build.openMenu(null); // the menu belongs to the side left
       side = s;
       memory = createFogMemory(s); memory.update(match); // the other side's memory starts from what it sees now
       wear.clear(); wear.restampAll(memory.tracks);

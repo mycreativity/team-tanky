@@ -3,11 +3,11 @@
 // with the hp; out of money the tank waits in the bay (the page derives 'paused' from the money) and goes on when income comes. Pure JavaScript, no randomness;
 // part of the match's step (build.js stepBuild calls stepRepair), so the page, the server and the bot run the same rules.
 //
-// tank.repair = null | {seq, phase, back, k, at}:
+// tank.repair = null | {seq, phase, k, at, building}:
 //   phase 'go'   driving to its place in the queue in front of the door (k 0: the first, at the door; the others stand along the wall)
 //   phase 'in'   in the door's trip (tank.exit.door is the repair door): rolling in, then mending, hidden, the door shut; the tank cannot be
 //                ordered (those orders are refused 'busy') and cannot be targeted or hit (exit set and not arrived: as in any door)
-//   phase 'out'  driving out; once it has cleared the door it goes back to `back` (where it was going or standing when it was sent) and the trip is over
+//   phase 'out'  driving out; once it has cleared the door the trip is over and the tank stays there, by the door (story 15: no way back)
 // build[side].repairId is the tank in the door (one at a time; the next may start once the door has closed behind the last).
 // seq numbers the trips of a side: the queue is in seq order. A move, attack or salvage order given to a tank in phase 'go' cancels the trip.
 //
@@ -20,7 +20,7 @@
 // the HQ), the place in the queue counts only the tanks bound for the same door, and repairSeq / repairId live on that building's
 // record (build.js). A Workshop that falls cancels the trips to it; a tank inside its door is put out at once, unmended further.
 
-import { regionAt, nearestDrivable } from '../world/navgrid.js';
+import { regionAt, nearestDrivable, speedAt } from '../world/navgrid.js';
 import { SIM_DT, bodyRadius, planRoute, planStart } from './drive.js';
 import { askPlan } from './plans.js';
 import { RULES } from './rules.js';
@@ -36,6 +36,7 @@ const DOCK_NEAR = 6; // metres from that point at which a tank may start its tri
 const IN_DEPTH = 3; // metres past 'wholly inside' the trip's limit lies
 const OUT_SIDE = -5; // metres along the wall the tank leaves to (away from the queue, which stands the other way)
 const REPLAN_EVERY = 0.5; // seconds between two route searches of a waiting tank
+const PARK_SEARCH = 48; // metres round the door's way out searched for a free spot to park a repaired tank (story 15)
 const RETRY_AFTER = 5; // seconds before a queued tank whose route search failed tries again
 
 const maxHp = (t) => RULES[t.kind].hp;
@@ -100,8 +101,7 @@ function goQueue(match, t, p) {
 /** Sends tank `t` for repair at `door` (doorOf): {ok: true} or {ok: false, reason} (the route's). */
 function send(match, t, door) {
   const p = door.p;
-  const back = t.dest ? { x: t.dest.x, z: t.dest.z } : { x: t.x, z: t.z };
-  t.repair = { seq: door.rec.repairSeq++, phase: 'go', back, k: 0, at: 0, building: door.id };
+  t.repair = { seq: door.rec.repairSeq++, phase: 'go', k: 0, at: 0, building: door.id };
   t.repair.k = queueIndex(match, t);
   const { q } = slot(match, t, p, t.repair.k);
   const r = Math.hypot(t.x - q.x, t.z - q.z) < 1.5 ? { ok: true } : planRoute(navOf(match, t), t, q.x, q.z);
@@ -149,7 +149,7 @@ export function stepRepair(match) {
     if (t.hp <= 0) continue;
     const r = t.repair;
     if (!r) continue;
-    if (r.phase === 'out') { if (!t.exit || t.exit.arrived) back(match, t); continue; }
+    if (r.phase === 'out') { if (!t.exit || t.exit.arrived) park(match, t); continue; }
     if (r.phase !== 'go' || t.exit) continue;
     const door = doorOf(match, t);
     if (!door || door.id !== (r.building ?? null)) { t.repair = null; continue; } // its door is gone (the Workshop fell)
@@ -210,9 +210,18 @@ function driveOut(t) {
   if (t.repair) t.repair.phase = 'out';
 }
 
-/** Clear of the door: back to where the tank was going (or stood); the trip is over. */
-function back(match, t) {
-  const b = t.repair.back;
+/** Clear of the door: the trip is over and the tank stays by the door (story 15). When it came out onto another tank or a wreck it drives to the nearest free spot. */
+function park(match, t) {
   t.repair = null;
-  if (Math.hypot(t.x - b.x, t.z - b.z) > 8) planRoute(navOf(match, t), t, b.x, b.z);
+  const r = bodyRadius(t), nav = navOf(match, t), start = planStart(nav, t), region = start ? regionAt(nav, start.x, start.z) : 0;
+  const busy = (x, z) => match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + 0.5)
+    || match.wrecks.some((w) => Math.hypot(x - w.x, z - w.z) < r + bodyRadius(w) + 0.5);
+  if (!busy(t.x, t.z)) return;
+  for (let rad = 2 * r + 1; rad <= PARK_SEARCH; rad += 2) {
+    for (let k = 0; k < 12; k++) {
+      const a = t.heading + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 6, x = t.x + Math.cos(a) * rad, z = t.z + Math.sin(a) * rad;
+      if (speedAt(nav, x, z) > 0 && (!region || regionAt(nav, x, z) === region) && !busy(x, z) && planRoute(nav, t, x, z).ok) return;
+    }
+  }
+  // No free spot within PARK_SEARCH: it stays where it came out; idle, it gives way to a unit that needs the room (match.js makeRoom).
 }

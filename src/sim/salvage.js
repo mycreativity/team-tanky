@@ -49,7 +49,7 @@ import { RULES, bodyRadiusOf } from './rules.js';
 import { LANE_CLEAR } from './build.js';
 import { doorPlane } from './doors.js';
 
-const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
+export const AUTO_EVERY = 0.5; // seconds of match time between two automatic decisions of a tank
 const VALUE_DISTANCE = 20; // metres added to a wreck's distance when auto mode ranks wrecks by value per distance (so a wreck at the tank's feet does not win by dividing by almost nothing)
 const MAX_SEARCHES = 3; // route searches in one automatic decision
 const TOW_GAP = 0.6; // metres between the tank's body and its load
@@ -181,7 +181,11 @@ export function dropTow(match, tank) {
 export function stepSalvage(match) {
   for (const t of match.tanks) {
     if (t.hp <= 0 || t.kind !== 'salvage') continue;
-    if (t.exit && !t.exit.arrived) { if (t.tow) trail(t); continue; } // moved by build.js (the bay, the salvage door)
+    if (t.exit && !t.exit.arrived) { // moved by build.js (the bay, the salvage door)
+      if (t.tow) trail(t);
+      if (t.exit.bay) t.autoAt = match.time + AUTO_EVERY; // story 15: a new Mule (Automatic) decides AUTO_EVERY after it has left the bay
+      continue;
+    }
     if (t.fetch !== null) fetching(match, t);
     if (t.tow) towing(match, t);
     else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);

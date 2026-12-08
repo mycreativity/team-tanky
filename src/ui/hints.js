@@ -11,11 +11,11 @@
 //   hills    "Hills slow you down", once a tank of yours drives up a grade of HILL_GRADE or more
 //            (event 'uphill', from groundEvent)
 //   base     "Destroy the enemy HQ and Workshop to win", once BASE_AFTER_S seconds of the match have passed
-//   salvage  "Buy a Mule ...", while a wreck lies on the map and you have no salvage tank
+//   salvage  "Tap your HQ to buy a Mule ...", while a wreck lies on the map and you have no salvage tank
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
-// Events: 'select' (one tank selected), 'selectMany' ([All], a double tap), 'move', 'attack', 'refused',
+// Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
 // 'noSight', 'uphill'.
 // frame(now ms, selected count, enemy in view, wrecks lying, you have a salvage tank, match time s) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
@@ -31,8 +31,8 @@ export const HINTS = {
   sight: { text: 'You can only hit what you can see', ms: 6000 },
   hills: { text: 'Hills slow you down', ms: 5000 },
   base: { text: 'Destroy the enemy HQ and Workshop to win', ms: 8000 },
-  salvage: { text: `Buy a ${U.salvage} to tow wrecks and scrap for money`, ms: 8000 },
-  tips: { text: '[All] selects every tank; a double tap selects one kind', ms: 8000 },
+  salvage: { text: `Tap your HQ to buy a ${U.salvage}: it tows wrecks home`, ms: 8000 },
+  tips: { text: 'Double tap a tank: its kind. Double tap ground: let go', ms: 8000 },
 };
 export const TIPS_AFTER_SINGLES = 3;
 export const BASE_AFTER_S = 120; // seconds of match time before the base hint
