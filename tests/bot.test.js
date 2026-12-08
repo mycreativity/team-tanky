@@ -122,8 +122,8 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 12;
   const { wins, reasons } = botMatches(level, N, 'island_03');
-  // Seeds 1-12 (deterministic): 4 base kills before story 06, and 4 with the Workshop (placed at about 196 s, saved for right
-  // after the first salvage tank, the scout after it), wins 3 / 9.
+  // Seeds 1-12 (deterministic): 4 base kills before story 06; with the Workshop (placed at about 196 s, saved for right after the
+  // first salvage tank, the scout after it), GUARD 0 and no Workshop strikes: 5 base kills, wins 5 / 7.
   assert.ok((reasons.base ?? 0) >= N / 3, `base kills still happen (${JSON.stringify(reasons)})`);
   assert.ok(wins[0] >= 3 && wins[1] >= 3, `neither side wins much more than the other (${wins})`);
 });

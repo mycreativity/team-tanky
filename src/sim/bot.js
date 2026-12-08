@@ -138,7 +138,7 @@ export const SALVAGE_MAX = 2; // salvage tanks alive at most
 const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
 export const STRIKE_MIN = 3; // combat tanks to start the base attack
 export const STRIKE_AT = 240; // seconds: from then on 2 combat tanks are enough
-export const GUARD = 1; // combat tanks that stay home during the strike
+export const GUARD = 0; // combat tanks that stay home during the strike (story 06 tuning: 1 kept the bot-vs-bot base kills at 2 of 12; the HQ's turret and the defence rule guard home)
 export const DEFEND_FOR = 15; // seconds the combat tanks answer a hit on the own HQ
 export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
@@ -149,7 +149,7 @@ const THREAT_FOR = 20; // seconds such a sighting holds them back
 const PLACE_RETRY = 10; // seconds before a placement that found no site (or was refused) is tried again
 export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
 const UPGRADE_RETRY = 30; // seconds between two upgrade tries
-export const STRIKE_WORKSHOP_SHARE = 0.3; // share of strikes that go for the enemy Workshop when it is known and on the way
+export const STRIKE_WORKSHOP_SHARE = 0; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 default 0.3; tuned to 0: any share cost base kills, 0.1 gave 3 of 12)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
 
