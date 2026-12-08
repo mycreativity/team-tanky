@@ -47,7 +47,7 @@ import {
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
-import { KINDS as KINDS_TABLE } from '../sim/kinds.js';
+import { shotOf } from '../sim/kinds.js';
 
 export const TRACER_MAX = 32; // shells drawn at once
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
@@ -349,7 +349,7 @@ export function createCombatView(stage, level, opts = {}) {
     for (const sh of shells ?? []) if (sh.splash > 0) splashOf.set(sh.id, sh.splash);
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
-    const isMg = (sh) => KINDS_TABLE[kindOf(sh.shooter)]?.shot === 'mg';
+    const isMg = (sh) => shotOf(kindOf(sh.shooter)) === 'mg';
     trackBursts(burstTail, shells, now, isMg);
     // Live cannon shells, then every machine-gun shell still in its burst (landed ones too).
     const list = (shells ?? []).filter((sh) => !isMg(sh)).concat([...burstTail.values()]);
@@ -419,11 +419,11 @@ export function createCombatView(stage, level, opts = {}) {
           let dx = (e.to?.x ?? e.x + 1) - e.x, dz = (e.to?.z ?? e.z) - e.z;
           const l = Math.hypot(dx, dz) || 1;
           dx /= l; dz /= l;
-          if (KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
+          if (shotOf(kindOf(e.id)) === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
-          emitShot(fx, e.x, e.y, e.z, dx, dz, KINDS_TABLE[kindOf(e.id)]?.shot === 'heavy', groundAt(e.x, e.z), Math.random, KINDS_TABLE[kindOf(e.id)]?.shot === 'mg' ? 0.45 : undefined);
+          emitShot(fx, e.x, e.y, e.z, dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
           break;
         }
         case 'hit':

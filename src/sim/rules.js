@@ -68,7 +68,15 @@ export const RULES = {
   build: { radius: 100, minGap: 4, startShare: 0.1 },
   // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
-  structure: { workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 } },
+  // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,
+  // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
+  // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
+  structure: {
+    workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 },
+    gunTurret: { hp: 350, cost: 150, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
+    rocketTurret: { hp: 300, cost: 200, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
+  },
+  turretCap: 4, // turrets per side in all (owner, 7 December 2026: max 4)
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it and every Workshop of that side wins the duel (src/sim/hq.js, result.js)
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
@@ -91,7 +99,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, base: 80, workshop: 40 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
   abandonTime: 120, // seconds with both players gone before a match ends
 };
 

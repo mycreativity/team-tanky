@@ -13,7 +13,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { KINDS } from '../src/sim/kinds.js';
-import { baseOf, createMatch, drainEvents, orderBuy, stepMatch } from '../src/sim/match.js';
+import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SALVAGE_AFTER, SEEN_FOR, STRIKE_MIN, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { orderAttack } from '../src/sim/match.js';
 import { damageHq, hqId } from '../src/sim/hq.js';
@@ -152,6 +152,44 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
   } finally { delete KINDS.testArty; }
   const { logs } = duel(level, 3, { maxTime: 420 });
   assert.ok(!logs.flat().some((l) => l.order.type === 'upgrade'), 'no kind needs level 2: no upgrade (the 200 would buy nothing)');
+});
+
+test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
+  const level = await loadLevelFromDisk(ROOT, 'island_03');
+  const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
+  const bot = createBot(0, { seed: 5 });
+  m.tanks = [];
+  giveWorkshop(m, 0);
+  m.money[0] = 5000; m.time = 100;
+  /** The turret placement of the next decisions (up to `n` thinks), or null. */
+  const place = (n = 4) => {
+    for (let d = 0; d < n; d++) {
+      const before = bot.decisions;
+      for (let i = 0; i < 400 && bot.decisions === before; i++) {
+        const o = bot.think(m).find((k) => k.type === 'place' && /Turret$/.test(k.kind));
+        if (o) return o;
+        m.time += SIM_DT;
+      }
+    }
+    return null;
+  };
+  assert.equal(place(), null, 'no turret while its HQ is not hit');
+  damageHq(m, m.hqs[0], 10, hqId(1));
+  const gun = place();
+  assert.equal(gun?.kind, 'gunTurret');
+  const hq = m.hqs[0], foe = m.hqs[1];
+  assert.ok(Math.hypot(gun.x - foe.x, gun.z - foe.z) < Math.hypot(hq.x - foe.x, hq.z - foe.z), 'on the side facing the enemy');
+  assert.ok(orderPlace(m, 0, gun.kind, gun.x, gun.z).ok, 'a site the match accepts');
+  // a Bison in sight, outside the 60 m threat radius: the next one is a rocket turret
+  const dx = (foe.x - hq.x) / Math.hypot(foe.x - hq.x, foe.z - hq.z), dz = (foe.z - hq.z) / Math.hypot(foe.x - hq.x, foe.z - hq.z);
+  m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: hq.x + dx * 72, z: hq.z + dz * 72 }));
+  damageHq(m, m.hqs[0], 10, hqId(1));
+  m.time += 25;
+  const rocket = place(6);
+  assert.equal(rocket?.kind, 'rocketTurret');
+  m.money[0] = 5000;
+  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 25; }
+  assert.ok((m.structures ?? []).filter((k) => /Turret$/.test(k.kind) && !k.ruin).length <= RULES.turretCap);
 });
 
 test('bot against bot on the other levels of the level choice: duels end in fights, no order refused or invalid', async () => {

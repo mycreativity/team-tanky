@@ -23,7 +23,7 @@
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { hash2 } from '../sim/rng.js';
 import { RULES } from '../sim/rules.js';
-import { KINDS } from '../sim/kinds.js';
+import { STRUCTURE_SHOTS, shotOf } from '../sim/kinds.js';
 import { craterAfter } from '../render/combat_fx.js';
 
 export const BUSES = ['effects', 'ambience', 'interface', 'music'];
@@ -157,7 +157,7 @@ export function eventSound(events, k, kindOf, out) {
   out.rate = 1;
   const big = e.blast > 0 ? 1 + e.blast / 10 : 1; // a splash shell lands louder and deeper
   switch (e.type) {
-    case 'shot': out.name = `shot_${KINDS[kindOf(e.id)]?.shot ?? 'light'}`; return true;
+    case 'shot': { const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
     case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
     case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;
     case 'miss': {

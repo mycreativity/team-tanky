@@ -884,6 +884,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   // A shooter's kind for its flash and its gun's sound: the tank with that id (a loop, nothing allocated).
   const kindOf = (id) => {
     for (const t of match.tanks) if (t.id === id) return t.kind;
+    for (const s of match.structures ?? []) if (s.id === id) return s.kind; // a turret's shot (story 05)
     return 'light';
   };
   const combat = createCombatView(stage, level, { terrain, wear, kindOf, preset: presetName });
@@ -1050,6 +1051,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         combat.onEvents(play.events);
         tanks.onHits(play.events);
         for (const e of play.events) if (e.type === 'shot' && e.id < 0) bases.aim(-1 - e.id, Math.atan2(e.to.z - e.z, e.to.x - e.x), launchPitch(e), true); // an HQ's turret turns and tips to its target and kicks
+        structView.onEvents(play.events); // a turret's shot kicks its head (story 05)
         audio.onEvents(play.events, kindOf);
         cues.onEvents(play.events, side);
         if (play.onEvents) play.onEvents(play.events);

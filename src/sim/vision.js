@@ -180,7 +180,15 @@ function hiddenTank(match, side, id) {
 /** `e` as `side` may read it: the same event, or a copy without a hidden shooter's or killer's tank id. */
 export function maskEvent(match, side, e) {
   if (side !== 0 && side !== 1) return e;
+  if (e.type === 'shot' && e.id >= STRUCTURE_ID) { // a turret (a building): public once this side has seen it
+    if (match.structures?.find((k) => k.id === e.id)?.seen[side]) return e;
+    const { id, ...rest } = e; return rest;
+  }
   if (e.type === 'shot' && e.id >= 0 && !visibleTo(match, side, e.x, e.z) && hiddenTank(match, side, e.id)) { const { id, ...rest } = e; return rest; }
+  if (e.type === 'destroyed' && e.by >= STRUCTURE_ID) { // a turret's kill: its id only once seen
+    if (match.structures?.find((k) => k.id === e.by)?.seen[side]) return e;
+    const { by, ...rest } = e; return rest;
+  }
   if (e.type === 'destroyed' && e.by >= 0 && hiddenTank(match, side, e.by)) { const { by, ...rest } = e; return rest; }
   return e;
 }

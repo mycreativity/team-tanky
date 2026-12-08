@@ -12,7 +12,8 @@
 // tappable: the caller gives the refused cue) while the money is short. A selected Workshop's line (structureStatus) says what it
 // builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
 import { RULES } from '../sim/rules.js';
-import { UNIT_NAMES } from './names.js';
+import { UNIT_NAMES, structureName } from './names.js';
+import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairCostPerHp } from '../sim/repair.js';
 import { SIM_DT } from '../sim/drive.js';
 import { SLACK } from '../sim/money.js';
@@ -23,9 +24,10 @@ export const OPTION_DEFS = [
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
 ];
 
-/** The line of a selected Workshop `s` ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
+/** The line of a selected building `s` (a turret: its name and health; a Workshop: see below) ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
 export function structureStatus(s, buildWs = null) {
   if (!s || s.ruin) return '';
+  if (STRUCTURES[s.kind]?.gun) return `${structureName(s.kind)} · ${Math.ceil(s.hp)}/${structureMaxHp(s)}`; // a turret (story 05): its health; no options, it cannot be repaired
   if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
   const q = buildWs?.queue ?? [];
   if (!q.length) return '';

@@ -78,6 +78,7 @@
 // with its HQ and every Workshop down): once the enemy HQ fell the strike goes on against its seen, standing vital building nearest
 // the muster (lastBuilding; the fall shows it, hq.js). With its own HQ down it buys only at its Workshop (heavies), sends only
 // Workshop kinds for repair and does not save for a new Workshop (nothing can be placed without the HQ).
+// Turrets (story 05, turretOrder): after its Workshop (or from TURRET_AT s) and with RESERVE + the price, only while its HQ is being hit (TURRET_HURT s): a gun turret first, a rocket turret when it saw a Bison lately, up to turretCap, placed 'front' by pickSite. The strike attacks what shoots it (auto-aim covers turrets); no artillery exists yet to counter them.
 // Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
@@ -145,6 +146,9 @@ export const GUARD = 0; // combat tanks that stay home during the strike (story 
 export const DEFEND_FOR = 15; // seconds the combat tanks answer a hit on the own HQ
 export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
+const TURRET_AT = 300; // seconds into the match: turrets even without a Workshop
+const TURRET_HURT = 60; // seconds after a hit on its HQ in which it builds a third and fourth turret
+const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the rocket turret
 const WS_SPARE = 0; // money beyond the Workshop's price in hand before it is placed
 const SAVE_HOLD = 120; // seconds after losing its Workshop it goes on saving for a new one (then it buys as usual)
 const THREAT_R = 60; // metres from the own HQ: an enemy seen this close holds back building and upgrading
@@ -177,6 +181,7 @@ export function createBot(side, { seed = 1 } = {}) {
   let decisions = 0; // thinks that decided (the others returned [] at once)
   let striking = false; // the base attack is on
   let lastHqHp = null; // the own HQ's health at the previous think
+  let hqHurtAt = -Infinity, heavySeenAt = -Infinity; // match times of the last hit on its HQ, and of the last enemy Workshop kind (Bison) in sight (story 05)
   let defendUntil = -Infinity; // match time until which the combat tanks answer a hit on the own HQ
   let everSalvage = false; // a salvage tank of its own has been seen
   let everBuggy = false; // a scout of its own has been seen
@@ -282,7 +287,7 @@ export function createBot(side, { seed = 1 } = {}) {
     prev = seenNow;
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
-    for (const e of seenNow) lastSeen.set(e.id, e);
+    for (const e of seenNow) { lastSeen.set(e.id, e); if (KINDS[e.kind]?.buyAt === 'workshop') heavySeenAt = now; }
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) lastSeen.delete(w.id);
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
@@ -371,7 +376,7 @@ export function createBot(side, { seed = 1 } = {}) {
     });
 
     // 4. Defence: the own HQ (or Workshop) lost health since the last think.
-    if (lastHqHp !== null && home.hp < lastHqHp) { defendUntil = now + DEFEND_FOR; defendAt = home; }
+    if (lastHqHp !== null && home.hp < lastHqHp) { defendUntil = now + DEFEND_FOR; defendAt = home; hqHurtAt = now; }
     lastHqHp = home.hp;
     if (ws && ws.id === wsId && lastWsHp !== null && ws.hp < lastWsHp) { defendUntil = now + DEFEND_FOR; defendAt = ws; }
     wsId = ws?.id ?? null; lastWsHp = ws?.hp ?? null;
@@ -490,7 +495,25 @@ export function createBot(side, { seed = 1 } = {}) {
       upgradeAt = now + UPGRADE_RETRY;
       return { type: 'upgrade', why: 'upgrade' };
     }
-    return null;
+    return turretOrder(match, ws, money, calm, now);
+  }
+
+  /**
+   * A turret (story 05): once its Workshop stands (or from TURRET_AT s without one), with RESERVE + the price in hand, calm, up to turretCap, but only
+   * while its HQ lost health in the last TURRET_HURT s. Not at once as the story first said (two turrets from the start): on island_03 seeds 1-24 that
+   * gave 0 to 1 base kills (wins 23 / 1) against 10 (17 / 7) now, the turrets made every attack on a base futile. A rocket turret when it has seen
+   * a Workshop kind of enemy (the Bison) in the last TURRET_SEEN s, else a gun turret; placed by pickSite 'front' (towards the enemy, high ground first).
+   */
+  function turretOrder(match, ws, money, calm, now) {
+    if (match.hqs[side].hp <= 0 || !calm || now < placeAt || !(ws?.built >= 1 || now >= TURRET_AT)) return null;
+    let n = 0;
+    for (const s of match.structures ?? []) if (s.side === side && !s.ruin && STRUCTURES[s.kind]?.group === 'turret') n++;
+    if (now - hqHurtAt > TURRET_HURT || n >= RULES.turretCap) return null; // only while the HQ is being hit (see turretOrder)
+    const kind = now - heavySeenAt <= TURRET_SEEN ? 'rocketTurret' : 'gunTurret', rule = RULES.structure?.[kind];
+    if (!rule || money < rule.cost + RESERVE + owed(match)) return null;
+    placeAt = now + PLACE_RETRY;
+    const o = pickSite(match, side, kind, 'front');
+    return o ? { ...o, why: 'build' } : null;
   }
 
   /** True while it has no Workshop (finished or rising) and is past its first salvage tank: the Workshop comes before a second one. */

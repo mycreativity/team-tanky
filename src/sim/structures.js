@@ -3,7 +3,7 @@
 // JavaScript (no DOM, no Three.js), part of the match (src/sim/match.js); no randomness, structures
 // are handled in match.structures order (by id). Buildings are never repaired (owner).
 //
-// STRUCTURES holds the shapes: {length, width, height, cap, near, vision, vital}. length runs along the
+// STRUCTURES holds the shapes: {length, width, height, cap, group, gun, near, vision, vital} (`group` 'turret': both turret kinds share RULES.turretCap, capOf). length runs along the
 // heading, width across, height counts for sight; `cap` live (not ruined) ones per side; `near` the
 // anchors it may stand by ('hq', 'workshop'); `vision` whether a finished one gives its side sight
 // (RULES.vision[kind], eye EYE_BASE); `vital` whether it keeps its side in the match after the HQ fell (story 11, standing; the
@@ -71,7 +71,22 @@ export const SEEN_EVERY = 0.5; // seconds of match time between two checks of wh
 export const STRUCTURES = {
   // A low hangar 14 x 8 m plus a 14 x 4 m yard strip (the level-2 annex), 5 m high (tools/blender/kit/buildings.py).
   workshop: { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true, vital: true },
+  // The turrets (story 05, RULES.structure.gunTurret / rocketTurret): a 4 x 4 m base (tools/blender/kit/buildings.py), 3 m high; `group: 'turret'`
+  // counts both kinds against RULES.turretCap; `gun` makes a finished one fire (hq_defence.js stepDefences). Never an anchor, never vital.
+  gunTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', near: ['hq', 'workshop'], vision: true, gun: true },
+  rocketTurret: { length: 4, width: 4, height: 3, cap: 4, group: 'turret', near: ['hq', 'workshop'], vision: true, gun: true },
 };
+
+/** The most live structures of `kind`'s cap group a side may have: RULES.turretCap for the turrets, else the kind's own `cap`. */
+export const capOf = (kind) => (STRUCTURES[kind]?.group === 'turret' ? RULES.turretCap : STRUCTURES[kind]?.cap ?? 0);
+
+/** How many live (not ruined) structures of `list` of `side` count against the cap of `kind` (the whole group, or the kind itself). */
+export function capCount(list, side, kind) {
+  const group = STRUCTURES[kind]?.group;
+  let n = 0;
+  for (const s of list ?? []) if (s.side === side && !s.ruin && (group ? STRUCTURES[s.kind]?.group === group : s.kind === kind)) n++;
+  return n;
+}
 
 /** True while `side` is still in the match (story 11): its HQ has hp left, or it has a vital structure (STRUCTURES[kind].vital) not ruined, finished or rising. */
 export function standing(match, side) {
@@ -239,7 +254,7 @@ export function orderPlace(match, side, kind, x, z) {
   const shape = Object.hasOwn(STRUCTURES, kind) ? STRUCTURES[kind] : null, rule = RULES.structure?.[kind];
   if (!shape || !rule || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (missingUnlock(match, side, kind)) return { ok: false, reason: 'locked' };
-  if (liveStructures(match, side, kind) >= shape.cap) return { ok: false, reason: 'cap' };
+  if (capCount(match.structures, side, kind) >= capOf(kind)) return { ok: false, reason: 'cap' };
   if (match.money[side] < rule.cost) return { ok: false, reason: 'money' };
   if (!canPlace(match, side, kind, x, z)) return { ok: false, reason: 'spot' };
   match.money[side] -= rule.cost;
@@ -249,6 +264,7 @@ export function orderPlace(match, side, kind, x, z) {
     id: STRUCTURE_ID + (match.nextStructure ?? 0), side, kind, ...fp,
     hp: RULES.build.startShare * rule.hp, built: 0, level: 1, upgrade: 0, ruin: false, seen: [side === 0, side === 1], hitAt: null,
   };
+  if (shape.gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
   if (kind === 'workshop') s.build = createRecord(); // its own build queue, exits and repair door (build.js)
   match.nextStructure = (match.nextStructure ?? 0) + 1;
   match.structures.push(s);

@@ -115,7 +115,7 @@
 // footprint's edge (ring radius plus half its length from the centre). Every shell at an HQ hits,
 // with no match.rng draw, aimed at that point at HIT_HEIGHT; land() damages it (hq.js damageHq).
 //
-// The HQ's launcher (hq_defence.js, stepHqDefence, called at the end of the firing loop) fires
+// The HQ's launcher and the turrets (hq_defence.js, stepDefences, called at the end of the firing loop) fires
 // through the same fireShell with its own rule and muzzle point; its shots carry id = the HQ's
 // (negative) id, and its shells hit tanks as any other (hitChance with RULES.hq.defence.range).
 //
@@ -145,10 +145,11 @@ import { seesTank } from './vision.js';
 import { RULES, hurtShare } from './rules.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
-import { damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
+import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
-import { hqEnemyInRange, stepHqDefence } from './hq_defence.js';
+import { hqEnemyInRange, stepDefences } from './hq_defence.js';
 
+const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
 const HIT_HEIGHT = 1.3; // metres above the ground where a hit strikes the hull
 const MISS_CLEAR = 1; // metres beyond the target's body radius a miss lands at least
@@ -444,8 +445,8 @@ export function stepCombat(match) {
       let bd = Infinity;
       for (const b of buildings) {
         if (b.side === t.side || b.hp <= 0 || b.ruin || (b.id > 0 && !b.seen?.[t.side])) continue;
-        const d = gap(b, t);
-        if (d >= bd || d > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
+        const d = gap(b, t) - (STRUCTURES[b.kind]?.gun ? TURRET_FIRST : 0); // a turret shoots back: it counts before a workshop or the HQ
+        if (d >= bd || gap(b, t) > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
         aim = b; bd = d;
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
@@ -470,7 +471,7 @@ export function stepCombat(match) {
     if (aim && t.reload <= EPS && left <= AIM_TOLERANCE) fireShell(match, t, aim);
   }
 
-  stepHqDefence(match);
+  stepDefences(match);
 
   // The destroyed become wrecks and block the grid.
   if (dead.length) {
@@ -654,7 +655,7 @@ export function effectiveRange(match, shooter, target) {
   return rangeOver(RULES[shooter.kind].range, dh);
 }
 
-function rangeOver(range, dh) {
+export function rangeOver(range, dh) {
   return range * (1 + Math.min(RULES.heightBonusMax, RULES.heightBonusPerMetre * Math.max(0, dh)));
 }
 

@@ -99,7 +99,7 @@ import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../u
 import { workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
-import { STRUCTURES, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
+import { STRUCTURES, capCount, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
 import { ownBuildingHit, workshopNews } from '../ui/moments.js';
@@ -374,7 +374,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const _known = { structures: [] };
   const missingOf = (kind) => { _known.structures = structures; return missingUnlock(_known, side, kind); };
-  const liveOfKind = (kind) => structures.reduce((n, k) => n + (k.side === side && k.kind === kind && !k.ruin ? 1 : 0), 0);
+  const liveOfKind = (kind) => capCount(structures, side, kind); // counts the whole cap group (both turret kinds)
   const _card = { state: 'ready', note: '' };
 
   /** The health bars over damaged and selected tanks (main.js gives play.bars), as the sandbox's. */
@@ -504,9 +504,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       tanks.showRoutes(units.filter((u) => ids.has(u.id)));
       if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
       structures = (f.structures ?? []).map(withShape);
+      for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && !structures.some((k) => k.id === selStructure && !k.ruin)) selStructure = null;
       doorWanted(units, doorFlags, wsDoors);
       structView.update(structures, selStructure, dt, wsDoors);
+      structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && (placing || buildOpen)) leavePlacement();
       if (placing) placementFrame(f);
@@ -532,7 +534,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel) selUnits.push({ ...sel, building: true }); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel?.kind === 'workshop' ? structureStatus(sel, buildWs) : '');
+        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel ? structureStatus(sel, buildWs) : '');
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;

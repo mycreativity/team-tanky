@@ -6,7 +6,7 @@
 // draws what the side knows (own, seen, ruins) with the Workshop's doors, damaged buildings smoke. No three.js here: main.js passes the structure view
 // (render/structure_view.js) in, so tests drive it with a stub.
 
-import { canPlace, candidateHexes, footprint, missingUnlock, orderPlace, orderUpgrade, structureMaxHp, workshopOf } from '../sim/structures.js';
+import { capCount, canPlace, candidateHexes, footprint, missingUnlock, orderPlace, orderUpgrade, structureMaxHp, workshopOf } from '../sim/structures.js';
 import { cardStateInto } from './build_mode.js';
 import { structureStatus } from './options_bar.js';
 import { isLocked } from './buy_panel.js';
@@ -22,7 +22,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
   let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null, hexesAt = -Infinity, clock = 0;
   const wsDoors = new Map(), known = [], _card = { state: 'ready', note: '' }, _hurt = [];
   const maxOf = (kind, k) => structureMaxHp(k);
-  const liveOfKind = (kind) => (match().structures ?? []).reduce((n, k) => n + (k.side === side() && k.kind === kind && !k.ruin ? 1 : 0), 0);
+  const liveOfKind = (kind) => capCount(match().structures, side(), kind); // counts the whole cap group (both turret kinds)
   const missingOf = (kind) => missingUnlock(match(), side(), kind);
   const ownWorkshop = () => { const w = workshopOf(match(), side()); return w && w.built >= 1 ? w : null; };
   const playing = () => !match().result;
@@ -103,7 +103,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       const sel = selStructure === null ? null : known.find((k) => k.id === selStructure && k.side === side());
       if (!sel) return '';
       selUnits.push({ ...sel, building: true });
-      return sel.kind === 'workshop' ? structureStatus(sel, sel.build) : '';
+      return structureStatus(sel, sel.build ?? null);
     },
     /** One frame: `dt` seconds, `buildMode` the sheet (or null), `ghostAt(fp) -> {x, y} | null` the ghost on screen for [✓]. */
     frame(dt, buildMode, ghostAt) {

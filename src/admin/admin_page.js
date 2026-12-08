@@ -115,7 +115,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
   const fields = []; // {input, row, path, def, group, text}
   const groups = new Map(); // name -> {fs, badge, link}
   for (const [path, def] of numberPaths(defaults)) {
-    const name = groupOf(path[0]);
+    const name = groupOf(path[0], path[1]);
     if (!groups.has(name)) {
       const fs = $('fields').appendChild(document.createElement('fieldset'));
       fs.innerHTML = `<legend>${name}</legend>`;
