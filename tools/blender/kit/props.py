@@ -13,7 +13,7 @@ The structures `ruin_tower` and `bridge_old` are built by tools/blender/kit/stru
 their metadata, see there); this script runs it for them, in a full run or with `--only`.
 
 Output (assets/models/, every other .glb there is removed except the rock kinds of rocks.py, the
-tanks of tanks.py, the base building of base_hq.py and the neutral scrap of scrap.py):
+tanks of tanks.py, the base building of base_hq.py, the placed buildings of buildings.py and the neutral scrap of scrap.py):
     near + _far: pine_tall_a..c, pine_dense_a..c, bush_a..c, hut_fisher, hut_woodcutter,
                  ruin_tower and bridge_old (from structures.py, with ruin_tower.json, bridge_old.json)
     _mid:        pine_tall_a..c, pine_dense_a..c (the phone presets draw them between the screen
@@ -2132,7 +2132,8 @@ def verify_all(names, full=True):
     import tanks  # noqa: E402  (the tanks: tanks.py builds, checks and exports them; kept here)
     import base_hq  # noqa: E402  (the base building: base_hq.py builds it; kept here)
     import scrap  # noqa: E402  (the neutral scrap: scrap.py builds it; kept here)
-    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES)
+    import buildings  # noqa: E402  (the placed buildings, the Workshop: buildings.py builds them; kept here)
+    expected_files = sorted(n + ".glb" for n in names + rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES)
     present = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".glb"))
     if full and present != expected_files:
         print("!! assets/models holds %s, expected %s" % (sorted(set(present) ^ set(expected_files)), "the kit set"))
@@ -2564,8 +2565,9 @@ def main():
     import tanks  # noqa: E402  (the tanks, built by tanks.py: kept, not built here)
     import base_hq  # noqa: E402  (the base building, built by base_hq.py: kept, not built here)
     import scrap  # noqa: E402  (the neutral scrap, built by scrap.py: kept, not built here)
+    import buildings  # noqa: E402  (the placed buildings, built by buildings.py: kept, not built here)
     keep = sorted([job_name(*job) + ".glb" for job in jobs]
-                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES])
+                  + [n + ".glb" for n in rocks.NAMES + structures.NAMES + tanks.NAMES + base_hq.NAMES + scrap.NAMES + buildings.NAMES])
     built_here = [k for k in structures.KINDS if not ONLY or k in ONLY]
     if ONLY:  # just these kinds (near and far); nothing else is written or removed
         jobs = [job for job in jobs if job[0] in ONLY]

@@ -140,6 +140,7 @@ import { orderRepair } from './sim/repair.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
+import { workshopOf } from './sim/structures.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues } from './audio/cues.js';
@@ -616,6 +617,7 @@ async function main() {
       onToggle(id, ids, on) {
         if (id === 'auto') play.auto(ids, on);
         else if (id === 'repair') play.repair(ids);
+        else if (id === 'upgrade' && play.upgrade) play.upgrade();
         else return;
         requestRender();
       },
@@ -1055,6 +1057,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
+        const ws = workshopOf(match, side); buyArgs.buildWs = ws?.build ?? null; buyArgs.wsLevel = ws?.level ?? 0; // story 06 (the sandbox places no buildings: the Bison stays locked)
         play.buyPanel.update(buyArgs);
       }
       hintFrame(time, view);

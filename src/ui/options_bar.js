@@ -8,15 +8,30 @@
 
 // Repair (a button, not a toggle) shows for selected tanks that are damaged and not already on their way, in a door or loaded;
 // its label carries the price of mending the selected ones to full (src/sim/repair.js: money per hp; no automatic repair exists).
+// Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
+// tappable: the caller gives the refused cue) while the money is short. A selected Workshop's line (structureStatus) says what it
+// builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
 import { RULES } from '../sim/rules.js';
+import { UNIT_NAMES } from './names.js';
 import { repairCost, repairCostPerHp } from '../sim/repair.js';
 import { SIM_DT } from '../sim/drive.js';
 import { SLACK } from '../sim/money.js';
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
-  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
+  { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
+  { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && !(u.upgrade > 0) && u.built >= 1 && !u.ruin, price: () => RULES.structure.workshop.upgradeCost },
 ];
+
+/** The line of a selected Workshop `s` ({upgrade}) with its own build queue `buildWs` ({queue, left}): '' when it has nothing to say. */
+export function structureStatus(s, buildWs = null) {
+  if (!s || s.ruin) return '';
+  if (s.upgrade > 0) return `Upgrading ${Math.min(99, Math.floor(100 * s.upgrade))} %`;
+  const q = buildWs?.queue ?? [];
+  if (!q.length) return '';
+  const pct = Math.max(0, Math.min(99, Math.floor(100 * (1 - buildWs.left / RULES.buildTime[q[0]]))));
+  return `Building: ${UNIT_NAMES[q[0]] ?? q[0]} ${pct} %${q.length > 1 ? ` · Queue: ${q.length}` : ''}`;
+}
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
 export function optionButtons(units, defs = OPTION_DEFS) {
@@ -30,7 +45,7 @@ export function optionButtons(units, defs = OPTION_DEFS) {
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short });
   }
   return out;
 }
@@ -72,8 +87,8 @@ export function createOptionsBar(parent, { onToggle }) {
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units; allocates and writes the DOM only when the buttons change. */
-    update(selected, money = Infinity) {
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line. Allocates and writes the DOM only when the buttons change. */
+    update(selected, money = Infinity, note = '') {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
         const n = now[i];
@@ -81,7 +96,7 @@ export function createOptionsBar(parent, { onToggle }) {
         for (let k = 0; k < selected.length; k++) {
           const u = selected[k];
           if (!def.appliesTo(u)) continue;
-          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0)) | 0;
+          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0)) | 0;
           if (!(def.isOn ? def.isOn(u) : u[def.id])) n[1] = 0;
         }
         const o = sig[i];
@@ -89,7 +104,8 @@ export function createOptionsBar(parent, { onToggle }) {
       });
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
-      if (key !== statusKey) { statusKey = key; status.textContent = repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
+      if (note) key = note;
+      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
       if (!changed) return;
       sig = now.map((n) => n.slice());
       element.replaceChildren();
@@ -100,6 +116,7 @@ export function createOptionsBar(parent, { onToggle }) {
         el.className = 'option-button';
         el.textContent = b.label;
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
+        if (b.short && money < b.price) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); }
         el.addEventListener('click', () => onToggle(b.id, b.ids, toggleTarget(b)));
         element.appendChild(el);
         buttons++;

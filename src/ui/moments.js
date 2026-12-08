@@ -14,6 +14,9 @@
 //     these turns are task 05's cues (src/audio/cues.js), fired from the events and the clock.
 //   - Your base under attack: update's `hqHit` (ownHqHit of this frame's events) raises the line
 //     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
+//   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
+//     'workshopUpgraded' when its upgrade finished) raises that line, unless an attack line came in the same frame. The cue is
+//     cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
 // TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay"); the
@@ -40,6 +43,8 @@ export const TEXTS = {
     lastMinute: 'One minute left',
     hqHit: 'Your base is under attack',
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
+    workshopReady: 'Workshop ready',
+    workshopUpgraded: 'Workshop upgraded: Scorpion ready',
   },
   stats: { you: 'You', enemy: 'Enemy', destroyed: 'Tanks destroyed', bought: 'Tanks bought', hitRate: 'Hit rate', salvaged: 'Salvage earned' },
 };
@@ -63,6 +68,18 @@ export function ownBuildingHit(events, side, structures) {
   return null;
 }
 
+/** 'workshopUpgraded' / 'workshopReady' when `events` hold the upgrade or the finish of a Workshop of `side` (the upgrade wins), else null. */
+export function workshopNews(events, side) {
+  let news = null;
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    if (e.side !== side) continue;
+    if (e.type === 'upgraded') return 'workshopUpgraded';
+    if (e.type === 'finished' && e.kind === 'workshop') news = 'workshopReady';
+  }
+  return news;
+}
+
 /** True when `events` hold a hit that damaged the HQ of `side` (ids -1 - side; damage 0 is a shell on the ruin). Allocates nothing. */
 export function ownHqHit(events, side) {
   for (let i = 0; i < events.length; i++) {
@@ -80,7 +97,7 @@ export function createMoments() {
     /** The last state {banner, line, seq}. */
     get state() { return out; },
     /** `t` match time in seconds, `side` 0 | 1 | null, `result` null | {winner, reason}, `hqHit` your HQ was hit this frame, `buildingHit` the name of your placed building hit this frame (or null). */
-    update(t, side, result, hqHit = false, buildingHit = null) {
+    update(t, side, result, hqHit = false, buildingHit = null, news = null) {
       const time = Number.isFinite(t) ? t : 0;
       const left = RULES.matchTime - time;
       out.banner = !result && isSide(side) && time < OPENING_S;
@@ -99,6 +116,8 @@ export function createMoments() {
         out.line = 'hqHit'; out.seq++; lastHq = time;
       } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
         out.line = 'buildingHit'; out.name = buildingHit; out.seq++; lastBuilding = time;
+      } else if (news && !result && isSide(side) && primed) {
+        out.line = news; out.seq++;
       }
       prevT = time; prevSide = side; prevLeft = left;
       return out;

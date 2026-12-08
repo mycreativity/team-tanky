@@ -79,7 +79,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
       for (let i = 0; i < events.length; i++) {
         const e = events[i];
         if (e.type === 'ended') return;
-        if (e.type === 'finished' && e.side === side) done = true; // an own building finished (story 09): a soft clank
+        if ((e.type === 'finished' || e.type === 'upgraded') && e.side === side) done = true; // an own building finished (story 09) or upgraded (story 06): a soft clank
         else if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) tank = true; // a unit or a placed building lost
         else if (e.type === 'hit' && e.id === -1 - side && e.damage > 0) hq = true;
       }
