@@ -55,7 +55,7 @@ test('a buy takes the money, queues, and the tank appears at the spawn spot in f
   assert.ok(Math.abs(secs - RULES.buildTime.salvage) < 0.2, `built after ${secs.toFixed(2)} s`);
   const t = m.tanks.at(-1);
   assert.ok(t.id >= id); assert.equal(t.side, 0); assert.equal(t.kind, 'salvage'); assert.equal(t.hp, RULES.salvage.hp);
-  assert.equal(t.path, null); assert.equal(t.target, null);
+  assert.equal(t.auto, true, 'story 15: a new Mule starts in Automatic (it may already have a route)'); assert.equal(t.target, null);
   const site = withSites.baseSites[0], centre = islandCentre(withSites);
   const d = Math.hypot(t.x - site.x, t.z - site.z);
   assert.ok(d >= 10 + RULES.salvage.bodyRadius && d <= 30, `spawned ${d.toFixed(1)} m from the building`);
