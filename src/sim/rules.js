@@ -101,6 +101,8 @@ export const RULES = {
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
   vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
   abandonTime: 120, // seconds with both players gone before a match ends
+  // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
+  bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
 };
 
 /** The body radius of a tank kind or a scrap kind (heap, car, bars), metres: what a wreck of that kind blocks and is picked up by. */
