@@ -618,11 +618,74 @@ function createBlobs(terrainUniforms, capacity) {
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
+
+// Story 13: a unit hidden behind trees, rocks or a building shows its outline through them (a second draw of the near parts
+// that passes only where something nearer already is: GreaterDepth, no depth write), tinted roughly like the occluder.
+const OUTLINE_GREEN = new THREE.Color('#a8d476'), OUTLINE_STONE = new THREE.Color('#d9d3c4');
+const TINTS = [null, OUTLINE_GREEN, OUTLINE_STONE]; // by occluder: nothing (no outline), trees and bushes, buildings and rocks
+const OUTLINE_ALPHA = 0.55; // the rim's strength; the unit's own colour is not drawn, so a hidden unit is a light ring on a faint fill, not a ghost
+function createOutlineMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTint: { value: OUTLINE_GREEN.clone() }, uAlpha: { value: OUTLINE_ALPHA } },
+    vertexShader: `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uTint; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
+      void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uTint, uAlpha * (0.22 + 0.78 * smoothstep(0.3, 0.8, rim))); }`,
+    transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
+    stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1, // the unit's own visible pixels hold stencil 1 (markUnit): the ring never draws on the unit itself
+  });
+}
+
+const OCC_CELL = 16, OCC_REACH = 60; // metres: the grid's cell, and how far towards the camera a unit looks for what hides it
+const VEG = /^(pine_|bush_)/, ROCK = /^(boulder_|rock_|cliff_|massif_)/;
+/**
+ * What hides a unit from the camera: the props of the level (trees and bushes, by canopy circle and height; boulders, rocks and
+ * cliffs) in a grid, and the buildings (the bases, `buildings()` = the structures, ruins low) as oriented boxes.
+ * between(...) walks the line from the unit to the camera and returns 1 for the first tree or bush, 2 for a building or rock, 0 for nothing.
+ */
+function createOccluders(level, buildings) {
+  const grid = new Map();
+  for (const p of level.props ?? []) {
+    const veg = VEG.test(p.kind), rock = !veg && ROCK.test(p.kind);
+    if (!veg && !rock) continue;
+    const pine = p.kind.startsWith('pine_'), sc = p.scale ?? 1;
+    const e = { x: p.x, z: p.z, r: veg ? (pine ? 2.2 : 1.1) * sc : Math.max(1.2, 2 * (p.radius ?? 0.6)) * sc, y0: p.y + (pine ? 2.5 * sc : 0), y1: p.y + (veg ? (pine ? 11 : 1.8) * sc : 2.5 * sc), type: veg ? 1 : 2 };
+    const key = Math.floor(p.x / OCC_CELL) * 100003 + Math.floor(p.z / OCC_CELL);
+    (grid.get(key) ?? grid.set(key, []).get(key)).push(e);
+  }
+  const inBox = (b, x, z) => baseDistance(b, x, z) === 0;
+  return {
+    between(x, y, z, cx, cy, cz) {
+      let dx = cx - x, dy = cy - y, dz = cz - z;
+      const len = Math.hypot(dx, dy, dz) || 1, reach = Math.min(len, OCC_REACH), k = reach / len;
+      dx *= k; dy *= k; dz *= k;
+      const steps = Math.ceil(reach / 1.5), list = buildings();
+      for (let i = 1; i <= steps; i++) {
+        const f = i / steps, px = x + dx * f, py = y + dy * f, pz = z + dz * f;
+        for (const b of level.baseSites ?? []) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + 5.2) return 2;
+        for (const b of list) if (inBox(b, px, pz) && py < baseGroundRange(level, b)[1] + (b.ruin ? 1.5 : b.height ?? 3)) return 2;
+        const cx0 = Math.floor(px / OCC_CELL), cz0 = Math.floor(pz / OCC_CELL);
+        for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+          const cell = grid.get((cx0 + a) * 100003 + cz0 + c);
+          if (cell) for (const e of cell) if ((e.x - px) ** 2 + (e.z - pz) ** 2 < e.r * e.r && py > e.y0 && py < e.y1) return e.type;
+        }
+      }
+      return 0;
+    },
+  };
+}
+
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
   const shadows = stage.shadows !== 'off';
+  const outline = opts.outline ?? shadows;
+  let hasCam = false, frameNo = 0;
+  const camPos = new THREE.Vector3();
+  const occluders = outline ? createOccluders(level, opts.buildings ?? (() => [])) : null;
+  /** 1 trees / bushes, 2 buildings / rocks: what stands between the camera and the point (x, y, z), 0 for nothing. */
+  const occluderOf = (x, y, z) => occluders.between(x, y, z, camPos.x, camPos.y, camPos.z); // the outline of a hidden unit costs one more draw per part: off with the shadows (the low-end switch)
   // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
   const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
   const heightAt = (x, z) => {
@@ -667,12 +730,15 @@ export function createTankView(stage, level, models, opts = {}) {
   function buildTank(unit, burnt = false) {
     const kit = kits.get(unit.kind) ?? kits.get('light');
     const material = createTankMaterial(shared, unit.side);
+    if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
     if (burnt) material.userData.own.uChar.value = kit.scrap ? SCRAP_CHAR : 1;
     const lod = new THREE.LOD();
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
     const meshes = [];
     const jibs = [], hooks = [];
+    let silhouette = null;
+    const sils = [];
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
       const hull = new THREE.Mesh(parts.hull, material);
       const parts3 = [hull];
@@ -693,12 +759,23 @@ export function createTankView(stage, level, models, opts = {}) {
         jibs.push(jib); hooks.push(hook); parts3.push(jib);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
+      if (outline && !burnt && distance === 0) {
+        hull.onBeforeRender = (r, sc, camera) => { camPos.copy(camera.position); hasCam = true; }; // the camera for occluderOf (the outline meshes themselves are hidden until needed)
+        silhouette ??= createOutlineMaterial();
+        for (const m of parts3) { // the unit's own parts again, drawn only where something nearer is in front (and not over its own visible pixels)
+          const o = new THREE.Mesh(m.geometry, silhouette);
+          o.renderOrder = 8;
+          o.visible = false; // until something is found in front of the unit (update)
+          sils.push(o);
+          m.add(o);
+        }
+      }
       if (top) pivots.push(top);
       lod.addLevel(hull, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     group.add(lod);
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, silhouette, sils: sils.length ? sils : null, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null,
     };
@@ -709,6 +786,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (t.cable) group.remove(t.cable); // the geometry and material are shared
     group.remove(t.lod);
     t.material.dispose();
+    t.silhouette?.dispose();
   }
 
   function setMover(t, on) {
@@ -734,6 +812,7 @@ export function createTankView(stage, level, models, opts = {}) {
    * (all of them without it).
    */
   function update(units, alpha, view = null) {
+    frameNo++;
     const seen = new Set();
     for (const u of units) {
       if (!(u.hp > 0)) continue;
@@ -760,6 +839,12 @@ export function createTankView(stage, level, models, opts = {}) {
       }
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
+      if (t.sils && hasCam && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
+        const inBay = !!u.exit || floors.some((f) => baseDistance(f.b, pose.x, pose.z) === 0);
+        const occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
+        if (occ) t.silhouette.uniforms.uTint.value.copy(TINTS[occ]);
+        for (const o of t.sils) o.visible = occ > 0;
+      }
       if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
       const b = bakeAt(level, pose.x, pose.z);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);

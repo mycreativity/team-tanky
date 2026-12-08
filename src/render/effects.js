@@ -208,9 +208,10 @@ export function createEffects(renderer, scene, camera, quality, opts = {}) {
   const size = new THREE.Vector2();
   renderer.getDrawingBufferSize(size);
 
-  const depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+  const depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedInt248Type); // with a stencil: the hidden-unit outline (tank_view.js) tests it
+  depthTexture.format = THREE.DepthStencilFormat;
   const sceneTarget = new THREE.WebGLRenderTarget(size.x, size.y, {
-    samples: msaaSamples(renderer.getPixelRatio()), depthTexture, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    samples: msaaSamples(renderer.getPixelRatio()), depthTexture, stencilBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
   sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
   sceneTarget.texture.internalFormat = 'RGBA8';

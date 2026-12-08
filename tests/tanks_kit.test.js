@@ -243,3 +243,22 @@ test('base: base_hq (near and far) is the base node plus the launcher node in th
     assert.ok(Math.abs(sf - sn) <= 0.05 * sn && Math.abs(far.min[i] - near.min[i]) <= 0.05 * sn, `${'xyz'[i]} far [${far.min[i].toFixed(2)}, ${far.max[i].toFixed(2)}] vs near [${near.min[i].toFixed(2)}, ${near.max[i].toFixed(2)}]`);
   }
 });
+
+test('turrets: the barrel tips of the models are where the view draws building shots from (combat_fx BARREL)', async () => {
+  const { BARREL, barrelTip } = await import('../src/render/combat_fx.js');
+  for (const [name, want] of [['turret_gun', BARREL.gun], ['turret_rocket', BARREL.rocket]]) {
+    const tip = model(name).nodes.head.mesh.max[0]; // the head's mesh is in the head's frame: forward along x from the yaw axis
+    assert.ok(Math.abs(tip - want) <= 0.25, `${name}: barrel tip ${tip.toFixed(2)} m forward, view ${want}`);
+  }
+  const level = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 }, arc: 9 }, 'gunTurret'), up = barrelTip({ x: 0, y: 0, z: 0, to: { x: 30, y: 0, z: 0 }, arc: 9 }, 'hq');
+  assert.equal(barrelTip({ x: 0, y: 0, z: 0 }, 'hq'), null, 'no target: no tip');
+  assert.equal(barrelTip({ x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 0 } }, 'light'), null, 'a tank has no tip offset');
+  assert.ok(Math.abs(level.x - BARREL.gun) < 1e-9 && level.y === 0 && Math.abs(level.z) < 1e-9, 'a gun points level along the shot, whatever the arc');
+  assert.ok(up.y > 1.06 && up.x < BARREL.rocket, 'a rocket tips up with its launch pitch, the HQ launcher stands higher');
+});
+
+test('base: the HQ launcher is drawn HQ_LAUNCHER_RAISE above where the sim starts its rockets (model launcher node + trunnion 2.25 + tube 0.45 - RULES.hq.defence.muzzleHeight)', async () => {
+  const { HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
+  const pivot = model('base_hq').nodes.launcher.world[1];
+  assert.ok(Math.abs(pivot + 2.25 + 0.45 - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `launcher pivot ${pivot.toFixed(2)} m, raise ${HQ_LAUNCHER_RAISE}`);
+});

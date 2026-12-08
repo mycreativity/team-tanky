@@ -50,7 +50,7 @@ const LAUNCHER_RATE = 6; // radians a second the turret turns
 const LAUNCHER_PITCH_RATE = 2.5; // and tips
 const IDLE_PITCH = 0.3; // rad the head rests at
 const RECOIL = 0.45, RECOIL_TIME = 0.7; // metres the head kicks back on a launch, and seconds it takes to settle
-const ROOF = new THREE.Vector3(-3.4, 3.36, 0); // the turret's pivot on the command block's roof (model frame; hq_defence.js MOUNT) when the model has no launcher node
+const ROOF = new THREE.Vector3(-3.4, 4.36, 0); // the turret's pivot on the command block's roof (model frame; hq_defence.js MOUNT) when the model has no launcher node
 const NEUTRAL = '#ececec', DARK = '#2b2d2e', STEEL = '#4a4d4f', MOUTH = '#0c0c0d'; // paint (tinted by the side), steel, tube mouths
 
 /** A box or cylinder (kind 'box' [w, h, d] | 'cyl' [r, length, sides], along +x) in the tank material's vertex format. `part`: 0 side paint, 5 own colour, 6 accent. */
@@ -87,7 +87,7 @@ function hornetGeometry() {
   }
   return { pedestal, head: merged(parts) };
 }
-const DOOR_H = 2.6, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, roof edge 2.66 above the floor); the widths are in doors.js
+const DOOR_H = 4.4, DOOR_THICK = 0.25, DOOR_FLOOR = 0.13; // metres: the bay's clear opening (4.7 wide, bay roof 4.7 above the floor, story 13); the widths are in doors.js
 const PANEL_THICK = 0.06, PANEL_COLOUR = 0x1b1d1f; // the dark opening behind a door on a wall
 const DOOR_OPEN_SCALE = 0.04; // the rolled-up door's share of its height
 const doorGeometry = (width) => new THREE.BoxGeometry(DOOR_THICK, DOOR_H, width).translate(0, -DOOR_H / 2, 0); // top edge at the origin

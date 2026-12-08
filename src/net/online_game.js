@@ -143,7 +143,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   const arrived = arrival(location.href);
   if (arrived.cleanHref) { try { history.replaceState(history.state, '', arrived.cleanHref); } catch { /* keep the address */ } }
-  const tanks = createTankView(stage, level, models, { terrain });
+  const tanks = createTankView(stage, level, models, { terrain, buildings: () => structures });
   stage.scene.add(tanks.group);
   const kinds = new Map(); // id -> kind, for the combat view's flashes and the guns' sounds
   const kindOf = (id) => kinds.get(id) ?? 'light';

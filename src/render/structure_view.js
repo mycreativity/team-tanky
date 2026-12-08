@@ -34,6 +34,7 @@ import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
+import { applyHaze } from './stage.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
@@ -100,9 +101,9 @@ export function createStructureView(level, stage = null) {
   const group = new THREE.Group();
   group.name = 'structures';
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const scaffoldMat = new THREE.MeshLambertMaterial({ color: '#9a8f7a' });
-  const rubbleMat = new THREE.MeshLambertMaterial({ color: '#3a3633' });
-  const dustMat = new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false });
+  const scaffoldMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#9a8f7a' })); // hazed: the fog darkens it like the ground
+  const rubbleMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#3a3633' })); // the ruin's rubble lies under the fog, not over it
+  const dustMat = applyHaze(new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false }));
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far} once both have loaded
@@ -331,7 +332,7 @@ export function createStructureView(level, stage = null) {
         if (!it) { it = make(s); items.set(s.id, it); }
         const done = s.built >= 1;
         if (it.model) for (const m of it.materials) m.userData.own.uMemory.value = s.memory ? 1 : 0; // story 14: remembered under the fog (shortcut: a box kind without a model keeps its paint, until it has a model)
-        it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : 0);
+        it.plane.constant = it.floor + s.height * (s.ruin || done ? 1.01 : Math.max(0.02, s.built)) + (s.ruin ? 1 : done ? 1 : 0);
         const key = `${done}|${s.ruin}`;
         if (key !== it.key) {
           it.key = key;
