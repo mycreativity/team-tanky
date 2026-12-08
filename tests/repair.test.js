@@ -8,10 +8,10 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { createMatch, orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
+import { createMatch, orderMove, orderAttack, orderBuy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { orderRepair, repairDoor, repairCostPerHp } from '../src/sim/repair.js';
+import { orderRepair, repairDoor, repairDoorFor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -257,4 +257,49 @@ test('story 15: two repaired tanks stay by the door without standing on each oth
   const [a, b] = m.tanks;
   assert.ok(!a.repair && !b.repair && a.hp === RULES.light.hp && b.hp === RULES.light.hp, 'both mended');
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 2 * RULES.light.bodyRadius - 0.3, `apart: ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} m`);
+});
+
+test('story 15: a tank that comes out onto another drives to a free spot near the door (the relocation)', () => {
+  const m = setup([60]);
+  const t = m.tanks[0];
+  m.money[0] = 1000;
+  orderRepair(m, 0, [t.id]);
+  run(m, 60, () => t.exit?.fix);
+  const p = t.exit.plane, d = RULES.light.bodyRadius + 3; // where it will come out (repair.js driveOut: OUT_SIDE -5 m along the wall)
+  const blocker = createTank({ id: m.nextId++, side: 0, kind: 'light', x: p.x + p.nx * d - p.tx * 5, z: p.z + p.nz * d - p.tz * 5, heading: 0 });
+  m.tanks.push(blocker);
+  run(m, 60, () => !t.repair && !t.exit);
+  assert.equal(t.repair, null);
+  assert.ok(t.path, `it drives off to a free spot: ${Math.hypot(t.x - blocker.x, t.z - blocker.z).toFixed(2)} m apart, blocker ${blocker.path ? 'moving' : 'still'}`);
+  run(m, 15);
+  assert.ok(Math.hypot(t.x - blocker.x, t.z - blocker.z) >= 2 * RULES.light.bodyRadius - 0.3, 'not on the other tank');
+  const door = repairDoor(m, 0);
+  assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 30, 'still near the door');
+});
+
+test('story 15: a Bison repaired at the Workshop stays by the Workshop\'s repair door', () => {
+  const m = setup([100], { kind: 'heavy' });
+  giveWorkshop(m, 0);
+  const t = m.tanks[0];
+  m.money[0] = 1000;
+  const door = repairDoorFor(m, t);
+  assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
+  run(m, 120, () => !t.repair && !t.exit && t.hp === RULES.heavy.hp);
+  run(m, 10);
+  assert.equal(t.hp, RULES.heavy.hp);
+  assert.ok(!t.path, 'parked');
+  assert.ok(Math.hypot(t.x - door.x, t.z - door.z) < 14, `by the Workshop door: ${Math.hypot(t.x - door.x, t.z - door.z).toFixed(1)} m`);
+});
+
+test('story 15: units parked by the repair door do not stop a queued unit from leaving the bay', () => {
+  const m = setup([60, 60, 60]);
+  m.money[0] = 2000;
+  orderRepair(m, 0, m.tanks.map((t) => t.id));
+  run(m, 200, () => m.tanks.every((t) => !t.repair && !t.exit));
+  const before = m.tanks.length;
+  assert.equal(orderBuy(m, 0, 'light').ok, true);
+  run(m, RULES.buildTime.light + 15, () => m.tanks.length > before && !m.tanks.at(-1).exit);
+  const u = m.tanks.at(-1);
+  assert.ok(m.tanks.length > before && !u.exit, 'the new unit is out');
+  for (const o of m.tanks) if (o !== u) assert.ok(Math.hypot(o.x - u.x, o.z - u.z) >= RULES.light.bodyRadius * 2 - 0.3, 'no overlap with a parked tank');
 });

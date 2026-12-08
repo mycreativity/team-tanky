@@ -99,7 +99,7 @@ test('the tips hint comes after the third single selection, not before', () => {
   h.start();
   h.event('select'); h.event('select');
   assert.equal(f(0, { selected: 1 }), null);
-  h.event('selectMany'); // [All] or a double tap is not a single selection
+  h.event('selectMany'); // a box or a double tap is not a single selection
   assert.equal(f(16, { selected: 3 }), null);
   h.event('select');
   assert.equal(f(32, { selected: 1 }), 'tips');

@@ -12,13 +12,13 @@ import { repairCostPerHp } from '../sim/repair.js';
 
 export const LONG_MS = 450;
 
-const ROLE = {
+export const ROLE = {
   light: 'Fast tank: strikes up close and from the side.',
   heavy: 'Heavy tank: long range, holds ground. Built at the Workshop.',
   salvage: 'Salvage tank: tows wrecks and scrap home for money. Starts in Automatic.',
   buggy: 'Scout: very fast, sees far ahead, light gun.',
 };
-const STRUCTURE_ROLE = {
+export const STRUCTURE_ROLE = {
   workshop: 'Builds the Bison and repairs it; upgrade it for stronger tanks.',
   gunTurret: 'Gun turret: guards the ground around it.',
   rocketTurret: 'Rocket turret: long range, hits groups.',
@@ -63,45 +63,59 @@ export function describe(el, key, extra = '') {
   el.setAttribute('aria-describedby', id);
 }
 
-/** The tooltip on the page: a long press (touch or mouse) or the mouse resting on a [data-help] button. Call once. */
-export function installHelp() {
-  const tip = document.createElement('div');
+let hideTip = () => {}; // installHelp's hide, for hideHelp
+
+/** Hides the tooltip and stops a pending one (a menu that closes or rebuilds its buttons calls it). */
+export const hideHelp = () => hideTip();
+
+/**
+ * The tooltip on the page: a long press (touch or mouse) or the mouse resting on a [data-help] button. Call once.
+ * `doc` and `timers` ({setTimeout, clearTimeout}) are the page's (tests pass stubs). Returns {tip, hide}.
+ */
+export function installHelp(doc = document, timers = globalThis) {
+  const tip = doc.createElement('div');
   tip.id = 'tooltip';
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
-  document.body.appendChild(tip);
+  doc.body.appendChild(tip);
   let timer = 0, swallow = null, start = null;
   const show = (el) => {
+    if (!el.isConnected) return; // its menu closed or rebuilt meanwhile
     tip.textContent = [helpText(el.dataset.help), el.dataset.helpExtra].filter(Boolean).join(' ');
     tip.hidden = false;
-    const b = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-    tip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2))}px`;
+    const b = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement?.clientWidth || 800;
+    tip.style.left = `${Math.max(8, Math.min(vw - w - 8, b.left + b.width / 2 - w / 2))}px`;
     tip.style.top = `${b.top - h - 8 >= 8 ? b.top - h - 8 : b.bottom + 8}px`;
   };
-  const hide = () => { clearTimeout(timer); tip.hidden = true; start = null; };
-  const target = (e) => e.target.closest?.('[data-help]');
-  document.addEventListener('pointerdown', (e) => {
+  const hide = () => { timers.clearTimeout(timer); timer = 0; tip.hidden = true; start = null; };
+  hideTip = hide;
+  const target = (e) => e.target?.closest?.('[data-help]');
+  doc.addEventListener('pointerdown', (e) => {
     swallow = null;
     const el = target(e);
     hide();
     if (!el) return;
     start = { x: e.clientX, y: e.clientY };
-    timer = setTimeout(() => { show(el); swallow = el; }, LONG_MS);
+    timer = timers.setTimeout(() => { timer = 0; show(el); if (!tip.hidden) swallow = el; }, LONG_MS);
   }, true);
-  document.addEventListener('pointermove', (e) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) hide(); }, true);
-  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, hide, true);
-  document.addEventListener('click', (e) => { // a press that showed the tooltip does not click
+  doc.addEventListener('pointermove', (e) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) hide(); }, true);
+  for (const t of ['pointerup', 'pointercancel']) doc.addEventListener(t, () => {
+    hide();
+    timers.setTimeout(() => { swallow = null; }, 0); // after the click this release may give (which it swallows); none comes after a cancel
+  }, true);
+  doc.addEventListener('click', (e) => { // a press that showed the tooltip does not click
     if (swallow && swallow.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
     swallow = null;
   }, true);
-  document.addEventListener('contextmenu', (e) => { if (target(e)) e.preventDefault(); }, true); // no long-press menu on a phone
+  doc.addEventListener('contextmenu', (e) => { if (target(e)) e.preventDefault(); }, true); // no long-press menu on a phone
   // The mouse resting on a button (desktop): the same tooltip, gone when it leaves.
-  document.addEventListener('pointerover', (e) => {
+  doc.addEventListener('pointerover', (e) => {
     if (e.pointerType !== 'mouse' || start) return;
     const el = target(e);
     if (!el || el.contains(e.relatedTarget)) return; // moving within the button
-    clearTimeout(timer);
-    timer = setTimeout(() => show(el), LONG_MS);
+    timers.clearTimeout(timer);
+    timer = timers.setTimeout(() => { timer = 0; show(el); }, LONG_MS);
   });
-  document.addEventListener('pointerout', (e) => { const el = target(e); if (e.pointerType === 'mouse' && el && !el.contains(e.relatedTarget) && !start) hide(); });
+  doc.addEventListener('pointerout', (e) => { const el = target(e); if (e.pointerType === 'mouse' && el && !el.contains(e.relatedTarget) && !start) hide(); });
+  return { tip, hide };
 }

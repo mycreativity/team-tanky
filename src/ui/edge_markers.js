@@ -6,7 +6,7 @@
 // tap never reaches the map and never orders the selected tanks.
 //
 // The layer is inset by the safe area in CSS; its box and the keep-outs (the match HUD, the menu
-// button, [All], the side switch, the frame-rate line, the money and the buy buttons) are read on resize, on demand (measure),
+// button, [Box], the side switch, the frame-rate line, the money and the building menu) are read on resize, on demand (measure),
 // and again while one of them is still empty (the HUD hidden in the lobby), never on a frame
 // otherwise. A button's transform, kind and count are written only when they change; a pulse
 // (a hit) restarts its CSS animation by swapping between two identical keyframes, so no layout

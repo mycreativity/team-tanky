@@ -1,7 +1,7 @@
 // The default page: a duel against the other phone, run by the game server (server/main.js).
 // createOnline gives main.js the same object as its ?sandbox (frame, tap, busy, openMenu,
 // startView, restoreContext, rematch, tanks, combat, hud, bars), so the render loop, the
-// gestures and the [All] button work alike; there is no side switch (the server gives the side).
+// gestures and the building menus work alike; there is no side switch (the server gives the side).
 //
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
@@ -638,7 +638,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     box(r, project) {
       if (!seated() || state !== 'playing') return;
       const res = selection.box({ ...r, units, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
-      if (res) { showSelection(); cues?.select(res.select); hintSelect(res.select); }
+      if (res) { selStructure = null; showSelection(); cues?.select(res.select); hintSelect(res.select); } // a box closes the building menu (story 15)
     },
   };
   overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, loading }); // no frame request yet: main.js is still setting up

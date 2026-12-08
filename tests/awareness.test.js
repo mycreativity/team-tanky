@@ -78,9 +78,9 @@ test('a marker slides along the ring out of a keep-out, to the nearest free spot
   const menu = { left: 12, top: 12, right: 56, bottom: 56 }; // the top left corner
   slideClear(RING, 30, 30, [menu], 1, 22, out);
   assert.ok((out.x === 78 && out.y === 30) || (out.x === 30 && out.y === 78), `the corner slides off the menu button: (${out.x}, ${out.y})`);
-  const all = { left: 12, top: 330, right: 100, bottom: 378 }; // [All] at the bottom left
+  const all = { left: 12, top: 330, right: 100, bottom: 378 }; // [Box] at the bottom left
   slideClear(RING, 60, 370, [all, menu], 2, 22, out);
-  near(out, { x: 122, y: 370 }, 'right of [All] on the bottom edge');
+  near(out, { x: 122, y: 370 }, 'right of [Box] on the bottom edge');
   assert.equal(slideClear(RING, 400, 30, [{ left: 0, top: 0, right: W, bottom: H }], 1, 22, out), false, 'all blocked');
 });
 

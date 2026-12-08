@@ -36,6 +36,7 @@ const DOCK_NEAR = 6; // metres from that point at which a tank may start its tri
 const IN_DEPTH = 3; // metres past 'wholly inside' the trip's limit lies
 const OUT_SIDE = -5; // metres along the wall the tank leaves to (away from the queue, which stands the other way)
 const REPLAN_EVERY = 0.5; // seconds between two route searches of a waiting tank
+const PARK_SEARCH = 48; // metres round the door's way out searched for a free spot to park a repaired tank (story 15)
 const RETRY_AFTER = 5; // seconds before a queued tank whose route search failed tries again
 
 const maxHp = (t) => RULES[t.kind].hp;
@@ -216,10 +217,11 @@ function park(match, t) {
   const busy = (x, z) => match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + 0.5)
     || match.wrecks.some((w) => Math.hypot(x - w.x, z - w.z) < r + bodyRadius(w) + 0.5);
   if (!busy(t.x, t.z)) return;
-  for (let rad = 2 * r + 1; rad <= 24; rad += 2) {
+  for (let rad = 2 * r + 1; rad <= PARK_SEARCH; rad += 2) {
     for (let k = 0; k < 12; k++) {
       const a = t.heading + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 6, x = t.x + Math.cos(a) * rad, z = t.z + Math.sin(a) * rad;
       if (speedAt(nav, x, z) > 0 && (!region || regionAt(nav, x, z) === region) && !busy(x, z) && planRoute(nav, t, x, z).ok) return;
     }
   }
+  // No free spot within PARK_SEARCH: it stays where it came out; idle, it gives way to a unit that needs the room (match.js makeRoom).
 }

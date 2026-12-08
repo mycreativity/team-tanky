@@ -65,7 +65,7 @@ test('select: one cue per tap, none for an emptied selection, one for a double-t
   r.cues.select([]);
   assert.deepEqual(r.played, ['cue_select'], 'nothing selected: no cue');
   r.advance(500);
-  r.cues.select([4, 5, 6]); // [All]
+  r.cues.select([4, 5, 6]); // a box
   r.advance(150);
   r.cues.select([9]); // another tank soon after: a real new selection
   assert.equal(r.played.length, 3);

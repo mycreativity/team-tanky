@@ -49,6 +49,10 @@ test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop 
   assert.equal(b.menu(), 'workshop', 'W opens the Workshop menu');
   assert.equal(b.menuInto({}).options[0].id, 'upgrade', 'its [Upgrade] is in the menu header');
   assert.deepEqual(b.optionsInto([]), '', 'not in the options bar');
+  b.openMenu('hq');
+  assert.equal(b.menu(), 'hq', 'one menu at a time: the HQ menu replaces the Workshop menu');
+  assert.ok(b.tapOwn((k) => k.id === ws.id, false));
+  assert.equal(b.menu(), 'workshop', 'and a tap on the Workshop replaces it again');
   b.openMenu(null);
   assert.equal(b.menu(), null, '[✕] / Escape closes it');
   b.openMenu('hq');

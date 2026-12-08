@@ -18,8 +18,8 @@
 //                           bases, and you order either side. Tap your tank to select it (again:
 //                           deselect; a double-tap selects every tank of its kind on screen), tap
 //                           the ground to send the selected tanks there, tap an enemy to attack it
-//                           (an amber ring on it; a refused order the red ring); [All] (bottom
-//                           left) selects all your tanks, the West / East switch (bottom right)
+//                           (an amber ring on it; a refused order the red ring); a tap on your HQ or
+//                           Workshop opens its menu (story 15), the West / East switch (bottom left)
 //                           picks the side you order (and whose view the HUD shows) and moves the
 //                           camera to it. Without ?view the camera starts on the west side's
 //                           tanks. The match steps on a fixed-step clock (sim/drive.js
@@ -1236,7 +1236,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** A dragged rectangle {x0, y0, x1, y1}: selects own tanks whose centre is in it. */
     box(r, project) {
       const ids = selection.box({ ...r, units: match.tanks, side, screenOf: (u) => { const p = tanks.centreOf(u.id); return p && project({ x: p.x, y: p.y + 1.3, z: p.z }, 0); } });
-      if (ids) { showSelection(); cues.select(ids.select); hintSelect(ids.select); }
+      if (ids) { build.openMenu(null); showSelection(); cues.select(ids.select); hintSelect(ids.select); } // a box closes the building menu (story 15)
     },
     /** A buy button (and tanky.sandbox.buy(kind, side)): the side buys a tank of `kind`; orderBuy's result. */
     buy(kind, s = side) {

@@ -17,7 +17,7 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairCostPerHp } from '../sim/repair.js';
 import { SIM_DT } from '../sim/drive.js';
 import { SLACK } from '../sim/money.js';
-import { describe } from './help.js';
+import { describe, hideHelp } from './help.js';
 
 export const OPTION_DEFS = [
   { id: 'auto', label: 'Automatic', toggle: true, appliesTo: (u) => u.kind === 'salvage' },
@@ -112,12 +112,15 @@ export function createOptionsBar(parent, { onToggle }) {
       if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
       if (!changed) return;
       sig = now.map((n) => n.slice());
+      const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
+      hideHelp();
       element.replaceChildren();
       buttons = 0;
       for (const b of optionButtons(selected)) {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'option-button';
+        el.dataset.option = b.id;
         el.textContent = b.label;
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
         if (b.busy || (b.short && money < b.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the status line ("Upgrading 40 %") or the money
@@ -128,6 +131,7 @@ export function createOptionsBar(parent, { onToggle }) {
       }
       element.appendChild(status);
       element.hidden = !buttons && !statusKey;
+      if (focused) element.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
     },
   };
 }

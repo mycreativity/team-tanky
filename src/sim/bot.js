@@ -618,14 +618,16 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
     step(match, { busy = false } = {}) {
       if (match.result) return null;
       credit = Math.min(full, credit + 1);
+      if (busy) return null;
       // Story 15: a new Mule leaves the bay in Automatic; the bot drives its Mules as before, so once one is out it switches
       // Automatic off, as a player could with the toggle (and its think turns it on again when it wants, as it always did).
+      // The Mule's first decision waits AUTO_EVERY after the bay (salvage.js), so this comes first. `mules`: the live ones handled.
+      for (const id of mules) if (!match.tanks.some((t) => t.id === id && t.hp > 0)) mules.delete(id);
       for (const t of match.tanks) {
         if (t.side !== bot.side || t.kind !== 'salvage' || t.hp <= 0 || (t.exit && !t.exit.arrived) || mules.has(t.id)) continue;
         mules.add(t.id);
         if (t.auto) orderAuto(match, bot.side, [t.id], false);
       }
-      if (busy) return null;
       const before = bot.decisions, t0 = clock();
       const fresh = bot.think(match);
       if (bot.decisions !== before) {

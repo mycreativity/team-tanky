@@ -28,7 +28,7 @@
 // - Double tap on the ground (story 15): a second ground tap within doubleTapMs and GROUND_DOUBLE_PX of the first clears the
 //   selection ({select: []}). The first tap stays a plain tap (with a selection it has sent the move: waiting for a second
 //   tap would delay every move order). A tap on a unit or a wreck, or a box, starts over.
-// - The selection keeps only live tanks of the side tapping (pruned at every tap and by all()).
+// - The selection keeps only live tanks of the side tapping (pruned at every tap).
 
 import { hasGun } from '../sim/combat.js';
 
@@ -133,12 +133,6 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       return { select: ids.slice() };
     },
 
-    /** Selects every live tank of `side`; returns their ids (the [All] button is gone, story 15: kept as the tests' helper). */
-    all(units, side) {
-      selected = units.filter((u) => u.side === side && u.kind !== 'hq' && u.hp > 0).map((u) => u.id);
-      lastTap = null;
-      return selected.slice();
-    },
 
     /** The selected ids. */
     ids() {
@@ -157,7 +151,7 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
     /** Clears the selection (the sandbox's side switch). */
     clear() {
       selected = [];
-      lastTap = null;
+      lastTap = null; lastGround = null;
     },
 
     /** Drops selected ids that are no longer live tanks of `side`. */

@@ -220,8 +220,8 @@ body {
   pointer-events: none;
 }
 
-/* The game's buttons (ui/hud.js): [All] at the bottom left, the sandbox's West / East switch beside
-   it, the buy buttons at the bottom right and the money at the top left (ui/buy_panel.js).
+/* The game's buttons (ui/hud.js): [Box] at the bottom left, the sandbox's West / East switch beside
+   it, the building menu at the bottom right and the money at the top left (ui/buy_panel.js).
    Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
    buttons do. */
 #controls {
@@ -405,7 +405,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: calc(max(var(--ed
   pointer-events: none;
 }
 #buy-note:empty { display: none; }
-/* Online: money and buying only while this player's match is playing, as [All]. */
+/* Online: money and the building menu only while this player's match is playing, as [Box]. */
 html[data-lobby]:not([data-lobby="playing"]) #money,
 html[data-lobby]:not([data-lobby="playing"]) #build-menu { display: none; }
 /* Placed buildings (story 09; ui/build_mode.js): the sheet of cards is the HQ menu's buildings row (story 15), the
@@ -879,7 +879,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 }
 
 
-/* The hint line (ui/hints_view.js): one short line at the bottom centre, above [All] and the
+/* The hint line (ui/hints_view.js): one short line at the bottom centre, above [Box] and the
    side switch (bottom + 48 px button + gap), under the buttons' layer (18) and catching no taps.
    hint-top moves it under the clock when a selected tank would be below it. Fade only. */
 #hint {
@@ -1112,7 +1112,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   #loading.is-moving #loading-fill { animation: none; left: 35%; }
 }
 
-/* The options bar (ui/options_bar.js): bottom centre, clear of #buy (right) and [All]/box (left).
+/* The options bar (ui/options_bar.js): bottom centre, clear of the building menu (right) and [Box] (left).
    A toggle is pressed (aria-pressed) when it is on for every selected tank it applies to. */
 #options {
   position: absolute;

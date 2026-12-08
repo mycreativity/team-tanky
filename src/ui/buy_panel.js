@@ -34,7 +34,7 @@ import { RULES } from '../sim/rules.js';
 import { SLACK, canAfford } from '../sim/money.js';
 import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
-import { describe } from './help.js';
+import { describe, hideHelp } from './help.js';
 
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
@@ -182,6 +182,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       if (open !== shown.menu) {
         shown.menu = open;
         menu.hidden = !open;
+        hideHelp(); // no tooltip left over a closed or changed menu
         menu.dataset.menu = open ?? '';
         titleEl.textContent = TITLE[open] ?? '';
         menu.setAttribute('aria-label', `${TITLE[open] ?? ''} menu`);
@@ -194,16 +195,20 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       for (const o of options) key += `${o.id}|${o.label}|${o.busy || (o.short && cash < o.price)};`;
       if (key !== shown.options) {
         shown.options = key;
+        const focused = optionsEl.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
+        hideHelp();
         optionsEl.replaceChildren(...options.map((o) => {
           const el = document.createElement('button');
           el.type = 'button';
           el.className = 'option-button';
+          el.dataset.option = o.id;
           el.textContent = o.label;
           if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
           el.addEventListener('click', () => onOption(o.id));
           describe(el, `option:${o.id}`);
           return el;
         }));
+        if (focused) optionsEl.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
       }
       queueInfoInto(build, _q, buildWs);
       for (const k of buttons) {
