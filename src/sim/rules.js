@@ -53,6 +53,7 @@ export const RULES = {
   heightBonusPerMetre: 0.01, // range bonus per metre the shooter stands above its target
   chaseLeash: 30, // metres an idle gun unit drives from its stand spot after a target it sees outside its range (then back)
   heightBonusMax: 0.3, // the range bonus at most
+  splashFriendly: 0, // share of splash damage own units take (0: no friendly fire)
   treeCover: 0.4, // hit chance is this much lower when the target stands among trees
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
   // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.

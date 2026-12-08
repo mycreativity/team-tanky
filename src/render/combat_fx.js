@@ -293,6 +293,7 @@ export const BLASTS = {
     ['core', 1, 1.3, 0, 0, 0], ['fire', 7, 1.4, 3, 3, 0.4], ['glare', 1, 1.1, 0, 0, -1.1],
     ['metal', 10, 1, 5, 8, 0], ['dirt', 6, 0.8, 4, 6, -1.0], ['smoke', 6, 1.1, 2, 1.5, 0.6], ['dust', 5, 1.1, 7, 0.4, -0.8],
   ],
+  sparks: [['metal', 3, 0.8, 3, 5, 0], ['spark', 12, 1, 5, 8, 0.3]], // a splash hit: sparks on the hull, no second fireball
   wreck: [['core', 1, 0.7, 0, 0, 0], ['fire', 3, 0.7, 1.5, 2, 0.3], ['metal', 4, 1, 3, 5, 0], ['smoke', 3, 0.8, 1, 1, 0.5]],
   destroyed: [
     ['core', 2, 2.2, 0.5, 0.5, 0], ['fire', 16, 2.0, 4.5, 5.5, 0.8], ['glare', 1, 2, 0, 0, -1.4],

@@ -83,6 +83,7 @@ const COLORS = {
   spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
+const blastScale = (splash) => 1 + (splash ?? 0) / 4; // a splash shell's landing blast grows with its radius (1 for a plain shell)
 const CRATER_REF = 1.6; // metres: the crater radius of a miss drawn at scale 1 (between light and heavy)
 const SHADE_DIM = 0.55; // colour in full baked shade (as the spray)
 const POINT_VERTEX = /* glsl */ `
@@ -341,9 +342,12 @@ export function createCombatView(stage, level, opts = {}) {
   }
 
   let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
+  const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
+    for (const sh of shells ?? []) if (sh.splash > 0) splashOf.set(sh.id, sh.splash);
+    if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
     const isMg = (sh) => KINDS_TABLE[kindOf(sh.shooter)]?.shot === 'mg';
     trackBursts(burstTail, shells, now, isMg);
@@ -423,11 +427,11 @@ export function createCombatView(stage, level, opts = {}) {
           break;
         }
         case 'hit':
-          emitBlast(fx, e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random);
+          emitBlast(fx, e.splash ? 'sparks' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'miss':
-          if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random);
-          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF);
+          if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
+          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
@@ -557,6 +561,7 @@ export function createCombatView(stage, level, opts = {}) {
       sooted.clear();
       tracers.visible = false;
       burstTail.clear();
+      splashOf.clear();
       for (const c of clouds) c.obj.visible = false;
     },
     /** True while a particle lives, a wreck smokes or a hurt tank smokes (the page keeps drawing). */

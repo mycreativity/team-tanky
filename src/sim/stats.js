@@ -53,7 +53,7 @@ export function tallyStep(match, from) {
     if (e.type === 'shot') {
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[s].shots++;
-    } else if (e.type === 'hit') {
+    } else if (e.type === 'hit' && !e.splash) { // a splash hit is no shell's own target
       const s = sideOf(match, e.id);
       if (isSide(s)) stats[1 - s].hits++;
     } else if (e.type === 'finished' && e.kind === 'workshop' && isSide(e.side)) {
