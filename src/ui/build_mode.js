@@ -10,7 +10,7 @@
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
 import { RULES } from '../sim/rules.js';
-import { STRUCTURES } from '../sim/structures.js';
+import { STRUCTURES, capOf } from '../sim/structures.js';
 
 /** A building kind's card picture (rendered with its model by stories 06 and 05; hidden until it exists). */
 export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
@@ -23,7 +23,7 @@ const CRANE = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true
  * when `missing` names the kind it needs first (structures.js missingUnlock), else '').
  */
 export function cardStateInto(kind, money, live, out, missing = null) {
-  const cap = STRUCTURES[kind]?.cap ?? 0, cost = RULES.structure?.[kind]?.cost ?? Infinity;
+  const cap = capOf(kind), cost = RULES.structure?.[kind]?.cost ?? Infinity;
   out.state = missing ? 'locked' : live >= cap ? 'full' : money >= cost ? 'ready' : 'short';
   out.note = out.state === 'locked' ? `Needs ${structureName(missing)}` : out.state === 'full' ? `Max ${cap}` : '';
   return out;
@@ -89,7 +89,7 @@ export function createBuildMode(buyRow, layer, { onToggle, onPick, onConfirm, on
     button, sheet,
     /**
      * `open` the sheet is shown, `placing` the kind being placed (or null), `money` this side's, `live(kind)` its live
-     * structures of a kind, `missing(kind)` the kind it still needs (or null). Writes the DOM only on change.
+     * structures counting against the kind's cap (capCount: the whole group for a turret), `missing(kind)` the kind it still needs (or null). Writes the DOM only on change.
      */
     update({ open = false, placing = null, money = 0, live = () => 0, missing = () => null }) {
       const key = Object.keys(STRUCTURES).join();

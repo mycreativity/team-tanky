@@ -25,7 +25,7 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const J = unitName('light'), B = unitName('heavy');
 /** Readable titles, in the on-screen unit names. */
 export const TITLES = {
-  shot_light: `Shot, ${J}`, shot_mg: `Shot, ${unitName('buggy')}`, shot_heavy: `Shot, ${B}`, hit_armour: 'Hit with damage', hit_wreck: 'Hit on a wreck',
+  shot_light: `Shot, ${J}`, shot_mg: `Shot, ${unitName('buggy')}`, shot_rocket: 'Shot, rocket turret (Hornet)', shot_heavy: `Shot, ${B}`, hit_armour: 'Hit with damage', hit_wreck: 'Hit on a wreck',
   miss_land: 'Miss on land', miss_water: 'Miss in the water', destroyed: 'Tank destroyed',
   sea: 'Sea surf (loop)', wind: 'Wind (loop)', bed: 'Pine forest bed (loop)',
   engine_idle_light: `Engine idle, ${J} (loop)`, engine_drive_light: `Engine driving, ${J} (loop)`,

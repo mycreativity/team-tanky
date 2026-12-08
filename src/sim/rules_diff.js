@@ -75,7 +75,11 @@ export function checkDiff(diff, defaults) {
     }
     return out;
   };
-  return { diff: walk(diff, defaults, []), problems };
+  const out = walk(diff, defaults, []);
+  // Cross-field: a rocket turret's minRange stays below its range (the merged values, a diff may change one of them).
+  const pick = (k, n) => out.structure?.rocketTurret?.[n] ?? defaults.structure?.rocketTurret?.[n];
+  if ((out.structure?.rocketTurret?.minRange !== undefined || out.structure?.rocketTurret?.range !== undefined) && pick(0, 'minRange') >= pick(0, 'range')) problems.push('structure.rocketTurret.minRange must be less than structure.rocketTurret.range');
+  return { diff: out, problems };
 }
 
 /**

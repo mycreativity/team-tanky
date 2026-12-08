@@ -317,3 +317,20 @@ test('kit: the Workshop has its moving nodes, fits round its footprint (14 x 12 
   assert.ok(m.min[1] >= -1.3 && m.min[1] < 0, 'the plinth reaches below the floor');
   assert.ok(m.tris <= 5200 && model('workshop_far').tris <= 1000);
 });
+
+test('kit: the turrets have a base and a head node (the head yaws), stay under their triangle budgets and round their 4 x 4 m footprint', () => {
+  const nodes = (name) => readGlb(`${MODELS}${name}.glb`).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name).sort();
+  for (const name of ['turret_gun', 'turret_rocket']) {
+    assert.deepEqual(nodes(name), ['base', 'head'], name);
+    assert.deepEqual(nodes(`${name}_far`), ['base', 'head'], `${name}_far`);
+    const m = model(name), far = model(`${name}_far`);
+    assert.ok(m.tris <= 1800 && far.tris <= 400, `${name}: ${m.tris} / ${far.tris} triangles`);
+    assert.ok(m.min[0] >= -2.9 && m.max[2] <= 2.9 && m.min[2] >= -2.9, `${name} footprint ${m.min} .. ${m.max}`);
+    assert.ok(m.min[1] >= -1.4 && m.min[1] < 0, 'the foot reaches below the floor');
+    assert.ok(m.max[1] > 2.5 && m.max[1] <= 4, `${name}: about 3 m high (${m.max[1]})`);
+  }
+  const head = readGlb(`${MODELS}turret_gun.glb`).json.nodes.find((n) => n.name === 'head');
+  assert.ok(Math.abs(head.translation[1] - 1.1) < 1e-6, 'the gun head turns about its pivot');
+  const hr = readGlb(`${MODELS}turret_rocket.glb`).json.nodes.find((n) => n.name === 'head');
+  assert.ok(Math.abs(hr.translation[1] - 2.25) < 1e-6, 'the rocket head turns and tips about its trunnion');
+});

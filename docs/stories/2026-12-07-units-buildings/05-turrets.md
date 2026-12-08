@@ -152,3 +152,7 @@ Story 09 smoke and ruin; the head of a destroyed turret tilts and its barrel dro
 2. **Where:** "je mag ze vrij plaatsen tot 100 meter afstand vanaf een gebouw": anywhere within 100 m of an own building (HQ or Workshop).
 3. **How many:** max 4 per side ("idd").
 4. **Auto-aim:** enemy units fire at buildings (turrets first) by themselves when no unit is a target (default accepted; t61).
+
+## Built (t62)
+
+All acceptance items built. Deviations: card and line names are Badger / Hornet (owner-accepted); a turret counts before other buildings for auto-aim only when finished; minRange < range is enforced in checkDiff; `shot_rocket` added; the bot (interim, the owner is replacing the scripted bot) builds turrets only while its HQ was hit in the last 60 s (two-at-once gave 0-1 base kills on island_03); no artillery counter (story 01 not built).

@@ -1,7 +1,7 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
 // outline (the placement hexes are drawn by the ground: grid_overlay.js placement mode, terrain_view.js setPlacement).
-// Driven by plain data each frame (online_game.js). A kind with a model (MODELS: the Workshop, story 06,
-// tools/blender/kit/buildings.py) is drawn with it in the tank material (side paint, uChar for the ruin); any other kind,
+// Driven by plain data each frame (online_game.js). A kind with a model (MODELS: the Workshop, story 06, and the turrets,
+// story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (side paint, uChar for the ruin); any other kind,
 // and a model kind until its model has arrived, is a box of its footprint and height in its side's paint (the item is
 // made again when the model arrives).
 //   - Workshop (workshopLook): node `lvl2` (the annex, rocket rack, crane mast) shows at level 2 and while upgrading,
@@ -10,6 +10,10 @@
 //     is drawn again once at level 2 (lvl2 then casts). The roller doors `door_build` and `door_repair` roll up
 //     (scale along y from their top edge) in RULES.doorTime from update's `doors` (Map id -> [build, repair] flags, as
 //     doors.js doorWanted byBuilding). Doors, arm and the upgrade scaffold cast no shadow.
+//   - Turrets (STRUCTURES gun; models turret_gun / turret_rocket, nodes `base` and `head`): the head yaws about its node origin to the sim's
+//     `turret` angle (a world angle, as a tank's), eased at TURN_VIEW rad/s so the snapshots' steps do not show; a 'shot' event of the turret
+//     (onEvents) kicks the head back (RECOIL metres, easing out in RECOIL_TIME) and a rocket head tips to the launch pitch (launchPitch) and
+//     settles at IDLE_PITCH. A ruin's head droops (RUIN_DROOP). Selected, a ring on the ground (draped) at its range.
 //   - Construction: a clip plane rises from the floor to the roof with `built` (the box is cut off above it, its
 //     shadow too), a scaffold of thin poles (generated here) stands round the footprint and a little dust rises at
 //     its foot until it is done. While it is built it is a mover (stage.addMover: the cached sun map is not redrawn
@@ -31,6 +35,8 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
 import { createTankMaterial } from './tank_view.js';
 import { RULES } from '../sim/rules.js';
+import { STRUCTURES } from '../sim/structures.js';
+import { launchPitch } from '../sim/hq_defence.js';
 import { workshopLook } from './workshop_look.js';
 import { SIDES } from '../ui/sides.js';
 
@@ -40,7 +46,8 @@ const OUTLINE_LIFT = 0.25;
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
-const MODELS = ['workshop']; // kinds with a model `<kind>.glb` and `<kind>_far.glb`
+const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`
+const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35, RING_SEGMENTS = 72; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad), ring points
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
@@ -99,7 +106,7 @@ export function createStructureView(level, stage = null) {
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far} once both have loaded
-  for (const k of MODELS) Promise.all([loadKitModel(k), loadKitModel(`${k}_far`)]).then(([near, far]) => { if (near && far) models[k] = { near, far }; }).catch(() => {});
+  for (const [k, file] of Object.entries(MODELS)) Promise.all([loadKitModel(file), loadKitModel(`${file}_far`)]).then(([near, far]) => { if (near && far) models[k] = { near, far }; }).catch(() => {});
   const shared = lightUniforms(level);
   const items = new Map(); // id -> {lod, casters, materials, scaffold, dust, rubble, plane, floor, key, done, ruin, unmove, model, ws}
   let dustTime = 0;
@@ -132,7 +139,7 @@ export function createStructureView(level, stage = null) {
       const m = new THREE.Mesh(part.geometry, part.name === 'lvl2' ? l2 : base);
       part.matrix.decompose(m.position, m.quaternion, m.scale);
       m.userData.q0 = m.quaternion.clone();
-      m.castShadow = shadows && (part.name === 'base' || part.name === 'lvl2');
+      m.castShadow = shadows && (part.name === 'base' || part.name === 'lvl2' || part.name === 'head');
       m.receiveShadow = true;
       byName[part.name] = m;
       group.add(m);
@@ -144,7 +151,7 @@ export function createStructureView(level, stage = null) {
     const floor = baseGroundRange(level, s)[1];
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor + s.height); // keeps what lies below the rising cut
     const model = models[s.kind];
-    let near, farNode, mesh, far, casters, materials, ws = null;
+    let near, farNode, mesh, far, casters, materials, ws = null, tu = null;
     if (model) {
       const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
       const bake = bakeAt(level, s.x, s.z);
@@ -153,11 +160,16 @@ export function createStructureView(level, stage = null) {
       const n = modelParts(model.near, materials[0], materials[1]), f = modelParts(model.far, materials[0], materials[1]);
       near = n.group; farNode = f.group;
       casters = [n.byName.base, f.byName.base].filter(Boolean);
-      const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
-      yard.visible = false;
-      near.add(yard);
-      ws = { plane2, lvl2: [n.byName.lvl2, f.byName.lvl2].filter(Boolean), arm: n.byName.crane_arm ?? null, yard, look: '',
-        doors: DOOR_PARTS.map((name) => ({ mesh: n.byName[name] ?? null, open: 0 })), swingT: 0 };
+      if (STRUCTURES[s.kind]?.gun) { // a turret: its head turns (a mover, never in the cached sun map)
+        const heads = [n.byName.head, f.byName.head].filter(Boolean);
+        tu = { heads, base: heads.map((h) => h.position.clone()), yaw: s.turret ?? s.heading, pitch: IDLE_PITCH, wantPitch: IDLE_PITCH, shotAt: -Infinity, recoil: 0, rocket: s.kind === 'rocketTurret', movers: [] };
+      } else {
+        const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
+        yard.visible = false;
+        near.add(yard);
+        ws = { plane2, lvl2: [n.byName.lvl2, f.byName.lvl2].filter(Boolean), arm: n.byName.crane_arm ?? null, yard, look: '',
+          doors: DOOR_PARTS.map((name) => ({ mesh: n.byName[name] ?? null, open: 0 })), swingT: 0 };
+      }
     } else {
       const mat = new THREE.MeshLambertMaterial({ color: SIDES[s.side]?.paint ?? '#888888', clippingPlanes: [plane], clipShadows: true });
       mesh = new THREE.Mesh(unit, mat); far = new THREE.Mesh(unit, mat);
@@ -175,7 +187,7 @@ export function createStructureView(level, stage = null) {
     lod.addLevel(near, 0); lod.addLevel(farNode, LOD_DISTANCE);
     frame(lod, s, floor);
     group.add(lod, dust);
-    const it = { lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws };
+    const it = { lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -185,6 +197,7 @@ export function createStructureView(level, stage = null) {
     if (!stage) return;
     if (it.unmove) { it.unmove(); it.unmove = null; }
     for (const m of it.casters) { m.onBeforeShadow = () => {}; m.onAfterShadow = () => {}; stage.staticCaster(m); }
+    if (it.tu) it.tu.movers = it.tu.heads.map((h) => stage.addMover(h)); // the turning head keeps its live shadow
     stage.invalidateShadow();
   }
 
@@ -208,12 +221,36 @@ export function createStructureView(level, stage = null) {
 
   function drop(it) {
     if (it.unmove) it.unmove();
+    if (it.tu) for (const u of it.tu.movers) u();
     if (it.done && stage) for (const m of it.casters) stage.dropCaster(m);
     group.remove(it.lod, it.dust);
     if (it.rubble) group.remove(it.rubble);
     for (const m of it.materials) m.dispose();
     it.scaffold.geometry.dispose(); it.dust.geometry.dispose();
     if (it.ws) it.ws.yard.geometry.dispose();
+  }
+
+  const angleStep = (from, to, max) => {
+    const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    return Math.abs(d) <= max ? to : from + Math.sign(d) * max;
+  };
+  /** A turret's head for structure `s`: yaw eased to the sim's `turret`, a rocket head's pitch, the kick, the droop of a ruin. */
+  function turretHead(it, s, dt) {
+    const u = it.tu;
+    if (s.ruin) { u.yaw = s.turret ?? u.yaw; u.pitch = -RUIN_DROOP; u.recoil = 0; } else {
+      if (s.built >= 1 && s.turret !== undefined) u.yaw = angleStep(u.yaw, s.turret, TURN_VIEW * dt);
+      if (u.rocket) {
+        u.wantPitch = dustTime - u.shotAt < PITCH_HOLD ? u.launch : IDLE_PITCH;
+        u.pitch += Math.max(-PITCH_RATE * dt, Math.min(PITCH_RATE * dt, u.wantPitch - u.pitch));
+      } else u.pitch = 0;
+      u.recoil = Math.max(0, u.recoil - dt / RECOIL_TIME);
+    }
+    u.moving = !s.ruin && s.turret !== undefined && u.yaw !== s.turret;
+    const k = RECOIL * u.recoil * u.recoil * (3 - 2 * u.recoil), rel = u.yaw - s.heading;
+    u.heads.forEach((h, i) => {
+      h.rotation.set(0, -rel, u.pitch);
+      h.position.set(u.base[i].x - Math.cos(rel) * k, u.base[i].y, u.base[i].z - Math.sin(rel) * k);
+    });
   }
 
   /** A Workshop's level-2 parts, crane arm, yard scaffold and roller doors for structure `s` (workshopLook). */
@@ -254,12 +291,30 @@ export function createStructureView(level, stage = null) {
   ghost.visible = false; ghost.renderOrder = 4;
   group.add(ghost);
   const ghostLine = outline(GREEN), selLine = outline(WHITE);
+  const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(RING_SEGMENTS * 3), 3)), new THREE.LineBasicMaterial({ color: WHITE, transparent: true, opacity: 0.55, depthTest: false }));
+  ring.renderOrder = 5; ring.visible = false; ring.frustumCulled = false;
+  group.add(ring);
+  let ringKey = '';
+  /** The selected turret's range ring, draped on the ground (redrawn only when the turret or its range changes). */
+  function drawRing(s) {
+    const range = RULES.structure?.[s.kind]?.range ?? 0, key = `${s.id}|${range}`;
+    ring.visible = range > 0;
+    if (key === ringKey) return;
+    ringKey = key;
+    const r = range + Math.hypot(s.length, s.width) / 4, p = ring.geometry.getAttribute('position'); // the sim measures to the footprint's edge
+    for (let i = 0; i < RING_SEGMENTS; i++) {
+      const a = (i / RING_SEGMENTS) * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+      p.setXYZ(i, x, sampleHeight(level, x, z) + OUTLINE_LIFT, z);
+    }
+    p.needsUpdate = true;
+  }
 
   return {
     group,
     /** True while some building is being built (dust moves): the page keeps drawing. */
     get animating() {
       for (const it of items.values()) {
+        if (it.tu && !it.ruin && (it.tu.moving || it.tu.recoil > 0 || (it.tu.rocket && it.tu.pitch !== it.tu.wantPitch))) return true;
         if (!it.done && !it.ruin) return true;
         if (it.ws && (it.ws.yard.visible || it.ws.doors.some((d) => d.open !== d.want && d.want !== undefined))) return true;
       }
@@ -290,6 +345,7 @@ export function createStructureView(level, stage = null) {
           it.ruin = s.ruin;
         }
         if (it.ws) workshop(it, s, dt, doors?.get(s.id));
+        if (it.tu) turretHead(it, s, dt);
         // Dust at the foot while it is built (or round the yard while a Workshop is upgraded).
         const yardDust = !!it.ws?.yard.visible;
         it.dust.visible = (!s.ruin && !done) || yardDust;
@@ -307,6 +363,16 @@ export function createStructureView(level, stage = null) {
       for (const [id, it] of items) if (!keep.has(id)) { drop(it); items.delete(id); }
       const sel = selectedId === null ? null : list.find((s) => s.id === selectedId);
       if (sel) drawOutline(selLine, sel, WHITE); else selLine.visible = false;
+      if (sel && STRUCTURES[sel.kind]?.gun && !sel.ruin) drawRing(sel); else { ring.visible = false; ringKey = ''; }
+    },
+    /** A turret's 'shot' events (events of the frame): the head kicks back, a rocket head tips to the launch pitch. */
+    onEvents(events) {
+      for (const e of events) {
+        const it = e.type === 'shot' ? items.get(e.id) : null;
+        if (!it?.tu) continue;
+        it.tu.recoil = 1; it.tu.shotAt = dustTime;
+        if (it.tu.rocket) it.tu.launch = launchPitch(e);
+      }
     },
     /** The ghost at footprint `f` ({x, z, heading, length, width, height}) in `side`'s colour, `bad` red; null hides it. */
     setGhost(f, side = 0, bad = false) {
@@ -321,7 +387,7 @@ export function createStructureView(level, stage = null) {
     reset() {
       for (const it of items.values()) drop(it);
       items.clear();
-      ghost.visible = ghostLine.visible = selLine.visible = false;
+      ghost.visible = ghostLine.visible = selLine.visible = ring.visible = false; ringKey = '';
     },
   };
 }

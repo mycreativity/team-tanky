@@ -4,7 +4,7 @@
 //
 // match.stats = [side 0, side 1], each {destroyed, lost, shots, hits, bought, salvaged, spent, repairSpent, buildSpent, boughtBy, lostBy} (the last two per kind),
 // plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
-// destroyed and lost count units), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
+// destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
 // and first reached level 2, null if never; from the 'finished' and 'upgraded' events), hqLostAt (story 11: match seconds when the
 // side's HQ fell, null if never; the match may go on while a Workshop stands).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
@@ -24,13 +24,13 @@
 // Once match.result is set stepMatch does nothing, so the statistics freeze with the result.
 
 import { UNIT_KINDS } from './kinds.js';
-import { isStructureId } from './structures.js';
+import { STRUCTURES, isStructureId } from './structures.js';
 
 const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, workshopAt: null, workshopL2At: null, hqLostAt: null }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -72,6 +72,7 @@ export function tallyStep(match, from) {
       stats[e.side].lost++;
       if (e.kind in stats[e.side].lostBy) stats[e.side].lostBy[e.kind]++;
       stats[1 - e.side].destroyed++;
+      if (isStructureId(e.by) && STRUCTURES[match.structures?.find((k) => k.id === e.by)?.kind]?.gun) stats[1 - e.side].turretKills++; // story 05: a unit a turret destroyed
     }
   }
 }

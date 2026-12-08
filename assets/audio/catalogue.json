@@ -122,6 +122,54 @@
       ]
     },
     {
+      "id": "shot.rocket.a1",
+      "name": "Shot, rocket turret: Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_rocket",
+      "candidate": "a",
+      "file": "shot_rocket_a1.m4a",
+      "duration": 1.59,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a rocket turret (and the HQ's Hornet): a rocket leaving its tube"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.rocket.a2",
+      "name": "Shot, rocket turret: Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_rocket",
+      "candidate": "a",
+      "file": "shot_rocket_a2.m4a",
+      "duration": 1.59,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a rocket turret (and the HQ's Hornet): a rocket leaving its tube"
+      ],
+      "source": [
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
       "id": "shot.heavy.b1",
       "name": "Shot, Bison: Cannon, long roll (qubodup, US Army footage) (variant 1)",
       "group": "Combat",

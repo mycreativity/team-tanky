@@ -12,6 +12,10 @@ export const KINDS = {
   salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
   buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
 };
+// The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.
+export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocketTurret: { shot: 'rocket', rate: 1 } };
+/** The shot sound of a unit or structure kind ('light', 'heavy', 'mg'), undefined when it has none. */
+export const shotOf = (kind) => KINDS[kind]?.shot ?? STRUCTURE_SHOTS[kind]?.shot;
 export const UNIT_KINDS = Object.keys(KINDS); // the buy-button order and the admin group order
 export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS, kind);
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';

@@ -18,7 +18,7 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
     total: list.length, byMode: Object.create(null), wins: { sides: [0, 0], decided: 0 }, winsByLevel: Object.create(null), draws: 0,
     duration: { avg: avg(list.map((g) => num(g.duration))), median: median(list.map((g) => num(g.duration))) },
     reasons: Object.create(null), bought: Object.create(null), lost: Object.create(null), // no prototype: log strings like 'constructor' stay plain keys
-    built: Object.create(null), buildingsLost: 0, // placed buildings (story 09); older records have none
+    built: Object.create(null), buildingsLost: 0, turretKills: 0, // placed buildings (story 09); older records have none
     workshop: { human: { at: null, l2: null, n: 0, nL2: 0 }, bot: { at: null, l2: null, n: 0, nL2: 0 } }, // story 06: median match seconds of the first Workshop and of level 2 (null: none)
     perSide: [0, 1].map(() => ({ salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0 })),
     humanVsBot: { matches: 0, humanWins: 0, botWins: 0, draws: 0 },
@@ -45,6 +45,7 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
       for (const [k, n] of Object.entries(obj(s.lost))) bump(out.lost, unitName(k), num(n));
       for (const [k, n] of Object.entries(obj(s.built))) bump(out.built, unitName(k), num(n));
       out.buildingsLost += num(s.structuresLost);
+      out.turretKills += num(s.turretKills);
       const who = wsTimes[s.player === 'bot' ? 'bot' : 'human'];
       if (Number.isFinite(s.workshopAt)) who.at.push(s.workshopAt);
       if (Number.isFinite(s.workshopL2At)) who.l2.push(s.workshopL2At);

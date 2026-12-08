@@ -14,10 +14,11 @@ export const BY_KEY = {
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
   damageSlow: 'Damage', splashFriendly: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
-  build: 'Buildings', structure: 'Workshop',
+  build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match',
 };
-export const groupOf = (key) => GROUPS[key] ?? BY_KEY[key] ?? 'Other';
+/** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
+export const groupOf = (key, sub) => (key === 'structure' && /Turret$/.test(sub ?? '') ? 'Turrets' : GROUPS[key] ?? BY_KEY[key] ?? 'Other');
 
 // The numbers every tank kind has (the salvage tank has no gun: its gun numbers are 0 and unused).
 const TANK = {
@@ -90,6 +91,33 @@ const E = {
   'structure.workshop.upgradeCost': 'Price of the Workshop upgrade to level 2 (the Scorpion unlock). Higher: the Scorpion comes later.',
   'structure.workshop.upgradeTime': 'Seconds the Workshop upgrade takes. The Workshop keeps building and repairing meanwhile. Higher: a longer wait for the Scorpion.',
   'structure.workshop.upgradeHp': 'Health the upgrade adds to the Workshop (to its maximum and its current health; damage taken stays taken). Higher: a level-2 Workshop is harder to raid.',
+  'structure.gunTurret.hp': 'Health of a Badger gun turret. A Bison needs 7 hits. Turrets cannot be repaired. Higher: harder to clear.',
+  'structure.gunTurret.cost': 'Price to place a Badger gun turret. Higher: fewer turrets early; lower: cheap defence.',
+  'structure.gunTurret.buildTime': 'Seconds a Badger takes to rise after it is placed. Higher: a longer window to raid the scaffold.',
+  'structure.gunTurret.range': 'Metres a Badger fires (the height bonus counts as for tanks). 45 outranges a Jackal (30) but not a Bison (55). Higher: covers more ground.',
+  'structure.gunTurret.damage': 'Hit points one Badger shot takes off a tank. Higher: fewer hits to kill.',
+  'structure.gunTurret.reload': 'Seconds between two Badger shots (with the random reloadJitter). 14 damage every 1.4 s is about 10 a second. Higher: a slower gun.',
+  'structure.gunTurret.shellSpeed': 'Speed of Badger shells in m/s. Higher: they land sooner and moving targets dodge less.',
+  'structure.gunTurret.turretRate': 'How fast the Badger turns its head, in rad/s. Higher: it keeps up with fast units like the Hare; lower: fast units run circles round it.',
+  'structure.gunTurret.muzzleHeight': 'Metres above the floor where Badger shells leave, and the height its line of sight starts from. Matches the model.',
+  'structure.gunTurret.crater': 'Radius in metres of the crater a missed Badger shell digs. Looks only.',
+  'structure.rocketTurret.hp': 'Health of a Hornet rocket turret. Turrets cannot be repaired. Higher: harder to clear.',
+  'structure.rocketTurret.cost': 'Price to place a Hornet rocket turret. Higher: fewer turrets early.',
+  'structure.rocketTurret.buildTime': 'Seconds a Hornet turret takes to rise after it is placed. Higher: a longer window to raid the scaffold.',
+  'structure.rocketTurret.range': 'Metres a Hornet turret fires. 60 outranges a Bison (55) but not a Scorpion (110). Higher: covers more ground.',
+  'structure.rocketTurret.minRange': 'Metres from its footprint inside which a Hornet turret cannot hit (rockets need room to arc). Higher: a bigger blind spot to dive into.',
+  'structure.rocketTurret.damage': 'Hit points one Hornet rocket takes off a tank. Higher: hits harder but slower.',
+  'structure.rocketTurret.reload': 'Seconds between two Hornet rockets. 30 damage every 3 s is about 10 a second. Higher: a slower launcher.',
+  'structure.rocketTurret.shellSpeed': 'Speed of Hornet rockets in m/s along their curved path. Higher: shorter flights, harder to dodge.',
+  'structure.rocketTurret.arc': 'How high the rockets arc, as a share of the distance they fly. Higher: steeper, longer flights.',
+  'structure.rocketTurret.splash': 'Splash radius in metres round a Hornet rocket\'s landing point; 0 turns splash off. Higher: also hurts units next to the target.',
+  'structure.rocketTurret.splashShare': 'Share of a rocket\'s damage the splash does at its centre (it falls to 0 at the edge). Higher: stronger splash.',
+  'structure.rocketTurret.turretRate': 'How fast the Hornet turret turns its head, in rad/s. Higher: it reacts faster.',
+  'structure.rocketTurret.muzzleHeight': 'Metres above the floor where the rockets leave, and the height the line of sight starts from. Matches the model.',
+  'structure.rocketTurret.crater': 'Radius in metres of the crater a missed rocket digs. Looks only.',
+  'vision.gunTurret': `Metres round a finished Badger gun turret that its side sees. Higher: a turret doubles as a watch post.`,
+  'vision.rocketTurret': `Metres round a finished ${H} turret that its side sees. Higher: a turret doubles as a watch post.`,
+  turretCap: 'Most turrets (both kinds together) a side may have standing. Owner: 4. Higher: a base can bristle with guns; 0: no turrets at all.',
   'hq.hp': 'Hit points of each side\'s base (HQ). Destroying it and every enemy Workshop wins the duel. Higher: bases last longer and fights run longer; lower: quicker rushes win.',
   'hq.defence.range': `Metres from the base footprint within which its ${H} rocket launcher shoots enemy tanks it can see. Higher: bases are harder to approach; lower: tanks can come closer.`,
   'hq.defence.damage': `Hit points a ${H} rocket takes off a tank per hit. Higher: bases punish raiders harder; lower: they only annoy.`,

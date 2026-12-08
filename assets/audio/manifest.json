@@ -21,6 +21,15 @@
       "gain": 0.5
     },
     {
+      "name": "shot_rocket",
+      "files": [
+        "shot_rocket_a1.m4a",
+        "shot_rocket_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.55
+    },
+    {
       "name": "shot_heavy",
       "files": [
         "shot_heavy_b1.m4a",
