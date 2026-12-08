@@ -15,7 +15,7 @@ import { deliveryPoint } from '../src/sim/salvage.js';
 import { duelResult } from '../src/sim/result.js';
 import { STRUCTURES, damageStructure, standing } from '../src/sim/structures.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { TEXTS, workshopNews } from '../src/ui/moments.js';
+import { TEXTS, createMoments, workshopNews } from '../src/ui/moments.js';
 import { buyStateInto, lockNote } from '../src/ui/buy_panel.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -134,4 +134,11 @@ test('the page: an HQ falling raises the HQ lines (yours, the enemy\'s); HQ kind
   assert.equal(lockNote('light', 1, false), 'Needs HQ');
   assert.equal(buyStateInto(5000, 0, 'heavy', out, 0, 1, false).state, 'ready', 'the Workshop still sells');
   assert.equal(lockNote('light', 1, true), '');
+});
+
+test('the moments: the HQ-lost line wins over the "under attack" line of the killing shot', () => {
+  const mo = createMoments();
+  mo.update(100, 1, null);
+  const s = mo.update(100.1, 1, null, true, null, 'hqLostOwn');
+  assert.equal(s.line, 'hqLostOwn');
 });

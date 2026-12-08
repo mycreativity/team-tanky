@@ -16,8 +16,8 @@
 //     'hqHit', at most once every HQ_ALERT_GAP seconds of match time (a new match starts afresh).
 //   - Workshop news (story 06): update's `news` (workshopNews of this frame's events: 'workshopReady' when your Workshop finished,
 //     'workshopUpgraded' when its upgrade finished; story 11: 'hqLostFoe' / 'hqLostOwn' when an HQ fell and the match goes on,
-//     a Workshop still standing; the step that ends the match has a result, which clears the line) raises that line, unless an
-//     attack line came in the same frame. The cue is cues.js's ('button').
+//     a Workshop still standing, over an attack line of the same frame; the step that ends the match has a result, which clears
+//     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
 // TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay"); the
@@ -116,7 +116,10 @@ export function createMoments() {
       } else if (prevLeft > LAST_MINUTE && left <= LAST_MINUTE) {
         out.line = 'lastMinute'; out.seq++;
       }
-      if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
+      const fell = news === 'hqLostOwn' || news === 'hqLostFoe'; // story 11: the killing shot is also a hit; the fall wins over the attack line
+      if (fell && !result && isSide(side) && primed) {
+        out.line = news; out.seq++;
+      } else if (hqHit && !result && isSide(side) && time - lastHq >= HQ_ALERT_GAP) {
         out.line = 'hqHit'; out.seq++; lastHq = time;
       } else if (buildingHit && !result && isSide(side) && time - lastBuilding >= HQ_ALERT_GAP) {
         out.line = 'buildingHit'; out.name = buildingHit; out.seq++; lastBuilding = time;
