@@ -321,7 +321,12 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #build-menu[hidden] { display: none; }
 #build-menu .menu-head { display: flex; align-items: center; gap: var(--space-3); align-self: stretch; min-height: 40px; }
 #build-menu .menu-title { font: 700 var(--text-body)/1 var(--font-ui); color: var(--ink); padding-left: var(--space-2); }
-#build-menu .menu-status { flex: 1; font: 600 var(--text-s)/1.1 var(--font-ui); color: var(--ink); opacity: 0.85; }
+#build-menu .menu-head { flex-wrap: wrap; }
+#build-menu .menu-title { flex: 1; }
+#build-menu .menu-status { order: 5; flex-basis: 100%; contain: inline-size; /* no width of its own: the rows set the menu's width */ padding-left: var(--space-2); font: 600 var(--text-s)/1.1 var(--font-ui); color: var(--ink); opacity: 0.85; }
+#build-menu .menu-status:empty { display: none; }
+/* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
+html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 92px); }
 #build-menu .menu-options { display: flex; gap: var(--space-2); }
 #controls #build-menu .menu-options .option-button { min-height: 40px; }
 #controls #build-menu .menu-close { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 18px; }
