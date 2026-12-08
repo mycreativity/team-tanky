@@ -589,6 +589,7 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
   let waited = 0; // steps an order has waited for an empty route-search queue
   const stats = { thinks: 0, thinkMs: 0, thinkMaxMs: 0, orders: 0, orderMs: 0, orderMaxMs: 0, refused: 0, invalid: 0, invalidWhy: {}, why: {} };
   const clock = () => globalThis.performance.now(); // for the stats only: nothing decides by it
+  const mules = new Set(); // own salvage tanks already out of the bay (story 15)
 
   function carry(match, o) {
     const t0 = clock();
@@ -617,6 +618,13 @@ export function createBotDriver(bot, { every = 10, burst = 4 } = {}) {
     step(match, { busy = false } = {}) {
       if (match.result) return null;
       credit = Math.min(full, credit + 1);
+      // Story 15: a new Mule leaves the bay in Automatic; the bot drives its Mules as before, so once one is out it switches
+      // Automatic off, as a player could with the toggle (and its think turns it on again when it wants, as it always did).
+      for (const t of match.tanks) {
+        if (t.side !== bot.side || t.kind !== 'salvage' || t.hp <= 0 || (t.exit && !t.exit.arrived) || mules.has(t.id)) continue;
+        mules.add(t.id);
+        if (t.auto) orderAuto(match, bot.side, [t.id], false);
+      }
       if (busy) return null;
       const before = bot.decisions, t0 = clock();
       const fresh = bot.think(match);

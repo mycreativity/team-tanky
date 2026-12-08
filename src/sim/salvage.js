@@ -181,7 +181,11 @@ export function dropTow(match, tank) {
 export function stepSalvage(match) {
   for (const t of match.tanks) {
     if (t.hp <= 0 || t.kind !== 'salvage') continue;
-    if (t.exit && !t.exit.arrived) { if (t.tow) trail(t); continue; } // moved by build.js (the bay, the salvage door)
+    if (t.exit && !t.exit.arrived) { // moved by build.js (the bay, the salvage door)
+      if (t.tow) trail(t);
+      if (!('door' in t.exit)) t.autoAt = match.time + AUTO_EVERY; // story 15: a new Mule (Automatic) decides AUTO_EVERY after it has left the bay
+      continue;
+    }
     if (t.fetch !== null) fetching(match, t);
     if (t.tow) towing(match, t);
     else if (t.auto && t.fetch === null && !t.repair) automatic(match, t);

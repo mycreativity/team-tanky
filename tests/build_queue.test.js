@@ -308,6 +308,19 @@ test('story 15: a newly built salvage tank starts in automatic mode (the opening
   assert.ok(o.tanks.every((t) => t.auto === (t.kind === 'salvage')), 'opening units: the Mules automatic, the rest not');
 });
 
+test('story 15: the bot drives its Mules as before: once a new one is out of the bay its driver switches Automatic off', () => {
+  const m = fresh({ opening: false });
+  const driver = createBotDriver(createBot(0, { seed: 5 }));
+  const before = new Set(m.tanks.map((t) => t.id));
+  orderBuy(m, 0, 'salvage');
+  const mule = () => m.tanks.find((t) => t.side === 0 && t.kind === 'salvage' && !before.has(t.id));
+  stepUntil(m, () => mule() && !(mule().exit && !mule().exit.arrived), 60);
+  assert.equal(mule().auto, true, 'out of the bay in Automatic');
+  assert.equal(mule().fetch ?? null, null, 'no decision yet in the step it left');
+  driver.step(m);
+  assert.equal(mule().auto, false, 'the bot switched it off, as a player could');
+});
+
 test('an exiting light tank cannot be ordered to attack', () => {
   const m = fresh({ opening: false });
   orderBuy(m, 0, 'light');

@@ -30,7 +30,7 @@
 
 ### 3. Salvage starts automatic
 
-- A newly built Mule (salvage) leaves the bay in automatic mode (`tank.auto`, the [Automatic] toggle shows on). The opening units leave the bay the same way, so an opening Mule starts in Automatic too. Sim: `src/sim/build.js` `startExit`. Test: `tests/build_queue.test.js`.
+- A newly built Mule (salvage) leaves the bay in automatic mode (`tank.auto`, the [Automatic] toggle shows on). The opening units leave the bay the same way, so an opening Mule starts in Automatic too. Sim: `src/sim/build.js` `startExit`; it makes its first decision AUTO_EVERY (0.5 s) after it has left the bay (`src/sim/salvage.js`). The bot is a controller and drives its Mules as before: once a new Mule is out, its driver switches Automatic off with the player's own order (`orderAuto`), and its think turns it on when it wants, as it always did (`src/sim/bot.js` createBotDriver). Test: `tests/build_queue.test.js`.
 
 ### 4. Double tap deselects
 
