@@ -3,13 +3,14 @@
 // (ui/build_mode.js, wired by main.js when play.buildToggle exists), placement mode with the hexes (canPlace on the match
 // itself: no picture grid to keep in step), the ghost and [✓] (orderPlace at once, a refusal turns the ghost red), a tap on an
 // own finished building selects it (options bar: [Upgrade], its line), enemy buildings are attack targets, the structure view
-// draws what the side knows (own, seen, ruins) with the Workshop's doors. No three.js here: main.js passes the structure view
+// draws what the side knows (own, seen, ruins) with the Workshop's doors, damaged buildings smoke. No three.js here: main.js passes the structure view
 // (render/structure_view.js) in, so tests drive it with a stub.
 
 import { canPlace, candidateHexes, footprint, missingUnlock, orderPlace, orderUpgrade, structureMaxHp, workshopOf } from '../sim/structures.js';
 import { cardStateInto } from './build_mode.js';
 import { structureStatus } from './options_bar.js';
 import { isLocked } from './buy_panel.js';
+import { smokePoints } from './health_bars.js';
 
 const HEX_EVERY = 0.5; // seconds between two colourings of the placement hexes (as online_game.js)
 const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
@@ -19,7 +20,8 @@ const REFUSED_FOR = 0.6; // seconds a refused ghost stays red
  */
 export function createSandboxBuild({ level, terrain, structView, cues, match, side, wake, selection, showSelection, requestRender = () => {} }) {
   let buildOpen = false, placing = null, ghost = null, badUntil = 0, selStructure = null, hexesAt = -Infinity, clock = 0;
-  const wsDoors = new Map(), known = [], _card = { state: 'ready', note: '' };
+  const wsDoors = new Map(), known = [], _card = { state: 'ready', note: '' }, _hurt = [];
+  const maxOf = (kind, k) => structureMaxHp(k);
   const liveOfKind = (kind) => (match().structures ?? []).reduce((n, k) => n + (k.side === side() && k.kind === kind && !k.ruin ? 1 : 0), 0);
   const missingOf = (kind) => missingUnlock(match(), side(), kind);
   const ownWorkshop = () => { const w = workshopOf(match(), side()); return w && w.built >= 1 ? w : null; };
@@ -132,6 +134,12 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
         it.fill = Math.max(0, Math.min(1, k.hp / max)); it.tone = k.hp / max < 0.3 ? 'critical' : 'ok';
         it.progress = k.built < 1 ? k.built : k.upgrade > 0 && k.side === side() ? k.upgrade : null;
       }
+    },
+    /** The damage smoke of the known buildings (2 or 3 roof points each, health_bars.js smokePoints) added to `out`, as online. */
+    smokeInto(out) {
+      smokePoints(known, maxOf, _hurt);
+      for (const p of _hurt) out.push(p);
+      return out;
     },
     /** A new match (ids repeat). */
     reset() { leave(); selStructure = null; structView?.reset(); },

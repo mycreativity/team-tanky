@@ -65,3 +65,15 @@ test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade
   b.frame(0.1, null);
   assert.equal(b.foes()[0].id, foe.id);
 });
+
+test('sandbox: a damaged known building smokes from its roof, a full or unseen one does not', () => {
+  const { match, b } = setup();
+  const ws = giveWorkshop(match, 0), foe = giveWorkshop(match, 1);
+  foe.seen = [false, true]; foe.hp = 10;
+  b.frame(0.1, null);
+  assert.deepEqual(b.smokeInto([]), [], 'full own, unseen enemy: no smoke');
+  ws.hp = 100;
+  const pts = b.smokeInto([{ id: 1 }]);
+  assert.equal(pts.length, 1 + 3, 'the list kept, 3 roof points for the 14 x 12 m Workshop');
+  assert.equal(pts[1].maxHp, 900);
+});
