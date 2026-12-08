@@ -243,3 +243,11 @@ test('base: base_hq (near and far) is the base node plus the launcher node in th
     assert.ok(Math.abs(sf - sn) <= 0.05 * sn && Math.abs(far.min[i] - near.min[i]) <= 0.05 * sn, `${'xyz'[i]} far [${far.min[i].toFixed(2)}, ${far.max[i].toFixed(2)}] vs near [${near.min[i].toFixed(2)}, ${near.max[i].toFixed(2)}]`);
   }
 });
+
+test('turrets: the barrel tips are where the sim starts the Badger, Hornet and HQ shells (RULES muzzleForward / muzzleHeight above the floor)', () => {
+  for (const [name, rule] of [['turret_gun', RULES.structure.gunTurret], ['turret_rocket', RULES.structure.rocketTurret], ['turret_rocket', RULES.hq.defence]]) {
+    const m = model(name), head = m.nodes.head;
+    const tip = head.mesh.max[0] + 0; // the head's mesh is in the head's frame: forward along x from the yaw axis
+    assert.ok(Math.abs(tip - rule.muzzleForward) <= 0.25, `${name}: barrel tip ${tip.toFixed(2)} m forward, rule ${rule.muzzleForward}`);
+  }
+});

@@ -57,7 +57,8 @@ SHOT_DIR = os.path.join(kit.ROOT, "shots", "base")
 KINDS = ["base_hq"]
 NAMES = KINDS + [k + "_far" for k in KINDS]
 LIMITS = (3500, 700)  # triangles, near and far
-LENGTH, WIDTH, ROOF = 12.0, 16.0, 3.6  # level.js BASE_HQ
+LENGTH, WIDTH, ROOF = 12.0, 16.0, 4.6  # level.js BASE_HQ (width, length); the roof is raised (story 13) so the tallest unit, the Mule with its jib up (4.4 m), fits the salvage door
+BAY_BACK, BAY_FRONT_TOP = 5.0, 4.7  # the bay roof slab's underside at its back and its front: clear of that unit above the floor
 FOOT_DROP = 1.2  # tools/base_sites.mjs FOOT_DROP
 L, W = LENGTH / 2, WIDTH / 2
 
@@ -105,15 +106,16 @@ def command_block(g, far):
     # roof falling from the back to the front
     pts = []
     for y in (y0, y1):
-        pts += [Vector((x_back, y, 0.12)), Vector((x_front, y, 0.12)), Vector((x_front, y, 1.25)), Vector((x_front - 1.3, y, 3.1)),
+        pts += [Vector((x_back, y, 0.12)), Vector((x_front, y, 0.12)), Vector((x_front, y, 1.25)), Vector((x_front - 1.3, y, ROOF - 0.1)),
                 Vector((x_back, y, ROOF))]
     add_hull(g, pts, P_PAINT, pt)
     # the door in the short front wall, a step
     box_at(g, (x_front + 0.03, -3.4, 0.68), (0.06, 1.2, 1.1), P_METAL, metal(DOOR))
     box_at(g, (x_front + 0.35, -3.4, 0.17), (0.6, 1.6, 0.1), P_GROUND, concrete(CONCRETE_DARK))
     # slit windows along the sloped front
-    slope = Vector((-1.3, 0.0, 1.85)).normalized()
-    nrm = Vector((1.85, 0.0, 1.3)).normalized()
+    rise = ROOF - 0.1 - 1.25
+    slope = Vector((-1.3, 0.0, rise)).normalized()
+    nrm = Vector((rise, 0.0, 1.3)).normalized()
     for y in (-6.0, -1.0, 0.6) if not far else ():
         c = Vector((x_front, y, 1.25)) + slope * 1.35 + nrm * 0.02
         add_hull(g, [c + Vector((0, dy, 0)) + slope * ds for dy in (-0.6, 0.6) for ds in (-0.1, 0.1)]
@@ -136,7 +138,7 @@ def command_block(g, far):
               metal(tanks.GRILLE))
 
 
-LAUNCHER = (-3.4, 0.0, 3.36)  # pivot on the command block's roof (sim MOUNT u, v; roof height there)
+LAUNCHER = (-3.4, 0.0, ROOF - 0.24)  # pivot on the command block's roof (sim MOUNT u, v; roof height there)
 
 
 def launcher(far):
@@ -160,18 +162,18 @@ def vehicle_bay(g, far):
     y0, y1 = 2.2, W - 0.4
     xb, xf = -L + 0.4, 0.6
     t = 0.35
-    box_at(g, ((xb + xb + t) / 2, (y0 + y1) / 2, 1.6), (t, y1 - y0, 2.96), P_PAINT, pt)  # back wall
+    box_at(g, ((xb + xb + t) / 2, (y0 + y1) / 2, (BAY_BACK + 0.12) / 2), (t, y1 - y0, BAY_BACK - 0.12), P_PAINT, pt)  # back wall
     for y in (y0 + t / 2, y1 - t / 2):
         add_hull(g, [Vector((x, y + dy, 0.12)) for x in (xb, xf) for dy in (-t / 2, t / 2)]
-                 + [Vector((xb, y + dy, 3.1)) for dy in (-t / 2, t / 2)] + [Vector((xf, y + dy, 2.75)) for dy in (-t / 2, t / 2)], P_PAINT, pt)
+                 + [Vector((xb, y + dy, BAY_BACK + 0.02)) for dy in (-t / 2, t / 2)] + [Vector((xf, y + dy, BAY_FRONT_TOP + 0.05)) for dy in (-t / 2, t / 2)], P_PAINT, pt)
     # the roof slab, falling to the front, overhanging it
-    add_hull(g, [Vector((xb - 0.1, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (3.08, 3.3)]
-             + [Vector((xf + 0.5, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (2.66, 2.86)], P_PAINT, pt)
+    add_hull(g, [Vector((xb - 0.1, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (BAY_BACK, BAY_BACK + 0.22)]
+             + [Vector((xf + 0.5, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (BAY_FRONT_TOP, BAY_FRONT_TOP + 0.2)], P_PAINT, pt)
     if far:
-        box_at(g, (xb + t + 0.02, (y0 + y1) / 2, 1.5), (0.02, y1 - y0 - 2 * t, 2.7), P_METAL, metal(DOOR))
+        box_at(g, (xb + t + 0.02, (y0 + y1) / 2, (BAY_FRONT_TOP + 0.12) / 2), (0.02, y1 - y0 - 2 * t, BAY_FRONT_TOP - 0.12), P_METAL, metal(DOOR))
         return
     # the dark inside: a back panel and the floor's oil-stained concrete
-    box_at(g, (xb + t + 0.02, (y0 + y1) / 2, 1.5), (0.02, y1 - y0 - 2 * t, 2.7), P_METAL, metal(DOOR))
+    box_at(g, (xb + t + 0.02, (y0 + y1) / 2, (BAY_FRONT_TOP + 0.12) / 2), (0.02, y1 - y0 - 2 * t, BAY_FRONT_TOP - 0.12), P_METAL, metal(DOOR))
     box_at(g, ((xb + xf) / 2, (y0 + y1) / 2, 0.125), (xf - xb - t, y1 - y0 - 2 * t, 0.01), P_GROUND, concrete(CONCRETE_DARK))
     # crates (the side's fittings colour) and drums along the outer wall, a lamp over the bay
     fit = paint(grime=0.0, ao_lo=0.5)
@@ -180,7 +182,7 @@ def vehicle_bay(g, far):
         box_at(g, (x, y, z), (s, s, s), P_FIT, fit)
     for k in range(3):
         cyl(g, (-1.2 + k * 0.7, y1 - 0.7, 0.12), (-1.2 + k * 0.7, y1 - 0.7, 1.0), 0.3, 0.3, 8, P_METAL, metal(hexc("#4f5a3e")))
-    box_at(g, (xf + 0.2, (y0 + y1) / 2, 2.62), (0.2, 0.5, 0.14), P_METAL, glow(tanks.LAMP))
+    box_at(g, (xf + 0.2, (y0 + y1) / 2, BAY_FRONT_TOP - 0.05), (0.2, 0.5, 0.14), P_METAL, glow(tanks.LAMP))
 
 
 def barriers(g, far):

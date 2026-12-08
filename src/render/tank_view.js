@@ -614,11 +614,44 @@ function createBlobs(terrainUniforms, capacity) {
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
  */
+
+// Story 13: a unit hidden behind trees, rocks or a building shows its outline through them (a second draw of the near parts
+// that passes only where something nearer already is: GreaterDepth, no depth write), tinted roughly like the occluder.
+const OUTLINE_GREEN = new THREE.Color('#a8d476'), OUTLINE_STONE = new THREE.Color('#d9d3c4'), OUTLINE_NEAR = 10; // metres from a base footprint: the building's tone
+const OUTLINE_ALPHA = 0.9; // the rim's strength; the unit's own colour is not drawn, so a hidden unit is a light ring on a faint fill, not a ghost
+const proxies = new WeakMap();
+/** {geo, top}: a box a little bigger than `g`'s bounds, its floor at least `minY` (the hull's top, for the turret: no box inside the hull). */
+function proxy(g, minY = -Infinity) {
+  const key = Math.max(minY, -1e6);
+  let e = proxies.get(g)?.get(key);
+  if (e) return e;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const b = g.boundingBox, pad = 0.08, y0 = Math.max(b.min.y - pad, minY), y1 = b.max.y + pad;
+  const geo = new THREE.BoxGeometry(b.max.x - b.min.x + 2 * pad, Math.max(0.05, y1 - y0), b.max.z - b.min.z + 2 * pad)
+    .translate((b.min.x + b.max.x) / 2, (y0 + y1) / 2, (b.min.z + b.max.z) / 2);
+  e = { geo, top: y1 };
+  if (!proxies.has(g)) proxies.set(g, new Map());
+  proxies.get(g).set(key, e);
+  return e;
+}
+function createOutlineMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTint: { value: OUTLINE_GREEN.clone() }, uAlpha: { value: OUTLINE_ALPHA } },
+    vertexShader: `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uTint; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
+      void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uTint, uAlpha * (0.22 + 0.78 * smoothstep(0.3, 0.8, rim))); }`,
+    transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, // nearer than the unit's own surface, so it never shows on the unit itself, only behind something nearer
+  });
+}
+
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
   const shadows = stage.shadows !== 'off';
+  const outline = opts.outline ?? shadows; // the outline of a hidden unit costs one more draw per part: off with the shadows (the low-end switch)
   // A unit driving out of its base's bay stands on the building's floor (the highest ground under it, as base_view.js places it).
   const floors = (level.baseSites ?? []).map((b) => ({ b, y: baseGroundRange(level, b)[1] }));
   const heightAt = (x, z) => {
@@ -669,6 +702,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const pivots = [];
     const meshes = [];
     const jibs = [], hooks = [];
+    let silhouette = null;
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
       const hull = new THREE.Mesh(parts.hull, material);
       const parts3 = [hull];
@@ -689,12 +723,21 @@ export function createTankView(stage, level, models, opts = {}) {
         jibs.push(jib); hooks.push(hook); parts3.push(jib);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
+      if (outline && !burnt && distance === 0) {
+        silhouette ??= createOutlineMaterial();
+        // Boxes round the parts, not the parts: a box is never behind the unit's own surface, so the ring shows only behind other things.
+        const hullTop = proxy(parts.hull);
+        for (const m of parts3) {
+          const o = new THREE.Mesh(m === parts3[0] ? hullTop.geo : proxy(m.geometry, hullTop.top - m.position.y).geo, silhouette);
+          o.renderOrder = 8; m.add(o);
+        }
+      }
       if (top) pivots.push(top);
       lod.addLevel(hull, distance, distance > 0 ? LOD_HYSTERESIS : 0);
     }
     group.add(lod);
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, silhouette, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null,
     };
@@ -705,6 +748,7 @@ export function createTankView(stage, level, models, opts = {}) {
     if (t.cable) group.remove(t.cable); // the geometry and material are shared
     group.remove(t.lod);
     t.material.dispose();
+    t.silhouette?.dispose();
   }
 
   function setMover(t, on) {
@@ -755,6 +799,11 @@ export function createTankView(stage, level, models, opts = {}) {
         if (tp) t.lod.updateMatrixWorld(true);
       }
       t.drawn.set(pose.x, pose.y, pose.z);
+      if (t.silhouette) { // the occluder's tone: a building (any base within OUTLINE_NEAR m) else the trees' green
+        let near = false;
+        for (const f of floors) if (baseDistance(f.b, pose.x, pose.z) <= OUTLINE_NEAR) { near = true; break; }
+        t.silhouette.uniforms.uTint.value.copy(near ? OUTLINE_STONE : OUTLINE_GREEN);
+      }
       t.heading = pose.heading;
       if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
       const b = bakeAt(level, pose.x, pose.z);
