@@ -30,7 +30,7 @@
 
 ### 3. Salvage starts automatic
 
-- A newly built Mule (salvage) leaves the bay in automatic mode (`tank.auto`, the [Automatic] toggle shows on). Opening units are unchanged. Sim: `src/sim/build.js` `startExit`. Test: `tests/build_queue.test.js`.
+- A newly built Mule (salvage) leaves the bay in automatic mode (`tank.auto`, the [Automatic] toggle shows on). The opening units leave the bay the same way, so an opening Mule starts in Automatic too. Sim: `src/sim/build.js` `startExit`. Test: `tests/build_queue.test.js`.
 
 ### 4. Double tap deselects
 

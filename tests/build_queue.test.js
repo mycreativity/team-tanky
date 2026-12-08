@@ -295,7 +295,7 @@ test('attack, salvage and auto orders ignore a tank still driving out; enemies c
   assert.deepEqual(orderAttack(m, 1, [m.tanks.find((k) => k.side === 1 && k.hp > 0 && !k.exit)?.id ?? -99], t.id), { ok: false, reason: 'invalid' });
 });
 
-test('story 15: a newly built salvage tank starts in automatic mode; other kinds and the opening units do not', () => {
+test('story 15: a newly built salvage tank starts in automatic mode (the opening ones too, they leave the bay as built ones); other kinds do not', () => {
   const m = fresh({ opening: false });
   const before = new Set(m.tanks.map((t) => t.id));
   orderBuy(m, 0, 'salvage'); orderBuy(m, 0, 'light');
@@ -304,7 +304,8 @@ test('story 15: a newly built salvage tank starts in automatic mode; other kinds
   assert.equal(mine().find((t) => t.kind === 'salvage').auto, true);
   assert.equal(mine().find((t) => t.kind === 'light').auto, false);
   const o = fresh();
-  assert.ok(o.tanks.every((t) => !t.auto), 'opening units start manual');
+  stepUntil(o, () => o.build.every((b) => !b.ready.length) && !o.tanks.some((t) => t.exit && !t.exit.arrived), 60);
+  assert.ok(o.tanks.every((t) => t.auto === (t.kind === 'salvage')), 'opening units: the Mules automatic, the rest not');
 });
 
 test('an exiting light tank cannot be ordered to attack', () => {

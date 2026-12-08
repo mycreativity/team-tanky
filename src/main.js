@@ -1171,7 +1171,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       const hitAt = (p) => p && Math.hypot(p.x - x, p.y - y) <= p.r;
       const ownHq = match.hqs[side].hp > 0 && !match.result ? match.hqs[side] : null;
       const hqHit = !!ownHq && hitAt(project({ x: ownHq.x, y: sampleHeight(level, ownHq.x, ownHq.z) + 2, z: ownHq.z }, ownHq.width / 2));
-      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
+      if (build.tapOwn((k) => hitAt(bScreen(k)), units.some((u) => u.side === side && !u.building && u.kind !== 'hq' && hitAt(screen.get(u.id))), hqHit)) { showSelection(); return; } // an own finished building or the HQ: selected, its menu (story 15)
       const visibleIds = units.filter((u) => screen.get(u.id)?.onScreen).map((u) => u.id);
       const r = selection.tap({ x, y, units, side, screenOf: (u) => screen.get(u.id), visibleIds, ground, now, wrecks: match.wrecks, wreckScreenOf: (w) => wreckScreen.get(w.id) });
       if (!r) return;
