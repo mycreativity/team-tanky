@@ -65,7 +65,7 @@ function fromEvents(events, sideOf) {
 
 test('a new match starts with zero statistics for both sides', () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel' , opening: false});
-  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0 };
+  const zero = { destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: { light: 0, heavy: 0, salvage: 0, buggy: 0 }, lostBy: { light: 0, heavy: 0, salvage: 0, buggy: 0 }, builtBy: {}, structuresLost: 0, structuresDestroyed: 0, workshopAt: null, workshopL2At: null };
   assert.deepEqual(m.stats, [zero, zero]);
   assert.deepEqual(createStats(), [zero, zero]);
 });

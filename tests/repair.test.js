@@ -10,6 +10,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, orderAttack, stepMatch, drainEvents } from '../src/sim/match.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
+import { giveWorkshop } from './helpers/workshop.js';
 import { orderRepair, repairDoor, repairCostPerHp } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 
@@ -39,6 +40,7 @@ test('RULES.repair: 5 hp/s, costShare 0.65', () => {
 
 test('a repair takes money per hp: heavy from 100 to 200 hp costs 81; a full repair costs costShare x price for every kind', () => {
   const m = setup([100], { kind: 'heavy' });
+  giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
   const t = m.tanks[0];
   m.money[0] = 500; m.rate[0] = 0;
   const income = RULES.income * SIM_DT;

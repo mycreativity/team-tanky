@@ -422,6 +422,7 @@ test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lyin
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
   m.time = 100; m.money[0] = 1000;
+  giveWorkshop(m, 0); // story 06: without a Workshop the second salvage tank waits for it
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
   for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
   for (let i = 0; i < 5; i++) assert.notEqual(nextThink(m, bot).find((o) => o.type === 'buy')?.kind, 'salvage');
