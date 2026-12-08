@@ -42,6 +42,7 @@ export function renderInsights(r) {
     <section><h2>How matches ended</h2>${counts(r.reasons)}</section>
     <section><h2>Units bought</h2>${counts(r.bought)}</section><section><h2>Units lost</h2>${counts(r.lost)}</section>
     <section><h2>Buildings</h2>${bars([...Object.entries(r.built ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [`${k} built`, n]), ...(r.buildingsLost ? [['lost', r.buildingsLost, r.buildingsLost, 'b1']] : [])])}</section>
+    <section><h2>Workshop (median time)</h2>${bars(['human', 'bot'].flatMap((k) => { const x = r.workshop?.[k]; return x ? [[`${k} first Workshop (${x.n})`, x.at ?? 0, x.at === null ? '-' : secs(x.at)], [`${k} level 2 (${x.nL2})`, x.l2 ?? 0, x.l2 === null ? '-' : secs(x.l2), 'b1']] : []; }), 900)}</section>
     <section><h2>Average per match, per side</h2>${bars(r.perSide.flatMap((s, i) => [[`side ${i + 1} spent`, s.spent, fmt(s.spent), i ? 'b1' : ''], [`side ${i + 1} repairs`, s.repairSpent, fmt(s.repairSpent), i ? 'b1' : ''], [`side ${i + 1} buildings`, s.buildSpent, fmt(s.buildSpent), i ? 'b1' : ''], [`side ${i + 1} salvaged`, s.salvaged, fmt(s.salvaged), i ? 'b1' : '']]), Math.max(1, ...r.perSide.map((s) => Math.max(s.spent, s.salvaged, s.repairSpent, s.buildSpent))))}</section>
     <section><h2>Matches per day (14 days)</h2>${bars(r.perDay.map((d) => [d.day.slice(5), d.count]))}</section></div>`;
 }

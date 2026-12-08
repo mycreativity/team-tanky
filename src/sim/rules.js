@@ -64,6 +64,9 @@ export const RULES = {
   // clear of other buildings and blocked ground, starting at `startShare` of their health and growing to full while they are built.
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
   build: { radius: 100, minGap: 4, startShare: 0.1 },
+  // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
+  // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
+  structure: { workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 } },
   hq: {
     hp: 1500, // hit points of each side's HQ; destroying it wins the duel (src/sim/hq.js)
     // The HQ's rocket turret, "Hornet" (owner, 6 December 2026; src/sim/hq_defence.js): fires at the nearest
@@ -78,7 +81,7 @@ export const RULES = {
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5 }, // seconds to build one unit of a kind
-  buildQueueMax: 5, // units a side may have in its queue (being built or waiting to be built) at most
+  buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: the HQ's and the Workshop's each
   // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
   // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
   // over its hp (0.65: a full repair is 65 % of a new tank). Out of money the repair pauses.
@@ -86,7 +89,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, base: 80 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, base: 80, workshop: 40 },
   abandonTime: 120, // seconds with both players gone before a match ends
 };
 

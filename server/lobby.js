@@ -53,6 +53,8 @@
 // and credit, only from a seated connection (an onlooker's is dropped), carried out by orderBuy
 // for the sender's side; a refused buy is answered {type: 'refused', reason, buy: kind}. A placement ({type: 'place', kind, x, z},
 // story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
+// The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
+// `place`: the page would take that for a refused placement and reopen placement mode).
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -106,7 +108,7 @@
 
 import { RULES } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
@@ -237,6 +239,7 @@ export function createLobby({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0,
+          workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null,
         })),
       });
     } catch (err) {
@@ -343,7 +346,10 @@ export function createLobby({
       if (!r.ok && w && (r.reason === 'blocked' || r.reason === 'unreachable')) send(conn, { type: 'refused', reason: r.reason, x: w.x, z: w.z });
     } else if (o.type === 'auto') orderAuto(match, c.side, o.ids, o.on);
     else if (o.type === 'repair') orderRepair(match, c.side, o.ids);
-    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
+    else if (o.type === 'upgrade') {
+      const r = orderUpgrade(match, c.side);
+      if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
+    } else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
       const r = orderPlace(match, c.side, o.kind, o.x, o.z);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
     } else {
@@ -379,7 +385,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },
