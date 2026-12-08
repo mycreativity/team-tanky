@@ -58,7 +58,7 @@ test('the pickup takes liftTime: the tank stands, the wreck goes from where it l
   assert.ok(max < 1, `largest step of the wreck ${max.toFixed(3)} m`);
   assert.ok(max / SIM_DT <= 8.5, `wreck peak speed ${(max / SIM_DT).toFixed(1)} m/s`);
   assert.ok(maxTurn < 0.2, `largest turn of the wreck ${maxTurn.toFixed(3)} rad`);
-  assert.ok(Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) > 8, 'it was carried behind the tank');
+  assert.ok(Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) < 1.5, 'the Mule backed up to it (story 16): it is lifted almost straight up behind the tank');
 });
 
 test('the tank stands still during the lift and the wreck leaves the ground at once', () => {
