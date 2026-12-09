@@ -25,6 +25,7 @@
 //     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
 //     HQ as its target). Once started it goes on while at least 2 combat tanks are left.
+//     One target for all: there is no split into groups. Every striker gets the same target (the enemy HQ, or the Workshop when STRIKE_WORKSHOP_SHARE picks it, then the next vital building), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
 //   - Defence: when the policy chose defend_base (its HQ or Workshop was hit), for DEFEND_FOR seconds every
 //     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
 //     tanks that hold go back to a slot), then the strike goes on.

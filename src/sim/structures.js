@@ -37,8 +37,8 @@
 //   - trees (t69): the pines within RULES.build.fellMargin of the footprint (propsUnder) are felled when it is placed, so they do not
 //     count as blocked ground; more than RULES.build.fellMax of them (a wood) refuse the spot. Felled ids: nav.felled (a Set; the
 //     page derives the same from the structures, syncPlacementGrid and structure_view), their cells come back in nav.baseSpeed
-//     from nav.bare (the grid before the props). Small props under a footprint are hidden by the view only. Trees still give
-//     cover (combat.js amongTrees keeps its per-level cache: a few felled trees do not change it), and block no sight.
+//     from nav.bare (the grid before the props). Small props under a footprint are hidden by the view only. Felled trees give
+//     no cover (combat.js amongTrees skips nav.felled; issue #33), and never blocked sight.
 //   - no live unit or wreck within the footprint plus its body radius plus TANK_RADIUS;
 //   - the HQ's doors keep their apron: the footprint plus minGap stays APRON metres from the point
 //     DOOR_OUT in front of each door (doors.js), so no unit drives out into a wall;
@@ -60,6 +60,7 @@ import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, islandCentre } from './match.js';
 import { navOf, reblockWrecks } from './salvage.js';
 import { addSoot } from './hq.js';
+import { refreshFellable } from './trees.js';
 import { DOOR_COUNT, WORKSHOP_DOORS, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
@@ -177,12 +178,14 @@ export function candidateHexes(match, side, kind) {
 /**
  * The page's copy of the grid for canPlace (it runs no match): `nav` from buildNavGrid(level) with `pristine` its
  * baseSpeed as built; the known structures blocked into baseSpeed and speed, the wrecks into speed, regions relabelled.
+ * `fallen`: the ids of the pines felled by tanks and shells that are down (issue #33): their cells open as the server's.
  */
-export function syncPlacementGrid(nav, pristine, structures, wrecks, level = null) {
+export function syncPlacementGrid(nav, pristine, structures, wrecks, level = null, fallen = []) {
   nav.baseSpeed.set(pristine);
   nav.felled = new Set();
-  if (level) { // the trees the known structures felled (their cells come back before the structures block theirs)
-    const trees = structures.flatMap((st) => propsUnder(level, st).trees);
+  if (level) { // the trees the known structures felled, and the pines a tank or a shell felled that are down (`fallen` ids, trees.js; their cells come back before the structures block theirs)
+    const down = new Set(fallen);
+    const trees = [...structures.flatMap((st) => propsUnder(level, st).trees), ...(down.size ? level.props.filter((p) => down.has(p.id)) : [])];
     for (const t of trees) nav.felled.add(t.id);
     freeCells(nav, level, trees, []);
   }
@@ -197,7 +200,7 @@ const BIN = 16; // metres, the prop circle index
 const circleIndex = new WeakMap(); // level.props -> {bins: Map}: each circle sits in every bin its own extent touches
 
 /** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) that touch the disc of radius `r` round (x, z) (by bin: a few more may come). */
-function circlesNear(level, x, z, r) {
+export function circlesNear(level, x, z, r) {
   let g = circleIndex.get(level.props);
   if (!g) {
     g = { bins: new Map() };
@@ -375,12 +378,13 @@ export function orderPlace(match, side, kind, x, z) {
   return { ok: true, id: s.id };
 }
 
-/** The trees `trees` fall (see the header): their cells come back in the grids before the new structure blocks its own. */
-function fellTrees(match, trees) {
+/** The trees `trees` fall (see the header): their cells come back in the grids before the new structure blocks its own. Also where a pine a tank or a shell felled is down (trees.js). */
+export function fellTrees(match, trees) {
   const { nav } = match;
   nav.felled ??= new Set();
   for (const t of trees) nav.felled.add(t.id);
   freeCells(nav, match.level, trees, match.structures);
+  refreshFellable(match, trees); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
   reblockWrecks(match); // nav.speed from baseSpeed and the wrecks, regions
   if (match.navS) { match.navS.speed.set(nav.baseSpeed); relabelRegions(match.navS); }
 }
@@ -389,6 +393,7 @@ function fellTrees(match, trees) {
 function blockStructure(match, s) {
   const { nav } = match;
   for (const speed of new Set([nav.speed, nav.baseSpeed, match.navS?.speed])) if (speed) blockBases({ ...nav, speed }, [s]);
+  if (nav.fellTree) blockBases({ ...nav, speed: nav.fellTree }, [s]); // a building's cells are no pine to fell (trees.js)
   relabelRegions(nav);
   if (match.navS) relabelRegions(match.navS);
   for (const t of match.tanks) if (t.hp > 0) leaveBlocked(navOf(match, t), t);

@@ -14,7 +14,7 @@ export const BY_KEY = {
   movingDodge: 'Dodge and cover', dodgeSpeed: 'Dodge and cover', treeCover: 'Dodge and cover', heightBonusPerMetre: 'Dodge and cover', heightBonusMax: 'Dodge and cover', chaseLeash: 'Dodge and cover',
   damageSlow: 'Damage', splashFriendly: 'Damage', damageReload: 'Damage', damageSmoke: 'Damage',
   vision: 'Vision', uphillMin: 'Slopes', reloadJitter: 'Match',
-  build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
+  trees: 'Trees', build: 'Buildings', structure: 'Workshop', turretCap: 'Turrets',
   soot: 'Wear', matchTime: 'Match', duelStart: 'Match', abandonTime: 'Match', bot: 'Computer player',
 };
 /** The group of a top-level RULES key; `sub` (the second part of the path) puts the turret kinds of `structure` in 'Turrets'. */
@@ -103,6 +103,14 @@ const E = {
   'build.maxTilt': 'Metres of height difference the ground under a new building may have (the picture levels a pad). Higher: more spots on hills.',
   'build.fellMax': 'Most pines a new building may fell around it; more trees (a wood) refuse the spot. 0: no tree is ever cleared.',
   'build.fellMargin': 'Metres round a new building within which its pines are felled. Higher: it clears more, but also needs more room.',
+  'trees.denseCount': `A pine with fewer than this many other pines within trees.denseRadius can be felled (by a ${U.heavy} or a shell); more makes it a wood that blocks everyone. 0: no tree falls.`,
+  'trees.denseRadius': 'Metres round a pine in which the other pines are counted for trees.denseCount. Higher: more pines count as a wood and stand for good.',
+  'trees.fellCost': `Extra seconds a ${U.heavy}'s route counts for each pine it would knock over, so it only fells for a real shortcut. Higher: it goes round more often; 0: it fells freely.`,
+  'trees.fallTime': `Seconds a felled pine takes to fall; the ${U.heavy} that pushed it waits that long, and its ground opens once it is down. Higher: a slower shortcut.`,
+  'trees.chainLength': 'Metres along its fall line in which a falling pine knocks over the next fellable pine. Higher: longer chains; 0: no chain.',
+  'trees.chainMax': 'Most extra pines one falling pine can take down with it in a chain. 0: every pine falls alone.',
+  'trees.shellFell': 'Metres from a fellable pine within which a missed shell knocks it over. Higher: stray shells clear more trees; 0: shells never fell a tree.',
+  'trees.heavyOnly': `1: only the ${U.heavy}'s missed shells fell trees; 0: every missed shell (tanks, turrets, the HQ's rockets) can.`,
   'build.startShare': 'Share of its full health a building has when it is placed; it grows to full as it is built. Higher: a fresh scaffold is harder to knock down.',
   'vision.light': `Metres round a ${U.light} that its side can see (fog of war). Enemy tanks outside every circle are hidden. Higher: scouts see further.`,
   'vision.heavy': `Metres round a ${U.heavy} that its side can see. Higher: ${U.heavy}s spot enemies sooner.`,

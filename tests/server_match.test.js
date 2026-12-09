@@ -434,6 +434,61 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
   });
 });
 
+test('a felled pine (issue #33): the side that sees it gets the event and its full state has it; the side in fog learns of it only once it sees the spot', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, tokenA, tokenB } = await twoPlayers(server);
+    const match = server.lobby.match;
+    const { fellableIds, fellNear } = await import('../src/sim/trees.js');
+    const { visibleTo } = await import('../src/sim/vision.js');
+    const ids = fellableIds(match.level);
+    const pines = match.level.props.filter((p) => ids.has(p.id) && !visibleTo(match, 1, p.x, p.z));
+    const drivableNear = (p) => {
+      for (let r = 5; r < 12; r += 1) for (let k = 0; k < 16; k++) {
+        const x = p.x + r * Math.cos(k * Math.PI / 8), z = p.z + r * Math.sin(k * Math.PI / 8);
+        if (speedAt(match.nav, x, z) > 0) return { x, z };
+      }
+      return null;
+    };
+    const pine = pines.find((p) => drivableNear(p) && !visibleTo(match, 1, p.x, p.z));
+    assert.ok(pine, 'a fellable pine in side 1\'s fog');
+    // A side-0 tank (a Bison's view) beside it: side 0 sees it fall, side 1 does not.
+    const own = match.tanks.find((t) => t.side === 0 && t.hp > 0);
+    Object.assign(own, drivableNear(pine), { path: null, dest: null });
+    assert.ok(visibleTo(match, 0, pine.x, pine.z) && !visibleTo(match, 1, pine.x, pine.z));
+    assert.ok(fellNear(match, pine.x - 1, pine.z, 1, 0, true) >= 1, 'a Bison shell lands 1 m west of it');
+    const has = (m) => m.events.some((e) => e.type === 'felled' && e.id === pine.id);
+    const ea = await a.snap(has, 'a: the felled event');
+    assert.equal(ea.events.find((k) => k.type === 'felled' && k.id === pine.id).dx, 1, 'away from the impact');
+    for (let i = 0; i < 6; i++) assert.ok(!has(await b.snap()), 'b, in the fog, is not told');
+    assert.ok(match.fallen.has(pine.id) && match.nav.fellTree, 'the sim felled it for both (fog is view only)');
+    // Reconnects: a's full has it, b's does not.
+    a.drop(); b.drop();
+    await sleep(300);
+    const a2 = await Client.open(server.port), b2 = await Client.open(server.port);
+    a2.send({ type: 'hello', token: tokenA }); b2.send({ type: 'hello', token: tokenB });
+    await a2.welcome(); await b2.welcome();
+    const [fa2, fb2] = await Promise.all([a2.full(), b2.full()]);
+    const row = fa2.felled.find((k) => k[0] === pine.id);
+    assert.ok(row, 'in a\'s full state');
+    assert.deepEqual(row.slice(2), [1, 0]);
+    const t = match.felled.find((k) => k.id === pine.id).t;
+    assert.ok(Math.abs(row[1] - t) < 0.001, 'its start time');
+    assert.ok(!fb2.felled.some((k) => k[0] === pine.id), 'not in b\'s full state: it still stands there');
+    // A side-1 tank comes to see the spot: b is told, with the real start time (drawn down, not falling again).
+    const foe = match.tanks.find((t) => t.side === 1 && t.hp > 0);
+    Object.assign(foe, drivableNear(pine), { path: null, dest: null });
+    const eb = await b2.snap(has, 'b: the felled event once it sees the spot');
+    assert.ok(Math.abs(eb.events.find((k) => k.type === 'felled' && k.id === pine.id).t - t) < 0.001);
+    b2.drop();
+    await sleep(300);
+    const b3 = await Client.open(server.port);
+    b3.send({ type: 'hello', token: tokenB });
+    await b3.welcome();
+    assert.ok((await b3.full()).felled.some((k) => k[0] === pine.id), 'now in b\'s full state');
+    a2.close(); b3.close();
+  });
+});
+
 test('third visitor gets full', async () => {
   await withServer({}, async (server) => {
     const { a, b } = await twoPlayers(server);

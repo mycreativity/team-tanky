@@ -6,10 +6,11 @@
 // code:  track stamp code (1..15), never reused
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
 // manual: true = fires only on a fire order at a ground point (the Scorpion), never on its own
+// fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 export const KINDS = {
   light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
-  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy' },
+  heavy:   { class: 'vehicle', gun: 'cannon', buyAt: 'workshop', needLevel: 1, code: 2, engine: 'heavy', shot: 'heavy', fells: true },
   salvage: { class: 'vehicle', gun: null,     buyAt: 'hq', needLevel: 1, code: 3, engine: 'salvage', shot: null },
   buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
   // The Scorpion (story 01, src/sim/artillery.js): manual rocket artillery. `manual`: it never aims or fires by itself and takes no

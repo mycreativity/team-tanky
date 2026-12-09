@@ -122,20 +122,27 @@ function botMatches(level, n, name, botOpts = {}) {
   return { wins, reasons, length: length / n };
 }
 
-test('bot against bot on island_03 (the level played): duels end by a base kill often, the model no worse than its teacher, both salvage', async () => {
+test('bot against bot on island_03 (the level played): duels end by a base kill often, the model no worse than its teacher, no side favoured', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 48;
   // Story 12 (coordinator, 8 December 2026): 48 seeds, the bar from the old rule bot (before the learned policy) on seeds 1-48:
-  // OLD_BASE destruction wins (wins 0 / 1: see OLD_WINS). The learned model then must reach OLD_BASE - SLACK, and not fall more than
-  // SLACK behind its teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. No per-side check here: island_03 favours
-  // side 0 for every version of the bot (old rule bot 43 / 7 on seeds 1001-1050); that is a level / rules fairness bug, its own task.
-  // Stored results (a live teacher run doubles the time: BOT_TEACHER=1 runs it and checks the stored number is still right).
-  const OLD_BASE = 18, SLACK = 3; // the old rule bot on seeds 1-48 (old opening): wins 38 / 10, 18 by destruction (measured at 12c2501)
-  const TEACHER_BASE = 19; // the teacher on seeds 1-48 (old opening): wins 42 / 6, 19 by destruction
+  // OLD_BASE destruction wins. The learned model then must reach OLD_BASE - SLACK, and not fall more than SLACK behind its
+  // teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. Stored results (a live teacher run doubles the time:
+  // BOT_TEACHER=1 runs it and checks the stored number is still right).
+  // Story 17 (t68): island_03 favoured the bay base (side 0) since story 11, because the bot's Workshop sites were not twins; the
+  // level now gives both bases a twin Workshop room (levels/island_03/build.py BAY_ROOM, BAY_TOR). Measured on the new level, seeds
+  // 1-48, old opening: the old rule bot (12c2501) 20 / 28 with 7 base wins (18 on the old level, 17 of them side 0's: most of
+  // the old bar came from the bias), the teacher 21 / 27 with 9, the model 22 / 26 with 9. Bot against bot on 1000 seeds each way
+  // round (live opening, docs/stories/2026-12-07-units-buildings/17-island-fairness.md): side 0 50.2 %, bases swapped 53.9 %.
+  // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
+  // On the old level the model won 36 / 12 here, which fails it.
+  const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
+  const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
   assert.ok(base(model) >= TEACHER_BASE - SLACK, `the model no worse than its teacher: ${base(model)} vs ${TEACHER_BASE}`);
+  assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 

@@ -20,7 +20,7 @@
     {"kind":"car","x":184,"z":192,"heading":0.686,"group":"route","pair":3},
     {"kind":"car","x":123,"z":199,"heading":1.083,"group":"scout","pair":4},
     {"kind":"car","x":327,"z":81,"heading":-2.059,"group":"scout","pair":4},
-    {"kind":"car","x":72,"z":90,"heading":2.893,"group":"scout","pair":5},
-    {"kind":"car","x":378,"z":190,"heading":-0.249,"group":"scout","pair":5}
+    {"kind":"car","x":72,"z":88,"heading":2.893,"group":"scout","pair":5},
+    {"kind":"car","x":378,"z":192,"heading":-0.249,"group":"scout","pair":5}
   ]
 }
