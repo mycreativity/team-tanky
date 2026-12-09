@@ -13,6 +13,7 @@
 // listed in style.css beside the real elements that share its rule. State classes stand in for what cannot be held
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
+import { formatMoney } from './money_format.js';
 import { ICON_NAMES, icon } from './icons.js';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
@@ -177,7 +178,7 @@ const units = (n, m) => [
   ...Array.from({ length: n }, (_, i) => ({ id: i + 1, side: 0, kind: i % 3 === 2 ? 'heavy' : 'light', hp: i === 1 ? 0 : 50 })),
   ...Array.from({ length: m }, (_, i) => ({ id: 20 + i, side: 1, kind: i % 2 ? 'heavy' : 'light', hp: 50 })),
 ];
-const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvaged: 310 }, { destroyed: 2, lost: 4, shots: 96, hits: 40, bought: 6, salvaged: 120 }];
+const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvaged: 310000 }, { destroyed: 2, lost: 4, shots: 96, hits: 40, bought: 6, salvaged: 120000 }];
 
 /** The match HUD in `box` with `args` for update(); returns the HUD. */
 function hudIn(box, args) {
@@ -189,7 +190,7 @@ function hudIn(box, args) {
 }
 
 /** [Box], the side switch and the money in `box`; returns the #controls layer. */
-function controlsIn(box, side = 0, money = { money: 340, rate: 14, units: units(5, 0) }) {
+function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }) {
   const controls = createHud({ onSide() {} });
   controls.setSide(side);
   into(box, controls.element);
@@ -244,7 +245,7 @@ function match(root) {
     const controls = createHud({});
     into(box, controls.element);
     const buy = createBuyPanel(controls.element, { onBuy() {} });
-    buy.update({ money: 96, rate: 2, side: 0, units: units(8, 0) });
+    buy.update({ money: 96000, rate: 2500, side: 0, units: units(8, 0) });
     const bar = createOptionsBar(controls.element, { onToggle() {} });
     bar.update([{ id: 1, kind: 'salvage', auto: true, hp: 20 }, { id: 2, kind: 'light', hp: 12 }], 500, 'Repairing 40 %');
     controls.element.querySelector('#select-box').dataset.held = '';
@@ -271,22 +272,22 @@ function menus(root) {
   };
 
   let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip', 'light');
-  menuIn(box, { money: 130, rate: 14, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
-    { open: true, money: 160, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
+  menuIn(box, { money: 130000, rate: 2500, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
+    { open: true, money: 160000, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
   tip(box, 'unit:buggy', 470, 96);
   box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
-  menuIn(box, { money: 900, rate: 14, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
-    { open: true, money: 900, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
+  menuIn(box, { money: 900000, rate: 2500, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
+    { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
   box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
-  menuIn(box, { money: 420, rate: 14, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
-    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${RULES.structure.workshop.upgradeCost}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
+    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatMoney(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
-  menuIn(box, { money: 40, rate: 2, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
-    options: [{ id: 'upgrade', label: `Upgrade · ${RULES.structure.workshop.upgradeCost}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
+    options: [{ id: 'upgrade', label: `Upgrade · ${formatMoney(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   for (const ground of ['light', 'dark']) {
     box = stage(grid, `Placement: the line, [build here] and [cancel] beside the ghost, the hexes and the selection marks (${ground} ground)`, ground);
-    const { mode } = menuIn(box, { money: 300, rate: 14, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
+    const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
     mode.setConfirmAt({ x: 470, y: 150 });
     box.append(el('div', 'kit-marks', `
       <span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-no"></span>

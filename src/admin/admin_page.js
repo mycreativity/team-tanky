@@ -8,7 +8,8 @@ import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
 import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff } from './overrides.js';
 import { setRules, cleanOldDiff } from '../sim/rules_diff.js';
-import { describeLimit, limitError } from '../sim/rules_limits.js';
+import { describeLimit, limitError, isMoneyPath } from '../sim/rules_limits.js';
+import { formatMoney } from '../ui/money_format.js';
 import { groupOf, EXPLAIN } from './groups.js';
 import { createSoundsSection, SOUNDS_CSS } from './sounds_section.js';
 import { createDashboardSection, DASH_CSS } from './dashboard_section.js';
@@ -133,7 +134,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     input.type = 'text'; input.inputMode = 'decimal'; input.dataset.path = key; input.id = `f-${key}`;
     input.setAttribute('aria-describedby', `w-${key}`);
     const label = document.createElement('label'); label.className = 'name'; label.htmlFor = input.id; label.textContent = path.join(' ');
-    const dflt = document.createElement('span'); dflt.className = 'def'; dflt.textContent = `default ${def}, allowed: ${describeLimit(key)}`;
+    const dflt = document.createElement('span'); dflt.className = 'def'; dflt.textContent = `default ${def}${isMoneyPath(key) ? ` (${formatMoney(def)})` : ''}, allowed: ${describeLimit(key)}`; // money with K too (issue #32)
     const why = document.createElement('p'); why.className = 'why'; why.id = `w-${key}`; why.textContent = EXPLAIN[key] ?? '';
     row.append(label, input, dflt, why);
     fields.push({ input, row, path, def, group: name, text: `${key} ${path.join(' ')} ${EXPLAIN[key] ?? ''}`.toLowerCase() });

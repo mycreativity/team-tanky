@@ -106,7 +106,7 @@
 //   - Leaving: only the human counts; gone RULES.abandonTime, the lobby is cleared as for
 //     two players.
 
-import { RULES } from '../src/sim/rules.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
@@ -239,7 +239,7 @@ export function createLobby({
       const r = match.result, st = match.stats;
       gameLog({
         ended: new Date().toISOString(), level, mode: botSide === null ? 'online' : closed ? 'computer' : 'auto-bot',
-        seed: match.seed, duration: Math.round(match.time * 10) / 10,
+        seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
