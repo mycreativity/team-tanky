@@ -133,7 +133,7 @@ Rules:
 
 ## Type
 
-All four families are self-hosted. The font files and their licence texts are in `art/brand/fonts/`. For the game, task 11 copies them to `assets/fonts/`, because the server serves only `assets/`, `src/`, `vendor/` and `levels/`. Copy only these eight files, never the whole folder (it still holds the other rounds' fonts): `RubikDirt-Regular.ttf`, `CaveatBrush-Regular.ttf`, `Nunito-VF.ttf`, `SpaceMono-Bold.ttf`, and their licences `OFL-rubikdirt.txt`, `OFL-caveatbrush.txt`, `OFL-nunito.txt`, `OFL-spacemono.txt`.
+All four families are self-hosted. The font files and their licence texts are in `art/brand/fonts/`. For the game, task 11 copies them to `assets/fonts/`, because the server serves only `assets/`, `src/`, `vendor/` and `levels/`. Copy only these eight files, never the whole folder: `RubikDirt-Regular.ttf`, `CaveatBrush-Regular.ttf`, `Nunito-VF.ttf`, `SpaceMono-Bold.ttf`, and their licences `OFL-rubikdirt.txt`, `OFL-caveatbrush.txt`, `OFL-nunito.txt`, `OFL-spacemono.txt`.
 
 | Family | File | Licence | Role |
 |---|---|---|---|
@@ -265,7 +265,7 @@ The Host speaks: cheerful, polite, a little too pleased. It talks the same way t
 ## Next
 
 - **Key art and emblems:** the owner makes the images from `art/prompts/team-tanky-key-art.md` with Gemini; key art goes into `art/boards/` (prefix `r9-`), the emblems into `art/brand/factions/`.
-- **Fonts:** remove the families no longer used. While `art/brand/index.html` shows every round, all thirteen are in use.
+- **Fonts:** done: only the four chosen families stay in `art/brand/fonts/`; the other rounds' mockups on `art/brand/index.html` show in a fallback font.
 - **Task 11:** add the tokens to `style.css` and restyle today's screens with them.
 - **Task 12:** render `mark.svg` to the app icons.
 - **Task 13:** build the start screen, including the team choice.
