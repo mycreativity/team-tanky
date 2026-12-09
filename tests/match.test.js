@@ -272,6 +272,47 @@ test('an idle friendly tank on a single-file bridge gives way and the mover arri
   }
 });
 
+test('slots are dealt again on arrival: a tank parked on its group slot in the way swaps slots with the held tank (issue #56)', () => {
+  // On the single-file deck a heavy stands parked on its slot, 10 m short of the light's slot
+  // beyond it. With the same group order they swap: the heavy drives on to the far slot and
+  // the light takes the near one. From different orders the parked tank stays and the light
+  // stops close by (gives up its order), as before.
+  for (const same of [true, false]) {
+    const m = matchWith(narrowLevel, [{ side: 0, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }]);
+    const [parked, mover] = m.tanks, far = { x: 250, z: 141 };
+    assert.equal(orderMove(m, 0, [mover.id], far.x, far.z).ok, true);
+    parked.dest = { x: 240, z: 141 };
+    parked.groupSlot = { group: 5, x: 240, z: 141, swaps: 0 };
+    mover.groupSlot = { group: same ? 5 : 6, x: mover.dest.x, z: mover.dest.z, swaps: 0 };
+    const events = [];
+    for (let i = 0; i < 30 * 30; i++) { stepMatch(m); assertApart(m, `step ${i}`); events.push(...drainEvents(m)); }
+    if (same) {
+      assert.deepEqual(events, [], 'nobody gave up');
+      assert.ok(Math.hypot(parked.x - far.x, parked.z - far.z) < 0.3, 'the parked heavy drove on to the far slot');
+      assert.ok(Math.hypot(mover.x - 240, mover.z - 141) < 0.3, 'the light took the slot the heavy left');
+      assert.equal(parked.groupSlot.swaps, 1); assert.equal(mover.groupSlot.swaps, 1);
+      assert.equal(parked.groupSlot.group, 5); assert.equal(mover.groupSlot.group, 5);
+    } else {
+      assert.deepEqual(events, [{ type: 'halted', id: mover.id }]);
+      assert.equal(parked.x, 240, 'a tank of another order stays on its slot');
+      assert.equal(mover.dest, null);
+    }
+  }
+});
+
+test('a group order tags its tanks with one group number and their slots; a one-tank order clears the tag', () => {
+  const m = matchWith(flatLevel, [{ side: 0, kind: 'heavy', x: 200, z: 141 }, { side: 0, kind: 'light', x: 200, z: 160 }, { side: 0, kind: 'light', x: 200, z: 120 }]);
+  const ids = m.tanks.map((t) => t.id);
+  const a = orderMove(m, 0, ids, 260, 141), b = orderMove(m, 0, ids.slice(0, 2), 260, 120);
+  assert.ok(a.ok && b.ok);
+  const [t1, t2, t3] = m.tanks;
+  assert.equal(t1.groupSlot.group, t2.groupSlot.group);
+  assert.notEqual(t1.groupSlot.group, t3.groupSlot.group, 'a new group order, a new number');
+  for (const t of m.tanks) assert.deepEqual({ x: t.groupSlot.x, z: t.groupSlot.z }, t.dest);
+  assert.equal(orderMove(m, 0, [t1.id], 230, 141).ok, true);
+  assert.equal(t1.groupSlot, null);
+});
+
 test('a tank that gives up its order is halted: an event, no path, no destination', () => {
   // An idle enemy tank on the single-file deck does not give way.
   const m = matchWith(narrowLevel, [{ side: 1, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }], { combat: false });

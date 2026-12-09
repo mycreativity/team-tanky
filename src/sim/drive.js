@@ -164,6 +164,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
+    groupSlot: null, // the slot of its group order, {group, x, z, swaps} (set by the match, match.js)
     pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, chase: null, pick: null, home: null, skipPick: {}, sight: null, // combat (combat.js)
