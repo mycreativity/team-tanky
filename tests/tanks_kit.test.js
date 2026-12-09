@@ -208,6 +208,39 @@ test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForwar
   }
 });
 
+/** [[x, y, z, part]] of every vertex of node `nodeName`'s mesh in `name` (node frame, glTF axes). */
+function vertices(name, nodeName) {
+  const { json, bin } = readGlb(`${MODELS}${name}.glb`);
+  const node = json.nodes.find((n) => n.name === nodeName);
+  const out = [];
+  for (const prim of json.meshes[node.mesh].primitives) {
+    const read = (index, k) => {
+      const acc = json.accessors[index], view = json.bufferViews[acc.bufferView];
+      const at = (view.byteOffset ?? 0) + (acc.byteOffset ?? 0), stride = view.byteStride ?? 4 * k;
+      return (i, c) => bin.readFloatLE(at + i * stride + 4 * c);
+    };
+    const pos = read(prim.attributes.POSITION, 3), part = read(prim.attributes._PART, 1);
+    for (let i = 0; i < json.accessors[prim.attributes.POSITION].count; i++) out.push([pos(i, 0), pos(i, 1), pos(i, 2), part(i, 0)]);
+  }
+  return out;
+}
+
+test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (the sheet: no gap between pairs)', () => {
+  // the wheels are _PART 1; on one side (glTF z > 0.5) their lowest vertices (within 0.15 m of the ground)
+  // fall into one cluster per wheel along x, centred on its hub
+  const xs = vertices('tank_light', 'hull').filter((v) => v[3] === 1 && v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
+  const clusters = [[xs[0], xs[0]]];
+  for (const x of xs.slice(1)) {
+    if (x - clusters.at(-1)[1] > 0.3) clusters.push([x, x]);
+    else clusters.at(-1)[1] = x;
+  }
+  assert.equal(clusters.length, 4, `wheels on one side: ${clusters.map((c) => c.map((v) => v.toFixed(2)).join('..')).join(', ')}`);
+  const centres = clusters.map(([a, b]) => (a + b) / 2);
+  const gaps = centres.slice(1).map((c, i) => c - centres[i]);
+  const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 0.1 * mean, `wheel spacing ${gaps.map((g) => g.toFixed(2)).join(', ')} m`);
+});
+
 test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (hook) is above the hull and ahead of the turret ring', () => {
   const m = model('tank_salvage');
   const ring = m.nodes.turret.world, hook = m.nodes.muzzle.world;
