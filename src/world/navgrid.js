@@ -66,6 +66,7 @@ export const MAX_SLOPE_TAN = 0.95; // steepest drivable smoothed slope (about 43
 export const WATER_LEVEL = 0.3; // ground lower than this is water
 export const STANDING_WATER_SPEED = 2; // m/s, the most a tank does in water on ground at or above 0 m
 export const DEEP_WATER_SPEED = 1.2; // m/s, the most a tank does in water FULL_DEPTH deep or deeper
+export const MAX_SHORE_DEPTH = 0.2; // EXPERIMENT (t34)
 export const FULL_DEPTH = 0.5; // metres of water (ground below 0 m) at which DEEP_WATER_SPEED applies
 const ROCK_LIMIT = 127; // rock weight above this blocks
 const SHORE_LINE = 128; // shore map bytes below this are sea (level.js)
@@ -84,7 +85,7 @@ const EPS = 1e-6; // cells within this distance of a segment count as under it
  * along x and z, as the too-steep rule measures it; the router's uphill cost, navpath.js), and
  * the level's height grid (so sampleHeight(nav, x, z) works: the tank's uphill speed, drive.js).
  */
-export function buildNavGrid(level) {
+export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
   const h = level.height, g = level.ground;
   const cell = NAV_CELL, minX = level.minX, minZ = level.minZ;
   const { nx, nz } = gridSize(level);
@@ -125,7 +126,7 @@ export function buildNavGrid(level) {
   // Water (see the header): the sea blocks whole; inland water is slow where it shows, and mud.
   for (const b of findWaterBodies(level, nx, nz, samples)) {
     for (const o of b.cells) {
-      if (b.sea) nav.speed[o] = 0;
+      if (b.sea) { if (samples.ground[o] < -maxShoreDepth) nav.speed[o] = 0; else if (samples.ground[o] < 0) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; } }
       else if (b.muddy || samples.ground[o] < 0) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; }
     }
   }
