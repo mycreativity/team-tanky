@@ -9,9 +9,9 @@
 
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from './fullscreen.js';
 import { QUALITY_CHOICES, qualityPressed } from './settings.js';
+import { icon } from './icons.js';
 
 const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
-const BARS = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -37,8 +37,9 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   panel.setAttribute('aria-modal', 'true');
   panel.setAttribute('aria-label', 'Settings');
   const head = el('div', 'sheet-head');
-  const close = el('button', 'sheet-close', '×');
+  const close = el('button', 'sheet-close');
   close.type = 'button';
+  close.innerHTML = icon('close');
   close.setAttribute('aria-label', 'Close settings');
   head.append(el('h2', '', 'Settings'), close);
   const rows = el('div', 'sheet-rows');
@@ -51,9 +52,16 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   button.title = 'Menu';
   button.setAttribute('aria-label', 'Menu');
   button.setAttribute('aria-expanded', 'false');
-  button.innerHTML = BARS;
+  button.innerHTML = icon('menu');
 
-  const slider = (label, key) => {
+  /** A row's label, with an icon in front when `iconName` is given. */
+  const labelEl = (label, iconName) => {
+    const span = el('span', 'sheet-label', label);
+    if (iconName) span.insertAdjacentHTML('afterbegin', icon(iconName, 20));
+    return span;
+  };
+
+  const slider = (label, key, iconName) => {
     const row = el('label', 'sheet-row');
     const input = el('input');
     input.type = 'range';
@@ -62,7 +70,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     input.step = '0.05';
     input.value = String(settings.getSetting(key));
     input.addEventListener('input', () => settings.setSetting(key, Number(input.value)));
-    row.append(el('span', 'sheet-label', label), input);
+    row.append(labelEl(label, iconName), input);
     rows.append(row);
   };
 
@@ -78,7 +86,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     return row;
   };
 
-  slider('Sound', 'sound');
+  slider('Sound', 'sound', 'sound');
   slider('Ambience', 'ambience');
   const quality = el('div', 'sheet-row sheet-wide');
   quality.append(el('span', 'sheet-label', 'Quality'));
@@ -102,7 +110,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     const row = el('button', 'sheet-row sheet-switch');
     row.type = 'button';
     row.setAttribute('role', 'switch');
-    row.append(el('span', 'sheet-label', 'Full screen'), el('span', 'sheet-track'));
+    row.append(labelEl('Full screen', 'fullscreen'), el('span', 'sheet-track'));
     const show = () => row.setAttribute('aria-checked', String(fullscreenActive(document)));
     row.addEventListener('click', () => { toggleFullscreen(document, screen); });
     document.addEventListener('fullscreenchange', show);

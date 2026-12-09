@@ -10,7 +10,7 @@
 //   show     the screen again (moving to another island): the line says `text`, the bar sweeps
 
 const LINES = {
-  level: 'Loading the island…',
+  level: 'Building the arena…',
   models: 'Loading trees and rocks…',
   ground: 'Loading the ground…',
 };

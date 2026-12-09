@@ -1,0 +1,420 @@
+// The interface kit page (?kit, polish task 11): every component of style.css in every state on one page, over a light
+// and a dark still of the island (assets/ui/kit-light.jpg: the brightest sand; kit-dark.jpg: the darkest forest), for
+// review and for later regressions. Nothing of the game loads.
+//
+// The page is built from the game's own modules wherever one makes the DOM (the match HUD and its end card, the lobby
+// card, the settings sheet, How to play, the buy panel, the build sheet, the options bar, the edge markers, the health
+// bars), fed with made-up data, so a change to a module or to its rule in style.css shows here. A component made in
+// index.html or by the page itself (the loading screen, the rotate notice, the hint bubble, the tooltip) is written
+// out again with the same ids and classes. A "stage" is a box of 844 x 390 px (a phone in landscape) that holds what
+// the game puts on the screen with position: fixed (a transform makes the box their frame); the same ids then occur
+// in several stages, which is fine for a page that only shows them.
+// The .kit-* classes (kit-primary, kit-secondary, kit-control, kit-tile, kit-icon, …) are the bare components: each is
+// listed in style.css beside the real elements that share its rule. State classes stand in for what cannot be held
+// still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
+
+import { ICON_NAMES, icon } from './icons.js';
+import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
+import { createMatchHud } from './match_hud.js';
+import { createPlayOverlay } from './play_overlay.js';
+import { createSettingsSheet } from './settings_sheet.js';
+import { createHowToPlay, makeHintRows } from './how_to_play.js';
+import { createHud } from './hud.js';
+import { createBuyPanel } from './buy_panel.js';
+import { createBuildMode } from './build_mode.js';
+import { createOptionsBar } from './options_bar.js';
+import { createEdgeMarkers } from './edge_markers.js';
+import { createHealthBars } from './health_bars.js';
+import { helpText } from './help.js';
+import { HINTS } from './hints.js';
+import { RULES } from '../sim/rules.js';
+
+const el = (tag, className = '', html = '') => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (html) e.innerHTML = html;
+  return e;
+};
+
+const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--lime', '--lime-press', '--alert', '--warn', '--you', '--enemy',
+  '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
+const TYPE = [
+  ['kit-title', '--text-wordmark', 'Team Tanky', 'Rubik Dirt: wordmark, titles, the primary button. Capitals, 20 px and up.'],
+  ['kit-title', '--text-banner', 'A winner! Knocked out', ''],
+  ['kit-note', '--text-note', 'The island is the arena. Stay tuned.', 'Caveat Brush: notes and stickers. 18 px and up, a few words.'],
+  ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Nunito 700: all other text. 12 px and up.'],
+  ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Nunito 800: small capitals labels, 12 px.'],
+  ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Space Mono Bold: the clock and every number.'],
+];
+const STATES = [['', 'rest'], ['is-pressed', 'pressed'], ['is-selected', 'selected'], ['is-disabled', 'disabled'], ['is-focus', 'focus']];
+
+/** A section with a heading and a note. */
+function section(root, title, note = '') {
+  const s = el('section', 'kit-section');
+  s.append(el('h2', 'kit-title', title));
+  if (note) s.append(el('p', 'kit-text', note));
+  root.append(s);
+  return s;
+}
+
+/** A row of specimens shown twice: over the light ground and over the dark one. `fill(row)` adds the specimens. */
+function pair(parent, label, fill, onGlass = false) {
+  const wrap = el('div', 'kit-pair');
+  wrap.append(el('div', 'kit-label kit-pair-label', label));
+  for (const ground of ['light', 'dark']) {
+    const row = el('div', `kit-ground kit-ground-${ground}`);
+    let target = row;
+    if (onGlass) { target = el('div', 'kit-card kit-on-glass'); row.append(target); } // a part that only ever sits on a card or a sheet
+    fill(target, ground);
+    wrap.append(row);
+  }
+  parent.append(wrap);
+  return wrap;
+}
+
+/** A specimen with its state's name under it. */
+function specimen(row, node, caption) {
+  const box = el('div', 'kit-specimen');
+  box.append(node, el('div', 'kit-caption', caption));
+  row.append(box);
+  return node;
+}
+
+/** A phone-sized stage on `ground` ('light' | 'dark') with a caption; the game's fixed layers go in it. */
+function stage(parent, caption, ground = 'light', tall = false) {
+  const wrap = el('figure', 'kit-figure');
+  const box = el('div', `kit-stage kit-ground-${ground}${tall ? ' kit-stage-tall' : ''}`);
+  wrap.append(box, el('figcaption', 'kit-caption', caption));
+  parent.append(wrap);
+  return box;
+}
+
+/** Moves what a module appended to <body> into `box`. */
+const into = (box, ...nodes) => { for (const n of nodes) if (n) box.append(n); };
+
+const button = (cls, text, state) => {
+  const b = el('button', `${cls} ${state}`.trim());
+  b.type = 'button';
+  b.innerHTML = text;
+  if (state === 'is-disabled') b.setAttribute('aria-disabled', 'true');
+  return b;
+};
+
+function tokens(root) {
+  const s = section(root, 'Tokens', 'The one block at the top of style.css. Every rule below uses these only (tests/kit_tokens.test.js checks it, and the contrast of each text on its ground).');
+  const css = getComputedStyle(document.documentElement);
+  const swatches = el('div', 'kit-swatches');
+  for (const name of COLOURS) {
+    const sw = el('div', 'kit-swatch');
+    const chip = el('span', 'kit-chip');
+    chip.style.background = `var(${name})`;
+    sw.append(chip, el('span', 'kit-caption', `${name}<br>${css.getPropertyValue(name).trim()}`));
+    swatches.append(sw);
+  }
+  s.append(swatches);
+  const type = el('div', 'kit-type');
+  for (const [cls, size, text, note] of TYPE) {
+    const line = el('div', cls, text);
+    line.style.fontSize = `var(${size})`;
+    type.append(line);
+    if (note) type.append(el('div', 'kit-caption', `${note} ${size}: ${css.getPropertyValue(size).trim()}`));
+  }
+  s.append(type);
+  const shapes = el('div', 'kit-swatches');
+  for (const name of ['--radius-panel', '--radius-bubble', '--radius-tile', '--radius-pill', '--radius-sticker']) {
+    const sw = el('div', 'kit-swatch');
+    const chip = el('span', 'kit-chip kit-chip-wide');
+    chip.style.borderRadius = `var(${name})`;
+    sw.append(chip, el('span', 'kit-caption', `${name}<br>${css.getPropertyValue(name).trim()}`));
+    shapes.append(sw);
+  }
+  for (const name of ['--tap', '--control', '--control-l']) {
+    const sw = el('div', 'kit-swatch');
+    const chip = el('span', 'kit-chip');
+    chip.style.width = chip.style.height = `var(${name})`;
+    sw.append(chip, el('span', 'kit-caption', `${name}<br>${css.getPropertyValue(name).trim()}`));
+    shapes.append(sw);
+  }
+  s.append(shapes);
+}
+
+function icons(root) {
+  const s = section(root, 'Icons', 'src/ui/icons.js: inline SVG on a 24 px grid, 2 px strokes with round ends, drawn in the colour of their tile or line.');
+  pair(s, 'Icon tiles', (row) => {
+    for (const name of ICON_NAMES) specimen(row, button('kit-icon', icon(name), ''), name);
+  });
+}
+
+function buttons(root) {
+  const s = section(root, 'Buttons', 'Each in rest, pressed, selected, disabled and focus. A press answers within the frame: no transition on it.');
+  pair(s, 'Primary (Enter the arena, Rematch, Try again): lime, one per screen', (row) => {
+    for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Rematch', st), name);
+  }, true);
+  pair(s, 'Secondary (Play the computer, the arena choice, the quality choice)', (row) => {
+    for (const [st, name] of STATES) specimen(row, button('kit-secondary', 'Small', st), name);
+  }, true);
+  pair(s, 'A control over the island ([Box], the side switch, an option)', (row) => {
+    for (const [st, name] of STATES) specimen(row, button('kit-control', 'Repair · 228', st), name);
+  });
+  pair(s, 'Icon tile (the menu button, close)', (row) => {
+    for (const [st, name] of STATES) if (st !== 'is-selected' && st !== 'is-disabled') specimen(row, button('kit-icon', icon('menu'), st), name);
+  });
+  pair(s, 'Switch and slider (the settings sheet)', (row) => {
+    specimen(row, el('span', 'kit-switch'), 'off');
+    specimen(row, el('span', 'kit-switch is-selected'), 'on');
+    const bar = el('div', 'kit-bar kit-bar-demo', '<div class="kit-bar-fill" style="transform: scaleX(0.62)"></div>');
+    specimen(row, bar, 'progress bar');
+  }, true);
+  pair(s, 'Words: a line, the Host’s bubble, a note, a sticker', (row) => {
+    specimen(row, el('div', 'kit-line', 'One minute left'), 'line');
+    specimen(row, el('div', 'kit-bubble', HINTS.select.text), 'bubble');
+    specimen(row, el('div', 'kit-note', 'Stay tuned.'), 'note');
+    specimen(row, el('span', 'kit-sticker', 'live from the arena'), 'sticker');
+  });
+}
+
+const units = (n, m) => [
+  ...Array.from({ length: n }, (_, i) => ({ id: i + 1, side: 0, kind: i % 3 === 2 ? 'heavy' : 'light', hp: i === 1 ? 0 : 50 })),
+  ...Array.from({ length: m }, (_, i) => ({ id: 20 + i, side: 1, kind: i % 2 ? 'heavy' : 'light', hp: 50 })),
+];
+const STATS = [{ destroyed: 4, lost: 2, shots: 120, hits: 71, bought: 7, salvaged: 310 }, { destroyed: 2, lost: 4, shots: 96, hits: 40, bought: 6, salvaged: 120 }];
+
+/** The match HUD in `box` with `args` for update(); returns the HUD. */
+function hudIn(box, args) {
+  const hud = createMatchHud({});
+  into(box, hud.element, hud.momentsElement, hud.endElement);
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args });
+  hud.update({ time: 49, side: 0, units: units(5, 4), hq: [RULES.hq.hp, RULES.hq.hp * 0.8], ...args, ...(args.then ?? {}) }); // a second frame: the turn lines need a frame before
+  return hud;
+}
+
+/** [Box], the side switch and the money in `box`; returns the #controls layer. */
+function controlsIn(box, side = 0, money = { money: 340, rate: 14, units: units(5, 0) }) {
+  const controls = createHud({ onSide() {} });
+  controls.setSide(side);
+  into(box, controls.element);
+  const menu = button('', icon('menu'), ''); // the settings sheet makes the real one
+  menu.id = 'menu-button';
+  box.append(menu);
+  const buy = createBuyPanel(controls.element, { onBuy() {} });
+  buy.update({ side, ...money });
+  return { layer: controls.element, buy };
+}
+
+function hintIn(box, id, cls = 'hint-on') {
+  const hint = el('div', cls);
+  hint.id = 'hint';
+  hint.dataset.hint = id;
+  hint.append(el('span', '', HINTS[id].text));
+  box.append(hint);
+}
+
+function match(root) {
+  const s = section(root, 'The match', 'The HUD strip, the money, the controls, the hint bubble, the turn line, the edge markers and the health bars, on the brightest and the darkest ground.');
+  const grid = el('div', 'kit-stages');
+  s.append(grid);
+
+  for (const ground of ['light', 'dark']) {
+    const box = stage(grid, `HUD, money, [Box], side switch, hint, edge markers, health bars (${ground} ground${ground === 'dark' ? '; you are side 1' : ''})`, ground);
+    const side = ground === 'dark' ? 1 : 0;
+    hudIn(box, { side });
+    controlsIn(box, side);
+    hintIn(box, 'move');
+    const bars = createHealthBars(box);
+    bars.update([{ x: 300, y: 150, fill: 1, tone: 'ok' }, { x: 350, y: 150, fill: 0.45, tone: 'low' }, { x: 400, y: 150, fill: 0.18, tone: 'critical' }, { x: 450, y: 150, fill: 0.6, tone: 'repair' }, { x: 500, y: 150, fill: 0.3, tone: 'ok', progress: 0.5 }],
+      5, [{ x: 600, y: 150, fill: 0.7, tone: 'ok' }], 1);
+    const edge = createEdgeMarkers({ onTap() {}, parent: box });
+    const o = box.getBoundingClientRect();
+    const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
+    edge.layout();
+    edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
+  }
+
+  let box = stage(grid, 'The opening banner (3 s), your side’s glow', 'light');
+  hudIn(box, { time: 1 });
+  box = stage(grid, 'The last minute: the clock and the turn line; your base meter low', 'dark');
+  hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.hq.hp * 0.2, RULES.hq.hp], then: { time: RULES.matchTime - 59 } });
+  hintIn(box, 'noRoute');
+  box = stage(grid, 'A turn line about an attack; the HQ down, the meter shows the Workshop', 'light');
+  hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  hintIn(box, 'select', 'hint-on hint-top');
+  box = stage(grid, 'Options for the selected tanks, a status line, the hint; no side switch (online)', 'dark');
+  hudIn(box, {});
+  {
+    const controls = createHud({});
+    into(box, controls.element);
+    const buy = createBuyPanel(controls.element, { onBuy() {} });
+    buy.update({ money: 96, rate: 2, side: 0, units: units(8, 0) });
+    const bar = createOptionsBar(controls.element, { onToggle() {} });
+    bar.update([{ id: 1, kind: 'salvage', auto: true, hp: 20 }, { id: 2, kind: 'light', hp: 12 }], 500, 'Repairing 40 %');
+    controls.element.querySelector('#select-box').dataset.held = '';
+  }
+}
+
+function menus(root) {
+  const s = section(root, 'Building menus, placement and tooltips', 'Stories 15, 09 and 18: the HQ and Workshop menus with every buy and build state, the placement line with its two round buttons, the long-press tooltip.');
+  const grid = el('div', 'kit-stages');
+  s.append(grid);
+  const menuIn = (box, args, build = null) => {
+    const { layer, buy } = controlsIn(box, 0, args);
+    const mode = createBuildMode(buy.menu, layer, { onPick() {}, onConfirm() {}, onCancel() {} });
+    buy.update({ side: 0, ...args });
+    if (build) mode.update(build);
+    return { layer, buy, mode };
+  };
+  const tip = (box, key, x, y, extra = '') => {
+    const t = el('div');
+    t.id = 'tooltip';
+    t.textContent = [helpText(key), extra].filter(Boolean).join(' ');
+    t.style.left = `${x}px`; t.style.top = `${y}px`;
+    box.append(t);
+  };
+
+  let box = stage(grid, 'HQ menu: ready, short of money, a queue count and build bar; buildings ready, short, locked; the tooltip', 'light');
+  menuIn(box, { money: 130, rate: 14, units: units(3, 0), menu: 'hq', status: 'Building: Jackal 40 % · Queue: 2', build: { queue: ['light', 'light'], left: RULES.buildTime.light * 0.6, ready: [] } },
+    { open: true, money: 160, live: () => 0, missing: (k) => (k === 'rocketTurret' ? 'workshop' : null) });
+  tip(box, 'unit:buggy', 470, 96);
+  box = stage(grid, 'HQ menu at the unit limit ("full") and a full build list ("Max"), on the dark ground', 'dark');
+  menuIn(box, { money: 900, rate: 14, units: units(RULES.unitCap, 0), menu: 'hq', status: '' },
+    { open: true, money: 900, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
+  box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
+  menuIn(box, { money: 420, rate: 14, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
+    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${RULES.structure.workshop.upgradeCost}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  tip(box, 'option:upgrade', 500, 150);
+  box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
+  menuIn(box, { money: 40, rate: 2, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
+    options: [{ id: 'upgrade', label: `Upgrade · ${RULES.structure.workshop.upgradeCost}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+  for (const ground of ['light', 'dark']) {
+    box = stage(grid, `Placement: the line, [build here] and [cancel] beside the ghost, the hexes and the selection marks (${ground} ground)`, ground);
+    const { mode } = menuIn(box, { money: 300, rate: 14, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });
+    mode.setConfirmAt({ x: 470, y: 150 });
+    box.append(el('div', 'kit-marks', `
+      <span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-ok"></span><span class="kit-hex kit-hex-no"></span>
+      <span class="kit-ring kit-ring-select"></span><span class="kit-ring kit-ring-target"></span><span class="kit-box-select"></span>`));
+    box.append(el('div', 'kit-caption kit-marks-note', `Drawn on the terrain in WebGL, not by style.css: free hex ${'--place-ok'}, blocked hex ${'--place-no'}, selection ${SELECT_COLOR} (hatched), target ${TARGET_COLOR}; the dragged box in your side’s colour ${SIDE_COLOR[0]}.`));
+  }
+}
+
+const LEVELS = [{ name: 'a', label: 'Large' }, { name: 'b', label: 'Small' }, { name: 'c', label: 'Tiny' }];
+
+function lobby(root) {
+  const s = section(root, 'The lobby', 'Every state listed in src/ui/play_overlay.js.');
+  const grid = el('div', 'kit-stages');
+  s.append(grid);
+  const overlayIn = (box, state) => {
+    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {} });
+    o.set(state);
+    into(box, o.element);
+    return o;
+  };
+  const base = { connected: true, levels: LEVELS, choice: 'b' };
+  overlayIn(stage(grid, 'connecting: the button greyed', 'light', true), { connected: false, state: null });
+  overlayIn(stage(grid, 'idle: the two buttons, the arena choice (the chosen one circled), How to play', 'dark', true), { ...base, state: 'idle' });
+  overlayIn(stage(grid, 'idle, the arena already chosen by the other player (today’s card: one level)', 'light', true), { ...base, state: 'idle', locked: true });
+  overlayIn(stage(grid, 'Play tapped: joining', 'dark', true), { ...base, state: 'idle', joining: true });
+  overlayIn(stage(grid, 'waiting: the sweep never fills', 'light', true), { ...base, state: 'waiting', side: 0 });
+  overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark', true), { ...base, state: 'idle', loading: true });
+  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot)', 'light');
+  overlayIn(box, { ...base, state: 'full' });
+  box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
+  hudIn(box, {});
+  overlayIn(box, { connected: false, state: 'playing', side: 0 });
+  overlayIn(stage(grid, 'ended, without the match HUD: the overlay’s own card (won)', 'light', true),
+    { ...base, state: 'ended', side: 0, result: { winner: 0, reason: 'base' }, endChoice: 'b' });
+  overlayIn(stage(grid, 'ended, rematch asked: the button greyed, the choice locked', 'dark', true),
+    { ...base, state: 'ended', side: 0, rematch: [true, false], result: { winner: 1, reason: 'damage' }, endChoice: 'c', endLocked: true });
+  delete document.documentElement.dataset.lobby; // the overlay's page-wide mark: style.css hides [Box] and the menus by it
+}
+
+function endCards(root) {
+  const s = section(root, 'The end card', 'Win (the lime glow), lose and draw, with the base-kill reasons and the statistics; the arena choice under [Rematch] online.');
+  const grid = el('div', 'kit-stages');
+  s.append(grid);
+  const cases = [
+    ['win, every enemy building destroyed', 'light', { winner: 0, reason: 'base' }, 0, true],
+    ['lose, on time by damage', 'dark', { winner: 1, reason: 'damage' }, 0, false],
+    ['draw, both sides at the same moment', 'light', { winner: null, reason: 'draw' }, 0, false],
+    ['win as side 1, with the arena choice; lost, on the dark ground', 'dark', { winner: 0, reason: 'base' }, 1, true],
+  ];
+  for (const [caption, ground, result, side, choice] of cases) {
+    const box = stage(grid, caption, ground, true);
+    const hud = hudIn(box, { time: 400, side, result, stats: STATS });
+    if (choice) {
+      const row = el('div', 'level-choice');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Arena');
+      LEVELS.forEach((l, i) => { const b = button('', l.label, ''); b.setAttribute('aria-pressed', String(i === 1)); if (side === 1) b.disabled = true; row.append(b); });
+      hud.endElement.querySelector('.match-end-card').append(row);
+    }
+    if (side === 1) hud.endElement.querySelector('.match-end-rematch').disabled = true;
+  }
+}
+
+function sheets(root) {
+  const s = section(root, 'Sheets and screens', 'The settings sheet, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
+  const grid = el('div', 'kit-stages');
+  s.append(grid);
+
+  let box = stage(grid, 'The settings sheet: sliders, the quality choice, switches on and off, rows', 'light', true);
+  const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
+  const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
+  const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
+  const rows = makeHintRows({ settings, hints: { reset() {} }, howToPlay: { open() {} }, closeSheet() {} });
+  for (const row of rows.rows) sheet.addRow(row);
+  sheet.open();
+  into(box, sheet.button, sheet.element);
+
+  box = stage(grid, 'How to play', 'dark', true);
+  const how = createHowToPlay();
+  how.open();
+  into(box, how.element);
+
+  const loadingIn = (b, error) => {
+    const l = el('div', error ? 'is-error' : '', `
+      <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72">
+      <h1 id="loading-title">Team <span class="wordmark-accent">Tanky</span></h1>
+      <div id="loading-bar"><div id="loading-fill" style="transform: scaleX(0.62)"></div></div>
+      <p id="loading-line">${error ? 'levels/island_03/height.u16 could not be loaded (404)' : 'Loading trees and rocks…'}</p>
+      <p id="loading-aside" aria-hidden="true">Stay tuned.</p>
+      <button id="loading-retry" type="button"${error ? '' : ' hidden'}>Try again</button>`);
+    l.id = 'loading';
+    b.append(l);
+  };
+  loadingIn(stage(grid, 'The loading screen', 'dark'), false);
+  loadingIn(stage(grid, 'The loading screen: a file failed', 'dark'), true);
+
+  box = stage(grid, 'The rotate notice (a phone held upright)', 'dark');
+  const rotate = el('div', '', `${icon('rotate', 56)}<p>Turn your phone sideways. The arena is wide.</p>`);
+  rotate.id = 'rotate';
+  rotate.style.display = 'flex';
+  box.append(rotate);
+
+  box = stage(grid, 'The page’s message (a file failed after the first frame) and the quality note', 'light');
+  const message = el('div', '', 'levels/island_03/bake.png could not be loaded (404)<button type="button">Try again</button>');
+  message.id = 'message';
+  const note = el('div', 'note-on', 'Lighter ground for smoother play <button type="button">Reload</button>');
+  note.id = 'note';
+  box.append(message, note);
+}
+
+/** Builds the kit page in place of the game. */
+export async function openKitPage() {
+  document.documentElement.classList.add('kit-on');
+  for (const id of ['view', 'vignette', 'message', 'note', 'rotate']) document.getElementById(id)?.remove();
+  const root = el('main');
+  root.id = 'kit';
+  root.append(el('h1', 'kit-title', 'Team <span class="wordmark-accent">Tanky</span> interface kit'));
+  root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. art/BRAND.md is the source.'));
+  document.body.append(root);
+  tokens(root);
+  icons(root);
+  buttons(root);
+  match(root);
+  menus(root);
+  lobby(root);
+  endCards(root);
+  sheets(root);
+  document.activeElement?.blur?.();
+  scrollTo(0, 0);
+  await document.fonts?.ready;
+}

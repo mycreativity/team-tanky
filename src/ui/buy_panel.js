@@ -35,6 +35,7 @@ import { SLACK, canAfford } from '../sim/money.js';
 import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { describe, hideHelp } from './help.js';
+import { icon } from './icons.js';
 
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
@@ -108,7 +109,7 @@ export function queueInfoInto(build, out, buildWs = null) {
   return out;
 }
 
-const LOCK = '<svg class="buy-lock-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="currentColor"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7zm2 0h4V5a2 2 0 0 0-4 0z"/></svg>';
+const LOCK = icon('lock', 14);
 const TITLE = { hq: 'HQ', workshop: 'Workshop' };
 
 /**
@@ -121,14 +122,15 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   money.id = 'money';
   money.setAttribute('role', 'status');
   money.setAttribute('aria-label', 'Your money');
-  money.innerHTML = '<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span><span class="money-count" aria-label="Tanks">0/8</span>';
-  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count');
+  money.innerHTML = `<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span><span class="money-count" aria-label="Tanks">${icon('tankLight', 18)}<span class="money-count-n">0/8</span></span>`;
+  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count-n');
 
   const menu = document.createElement('div');
   menu.id = 'build-menu';
   menu.setAttribute('role', 'group');
   menu.hidden = true;
-  menu.innerHTML = '<div class="menu-head"><span class="menu-title"></span><span class="menu-status" role="status"></span><span class="menu-options"></span><button type="button" class="menu-close" aria-label="Close menu">✕</button></div>';
+  menu.innerHTML = '<div class="menu-head"><span class="menu-title"></span><span class="menu-status" role="status"></span><span class="menu-options"></span><button type="button" class="menu-close" aria-label="Close menu"></button></div>';
+  menu.querySelector('.menu-close').innerHTML = icon('close', 20);
   const titleEl = menu.querySelector('.menu-title'), statusEl = menu.querySelector('.menu-status'), optionsEl = menu.querySelector('.menu-options');
   menu.querySelector('.menu-close').addEventListener('click', () => onClose());
   describe(menu.querySelector('.menu-close'), 'close');

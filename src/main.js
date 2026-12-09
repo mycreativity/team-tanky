@@ -62,6 +62,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
+//                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
@@ -198,6 +200,13 @@ main().catch((err) => {
 });
 
 async function main() {
+  if (params.has('kit')) { // the interface kit in place of the game (src/ui/kit.js): every component in every state
+    const { openKitPage } = await import('./ui/kit.js');
+    loading.finish();
+    await openKitPage();
+    document.documentElement.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
+    return;
+  }
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
@@ -369,7 +378,7 @@ async function main() {
   if (overridden) { // ?admin's values are in use: say so, with the way back
     const b = document.body.appendChild(document.createElement('a'));
     b.href = `${location.pathname}?admin`; b.textContent = 'Testwaarden actief';
-    b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;padding:3px 12px;border-radius:12px;background:#f2c200;color:#222;font:600 13px system-ui,sans-serif;text-decoration:none';
+    b.id = 'test-flag'; b.className = 'sticker'; // style.css: a paper sticker at the top centre
   }
 
   let size = stage.resize();

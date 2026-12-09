@@ -14,6 +14,7 @@ import { STRUCTURES, capOf } from '../sim/structures.js';
 export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
 import { structureName } from './names.js';
 import { describe } from './help.js';
+import { icon } from './icons.js';
 
 
 /**
@@ -47,7 +48,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   const confirm = document.createElement('div');
   confirm.id = 'build-confirm';
   confirm.hidden = true;
-  confirm.innerHTML = '<button type="button" class="build-ok" aria-label="Build here" data-own-cue>✓</button><button type="button" class="build-cancel" aria-label="Cancel">✗</button>';
+  confirm.innerHTML = `<button type="button" class="build-ok" aria-label="Build here" data-own-cue>${icon('check')}</button><button type="button" class="build-cancel" aria-label="Cancel">${icon('close')}</button>`;
   confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
   confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
   menu.appendChild(sheet);

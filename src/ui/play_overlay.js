@@ -1,22 +1,22 @@
 // The online page's lobby layer over the island (style.css #play-overlay): a card in the middle
 // that never blocks the rest of the screen, so the island can be panned and zoomed behind it.
-//   connecting           "Connecting…", [Play] greyed
-//   idle                 [Play online] and [Play the computer] (a closed match against the bot,
+//   connecting           "Tuning in…", [Enter the arena] greyed
+//   idle                 [Enter the arena] (online) and [Play the computer] (a closed match against the bot,
 //                        server/lobby.js), and, only when src/net/levels.js lists two or more
 //                        levels (today one: Tiny, so none), under it the level choice: one button
 //                        per level, the chosen one pressed, while no level is set yet (`locked`:
 //                        somebody tapped Play already, so the choice is hidden)
-//   loading              "Loading the island…" (the page is moving to the match's level)
-//   (Play tapped)        [Play] greyed, "Joining…", until the server answers
-//   waiting              "Waiting for the other player…" over a quiet progress mark (`wait`; style.css
+//   loading              "Building the arena…" (the page is moving to the match's level)
+//   (Play tapped)        the button greyed, "Taking your seat…", until the server answers
+//   waiting              "Finding you an opponent…" over a quiet progress mark (`wait`; style.css
 //                        .play-wait, CSS only): it moves without filling, so it tells nothing about
 //                        when or whether anyone joins
-//   full (lobby state)   "Match in progress" as a small banner: a third visitor watches the island
-//   playing              nothing; "Reconnecting…" as a small banner while the connection is lost
+//   full (lobby state)   "On air" as a small banner with the live dot: a third visitor watches the island
+//   playing              nothing; "Lost the signal. Tuning back in…" as a small banner while the connection is lost
 //   ended                the end screen. With Task 7's match HUD (src/ui/match_hud.js, its own end
-//                        screen and [Rematch]) only a banner "Waiting for the other player…"
+//                        screen and [Rematch]) only a banner "Waiting for the other team…"
 //                        once this player asked for the rematch; without it a card of its own:
-//                        "You win" / "You lose" / "Draw", the reason, [Rematch]. Either way the
+//                        "A winner!" / "Knocked out" / "Nobody wins tonight", the reason, [Rematch]. Either way the
 //                        level choice sits under [Rematch] (endChoices; syncEndChoice puts it on
 //                        Task 7's card): the current level pressed at first; the first to tap
 //                        Rematch names the next match's level, and once somebody asked the
@@ -28,17 +28,24 @@
 // visitor's state is 'full').
 
 const TITLE = 'Team Tanky';
+// The Host's words (art/BRAND.md "Voice"): cheerful, polite, at most one exclamation mark a screen.
+const PLAY = 'Enter the arena';
+const RECONNECTING = 'Lost the signal. Tuning back in…';
+const WAITING_REMATCH = 'Waiting for the other team…';
+export const ON_AIR = 'On air';
+export const TAGLINE = 'The island is the arena.';
+export const STICKER = 'live from the arena';
 export const REASONS = {
-  base: 'A side lost every building.',
+  base: 'Knocked out: a side lost every building.',
   damage: 'Time is up: the side whose buildings took less damage wins.',
   draw: 'Nobody came out ahead.',
-  ended: 'The match was ended.',
+  ended: 'The show was stopped.',
 };
 
-/** "You win" / "You lose" / "Draw" for the player of `side`. */
+/** "A winner!" / "Knocked out" / "Nobody wins tonight" for the player of `side` (art/BRAND.md's string table). */
 export function resultTitle(result, side) {
-  if (!result || result.winner === null || result.winner === undefined) return 'Draw';
-  return result.winner === side ? 'You win' : 'You lose';
+  if (!result || result.winner === null || result.winner === undefined) return 'Nobody wins tonight';
+  return result.winner === side ? 'A winner!' : 'Knocked out';
 }
 
 /**
@@ -56,10 +63,10 @@ export function overlayModel(s) {
     levels = [], choice = null, locked = false, loading = false, endChoice = null, endLocked = false,
   } = s;
   const lost = state !== null && !connected;
-  const banner = (text) => ({ card: null, banner: lost ? 'Reconnecting…' : text });
-  if (loading) return { card: { title: TITLE, text: 'Loading the island…', button: null }, banner: null };
+  const banner = (text) => ({ card: null, banner: lost ? RECONNECTING : text });
+  if (loading) return { card: { title: TITLE, text: 'Building the arena…', button: null }, banner: null };
   if (state === null) {
-    return { card: { title: TITLE, text: 'Connecting…', button: { label: 'Play online', action: 'play', disabled: true } }, banner: null };
+    return { card: { title: TITLE, text: 'Tuning in…', button: { label: PLAY, action: 'play', disabled: true } }, banner: null };
   }
   switch (state) {
     case 'idle': {
@@ -67,29 +74,29 @@ export function overlayModel(s) {
       const choices = locked || levels.length < 2 ? null
         : levels.map((l) => ({ name: l.name, label: l.label, selected: l.name === choice, disabled: off }));
       return {
-        card: { title: TITLE, text: joining ? 'Joining…' : lost ? 'Reconnecting…' : '', button: { label: 'Play online', action: 'play', disabled: off },
+        card: { title: TITLE, text: joining ? 'Taking your seat…' : lost ? RECONNECTING : '', button: { label: PLAY, action: 'play', disabled: off },
           button2: { label: 'Play the computer', action: 'playBot', disabled: off }, choices },
         banner: null,
       };
     }
     case 'waiting':
-      return { card: { title: TITLE, text: lost ? 'Reconnecting…' : 'Waiting for the other player…', button: null, wait: !lost }, banner: null };
+      return { card: { title: TITLE, text: lost ? RECONNECTING : 'Finding you an opponent… the crowd is restless.', button: null, wait: !lost }, banner: null };
     case 'full':
-      return banner('Match in progress');
+      return banner(ON_AIR);
     case 'playing':
       return banner(null);
     case 'ended': {
       const asked = side === 0 || side === 1 ? !!rematch?.[side] : false;
-      if (endHud) return banner(asked ? 'Waiting for the other player…' : null);
+      if (endHud) return banner(asked ? WAITING_REMATCH : null);
       const reason = REASONS[result?.reason] ?? '';
       return {
         card: {
           title: result ? resultTitle(result, side) : '', // no title until the result is drawn
-          text: asked ? 'Waiting for the other player…' : reason,
+          text: asked ? WAITING_REMATCH : reason,
           button: { label: 'Rematch', action: 'rematch', disabled: asked || !connected },
           choices: endChoices({ levels, endChoice, endLocked, asked, connected }),
         },
-        banner: lost ? 'Reconnecting…' : null,
+        banner: lost ? RECONNECTING : null,
       };
     }
     default:
@@ -128,7 +135,7 @@ function choiceRowElement(onChoose) {
   const row = document.createElement('div');
   row.className = 'level-choice';
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', 'Island size');
+  row.setAttribute('aria-label', 'Arena'); // style.css shows it as the row's label
   row.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
     if (!b || b.disabled || !b.dataset.level) return;
@@ -216,7 +223,17 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   wait.className = 'play-wait';
   wait.setAttribute('aria-hidden', 'true');
   wait.hidden = true;
-  card.append(title, text, wait, button, button2, choiceRow, how);
+  // The start card's two hand-made touches (art/BRAND.md): the tagline as a note, and a paper sticker on the corner.
+  const tagline = document.createElement('div');
+  tagline.className = 'play-tagline';
+  tagline.textContent = TAGLINE;
+  tagline.hidden = true;
+  const sticker = document.createElement('span');
+  sticker.className = 'sticker';
+  sticker.setAttribute('aria-hidden', 'true');
+  sticker.textContent = STICKER;
+  sticker.hidden = true;
+  card.append(sticker, title, tagline, text, wait, button, button2, choiceRow, how);
   const banner = document.createElement('div');
   banner.className = 'play-banner';
   banner.setAttribute('role', 'status');
@@ -248,8 +265,12 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
       const c = model.card;
       card.hidden = !c;
       if (c) {
-        title.textContent = c.title;
+        const start = c.title === TITLE; // the wordmark, its second word in lime; any other title is a result
+        if (start) title.innerHTML = 'Team <span class="wordmark-accent">Tanky</span>';
+        else title.textContent = c.title;
+        title.classList.toggle('is-result', !start);
         title.hidden = !c.title;
+        tagline.hidden = sticker.hidden = !(start && c.button?.action === 'play');
         text.textContent = c.text;
         text.hidden = !c.text;
         button.hidden = !c.button;
@@ -267,6 +288,7 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
       }
       banner.hidden = !model.banner;
       banner.textContent = model.banner ?? '';
+      banner.toggleAttribute('data-live', model.banner === ON_AIR); // the live dot
     },
   };
 }

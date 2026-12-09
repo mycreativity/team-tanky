@@ -18,9 +18,9 @@ test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
 
 test('the end screen\'s title and reason', () => {
   const won = { winner: 0, reason: 'base' };
-  assert.equal(resultTitle(won, 0), 'You win');
-  assert.equal(resultTitle(won, 1), 'You lose');
-  assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Draw');
+  assert.equal(resultTitle(won, 0), 'A winner!'); // the Host's words (art/BRAND.md's string table, polish 11)
+  assert.equal(resultTitle(won, 1), 'Knocked out');
+  assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Nobody wins tonight');
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /Every enemy building is destroyed/);
   assert.match(reasonText(won, 1, 100), /Every building of yours is destroyed/);
@@ -29,7 +29,7 @@ test('the end screen\'s title and reason', () => {
   assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 120), /same moment/);
   assert.match(reasonText({ winner: null, reason: 'draw' }, 0, 900), /same moment/, 'a wipe in the clock\'s last step is still a wipe (the reason decides, not the time)');
-  assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'The match is over.');
+  assert.equal(reasonText({ winner: 0, reason: 'something new' }, 0, 1), 'That\'s the show.');
 });
 
 test('health bars: only damaged or selected tanks, tone by what is left', () => {
