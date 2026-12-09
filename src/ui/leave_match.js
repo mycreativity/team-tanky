@@ -3,7 +3,10 @@
 // "Leave this match?" with [Stay] and [Leave]; [Leave] sends {type: 'leave'}
 // (online_game.js leave; what the server then does is in server/lobby.js `leave`), closes the
 // sheet, and the welcome that answers brings the start screen back. Opening the sheet again
-// starts from the plain row. leaveRowModel is pure (Node tests); createLeaveRow is DOM only.
+// starts from the plain row. The row follows the lobby while the sheet is open (sync, on every
+// lobby change): a seat lost meanwhile hides it. A send that failed (offline) says so and stays;
+// a seat that was already gone when [Leave] was tapped just hides the row (nothing to leave).
+// leaveRowModel is pure (Node tests); createLeaveRow is DOM only.
 
 export const LEAVE_TEXT = {
   label: 'Leave match',
@@ -16,13 +19,22 @@ export const LEAVE_TEXT = {
 
 /** What the row shows: {hidden, asking, label, failed}. */
 export function leaveRowModel({ seated = false, asking = false, failed = false } = {}) {
+  // `failed`: the last [Leave] could not be sent (offline); a lost seat is `seated` false, not a failure
   if (!seated) return { hidden: true, asking: false, label: LEAVE_TEXT.label, failed: false };
   return { hidden: false, asking, label: asking ? LEAVE_TEXT.ask : LEAVE_TEXT.label, failed: asking && failed };
 }
 
+/** What the row does after [Leave]: {asking, failed, close} from leave()'s answer ('sent' | 'not-seated' | 'offline'). */
+export function afterLeave(result) {
+  if (result === 'sent') return { asking: false, failed: false, close: true };
+  if (result === 'offline') return { asking: true, failed: true, close: false };
+  return { asking: false, failed: false, close: false }; // not seated any more: the row hides itself
+}
+
 /**
- * @param {{seated: () => boolean, leave: () => boolean, closeSheet: () => void}} opts
- * @returns {{element: HTMLElement, refresh(): void}}
+ * @param {{seated: () => boolean, leave: () => 'sent' | 'not-seated' | 'offline', closeSheet: () => void}} opts
+ * @returns {{element: HTMLElement, refresh(): void, sync(): void}}
+ *   refresh: the plain row again (the sheet opens); sync: follow the lobby, keeping the question
  */
 export function createLeaveRow({ seated, leave, closeSheet }) {
   const row = document.createElement('div');
@@ -61,9 +73,15 @@ export function createLeaveRow({ seated, leave, closeSheet }) {
   open.addEventListener('click', () => { asking = true; failed = false; show(); confirm.focus({ preventScroll: true }); });
   stay.addEventListener('click', () => { asking = false; failed = false; show(); });
   confirm.addEventListener('click', () => {
-    if (leave()) { asking = false; failed = false; closeSheet(); } else failed = true;
+    const next = afterLeave(leave());
+    asking = next.asking; failed = next.failed;
+    if (next.close) closeSheet();
     show();
   });
   show();
-  return { element: row, refresh() { asking = false; failed = false; show(); } };
+  return {
+    element: row,
+    refresh() { asking = false; failed = false; show(); },
+    sync() { if (!seated()) { asking = false; failed = false; } show(); },
+  };
 }

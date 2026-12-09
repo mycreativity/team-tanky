@@ -227,18 +227,21 @@ export function createOnline(level, stage, terrain, models, wear, {
   /**
    * The settings sheet's [Leave match] (polish task 13): {type: 'leave'} gives up this player's
    * seat (server/lobby.js `leave`: against a person the computer takes the side over and the
-   * match goes on; alone, or against the computer, the lobby is cleared). The welcome that
-   * answers brings the start screen back. False when it could not be sent.
+   * match goes on and this player cannot return to it; alone, or against the computer, the
+   * lobby is cleared). The welcome that answers brings the start screen back.
+   * @returns {'sent' | 'not-seated' | 'offline'} 'not-seated': the seat was gone already (the
+   *   lobby reset meanwhile); 'offline': the message could not be sent
    */
   function leave() {
-    if (!seated()) return false;
-    if (!client.send({ type: 'leave' })) return false;
+    if (!seated()) return 'not-seated';
+    if (!client.send({ type: 'leave' })) return 'offline';
     cues?.fadePhrases();
     joining = false;
     rematch = null;
     showLobby();
-    return true;
+    return 'sent';
   }
+  const lobbyListeners = []; // main.js: the settings sheet's Leave row follows the lobby (seated or not)
 
   function askRematch() {
     audio?.unlock(); // a user gesture, as [Play]
@@ -261,6 +264,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       endChoice: shownEnd, endLocked,
     });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    for (const fn of lobbyListeners) fn();
     const asked = seated() && !!rematch?.[side];
     syncEndChoice(hud, state === 'ended' && seated() ? endChoices({ levels: LEVELS, endChoice: shownEnd, endLocked, asked, connected }) : null, chooseLevel);
     requestRender();
@@ -535,6 +539,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */
     get seated() { return seated(); },
     leave,
+    /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
+    onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
     showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, ...over }); },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },

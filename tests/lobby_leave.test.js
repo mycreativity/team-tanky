@@ -20,6 +20,7 @@ function setup({ botWait = 15 } = {}) {
   env.lobby = createLobby({
     createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
     random: () => 0, now: () => env.t, send, botWait, createBot: (side) => createBot(side, { seed: 1 }), gameLog: (r) => env.games.push(r), defaultLevel: 'fixture',
+    hasLevel: (name) => name === 'fixture' || name === 'other', // a second name for the rematch-level case (createMatch ignores it)
   });
   env.join = (token = null) => {
     const c = {};
@@ -80,7 +81,7 @@ test('against a person while playing: the computer takes the side over, the othe
   assert.deepEqual(toB.map((m) => m.type), ['welcome'], 'only its standing again');
   assert.deepEqual(toB[0], { type: 'welcome', token: env.last(b).token, side: sideB, state: 'playing', level: 'fixture' }, 'the same welcome as before: nothing about a computer');
   assert.equal(env.last(a).side, null);
-  assert.equal(env.last(a).state, 'idle', 'the leaver is back on the start screen (an open bot match: Play is open)');
+  assert.equal(env.last(a).state, 'full', 'the leaver watches this match: no Play that would take it back');
   // the leaver's token is not seated again by a new connection
   const again = env.join(tokenA);
   assert.equal(env.last(again).side, null);
@@ -98,6 +99,7 @@ test('against a person on the end screen: the computer is ready for the rematch;
   assert.equal(env.lobby.state, 'ended');
   env.leave(a);
   assert.equal(env.lobby.state, 'ended');
+  assert.equal(env.lobby.nextLevel, null, 'leaving names no rematch island');
   assert.equal(env.last(b).state, 'ended');
   const sideB = env.last(b).side;
   assert.deepEqual(env.last(b).rematch.filter((x, i) => i !== sideB), [true], 'the other side shows as ready, as a person who asked');
@@ -127,4 +129,143 @@ test('a visitor\'s leave changes nothing', () => {
   assert.equal(env.lobby.state, 'playing');
   assert.equal(env.lobby.botSide, null);
   assert.equal(env.last(v).state, 'full');
+});
+
+/** Two players in a match; returns {env, a, b, sideA, tokenA}. */
+function duel() {
+  const env = setup();
+  const a = env.join(), b = env.join();
+  env.lobby.message(a, { type: 'play' });
+  env.lobby.message(b, { type: 'play' });
+  return { env, a, b, sideA: env.last(a).side, tokenA: env.last(a).token };
+}
+
+test('the leaver cannot return to that match: Play, Play the computer, Rematch and a reconnect keep it out', () => {
+  const { env, a, b, sideA, tokenA } = duel();
+  const m = env.lobby.match;
+  env.leave(a);
+  for (const type of ['play', 'playBot', 'rematch']) {
+    env.lobby.message(a, { type });
+    assert.equal(env.last(a).side, null, type);
+    assert.equal(env.last(a).state, 'full', `${type}: still watching`);
+    assert.equal(env.lobby.botSide, sideA, `${type}: the computer keeps the side`);
+    assert.equal(env.lobby.match, m, 'the same match goes on');
+  }
+  // the same token on a new connection (a reload): not seated, watching, and its Play changes nothing
+  env.lobby.close(a);
+  const again = env.join(tokenA);
+  assert.equal(env.last(again).side, null);
+  assert.equal(env.last(again).state, 'full');
+  env.lobby.message(again, { type: 'playBot' });
+  assert.equal(env.last(again).side, null);
+  assert.equal(env.lobby.botSide, sideA);
+  assert.equal(env.last(b).state, 'playing', 'the other player plays on');
+});
+
+test('another visitor may still take the computer\'s side over; the leaver may not', () => {
+  const { env, a, sideA } = duel();
+  const v = env.join();
+  env.leave(a);
+  assert.equal(env.last(v).state, 'idle', 'the open bot seat, as after the wait');
+  env.lobby.message(a, { type: 'play' });
+  assert.equal(env.lobby.botSide, sideA);
+  env.lobby.message(v, { type: 'play' });
+  assert.equal(env.last(v).side, sideA, 'the visitor took it');
+  assert.equal(env.lobby.botSide, null);
+});
+
+test('once the match ends the leaver gets the normal start screen again', () => {
+  const { env, a, b } = duel();
+  env.leave(a);
+  assert.equal(env.last(a).state, 'full');
+  env.lobby.match.result = { winner: 0, reason: 'base' };
+  env.lobby.step();
+  assert.equal(env.lobby.state, 'ended');
+  assert.equal(env.last(a).state, 'idle', 'the match is over: the takeover rule holds for it again');
+  assert.equal(env.last(b).state, 'ended');
+});
+
+test('a new match clears the leavers: a leave on the end screen, then the rematch', () => {
+  const { env, a, b } = duel();
+  env.lobby.match.result = { winner: 0, reason: 'base' };
+  env.lobby.step();
+  env.leave(a);
+  assert.equal(env.last(a).state, 'full', 'watching the end screen it left');
+  env.lobby.message(b, { type: 'rematch' });
+  assert.equal(env.lobby.state, 'playing');
+  assert.equal(env.last(a).state, 'idle', 'a new match against the computer: the seat is open to a takeover again');
+});
+
+test('a leave on the end screen leaves the rematch island to the other player\'s ask', () => {
+  const { env, a, b } = duel();
+  env.lobby.match.result = { winner: 0, reason: 'base' };
+  env.lobby.step();
+  env.leave(a);
+  env.lobby.message(b, { type: 'rematch', level: 'other' });
+  assert.equal(env.lobby.state, 'playing');
+  assert.equal(env.lobby.level, 'other', 'the person\'s ask named it, not the computer\'s ready flag');
+});
+
+test('the game log says how the match started and who left when', () => {
+  const { env, a, b, sideA } = duel();
+  for (let i = 0; i < 30; i++) env.lobby.step();
+  env.leave(a);
+  env.lobby.match.result = { winner: 1 - sideA, reason: 'base' };
+  env.lobby.step();
+  const row = env.games.at(-1);
+  assert.equal(row.mode, 'online', 'it started as a match of two people');
+  assert.equal(row.sides[sideA].leftAt, 1);
+  assert.equal(row.sides[sideA].player, 'bot', 'the computer finished it');
+  assert.equal(row.sides[1 - sideA].leftAt, null);
+  // both leave: cleared, one line, reason left
+  const d = duel();
+  const n = d.env.games.length;
+  d.env.leave(d.a); d.env.leave(d.b);
+  assert.equal(d.env.lobby.state, 'idle');
+  assert.equal(d.env.games.length, n + 1);
+  assert.equal(d.env.games.at(-1).reason, 'left');
+  assert.equal(d.env.games.at(-1).mode, 'online');
+  assert.ok(d.env.games.at(-1).sides.every((x) => x.leftAt !== null));
+});
+
+test('leave edge cases: before hello, twice, from a second connection of the same token, in the level-change hold', () => {
+  const env = setup();
+  const c = {};
+  env.sent.set(c, []);
+  env.lobby.open(c);
+  env.leave(c);
+  assert.equal(env.sent.get(c).length, 0, 'nothing before hello');
+  const { env: e2, a, tokenA } = duel();
+  const a2 = e2.join(tokenA);
+  assert.equal(e2.last(a2).side, e2.last(a).side);
+  e2.leave(a); e2.leave(a); e2.leave(a2);
+  assert.equal(e2.lobby.state, 'playing');
+  assert.equal(e2.last(a2).side, null);
+  assert.equal(e2.last(a2).state, 'full');
+  const { env: e3, a: a3, b: b3 } = duel();
+  e3.lobby.match.result = { winner: 0, reason: 'base' };
+  e3.lobby.step();
+  e3.lobby.message(a3, { type: 'rematch' }); e3.lobby.message(b3, { type: 'rematch' });
+  e3.leave(a3);
+  for (let i = 0; i < 5; i++) e3.lobby.step();
+  assert.equal(e3.lobby.state, 'playing');
+});
+
+test('stress: random plays, leaves and rematches never seat one token twice or seat a leaver in its match', () => {
+  const env = setup();
+  const cs = [env.join(), env.join(), env.join()];
+  const ops = ['play', 'playBot', 'leave', 'rematch'];
+  let seed = 7;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 3000; i++) {
+    const c = cs[Math.floor(r() * 3)];
+    const m = env.lobby.match;
+    const wasLeaver = env.last(c)?.state === 'full' && env.lobby.botSide !== null && !env.lobby.closed;
+    env.lobby.message(c, { type: ops[Math.floor(r() * 4)] });
+    if (wasLeaver && env.lobby.match === m && m && env.lobby.state === 'playing') assert.equal(env.last(c).side, null);
+    if (r() < 0.05 && env.lobby.match && env.lobby.state === 'playing') env.lobby.match.result = { winner: 0, reason: 'base' };
+    env.lobby.step(); env.t += 0.5; env.lobby.tick();
+    const s = env.lobby.seats;
+    if (s[0] && s[1] && !s[0].bot && !s[1].bot) assert.notEqual(s[0].token, s[1].token);
+  }
 });

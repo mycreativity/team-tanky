@@ -776,6 +776,7 @@ async function main() {
     const leaveRow = createLeaveRow({ seated: () => play.seated, leave: () => play.leave(), closeSheet: () => sheet.close() });
     sheet.addRow(leaveRow.element, { wide: true });
     sheet.onOpen(leaveRow.refresh);
+    play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
   }
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { endChoices, islandCards, matchLength, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
 import { LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
-import { leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
+import { afterLeave, leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
 
 // The overlay's choice row is generic: it shows for two or more levels. The game lists one (Tiny).
 const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
@@ -204,4 +204,9 @@ test('Leave match in the settings sheet: only with a seat, and it asks first', (
   assert.deepEqual(leaveRowModel({ seated: true, asking: true }), { hidden: false, asking: true, label: LEAVE_TEXT.ask, failed: false });
   assert.equal(leaveRowModel({ seated: true, asking: true, failed: true }).failed, true, 'offline: it says so and stays');
   assert.equal(leaveRowModel({ seated: false, asking: true }).asking, false);
+  // after [Leave]: sent closes the sheet; offline keeps the question and says so; a seat already gone is no failure
+  assert.deepEqual(afterLeave('sent'), { asking: false, failed: false, close: true });
+  assert.deepEqual(afterLeave('offline'), { asking: true, failed: true, close: false });
+  assert.deepEqual(afterLeave('not-seated'), { asking: false, failed: false, close: false });
+  assert.equal(leaveRowModel({ seated: false, ...afterLeave('not-seated') }).hidden, true);
 });

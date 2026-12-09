@@ -2,14 +2,25 @@
 
 Branch `feat/t13-start-screen`, from main `0dc625d`.
 
-## Decisions the owner must take
+## Owner decisions (issue #13, 9 December 2026)
+
+Leave match: the computer takes over the leaver's side and the other player plays on; the leaver cannot return to that match. Tableland is accepted for island_03, and Longreach and Twin Coves for future levels. "Up to 15 min" is accepted.
+
+### Review fixes (after "merge after fixes")
+- **M1:** the lobby keeps the tokens that left the current match (`left`), and clears them when the match ends, a new match starts or the lobby clears. A leaver is told `full`: its start screen shows "On air" and which island, with no buttons, until the match ends. Its Play, Play the computer and Rematch, and a reconnect with the same token, never take the seat back. Another visitor may still take the computer's seat over. Once the match ends the leaver gets the normal start screen.
+- **Browser check of M1** (shot `15-after-leave-vs-person-phone`): the page played a second person (a WebSocket peer) and left. The page went to `full` with "On air", "A match is on Tableland. Look around." and no buttons. A tap on Play the computer kept it `full`. The peer received only `playing` welcomes throughout.
+- **L1:** a leave on the end screen no longer names the rematch island. The person's own Rematch names it; the computer's ready flag does not count as the first ask.
+- **L2:** the game log keeps the mode the match started with (`online`) and each side's `leftAt` (match seconds).
+- **L3:** the Leave row follows the lobby while the sheet is open, so a seat lost meanwhile hides it. `leave()` answers `sent`, `not-seated` or `offline`: only `offline` shows "Not connected"; a seat already gone just hides the row.
+
+## The questions as they were put
 
 1. **What Leave match means for the other player.** This is a server rule change: a new client message, `{type: 'leave'}` (`src/net/protocol.js`, `server/lobby.js` `leave`). What it does now:
    - Against a person, while playing or on the end screen, the computer takes over the leaver's side, as an open bot match. The other player is told nothing and plays on. On the end screen the computer counts as ready for the rematch, so a rematch the other player already asked for starts at once.
    - Alone (waiting), against the computer (closed or open), or with the other seat empty, the lobby is cleared at once, as when both players are gone `RULES.abandonTime` (120 s). The game log records `reason: 'left'`.
    - The leaver's token no longer holds a seat, so a reload does not seat it again. Its page shows the start screen.
-   - Because the match is now an open bot match, the leaver's page shows `idle`. Under the takeover rule a Play from the leaver (or anyone) takes the computer's side back, mid-match.
-   - Leaving on the end screen also names the rematch's island (`nextLevel` = the current one), the same as a first Rematch ask. That locks the other player's island choice under [Rematch]. With one live island this changes nothing.
+   - (Fixed in review: the leaver now watches and cannot take its side back; see M1 above.)
+   - (Fixed in review, L1: leaving on the end screen no longer names the rematch island.)
    - The 120 s seat hold for a closed page is unchanged.
    - Tested in the lobby (`tests/lobby_leave.test.js`, all five cases). In a browser only alone against the computer (shots 12 and 13, and a leave 60 s into a match with placement mode open). Leaving against a second person was not run in two browsers.
    - Alternatives: (a) the leaver forfeits and the other player wins with a new end reason; (b) no server change: the seat stays held 120 s and the leaver watches as "On air" until the match ends (the leaver cannot start a new match meanwhile).
