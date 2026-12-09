@@ -158,7 +158,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
-  const structView = createStructureView(level, stage);
+  const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
@@ -357,7 +357,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
     placeMatch.hqs = hqs; placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
     const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks); hexesAt = -Infinity; }
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level); hexesAt = -Infinity; }
     if (nowS() - hexesAt < HEX_EVERY) return;
     hexesAt = nowS();
     terrain.setPlacement?.(candidateHexes(placeMatch, side, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
@@ -468,7 +468,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
       if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null;
+      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null; terrain?.setPlacementFocus?.(null);
       cues?.fire('button');
       requestRender();
     },
@@ -510,7 +510,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
       doorWanted(units, doorFlags, wsDoors);
-      structView.update(structures, selStructure, dt, wsDoors);
+      structView.update(structures, selStructure, dt, wsDoors, selStructure === -1 - side ? hqs[side] : null);
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && placing) leavePlacement();
@@ -563,6 +563,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (placing) { // placement mode: a tap picks the hex (the full check, connectivity too), nothing else
         if (!ground) return;
         const fp = footprint(level, placing, ground.x, ground.z);
+        terrain?.setPlacementFocus?.(fp.x, fp.z); // the overlay is strongest where the finger is
         if (canPlace(placeMatch, side, placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
         else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
         return;

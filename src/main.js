@@ -266,6 +266,7 @@ async function main() {
     shadowPass: () => stage.shadowPass,
   });
   stage.scene.add(props.group);
+  stage.setPropHidden = props.setHidden; // a placed building clears the trees under it (structure_view.js)
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   const bases = createBaseView(stage, level, await baseModels);
@@ -913,7 +914,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   stage.scene.add(combat.group);
   const selection = createSelection({ hitRadiusPx: HIT_RADIUS_PX, doubleTapMs: DOUBLE_TAP_MS });
   // Buildings (story 09, the Workshop of story 06): the same build flow as online, on this match (ui/sandbox_build.js).
-  const structView = createStructureView(level, stage);
+  const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
   const build = createSandboxBuild({ level, terrain, structView, cues, match: () => match, side: () => side, wake: () => wake(), selection, showSelection: () => showSelection(), remembered: () => memory.structures });
   // Fog of war (sim/vision.js): the enemy tanks outside the player's vision are not drawn, heard or told
