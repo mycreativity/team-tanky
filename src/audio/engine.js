@@ -236,15 +236,16 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       }
       const buffer = list[ui ? 0 : variation.index];
       const now = ctx.currentTime;
-      const source = ctx.createBufferSource();
-      const out = ctx.createGain();
-      const voice = { source, gain: out };
-      if (ui) {
-        if (buffer.duration > 1) phrases.add(voice);
-      } else {
+      // the budget and the repeat guard first: a refused sound makes no node. The voice is the
+      // handle the budget holds (and evicts or releases), so its nodes are filled in after.
+      const voice = { source: null, gain: null };
+      if (!ui) {
         if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
         if (voices.evicted) stopVoice(voices.evicted);
       }
+      const source = voice.source = ctx.createBufferSource();
+      const out = voice.gain = ctx.createGain();
+      if (ui && buffer.duration > 1) phrases.add(voice);
       source.buffer = buffer;
       source.playbackRate.value = rate;
       out.gain.value = gain;
