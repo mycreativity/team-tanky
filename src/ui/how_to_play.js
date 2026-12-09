@@ -3,7 +3,7 @@
 // 844 x 390 (six cards), and the ring legend and the tanks' roles under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
 // [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
 // reaches the map. DOM only; no canvas frames are asked for.
-// Also makeHintsSwitch: the settings row "Show hints again" (see there).
+// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 
 const TANK = (cls, x, y, flip = 1) =>
@@ -133,40 +133,52 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
 }
 
 /**
- * The settings rows of this task, for sheet.addRow: "How to play" (opens the card) and the switch
- * "Show hints again". The switch is on while hints are on and some are still unseen; tapping it
- * when on turns hints off, when off turns them on and brings every hint back.
+ * What the two settings rows do (kept apart from the DOM for Node tests): `toggle` flips the
+ * `hints` setting only; `showAgain` brings every hint back (the seen list) and never touches the setting.
+ */
+export function hintActions({ settings, hints }) {
+  return {
+    toggle() { settings.setSetting('hints', !settings.getSetting('hints')); },
+    showAgain() { hints.reset(); },
+  };
+}
+
+/**
+ * The settings rows of this task, for sheet.addRow: "How to play" (opens the card), the switch
+ * "Hints" (the on/off setting) and the row "Show hints again" (brings every hint back; it does
+ * not turn hints on).
  * @returns {{rows: HTMLElement[], refresh(): void}} refresh: call when the sheet opens
  */
 export function makeHintRows({ settings, hints, howToPlay, closeSheet }) {
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'sheet-action';
-  const label = document.createElement('span');
-  label.className = 'sheet-label';
-  label.textContent = 'How to play';
-  const value = document.createElement('span');
-  value.className = 'sheet-value';
-  value.textContent = 'Open';
-  open.append(label, value);
+  const act = hintActions({ settings, hints });
+  const row = (cls, labelText, valueText) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    const label = document.createElement('span');
+    label.className = 'sheet-label';
+    label.textContent = labelText;
+    b.append(label);
+    if (valueText !== undefined) {
+      const value = document.createElement('span');
+      value.className = 'sheet-value';
+      value.textContent = valueText;
+      b.append(value);
+    }
+    return b;
+  };
+  const open = row('sheet-action', 'How to play', 'Open');
   open.addEventListener('click', () => { closeSheet(); howToPlay.open(); });
 
-  const again = document.createElement('button');
-  again.type = 'button';
-  again.className = 'sheet-switch';
-  again.setAttribute('role', 'switch');
+  const toggle = row('sheet-switch', 'Hints');
+  toggle.setAttribute('role', 'switch');
   const track = document.createElement('span');
   track.className = 'sheet-track';
-  const againLabel = document.createElement('span');
-  againLabel.className = 'sheet-label';
-  againLabel.textContent = 'Show hints again';
-  again.append(againLabel, track);
-  const refresh = () => again.setAttribute('aria-checked', String(!!settings.getSetting('hints') && hints.remaining() > 0));
-  again.addEventListener('click', () => {
-    if (again.getAttribute('aria-checked') === 'true') settings.setSetting('hints', false);
-    else { settings.setSetting('hints', true); hints.reset(); }
-    refresh();
-  });
+  toggle.append(track);
+  const again = row('sheet-action', 'Show hints again', 'Reset');
+  const refresh = () => toggle.setAttribute('aria-checked', String(!!settings.getSetting('hints')));
+  toggle.addEventListener('click', () => { act.toggle(); refresh(); });
+  again.addEventListener('click', () => { act.showAgain(); refresh(); });
   refresh();
-  return { rows: [open, again], refresh };
+  return { rows: [open, toggle, again], refresh };
 }
