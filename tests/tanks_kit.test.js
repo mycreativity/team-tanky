@@ -18,10 +18,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RULES } from '../src/sim/rules.js';
 import { BASE_HQ } from '../src/world/level.js';
+import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const KINDS = {
-  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800 },
+  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840 },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000 },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800 },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500 },
@@ -208,27 +209,10 @@ test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForwar
   }
 });
 
-/** [[x, y, z, part]] of every vertex of node `nodeName`'s mesh in `name` (node frame, glTF axes). */
-function vertices(name, nodeName) {
-  const { json, bin } = readGlb(`${MODELS}${name}.glb`);
-  const node = json.nodes.find((n) => n.name === nodeName);
-  const out = [];
-  for (const prim of json.meshes[node.mesh].primitives) {
-    const read = (index, k) => {
-      const acc = json.accessors[index], view = json.bufferViews[acc.bufferView];
-      const at = (view.byteOffset ?? 0) + (acc.byteOffset ?? 0), stride = view.byteStride ?? 4 * k;
-      return (i, c) => bin.readFloatLE(at + i * stride + 4 * c);
-    };
-    const pos = read(prim.attributes.POSITION, 3), part = read(prim.attributes._PART, 1);
-    for (let i = 0; i < json.accessors[prim.attributes.POSITION].count; i++) out.push([pos(i, 0), pos(i, 1), pos(i, 2), part(i, 0)]);
-  }
-  return out;
-}
-
 test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (the sheet: no gap between pairs)', () => {
   // the wheels are _PART 1; on each side (glTF z > 0.5 or < -0.5) their lowest vertices (within 0.15 m of the
   // ground) fall into one cluster per wheel along x, centred on its hub
-  const hull = vertices('tank_light', 'hull');
+  const hull = nodeVerticesFromGlb('tank_light', 'hull');
   for (const sign of [1, -1]) {
     const xs = hull.filter((v) => v[3] === 1 && sign * v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
     const clusters = [[xs[0], xs[0]]];

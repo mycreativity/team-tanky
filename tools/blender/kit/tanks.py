@@ -638,9 +638,9 @@ def heavy_gun(s, far, gun_p):
 # ---------------------------------------------------------------------------
 
 LIGHT_WHEEL_R, LIGHT_WHEEL_W = 0.5, 0.36
-LIGHT_WHEEL_Y = 1.3  # the wheels' centre line (|y|): outer faces at 1.48
+LIGHT_WHEEL_Y = 1.24  # the wheels' centre line (|y|): outer faces at 1.42, flush with the hull side
 LIGHT_WHEELS_X = tuple(-1.74 + 1.16 * i for i in range(4))  # four axles evenly spaced, as on the sheet
-LIGHT_SIDE = 1.33  # the upper hull's half width at the ledge over the wheels
+LIGHT_SIDE = 1.42  # the upper hull's half width at the ledge, covering the wheels (seen from above)
 
 
 def wheel_lift(r, n, side):
@@ -673,12 +673,12 @@ def light_hull_sections():
     b = 0.13  # the top chamfer
     w = LIGHT_SIDE
     rows = [
-        ((-2.8, -2.8, -2.8), 0.8, 0.5, 1.0, 1.0, 1.06, w - 0.05, 1.7, 1.9),  # the rear plate's chamfer ring
-        ((-2.74, -2.74, -2.74), 0.74, 0.5, 1.02, 0.98, 1.04, w, 1.75, 1.95),
-        ((-2.25, -2.25, -2.25), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.75, 1.95),  # the belly drops behind the rear wheels
-        ((1.25, 1.25, 1.25), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.75, 1.95),  # the deck's front edge
-        ((1.75, 2.0, 2.15), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.46, 1.66),  # the belly ends, the glacis runs on
-        ((2.78, 2.78, 2.78), 1.1, 0.45, 0.8, 1.14, 1.18, 1.0, 1.38, 1.46),  # the nose
+        ((-2.8, -2.8, -2.8), 0.8, 0.5, 0.97, 1.0, 1.0, w - 0.05, 1.7, 1.9),  # the rear plate's chamfer ring
+        ((-2.74, -2.74, -2.74), 0.74, 0.5, 1.0, 0.96, 0.97, w, 1.75, 1.95),
+        ((-2.25, -2.25, -2.25), 0.48, 0.5, 1.0, 0.92, 0.95, w, 1.75, 1.95),  # the belly drops behind the rear wheels
+        ((1.25, 1.25, 1.25), 0.48, 0.5, 1.0, 0.92, 0.95, w, 1.75, 1.95),  # the deck's front edge
+        ((1.75, 2.0, 2.15), 0.48, 0.5, 1.0, 0.92, 0.95, w, 1.46, 1.66),  # the belly ends, the glacis runs on
+        ((2.78, 2.78, 2.78), 1.1, 0.45, 0.8, 1.14, 1.18, 1.05, 1.38, 1.46),  # the nose
     ]
     sections = []
     for (xl, xm, xt), zb, kw, vw, zv, zl, ws, zs, zt in rows:
@@ -715,12 +715,12 @@ def light_hull(s, far):
     # on the rear corners
     for side in (1, -1):
         if far:
-            box_at(g, (-1.2, side * 1.37, 1.5), (2.0, 0.14, 0.44), P_FIT, fit)
+            box_at(g, (-1.2, side * (w + 0.03), 1.5), (2.0, 0.14, 0.44), P_FIT, fit)
         else:
-            shapes.bevel_box(g, (-1.2, side * 1.37, 1.62), (2.0, 0.14, 0.2), P_FIT, fit, bevel=0.03)
+            shapes.bevel_box(g, (-1.2, side * (w + 0.02), 1.62), (2.0, 0.12, 0.2), P_FIT, fit, bevel=0.03)
             for k in range(3):
-                shapes.bevel_box(g, (-2.0 + 0.62 * k, side * 1.39, 1.34), (0.56, 0.16, 0.26), P_FIT, fit, bevel=0.03)
-        (box_at if far else shapes.bevel_box)(g, (-2.55, side * 1.4, 1.46), (0.42, 0.2, 0.5), P_FIT, fit,
+                shapes.bevel_box(g, (-2.0 + 0.62 * k, side * (w + 0.04), 1.34), (0.56, 0.13, 0.26), P_FIT, fit, bevel=0.03)
+        (box_at if far else shapes.bevel_box)(g, (-2.55, side * (w + 0.06), 1.46), (0.42, 0.12, 0.5), P_FIT, fit,
                                               **({} if far else {"bevel": 0.04}))
     # the sensor mast on the deck behind the turret, left: a round post with a box head
     mx, my, mh = s["turret_x"] - 0.95, 0.78, s["mast"]
