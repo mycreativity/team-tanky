@@ -28,7 +28,9 @@ test('wins, draws, durations, reasons, units, economy', () => {
   assert.deepEqual({ ...r.reasons }, { base: 2, abandoned: 1 });
   assert.deepEqual({ ...r.bought }, { Jackal: 11, tank9: 3 }); // unknown kinds keep their key
   assert.equal(r.lost.Jackal, 6);
-  assert.deepEqual(r.perSide[0], { salvaged: 10, spent: 100, repairSpent: 0, buildSpent: 0 });
+  assert.deepEqual(r.perSide[0], { salvaged: 10000, spent: 100000, repairSpent: 0, buildSpent: 0 }, 'issue #32: a record without moneyScale is on the old scale: x1000');
+  const scaled = insights([game({ moneyScale: 1000, sides: [side('bot', { salvaged: 10000, spent: 100000 }), side('human')] })], { now: NOW });
+  assert.deepEqual(scaled.perSide[0], { salvaged: 10000, spent: 100000, repairSpent: 0, buildSpent: 0 }, 'a record on the new scale is not scaled again');
   assert.deepEqual(r.humanVsBot, { matches: 2, humanWins: 1, botWins: 1, draws: 0 });
   assert.equal(r.perDay.at(-1).count, 3);
 });

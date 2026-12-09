@@ -34,7 +34,7 @@ const sited = (opts) => {
 const matchWith = (level, specs = []) => {
   const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false });
   m.tanks = specs.map((s) => createTank({ id: m.nextId++, ...s }));
-  m.money = [1e5, 1e5];
+  m.money = [1e8, 1e8];
   return m;
 };
 const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepMatch(m); ev.push(...drainEvents(m)); } return ev; };
@@ -65,7 +65,7 @@ test('the turret kinds, rules and cap group: both kinds share RULES.turretCap, t
   }
   assert.equal(RULES.turretCap, 4);
   assert.equal(capOf('gunTurret'), 4); assert.equal(capOf('workshop'), 1);
-  assert.equal(RULES.structure.gunTurret.cost, 150); assert.equal(RULES.structure.rocketTurret.cost, 200);
+  assert.equal(RULES.structure.gunTurret.cost, 150000); assert.equal(RULES.structure.rocketTurret.cost, 200000);
   for (const k of Object.keys(STRUCTURES)) if (STRUCTURES[k].group !== 'turret') assert.ok(!STRUCTURES[k].near.includes('turret'));
 });
 
@@ -172,7 +172,7 @@ test('placement: 95 m from the HQ yes, 105 m no; within 100 m of the workshop; a
   assert.deepEqual(orderPlace(m, 0, 'gunTurret', hq.x + 70, hq.z + 25), { ok: false, reason: 'cap' });
   assert.deepEqual(orderPlace(m, 0, 'rocketTurret', hq.x + 70, hq.z + 25), { ok: false, reason: 'cap' });
   m.structures.find((k) => k.kind === 'rocketTurret').ruin = true; // a ruin frees a slot
-  m.money[0] = 1e5;
+  m.money[0] = 1e8;
   const free = candidateHexes(m, 0, 'gunTurret').find((c) => canPlace(m, 0, 'gunTurret', c.x, c.z));
   assert.ok(orderPlace(m, 0, 'gunTurret', free.x, free.z).ok);
 });
@@ -297,8 +297,8 @@ test('the build cards: both turret cards say "Max 4" when the group is full, the
   assert.equal(capCount(list, 0, 'gunTurret'), 4); assert.equal(capCount(list, 1, 'gunTurret'), 0);
   assert.deepEqual(cardStateInto('rocketTurret', 1000, capCount(list, 0, 'rocketTurret'), {}), { state: 'full', note: 'Max 4' });
   list[0].ruin = true;
-  assert.equal(cardStateInto('gunTurret', 1000, capCount(list, 0, 'gunTurret'), {}).state, 'ready');
-  assert.equal(cardStateInto('gunTurret', 100, 0, {}).state, 'short');
+  assert.equal(cardStateInto('gunTurret', 1e6, capCount(list, 0, 'gunTurret'), {}).state, 'ready');
+  assert.equal(cardStateInto('gunTurret', 100000, 0, {}).state, 'short');
   assert.equal(structureStatus({ kind: 'gunTurret', hp: 209.2, level: 1, ruin: false }), 'Badger · 210/350');
   assert.equal(structureStatus({ kind: 'rocketTurret', hp: 300, level: 1, ruin: true }), '');
 });

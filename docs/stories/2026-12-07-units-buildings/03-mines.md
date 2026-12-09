@@ -9,14 +9,14 @@ Owner (7 December 2026): "mijnen, je kan ze zien ook de vijand, maar niet heel g
 
 And from the marines (story 02): "een 3-tal mariniers (mensen) die mijnen kunnen leggen".
 
-Owner's decision (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen leggen. 2x per unit, daarna moeten ze terug naar HQ voor refill (die kost geld 20 p/mijn)." So **only marines lay mines; each squad carries 2; when both are laid it walks back to the HQ and refills, paying 20 per mine**. The price is no longer paid at laying time. He also accepted: seen from 30 m when fresh and 12 m once sunk, only while a unit is near; 60 damage plus splash; soldiers do not set mines off; at most 10 mines per side.
+Owner's decision (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen leggen. 2x per unit, daarna moeten ze terug naar HQ voor refill (die kost geld 20 p/mijn)." So **only marines lay mines; each squad carries 2; when both are laid it walks back to the HQ and refills, paying 20K per mine**. The price is no longer paid at laying time. He also accepted: seen from 30 m when fresh and 12 m once sunk, only while a unit is near; 60 damage plus splash; soldiers do not set mines off; at most 10 mines per side.
 
 Mines are small objects in the ground. They hurt a vehicle that drives over them a lot. **The enemy can see them, but not well**: a fresh mine is easy to spot, and as it sinks into the ground it can only be seen from close by. This must be real on the wire: the server does not tell a player about an enemy mine his units have not spotted. Faint drawing alone would leak (a player could read the messages).
 
 ## Player-facing behaviour
 
 - **Laying:** select one or more of your squads. The options bar shows [Lay mine] with the stock ("Lay mine · 2 left"; greyed "No mines: refill" when no selected squad has one). Only marines have the button: no other unit can lay a mine. A tap on it arms a ground tap: the hint line says "Tap the ground to lay a mine", the cursor ring turns amber. The next tap on the ground orders the squads there; when one arrives, the soldiers kneel and dig for 3 s (`layTime`), then the mine is in the ground and the squad's stock drops by one (spent when the digging starts). No money is paid at laying. A second tap on [Lay mine] or a tap on a unit cancels the mode. Several squads selected: each squad **with a mine** lays its own at slots round the tapped point (group slots, `groupSlots` in match.js, spacing 6 m); squads with none are skipped.
-- **Refill at the HQ:** [Refill] (options bar, for squads that carry fewer than 2) sends the squad to the HQ's front. A squad that stands still within `refillRange` (12 m) of the HQ footprint takes one mine every `refillTime` (2 s) and pays **20 per mine** as each is loaded. When the money runs out the refill **pauses** (the line "Refill paused: no money"; the squad waits there) and resumes when money is there. A squad that merely walks past the HQ does not refill. So a squad can lay 2 mines, walk home, pay 40 and go out again; the marines are slow and soft, so the trip is the cost.
+- **Refill at the HQ:** [Refill] (options bar, for squads that carry fewer than 2) sends the squad to the HQ's front. A squad that stands still within `refillRange` (12 m) of the HQ footprint takes one mine every `refillTime` (2 s) and pays **20K per mine** as each is loaded. When the money runs out the refill **pauses** (the line "Refill paused: no money"; the squad waits there) and resumes when money is there. A squad that merely walks past the HQ does not refill. So a squad can lay 2 mines, walk home, pay 40 and go out again; the marines are slow and soft, so the trip is the cost.
 - **Arming:** a laid mine arms after 2 s (`armTime`): a vehicle already standing on the spot is not hit at once. Own mines never go off under own units.
 - **Own mines:** always visible to you: a small dark disc with a thin ring in your side colour (and on the edge of the view nothing; mines are not edge-marked).
 - **Enemy mines, seeing them:** a freshly laid enemy mine shows as a dark lump to any of your units within 30 m. Over 8 s it sinks; after that your units must be within 12 m to see it, and it is drawn as a low, half-buried lump with little contrast. Once seen, it stays on your map while any of your units is within its spot range; out of range it is not shown (no memory; default).
@@ -29,7 +29,7 @@ Mines are small objects in the ground. They hurt a vehicle that drives over them
 
 | Path | Default | Limit | Admin group | Explanation |
 |---|---|---|---|---|
-| `mine.cost` | 20 | 0 or more | Mines | Money per mine, paid when a squad **refills** at the HQ (not when it lays). Owner: 20. 0: refills are free. |
+| `mine.cost` | 20000 (20K) | 0 or more | Mines | Money per mine, paid when a squad **refills** at the HQ (not when it lays). Owner: 20, which is 20K since issue #32 (every money amount x1000). 0: refills are free. |
 | `mine.refillRange` | 12 | 0 or more | Mines | Metres from the HQ footprint within which a standing squad refills its mines. |
 | `mine.refillTime` | 2 | at least 0.1 | Mines | Seconds to load one mine while refilling. |
 | `mine.layTime` | 3 | at least 0.1 | Mines | Seconds a squad digs to lay one mine; it stands still and cannot fire meanwhile. |
@@ -153,7 +153,7 @@ Per side: `minesLaid`, `mineBlasts` (own mines that went off on an enemy), `mine
 
 - `tests/mines.test.js`:
   - `orderLayMine` refusals (ended, invalid, empty, cap, spot, unreachable); a vehicle id is refused `'invalid'` (only marines lay mines); no money is paid for laying; the squad's `mines` drops by one when digging starts; a squad with 0 mines is skipped; a move order cancels digging without giving the mine back.
-  - Refill: a squad standing within `refillRange` of its HQ loads one mine per `refillTime` and pays `mine.cost` for each (money drops by 20 per mine); it stops at `marines.mines`; with no money it waits and continues when money arrives; a squad walking past the HQ or out of range does not refill; `orderRefill` sends a squad to the HQ and refuses `'invalid'` for a full squad; the enemy's tuple never shows `mines`.
+  - Refill: a squad standing within `refillRange` of its HQ loads one mine per `refillTime` and pays `mine.cost` for each (money drops by 20K per mine); it stops at `marines.mines`; with no money it waits and continues when money arrives; a squad walking past the HQ or out of range does not refill; `orderRefill` sends a squad to the HQ and refuses `'invalid'` for a full squad; the enemy's tuple never shows `mines`.
   - Laying takes `layTime`; the mine arms after `armTime`; a vehicle over an unarmed mine does nothing.
   - An enemy vehicle over an armed mine: 60 damage, splash to a second enemy 2 m away, crater, `'mineBlast'`, the mine is gone; an own vehicle over it: nothing; an enemy squad walking over it: nothing.
   - A kill by a mine makes a wreck and credits the mine's side.
@@ -167,7 +167,7 @@ Per side: `minesLaid`, `mineBlasts` (own mines that went off on an enemy), `mine
 ## Acceptance criteria
 
 - [ ] Only marines can lay mines: a squad lays one with [Lay mine] and a ground tap, digging for 3 s; each squad carries 2.
-- [ ] A squad with no mines walks to the HQ, and refilling there costs 20 per mine and pauses when money runs out.
+- [ ] A squad with no mines walks to the HQ, and refilling there costs 20K per mine and pauses when money runs out.
 - [ ] Own mines always show; enemy mines show only to units within 30 m (fresh) to 12 m (sunk), drawn half-buried and low in contrast.
 - [ ] The server never sends an unspotted enemy mine.
 - [ ] Driving an enemy vehicle over an armed mine costs it 60 hp and blasts round it.
@@ -189,5 +189,5 @@ Per side: `minesLaid`, `mineBlasts` (own mines that went off on an enemy), `mine
 1. **Seeing them:** "akkoord": 30 m when fresh, 12 m once sunk, only while a unit is near (no memory).
 2. **Damage:** 60 to the vehicle plus splash (accepted).
 3. **Infantry:** soldiers do not set mines off (accepted).
-4. **Who lays, price and limit:** only marines lay mines, 2 per squad; then back to the HQ to refill at 20 per mine; at most 10 live mines per side (accepted).
+4. **Who lays, price and limit:** only marines lay mines, 2 per squad; then back to the HQ to refill at 20K per mine; at most 10 live mines per side (accepted).
 5. **Pathing:** vehicles do not route round enemy mines by themselves (default accepted).

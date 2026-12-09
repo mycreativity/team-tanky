@@ -172,15 +172,15 @@ test('at matchTime the HQ with less hp loses (damage); equal hp is a draw', () =
   assert.deepEqual(duelResult(m), { winner: null, reason: 'damage' }, 'a draw on the clock (story 11: no winner, reason damage)');
 });
 
-test('RULES.matchTime is 900 and duelStart is none, startMoney 200', () => {
+test('RULES.matchTime is 900 and duelStart is none, startMoney 200K', () => {
   assert.equal(RULES.matchTime, 900);
   assert.deepEqual(RULES.duelStart, { light: 0, heavy: 0 });
-  assert.equal(RULES.startMoney, 200);
+  assert.equal(RULES.startMoney, 200000);
   assert.equal(RULES.hq.hp, 1500);
   const l = fixtureLevel();
   const m = createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 });
   assert.deepEqual(m.tanks, []);
-  assert.deepEqual(m.money, [200, 200]);
+  assert.deepEqual(m.money, [200000, 200000]);
 });
 
 test('a match that a tank cannot afford to continue is not eliminated: no tanks, no money, play goes on', () => {

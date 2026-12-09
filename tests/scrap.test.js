@@ -31,8 +31,8 @@ function setup(items, tanks = [], extra = {}) {
 }
 const run = (m, n) => { const ev = []; for (let i = 0; i < n; i++) { stepMatch(m); ev.push(...drainEvents(m)); } return ev; };
 
-test('RULES.scrap: heap 30, car 20, bars 15; shares 0.35 own, 0.25 enemy; every kind has a radius', () => {
-  assert.deepEqual(RULES.scrap, { heap: 30, car: 20, bars: 15 });
+test('RULES.scrap: heap 30K, car 20K, bars 15K; shares 0.35 own, 0.25 enemy; every kind has a radius', () => {
+  assert.deepEqual(RULES.scrap, { heap: 30000, car: 20000, bars: 15000 });
   assert.equal(RULES.salvage.ownShare, 0.35);
   assert.equal(RULES.salvage.enemyShare, 0.25);
   assert.deepEqual(Object.keys(RULES.scrap), SCRAP_KINDS);
@@ -54,7 +54,7 @@ test('createMatch turns level.scrap into wrecks with side null and high ids, blo
 
 test('wreckValue pays a fixed value for scrap whichever side', () => {
   for (const kind of SCRAP_KINDS) for (const side of [0, 1]) assert.equal(wreckValue({ side: null, kind }, side), RULES.scrap[kind]);
-  assert.equal(wreckValue({ side: 0, kind: 'light' }, 0), 35);
+  assert.equal(wreckValue({ side: 0, kind: 'light' }, 0), 35000);
 });
 
 test('either side delivers scrap and is paid its value; the scrap is then gone for good (no respawn)', () => {
@@ -137,11 +137,11 @@ test('scrap.json: optional, read as {kind, x, z, heading}; a bad file is refused
 const level = await loadLevelFromDisk(ROOT, 'island_03');
 const ctx = context(level);
 
-test('island_03 has a scrap.json: about 12 yard items worth about 250, extra cars in mirrored pairs', () => {
+test('island_03 has a scrap.json: about 12 yard items worth about 250K, extra cars in mirrored pairs', () => {
   const yard = level.scrap.slice(0, 12), cars = level.scrap.slice(12);
   assert.equal(level.scrap.length, 22);
   const value = (l) => l.reduce((s, it) => s + RULES.scrap[it.kind], 0);
-  assert.ok(value(yard) >= 230 && value(yard) <= 270, `yard value ${value(yard)}`);
+  assert.ok(value(yard) >= 230000 && value(yard) <= 270000, `yard value ${value(yard)}`);
   assert.ok(new Set(yard.map((i) => i.kind)).size === 3, 'heaps, cars and bars');
   assert.ok(cars.length >= 8 && cars.length % 2 === 0 && cars.every((i) => i.kind === 'car'));
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });

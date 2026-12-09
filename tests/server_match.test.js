@@ -891,7 +891,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
       assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
-      match.money = [200, 200]; // the start holds no money: give both sides enough for a salvage tank
+      match.money = [200000, 200000]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'salvage' });
       const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
@@ -940,7 +940,7 @@ test('a seated client salvage order and auto toggle reach the match; a refused s
   const { lobby } = env;
   const { a, b } = env.match();
   const m = lobby.match;
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   const s = buyOut(m, 0, 'salvage');
   const spot = { x: s.x + 40, z: s.z };
   m.wrecks.push({ id: 900, side: 1, kind: 'light', x: spot.x, z: spot.z, heading: 0, turret: 0 });
