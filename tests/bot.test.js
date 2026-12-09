@@ -137,11 +137,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
   const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
-  // Story 01 (schema version 2): the teacher now saves for, buys and fires the Scorpion; re-measured with the same duels outside the
-  // test (the story 01 scratch harness, which gives this test's model line exactly: 30 / 18, 3 by destruction, 897 s) it wins 31 / 17
-  // with 1 by destruction (114 Scorpions bought, 759 volleys in the 48); before the Scorpion it was 21 / 27 with 9. So the bar fell from
-  // 6 (9 - SLACK) to 4 (OLD_BASE - SLACK); OLD_BASE and SLACK are unchanged. The model fails it (3): see the story 01 report.
-  const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, story 01 Scorpion): wins 31 / 17, 1 by destruction
+  const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
