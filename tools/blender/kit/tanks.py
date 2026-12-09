@@ -1,7 +1,11 @@
 """The three tanks, the same for both sides: a heavy tracked battle tank, a light eight-wheeled
-armoured car and a tracked salvage (recovery) tank, in the game's toy-like low-poly style, after the owner's reference sheets
+armoured car and a tracked salvage (recovery) tank, after the owner's reference sheets
 (art/references/tanks/heavy_tracked_sheet.jpg, light_wheeled_sheet.jpg; original models in their
-spirit, not replicas of a real vehicle); the salvage tank has no sheet of its own.
+spirit, not replicas of a real vehicle); the salvage tank has no sheet of its own. The kinds in
+PLAIN_KINDS are built in the smooth shape from shapes.py's blocks (bevelled plates, lofted shells,
+round wheels, linked tracks: smooth normals where the real thing is curved, crisp edges where
+plates meet, a narrow soft chamfer on the edges that catch the light); the others are still in
+the older faceted style until their turn comes.
 
 Run headless from the repository root:
 
@@ -9,7 +13,8 @@ Run headless from the repository root:
         --python tools/blender/kit/tanks.py
 
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
-(or a comma list) builds just those kinds. The helpers (geometry, shading, export, the GLB
+(or a comma list) builds just those kinds; `--save-blend <path>` also saves the built tanks (near
+and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
 reader, the check scene) come from props.py, imported as a module. props.py keeps these files
 when it cleans assets/models (it does not build them).
 
@@ -57,9 +62,23 @@ The muzzles of light and heavy match src/sim/rules.js muzzleForward and muzzleHe
 the crane jib and its `muzzle` the hook (above the hull, ahead of the turret ring).
 
 Shape language:
-    heavy  low and wide: side skirts in panels over seven road wheels, a sloped glacis, a
-           wedge-faced angular turret set mid-hull with a box sight and two hatches, stowage boxes
-           round the turret's rear, two whip antennas, a rear engine deck with grilles
+    heavy  low and wide. The hull is one loft along x with a T-shaped section (the lower hull
+           between the tracks, sponsons over them, the deck; the top edges chamfered 9 cm, soft),
+           the deck running into a long sloped glacis and a short nose plate. Chamfered skirt
+           plates (3.5 cm soft chamfer) hang from the sponsons over the upper third of seven
+           rubber-tyred road wheels (10 sides); the front skirt plate is thicker, its top on the
+           glacis line, its bottom raked up over the idler (8 sides). The rear drive sprocket has
+           10 sides. The belt wraps the wheels (track_run), its links (pitch 0.33 m) only on the
+           run below the skirts. The turret is one loft (an undercut foot, vertical sides, the
+           wedge's roof sloping down to two tips beside the mantlet's recess, an 8 cm soft
+           roof bevel), with a bevelled mantlet, a tall commander's sight left and a low gunner's
+           sight right, two round hatches (12 sides), a stowage basket on the bustle and boxes on
+           its sides, two whip antennas. The gun: a tapered root, a smooth 12-sided barrel, a fume
+           extractor half way, a collar at the muzzle. The engine deck has two grilles, the rear
+           plate two more, stowage boxes on the rear deck corners.
+           Far: the same hull and turret lofts, plain skirt plates, a plain belt (no road wheels:
+           at that zoom they are a few pixels, and 14 wheels cost more than the whole far budget),
+           an 8-sided gun without the fume extractor, no hatches, sights or lamps.
     light  tall and boxy on eight big wheels (two pairs, a gap between): a V-shaped lower hull, a
            long sloped nose, a small remote weapon turret with boxes either side and a short
            autocannon, a tall sensor mast, whip antennas, stowage racks along the sides, a rear
@@ -552,7 +571,7 @@ def heavy_turret(s, far, ring_p):
     shapes.bevel_box(g, (tx + 0.7, -0.75, z1 + 0.06), (0.4, 0.3, 0.16), P_TURRET, pt, bevel=0.04)
     box_at(g, (tx + 0.905, -0.75, z1 + 0.08), (0.02, 0.22, 0.08), P_METAL, glow(GLASS))
     for y in (0.4, -0.38):
-        shapes.wheel(g, (tx - 0.35, y, z1 + 0.04), UP, 0.3, 0.08, 10, P_TURRET, pt, rim=0.82, hub=0.45)
+        shapes.wheel(g, (tx - 0.35, y, z1 + 0.04), UP, 0.3, 0.08, 12, P_TURRET, pt, rim=0.82, hub=0.45)
     box_at(g, (tx - 1.25, 0.0, z1 + 0.04), (0.34, 0.34, 0.06), P_METAL, metal(GRILLE))
     return g
 
@@ -1107,12 +1126,33 @@ def run(kinds, cam=None, render=None):
     return ok
 
 
+def save_blend(path, kinds):
+    """A .blend of `kinds` for a look in Blender: per kind the near model (left) and the far one
+    (right) in the side 0 paint, a row per kind, the 3D views in solid shading with the vertex
+    colours shown."""
+    sides = side_colours()
+    for i, kind in enumerate(kinds):
+        place(kind, (-5, i * 9, 0), 0.0, prefix=kind + "_near_", colours=sides[0])
+        place(kind, (5, i * 9, 0), 0.0, far=True, prefix=kind + "_far_", colours=sides[0])
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "VIEW_3D":
+                    space.shading.type = "SOLID"
+                    space.shading.color_type = "VERTEX"
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
+
+
 def main():
     kinds = [k for k in KINDS if not kit.ONLY or k in kit.ONLY]
     if not kinds:
         raise SystemExit("tanks.py: --only names none of %s" % ", ".join(KINDS))
     cam = kit.setup_scene()
-    if not run(kinds, cam):
+    ok = run(kinds, cam)
+    if "--save-blend" in kit.ARGS:  # -- --save-blend <path>: the built tanks in a .blend
+        save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], kinds)
+    if not ok:
         raise SystemExit(1)
 
 
