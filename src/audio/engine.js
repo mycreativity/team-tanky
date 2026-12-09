@@ -174,25 +174,29 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     setLevel(rec.out.gain, sound.gain * rec.v); // fades in: no click
     return true;
   }
-  /** Starts the waiting loops that can start now. A loop that throws is dropped and reported (not as a decode failure); the others still start. */
-  function startWaiting() {
-    for (const rec of waiting) {
-      try {
-        if (startLoop(rec)) waiting.delete(rec);
-      } catch (err) {
-        waiting.delete(rec);
-        try { rec.source?.stop(); } catch { /* never started */ }
-        try { rec.out?.disconnect(); } catch { /* never connected */ }
-        rec.source = rec.out = rec.filter = rec.panner = null;
-        console.warn(`audio: loop ${rec.name} could not start: ${err?.message || err}`);
-      }
+  /**
+   * startLoop that never throws: 'started', 'later' (no context or buffer yet: it waits), or
+   * 'failed' (reported, not as a decode failure, and its half-made nodes undone; it never plays).
+   */
+  function tryStartLoop(rec) {
+    try {
+      return startLoop(rec) ? 'started' : 'later';
+    } catch (err) {
+      try { rec.source?.stop(); } catch { /* never started */ }
+      try { rec.out?.disconnect(); } catch { /* never connected */ }
+      rec.source = rec.out = rec.filter = rec.panner = null;
+      console.warn(`audio: loop ${rec.name} could not start: ${err?.message || err}`);
+      return 'failed';
     }
+  }
+  /** Starts the waiting loops that can start now; one that fails is dropped, the others still start. */
+  function startWaiting() {
+    for (const rec of waiting) if (tryStartLoop(rec) !== 'later') waiting.delete(rec);
   }
 
   function stopVoice(v) {
     const t = ctx.currentTime;
-    hold(v.gain.gain, t);
-    v.gain.gain.setTargetAtTime(0, t, RAMP / 3);
+    setLevel(v.gain.gain, 0); // a linear ramp reaches 0 by the stop: no click
     try { v.source.stop(t + RAMP); } catch { /* already stopped */ }
   }
 
@@ -295,7 +299,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
     loop(name, opts) {
       const rec = { name, v: 1, rate: 1, spatial: !!opts?.spatial, offset: opts?.offset ?? 0, pan: 0, cutoff: 18000, source: null, out: null, filter: null, panner: null };
-      if (!startLoop(rec)) waiting.add(rec);
+      if (tryStartLoop(rec) === 'later') waiting.add(rec);
       let stopped = false;
       return {
         get playing() { return rec.source !== null && !stopped; },
