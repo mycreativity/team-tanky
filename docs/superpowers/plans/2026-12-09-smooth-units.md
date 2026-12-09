@@ -170,6 +170,21 @@ Node test runner (`node --test`).
 - [ ] **Step 3:** Render all check images and the game-camera skirmish; commit
   `feat: buggy in the new shape (near and far)`.
 
+### Task 5b: Scorpion (tank_artillery), new shape
+
+**Files:** Modify `tools/blender/kit/tanks.py` (the artillery builders, `arty_leg`, `arty_pod`,
+`LIMITS["tank_artillery"]`), `tests/tanks_kit.test.js` (SPEC artillery near 4000, far 800).
+
+- [ ] **Step 1:** Raise the SPEC and `LIMITS` for artillery to 4000 / 800 and add the
+  artillery to the "rebuilt" check (`rebuilt: 3000`). Run; expected: FAIL.
+- [ ] **Step 2:** Rebuild in the new style: armoured cab as a loft with bevelled edges and a
+  sloped windscreen, six round tyres (16-20 sides near, simple discs far), bed and turntable,
+  launcher pod as `bevel_box` with six recessed tube mouths, bevelled leg housings and legs.
+  Keep every leg node, `ARTY_LEGS`, `LEG_PIVOT_Z`, `LEG_LEN`, `LEG_Y`, `LEG_SWING`, the pod's
+  pitch pivot and the muzzle at the tube mouths (the Scorpion tests in tanks_kit.test.js).
+- [ ] **Step 3:** Build `--only tank_artillery`, run `node --test tests/tanks_kit.test.js`. Expected: PASS.
+- [ ] **Step 4:** Commit `feat: Scorpion in the new shape (near and far)`.
+
 ### Task 6: Mask texture for the heavy (UVs, camo, markings, wear, plates)
 
 **Files:**
@@ -283,7 +298,7 @@ camo tone; the first tone is `paint`).
   wreck) in screenshots and in the live Blender view (vertex colours only there). Record the
   owner's choices on camo style, marking strength and number placement before Task 10.
 
-### Task 10: Masks for light, salvage and buggy; buy pictures
+### Task 10: Masks for light, salvage, buggy and Scorpion; buy pictures
 
 **Files:** Modify `tools/blender/kit/tanks.py` (plates per kind, `render_ui`),
 `tests/tanks_kit.test.js` (ATTRIBUTES with TEXCOORD for all kinds).
@@ -298,3 +313,33 @@ camo tone; the first tone is `paint`).
 - [ ] **Step 4:** Render all check images and the game-camera skirmish; screenshots in the
   running game at widths 40, 130, 300, 1100. Commit
   `feat: camo, markings and numbers on all units; buy pictures with camo`.
+
+### Task 11: Buildings and turrets, new shape
+
+**Files:** Modify `tools/blender/kit/buildings.py` (workshop, `turret_gun`, `turret_rocket`),
+`tools/blender/kit/base_hq.py` (base_hq), their tests (`tests/tanks_kit.test.js` base checks,
+`tests/workshop.test.js` or the buildings' kit test). Use `shapes` blocks from Task 1.
+
+- [ ] **Step 1:** Raise each building's near limit by 1.5× (workshop near 6000, lvl2 1800,
+  turret 2700; base_hq near 1.5× its current limit); far limits unchanged. Add a "rebuilt"
+  floor test per model (near > its old limit). Run; expected: FAIL.
+- [ ] **Step 2:** Rebuild each in the new style (bevelled walls and plates, lofted turret
+  heads, smooth barrels and rocket tubes, round details), keeping footprints, node names,
+  pivots, barrel tips (`combat_fx BARREL`), the HQ launcher node and door/arm nodes. Far
+  models in the same shapes at lower segment counts. Checkpoint per building (wip commit,
+  GLB, `.blend` in `shots/blend/<model>/`).
+- [ ] **Step 3:** Build, run `node --test`. Expected: PASS. Commit
+  `feat: buildings and turrets in the new shape (near and far)`.
+
+### Task 12: Masks for buildings and turrets
+
+**Files:** Modify `buildings.py`, `base_hq.py` (unwrap + `bake_mask` from Task 6, export with
+texcoords), `src/render/structure_view.js` and `src/render/base_view.js` (pass the mask to
+`createTankMaterial`), tests as in Task 6.
+
+- [ ] **Step 1:** Extend the Task 6 mask tests to `workshop`, `turret_gun`, `turret_rocket`,
+  `base_hq` (attributes, mask values, near/far match). No number plates on buildings. Run; FAIL.
+- [ ] **Step 2:** Unwrap, bake masks, pass them in the two views. Camo on painted parts,
+  markings and wear as on the tanks.
+- [ ] **Step 3:** Build twice (identical hashes), run `node --test`, screenshots in the game
+  at widths 40, 130, 300. Commit `feat: camo, markings and wear on buildings and turrets`.
