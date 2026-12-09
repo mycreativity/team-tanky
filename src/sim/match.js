@@ -463,7 +463,7 @@ export function stepMatch(match) {
  */
 function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
-  if (!idle || idle.side !== mover.side || idle.hp <= 0 || (idle.path && !isSoft(idle)) || idle.target !== null) return;
+  if (!idle || idle.side !== mover.side || idle.hp <= 0 || idle.back || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = navOf(match, idle);
