@@ -1,6 +1,6 @@
 # 17: island_03 side fairness (t68)
 
-**Status:** owner decision 2026-12-09: fix the level (root fix). Level work in progress (see "Level fix" below).
+**Status:** fixed at the level (t68, owner decision 2026-12-09): twin Workshop rooms in build.py, scrap pair 5 moved 2 m; bot duels 50.2 % / 53.9 % (1000 seeds each way round). See "Level fix" and "Result" below.
 
 ## Problem
 
@@ -103,3 +103,52 @@ variant differ by up to 9 points: 200 seeds are too few to steer by, so variants
 
 On seeds 1-48 (old opening) with this variant: the model 14 / 34 (9 base wins), the teacher 16 / 32 (9), the old rule bot (12c2501
 with these level files) 20 / 28 (12). The bar's 18 came mostly from the bias (17 of the 18 base wins were side 0's).
+
+### What the scrap did, and the shipped layout
+
+The 36.9 % run differs from the 45-48 % runs in the scrap: tools/scrap_layout.mjs re-laid the whole file for the new level and
+moved scrap pairs 4 and 5 (it was re-run because the level edit put a copied pine within reach of pair 5's car at (72, 90); the
+tool reproduces HEAD's file on HEAD's level, so the move came from the level). The same level with HEAD's scrap: 450 / 547,
+45.1 % (1000 seeds, live); HQ damage per duel 390 (bay) / 341 (massif). Static route times from each muster to the enemy HQ are
+34.6 s (side 0, south route over the Ford) and 33.7 s (side 1, north route over the Old Bridge), to the enemy Workshop 35.1 / 34.0 s:
+the twin routes differ by about a second.
+
+Shipped: HEAD's scrap layout with only pair 5 moved 2 m, (72, 90) / (378, 190) to (72, 88) / (378, 192) (`--check` passes, the pair
+0.6 % apart); pair 4 stays where it was.
+
+## Result (the shipped level)
+
+| run | seeds | wins side 0 / 1 (draws) | side 0 share | per 200 seeds | base wins 0 / 1 |
+|---|---|---|---|---|---|
+| live opening | 1-1000 | 501 / 497 (2) | 50.2 % | 46.7, 52.5, 50.8, 48.0, 53.0 | 91 / 119 |
+| live opening, bases swapped (side 0 takes the massif base) | 1-1000 | 537 / 459 (4) | 53.9 % | 55.8, 48.7, 53.3, 53.5, 58.3 | 121 / 90 |
+
+By base over both runs: the massif base 1034 of 1994 decided duels, 51.9 %; by side index: side 0 52.1 %. Mean damage per duel
+(normal run): Workshops 474 (bay) / 451 (massif), HQs 357 / 316; HQs down 119 / 91. Workshops in every duel at (90, 87) and
+(360, 191). Money salvaged per duel 447 / 428.
+
+Seeds 1-48, old opening (tests/bot.test.js):
+
+| bot | old level (HEAD 1bca660) | new level |
+|---|---|---|
+| model (ai/rts_bot.onnx) | 36 / 12, 16 base wins | 22 / 26, 9 base wins |
+| teacher (tools/ai/teacher.mjs) | 42 / 6, 19 (stored) | 21 / 27, 9 |
+| old rule bot (12c2501) | 38 / 10, 18 | 20 / 28, 7 |
+
+tests/bot.test.js: the per-side check is back (each side at least N / 3 = 16 of 48: the old level's 36 / 12 fails it, the first twin
+variant's 14 / 34 too); OLD_BASE 18 -> 7 and TEACHER_BASE 19 -> 9, both re-measured on the new level (17 of the old 18 base wins
+were side 0's, from the bias). Base kills fell overall: live opening 210 of 1000 (21 %) against 67 of 200 (33 %) before.
+tests/island_03_fairness.test.js: the bot's two Workshop sites at the start and with the field clear are twins within half a hex
+row and both behind their HQs (fails on the old level: 101.5 m apart). kinds_determinism is recorded on the fixture level and
+is unchanged; island_01 and island_02 files and every file under src/ and server/ are unchanged.
+
+Level change (build.py, rebuilt with Blender 5.2; an unchanged rebuild reproduced every exported file byte for byte first):
+the ground north of the bay base copied from its twin south of the massif base, 24 m round (88, 86), the coast rock formation that
+stood there (COAST_ROCKS (80, 74)) dropped, the pines in that room the twins of the massif room's; a tor at (80, 192), where the
+massif's twin lay. Heights change only round those two spots, blocking props only there; about 200 small props (bushes, stones,
+tufts) elsewhere moved, as fill_detail places them in one sequence. Review: ?level=island_03&view=90,87,70,
+?level=island_03&view=360,193,70, ?level=island_03&view=80,192,70.
+
+Open for the owner: the look of the two edited spots (not reviewed in the game by eye); the lower bar (base kills 7 of 48 for the
+old rule bot) for #28 (the Mule) and later bar tasks; canPlace accepts hexes off the map (seen in the base-site search, not hit by
+the bot on the shipped sites).
