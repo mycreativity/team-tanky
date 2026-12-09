@@ -716,7 +716,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   border: 1px solid rgba(var(--ink-rgb), 0.5);
   background: rgba(var(--ink-rgb), 0.12);
   color: var(--ink);
-  font: 600 var(--text-body)/42px var(--font-ui);
+  font: 600 var(--text-body)/calc(var(--tap) - 2px) var(--font-ui);
   border-radius: var(--radius-l);
   cursor: pointer;
   touch-action: manipulation;
@@ -871,7 +871,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   border-radius: var(--radius-l);
   background: rgba(var(--ink-rgb), 0.12);
   color: var(--ink);
-  font: 600 var(--text-body)/42px var(--font-ui);
+  font: 600 var(--text-body)/calc(var(--tap) - 2px) var(--font-ui);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -1097,14 +1097,14 @@ html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidd
   white-space: pre-wrap;
 }
 #loading-retry {
-  height: 52px;
+  height: calc(var(--tap) + 8px); /* 52 px */
   min-width: 140px;
   padding: 0 var(--space-6);
   border: 0;
   border-radius: var(--radius-xl);
   background: rgba(var(--ink-rgb), 0.92);
   color: var(--ink-dark);
-  font: 700 var(--text-cta)/52px var(--font-ui);
+  font: 700 var(--text-cta)/calc(var(--tap) + 8px) var(--font-ui);
   cursor: pointer;
   touch-action: manipulation;
 }
