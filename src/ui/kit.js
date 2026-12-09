@@ -81,9 +81,9 @@ function specimen(row, node, caption) {
 }
 
 /** A phone-sized stage on `ground` ('light' | 'dark') with a caption; the game's fixed layers go in it. */
-function stage(parent, caption, ground = 'light', tall = false) {
+function stage(parent, caption, ground = 'light') {
   const wrap = el('figure', 'kit-figure');
-  const box = el('div', `kit-stage kit-ground-${ground}${tall ? ' kit-stage-tall' : ''}`);
+  const box = el('div', `kit-stage kit-ground-${ground}`);
   wrap.append(box, el('figcaption', 'kit-caption', caption));
   parent.append(wrap);
   return box;
@@ -308,20 +308,20 @@ function lobby(root) {
     return o;
   };
   const base = { connected: true, levels: LEVELS, choice: 'b' };
-  overlayIn(stage(grid, 'connecting: the button greyed', 'light', true), { connected: false, state: null });
-  overlayIn(stage(grid, 'idle: the two buttons, the arena choice (the chosen one circled), How to play', 'dark', true), { ...base, state: 'idle' });
-  overlayIn(stage(grid, 'idle, the arena already chosen by the other player (today’s card: one level)', 'light', true), { ...base, state: 'idle', locked: true });
-  overlayIn(stage(grid, 'Play tapped: joining', 'dark', true), { ...base, state: 'idle', joining: true });
-  overlayIn(stage(grid, 'waiting: the sweep never fills', 'light', true), { ...base, state: 'waiting', side: 0 });
-  overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark', true), { ...base, state: 'idle', loading: true });
+  overlayIn(stage(grid, 'connecting: the button greyed', 'light'), { connected: false, state: null });
+  overlayIn(stage(grid, 'idle: the two buttons, the arena choice (the chosen one circled), How to play', 'dark'), { ...base, state: 'idle' });
+  overlayIn(stage(grid, 'idle, the arena already chosen by the other player (today’s card: one level)', 'light'), { ...base, state: 'idle', locked: true });
+  overlayIn(stage(grid, 'Play tapped: joining', 'dark'), { ...base, state: 'idle', joining: true });
+  overlayIn(stage(grid, 'waiting: the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
+  overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark'), { ...base, state: 'idle', loading: true });
   let box = stage(grid, 'full: a third visitor watches ("On air", the live dot)', 'light');
   overlayIn(box, { ...base, state: 'full' });
   box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
   hudIn(box, {});
   overlayIn(box, { connected: false, state: 'playing', side: 0 });
-  overlayIn(stage(grid, 'ended, without the match HUD: the overlay’s own card (won)', 'light', true),
+  overlayIn(stage(grid, 'ended, without the match HUD: the overlay’s own card (won)', 'light'),
     { ...base, state: 'ended', side: 0, result: { winner: 0, reason: 'base' }, endChoice: 'b' });
-  overlayIn(stage(grid, 'ended, rematch asked: the button greyed, the choice locked', 'dark', true),
+  overlayIn(stage(grid, 'ended, rematch asked: the button greyed, the choice locked', 'dark'),
     { ...base, state: 'ended', side: 0, rematch: [true, false], result: { winner: 1, reason: 'damage' }, endChoice: 'c', endLocked: true });
   delete document.documentElement.dataset.lobby; // the overlay's page-wide mark: style.css hides [Box] and the menus by it
 }
@@ -355,7 +355,7 @@ function sheets(root) {
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
-  let box = stage(grid, 'The settings sheet: sliders, the quality choice, switches on and off, rows', 'light', true);
+  let box = stage(grid, 'The settings sheet: sliders, the quality choice, switches on and off, rows', 'light');
   const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
   const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
@@ -364,7 +364,7 @@ function sheets(root) {
   sheet.open();
   into(box, sheet.button, sheet.element);
 
-  box = stage(grid, 'How to play', 'dark', true);
+  box = stage(grid, 'How to play', 'dark');
   const how = createHowToPlay();
   how.open();
   into(box, how.element);

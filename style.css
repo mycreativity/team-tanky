@@ -884,7 +884,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #play-overlay [hidden] { display: none !important; } /* over every display rule of the card's parts */
 #play-overlay h1 { font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
 .wordmark-accent { color: var(--lime); }
-#play-overlay h1.is-result { font-size: var(--text-result); }
+#play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; } /* "Nobody wins tonight" takes two lines on a laptop */
 #play-overlay .play-tagline { margin-top: var(--space-1); }
 #play-overlay .sticker { position: absolute; top: calc(var(--space-5) * -1); right: calc(var(--space-6) * -1); }
 #play-overlay p {
@@ -1317,7 +1317,8 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-figure { margin: 0; }
 #kit .kit-figure > .kit-caption { max-width: 844px; margin-top: var(--space-2); }
 #kit .kit-stage { position: relative; width: 844px; height: 390px; overflow: hidden; transform: translateZ(0); background-size: cover; background-position: center; border-radius: var(--radius-s); }
-#kit .kit-stage-tall { height: 480px; }
+/* On a phone the page's own margin goes, so a stage is the screen edge to edge. */
+@media (max-width: 880px) { #kit .kit-stage { margin-left: calc(-1 * var(--space-5)); } }
 #kit .kit-stage :is(#loading, #play-overlay .play-card, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
 /* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules

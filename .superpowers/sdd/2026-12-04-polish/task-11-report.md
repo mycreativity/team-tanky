@@ -27,8 +27,9 @@
 | Loading, loading error | `#loading` | 14, 15 |
 | Rotate notice | `#rotate` | 16 |
 | Note and message with [Try again] | `#note`, `#message` | 17 |
-| Lobby: idle, waiting, playing | `#play-overlay` | 18, 19, 20 |
-| Lobby: connecting, joining, found, reconnecting, moving, waiting for a rematch, result win / lose / draw, error, level choice | `#play-overlay` | in `22-kit` (hard to hold still in a live page) |
+| Lobby: idle, waiting for an opponent, a match against the computer | `#play-overlay` | 18, 19, 20 (each on a fresh server) |
+| Lobby: connecting, idle with the arena choice, joining, moving to the arena, reconnecting, result win, result lose with the rematch asked, result draw | `#play-overlay` | 23 to 30 (the real overlay module set to each state in the live page: these states do not hold still by themselves, so there is no before shot of them) |
+| Lobby: a third visitor watching ("On air") | `#play-overlay .play-banner` | in `22-kit` only |
 | Tuning page | `src/admin` through the aliases | 21 |
 | Every component in every state | `?kit` | 22 |
 
@@ -74,4 +75,4 @@ In `docs/cost-log.md` (2026-12-09). Phone preset, a running sandbox fight with t
 12. **Not done**: a `touchstart` listener for `:active` on old iOS (no game code was touched for it); a check on a real phone in sunlight (the owner's iPhone 16 and OnePlus 7).
 
 ## Screenshots
-`task-11-shots/`: the after state of every screen at both sizes (JPEG), `22-kit-*` the kit page, and `contact-sheet.jpg`: before and after side by side.
+`task-11-shots/`: the after state of every screen at both sizes (JPEG), `22-kit-*` the kit page (laptop 1760 wide in two columns, and at 844 wide), and `contact-sheet.jpg`: before (main 06d0e28) and after side by side. Two things the laptop shots caught and that were fixed: the lobby's draw title ran out of its card at 44 px (it wraps now), and How to play scrolled on a phone.
