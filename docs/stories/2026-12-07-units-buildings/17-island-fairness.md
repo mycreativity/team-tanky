@@ -1,6 +1,6 @@
 # 17: island_03 side fairness (t68)
 
-**Status:** in progress.
+**Status:** needs an owner decision (every fix found changes a spec item of story 06 or 11, or the level).
 
 ## Problem
 
@@ -31,3 +31,16 @@ Method note: a harness that reused one nav grid for all duels gave 24 / 24 at HE
 - Workshop damage summed over 48 duels: side 0 1800, side 1 26380 (side 1's Workshop falls in most duels, side 0's in 2). HQ damage 16470 / 31730.
 - Counting only the HQ on the clock (an experiment, not shipped: story 11's review made the Workshop count): 50 / 46 on seeds 1-96. damageTaken is read only by result.js, so this changes the scoring, not the play.
 - STRIKE_WORKSHOP_SHARE 0 alone: 62 / 34 (the strike is not the only way side 1's Workshop gets hit: auto-targeting, the strike after the HQ). Side 0 forced to (95, 165), 39 m from its HQ: 32 / 15 (1 draw) on seeds 1-48, its Workshop then takes 12360 against side 1's 23380.
+- The clock counting only the HQ on fresh seeds 1001-1200: 112 / 87 (1 draw), 56 %: base wins 44 / 14 (side 0's far Workshop is rarely found, so side 1 seldom finishes a base kill), clock wins 68 / 73. Not enough alone.
+- An in-spec site rule (only sites behind the HQ, furthest from the enemy's way in: side 1 moves to (355, 199)): 71 / 25 on seeds 1-96. Worse.
+- **Twin Workshop sites** (forced: side 0 at (155, 78), side 1 at its twin (295, 199); both 75 / 73 m from their HQ, 52 / 49 m off the way in, 211 / 210 m from the enemy HQ): **51 / 45** on seeds 1-96, base wins 25 / 23, every duel placed both Workshops.
+
+Cause: the Workshop sites. Since story 11 a side's Workshop is half its life (the clock counts its damage, a base win needs it down), and the bot puts side 1's where side 0's army passes and side 0's where side 1's never looks.
+
+No twin pair lies behind both HQs: the twin of (80, 191) is massif rock (12-19 m high, 71 of 169 cells blocked), the twin of (360, 191) bay water; of side 0's 10 placeable hexes only two have a placeable twin for side 1, (155, 78) and (170, 173), both on the flank or forward.
+
+## Options (owner)
+
+1. **Twin Workshop sites on twinned levels** (bot_build.js: on island_03 'behind' takes only hexes whose twin about the island centre side 1 can also use, best by the current score; fall back to today's rule when none). Measured 51 / 45. Changes story 06's "on the far side of the HQ from the enemy" on island_03: the Workshop stands on the flank, 75 m out. Small code diff, no level change.
+2. **The clock counts only the HQ** (one line in result.js). 56 % on 200 seeds; reverses story 11's review decision; base wins stay lopsided.
+3. **A new twin pair of base sites** where both sides have room behind (tools/base_sites.mjs, levels/island_03/base_sites.json) or a terrain edit in Blender: the root at the level, but a large change (bay doors, start slots, scrap routes, tests).
