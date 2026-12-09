@@ -148,7 +148,7 @@ import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
-import { createCues } from './audio/cues.js';
+import { createCues, FADE_S } from './audio/cues.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
@@ -218,9 +218,13 @@ async function main() {
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
   const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
-  await expectSizes(levelName, { textures: painted }); // the totals before the first byte (size lists; none: no total)
+  // The size lists are fetched alongside the first files, not before them (no extra round trip): the
+  // progress model takes sizes registered late (the total grows, the bar waits), and the lists
+  // are awaited before the models are chosen.
+  const sizesKnown = expectSizes(levelName, { textures: painted }); // never rejects
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(levelName);
+  await sizesKnown;
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`));
@@ -291,13 +295,14 @@ async function main() {
     buzz: (name) => !document.hidden && haptics.buzz(name),
     soundOn: () => getSetting('sound') > 0,
     fadePhrases: (seconds) => audio.fadePhrases(seconds),
+    has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
   // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet and the Play card).
   const hintsView = createHintsView({ getSetting, onSettingChange });
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
-  // unlocks the audio), so the first click may be silent.
+  // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
     if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
@@ -365,7 +370,10 @@ async function main() {
       playBot: params.get('bot') === 'now', // a test hook (README)
       bases, // a destroyed HQ's ruin
       levelName, // the match's level may differ: the page then moves to it
-      moveTo: (href) => { loading.show('Building the arena…'); location.replace(href); }, // the loading screen, then the reload
+      moveTo: (href) => { // the loading screen, then the reload; an end phrase still playing fades first, it is not cut
+        loading.show('Building the arena…');
+        if (cues.fadePhrases()) setTimeout(() => location.replace(href), FADE_S * 1000 + 50); else location.replace(href);
+      },
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       audio,
       cues,

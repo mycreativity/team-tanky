@@ -1225,7 +1225,7 @@ function direction(d) {
       <div style="font-size:16px">${d.voice.waiting}<br>${d.voice.destroyed}</div>
       <p class="small clockcheck" data-dir="${d.id}"></p>
     </div>
-    <ul class="small">${d.fonts.map(([f, use, lic]) => `<li><b>${f}</b>: ${use}. ${lic}, self-hosted from <code>art/brand/fonts/</code>.</li>`).join('')}</ul>`;
+    <ul class="small">${d.fonts.map(([f, use, lic]) => `<li><b>${f}</b>: ${use}. ${lic}, self-hosted from <code>art/brand/fonts/</code> only if it is a chosen family (Rubik Dirt, Caveat Brush, Nunito, Space Mono); the others were removed.</li>`).join('')}</ul>`;
   return `<section class="dir" id="dir-${d.id}">
     <h2>${d.id === 'h' ? 'Round 4: Team Tanky, three teams' : d.id === 'g' ? 'Round 3, the chosen mix: Arena Island' : `${d.key}: ${d.title}`}</h2>
     <p>${d.idea}${d.tone ? `<span class="tone">${d.tone}</span>` : ''}</p>
@@ -1292,8 +1292,8 @@ async function main() {
   compare('compare1', DIRS, 0.48);
   document.getElementById('directions1').innerHTML = DIRS.map(direction).join('');
   const pictures = ['bg-wide', 'bg-fight', 'bg-after'].map((n) => { const i = new Image(); i.src = `./img/${n}.jpg`; return i.decode(); });
-  const faces = ['24px "Saira Stencil One"', '500 24px "Barlow Condensed"', '600 24px "Barlow Condensed"', '24px Marcellus', '500 24px "Source Sans 3"', '800 24px Archivo', '600 24px Archivo',
-    '700 24px Unbounded', '600 24px Unbounded', '700 24px Nunito', '700 24px "Space Grotesk"', '500 24px "Space Grotesk"', '700 24px "Space Mono"', '800 24px Syne', '24px "Rubik Dirt"', '24px "Caveat Brush"', '800 24px Nunito', '500 24px "IBM Plex Sans"', '600 24px "IBM Plex Sans"'];
+  // The chosen families only (BRAND.md); the other rounds' fonts were removed, so those mockups show in a fallback font.
+  const faces = ['700 24px Nunito', '800 24px Nunito', '700 24px "Space Mono"', '24px "Rubik Dirt"', '24px "Caveat Brush"'];
   await Promise.all([...faces.map((f) => document.fonts.load(f)), ...pictures]);
   await document.fonts.ready;
   fitWordmarks();

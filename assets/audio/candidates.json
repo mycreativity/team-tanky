@@ -225,22 +225,6 @@
       "gain": 0.5
     },
     {
-      "name": "cue_plateau_taken/a",
-      "files": [
-        "cue_plateau_taken_a1.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
-      "name": "cue_plateau_taken/b",
-      "files": [
-        "cue_plateau_taken_b1.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
       "name": "cue_plateau_lost/a",
       "files": [
         "cue_plateau_lost_a1.m4a"
@@ -1145,57 +1129,6 @@
               "len": 0.02,
               "centroid": 2403,
               "kb": 1.3
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "sound": "cue_plateau_taken",
-      "when": "the plateau is taken by your side: a rising two-note cue",
-      "pick": "a",
-      "candidates": [
-        {
-          "key": "a",
-          "label": "Two mallet notes up",
-          "line": {
-            "name": "cue_plateau_taken",
-            "files": [
-              "cue_plateau_taken_a1.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -22,
-              "tp": -6,
-              "limited": 0,
-              "len": 0.39,
-              "centroid": 1057,
-              "kb": 5.3
-            }
-          ]
-        },
-        {
-          "key": "b",
-          "label": "Radio tones up",
-          "line": {
-            "name": "cue_plateau_taken",
-            "files": [
-              "cue_plateau_taken_b1.m4a"
-            ],
-            "bus": "interface",
-            "gain": 0.9
-          },
-          "measured": [
-            {
-              "lufs": -22.1,
-              "tp": -5.8,
-              "limited": 0,
-              "len": 0.3,
-              "centroid": 1221,
-              "kb": 4.4
             }
           ]
         }

@@ -205,3 +205,25 @@ test('stalled: false once the download is complete, however long the steps take'
   t += STALL_MS + 1;
   assert.equal(p.stalled(), false);
 });
+
+test('expectSizes starts both list fetches at once, so the page can start its own fetches beside them', () => {
+  const asked = [];
+  const fetchFn = (url) => { asked.push(url); return new Promise(() => {}); }; // never answers
+  expectSizes('z', { fetchFn, into: createProgress() });
+  assert.deepEqual(asked, ['levels/z/sizes.json', 'assets/sizes.json'], 'both asked before anything resolved');
+});
+
+test('sizes that arrive after the first bytes grow the total and the bar does not go back', async () => {
+  const into = createProgress();
+  track(new Response(new Uint8Array(40), { status: 200 }), 'levels/z/level.json');
+  into.bytes('levels/z/level.json', 40); // the page's first fetch, before the lists
+  into.done('levels/z/level.json');
+  const before = into.fraction();
+  const fetchFn = async (url) => new Response(JSON.stringify(url.startsWith('levels') ? { files: { 'levels/z/level.json': 40, 'levels/z/height.u16': 960 }, models: [] } : { files: {} }));
+  await expectSizes('z', { fetchFn, into });
+  assert.ok(into.fraction() >= before, 'never down');
+  into.bytes('levels/z/height.u16', 480);
+  assert.ok(into.fraction() >= before, 'still never down with the new total');
+  into.done('levels/z/height.u16');
+  near(into.fraction(), 0.85, 'all done');
+});

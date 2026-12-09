@@ -83,27 +83,16 @@ The interface cues (`cue_*`, task 05) are synthesised by `tools/audio/synth.mjs`
 
 Downloaded 4 December 2026 from `https://github.com/google/fonts` (folder `ofl/<family>/`), for the
 mockups of polish task 10. All are under the SIL Open Font License 1.1; each family's licence text
-is stored next to the files as `OFL-<family>.txt`. They are not loaded by the game yet. After the
-owner chose a direction, keep only the chosen families.
-
-| Family | Files | Authors | Used in direction |
-|---|---|---|---|
-| Saira Stencil One | `SairaStencilOne-Regular.ttf` | The Saira Stencil Project Authors (Omnibus-Type) | A: wordmark, clock |
-| Barlow Condensed | `BarlowCondensed-Medium.ttf`, `-SemiBold.ttf` | The Barlow Project Authors | A: text |
-| Marcellus | `Marcellus-Regular.ttf` | Brian J. Bonislawsky (Astigmatic) | B: titles |
-| Source Sans 3 | `SourceSans3-VF.ttf` (variable weight) | Adobe | B: text |
-| Archivo | `Archivo-VF.ttf` (variable weight and width) | The Archivo Project Authors (Omnibus-Type) | C: everything |
+is stored next to the files as `OFL-<family>.txt`. They are not loaded by the game yet. The owner chose round 3, so only its four families stay; the
+fonts of the other rounds (Saira Stencil One, Barlow Condensed, Marcellus, Source Sans 3, Archivo,
+Unbounded, Space Grotesk, Syne, IBM Plex Sans) were removed in #55 and are in the git history.
 
 Added for round 2 of task 10 (the alien directions D, E and F). These were downloaded on 4 December 2026 from the same repository and are under the same licence:
 
 | Family | Files | Authors | Used in direction |
 |---|---|---|---|
-| Unbounded | `Unbounded-VF.ttf` (variable weight) | The Unbounded Project Authors | D: wordmark, titles, clock |
 | Nunito | `Nunito-VF.ttf` (variable weight) | The Nunito Project Authors | D: text |
-| Space Grotesk | `SpaceGrotesk-VF.ttf` (variable weight) | The Space Grotesk Project Authors (Florian Karsten) | E: wordmark, titles, text |
 | Space Mono | `SpaceMono-Bold.ttf` | The Space Mono Project Authors (Colophon) | E: clock and numbers |
-| Syne | `Syne-VF.ttf` (variable weight) | The Syne Project Authors (Bonjour Monde) | F: wordmark, titles |
-| IBM Plex Sans | `IBMPlexSans-VF.ttf` (variable width and weight) | IBM Corp. | F: text, clock |
 
 Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `art/BRAND.md`). Downloaded on 4 December 2026 from the same repository and under the same licence:
 
@@ -112,11 +101,11 @@ Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `art/BRAND.
 | Rubik Dirt | `RubikDirt-Regular.ttf` | The Rubik Filtered Project Authors (NaN) | Round 3: wordmark, titles, primary button; outlined into `art/brand/wordmark-*.svg` |
 | Caveat Brush | `CaveatBrush-Regular.ttf` | Google Inc. (Impallari Type) | Round 3: handwritten notes and stickers |
 
-Round 3 also uses Nunito and Space Mono from round 2. All thirteen families stay while `art/brand/index.html` shows every round.
+Round 3 also uses Nunito and Space Mono from round 2. Only these four families stay in `art/brand/fonts/`.
 
 ## Fonts in the game (polish task 11)
 
-The game loads four of the families above from `assets/fonts/`, as WOFF2 subsets made from the files in `art/brand/fonts/` (same source, authors and licence: SIL Open Font License 1.1, which allows redistribution without attribution on screen; none of the four declares a Reserved Font Name, so the subsets keep the family names). Each licence text is beside its font.
+The game loads the four families above from `assets/fonts/`, as WOFF2 subsets made from the files in `art/brand/fonts/` (same source, authors and licence: SIL Open Font License 1.1, which allows redistribution without attribution on screen; none of the four declares a Reserved Font Name, so the subsets keep the family names). Each licence text is beside its font.
 
 | File | From | Glyphs kept | Size | Licence text |
 |---|---|---|---|---|
