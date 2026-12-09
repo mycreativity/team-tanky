@@ -86,15 +86,17 @@ test('fellMax 0 turns the felling off: one pine in the way refuses', () => {
   try { assert.equal(canPlace(m, 0, 'workshop', home.x, home.z), false); } finally { RULES.build.fellMax = was; }
 });
 
-test('strict (the computer): a pine in the way refuses where the human rules fell it; the stored position is the wire\'s', () => {
+test('strict (the computer): a pine in the way refuses, a wood too; a felling building is stored as the wire rounds it', () => {
   const m = matchOn(sited({ props: [pine(home.x + 9, home.z + 3)] }));
-  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, { strict: true }), false);
   assert.equal(canPlace(m, 0, 'workshop', home.x, home.z), true);
-  const level = sited();
-  const clean = matchOn(level);
-  assert.equal(canPlace(clean, 0, 'workshop', home.x, home.z, { strict: true }), true); // nothing in the way: the same spot
-  const r = orderPlace(clean, 0, 'workshop', home.x, home.z);
-  const s = clean.structures.find((k) => k.id === r.id);
+  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, { strict: true }), false, 'strict fells nothing');
+  const wood = [0, 1, 2, 3, 4, 5].map((i) => pine(home.x + 6 + (i % 3) * 2, home.z + (i < 3 ? 6 : -6)));
+  assert.equal(canPlace(matchOn(sited({ props: wood })), 0, 'workshop', home.x, home.z, { strict: true }), false, 'a wood refuses for the computer too');
+  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, { strict: true }), canPlace(m, 0, 'workshop', home.x, home.z, { strict: true, connect: false }));
+  const level = sited({ props: [pine(home.x + 9, home.z + 3)] });
+  const felling = matchOn(level);
+  const r = orderPlace(felling, 0, 'workshop', home.x, home.z); // it fells: stored as the wire rounds it
+  const s = felling.structures.find((k) => k.id === r.id);
   assert.equal(s.x, Math.round(s.x * 100) / 100);
   assert.equal(s.heading, Math.round(s.heading * 1000) / 1000);
 });

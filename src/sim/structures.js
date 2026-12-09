@@ -281,7 +281,7 @@ export function canPlace(match, side, kind, x, z, { connect = true, strict = fal
   if (!anchors(match, side, kind).some((a) => baseDistance(a, fp.x, fp.z) <= RULES.build.radius)) return false;
   const region = hqRegion(match, nav, side);
   if (!region) return false;
-  // The pines this one would fell (not the ones already gone); the computer's strict rules fell none, so refuse when any stands there.
+  // The pines this one would fell (not the ones already gone); more than fellMax (a wood) refuse, also for the computer's strict rules.
   const trees = propsUnder(level, fp).trees.filter((t) => !nav.felled?.has(t.id));
   if (trees.length > (strict ? 0 : RULES.build.fellMax)) return false;
   const gone = new Set(trees.map((t) => t.id)); // felled by this one
@@ -353,7 +353,9 @@ export function orderPlace(match, side, kind, x, z) {
   match.money[side] -= rule.cost;
   const fp = footprint(match.level, kind, x, z);
   // As the wire carries it (protocol.js: x, z to 1/100 m, heading to 1/1000), so the page fells the same trees from what it is told.
-  fp.x = Math.round(fp.x * 100) / 100; fp.z = Math.round(fp.z * 100) / 100; fp.heading = Math.round(fp.heading * 1000) / 1000;
+  // As the wire carries it (protocol.js: x, z to 1/100 m, heading to 1/1000), so the page fells the same trees from what it is told. Only where
+  // it fells: the rounding is a tiny change that sends a whole duel another way, and nothing else on the page depends on it.
+  if (propsUnder(match.level, fp).trees.length) { fp.x = Math.round(fp.x * 100) / 100; fp.z = Math.round(fp.z * 100) / 100; fp.heading = Math.round(fp.heading * 1000) / 1000; }
   match.structures ??= [];
   const s = {
     id: STRUCTURE_ID + (match.nextStructure ?? 0), side, kind, ...fp,
