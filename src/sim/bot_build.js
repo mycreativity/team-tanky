@@ -16,11 +16,11 @@ export function pickSite(match, side, kind, prefer = 'behind') {
   if (!STRUCTURES[kind]) return null;
   const enemy = match.hqs[1 - side], sites = [];
   for (const c of candidateHexes(match, side, kind)) {
-    if (!canPlace(match, side, kind, c.x, c.z, { connect: false })) continue;
+    if (!canPlace(match, side, kind, c.x, c.z, { connect: false, strict: true })) continue;
     const d = Math.hypot(c.x - enemy.x, c.z - enemy.z);
     sites.push({ ...c, score: prefer === 'front' ? d - HIGH_GROUND * sampleHeight(match.level, c.x, c.z) : -d });
   }
   sites.sort((a, b) => a.score - b.score || a.r - b.r || a.q - b.q);
-  for (const s of sites.slice(0, FULL_CHECKS)) if (canPlace(match, side, kind, s.x, s.z)) return { type: 'place', kind, x: s.x, z: s.z };
+  for (const s of sites.slice(0, FULL_CHECKS)) if (canPlace(match, side, kind, s.x, s.z, { strict: true })) return { type: 'place', kind, x: s.x, z: s.z };
   return null;
 }

@@ -28,6 +28,9 @@ import { buildNavGrid } from '../world/navgrid.js';
 import { HEX_FLAT, hexSize, hexShares, navMask } from '../world/hexgrid.js';
 
 const LINE_PX = 1.6; // line width on screen
+const PLACE_LINE_PX = 1.0; // placement edges, thinner than the debug grid's
+const PLACE_NEAR = 12, PLACE_FADE = 50; // metres from the ghost: full strength inside the first, the far strength from the second
+const PLACE_FAR = 0.35, PLACE_IDLE = 0.6; // strength far from the ghost; with no ghost yet
 const FADE_PX = [4, 12]; // a hex narrower than the first on screen has no lines; fully drawn from the second
 
 export const GRID_PARS = /* glsl */ `
@@ -40,6 +43,7 @@ uniform vec4 uHexTable;  // q0, r0, nq, nr
 #ifdef TERRAIN_PLACE
 uniform sampler2D uPlaceHex; // per hex: r 255 fits, g 255 does not, a 255 in the placement area
 uniform vec4 uPlaceTable;    // q0, r0, nq, nr
+uniform vec3 uPlaceFocus;    // the ghost's x, z and 1 (0: no ghost yet: an even, faint overlay)
 #endif
 #if defined(TERRAIN_GRID) || defined(TERRAIN_PLACE)
 uniform vec2 uHexDim;    // metres across the flats, circumradius
@@ -75,9 +79,11 @@ export const GRID_MAIN = /* glsl */ `
       vec2 pp = pxz - gridHexCenter(pqr);
       vec3 ppr = vec3(abs(pp.x), abs(dot(pp, vec2(0.5, 0.8660254))), abs(dot(pp, vec2(-0.5, 0.8660254))));
       float pedge = uHexDim.x * 0.5 - max(ppr.x, max(ppr.y, ppr.z));
-      float pline = 1.0 - smoothstep(0.0, max(length(fwidth(pxz)) * ${LINE_PX.toFixed(1)}, 0.15), pedge);
-      outgoingLight = mix(outgoingLight, pc, ph.r > 0.5 ? 0.38 : 0.22);
-      outgoingLight = mix(outgoingLight, mix(pc, vec3(1.0), 0.25), 0.85 * pline);
+      float pline = 1.0 - smoothstep(0.0, max(length(fwidth(pxz)) * ${PLACE_LINE_PX.toFixed(1)}, 0.1), pedge);
+      // full strength near the ghost, fading with the distance to it (t69); without a ghost an even, faint overlay
+      float pk = uPlaceFocus.z > 0.5 ? mix(${PLACE_FAR.toFixed(2)}, 1.0, 1.0 - smoothstep(${PLACE_NEAR.toFixed(0)}.0, ${PLACE_FADE.toFixed(0)}.0, distance(pxz, uPlaceFocus.xy))) : ${PLACE_IDLE.toFixed(2)};
+      outgoingLight = mix(outgoingLight, pc, (ph.r > 0.5 ? 0.2 : 0.16) * pk);
+      outgoingLight = mix(outgoingLight, mix(pc, vec3(1.0), 0.25), 0.5 * pk * pline);
     }
   }
 }
@@ -141,6 +147,7 @@ export function createGridOverlay(level) {
     uHexDim: { value: new THREE.Vector2(HEX_FLAT, hexSize(HEX_FLAT)) },
     uPlaceHex: { value: blank },
     uPlaceTable: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uPlaceFocus: { value: new THREE.Vector3(0, 0, 0) },
   };
   let place = null; // the placement texture
   let made = null;
@@ -182,6 +189,8 @@ export function createGridOverlay(level) {
       uniforms.uPlaceHex.value = place;
       uniforms.uPlaceTable.value.set(q0, r0, nq, nr);
     },
+    /** The ghost's ground point the overlay is strongest at; null (no ghost) gives an even faint overlay. */
+    setPlacementFocus(x, z) { uniforms.uPlaceFocus.value.set(x ?? 0, z ?? 0, x === null || x === undefined ? 0 : 1); },
     /** After a lost WebGL context: the textures are made again from the nav data. */
     rebuild() { if (made) { made.mask.dispose(); made.share.dispose(); made = null; build(); } },
   };

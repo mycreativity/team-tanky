@@ -266,6 +266,7 @@ async function main() {
     shadowPass: () => stage.shadowPass,
   });
   stage.scene.add(props.group);
+  stage.setPropHidden = props.setHidden; // a placed building clears the trees under it (structure_view.js)
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   const bases = createBaseView(stage, level, await baseModels);

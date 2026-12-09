@@ -58,7 +58,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
     pick(kind) {
       if (!playing()) return;
       if (cardStateInto(kind, match().money[side()], liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null;
+      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null; terrain?.setPlacementFocus?.(null);
       cues?.fire('button');
     },
     confirm() {
@@ -87,6 +87,7 @@ export function createSandboxBuild({ level, terrain, structView, cues, match, si
       if (!placing) return false;
       if (!ground) return true;
       const fp = footprint(level, placing, ground.x, ground.z);
+      terrain?.setPlacementFocus?.(fp.x, fp.z); // the overlay is strongest where the finger is
       if (canPlace(match(), side(), placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
       else { cues?.fire('refused'); if (ghost) badUntil = clock + REFUSED_FOR; }
       return true;
