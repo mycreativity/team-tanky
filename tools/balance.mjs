@@ -5,7 +5,8 @@
 // of `far`) gets no orders and fires at what comes in range.
 //
 //   node tools/balance.mjs [seeds]           default 40 seeds per case (at 20 a win share swings by about 10 points)
-//   node tools/balance.mjs --bots [seeds]    bot against bot duels on the three islands, default 8
+//   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
+//                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //
 // Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500
 // against 500, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
@@ -23,7 +24,7 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage), the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels).
+// bought by kind (light / heavy / salvage / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels).
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
@@ -132,15 +133,16 @@ export function measure(arena, c, seeds) {
 }
 
 /** `seeds` bot-against-bot duels on each of `names`: one row per level {name, wins, reasons, bought, salvaged, time}. */
-export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
+export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artillery = true } = {}) {
   const rows = [];
   for (const name of names) {
     const level = await loadLevelFromDisk(ROOT, name);
-    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [{ light: 0, heavy: 0, salvage: 0 }, { light: 0, heavy: 0, salvage: 0 }];
+    const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [0, 1].map(() => ({ light: 0, heavy: 0, salvage: 0, buggy: 0, artillery: 0 })), volleys = [0, 0];
     let time = 0, hqsDown = 0;
+    const lengths = [];
     for (let seed = 1; seed <= seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
-      const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
+      const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s, artillery })));
       while (!m.result && m.time < RULES.matchTime + 1) {
         for (const d of drivers) d.step(m);
         stepMatch(m);
@@ -151,25 +153,27 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
       }
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
-      time += m.time;
+      time += m.time; lengths.push(m.time);
+      for (const s of [0, 1]) volleys[s] += m.stats[s].volleys ?? 0;
       hqsDown += m.hqs.filter((h) => h.hp <= 0).length;
     }
-    rows.push({ name, wins, reasons, bought, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, hqsDown });
+    lengths.sort((a, b) => a - b);
+    rows.push({ name, wins, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median: lengths[lengths.length >> 1], hqsDown });
   }
   return rows;
 }
 
 export function botTable(rows) {
-  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage}`;
+  const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.artillery}`;
   return [
-    '| level | wins 0 / 1 | reasons | HQs down | length s | bought light / heavy / salvage, side 0 | side 1 | money salvaged per duel, side 0 / 1 |',
-    '|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${r.hqsDown} | ${r.time.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+    '| level | wins 0 / 1 | reasons | HQs down | length s (mean / median) | bought light / heavy / salvage / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');
 }
 
 async function main() {
-  if (process.argv[2] === '--bots') return console.log(botTable(await botDuels(Number(process.argv[3]) || 8)));
+  if (process.argv[2] === '--bots') return console.log(botTable(await botDuels(Number(process.argv[3]) || 8, undefined, { artillery: !process.argv.includes('--no-artillery') })));
   const seeds = Number(process.argv[2]) || 40;
   const t0 = performance.now();
   console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death`);

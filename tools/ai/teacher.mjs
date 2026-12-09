@@ -1,12 +1,19 @@
 // The teacher (story 12): the scripted macro rules the computer player had before its learned policy, kept only to record
 // imitation data (tools/ai/record.mjs). Never used in the game: src/sim/bot.js asks ai/rts_bot.onnx. teacher(facts, mask)
 // returns an action index (bot_brain.js ACTIONS) from the facts bot.js gathers each macro tick; a choice the mask forbids is wait.
-// One action per tick, by priority: defend a hit base, start the strike, build (Workshop, upgrade, turret), buy, send the scouts.
+// One action per tick, by priority: defend a hit base, start the strike, fire a Scorpion volley, build (Workshop, upgrade, Rocket rack,
+// turret), buy, send the scouts.
+// The Scorpion (story 01, schema version 2): from UPGRADE_AT, with a finished level-1 or level-2 Workshop and no Scorpion, while calm,
+// not defending, with SAVE_ARMY gun units and not outnumbered, it saves (buys no unit but a salvage tank) for the upgrade (upgradeCost)
+// and then the Scorpion (its price at the current money scale; #32's money x1000 is not in), upgrades once the upgrade is paid, buys
+// the Scorpion first thing at level 2 (again after it is lost), fires every volley it may, and buys the Rocket rack once it has a
+// Scorpion and money for rackCost plus RACK_RESERVE. Measured on island_03 (seeds 1-48, old opening): saving only with an army of
+// STRIKE_MIN, or upgrading only with the Scorpion's money too, bought 0-3 Scorpions in 48 duels; this rule buys one in most.
 
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
 import { canAfford } from '../../src/sim/money.js';
-import { ACTION, BUGGY_MAX, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
+import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
 
 export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
 const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
@@ -18,8 +25,10 @@ const RESERVE = 50; // money kept back after RESERVE_AFTER (and for the upgrade 
 const RESERVE_AFTER = 60; // seconds into the match from which RESERVE is kept back
 export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
 const TURRET_AT = 300; // seconds into the match: turrets even without a Workshop
-const TURRET_HURT = 60; // seconds after a hit on its HQ in which it builds turrets
+const TURRET_HURT = RECENT; // seconds after a hit on its HQ (and after an enemy seen near it: bot_brain.js threat_recent) in which it builds turrets
 const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the rocket turret
+const SAVE_ARMY = 1; // gun units it must have to save for the Scorpion
+const RACK_RESERVE = 150; // money left after buying the Rocket rack
 
 /** The rule bot's macro choice for facts `f` (see the header). */
 export function teacher(f, mask) {
@@ -28,11 +37,16 @@ export function teacher(f, mask) {
   // Defend whenever it may (bot.js keeps it going while the base is hit).
   if (ok('defend_base')) return ACTION.defend_base; // the mask: hit in the last DEFEND_FOR s, a raider seen, not defending yet
   if ((f.fighting >= STRIKE_MIN || (now >= STRIKE_AT && f.fighting >= 2)) && ok('attack_enemy')) return ACTION.attack_enemy;
-  // Build: the Workshop once it has had a salvage tank, the upgrade from minute 4, turrets only while its HQ is being hit.
-  const ws = RULES.structure.workshop;
+  if (ok('fire_volley')) return ACTION.fire_volley; // story 01: every volley it may
+  // Build: the Workshop once it has had a salvage tank, the upgrade from minute 4, the Scorpion at once, the Rocket rack once it has one,
+  // turrets only while its HQ is being hit and an enemy was seen near it lately (story 01: not against a Scorpion's volleys, which no
+  // turret reaches; without this the teacher built 235 gun turrets in 48 duels instead of 29).
+  const ws = RULES.structure.workshop, scorpions = f.own.artillery ?? 0;
   if (f.everSalvage && calm && money >= ws.cost && ok('place_workshop')) return ACTION.place_workshop;
-  if (calm && now >= UPGRADE_AT && money >= ws.upgradeCost + RESERVE + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
-  if (hqUp && calm && (f.ws?.built >= 1 || now >= TURRET_AT) && now - f.hqHurtAt <= TURRET_HURT && f.turrets < RULES.turretCap) {
+  if (f.ws?.level === 1 && calm && now >= UPGRADE_AT && money >= ws.upgradeCost + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
+  if (ok('buy_scorpion')) return ACTION.buy_scorpion;
+  if (f.ws?.level === 2 && scorpions > 0 && calm && money >= ws.rackCost + RACK_RESERVE + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
+  if (hqUp && calm && (f.ws?.built >= 1 || now >= TURRET_AT) && now - f.hqHurtAt <= TURRET_HURT && now - f.threatAt <= TURRET_HURT && f.turrets < RULES.turretCap) {
     const a = now - f.heavySeenAt <= TURRET_SEEN ? 'place_rocket_turret' : 'place_gun_turret';
     const kind = a === 'place_rocket_turret' ? 'rocketTurret' : 'gunTurret';
     if (money >= RULES.structure[kind].cost + RESERVE + f.owed && ok(a)) return ACTION[a];
@@ -65,6 +79,15 @@ function buyChoice(f, calm, hqUp) {
   if (KINDS[kind].buyAt === 'workshop' && f.wsLevel < KINDS[kind].needLevel) kind = 'light';
   if (rush || (!f.combat && !canAfford(money, kind))) kind = 'light';
   if (saving && !rush && f.combat) return null;
+  if (!rush && savingScorpion(f, calm)) return null;
   const reserve = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
   return canAfford(money - reserve, kind) ? kind : null;
+}
+
+/** Saving for the upgrade and the Scorpion (see the header): a finished Workshop below the Scorpion's level or without one, from
+ * UPGRADE_AT, calm, no defence on, an army of STRIKE_MIN not outnumbered, and no Scorpion alive or wanted beyond ARTY_MAX. */
+export function savingScorpion(f, calm) {
+  const ws = f.ws;
+  return !!(ws && ws.built >= 1 && ws.level <= 2) && (f.own.artillery ?? 0) < ARTY_MAX && f.needsLevel2 && !f.noArtillery && f.now >= UPGRADE_AT
+    && calm && f.now >= f.defendUntil && f.combat >= SAVE_ARMY && f.foeGuns <= f.combat;
 }

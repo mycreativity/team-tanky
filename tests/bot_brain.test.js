@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { ACTION, ACTIONS, MODEL_KINDS, OBSERVATION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
+import { ACTION, ACTIONS, MODEL_KINDS, OBSERVATION, SCHEMA_VERSION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
 import { parseOnnx } from '../src/sim/onnx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -27,14 +27,20 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   assert.deepEqual(s.actions.map((a) => a.name), ACTIONS);
   assert.deepEqual(s.observation.map((o) => o.name), OBSERVATION.map((o) => o.name));
   assert.equal(new Set(s.observation.map((o) => o.name)).size, s.observation.length, 'unique observation names');
-  // The per-kind blocks follow MODEL_KINDS, the kinds the model was trained on (kinds.js order; story 01's Scorpion is not one: the
-  // rule overlay in bot.js plays it until the model is retrained with it).
+  // The per-kind blocks follow MODEL_KINDS, the version-1 kinds (kinds.js order); story 01's Scorpion was appended in version 2, so
+  // every version-1 input and action keeps its place.
   assert.deepEqual(MODEL_KINDS, UNIT_KINDS.filter((k) => MODEL_KINDS.includes(k)), 'MODEL_KINDS are kinds of kinds.js, in its order');
-  assert.ok(!MODEL_KINDS.includes('artillery'), 'the Scorpion is not in the trained schema (version 1)');
-  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), MODEL_KINDS.map((k) => `buy_${k}`));
+  assert.equal(SCHEMA_VERSION, 2);
+  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), [...MODEL_KINDS.map((k) => `buy_${k}`), 'buy_scorpion']);
+  assert.deepEqual(ACTIONS.slice(-2), ['buy_scorpion', 'fire_volley'], 'the Scorpion\'s actions at the end');
+  assert.deepEqual(ACTIONS.slice(0, 12), ['wait', 'buy_light', 'buy_heavy', 'buy_salvage', 'buy_buggy', 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout'], 'version 1 in place');
+  const names = OBSERVATION.map((o) => o.name), v1 = names.indexOf('spare_rocket_turret');
+  assert.deepEqual(names.slice(v1 + 1, v1 + 3), ['own_artillery', 'enemy_artillery'], 'the Scorpion\'s inputs after the version-1 features');
+  assert.ok(names.slice(-2).every((n) => n.startsWith('valid_')) && names.at(-1) === 'valid_fire_volley', 'the mask inputs last');
   for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
     const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));
-    assert.deepEqual(names, MODEL_KINDS.map((k) => pre + k), `${pre}* follow MODEL_KINDS`);
+    const kinds = pre === 'own_' || pre === 'enemy_' ? [...MODEL_KINDS, 'artillery'] : MODEL_KINDS; // version 2: own_ / enemy_artillery appended
+    assert.deepEqual(names, kinds.map((k) => pre + k), `${pre}* follow MODEL_KINDS (and the Scorpion's, appended)`);
   }
 });
 
@@ -107,7 +113,7 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   const ws = { ...rich, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 };
   assert.ok(valid(ws).includes('buy_heavy') && !valid(ws).includes('place_workshop'), 'the Bison needs a finished Workshop; one Workshop');
   assert.ok(!valid({ ...ws, ws: { built: 0.5, level: 1, upgrade: 0 }, wsLevel: 1 }).includes('buy_heavy'), 'not while it rises');
-  assert.ok(!valid(ws).includes('upgrade_workshop'), 'no kind needs level 2 yet: the upgrade buys nothing');
+  assert.ok(!valid(ws).includes('upgrade_workshop'), 'nothing to buy at level 2 (needsLevel2 false: no Scorpion, `artillery: false`): no upgrade');
   assert.ok(!valid({ ...rich, own: { salvage: 2 } }).includes('buy_salvage') && !valid({ ...rich, own: { buggy: 2 } }).includes('buy_buggy'), 'salvage and scout caps');
   assert.ok(!valid({ ...rich, turrets: RULES.turretCap }).some((a) => a.endsWith('_turret')), 'the turret cap');
   assert.ok(!valid({ ...rich, placeAt: 101 }).some((a) => a.startsWith('place_')), 'a placement retry pending');
@@ -119,7 +125,18 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(valid(hit).includes('defend_base'), 'defend: hit lately, a raider seen');
   assert.ok(!valid({ ...hit, fighting: 0 }).includes('defend_base') && !valid({ ...hit, raiderNear: false }).includes('defend_base'), 'someone to send, someone to answer');
   assert.ok(!valid({ ...hit, hqHurtAt: 80 }).includes('defend_base') && !valid({ ...hit, defendUntil: 110 }).includes('defend_base'), 'not long after the hit, not while defending');
-  assert.ok(valid({ ...ws, needsLevel2: true }).includes('upgrade_workshop'), 'the upgrade once a kind needs level 2');
+  assert.ok(!valid({ ...ws, needsLevel2: true }).includes('upgrade_workshop'), 'not before minute 4 (story 06)');
+  const late = { ...ws, now: 300, lastMacroAt: 298.5, needsLevel2: true };
+  assert.ok(valid(late).includes('upgrade_workshop'), 'the upgrade once a kind needs level 2, from minute 4');
+  // Story 01: the Scorpion (schema version 2).
+  const l2 = { ...late, ws: { built: 1, level: 2, upgrade: 0 }, wsLevel: 2 };
+  assert.ok(!valid(late).includes('buy_scorpion') && valid(l2).includes('buy_scorpion'), 'the Scorpion at a level-2 Workshop');
+  assert.ok(!valid({ ...l2, own: { artillery: 1 } }).includes('buy_scorpion'), 'one Scorpion at most (ARTY_MAX)');
+  assert.ok(!valid({ ...l2, noArtillery: true }).includes('buy_scorpion'), '`artillery: false`: none');
+  assert.ok(!valid(l2).includes('upgrade_workshop') && valid({ ...l2, own: { artillery: 1 } }).includes('upgrade_workshop'), 'the Rocket rack only with a Scorpion');
+  assert.ok(!valid({ ...l2, own: { artillery: 1 }, ws: { built: 1, level: 3, upgrade: 0 }, wsLevel: 3 }).includes('upgrade_workshop'), 'level 3 is the last');
+  assert.ok(!valid(l2).includes('fire_volley') && valid({ ...l2, artyReady: 1 }).includes('fire_volley'), 'a volley when a Scorpion is ready');
+  assert.ok(!valid({ ...l2, artyReady: 1, noArtillery: true }).includes('fire_volley'));
   assert.ok(valid(facts({ idleScouts: 1 })).includes('scout'), 'scout: a scout waits at home');
 });
 

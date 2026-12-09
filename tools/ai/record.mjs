@@ -47,8 +47,15 @@ function vary(f, rng) {
   if (p(0.1)) g.foeHp = rng() * 2000;
   if (p(0.05)) g.placing = !g.placing;
   if (p(0.1)) g.buggyAt = f.now + rng() * 120 - 60;
-  if (p(0.3)) g.needsLevel2 = true; // no level-2 kind exists yet (story 01's Scorpion): the upgrade is still learned
   if (p(0.15) && g.ws) g.ws = { ...g.ws, built: 1 };
+  if (p(0.05)) g.hqHp = 0; // story 11: its HQ down, only the Workshop builds (rare in the duels)
+  // Story 01 (schema version 2): the Scorpion, its Workshop level and its volleys.
+  if (p(0.15) && g.ws?.built >= 1) g.ws = { ...g.ws, level: 1 + Math.floor(rng() * 3), upgrade: 0 };
+  if (g.ws) g.wsLevel = g.ws.built >= 1 ? g.ws.level : 0;
+  if (p(0.15)) g.own.artillery = +(rng() < 0.5);
+  if (p(0.1)) g.foe = { ...g.foe, artillery: Math.floor(rng() * 2) };
+  if (p(0.15)) { g.artyReady = (g.own.artillery ?? 0) > 0 && rng() < 0.7 ? 1 : 0; g.artyGroup = g.artyReady > 0 && rng() < 0.5; }
+  if ((g.own.artillery ?? 0) === 0) { g.artyReady = 0; g.artyGroup = false; } // no Scorpion, no volley
   return g;
 }
 const lines = [];

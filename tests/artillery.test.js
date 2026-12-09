@@ -15,6 +15,10 @@ import { orderUpgrade, structureMaxHp } from '../src/sim/structures.js';
 import { eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
 import { decodeFull, encodeFull, parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createBot } from '../src/sim/bot.js';
+import { matchBusy } from '../src/sim/combat.js';
+import { teacher } from '../tools/ai/teacher.mjs';
+
+const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 
 const R = RULES.artillery;
 const level = fixtureLevel();
@@ -204,6 +208,33 @@ test('two runs with the same seed agree (rockets draw from the match rng only)',
   assert.equal(once(), once());
 });
 
+test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is still; its unfold, fold, volley and reload are busy only while they run', () => {
+  const m = setup();
+  m.mode = 'sandbox';
+  const t = scorpion(m);
+  until(m, () => !matchBusy(m), 10); // the pod settles at rest (heading + PI) and stays there
+  assert.equal(matchBusy(m), false, 'packed, at rest: still');
+  run(m, 1);
+  assert.equal(matchBusy(m), false, 'and stays still');
+  orderDeploy(m, 0, [1], true);
+  assert.equal(matchBusy(m), true, 'a deploy wanted');
+  stepMatch(m);
+  assert.equal(matchBusy(m), true, 'unfolding');
+  until(m, () => t.deploy === 2, 10);
+  assert.equal(matchBusy(m), false, 'deployed, loaded, no order: still (the pod holds where it is)');
+  orderFire(m, 0, [1], 220, 140);
+  assert.equal(matchBusy(m), true, 'a fire order');
+  until(m, () => !t.fire && !t.volley && t.reload > 0, 20);
+  assert.equal(matchBusy(m), true, 'reloading');
+  assert.ok(until(m, () => !matchBusy(m), R.reload * 2) < R.reload * 2, 'still again once the shells landed and it reloaded');
+  assert.equal(t.reload, 0);
+  orderDeploy(m, 0, [1], false);
+  stepMatch(m);
+  assert.equal(matchBusy(m), true, 'folding');
+  assert.ok(until(m, () => !matchBusy(m), 10) < 10, 'packed and the pod back at rest: still');
+  assert.equal(t.deploy, 0);
+});
+
 test('the wire: protocol 2, the fire and deploy orders parse; bad ones do not', () => {
   assert.equal(PROTOCOL_VERSION, 2);
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
@@ -213,28 +244,58 @@ test('the wire: protocol 2, the fire and deploy orders parse; bad ones do not', 
   }
 });
 
-test('the rule bot: upgrades and buys a Scorpion only with the money for both, then fires it at the enemy HQ', () => {
+test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 4, buys a Scorpion at level 2, fires it at the enemy HQ; the Rocket rack only with one', () => {
   const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
   m.tanks = [];
   const ws = giveWorkshop(m, 0);
-  const bot = createBot(0, { seed: 5 });
+  const bot = createBot(0, { seed: 5, ...TEACH });
   const orders = (seconds) => {
     const out = [];
     for (let i = 0; i < Math.round(seconds / SIM_DT); i++) { out.push(...bot.think(m)); m.time += SIM_DT; }
     return out;
   };
-  m.time = 300;
-  m.money[0] = RULES.structure.workshop.upgradeCost + RULES.cost.artillery - 1;
-  assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not with money for the upgrade alone');
+  m.time = 200;
   m.money[0] = 2000;
-  const up = orders(20).find((o) => o.type === 'upgrade');
-  assert.ok(up, 'upgrades with the Scorpion\'s money too');
+  assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not before minute 4 (the mask)');
+  m.time = 300;
+  m.money[0] = RULES.structure.workshop.upgradeCost - 1;
+  assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without the money');
+  m.money[0] = 2000;
+  const up = orders(10).find((o) => o.type === 'upgrade');
+  assert.ok(up && up.why === 'upgrade', 'upgrades for the Scorpion');
   ws.level = 2;
-  assert.ok(orders(20).some((o) => o.type === 'buy' && o.kind === 'artillery'), 'buys a Scorpion at level 2');
+  assert.ok(orders(10).some((o) => o.type === 'buy' && o.kind === 'artillery'), 'buys a Scorpion at level 2');
   const s = createTank({ id: 77, side: 0, kind: 'artillery', x: m.hqs[0].x + 30, z: m.hqs[0].z });
   m.tanks.push(s);
-  const fire = orders(20).find((o) => o.type === 'fire');
-  assert.ok(fire && fire.ids.includes(77), 'fires it');
-  assert.ok(Math.hypot(fire.x - m.hqs[1].x, fire.z - m.hqs[1].z) <= 3, 'at the enemy HQ');
+  const out = orders(10), fire = out.find((o) => o.type === 'fire');
+  assert.ok(fire && fire.ids.includes(77) && fire.why === 'volley', 'fire_volley fires it');
+  assert.ok(Math.hypot(fire.x - m.hqs[1].x, fire.z - m.hqs[1].z) <= 3, 'at the enemy HQ (nothing else seen)');
   assert.ok(orderFire(m, 0, fire.ids, fire.x, fire.z).ok, 'an order the match takes');
+  s.reload = 1000;
+  const later = orders(30);
+  assert.ok(!later.some((o) => o.type === 'fire'), 'not while it reloads');
+  assert.ok(later.some((o) => o.type === 'upgrade' && o.why === 'rack'), 'the Rocket rack once it has a Scorpion (UPGRADE_RETRY after the upgrade)');
+});
+
+test('the bot\'s spotter (story 01, story 04 scout): with a Scorpion its Hare holds in front of the enemy HQ, where the volleys land; without one it tours', async () => {
+  const { baseOf } = await import('../src/sim/match.js');
+  const watch = (withScorpion) => {
+    const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
+    const home = baseOf(level, 0), foe = baseOf(level, 1);
+    m.tanks = [createTank({ id: 5, side: 0, kind: 'buggy', x: home.x + 15, z: home.z })];
+    if (withScorpion) m.tanks.push(createTank({ id: 6, side: 0, kind: 'artillery', x: home.x + 10, z: home.z + 8 }));
+    const bot = createBot(0, { seed: 5, policy: () => 0 }); // the macro waits: no `scout` action sends the Hare
+    for (let i = 0; i < Math.round(8 / SIM_DT); i++) {
+      const o = bot.think(m).find((k) => k.type === 'move' && k.ids.includes(5));
+      if (o) {
+        const d = Math.hypot(foe.x - home.x, foe.z - home.z), front = { x: foe.x - (foe.x - home.x) / d * 70, z: foe.z - (foe.z - home.z) / d * 70 };
+        return Math.hypot(o.x - front.x, o.z - front.z);
+      }
+      m.time += SIM_DT;
+    }
+    return null;
+  };
+  const off = watch(true);
+  assert.ok(off !== null && off <= 15, `the spotter goes to the point 70 m in front of the enemy HQ (${off} m off)`);
+  assert.equal(watch(false), null, 'no Scorpion: the Hare waits for the macro\'s `scout`');
 });

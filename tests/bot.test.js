@@ -137,7 +137,10 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
   const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
-  const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
+  // Story 01 (schema version 2): the teacher now saves for, buys and fires the Scorpion; re-measured (BOT_TEACHER=1) it wins 31 / 17
+  // with 1 by destruction (114 Scorpions bought, 759 volleys in the 48); before the Scorpion it was 21 / 27 with 9. OLD_BASE and SLACK
+  // are unchanged: the model is held to the old rule bot's bar (see the story 01 report for why it falls short with the Scorpion).
+  const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, story 01 Scorpion): wins 31 / 17, 1 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
@@ -146,7 +149,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 and only with a Scorpion\'s money too (story 01), the model never', async () => {
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 (the mask); without the Scorpion (`artillery: false`) never', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const { match, events, logs } = duel(level, 3, { maxTime: 800 });
   for (const side of [0, 1]) {
@@ -160,12 +163,12 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
-  // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200 would buy nothing).
+  // Without the Scorpion (story 01) nothing it buys needs level 2: the mask never offers the upgrade (the 200 would buy nothing).
   const { logs: plain } = duel(level, 3, { maxTime: 800, botOpts: { artillery: false } });
-  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'the model alone never upgrades');
+  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
 });
 
-test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
+test('turrets (story 05): only once its HQ was hit (story 01: with an enemy seen near it lately, not by a far Scorpion\'s volleys), a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
   const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000-money state)
@@ -184,7 +187,20 @@ test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-fa
     }
     return null;
   };
+  /** An enemy light seen 30 m from its HQ for one think, then gone; 21 s later all is calm again (THREAT_FOR). */
+  const raid = () => {
+    const hq = m.hqs[0], foe = m.hqs[1], d = Math.hypot(foe.x - hq.x, foe.z - hq.z);
+    const e = createTank({ id: m.nextId++, side: 1, kind: 'light', x: hq.x + (foe.x - hq.x) / d * 30, z: hq.z + (foe.z - hq.z) / d * 30 });
+    m.tanks.push(e);
+    const before = bot.decisions;
+    for (let i = 0; i < 400 && bot.decisions === before; i++) { bot.think(m); m.time += SIM_DT; }
+    m.tanks.splice(m.tanks.indexOf(e), 1);
+    m.time += 21;
+  };
   assert.equal(place(), null, 'no turret while its HQ is not hit');
+  damageHq(m, m.hqs[0], 10, hqId(1));
+  assert.equal(place(), null, 'hit with no enemy seen near (a Scorpion\'s volley from afar): no turret');
+  raid();
   damageHq(m, m.hqs[0], 10, hqId(1));
   const gun = place();
   assert.equal(gun?.kind, 'gunTurret');
@@ -193,13 +209,14 @@ test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-fa
   assert.ok(orderPlace(m, 0, gun.kind, gun.x, gun.z).ok, 'a site the match accepts');
   // a Bison in sight, outside the 60 m threat radius: the next one is a rocket turret
   const dx = (foe.x - hq.x) / Math.hypot(foe.x - hq.x, foe.z - hq.z), dz = (foe.z - hq.z) / Math.hypot(foe.x - hq.x, foe.z - hq.z);
+  raid();
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: hq.x + dx * 72, z: hq.z + dz * 72 }));
   damageHq(m, m.hqs[0], 10, hqId(1));
   m.time += 25;
   const rocket = place(6);
   assert.equal(rocket?.kind, 'rocketTurret');
   m.money[0] = 5000;
-  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 25; }
+  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); raid(); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 4; }
   assert.ok((m.structures ?? []).filter((k) => /Turret$/.test(k.kind) && !k.ruin).length <= RULES.turretCap);
 });
 
