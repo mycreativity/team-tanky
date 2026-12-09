@@ -839,7 +839,12 @@ async function main() {
   }
   // The start screen's island pictures are decoded before the first frame (the loading screen fades out
   // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
-  if (play?.pictures) await Promise.race([play.pictures(), new Promise((r) => setTimeout(r, PICTURES_WAIT_MS))]);
+  // The start screen's two late faces (the size note and the tagline in Caveat Brush, the match length in Space Mono) too:
+  // without them the cards would show a fallback face first and then swap.
+  if (play?.pictures) {
+    const fonts = document.fonts ? ['400 20px "Caveat Brush"', '700 12px "Space Mono"'].map((f) => document.fonts.load(f).catch(() => {})) : [];
+    await Promise.race([Promise.all([play.pictures(), ...fonts]), new Promise((r) => setTimeout(r, PICTURES_WAIT_MS))]);
+  }
   requestRender();
 }
 
