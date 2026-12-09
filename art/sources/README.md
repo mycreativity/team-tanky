@@ -113,3 +113,23 @@ Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `art/BRAND.
 | Caveat Brush | `CaveatBrush-Regular.ttf` | Google Inc. (Impallari Type) | Round 3: handwritten notes and stickers |
 
 Round 3 also uses Nunito and Space Mono from round 2. All thirteen families stay while `art/brand/index.html` shows every round.
+
+## Fonts in the game (polish task 11)
+
+The game loads four of the families above from `assets/fonts/`, as WOFF2 subsets made from the files in `art/brand/fonts/` (same source, authors and licence: SIL Open Font License 1.1, which allows redistribution without attribution on screen; none of the four declares a Reserved Font Name, so the subsets keep the family names). Each licence text is beside its font.
+
+| File | From | Glyphs kept | Size | Licence text |
+|---|---|---|---|---|
+| `RubikDirt-Regular.woff2` | `RubikDirt-Regular.ttf` | U+0020 to U+005F (capitals, digits, punctuation), `{ \| } ~`, `· – ’ …` | 150 KB | `OFL-rubikdirt.txt` |
+| `Nunito-VF.woff2` (variable weight) | `Nunito-VF.ttf` | Basic Latin, Latin-1 letters, `· × – — ‘ ’ “ ” … •` | 26 KB | `OFL-nunito.txt` |
+| `SpaceMono-Bold.woff2` | `SpaceMono-Bold.ttf` | Basic Latin, `· × – — ‘ ’ “ ” … •` | 11 KB | `OFL-spacemono.txt` |
+| `CaveatBrush-Regular.woff2` | `CaveatBrush-Regular.ttf` | the same | 56 KB | `OFL-caveatbrush.txt` |
+
+Made with fontTools 4 (`pip install fonttools brotli`), for example:
+
+```sh
+pyftsubset art/brand/fonts/RubikDirt-Regular.ttf --unicodes="U+0020-005F,U+007B-007E,U+00B7,U+2013,U+2019,U+2026" --flavor=woff2 --layout-features=kern --output-file=assets/fonts/RubikDirt-Regular.woff2
+pyftsubset art/brand/fonts/Nunito-VF.ttf --unicodes="U+0020-007E,U+00A0,U+00A9,U+00B7,U+00C0-00FF,U+00D7,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2022,U+2026" --flavor=woff2 --layout-features=kern,liga,tnum,lnum --output-file=assets/fonts/Nunito-VF.woff2
+```
+
+Space Mono and Caveat Brush use the Nunito list without U+00C0-00FF and with the default features. `assets/ui/mark.svg` and `assets/ui/host.svg` are copies of `art/brand/mark.svg` and `host.svg` (made by `art/brand/make_svgs.py`); `assets/ui/kit-light.jpg` and `kit-dark.jpg` are the game's own screenshots of island_03 (the `?kit` page's grounds).

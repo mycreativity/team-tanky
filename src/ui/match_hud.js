@@ -16,7 +16,7 @@
 //     middle (your team and side in your colour, the goal under it) and the turn line under
 //     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
-//   - the end screen once there is a result: "You win" / "You lose" / "Draw", the reason in
+//   - the end screen once there is a result: "A winner!" / "Knocked out" / "Nobody wins tonight", the reason in
 //     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
 //     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
 //     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it

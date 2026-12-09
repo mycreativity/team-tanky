@@ -76,7 +76,7 @@
   --text-banner: 24px;
   --text-title: 26px;             /* a sheet's title */
   --text-result: 44px;            /* the end card's title */
-  --text-result-s: 34px;          /* the same on a phone in landscape */
+  --text-result-s: 30px;          /* the same on a phone in landscape */
   --text-wordmark: 54px;
   --text-wordmark-s: 40px;
   /* radius */
@@ -639,7 +639,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .buy-button .buy-build { top: 0; bottom: auto; visibility: hidden; }
 #controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--lime); transform: scaleX(0); transform-origin: left center; }
 /* The Workshop (story 06): a locked kind shows a lock and the building it needs in place of its picture and price. */
-#controls .buy-button .buy-lock { display: none; align-items: center; gap: var(--space-1); margin-bottom: 2px; font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); text-align: left; color: var(--on-glass); pointer-events: none; }
+#controls .buy-button .buy-lock { display: none; align-items: center; gap: var(--space-1); max-width: 100%; margin-bottom: 2px; white-space: normal; font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); text-align: left; color: var(--on-glass); pointer-events: none; }
 #controls .buy-button .buy-lock .icon { flex: none; color: var(--on-glass-dim); }
 #controls .buy-button[data-state="locked"] :is(.buy-picture, .buy-price) { display: none; }
 #controls .buy-button[data-state="locked"] .buy-lock { display: flex; }
@@ -769,7 +769,9 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 /* A phone in landscape (about 340 to 390 px high): a tighter card, so the title, reason, statistics,
    [Rematch] and the island choice fit without scrolling. */
 @media (max-height: 430px) {
-  #match-end .match-end-card { padding: var(--space-4) var(--space-6) var(--space-4); }
+  /* The card sits under the match bar, not over it: the clock and both health bars stay in view. */
+  #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
+  #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
   #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
   #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
   #match-end .match-end-stats { margin-bottom: var(--space-4); }
@@ -1106,6 +1108,15 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #how-to-play .htp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2) var(--space-5); }
 #how-to-play .htp-cell { display: flex; flex-direction: column; align-items: center; text-align: center; }
 #how-to-play .htp-art { height: 68px; }
+/* A phone in landscape: all seven drawings in two rows of four (the last one takes the two cells
+   that are left), so nothing scrolls. */
+@media (max-height: 430px) and (min-width: 700px) {
+  #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
+  #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
+  #how-to-play .htp-art { height: 52px; }
+  #how-to-play .htp-cell:last-child { grid-column: span 2; }
+  #how-to-play .htp-panel .htp-roles { margin-top: 0; }
+}
 #how-to-play h3 { margin: var(--space-1) 0 2px; font: var(--weight-label) var(--text-l)/1.2 var(--font-body); }
 #how-to-play .htp-cell p { margin: 0; font-size: var(--text-xs); line-height: 1.3; color: var(--on-glass-dim); }
 #how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-xs); line-height: 1.3; text-align: center; color: var(--on-glass-dim); }
@@ -1309,6 +1320,28 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage-tall { height: 480px; }
 #kit .kit-stage :is(#loading, #play-overlay .play-card, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
+/* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules
+   (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
+   the two in step. */
+#kit .kit-stage #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
+#kit .kit-stage #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
+#kit .kit-stage #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
+#kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
+#kit .kit-stage #match-end .match-end-stats { margin-bottom: var(--space-4); }
+#kit .kit-stage #match-end .match-end-stats td { padding-top: 1px; }
+#kit .kit-stage #match-end .match-end-rematch { height: var(--tap); }
+#kit .kit-stage #match-end .level-choice { margin-top: var(--space-3); }
+#kit .kit-stage #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
+#kit .kit-stage #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
+#kit .kit-stage #how-to-play .htp-art { height: 52px; }
+#kit .kit-stage #how-to-play .htp-cell:last-child { grid-column: span 2; }
+#kit .kit-stage #how-to-play .htp-panel .htp-roles { margin-top: 0; }
+#kit .kit-stage #loading { gap: var(--space-3); }
+#kit .kit-stage #loading-mark { width: 56px; height: 56px; }
+#kit .kit-stage #play-overlay h1 { font-size: var(--text-wordmark-s); }
+#kit .kit-stage #play-overlay h1.is-result { font-size: var(--text-result-s); }
+#kit .kit-stage #play-overlay .play-card { padding: var(--space-5) var(--space-6) var(--space-3); }
+#kit .kit-stage #play-overlay :is(#play-button, #rematch-button) { margin-top: var(--space-4); }
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }

@@ -150,3 +150,13 @@ test('every icon is inline SVG in one stroke weight, drawn in currentColor', () 
   }
   assert.equal(icon('nothing'), '');
 });
+
+test('the kit\'s stages repeat the short-screen rules, so a stage shows what a phone shows', () => {
+  const blocks = [...css.matchAll(/@media \(max-height: 430px\)(?: and \(min-width: 700px\))? \{\n([\s\S]*?)\n\}\n/g)];
+  assert.equal(blocks.length, 3);
+  for (const [, body] of blocks) {
+    for (const line of body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+      assert.ok(css.includes(`#kit .kit-stage ${line}\n`), line);
+    }
+  }
+});

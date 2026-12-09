@@ -36,7 +36,7 @@ export const ON_AIR = 'On air';
 export const TAGLINE = 'The island is the arena.';
 export const STICKER = 'live from the arena';
 export const REASONS = {
-  base: 'Knocked out: a side lost every building.',
+  base: 'A side lost every building.',
   damage: 'Time is up: the side whose buildings took less damage wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The show was stopped.',
@@ -164,7 +164,7 @@ const ASKED = 'Waiting…';
  *   - the clock, point marks and score meters (`element`) only for a seated player while playing or at the end;
  *   - otherwise the end screen (`endElement`) is put away: update() with no result (the HUD
  *     hides its end screen only that way, and remembers what it showed) and endElement hidden,
- *     so an old "You win" card never covers [Play] after the lobby went back to idle;
+ *     so an old "A winner!" card never covers [Play] after the lobby went back to idle;
  *   - its [Rematch] button (.match-end-rematch) reads "Waiting…" and is disabled once this
  *     player asked, and is disabled while the connection is lost.
  * Writes only properties of the objects it is given (Node tests pass fakes). Returns whether
@@ -208,7 +208,7 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   const text = document.createElement('p');
   const button = document.createElement('button');
   button.type = 'button';
-  const button2 = document.createElement('button'); // [Play the computer], beside [Play online] on the idle card
+  const button2 = document.createElement('button'); // [Play the computer], beside [Enter the arena] on the idle card
   button2.type = 'button';
   button2.className = 'play-bot';
   const choiceRow = choiceRowElement((name) => onChoose(name));
