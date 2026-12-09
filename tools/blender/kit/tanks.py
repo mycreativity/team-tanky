@@ -4,8 +4,7 @@ armoured car and a tracked salvage (recovery) tank, after the owner's reference 
 spirit, not replicas of a real vehicle); the salvage tank has no sheet of its own. The kinds in
 PLAIN_KINDS are built in the smooth shape from shapes.py's blocks (bevelled plates, lofted shells,
 round wheels, linked tracks: smooth normals where the real thing is curved, crisp edges where
-plates meet, a narrow soft chamfer on the edges that catch the light); the others are still in
-the older faceted style until their turn comes.
+plates meet, a narrow soft chamfer on the edges that catch the light); every kind is in it now.
 
 Run headless from the repository root:
 
@@ -136,10 +135,26 @@ Shape language:
            Far: each tyre a plain 8-sided drum, the tub without chamfers or cockpit, the cage in 4-sided tubes
            (one cross tube), a 6-sided spare drum and the whip; the drum in the accent colour, a box receiver
            and a 6-sided barrel; no suspension, seats, engine or light bar.
-    artillery  the Scorpion (story 01), about 7.3 m long and 3.2 m wide: a six-wheeled truck, an armoured cab with a
-           sloped windscreen, a bed with a turntable carrying the launcher pod (six tube mouths in two rows, a side
-           stripe and a top plate in the accent colour), four stabiliser legs folded straight up in housings on the
-           bed's sides (leg_* nodes); its `gun` is the pod (pitch pivot at its rear end), its muzzle the tubes' centre
+    artillery  the Scorpion (story 01), about 7.3 m long and 3.26 m wide over the legs' foot pads: a six-wheeled rocket
+           launcher truck (an original design, not a replica), its tyres (16 sides, rubber round a steel disc, their
+           backs closed) on a steered axle under the cab and a tandem under the bed, mudguards bent round them. The
+           cab and the bed are two lofts along x with one section: the narrow chassis between the tyres, the wide
+           part over them, sides leaning in above the belt line, the top edges chamfered (soft). The armoured cab:
+           a long roof rounded into a sloped windscreen (two panes), a short cowl, a narrower nose (its corners
+           angled in plan) with round headlamps, a grille and a heavy bumper; side windows, steps, mirrors, a roof
+           hatch, a lamp bar, the accent roof plate, a whip antenna, an exhaust stack behind it. A rack of crates on
+           the bed behind the cab, fuel tanks and lockers under the deck plate, tread plates on the deck. The
+           turntable: a low round base with the accent band (the packed pod lies on it) and two cradle cheeks
+           rounded over the trunnions. The launcher pod (`gun`, its pitch pivot at its rear end): a bevelled box, a
+           frame round its front with six tube mouths in two rows (the tube walls standing proud, dark bores, the
+           rockets' noses in them; the muzzle at the rims' centre), two ribs, a side stripe and a top plate in the
+           accent colour, lifting lugs, a rear hatch. Four stabiliser legs (leg_* nodes) on outrigger beams under
+           the deck, folded straight up against housings on the bed's sides: a hinge, a sleeve, the inner leg and a
+           round foot pad (its sole LEG_LEN from the hinge). The pod sweeps 1.92 m round the turntable above the
+           deck: nothing on the bed stands in it.
+           Far: each tyre a plain 8-sided drum, the cab and bed lofts without their chamfer rings, one windscreen
+           pane, box mirrors, housings and bumper; an 8-sided turntable with the cheeks, the pod a box with the
+           stripes, the top plate and a dark tube face; each leg a strut and a pad; no mudguards, lamps or rack.
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -1286,14 +1301,15 @@ def arty_hull(s, far):
         add_hull(g, pts, P_METAL, glass)
     # the side's accent: a plate on the cab's roof (kept far, read from the game camera)
     (box_at if far else shapes.bevel_box)(g, (2.25, 0.25, 2.565), (0.7, 1.0, 0.04), P_FLAG, ac, **({} if far else {"bevel": 0.015}))
-    # the bumper (it sets the length), the rear hitch, the mirrors (they set the width), the whip (it sets the height)
+    # the bumper and the rear hitch (they set the length), the mirrors (on the far model they stand in for the near legs'
+    # foot pads, which set the width), the whip (it sets the height)
     (box_at if far else shapes.bevel_box)(g, (3.58, 0.0, 0.84), (0.22, 2.5, 0.3), P_METAL, steel, **({} if far else {"bevel": 0.05}))
     box_at(g, (-3.57, 0.0, 0.76), (0.14, 0.5, 0.16), P_METAL, steel)
     for side in (1, -1):
         box_at(g, (3.12, side * 1.56, 2.08), (0.07, 0.1, 0.38), P_METAL, steel)
     whip(g, 1.75, 0.95, 2.55, 1.3)
-    # the leg mounts: an outrigger beam out under the deck to each hinge, a housing (a back plate and two cheeks) the
-    # folded leg stands in; the rear ones stay clear of the pod's sweep (1.92 m round the turntable)
+    # the leg mounts: an outrigger beam out under the deck to each hinge, a housing plate the folded leg stands against;
+    # the rear ones stay clear of the pod's sweep (1.92 m round the turntable)
     for x, side in ARTY_LEGS.values():
         if far:
             box_at(g, (x, side * 1.31, 1.62), (0.5, 0.06, 0.72), P_HULL, pt)
@@ -1321,8 +1337,10 @@ def arty_hull(s, far):
     # behind the cab: an exhaust stack, a rack of crates on the bed
     shapes.tube(g, (1.45, -1.18, 1.2), (1.45, -1.18, 2.8), 0.08, 8, P_METAL, steel)
     shapes.bevel_box(g, (1.22, 0.0, deck + 0.26), (0.42, 1.9, 0.52), P_FIT, fit, bevel=0.04)
-    # a tread plate on the rear deck (low: the pod sweeps over it)
-    box_at(g, (-2.98, 0.0, deck + 0.008), (0.8, 1.8, 0.02), P_METAL, metal(METAL_LIGHT))
+    # tread plates on the deck, ahead of the turntable and at the rear (low: the pod sweeps over them; packed, at the
+    # turret's rest heading + PI, it lies over the rear one)
+    for x in (0.45, -2.98):
+        box_at(g, (x, 0.0, deck + 0.008), (0.8, 1.8, 0.02), P_METAL, metal(METAL_LIGHT))
     # under the deck plate: a fuel tank a side behind the cab, a locker ahead of the tandem
     for side in (1, -1):
         shapes.tube(g, (0.98, side * 1.12, 0.8), (1.52, side * 1.12, 0.8), 0.24, 10, P_METAL, metal(METAL_LIGHT))
@@ -1922,6 +1940,15 @@ def render_checks(cam, kinds):
                 kit.frame_camera(cam, objs, elevation=el, res=(900, 600), margin=1.12)
                 kit.render(os.path.join(SHOT_DIR, "%s_deployed%d.png" % (kind, i + 1)))
                 remove_tank(objs)
+            # packed as the sim carries it: the turret at its rest heading (+ PI), the pod facing back over the bed
+            objs = place(kind, (0, 0, 0), math.radians(212), prefix="p_", colours=sides[0])
+            for o in objs:
+                if o.name.endswith("turret"):
+                    o.rotation_euler = (0.0, 0.0, math.pi)
+            bpy.context.view_layer.update()
+            kit.frame_camera(cam, objs, elevation=30, res=(900, 600), margin=1.12)
+            kit.render(os.path.join(SHOT_DIR, "%s_packed.png" % kind))
+            remove_tank(objs)
         objs = (place(kind, (-5, 0, 0), math.radians(212), prefix="n_", colours=sides[0])
                 + place(kind, (5, 0, 0), math.radians(212), far=True, prefix="f_", colours=sides[0]))
         kit.frame_camera(cam, objs, elevation=40.0, res=(1600, 800), margin=1.08)
