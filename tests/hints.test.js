@@ -266,3 +266,21 @@ test('the hints switch only flips the setting; it never resets the seen list (#4
   assert.deepEqual(settings.writes, [['hints', false], ['hints', true]]);
   assert.deepEqual(h.seenIds(), ['select'], 'seen is untouched');
 });
+
+test('a ring refused only while hints are off shows once hints are turned on (#43)', () => {
+  let on = false;
+  const { h, f } = make({ seen: ['select', 'move', 'attack'], enabled: () => on });
+  h.start();
+  f(0, { selected: 1 });
+  h.event('refused');
+  f(16, { selected: 1 });
+  assert.equal(h.current, null, 'nothing shows while off');
+  assert.equal(h.seenIds().includes('noRoute'), false, 'and it is not used up');
+  on = true;
+  h.refresh();
+  assert.equal(h.current, 'noRoute');
+  for (let at = 250; at <= HINTS.noRoute.ms + 500; at += 250) f(at, { selected: 1 });
+  assert.equal(h.current, null, 'shown for its time, then gone');
+  h.event('refused');
+  assert.equal(h.current, null, 'seen on this device: not again');
+});
