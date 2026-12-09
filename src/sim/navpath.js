@@ -13,8 +13,15 @@
 // segmentClear holds and the straight segment is not slower than the run (travel time
 // sampled every metre with speedAt and the uphill factor along the segment). That repeats
 // until nothing changes, so on open ground a route is a single straight line.
+//
+// A kind that fells pines (route profile `fell`: kinds.js `fells`, the Bison; issue #33, src/sim/trees.js) may also
+// cross the cells of nav.fellTree: at the ground's own speed there (nav.bare), plus RULES.trees.fellCost +
+// RULES.trees.fallTime seconds each time a step enters another pine's cells (the pine it must knock over and wait
+// for), so it goes round unless the detour costs more. Its ends must lie in the same felling region (fellRegions).
+// Smoothing never pulls a segment across such cells (segmentClear refuses them): the route keeps its cell centres
+// through the pine. Every other profile searches exactly as before.
 
-import { cellIndex, cellSpeed, segmentClear, speedAt } from '../world/navgrid.js';
+import { cellIndex, cellSpeed, fellRegions, forEachCellOnSegment, segmentClear, speedAt } from '../world/navgrid.js';
 import { RULES } from './rules.js';
 
 const MAX_SPEED = 9; // m/s, the fastest ground (worn trail)
@@ -42,7 +49,8 @@ export function uphillFactor(grade, k) {
 export function findNavPath(nav, from, to, k = DEFAULT_PROFILE) {
   const start = cellIndex(nav, from.x, from.z), goal = cellIndex(nav, to.x, to.z);
   if (start < 0 || goal < 0 || nav.speed[start] === 0 || nav.speed[goal] === 0) return null;
-  if (nav.region[start] !== nav.region[goal]) return null;
+  const regions = k.fell && nav.fellTree ? fellRegions(nav) : nav.region;
+  if (regions[start] !== regions[goal]) return null;
   const a = { x: from.x, z: from.z }, b = { x: to.x, z: to.z };
   if (start === goal) return finish(nav, [a, b], k);
   const cells = searchCells(nav, start, goal, k);
@@ -63,7 +71,26 @@ function centreOf(nav, o) {
 function finish(nav, points, k) {
   let cost = 0;
   for (let i = 1; i < points.length; i++) cost += segmentTime(nav, points[i - 1], points[i], k);
+  if (k.fell && nav.fellTree) cost += fellCount(nav, points) * fellPenalty();
   return { points, cost };
+}
+
+/** Seconds a felling kind's route counts for each pine it knocks over (see the header). */
+const fellPenalty = () => RULES.trees.fellCost + RULES.trees.fallTime;
+
+/** The number of times the route `points` enters another fellable pine's cells (see the header). */
+function fellCount(nav, points) {
+  const fell = nav.fellTree, speed = nav.speed;
+  let n = 0, last = 0;
+  for (let i = 1; i < points.length; i++) {
+    forEachCellOnSegment(nav, points[i - 1], points[i], (o) => {
+      const key = speed[o] === 0 ? fell[o] : 0;
+      if (key > 0 && key !== last) n++;
+      last = key;
+      return true;
+    });
+  }
+  return n;
 }
 
 // Neighbour offsets: four orthogonal, then four diagonal (each with its two orthogonals).
@@ -90,6 +117,7 @@ function searchBuffers(nav) {
 
 /** A* over cells. Returns the cell indices from start to goal inclusive, or null. */
 function searchCells(nav, start, goal, k) {
+  if (k.fell && nav.fellTree) return searchFelling(nav, start, goal, k);
   const { nx, nz, cell, speed, gx: sx, gz: sz } = nav;
   const slopes = !!sx && k.uphillK > 0, wf = k.waterFactor;
   const { g, prev, seen, done, run, heap } = searchBuffers(nav);
@@ -132,6 +160,55 @@ function searchCells(nav, start, goal, k) {
 }
 
 /**
+ * searchCells for a kind that fells pines (see the header): a fellable cell (nav.fellTree, blocked in nav.speed) counts
+ * as drivable at nav.bare's speed, and entering another pine's cells costs fellPenalty() more. Kept apart from
+ * searchCells so every other kind's search stays exactly as it was.
+ */
+function searchFelling(nav, start, goal, k) {
+  const { nx, nz, cell, speed, gx: sx, gz: sz, fellTree: fell, bare } = nav;
+  const slopes = !!sx && k.uphillK > 0, wf = k.waterFactor, penalty = fellPenalty();
+  const { g, prev, seen, done, run, heap } = searchBuffers(nav);
+  const gx = goal % nx, gz = Math.floor(goal / nx);
+  const estimate = (ix, iz) => (Math.hypot(ix - gx, iz - gz) * cell) / MAX_SPEED;
+  const tree = (o) => (speed[o] === 0 ? fell[o] : 0); // the pine to fell in cell o, 0 for none
+  const speedOf = (o) => (speed[o] === 0 ? (fell[o] > 0 ? bare[o] : 0) : cellSpeed(nav, o, wf));
+  g[start] = 0; prev[start] = -1; seen[start] = run;
+  heap.push(estimate(start % nx, Math.floor(start / nx)), start);
+  while (heap.size) {
+    const o = heap.pop();
+    if (done[o] === run) continue;
+    done[o] = run;
+    if (o === goal) break;
+    const ix = o % nx, iz = (o - ix) / nx, so = speedOf(o), go = g[o], to = tree(o);
+    for (let n = 0; n < 8; n++) {
+      const jx = ix + DX[n], jz = iz + DZ[n];
+      if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
+      const p = jz * nx + jx, sp = speedOf(p);
+      if (sp === 0 || done[p] === run) continue;
+      // diagonal: both orthogonal cells beside the step must be passable
+      if (n >= 4 && (speedOf(iz * nx + jx) === 0 || speedOf(jz * nx + ix) === 0)) continue;
+      let s = (so + sp) / 2;
+      if (slopes) {
+        const grade = ((sx[o] + sx[p]) * DX[n] + (sz[o] + sz[p]) * DZ[n]) / (n >= 4 ? 2 * SQRT2 : 2);
+        s *= uphillFactor(grade, k.uphillK);
+      }
+      const tp = tree(p);
+      const cost = go + ((n >= 4 ? SQRT2 : 1) * cell) / s + (tp > 0 && tp !== to ? penalty : 0);
+      if (seen[p] !== run || cost < g[p]) {
+        g[p] = cost;
+        prev[p] = o;
+        seen[p] = run;
+        heap.push(cost + estimate(jx, jz), p);
+      }
+    }
+  }
+  if (done[goal] !== run) return null;
+  const cells = [];
+  for (let o = goal; o !== -1; o = prev[o]) cells.push(o);
+  return cells.reverse();
+}
+
+/**
  * Travel time in seconds along the straight segment a-b, speed sampled every metre, each
  * sample times the uphill factor of its cell's slope along the segment (uphillK `k`).
  */
@@ -144,7 +221,8 @@ export function segmentTime(nav, a, b, k = DEFAULT_PROFILE) {
   for (let i = 0; i < steps; i++) {
     const f = (i + 0.5) / steps;
     const o = cellIndex(nav, a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
-    const s = o < 0 ? 0 : cellSpeed(nav, o, k.waterFactor);
+    let s = o < 0 ? 0 : cellSpeed(nav, o, k.waterFactor);
+    if (s === 0 && o >= 0 && k.fell && nav.fellTree?.[o] > 0) s = nav.bare[o]; // a pine the felling kind knocks over (see the header)
     if (s === 0) return Infinity;
     t += ds / (slopes ? s * uphillFactor(nav.gx[o] * ux + nav.gz[o] * uz, k.uphillK) : s);
   }

@@ -86,6 +86,11 @@
 // and stepDrive returns true so the match can tell the view ('halted'). Arriving keeps dest.
 // The turret turns with the hull; combat (combat.js) turns it on top of that (turnTurret),
 // and ends orders smoothly with stopSoon (a new destination at the braking distance).
+// Felling pines (issue #33, src/sim/trees.js): a kind with `fells` (the Bison) plans through fellable pines when that is
+// quicker (navpath.js) and steers along such a route over them (segmentPassable instead of segmentClear for its path).
+// When its next step would enter a fellable cell on the way to its steering point, it asks the match's `fell(tank, cell)`
+// (stepDrive's last argument): the pines there start to fall along its heading, the tank stops and is held while
+// tank.felling is set (the match clears it once they are down); a held tank does not move, turn or count as held up.
 // Route searches: the match passes `mayPlan` (its budget of one long search a step, see
 // src/sim/plans.js). A tank that must plan again but is refused waits its turn: it brakes
 // straight along its nose (it never enters blocked ground or another body doing so) and
@@ -97,7 +102,7 @@
 // keep them apart and moving.
 
 import { sampleHeight } from '../world/level.js';
-import { TANK_RADIUS, cellIndex, mudAt, nearestDrivable, regionAt, segmentClear, speedAt } from '../world/navgrid.js';
+import { TANK_RADIUS, cellIndex, fellRegions, mudAt, nearestDrivable, regionAt, segmentClear, segmentPassable, speedAt } from '../world/navgrid.js';
 import { findNavPath, uphillFactor } from './navpath.js';
 import { RULES, bodyRadiusOf } from './rules.js';
 import { KINDS } from './kinds.js';
@@ -158,6 +163,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
+    felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, chase: null, pick: null, home: null, skipPick: {}, sight: null, // combat (combat.js)
     tow: null, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
   };
@@ -188,14 +194,14 @@ export function reach(r, o) {
  * The point an order to (x, z) goes to for a tank in `region`: (x, z) itself when it is
  * drivable and in the region, else the nearest drivable point within `snap` metres in it.
  * {ok: true, x, z} or {ok: false, reason: 'blocked' | 'unreachable'}; region 0 (a tank with
- * no drivable ground near it) is always unreachable.
+ * no drivable ground near it) is always unreachable. `regions`: the numbering `region` is in (a felling kind's: fellRegions).
  */
-export function snapOrder(nav, region, x, z, snap = SNAP) {
+export function snapOrder(nav, region, x, z, snap = SNAP, regions = nav.region) {
   let p = speedAt(nav, x, z) > 0 ? { x, z } : nearestDrivable(nav, x, z, snap);
   if (!p) return { ok: false, reason: 'blocked' };
   if (!region) return { ok: false, reason: 'unreachable' };
-  if (regionAt(nav, p.x, p.z) !== region) {
-    p = nearestDrivable(nav, x, z, snap, region);
+  if (regionAt(nav, p.x, p.z, regions) !== region) {
+    p = nearestDrivable(nav, x, z, snap, region, regions);
     if (!p) return { ok: false, reason: 'unreachable' };
   }
   return { ok: true, x: p.x, z: p.z };
@@ -216,8 +222,9 @@ export function planStart(nav, tank) {
 export function planRoute(nav, tank, x, z) {
   // The tank plans from where it stands; only if that cell is blocked, from the nearest drivable point.
   const start = planStart(nav, tank);
-  const region = start ? regionAt(nav, start.x, start.z) : 0;
-  const p = snapOrder(nav, region, x, z);
+  const regions = regionsOf(nav, tank);
+  const region = start ? regionAt(nav, start.x, start.z, regions) : 0;
+  const p = snapOrder(nav, region, x, z, SNAP, regions);
   if (!p.ok) return { ok: false, reason: p.reason };
   const dest = { x: p.x, z: p.z };
   if (tank.speed === 0 && !tank.path && Math.hypot(dest.x - tank.x, dest.z - tank.z) <= SAME_SPOT) {
@@ -237,11 +244,14 @@ export function planRoute(nav, tank, x, z) {
  * the list and is skipped. Track stamps go to `tracks` (createTrackLog). `mayPlan(tank)`, when
  * given, is asked before every route search (the match's budget, src/sim/plans.js): refused,
  * the tank waits its turn, braking along its nose. Returns true when the tank gave up its
- * order this step (path and dest cleared), false otherwise.
+ * order this step (path and dest cleared), false otherwise. `fell(tank, cell)`, when given, starts the pines of a
+ * fellable cell falling for a kind that fells (see the header) and returns true when the tank is to wait for them.
  */
-export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null) {
+export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null, fell = null) {
   tank.prevX = tank.x; tank.prevZ = tank.z; tank.prevHeading = tank.heading; tank.prevTurret = tank.turret;
+  if (tank.felling != null) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; } // waits for its pine to be down (see the header)
   if (!tank.path) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; }
+  const fells = !!fell && !!nav.fellTree && KINDS[tank.kind]?.fells === true;
 
   const r = bodyRadius(tank);
   const here = cellIndex(nav, tank.x, tank.z);
@@ -267,14 +277,14 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
       }
     }
     if (!waiting) {
-      dropPassedPoints(nav, tank);
-      target = pickTarget(nav, tank);
+      dropPassedPoints(nav, tank, fells);
+      target = pickTarget(nav, tank, fells);
       if (!target) {
         // Lost sight of the path (the ground changed): plan again from here.
         if (mayPlan && !mayPlan(tank)) waiting = true;
         else {
           if (!replan(nav, tank)) return halt(tank);
-          target = pickTarget(nav, tank) ?? tank.path[0];
+          target = pickTarget(nav, tank, fells) ?? tank.path[0];
         }
       }
     }
@@ -324,6 +334,8 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
     const to = cellIndex(nav, nx, nz);
     const intoBlocked = to < 0 || nav.speed[to] === 0;
     const bumped = to < 0 || (intoBlocked && !stranded) ? null : bumps(tank, r, nx, nz, others);
+    // A pine on the way to the steering point (a route through it, not a steer past others): knock it over and wait.
+    if (fells && intoBlocked && !stranded && !waiting && to >= 0 && nav.fellTree[to] > 0 && !segmentClear(nav, tank, target)) fell(tank, to);
     if (to < 0 || (intoBlocked && !stranded)) tank.speed = 0;
     else if (bumped) { tank.speed = 0; heldBy = true; holder = bumped; }
     else { tank.x = nx; tank.z = nz; moved = step; }
@@ -360,8 +372,11 @@ export function gradeAt(nav, tank) {
   return (sampleHeight(nav, tank.x + c, tank.z + s) - sampleHeight(nav, tank.x - c, tank.z - s)) / (2 * half);
 }
 
-/** What the router needs of a kind: its uphill and water numbers (read at use: ?admin overrides RULES after load). */
-export const routeProfile = (kind) => ({ uphillK: RULES[kind].uphillK, waterFactor: RULES[kind].waterFactor ?? 1 });
+/** What the router needs of a kind: its uphill and water numbers (read at use: ?admin overrides RULES after load), and whether it fells pines. */
+export const routeProfile = (kind) => ({ uphillK: RULES[kind].uphillK, waterFactor: RULES[kind].waterFactor ?? 1, fell: KINDS[kind]?.fells === true });
+
+/** The region numbering a tank plans in: a kind that fells pines counts their cells drivable (navgrid.js fellRegions). */
+const regionsOf = (nav, tank) => (KINDS[tank.kind]?.fells === true && nav.fellTree ? fellRegions(nav) : nav.region);
 
 /** The tank's uphill speed factor where it stands, along its heading (see the header). */
 export function uphillAt(nav, tank) {
@@ -564,11 +579,12 @@ function bumps(tank, r, nx, nz, others) {
  * metres in that region. False when there is no such point or no route.
  */
 function replan(nav, tank) {
-  const region = regionAt(nav, tank.x, tank.z);
+  const regions = regionsOf(nav, tank);
+  const region = regionAt(nav, tank.x, tank.z, regions);
   if (!region) return false;
   let dest = tank.dest;
-  if (regionAt(nav, dest.x, dest.z) !== region) {
-    dest = nearestDrivable(nav, dest.x, dest.z, SNAP, region);
+  if (regionAt(nav, dest.x, dest.z, regions) !== region) {
+    dest = nearestDrivable(nav, dest.x, dest.z, SNAP, region, regions);
     if (!dest) return false;
     tank.dest = dest;
   }
@@ -578,10 +594,12 @@ function replan(nav, tank) {
   return true;
 }
 
+const segmentClearStrict = segmentClear;
+
 /** Drops waypoints the tank is close to once it can see the one after them in a straight line. */
-function dropPassedPoints(nav, tank) {
-  const path = tank.path;
-  while (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < LOOKAHEAD && segmentClear(nav, tank, path[1])) {
+function dropPassedPoints(nav, tank, fells = false) {
+  const path = tank.path, clear = fells ? segmentPassable : segmentClear;
+  while (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < LOOKAHEAD && clear(nav, tank, path[1])) {
     path.shift();
   }
 }
@@ -590,10 +608,10 @@ function dropPassedPoints(nav, tank) {
  * The point LOOKAHEAD metres ahead along the path, or the next waypoint; only if clear. Null
  * otherwise, and also when the tank is within LOOKAHEAD of the next waypoint while the leg
  * after it is no longer clear (the ground changed there, a wreck): it would only circle that
- * waypoint, so it plans again.
+ * waypoint, so it plans again. A kind that fells (`fells`) counts fellable pines' cells as clear.
  */
-function pickTarget(nav, tank) {
-  const path = tank.path;
+function pickTarget(nav, tank, fells = false) {
+  const path = tank.path, segmentClear = fells ? segmentPassable : segmentClearStrict; // a felling kind's way runs over fellable pines
   if (path.length > 1 && Math.hypot(path[0].x - tank.x, path[0].z - tank.z) < LOOKAHEAD && !segmentClear(nav, path[0], path[1])) return null;
   let rest = LOOKAHEAD, px = tank.x, pz = tank.z, ahead = null;
   for (const q of path) {
