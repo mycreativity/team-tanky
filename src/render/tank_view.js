@@ -81,6 +81,7 @@ import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
+import { spreadAt } from '../sim/artillery.js';
 import { rectGrid, rectLoop } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
 
@@ -781,6 +782,8 @@ export function createTankView(stage, level, models, opts = {}) {
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
+  const fires = []; // {id, x, z, r} of the selected Scorpions with a pending fire order (story 01: the point and its scatter disc)
+  let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
@@ -1141,6 +1144,12 @@ export function createTankView(stage, level, models, opts = {}) {
         for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
       }
     }
+    for (let i = 0; i < fireCount; i++) {
+      const f = fires[i];
+      if (!selection.has(f.id)) continue;
+      const step = (Math.PI * 2) / ATTACK_RING.dashes;
+      for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(f.x, f.z, f.r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+    }
     for (const o of orders) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
@@ -1186,11 +1195,17 @@ export function createTankView(stage, level, models, opts = {}) {
      * The routes to draw for the next update: units with `path` ([{x, z}], the points still to
      * drive) and `dest`; one with no path (arrived, or gave up: 'halted') shows none. Only
      * selected tanks show their route and destination ring. A unit with a `target` also puts
-     * the attack ring on that tank, dashed while its `sight` is false.
+     * the attack ring on that tank, dashed while its `sight` is false. A Scorpion with a pending `fire` ({x, z}, story 01)
+     * puts a dashed amber ring on that point, as wide as its scatter there (artillery.js spreadAt).
      */
     showRoutes(units) {
-      routeCount = 0; attackCount = 0;
+      routeCount = 0; attackCount = 0; fireCount = 0;
       for (const u of units) {
+        if (u.fire) { // a Scorpion's pending fire order: a dashed amber ring as wide as its scatter there
+          const f = fires[fireCount] ?? (fires[fireCount] = { id: 0, x: 0, z: 0, r: 0 });
+          f.id = u.id; f.x = u.fire.x; f.z = u.fire.z; f.r = spreadAt(Math.hypot(u.fire.x - u.x, u.fire.z - u.z));
+          fireCount++;
+        }
         if (u.target !== null && u.target !== undefined) {
           const a = attacks[attackCount] ?? (attacks[attackCount] = { id: 0, target: 0, sight: null });
           a.id = u.id; a.target = u.target; a.sight = u.sight ?? null;

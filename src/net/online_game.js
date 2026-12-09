@@ -454,6 +454,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     fire(ids, on) { aim = on && seated() && state === 'playing' && !result ? ids.slice() : null; cues?.fire(aim || !on ? 'button' : 'refused'); },
     /** Leaves aim mode (Escape). */
     aimCancel() { aim = null; },
+    /** True while [Fire] waits for the fire point (the hint line hides). */
+    get aiming() { return aim !== null; },
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
     deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */

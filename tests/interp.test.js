@@ -155,3 +155,13 @@ test('tow and auto are carried through the buffer', () => {
   assert.equal(byId(plain.sample(1.2), 2).tow, null);
   assert.equal(byId(plain.sample(1.2), 2).auto, false);
 });
+
+test('a Scorpion\'s deploy state comes through and its unfold eases between snaps (story 01)', () => {
+  const buf = createSnapshotBuffer({ delay: 0.1 });
+  buf.push(snap(1.0, [tank(1, { kind: 'artillery', deploy: 1, unfold: 0.2 }), tank(2)]), 1.0);
+  buf.push(snap(1.1, [tank(1, { kind: 'artillery', deploy: 1, unfold: 0.3 }), tank(2)]), 1.1);
+  const u = byId(buf.sample(1.15), 1);
+  assert.equal(u.deploy, 1);
+  near(u.unfold, 0.25);
+  assert.equal(byId(buf.sample(1.15), 2).deploy, 0, 'another kind: packed');
+});

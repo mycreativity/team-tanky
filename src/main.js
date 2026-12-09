@@ -319,6 +319,8 @@ async function main() {
       if (projectInto(rig.camera, hintP, size, hintS) && hintS.onScreen) hintsView.covers(hintS.x, hintS.y);
     }
     hintsView.place();
+    const aiming = !!play.aiming; // story 01: no move hint while [Fire] waits for the fire point
+    if (hintsView.element.classList.contains('hint-aiming') !== aiming) hintsView.element.classList.toggle('hint-aiming', aiming);
   }
   // Battle awareness (ui/awareness.js, ui/edge_markers.js): markers on the screen's edge for your tanks under
   // fire or lost, and your selected tanks, when out of view.
@@ -1258,6 +1260,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     fire(ids, on) { aim = on && !match.result ? ids.slice() : null; cues.fire(aim || !on ? 'button' : 'refused'); },
     /** Leaves aim mode (Escape). */
     aimCancel() { aim = null; },
+    /** True while [Fire] waits for the fire point (the hint line hides). */
+    get aiming() { return aim !== null; },
     /** The options bar's [Deploy] (story 01): the Scorpions `ids` deploy (on) or fold (sim/artillery.js orderDeploy). */
     deploy(ids, on) {
       const result = orderDeploy(match, side, ids, on);

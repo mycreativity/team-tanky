@@ -46,6 +46,7 @@ export const TEXTS = {
     buildingHit: 'Your {name} is under attack', // {name}: the building's name (names.js structureName)
     workshopReady: 'Workshop ready',
     workshopUpgraded: 'Workshop upgraded: Scorpion ready',
+    rackReady: 'Rocket rack ready: Scorpions fire 3 rockets', // story 01: the Workshop's level 3
     hqLostFoe: 'Enemy HQ destroyed: destroy the Workshop to win', // story 11: the match goes on while a Workshop stands
     hqLostOwn: 'Your HQ is destroyed: defend the Workshop',
   },
@@ -71,14 +72,14 @@ export function ownBuildingHit(events, side, structures) {
   return null;
 }
 
-/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else null. */
+/** 'hqLostOwn' / 'hqLostFoe' when `events` hold an HQ's fall (first), else 'workshopUpgraded' / 'rackReady' (level 3, story 01) / 'workshopReady' for the upgrade or the finish of a Workshop of `side` (the upgrade wins), else null. */
 export function workshopNews(events, side) {
   let news = null;
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     if (e.type === 'destroyed' && e.kind === 'hq' && isSide(side)) return e.side === side ? 'hqLostOwn' : 'hqLostFoe';
     if (e.side !== side) continue;
-    if (e.type === 'upgraded') return 'workshopUpgraded';
+    if (e.type === 'upgraded') return e.level === 3 ? 'rackReady' : 'workshopUpgraded';
     if (e.type === 'finished' && e.kind === 'workshop') news = 'workshopReady';
   }
   return news;

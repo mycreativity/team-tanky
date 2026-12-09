@@ -12,7 +12,7 @@
 // goes backwards (it waits instead) until the next reset.
 //
 // Sampling at render time `rt`:
-//   - between two snapshots a and b (a.t <= rt < b.t): positions, hp and mud linearly, heading
+//   - between two snapshots a and b (a.t <= rt < b.t): positions, hp, mud and a Scorpion's unfold linearly, heading
 //     and turret along the shortest angle (across +-pi). A tank only in b is drawn as in b; a
 //     tank only in a (destroyed) is held as in a until b's time, then gone.
 //   - two snapshots more than `gap` apart in match time (the server or the tab stalled) are not
@@ -79,6 +79,7 @@ export function createSnapshotBuffer({
     const x = lerp(a.x, b.x, f), z = lerp(a.z, b.z, f), heading = lerpAngle(a.heading, b.heading, f);
     const speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
     const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed);
+    if (b.deploy) u.unfold = lerp(a.unfold ?? 0, b.unfold ?? 0, Math.min(f, 1)); // story 01: the legs and pod move smoothly between snapshots
     if (tow) {
       const tx = lerp(a.tow.x, tow.x, f), tz = lerp(a.tow.z, tow.z, f), th = lerpAngle(a.tow.heading, tow.heading, f);
       u.tow = { ...tow, x: tx, z: tz, heading: th, turret: lerpAngle(a.tow.turret ?? a.tow.heading, tow.turret ?? tow.heading, f), lift: lerp(a.tow.lift ?? 1, tow.lift ?? 1, f), prevX: tx, prevZ: tz, prevHeading: th };
@@ -160,5 +161,6 @@ function unit(t, x, z, heading, turret, hp, mud, speed) {
     id: t.id, side: t.side, kind: t.kind, x, z, heading, turret, hp, mud, speed,
     tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, repair: t.repair ?? null, exit: t.exit ?? null, // from the newer snapshot, not interpolated
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: turret,
+    deploy: t.deploy ?? 0, unfold: t.unfold ?? 0, // the Scorpion's legs and pod (story 01); between() eases unfold
   };
 }
