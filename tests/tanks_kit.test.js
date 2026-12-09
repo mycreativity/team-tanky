@@ -24,7 +24,7 @@ const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840 },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000 },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800 },
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000 },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500 },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 3000, far: 600 }, // the Scorpion (story 01): a six-wheeled truck, legs folded
 };

@@ -135,7 +135,7 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (3000, 600)}
-PLAIN_KINDS = {"tank_heavy", "tank_light"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
+PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
 PAINTED = (P_HULL, P_TURRET, P_GUN)
@@ -1059,98 +1059,282 @@ def arty_leg(x, side, far):
 # ---------------------------------------------------------------------------
 
 
+# running gear (x, z, r in the side plane): five road wheels, the raised front idler, the rear
+# drive sprocket; the belt's inner face wraps them, its pads touch the ground (z = 0)
+SALV_BELT_Z = shapes.TRACK_THICK + shapes.TRACK_PAD  # the inner face of the bottom run
+SALV_ROAD_R = 0.34
+SALV_ROAD = [(1.9 - 3.8 * i / 4, SALV_BELT_Z + SALV_ROAD_R, SALV_ROAD_R) for i in range(5)]
+SALV_IDLER = (2.72, 0.55, 0.24)
+SALV_SPROCKET = (-2.7, 0.64, 0.29)
+SALV_TRACK_W, SALV_TRACK_Y = 0.56, 1.2  # belt width, centre line (|y|)
+SALV_SKIRT_LO, SALV_SKIRT_HI = 0.66, 1.24  # skirt bottom and top
+SALV_SIDE = 1.53  # the sponsons' half width (the skirts' inner face)
+SALV_CAB_W = 1.12  # the cab's half width
+BEACON = hexc("#d8902a")  # the recovery vehicle's amber roof beacon
+
+
+def winch_shader(x, z, r):
+    """The winch drum on an axle along y through (x, z): dark wound cable on the drum, a lighter
+    steel flange ring round its outer faces, mud low down."""
+
+    def sh(c):
+        d = math.hypot(c.p.x - x, c.p.z - z)
+        col = METAL_LIGHT if d > 0.84 * r and abs(c.fn.y) > 0.5 else METAL
+        return mul3(col, lerp(0.55, 1.05, smooth(0.08, 0.6, c.ao)))
+
+    return sh
+
+
+def salvage_hull_sections():
+    """The hull as one loft along x, the heavy's T-shaped section (the lower hull between the
+    tracks, the sponsons over them, the deck; the top edges chamfered), rear to nose: a short
+    chamfer ring at the rear plate's top, the belly rising to the rear plate, the long flat deck,
+    a chamfer into the glacis, the glacis down to a short nose plate. Rows: (x, belly z, sponson
+    underside z, top z, half width)."""
+    hw_low, b = 0.86, 0.08
+    w = SALV_SIDE
+    rows = [
+        (-3.06, 0.62, 1.0, 1.21, w - 0.07),  # the rear plate's top edge
+        (-3.0, 0.56, 1.0, 1.3, w),
+        (-2.45, 0.32, 1.0, 1.3, w),          # the belly rises to the rear plate
+        (1.95, 0.32, 1.0, 1.3, w),           # the deck's front edge
+        (2.08, 0.32, 0.99, 1.26, w),         # chamfer into the glacis
+        (2.85, 0.45, 0.9, 1.04, w),          # the glacis meets the nose plate
+        (3.02, 0.66, 0.84, 0.95, w - 0.06),  # the nose
+    ]
+    sections = []
+    for x, z_lo, z_sp, z_top, ww in rows:
+        half = [(hw_low, z_lo), (hw_low, z_sp), (ww, z_sp), (ww, z_top - b), (ww - b, z_top)]
+        ring = [(0.0, z_lo)] + half + [(0.0, z_top)] + [(-y, z) for y, z in reversed(half)]
+        sections.append([Vector((x, y, z)) for y, z in ring])
+    # ring vertices: 0 belly centre, 1-5 the +y half, 6 the top centre, 7-11 the -y half; the
+    # chamfer bands (4-5, 7-8) are round, every other lengthwise edge sharp
+    crease = {0, 1, 2, 3, 6, 9, 10, 11}
+    return sections, crease
+
+
+def salvage_cab_profile():
+    """The cab seen from the side, (x, z), counter-clockwise from its foot at the back (sunk into
+    the deck): the foot, a sloped lower front plate over the glacis, the sloped windscreen, a
+    rounded roof edge, the flat roof, a rounded back edge, the back wall. Vertices 4-7 are the
+    rounded edges (their bands round, every other edge sharp)."""
+    return [(0.32, 1.2), (2.25, 1.08), (2.64, 1.62), (2.66, 1.84), (2.16, 2.48), (2.02, 2.58), (0.5, 2.6),
+            (0.37, 2.55), (0.32, 2.44)]
+
+
+def salvage_cab(g, pt, far):
+    """The cab: one loft across y through the side profile, its side edges chamfered (soft)."""
+    prof, w = salvage_cab_profile(), SALV_CAB_W
+    crease = {0, 1, 2, 3, 8}
+
+    def ring(pts, y):
+        return [Vector((x, y, z)) for x, z in pts]
+
+    if far:
+        return shapes.loft(g, [ring(prof, -w), ring(prof, w)], P_HULL, pt, crease=crease)
+    b = 0.07
+    inner = offset2d(prof, -b)
+    sections = [ring(inner, -w), ring(prof, -w + b), ring(prof, w - b), ring(inner, w)]
+    return loft_bands(g, sections, P_HULL, pt, soft=(0, 2), crease=crease)
+
+
 def salvage_hull(s, far):
     g = Geo()
-    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
     pt = paint()
     fit = paint(grime=0.0, ao_lo=0.5)
-    tw, y_out = 0.7, hw - 0.05
-    prof = [(-L + 0.1, 0.7), (-L + 0.35, 1.0), (L - 0.35, 1.0), (L, 0.7), (L - 0.6, 0.0), (-L + 0.6, 0.0)]
+    hw, deck = s["width"] / 2, s["deck"]
+    sections, crease = salvage_hull_sections()
+    if far:  # without the chamfer rings at the rear plate's top and the glacis' top
+        sections = [sections[k] for k in (1, 2, 3, 5, 6)]
+    loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
+    # the tracks: a belt round the wheels, links on the run that shows under the skirts
+    circles = [SALV_IDLER, SALV_SPROCKET] + SALV_ROAD
+    if far:
+        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
+        circles = [(x, z - drop, r) for x, z, r in circles]
+    path = convex_path(circles, TAU / (6 if far else 8))
     for side in (1, -1):
-        prism_xz(g, prof, side * y_out, side * (y_out - tw), P_TRACK, track_shader)
-        if not far:
-            for i in range(5):
-                wheel(g, -L + 0.8 + (2 * L - 1.6) * i / 4, side * (y_out - tw / 2 + 0.06), 0.42, 0.4, tw * 0.8, side, 10, HUB)
-    # the body between the tracks and a flat deck over them
-    box_at(g, (0.0, 0.0, 0.6), (2 * L - 0.9, 1.8, 0.8), P_HULL, pt)
-    box_at(g, (-0.1, 0.0, 1.15), (2 * L - 0.5, 2 * (hw - 0.1), 0.3), P_HULL, pt)
-    # the cab at the front: vertical sides, a sloped windscreen, a flat roof
-    cab = [(0.3, 1.1, deck), (2.75, 1.1, deck), (0.3, 1.1, 2.6), (2.15, 1.1, 2.6)]
-    add_hull(g, mirrored(cab), P_HULL, pt)
-    dz = 0.6 / 1.3
-    glass = [(2.75 - dz * (z - deck) + o, 0.9, z) for z, o in ((1.75, 0.03), (1.75, -0.03), (2.4, 0.03), (2.4, -0.03))]
-    add_hull(g, mirrored(glass), P_METAL, glow(GLASS))
-    # the winch at the back: a drum on a frame, wrapped in chain; the hitch
-    dx = -2.45
-    cyl(g, (dx, -0.8, 1.62), (dx, 0.8, 1.62), 0.3, 0.3, 6 if far else 10, P_METAL, metal(METAL_LIGHT), "round")
-    cyl(g, (dx, -0.6, 1.62), (dx, 0.6, 1.62), 0.38, 0.38, 6 if far else 10, P_FIT, fit, "round")
-    box_at(g, (-L, 0.0, 0.8), (0.2, 1.0, 0.14), P_METAL, metal(METAL))
+        y = side * SALV_TRACK_Y
+        shapes.track_run(g, path, SALV_TRACK_W, 0.38, P_TRACK, track_shader, links=not far, y=y,
+                         pads_below=SALV_SKIRT_LO - 0.15)
+        ax = Vector((0.0, side, 0.0))
+        idler, sprocket, road = circles[0], circles[1], circles[2:]
+        for x, z, r in road:  # far: each wheel just its outer face, an 8-sided disc
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+                         hub=0.32, face_only=far)
+        x, z, r = idler
+        shapes.wheel(g, (x, y, z), ax, r, 0.42, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+        x, z, r = sprocket
+        shapes.wheel(g, (x, y, z), ax, r, 0.42, 8, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
+    # side skirts in two panels, the front panel thicker, its top on the glacis line, its bottom
+    # raked up over the idler
+    lo, hi = SALV_SKIRT_LO, SALV_SKIRT_HI
+    xs = [-3.0, -0.52, 1.95]
     for side in (1, -1):
-        box_at(g, (dx, side * 0.88, 1.5), (0.3, 0.12, 0.4), P_HULL, pt)
-        box_at(g, (-1.25, side * 1.4, deck + 0.25), (1.6, 0.28, 0.5), P_FIT, fit)  # stowage beside the crane's sweep
+        for i in range(len(xs) - 1):
+            if far and i:
+                continue
+            xa, xb = xs[i] + (0.0 if i == 0 else 0.02), (xs[-1] if far else xs[i + 1]) - 0.02
+            side_plate(g, [(xa, lo), (xb, lo), (xb, hi), (xa, hi)], side * hw, 0.07, 0.035, P_HULL, pt, far)
+        side_plate(g, [(1.97, lo), (2.92, lo + 0.16), (2.92, 0.98), (2.06, hi), (1.97, hi)],
+                   side * hw, 0.12, 0.04, P_HULL, pt, far)
+    # the cab at the front, its windscreen (two panes) and side windows
+    salvage_cab(g, pt, far)
+    glass = glow(GLASS)
+    (x0, z0), (x1, z1) = (2.62, 1.9), (2.18, 2.44)  # the windscreen's lower and upper edge, just inside the cab's
+    nx, nz = (z1 - z0), -(x1 - x0)
+    k = math.hypot(nx, nz)
+    nx, nz = nx / k * 0.02, nz / k * 0.02
+    panes = [(-0.95, -0.05), (0.05, 0.95)] if not far else [(-0.95, 0.95)]
+    for ya, yb in panes:
+        pts = [Vector((x + o * nx, y, z + o * nz)) for x, z in ((x0, z0), (x1, z1)) for y in (ya, yb) for o in (-0.5, 1.0)]
+        add_hull(g, pts, P_METAL, glass)
+    for side in (1, -1):
+        box_at(g, (1.35, side * (SALV_CAB_W + 0.005), 2.2), (1.1, 0.02, 0.44), P_METAL, glass)
+    # the winch on the rear deck: the drum (two wheels back to back, the cable coil their tread,
+    # the flanges their outer faces) between side frames; the hitch on the rear plate
+    dx, dz = -2.42, 1.78
+    if far:
+        shapes.tube(g, (dx, -0.66, dz), (dx, 0.66, dz), 0.42, 8, P_METAL, metal(METAL_LIGHT))
+    else:
+        for side in (1, -1):
+            shapes.wheel(g, (dx, side * 0.33, dz), Vector((0.0, side, 0.0)), 0.42, 0.66, 10, P_METAL, winch_shader(dx, dz, 0.42),
+                         rim=0.86, hub=0.32)
+    for side in (1, -1):
+        if far:
+            box_at(g, (-2.42, side * 0.8, 1.66), (0.8, 0.12, 0.72), P_HULL, pt)
+        else:
+            side_plate(g, [(-2.86, deck), (-1.98, deck), (-2.1, 1.88), (-2.42, 2.04), (-2.74, 1.88)], side * 0.86, 0.12, 0.03,
+                       P_HULL, pt)
+    box_at(g, (-3.12, 0.0, 0.78), (0.14, 1.0, 0.16), P_METAL, metal(METAL))
+    # stowage boxes beside the crane's sweep (clear of the counterweight above them)
+    for side in (1, -1):
+        if far:
+            box_at(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit)
+        else:
+            shapes.bevel_box(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit, bevel=0.04)
     if far:
         return g
     for side in (1, -1):
-        cyl(g, (dx, side * 0.85, 1.62), (dx, side * 0.9, 1.62), 0.43, 0.43, 10, P_METAL, metal(METAL), "round")
-        box_at(g, (1.5, side * 1.115, 2.15), (1.0, 0.03, 0.5), P_METAL, glow(GLASS))
-        box_at(g, (2.77, side * 0.9, 1.0), (0.08, 0.28, 0.16), P_METAL, glow(LAMP))
-        box_at(g, (-L - 0.03, side * 1.2, 1.1), (0.06, 0.2, 0.14), P_METAL, glow(REAR_LAMP))
-        # a chain draped over each stowage box
-        box_at(g, (-0.4, side * 1.4, deck + 0.52), (0.1, 0.34, 0.04), P_FIT, fit)
-    # a roof lamp bar, an exhaust stack behind the cab, a towing eye on the hitch
-    box_at(g, (1.9, 0.0, 2.65), (0.2, 0.9, 0.1), P_METAL, glow(LAMP))
-    cyl(g, (0.1, 0.85, deck), (0.1, 0.85, 2.3), 0.1, 0.08, 6, P_METAL, metal(METAL))
-    cyl(g, (-L, 0.0, 0.8), (-L, 0.0, 0.92), 0.12, 0.12, 8, P_METAL, metal(METAL_LIGHT))
+        # lamps: headlamps on the nose, red lamps on the rear plate; tow eyes at the nose
+        box_at(g, (2.93, side * 1.0, 1.0), (0.1, 0.18, 0.12), P_METAL, glow(LAMP))
+        box_at(g, (-3.07, side * 1.3, 1.1), (0.05, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
+        box_at(g, (3.02, side * 0.45, 0.78), (0.1, 0.1, 0.14), P_METAL, metal(METAL))
+    # the cable led back from the drum to a fairlead on the rear plate
+    box_at(g, (-3.03, 0.0, 1.22), (0.1, 0.4, 0.16), P_METAL, metal(METAL))
+    board(g, (-2.42, 0.0, dz - 0.38), (-3.0, 0.0, 1.22), 0.05, 0.05, UP, P_METAL, metal(METAL))
+    # on the cab: a lamp bar and an amber beacon on the roof, a roof hatch, an exhaust stack behind it;
+    # an engine grille on the deck between the cab and the crane
+    box_at(g, (1.75, 0.0, 2.64), (0.16, 1.0, 0.08), P_METAL, metal(METAL))
+    for y in (-0.35, 0.35):
+        box_at(g, (1.84, y, 2.64), (0.02, 0.22, 0.05), P_METAL, glow(LAMP))
+    shapes.tube(g, (1.2, 0.75, 2.6), (1.2, 0.75, 2.72), 0.09, 8, P_METAL, glow(BEACON))
+    shapes.bevel_box(g, (0.95, -0.4, 2.63), (0.6, 0.6, 0.07), P_HULL, pt, bevel=0.025)
+    shapes.tube(g, (0.18, 0.88, deck), (0.18, 0.88, 2.35), 0.08, 8, P_METAL, metal(METAL))
+    box_at(g, (-0.05, 0.0, deck + 0.012), (0.5, 1.2, 0.03), P_METAL, metal(GRILLE))
     return g
 
 
 def salvage_crane(s, far, ring_p):
+    """The crane base: a slewing ring, a round housing (an undercut foot, a soft bevel round the
+    roof), a counterweight at the back, cheek plates either side of the jib's root, the accent
+    band and roof plate, a hatch and a work lamp."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
-    n = 6 if far else 8
-    _, gun_p, _ = pivots(s)
-    # the slewing ring, the round housing and a counterweight behind it
-    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.15), 0.95, 0.95, n, P_TURRET, pt)
-    cyl(g, (tx, 0, deck + 0.15), (tx, 0, deck + h), 0.85, 0.75, n, P_TURRET, pt)
-    box_at(g, (tx - 0.9, 0.0, deck + 0.55), (0.5, 1.1, 0.8), P_TURRET, pt)
-    # the jib's mount: two lugs round the elevation axis
-    for side in (1, -1):
-        box_at(g, (gun_p.x, side * 0.28, deck + 0.7), (0.5, 0.12, 0.9), P_TURRET, pt)
-    # the side's accent: a roof plate for the high camera (kept on the far model) and a band
     ac = paint(grime=0.0, ao_lo=0.7)
-    box_at(g, (tx - 0.1, 0.0, deck + h + 0.02), (1.0, 1.0, 0.04), P_FLAG, ac)
+    n = 8 if far else 16
+    _, gun_p, _ = pivots(s)
+    top = deck + h
+
+    def circle(r, z):
+        return [Vector((tx + r * math.cos(TAU * i / n), r * math.sin(TAU * i / n), z)) for i in range(n)]
+
+    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.12), 0.95, 12 if not far else n, P_TURRET, pt)  # the slewing ring
+    if far:
+        shapes.loft(g, [circle(0.86, deck + 0.12), circle(0.74, top)], P_TURRET, pt, crease=set())
+    else:
+        loft_bands(g, [circle(0.86, deck + 0.12), circle(0.78, top - 0.08), circle(0.7, top)],
+                   P_TURRET, pt, soft=(1,), crease=set())
+    # the counterweight at the back, above the stowage boxes
+    cw = (tx - 0.95, 0.0, deck + 0.75)
+    if far:
+        box_at(g, cw, (0.55, 1.5, 0.5), P_TURRET, pt)
+    else:
+        shapes.bevel_box(g, cw, (0.55, 1.5, 0.5), P_TURRET, pt, bevel=0.08)
+    # the side's accent: a round roof plate (kept on the far model)
+    shapes.wheel(g, (tx - 0.4, 0.0, top + 0.005), UP, 0.3, 0.01, 8 if far else 16, P_FLAG, ac, face_only=True)
     if far:
         return g
-    cyl(g, (tx, 0, deck + 0.35), (tx, 0, deck + 0.55), 0.87, 0.85, n, P_FLAG, ac)
-    # a hatch on the roof, a lamp
-    cyl(g, (tx + 0.3, 0.0, deck + h), (tx + 0.3, 0.0, deck + h + 0.1), 0.22, 0.2, 8, P_TURRET, pt, "round")
-    box_at(g, (tx + 0.62, 0.0, deck + h - 0.2), (0.08, 0.22, 0.12), P_METAL, glow(LAMP))
+    # cheek plates either side of the jib's root, on the roof's front
+    for side in (1, -1):
+        side_plate(g, [(tx - 0.2, top - 0.1), (tx + 0.82, top - 0.4), (tx + 0.9, top + 0.1), (tx + 0.62, top + 0.38),
+                       (tx + 0.1, top + 0.3)], side * 0.36, 0.09, 0.03, P_TURRET, pt)
+    # the accent band round the housing
+    band = [circle(0.835, z) for z in (deck + 0.38, deck + 0.56)]
+    shapes.loft(g, band, P_FLAG, ac, close_ends=False, crease=set())
+    # a hatch on the roof, a work lamp on the front of the housing
+    shapes.tube(g, (tx + 0.05, -0.52, top - 0.06), (tx + 0.05, -0.52, top + 0.04), 0.15, 8, P_TURRET, pt)
+    box_at(g, (tx + 0.79, -0.42, deck + 0.62), (0.12, 0.2, 0.14), P_METAL, metal(METAL))
+    box_at(g, (tx + 0.855, -0.42, deck + 0.62), (0.02, 0.14, 0.08), P_METAL, glow(LAMP))
     return g
 
 
 def salvage_jib(s, far, gun_p):
-    """The crane jib: two booms rising forward from the mantlet, cross-braced, a sheave at the end,
-    a cable and the hook (the muzzle is at the hook block's centre)."""
+    """The lattice jib: four chord tubes rising forward from the mantlet to the sheave, tapering,
+    laced on the sides and the top; a luffing ram under it; the sheave at the head, the cable and
+    the hook block (the muzzle at its centre) with the hook below it."""
     g = Geo()
     pt = paint(grime=0.0, ao_lo=0.55)
+    steel = metal(METAL)
     tip = gun_p + Vector((s["barrel"], 0.0, s["rise"]))
-    end = tip + Vector((0.0, 0.0, s["jib_up"]))
-    n = 4 if far else 6
-    for side in (1, -1):
-        cyl(g, gun_p + Vector((0.0, side * 0.22, 0.0)), end + Vector((0.0, side * 0.1, 0.0)), 0.1, 0.075, n, P_GUN, pt)
-    if not far:
-        for k in (0.25, 0.5, 0.75):
-            p = gun_p + (end - gun_p) * k
-            w = 0.22 + (0.1 - 0.22) * k
-            cyl(g, p + Vector((0.0, -w, 0.0)), p + Vector((0.0, w, 0.0)), 0.04, 0.04, 4, P_GUN, pt)
-        cyl(g, end + Vector((0.0, -0.16, 0.0)), end + Vector((0.0, 0.16, 0.0)), 0.17, 0.17, 8, P_METAL, metal(METAL_LIGHT), "round")
-    # the cable and the hook block, the hook below it
-    box_at(g, (end.x, 0.0, (end.z + tip.z) / 2), (0.05, 0.05, s["jib_up"]), P_METAL, metal(METAL))
-    box_at(g, (tip.x, 0.0, tip.z), (0.28, 0.3, 0.34), P_METAL, metal(METAL_LIGHT))
-    if not far:
-        box_at(g, (tip.x, 0.0, tip.z - 0.25), (0.1, 0.1, 0.2), P_METAL, metal(METAL))
-        box_at(g, (tip.x + 0.1, 0.0, tip.z - 0.38), (0.22, 0.1, 0.08), P_METAL, metal(METAL))
+    rs = 0.2  # the sheave's radius: the cable drops from its front edge straight onto the hook block
+    head = Vector((tip.x - rs, 0.0, tip.z + s["jib_up"]))
+    d = (head - gun_p).normalized()
+    up = Vector((-d.z, 0.0, d.x))  # at right angles to the jib, in its plane
+
+    def chord(t, ys, zs):
+        """A point on the chord at fraction t along the jib, ys/zs (+1 or -1) the corner."""
+        wy, hz = lerp(0.26, 0.13, t), lerp(0.2, 0.12, t)
+        return gun_p + (head - gun_p) * t + Vector((0.0, ys * wy, 0.0)) + up * (zs * hz)
+
+    if far:
+        for ys in (1, -1):
+            shapes.tube(g, chord(0.0, ys, 0), chord(1.0, ys, 0), 0.09, 4, P_GUN, pt)
+        shapes.tube(g, head + Vector((0.0, -0.12, 0.0)), head + Vector((0.0, 0.12, 0.0)), rs, 6, P_METAL, metal(METAL_LIGHT))
+        box_at(g, (tip.x, 0.0, (head.z + tip.z) / 2), (0.05, 0.05, head.z - tip.z), P_METAL, steel)
+        box_at(g, (tip.x, 0.0, tip.z), (0.26, 0.3, 0.3), P_METAL, metal(METAL_LIGHT))
+        return g
+    for ys in (1, -1):
+        for zs in (1, -1):
+            shapes.tube(g, chord(0.0, ys, zs), chord(1.0, ys, zs), 0.045, 5, P_GUN, pt)
+    # the lacing (from where the jib leaves the housing): a zigzag on each side, struts across the top
+    ts = [0.2 + 0.8 * k / 4 for k in range(5)]
+    for k in range(4):
+        for ys in (1, -1):
+            a, b = (1, -1) if k % 2 else (-1, 1)
+            shapes.tube(g, chord(ts[k], ys, a), chord(ts[k + 1], ys, b), 0.022, 3, P_GUN, pt)
+        shapes.tube(g, chord(ts[k], 1, 1), chord(ts[k], -1, 1), 0.022, 3, P_GUN, pt)
+    # the luffing ram: a cylinder from the housing's front up to the jib's underside
+    foot = gun_p + Vector((0.42, 0.0, -0.08))
+    joint = chord(0.42, 0, -1) - up * 0.06
+    mid = foot + (joint - foot) * 0.55
+    shapes.tube(g, foot, mid, 0.075, 6, P_GUN, pt)
+    shapes.tube(g, mid - (joint - foot) * 0.05, joint, 0.045, 6, P_METAL, metal(METAL_LIGHT))
+    # the head: side plates round the sheave, the sheave on its pin
+    for ys in (1, -1):
+        box_at(g, head + Vector((-0.06, ys * 0.15, 0.0)), (0.5, 0.04, 0.34), P_GUN, pt,
+               rot=Matrix.Rotation(-math.atan2(d.z, d.x), 3, "Y"))
+    shapes.tube(g, head + Vector((0.0, -0.09, 0.0)), head + Vector((0.0, 0.09, 0.0)), rs, 10, P_METAL, metal(METAL_LIGHT))
+    shapes.tube(g, head + Vector((0.0, -0.2, 0.0)), head + Vector((0.0, 0.2, 0.0)), 0.04, 4, P_METAL, steel)
+    # the cable and the hook block, a swivel and the hook below it
+    shapes.tube(g, (tip.x, 0.0, head.z), (tip.x, 0.0, tip.z + 0.14), 0.022, 4, P_METAL, steel)
+    shapes.bevel_box(g, tip, (0.26, 0.3, 0.3), P_METAL, metal(METAL_LIGHT), bevel=0.05)
+    shapes.tube(g, (tip.x, 0.0, tip.z - 0.15), (tip.x, 0.0, tip.z - 0.24), 0.04, 4, P_METAL, steel)
+    rh, hc = 0.09, Vector((tip.x, 0.0, tip.z - 0.33))  # the hook: from the swivel round the back and up the front
+    arc = [hc + Vector((math.sin(math.radians(a)) * rh, 0.0, math.cos(math.radians(a)) * rh)) for a in (0, -75, -150, -225, -295)]
+    for a, b in zip(arc, arc[1:]):
+        shapes.tube(g, a, b, 0.03, 3, P_METAL, steel)
     return g
 
 
