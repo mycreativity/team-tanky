@@ -480,6 +480,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
   }
   function quad(a, b, c, d) { // a-b inner/outer at one end, c-d at the other
     const o = tris * 3;
+    if (o + 6 > index.length) return; // the index buffer is full (a fill has more triangles than vertices)
     index[o] = a; index[o + 1] = b; index[o + 2] = d; index[o + 3] = a; index[o + 4] = d; index[o + 5] = c;
     tris += 2;
   }
@@ -556,6 +557,12 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
         }
       }
       for (let k = 0; k < rings; k++) for (let j = 0; j < seg; j++) { const a = base + k * per + j; quad(a, a + 1, a + per, a + per + 1); }
+    },
+    /** A circle as a line of `radius` metres, with a point about every 3 m (the line resamples to 1.5 m, so it follows the ground at any radius). */
+    circleLine(x, z, radius, halfPx, hex, alpha) {
+      const n = Math.max(24, Math.ceil((Math.PI * 2 * radius) / 3)), path = [];
+      for (let k = 1; k <= n; k++) path.push({ x: x + Math.cos((k / n) * Math.PI * 2) * radius, z: z + Math.sin((k / n) * Math.PI * 2) * radius });
+      builder.line(x + radius, z, path, halfPx, hex, alpha);
     },
     /** A hatched rectangle: footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
     fillRect(f, grow, hex, alpha) {

@@ -158,7 +158,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   tanks.setFade(fade.alphaOf);
   const nowS = () => performance.now() / 1000;
   // Placed buildings (story 09): the known ones (the snapshot's, with their shapes), the build sheet, placement mode.
-  const structView = createStructureView(level, stage);
+  const structView = createStructureView(level, stage, terrain);
   stage.scene.add(structView.group);
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
@@ -510,7 +510,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
       doorWanted(units, doorFlags, wsDoors);
-      structView.update(structures, selStructure, dt, wsDoors);
+      structView.update(structures, selStructure, dt, wsDoors, selStructure === -1 - side ? hqs[side] : null);
       structView.onEvents(events); // a turret's shot kicks its head
       const canBuild = seated() && state === 'playing' && !f.result;
       if (!canBuild && placing) leavePlacement();

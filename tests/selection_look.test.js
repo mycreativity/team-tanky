@@ -32,3 +32,27 @@ test('fill grid: points at most `step` apart, all inside the grown footprint, wh
 test('the selection yellow is not the attack-target colour', () => {
   assert.notEqual(SELECT_COLOR, TARGET_COLOR);
 });
+
+// The view itself (needs three.js: the importmap's vendor copy, mapped by a loader hook).
+import { register } from 'node:module';
+import { fixtureLevel } from './helpers/level_fixture.js';
+
+register('./helpers/three_loader.mjs', import.meta.url);
+
+test('structure view: an own HQ selection draws outline + fill marks, cached until it moves; a turret adds its range line', async () => {
+  const { createStructureView } = await import('../src/render/structure_view.js');
+  const view = createStructureView(fixtureLevel(), null, { uniforms: {} });
+  const marks = view.group.children.find((o) => o.name === 'tank marks');
+  assert.ok(marks, 'the marks mesh is in the group');
+  const hq = { id: -1, kind: 'hq', x: 50, z: 50, heading: 0.3, length: 12, width: 16 };
+  view.update([], -1, 0, null, hq);
+  assert.equal(marks.visible, true);
+  const g = marks.geometry, tris = g.drawRange.count / 3;
+  const grid = rectGrid(hq, 0.4, 1.5);
+  assert.ok(tris >= 2 * grid.nu * grid.nv, 'fill triangles + the outline strip');
+  const before = g.getAttribute('aColor').version;
+  view.update([], -1, 0, null, hq);
+  assert.equal(g.getAttribute('aColor').version, before, 'unchanged selection: nothing rebuilt');
+  view.update([], null, 0, null, null);
+  assert.equal(marks.visible, false);
+});

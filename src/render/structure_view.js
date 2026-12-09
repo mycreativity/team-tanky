@@ -49,11 +49,11 @@ const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the mos
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
 const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`
-const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35, RING_SEGMENTS = 72; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad), ring points
+const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
-const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c'), WHITE = new THREE.Color('#ffffff');
+const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
 function corners(f, grow = 0) {
@@ -297,15 +297,19 @@ export function createStructureView(level, stage = null, terrain = null) {
   const marks = terrain ? createGroundMarks(terrain.uniforms, 4096) : null;
   if (marks) group.add(marks.mesh);
   /** The selected turret's range ring and every selection mark of `s` (a footprint {x, z, heading, length, width}, `kind` for the turret ring); null clears them. */
+  let selKey = '';
   function drawSelection(s) {
     if (!marks) return;
+    const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}` : '';
+    if (key === selKey) return; // the marks stay in the buffers until the selection or its footprint changes
+    selKey = key;
     const m = marks.builder;
     m.begin();
     if (s) {
       m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.5);
       m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
       const range = !s.ruin && STRUCTURES[s.kind]?.gun ? RULES.structure?.[s.kind]?.range ?? 0 : 0;
-      if (range > 0) m.ring(s.x, s.z, range + Math.hypot(s.length, s.width) / 4, 0, 1.1, SELECT_COLOR, 0.6); // the sim measures to the footprint's edge
+      if (range > 0) m.circleLine(s.x, s.z, range + Math.hypot(s.length, s.width) / 4, 1.1, SELECT_COLOR, 0.6); // the sim measures to the footprint's edge
     }
     m.end();
   }
@@ -387,7 +391,7 @@ export function createStructureView(level, stage = null, terrain = null) {
     reset() {
       for (const it of items.values()) drop(it);
       items.clear();
-      ghost.visible = ghostLine.visible = false; drawSelection(null);
+      ghost.visible = ghostLine.visible = false; selKey = 'x'; drawSelection(null);
     },
   };
 }
