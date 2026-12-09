@@ -136,6 +136,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // round (live opening, docs/stories/2026-12-07-units-buildings/17-island-fairness.md): side 0 50.2 %, bases swapped 53.9 %.
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
+  // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
   const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
   const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
   const model = botMatches(level, N, 'island_03 model');
