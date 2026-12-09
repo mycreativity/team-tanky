@@ -52,7 +52,10 @@ m at 0.5 m), so the plain and its earth patches are made symmetric outright, the
 the two ramps' feet is made the same, and the east pool, the east tor, Eastwood and every fill
 group's twin are copies of the west ones turned about CENTRE (twin_copy, twin_trees). What
 differs on purpose (the bay, the massif, the bridge's spur, the coasts) lies away from the
-routes' decisive stretches.
+routes' decisive stretches. The room behind each base where a Workshop goes is made a twin too
+(BAY_ROOM, BAY_TOR; t68): the computer builds its Workshop on the placeable ground furthest from
+the enemy, and with the rooms unlike the bay base's Workshop stood hidden and the massif base's on
+the enemy's way in.
 
 Order: the outline and the sea, the plain with damped rises (made symmetric) and the bridge's
 spur, earth patches (made symmetric), the bases, the coast sections and the bay, the west pool
@@ -70,6 +73,8 @@ Review views:
     the Tableland                   ?level=island_03&view=225,150,130
     bay base                        ?level=island_03&view=104,140,110
     massif base                     ?level=island_03&view=346,140,110
+    the twin Workshop rooms         ?level=island_03&view=90,87,70 and ?level=island_03&view=360,193,70
+    the tor south-west of the bay   ?level=island_03&view=80,192,70
 """
 
 import math
@@ -240,8 +245,16 @@ TOR_TWIN, TOR_TWIN_BLEND = 18.0, 5.0  # metres round a tor copied onto its twin,
 COAST_ROCKS = [((128.0, 222.0), (0.0, 1.0), 3721), ((232.0, 228.0), (0.0, 1.0), 3722),
                ((320.0, 222.0), (0.0, 1.0), 3723), ((392.0, 120.0), (1.0, 0.0), 3724),
                ((222.0, 52.0), (0.0, -1.0), 3726), ((150.0, 56.0), (0.0, -1.0), 3727),
-               ((80.0, 74.0), (-0.6, -0.8), 3728), ((56.0, 184.0), (-1.0, 0.3), 3729)]
+               ((56.0, 184.0), (-1.0, 0.3), 3729)]
 MASSIF_ROCKS = [("massif_small", (388.0, 170.0), 0.7, 3713)]
+# Room for a Workshop behind each base, twins (t68, story 17: the computer builds its Workshop on the
+# placeable ground furthest from the enemy HQ, so that ground must be the same behind both bases).
+# Behind the massif base, south of it, lies open ground; the bay base gets its twin north of it (the
+# ground and the pines there copied from the massif's side, no coast rock on it). South-west of the bay base lay
+# open ground whose twin is the massif itself: a tor stands there now.
+BAY_ROOM = twin((362.0, 194.0))  # (88, 86)
+BAY_ROOM_REACH, BAY_ROOM_BLEND = 24.0, 6.0
+BAY_TOR = ((80.0, 192.0), 3731)
 
 # fill_woods: a few rule-placed groups between the woods, so no open field is bare (west half,
 # each with its twin).
@@ -321,6 +334,7 @@ def build(level):
         else:
             lf.cliff(level, pts, sec[3], seed=3410 + i)
     lf.bay(level, *BAY, BAY_RADIUS, seed=3430)
+    twin_copy(level, *twin(BAY_ROOM), BAY_ROOM_REACH, BAY_ROOM_BLEND, {"props": [], "decals": []})
 
     # The west pool: the ground round it sunk to POOL_GROUND, then a muddy low in it, whose
     # floor lies about half a metre lower: standing water in mud, shallow, on its own. The
@@ -407,6 +421,8 @@ def build(level):
         tor = lf.rock_outcrop(level, x, z, seed=seed)
         assert not tor["coast"], f"the tor at ({x}, {z}) must stand inland"
         twin_copy(level, x, z, TOR_TWIN, TOR_TWIN_BLEND, tor)
+    (x, z), seed = BAY_TOR
+    assert not lf.rock_outcrop(level, x, z, seed=seed)["coast"], f"the tor at ({x}, {z}) must stand inland"
     for kind, (x, z), sc, seed in MASSIF_ROCKS:
         lf.massif_outcrop(level, x, z, kind, scale=sc, seed=seed)
     for (x, z), (dx, dz), seed in COAST_ROCKS:
@@ -440,6 +456,13 @@ def build(level):
     level.props = [p for p in level.props if not (p["kind"].startswith(("pine_", "bush_")) and (any(
         math.hypot(p["x"] - x, p["z"] - z) < cr for x, z in clearings) or in_lane(p["x"], p["z"])))]
     drop_misplaced_pines(level)
+    # The bay base's Workshop room takes its trees from its twin too (the pines round the massif
+    # room turned about CENTRE, tall ones), so the ground left free to build on is the same.
+    level.props = [p for p in level.props if not (p["kind"].startswith("pine_") and math.hypot(
+        p["x"] - BAY_ROOM[0], p["z"] - BAY_ROOM[1]) < BAY_ROOM_REACH)]
+    room = twin(BAY_ROOM)
+    twin_trees(level, [p["id"] for p in level.props if p["kind"].startswith("pine_") and math.hypot(
+        p["x"] - room[0], p["z"] - room[1]) < BAY_ROOM_REACH], "tall")
     # Each spur ramp edged with a band of broken rock where it stands above the plain (the
     # kit's grassy shoulders are gentle enough to drive up): a ramp is entered at its foot and
     # left at its mouth, never climbed onto from the side. Painted last, so no later paint
