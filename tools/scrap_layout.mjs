@@ -9,7 +9,7 @@
 // bay side 36.9 %, 45.1 % and 50.2 % of bot duels, and this generator writes the 36.9 % one. See
 // docs/stories/2026-12-07-units-buildings/17-island-fairness.md before re-laying it, and re-measure the side shares after.
 //
-// The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260 money in all) and extra
+// The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260K money in all) and extra
 // small cars in mirrored pairs: PAIRS_ROUTE pairs beside the route between the bases, PAIRS_SCOUT pairs
 // well off it. "Fair" means the route time of a salvage tank (RULES.salvage.uphillK, the grid without
 // wrecks: what salvageNav is) from the point in front of its base's salvage door to the item. The yard lies
@@ -61,7 +61,7 @@ const OPEN = 0.5; // metres of drivable ground beyond a tank's reach round an it
 const ROUTE_CLEAR = 5.5; // metres an item keeps from the fastest route between the doors (its footprint adds to this)
 const BASE_CLEAR = 25, DOOR_CLEAR = 22, BRIDGE_CLEAR = 10, GAP = 1.5; // metres
 const SALVAGE_DOOR = 1;
-const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // the generator lays the first half and its twins (260 money)
+const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // the generator lays the first half and its twins (260K money)
 const PAIRS_ROUTE = 3, PAIRS_SCOUT = 2;
 const YARD_REACH = 18; // metres: the radius in which the yard's centre counts balanced cells
 
