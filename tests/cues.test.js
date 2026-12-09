@@ -173,3 +173,71 @@ test('own HQ hit fires hq_hit once per 10 s; an enemy HQ hit and a destroyed hq 
   assert.equal(r.played.length, 2, 'enemy HQ, ruin hit and destroyed hq: silent');
   assert.ok(!r.played.includes('cue_tank_lost'));
 });
+
+test('select: a double tap on the only tank of its kind (the kind is the same one tank) gives one cue', () => {
+  const r = rig();
+  r.cues.select([4]);
+  r.advance(200);
+  r.cues.select([4]); // the second tap selects "every tank of the kind on screen": the same one
+  assert.deepEqual(r.played, ['cue_select']);
+  r.advance(600);
+  r.cues.select([4]); // a slow tap on it again is a new tap
+  assert.equal(r.played.length, 2);
+});
+
+test('fadePhrases twice in one go (the HUD and the online page both ask) fades once', () => {
+  const fades = [];
+  let t = 1000;
+  const cues = createCues({ play: () => true, now: () => t, fadePhrases: (s) => fades.push(s) });
+  cues.fadePhrases();
+  t += 50;
+  cues.fadePhrases();
+  assert.equal(fades.length, 1);
+  t += 2000;
+  cues.fadePhrases();
+  assert.equal(fades.length, 2, 'a later fade (another end) goes through');
+});
+
+test('fadePhrases says whether an end phrase may still be playing, so a page move can wait for the fade', () => {
+  let t = 1000;
+  const cues = createCues({ play: () => true, now: () => t, fadePhrases: () => {} });
+  assert.equal(cues.fadePhrases(), false, 'no phrase was started');
+  t += 5000;
+  cues.clock(600, { winner: 0, reason: 'damage' }, 0); // the end phrase starts
+  t += 1000;
+  assert.equal(cues.fadePhrases(), true, 'an end phrase 1 s old may still sound');
+  t += 1000;
+  assert.equal(cues.fadePhrases(), false, 'and once faded there is nothing to wait for');
+  t += 5000;
+  cues.clock(0, null, 0);
+  cues.clock(400, { winner: 1, reason: 'base' }, 0);
+  t += 6000;
+  assert.equal(cues.fadePhrases(), false, 'a phrase long over');
+});
+
+test('a cue asked before its sound is decoded plays when it is, within a moment; later it is dropped', () => {
+  let t = 1000, loaded = false;
+  const played = [], timers = [];
+  const cues = createCues({
+    play: (name) => { if (!loaded) return false; played.push(name); return true; },
+    has: () => loaded,
+    later: (fn) => timers.push(fn),
+    now: () => t,
+  });
+  cues.fire('button'); // the first click: the audio is still loading
+  assert.deepEqual(played, []);
+  t += 300; loaded = true;
+  timers.shift()();
+  assert.deepEqual(played, ['cue_button'], 'played as soon as it was there');
+  // too late: dropped, not played out of turn
+  loaded = false; t += 1000;
+  cues.fire('button');
+  t += 5000; loaded = true;
+  while (timers.length) timers.shift()();
+  assert.deepEqual(played, ['cue_button'], 'a click 5 s ago stays silent');
+  // a page that is hidden (decoded, not running) does not queue
+  const q = [];
+  const hidden = createCues({ play: () => false, has: () => true, later: (fn) => q.push(fn), now: () => t });
+  hidden.fire('button');
+  assert.equal(q.length, 0);
+});

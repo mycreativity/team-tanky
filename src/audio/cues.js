@@ -16,7 +16,11 @@
 //                                 with 'ended' gives none of these: the end phrase has it.
 //   cues.clock(time, result, side) every frame (or any time): the clock passing 1:00 left gives
 //                                 'last_minute' once; the first frame with a result gives win / lose / draw.
-//   cues.fadePhrases()            the end phrase fades out (a quick [Rematch]); it is not cut.
+//   cues.fadePhrases()            the end phrase fades out (a quick [Rematch] or a move to another island); it is not
+//                                 cut. A second call within the fade does nothing. Returns true when an end phrase
+//                                 started in the last PHRASE_MS: a page that is about to unload waits FADE_S for it.
+//   A cue whose sound is not decoded yet (env.has: the first click, before the files are in) is tried again
+//   every LATE_POLL_MS for LATE_MS, so it still plays when the sound arrives; later it is dropped.
 // Sound at zero plays nothing (the engine would play it silently otherwise); the haptic has its own setting.
 
 import { RULES } from '../sim/rules.js';
@@ -25,8 +29,12 @@ export const MIN_GAP_MS = 100; // no cue repeats faster than ten times a second
 export const HQ_ALERT_GAP_MS = 10000; // as moments.js HQ_ALERT_GAP
 export const DOUBLE_TAP_MS = 350; // as selection.js's double-tap window
 const LAST_MINUTE = 60; // seconds left
-const FADE_S = 0.4;
+export const FADE_S = 0.4;
+export const PHRASE_MS = 4000; // an end phrase (win, lose, draw) is about this long at most
+export const LATE_MS = 1500; // a cue waits this long for its sound to be decoded
+const LATE_POLL_MS = 100;
 
+const PHRASES = new Set(['win', 'lose', 'draw']); // the end phrases (longer than a second)
 export const CUES = {
   select: { sound: 'cue_select', haptic: 'tick' },
   move: { sound: 'cue_move', haptic: 'tick' },
@@ -44,12 +52,21 @@ export const CUES = {
 
 /**
  * @param {{play(name: string): boolean, buzz?(name: string): boolean, soundOn?: () => boolean,
- *   now?: () => number, fadePhrases?: (seconds: number) => void}} env
+ *   now?: () => number, fadePhrases?: (seconds: number) => void, has?: (sound: string) => boolean,
+ *   later?: (fn: () => void, ms: number) => void}} env
  */
-export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {} }) {
+export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {}, has = null, later = (fn, ms) => setTimeout(fn, ms) }) {
   const last = new Map(); // cue -> now() of its last firing
   let lastSelect = { ids: [], at: -Infinity };
-  let prevLeft = NaN, ended = false, lastHqAlert = -Infinity;
+  let prevLeft = NaN, ended = false, lastHqAlert = -Infinity, lastFade = -Infinity, phraseAt = -Infinity;
+
+  function playLate(sound, since) {
+    const attempt = () => {
+      if (now() - since > LATE_MS || !soundOn() || play(sound)) return;
+      later(attempt, LATE_POLL_MS);
+    };
+    later(attempt, LATE_POLL_MS);
+  }
 
   function fire(name) {
     const cue = CUES[name];
@@ -58,6 +75,8 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     if (t - (last.get(name) ?? -Infinity) < MIN_GAP_MS) return false;
     last.set(name, t);
     const sounded = soundOn() && play(cue.sound);
+    if (!sounded && has && soundOn() && !has(cue.sound)) playLate(cue.sound, t);
+    if (sounded && PHRASES.has(name)) phraseAt = t;
     const buzzed = cue.haptic ? buzz(cue.haptic) : false;
     return sounded || buzzed;
   }
@@ -70,7 +89,8 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
       const prev = lastSelect;
       lastSelect = { ids, at: t };
       if (!ids.length) return false;
-      const growsFirstTap = ids.length > 1 && prev.ids.length === 1 && ids.includes(prev.ids[0]) && t - prev.at <= DOUBLE_TAP_MS;
+      // the second tap of a double tap: the kind (several tanks) or, with only one tank of its kind, the same tank again
+      const growsFirstTap = prev.ids.length === 1 && ids.includes(prev.ids[0]) && t - prev.at <= DOUBLE_TAP_MS;
       return growsFirstTap ? false : fire('select');
     },
 
@@ -102,6 +122,14 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
       prevLeft = left;
     },
 
-    fadePhrases() { fadePhrases(FADE_S); },
+    fadePhrases() {
+      const t = now();
+      if (t - lastFade < FADE_S * 1000) return false; // the HUD and the online page both ask on one tap: fade once
+      lastFade = t;
+      fadePhrases(FADE_S);
+      const playing = t - phraseAt < PHRASE_MS;
+      phraseAt = -Infinity;
+      return playing;
+    },
   };
 }
