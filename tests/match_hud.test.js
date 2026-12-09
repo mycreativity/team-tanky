@@ -22,8 +22,8 @@ test('the end screen\'s title and reason', () => {
   assert.equal(resultTitle(won, 1), 'Knocked out');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Nobody wins tonight');
   assert.equal(resultTitle(null, 0), '');
-  assert.match(reasonText(won, 0, 100), /Every enemy building is destroyed/);
-  assert.match(reasonText(won, 1, 100), /Every building of yours is destroyed/);
+  assert.match(reasonText(won, 0, 100), /Their HQ and Workshop are destroyed/);
+  assert.match(reasonText(won, 1, 100), /Your HQ and Workshop are destroyed/);
   assert.match(reasonText({ winner: 0, reason: 'damage' }, 0, 900), /enemy buildings had taken more damage/);
   assert.match(reasonText({ winner: 0, reason: 'damage' }, 1, 900), /your buildings had taken more damage/);
   assert.match(reasonText({ winner: null, reason: 'damage' }, 0, 900), /equal damage/);

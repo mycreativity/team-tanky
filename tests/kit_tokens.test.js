@@ -42,7 +42,7 @@ test('no literal colour, radius or font outside the token block of style.css', (
   const bodies = (rest.match(/\{[^{}]*\}/g) ?? []).join('\n'); // the declarations only: an id selector is no colour
   assert.deepEqual(bodies.match(/#[0-9a-f]{3,8}\b/gi) ?? [], [], 'a hex colour');
   assert.deepEqual(rest.match(/\b(rgb|hsl)a?\(\s*\d[^)]*\)/g) ?? [], [], 'an rgb() or hsl() with literal channels');
-  for (const m of rest.matchAll(/border-radius:\s*([^;}]+)/g)) {
+  for (const m of rest.matchAll(/border(?:-[a-z]+){0,2}-radius:\s*([^;}]+)/g)) {
     assert.match(m[1].replace(/var\(--radius-[a-z-]+\)/g, '').trim(), /^[0\s]*$/, `a literal radius: ${m[0]}`);
   }
   for (const m of rest.matchAll(/font-family:\s*([^;}]+)/g)) assert.match(m[1], /^(var\(--font-[a-z]+\)|inherit)$/, `a literal font: ${m[0]}`);

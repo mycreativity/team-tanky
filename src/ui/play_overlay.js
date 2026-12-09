@@ -36,7 +36,7 @@ export const ON_AIR = 'On air';
 export const TAGLINE = 'The island is the arena.';
 export const STICKER = 'live from the arena';
 export const REASONS = {
-  base: 'A side lost every building.',
+  base: 'A side lost its HQ and Workshop.',
   damage: 'Time is up: the side whose buildings took less damage wins.',
   draw: 'Nobody came out ahead.',
   ended: 'The show was stopped.',

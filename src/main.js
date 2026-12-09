@@ -5,7 +5,7 @@
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
 // first two players and runs the match, and this page draws its snapshots and sends the orders.
 // The camera starts at the player's own base; there is no side switch. A third visitor sees
-// "Match in progress" and can look around the island.
+// "On air" and can look around the island.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
@@ -342,6 +342,7 @@ async function main() {
     markIn.side = side;
     markIn.ring = null;
     if (side === 0 || side === 1) {
+      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
       markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
@@ -1138,7 +1139,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, match.money[side], note);
+        if (play.optionsBar.update(selUnits, match.money[side], note)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];

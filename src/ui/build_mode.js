@@ -57,6 +57,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
   const shown = { sheet: false, hint: '' };
+  let lineTop = false;
 
   function buildCards() {
     sheet.textContent = '';
@@ -98,10 +99,12 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
       const hint = placing ? placeHint(placing) : '';
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
-    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. */
+    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. With the ghost in the lower half of the screen the line moves to the top (.hint-top), so the buttons never sit on its words. */
     setConfirmAt(p) {
       confirm.hidden = !p;
       if (p) confirm.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      const top = !!p && p.y > (globalThis.innerHeight ?? 0) / 2; // the line keeps to the half of the screen the two buttons are not in
+      if (top !== lineTop) { lineTop = top; line.classList.toggle('hint-top', top); }
     },
   };
 }

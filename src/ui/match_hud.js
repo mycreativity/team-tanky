@@ -112,14 +112,14 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
   const won = result.winner === side;
   switch (result.reason) {
     case 'base':
-      return won ? 'Every enemy building is destroyed.' : 'Every building of yours is destroyed.'; // story 11: the HQ and every Workshop
+      return won ? 'Their HQ and Workshop are destroyed.' : 'Your HQ and Workshop are destroyed.'; // story 11: the HQ and every Workshop
     case 'damage': // story 11: the damage to every building that counts (HQ and Workshops); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
         : 'Time ran out; your buildings had taken more damage.';
     case 'draw':
-      return 'Both sides lost their last building at the same moment. What a finish.';
+      return 'Both sides lost their HQ and Workshop at the same moment. What a finish.';
     default:
       return 'That\'s the show.';
   }

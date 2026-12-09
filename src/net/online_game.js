@@ -15,7 +15,7 @@
 //   remembers it (localStorage) and [Play] sends it ({type: 'play', level}). When a welcome or
 //   full state names another level than this page shows (the first player chose it, or this
 //   player chose another island than the one behind the card), client.js calls onLevel: the
-//   card says "Loading the island…" and the page reloads on that level (?level=, the rest of
+//   card says "Building the arena…" and the page reloads on that level (?level=, the rest of
 //   the address kept but ?view; the token stays in localStorage, so a seated player is seated
 //   again). Loading the island in place would mean rebuilding every view main.js makes from the
 //   level; the reload is a few seconds on a phone and keeps main.js as it is.
@@ -540,7 +540,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
-        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '');
+        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '')) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;

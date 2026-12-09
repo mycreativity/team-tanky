@@ -54,7 +54,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   button.setAttribute('aria-expanded', 'false');
   button.innerHTML = icon('menu');
 
-  /** A row's label, with an icon in front when `iconName` is given. */
+  /** A row's label, with an icon in front when `iconName` is given (no row has one today: every row or none). */
   const labelEl = (label, iconName) => {
     const span = el('span', 'sheet-label', label);
     if (iconName) span.insertAdjacentHTML('afterbegin', icon(iconName, 20));
@@ -86,7 +86,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     return row;
   };
 
-  slider('Sound', 'sound', 'sound');
+  slider('Sound', 'sound');
   slider('Ambience', 'ambience');
   const quality = el('div', 'sheet-row sheet-wide');
   quality.append(el('span', 'sheet-label', 'Quality'));
@@ -110,7 +110,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     const row = el('button', 'sheet-row sheet-switch');
     row.type = 'button';
     row.setAttribute('role', 'switch');
-    row.append(labelEl('Full screen', 'fullscreen'), el('span', 'sheet-track'));
+    row.append(labelEl('Full screen'), el('span', 'sheet-track'));
     const show = () => row.setAttribute('aria-checked', String(fullscreenActive(document)));
     row.addEventListener('click', () => { toggleFullscreen(document, screen); });
     document.addEventListener('fullscreenchange', show);

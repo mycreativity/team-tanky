@@ -673,6 +673,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-menu { display: none; }
   transform: translateX(-50%);
   pointer-events: none;
 }
+#build-hint.hint-top { bottom: auto; top: var(--under-line); } /* the ghost and its two buttons are in the lower half */
 #build-confirm { position: absolute; left: 0; top: 0; display: flex; gap: var(--space-3); margin: calc(var(--control) / -2) 0 0 32px; }
 #controls #build-confirm button { display: flex; align-items: center; justify-content: center; width: var(--control); min-width: 0; padding: 0; border-radius: var(--radius-round); }
 #controls #build-confirm .build-ok { background: var(--lime); box-shadow: var(--lime-glow); color: var(--glass-solid); }
@@ -1246,6 +1247,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   #play-overlay h1.is-result { font-size: var(--text-result-s); }
   #play-overlay .play-card { padding: var(--space-5) var(--space-6) var(--space-3); }
   #play-overlay :is(#play-button, #rematch-button) { margin-top: var(--space-4); }
+  #play-overlay .sticker { top: calc(var(--space-6) * -1); }
 }
 
 /* ---- The options bar (ui/options_bar.js): bottom centre, clear of the building menu (right) and [Box] (left).
@@ -1343,6 +1345,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage #play-overlay h1.is-result { font-size: var(--text-result-s); }
 #kit .kit-stage #play-overlay .play-card { padding: var(--space-5) var(--space-6) var(--space-3); }
 #kit .kit-stage #play-overlay :is(#play-button, #rematch-button) { margin-top: var(--space-4); }
+#kit .kit-stage #play-overlay .sticker { top: calc(var(--space-6) * -1); }
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
