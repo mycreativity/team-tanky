@@ -65,6 +65,10 @@
 // with reused vectors) runs from the hook (the muzzle, HOOK in the jib's frame) to the wreck's front.
 // It is posed once and stays for the whole match; it casts into the movers' map like a tank
 // when in view. Its smoke is combat_view.js's.
+//
+// The Scorpion (story 01, tank_artillery): its `gun` node is the launcher pod, a mesh of its own pitching about its rear end, and
+// its four leg_* nodes are meshes on the hull turning about the length axis at their hinges; both follow the unit's `unfold`
+// (artillery_pose.js: legs out first, then the pod up). A missing `unfold` (an older page, a wreck) is packed.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -73,6 +77,7 @@ import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose } from './tank_pose.js';
+import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
@@ -101,6 +106,7 @@ const TOW_LIFT = 0.105; // rad (6 degrees): a towed wreck's front end is lifted 
 const LIFT_RISE = 1.1; // metres a wreck rises while the crane swings it
 const LIFT_LAG = 0.15; // the share of the lift the hook takes to come down (as salvage.js)
 const TOW_JIB = 0.35; // rad: the jib pitches down this much while towing
+const POD_KINDS = new Set(['salvage', 'artillery']); // kinds whose `gun` node is a mesh of its own (the salvage jib, the Scorpion's pod)
 const HOOK = { fwd: 2.95, up: 1.35 }; // the hook (muzzle) from the jib's pivot, tanks.py SPECS tank_salvage barrel and rise
 const CABLE = { radius: 0.08, colour: 0x1c1b1a }; // metres, sRGB
 const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055'], rustShare: '0.25', ash: ['0.16', '0.155', '0.15'], ashShare: '0.35', sink: 0.28, roll: 0.06, pitch: 0.035, turretTilt: 0.07, blob: 0.62 };
@@ -127,7 +133,7 @@ const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 } };
+const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
 
 /** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
@@ -192,6 +198,7 @@ function placeholderModel(kind) {
  */
 function tankParts(model, jib = false) {
   if (!model) return null;
+  const legs = model.parts.filter((p) => p.name.startsWith('leg_')).map((p) => ({ geometry: p.geometry, at: new THREE.Vector3().setFromMatrixPosition(p.matrix) })); // the Scorpion's (story 01)
   const find = (n) => model.parts.find((p) => p.name === n);
   const hull = find('hull'), turret = find('turret'), gun = find('gun');
   if (!hull || !turret || !gun) return null;
@@ -202,7 +209,7 @@ function tankParts(model, jib = false) {
   gunGeometry.dispose();
   if (!top) return null;
   top.computeBoundingSphere();
-  return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null };
+  return { hull: hull.geometry, top, turretAt, gunAt, jib: jib ? gun.geometry : null, legs };
 }
 
 /** Hull length and width (x and z extent of the hull mesh, tracks included). */
@@ -746,10 +753,11 @@ export function createTankView(stage, level, models, opts = {}) {
   const kits = new Map();
   for (const kind of KINDS) {
     const name = `tank_${kind}`;
-    let near = tankParts(models?.get(name), kind === 'salvage'), far = tankParts(models?.get(`${name}_far`), kind === 'salvage');
+    const own = POD_KINDS.has(kind); // the gun pitches on its own: the crane jib, the Scorpion's pod
+    let near = tankParts(models?.get(name), own), far = tankParts(models?.get(`${name}_far`), own);
     if (!near || !far) {
       console.warn(`tanks: model ${!near ? name : `${name}_far`} is not available; ${name} tanks are drawn as boxes`);
-      near = far = tankParts(placeholderModel(kind), kind === 'salvage');
+      near = far = tankParts(placeholderModel(kind), own);
     }
     kits.set(kind, { near, far, size: hullSize(near, kind) });
   }
@@ -785,7 +793,7 @@ export function createTankView(stage, level, models, opts = {}) {
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
     const meshes = [];
-    const jibs = [], hooks = [];
+    const jibs = [], hooks = [], pods = [], legs = [];
     let silhouette = null;
     const sils = [];
     for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
@@ -798,7 +806,12 @@ export function createTankView(stage, level, models, opts = {}) {
         hull.add(top);
         parts3.push(top);
       }
-      if (parts.jib) {
+      if (parts.jib && unit.kind === 'artillery') { // the Scorpion's launcher pod, pitching about its rear end (story 01)
+        const pod = new THREE.Mesh(parts.jib, material);
+        pod.position.copy(parts.gunAt);
+        top.add(pod);
+        pods.push(pod); parts3.push(pod);
+      } else if (parts.jib) {
         const jib = new THREE.Mesh(parts.jib, material); // the crane jib, pitching about the mantlet
         jib.position.copy(parts.gunAt);
         top.add(jib);
@@ -806,6 +819,13 @@ export function createTankView(stage, level, models, opts = {}) {
         hook.position.set(HOOK.fwd, HOOK.up, 0);
         jib.add(hook);
         jibs.push(jib); hooks.push(hook); parts3.push(jib);
+      }
+      for (const l of parts.legs ?? []) { // its stabiliser legs, turning about the hull's length axis at their hinges
+        const leg = new THREE.Mesh(l.geometry, material);
+        leg.position.copy(l.at);
+        leg.userData.out = l.at.z < 0 ? -1 : 1; // the foot swings away from the hull (glTF z is minus Blender's y)
+        hull.add(leg);
+        legs.push(leg); parts3.push(leg);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
       if (outline && !burnt && distance === 0) {
@@ -824,7 +844,7 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     group.add(lod);
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, silhouette, sils: sils.length ? sils : null, lod, pivots, jibs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, silhouette, sils: sils.length ? sils : null, lod, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null,
     };
@@ -882,6 +902,7 @@ export function createTankView(stage, level, models, opts = {}) {
       const lifting = tp !== null && tp.lift < 1;
       const align = tp ? (lifting ? Math.min(1, tp.lift / LIFT_LAG) : Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x)))) : 0;
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
+      if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
       if (t.jibs.length) { // the crane: the jib hangs down over the load while towing
         for (const j of t.jibs) j.rotation.z = -TOW_JIB * align;
         if (tp) t.lod.updateMatrixWorld(true);
@@ -920,6 +941,14 @@ export function createTankView(stage, level, models, opts = {}) {
     lastView = view;
     updateMovers();
     drawGround();
+  }
+
+  const _art = {};
+  /** The Scorpion's legs and pod for `unfold` 0..1 (artillery_pose.js); a wreck keeps 0: pod down, legs folded. */
+  function poseArtillery(t, unfold) {
+    const p = artilleryPose(unfold, _art);
+    for (const pod of t.pods) pod.rotation.z = p.pitch;
+    for (const leg of t.legs) leg.rotation.x = leg.userData.out * LEG_SWING * p.legs;
   }
 
   // ---- Soot marks (t36)

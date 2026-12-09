@@ -14,7 +14,9 @@ reader, the check scene) come from props.py, imported as a module. props.py keep
 when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04)
+    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
+    nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
+    their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
     assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png: 160 px wide pictures for the buy buttons
     (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -68,6 +70,10 @@ Shape language:
            with a sloped windscreen, a rear winch drum with a chain coil, a hitch, stowage boxes, and
            a slewing crane (round base with a counterweight) whose lattice jib climbs forward over
            the cab to a sheave, cable and hook; the crane base wears the accent band and roof plate
+    artillery  the Scorpion (story 01), about 7.3 m long and 3.2 m wide: a six-wheeled truck, an armoured cab with a
+           sloped windscreen, a bed with a turntable carrying the launcher pod (six tube mouths in two rows, a side
+           stripe and a top plate in the accent colour), four stabiliser legs folded straight up in housings on the
+           bed's sides (leg_* nodes); its `gun` is the pod (pitch pivot at its rear end), its muzzle the tubes' centre
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -92,7 +98,7 @@ OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
-KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy"]
+KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artillery"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 LIMITS = (3000, 600)  # triangles, near and far
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
@@ -279,6 +285,12 @@ SPECS = {
         "length": 3.6, "width": 2.0, "deck": 1.75,
         "turret_x": -0.45, "turret_h": 0.55, "gun_x": 0.2, "gun_z": 0.35, "barrel": 0.65,
         "antenna": 1.2,
+    },
+    # the rocket launcher "Scorpion" (story 01): `gun` is the launcher pod, pitching about its rear end on the turntable; packed
+    # the sim turns the turret to face back (heading + PI) so the pod lies along the bed; the muzzle is the tube mouths' centre
+    "tank_artillery": {
+        "length": 7.0, "width": 3.0, "deck": 1.35,
+        "turret_x": -1.4, "turret_h": 0.22, "gun_x": -1.0, "gun_z": 0.42, "barrel": 2.76, "rise": 0.2,
     },
     # the crane: the jib's hook (the muzzle) hangs `rise` above the mantlet, `barrel` ahead of it
     "tank_salvage": {
@@ -619,6 +631,145 @@ def buggy_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
+# Artillery: the "Scorpion" (story 01), a six-wheeled rocket launcher truck: an armoured cab in front, a launcher pod
+# with six tube mouths on a turntable on the bed, four stabiliser legs folded up along the sides by the wheels
+# ---------------------------------------------------------------------------
+
+# The legs (story 01): each a strut on a hinge at the bed's side (pivot LEG_PIVOT_Z above the ground), folded straight up against
+# a housing; deployed it swings out and down about the hull's length axis by LEG_SWING rad so its foot pad rests on the ground.
+ARTY_LEGS = {"leg_fl": (0.62, 1), "leg_fr": (0.62, -1), "leg_rl": (-3.12, 1), "leg_rr": (-3.12, -1)}  # name: (x, side)
+LEG_PIVOT_Z, LEG_LEN, LEG_Y = 1.0, 1.18, 1.43
+LEG_SWING = math.pi - math.acos(LEG_PIVOT_Z / LEG_LEN)  # the foot (LEG_LEN from the pivot) on the ground: printed by verify
+ARTY_LAUNCH_PITCH = 0.7  # rad the pod rises to fire (src/render/artillery_pose.js LAUNCH_PITCH): the deployed check view
+
+
+def deploy_pose(objs, yaw_back=True):
+    """Poses a placed Scorpion (make_tank's objects) as deployed: legs out, the pod turned back and raised (check images)."""
+    for o in objs:
+        if o.name.endswith(("leg_fl", "leg_rl")):
+            o.rotation_euler = (-LEG_SWING, 0.0, 0.0)
+        elif o.name.endswith(("leg_fr", "leg_rr")):
+            o.rotation_euler = (LEG_SWING, 0.0, 0.0)
+        elif o.name.endswith("turret") and yaw_back:
+            o.rotation_euler = (0.0, 0.0, math.pi * 0.85)
+        elif o.name.endswith("gun"):
+            o.rotation_euler = (0.0, -ARTY_LAUNCH_PITCH, 0.0)
+    bpy.context.view_layer.update()
+
+
+def arty_hull(s, far):
+    g = Geo()
+    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
+    pt = paint()
+    fit = paint(grime=0.0, ao_lo=0.5)
+    r, tw = 0.55, 0.46
+    yc = hw - tw / 2
+    for side in (1, -1):
+        for x in (2.3, -0.95, -2.25):
+            wheel(g, x, side * yc, r, r, tw, side, 6 if far else 12, TYRE, hub=not far)
+    # the chassis rails and the bed (a flat deck with low side boards; the turntable stands on it)
+    box_at(g, (0.0, 0.0, 0.72), (2 * L - 0.3, 1.5, 0.36), P_HULL, pt)
+    box_at(g, (-1.05, 0.0, deck - 0.2), (2 * L - 2.25, 2 * hw - 0.2, 0.4), P_HULL, pt)
+    # mudguards over the wheels (hidden on the far model: the bed's side reads the same)
+    for side in (1, -1):
+        for x0, x1 in ((1.75, 2.85), (-2.85, -0.4)):
+            add_hull(g, [Vector((x, side * y, z)) for x in (x0, x1) for y in (hw - 0.47, hw) for z in (1.08, 1.16)], P_HULL, pt)
+    # the cab: vertical sides, a sloped armoured windscreen, a flat roof, a heavy bumper
+    cab = [(1.55, hw - 0.12, 0.9), (L - 0.05, hw - 0.12, 0.9), (1.55, hw - 0.12, 2.55), (L - 0.6, hw - 0.18, 2.55), (L, hw - 0.18, 1.7)]
+    add_hull(g, mirrored(cab), P_HULL, pt)
+    box_at(g, (L - 0.02, 0.0, 0.78), (0.3, 2 * hw - 0.3, 0.3), P_METAL, metal(METAL))
+    # the side's accent: a roof plate on the cab (kept on the far model, read from the game camera)
+    ac = paint(grime=0.0, ao_lo=0.7)
+    box_at(g, (2.3, 0.0, 2.565), (0.9, 1.6, 0.04), P_FLAG, ac)
+    # the leg housings: a box on the bed's side behind each folded leg
+    for x, side in ARTY_LEGS.values():
+        box_at(g, (x, side * (hw - 0.12), 1.45), (0.46, 0.22, 0.95), P_FIT, fit)
+    # a rack of crates behind the cab
+    box_at(g, (1.25, 0.0, deck + 0.25), (0.45, 2 * hw - 0.5, 0.5), P_FIT, fit)
+    whip(g, 1.7, 0.95, 2.55, 1.3)
+    dz = 0.6 / 0.85  # the windscreen (kept on the far model: the cab reads as a cab)
+    glass = [(L - dz * (z - 1.7) + o, hw - 0.3, z) for z, o in ((1.82, 0.03), (1.82, -0.03), (2.42, 0.03), (2.42, -0.03))]
+    add_hull(g, mirrored(glass), P_METAL, glow(GLASS))
+    if far:
+        return g
+    # windows, lamps, grille, mirrors, steps, an exhaust stack, rear lamps and a tow hitch
+    for side in (1, -1):
+        box_at(g, (2.55, side * (hw - 0.105), 2.05), (0.7, 0.03, 0.45), P_METAL, glow(GLASS))
+        box_at(g, (L + 0.01, side * (hw - 0.4), 1.18), (0.06, 0.32, 0.18), P_METAL, glow(LAMP))
+        box_at(g, (L - 0.45, side * (hw + 0.05), 2.1), (0.08, 0.1, 0.3), P_METAL, metal(METAL))
+        box_at(g, (1.95, side * (hw - 0.05), 0.75), (0.5, 0.2, 0.08), P_METAL, metal(METAL_LIGHT))
+        box_at(g, (-L - 0.02, side * (hw - 0.3), 1.0), (0.05, 0.22, 0.14), P_METAL, glow(REAR_LAMP))
+        box_at(g, (0.15, side * (hw - 0.1), 1.25), (0.9, 0.16, 0.35), P_FIT, fit)  # a stowage box between the axles
+    for k in range(4):
+        box_at(g, (L + 0.02, 0.0, 1.0 + 0.1 * k), (0.04, 1.1, 0.05), P_METAL, metal(GRILLE))
+    cyl(g, (1.4, -0.95, 1.2), (1.4, -0.95, 2.75), 0.09, 0.08, 6, P_METAL, metal(METAL))
+    box_at(g, (-L - 0.05, 0.0, 0.7), (0.2, 0.6, 0.16), P_METAL, metal(METAL))
+    return g
+
+
+def arty_turntable(s, far, ring_p):
+    """The turntable: a low ring on the bed and a cradle with two trunnion cheeks either side of the pod's pivot."""
+    g = Geo()
+    tx, deck = ring_p.x, s["deck"]
+    pt = paint(grime=0.0, ao_lo=0.5)
+    _, gun_p, _ = pivots(s)
+    n = 8 if far else 14
+    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.22), 0.95, 0.92, n, P_TURRET, pt)
+    for side in (1, -1):
+        box_at(g, (gun_p.x + 0.15, side * 0.86, deck + 0.3), (0.7, 0.14, 0.55), P_TURRET, pt)
+    ac = paint(grime=0.0, ao_lo=0.7)
+    if far:
+        return g
+    cyl(g, (tx, 0, deck + 0.05), (tx, 0, deck + 0.14), 0.97, 0.97, n, P_FLAG, ac)
+    # the elevation ram: a cylinder from the ring forward to the pod's underside
+    cyl(g, (tx + 0.4, 0.0, deck + 0.2), (tx + 0.65, 0.0, deck + 0.38), 0.09, 0.09, 6, P_METAL, metal(METAL_LIGHT))
+    return g
+
+
+def arty_pod(s, far, gun_p):
+    """The launcher pod: a box from the pivot along +X (the turret's frame) with six tube mouths in its +X face (two rows of
+    three), a side stripe, lifting lugs; the muzzle (the tubes' centre) is in the middle of that face."""
+    g = Geo()
+    pt = paint(grime=0.1, ao_lo=0.5)
+    ln, w, h0, h1 = s["barrel"] - 0.06, 1.5, -0.32, 0.72  # the tube rings stand 0.06 proud of the front face: the muzzle is at their tips
+    x0 = gun_p.x - 0.04
+    box_at(g, (x0 + ln / 2, 0.0, gun_p.z + (h0 + h1) / 2), (ln, w, h1 - h0), P_GUN, pt)
+    ac = paint(grime=0.0, ao_lo=0.7)
+    for side in (1, -1):
+        box_at(g, (x0 + ln * 0.55, side * (w / 2 + 0.01), gun_p.z + 0.33), (ln * 0.7, 0.03, 0.18), P_FLAG, ac)
+    box_at(g, (x0 + ln * 0.5, 0.0, gun_p.z + h1 + 0.015), (ln * 0.5, 0.7, 0.03), P_FLAG, ac)  # a top plate for the camera
+    if far:  # the tube face, a dark plate standing as proud as the near model's rings (the muzzle is at it)
+        box_at(g, (x0 + ln + 0.05, 0.0, gun_p.z + s["rise"]), (0.1, 1.3, 0.7), P_METAL, glow(GRILLE))
+        return g
+    # the six tube mouths: dark rings a little proud of the front face, a metal frame round them
+    mz = gun_p.z + s["rise"]
+    for row in (-1, 1):
+        for col in (-1, 0, 1):
+            y, z = col * 0.45, mz + row * 0.24
+            cyl(g, (x0 + ln - 0.02, y, z), (x0 + ln + 0.09, y, z), 0.17, 0.17, 8, P_METAL, metal(METAL_LIGHT), "round")
+            cyl(g, (x0 + ln + 0.09, y, z), (x0 + ln + 0.1, y, z), 0.12, 0.12, 8, P_METAL, glow(GRILLE))
+    for side in (1, -1):
+        box_at(g, (x0 + 0.35, side * (w / 2 + 0.04), gun_p.z + h1 - 0.08), (0.18, 0.06, 0.12), P_METAL, metal(METAL))
+        box_at(g, (x0 + ln - 0.35, side * (w / 2 + 0.04), gun_p.z + h1 - 0.08), (0.18, 0.06, 0.12), P_METAL, metal(METAL))
+    box_at(g, (x0 + 0.04, 0.0, gun_p.z + 0.2), (0.08, w - 0.2, 0.7), P_METAL, metal(METAL))  # the rear hatch
+    return g
+
+
+def arty_leg(x, side, far):
+    """One stabiliser leg in its folded pose: a strut straight up from the hinge with a foot pad at its top end."""
+    g = Geo()
+    pt = paint(grime=0.0, ao_lo=0.5)
+    y, z = side * LEG_Y, LEG_PIVOT_Z
+    n = 4 if far else 6
+    cyl(g, (x - 0.13, y, z), (x + 0.13, y, z), 0.11, 0.11, n, P_METAL, metal(METAL))  # the hinge
+    box_at(g, (x, y, z + (LEG_LEN - 0.1) / 2), (0.2, 0.16, LEG_LEN - 0.1), P_FIT, pt)  # the strut
+    box_at(g, (x, y, z + LEG_LEN - 0.05), (0.42, 0.2, 0.1), P_METAL, metal(METAL_LIGHT))  # the foot pad (on the ground when out)
+    if not far:
+        box_at(g, (x, y + side * 0.06, z + LEG_LEN * 0.45), (0.1, 0.06, LEG_LEN * 0.6), P_METAL, metal(METAL_LIGHT))  # the inner ram
+    return g
+
+
+# ---------------------------------------------------------------------------
 # Salvage: a tracked recovery tank with a crane
 # ---------------------------------------------------------------------------
 
@@ -727,7 +878,9 @@ BUILDERS = {
     "tank_light": (light_hull, light_turret, light_gun),
     "tank_salvage": (salvage_hull, salvage_crane, salvage_jib),
     "tank_buggy": (buggy_hull, buggy_turret, buggy_gun),
+    "tank_artillery": (arty_hull, arty_turntable, arty_pod),
 }
+EXTRA = {"tank_artillery": ARTY_LEGS}  # kinds with more nodes: name -> (x, side), children of hull (the legs)
 
 
 def build_kind(kind, far):
@@ -736,13 +889,16 @@ def build_kind(kind, far):
     ring_p, gun_p, tip = pivots(s)
     hb, tb, gb = BUILDERS[kind]
     hull, turret, gun = hb(s, far), tb(s, far, ring_p), gb(s, far, gun_p)
+    extra = [(name, arty_leg(x, side, far), Vector((x, side * LEG_Y, LEG_PIVOT_Z))) for name, (x, side) in sorted(EXTRA.get(kind, {}).items())]
     # occlusion stays on its side of the turret ring: the hull alone on the ground, the turret
-    # and gun together on a plane at the deck
+    # and gun together on a plane at the deck (a leg is shaded alone: it swings away from the hull)
     kit.finalize([hull], 0.0, 1.2)
     kit.finalize([turret, gun], s["deck"] - 0.01, 0.8)
-    for geo in (hull, turret, gun):
+    for _, geo, _ in extra:
+        kit.finalize([geo], None, 0.5)
+    for geo in [hull, turret, gun] + [e[1] for e in extra]:
         unjitter(geo)
-    return [("hull", hull, Vector((0, 0, 0))), ("turret", turret, ring_p), ("gun", gun, gun_p)], tip
+    return [("hull", hull, Vector((0, 0, 0))), ("turret", turret, ring_p), ("gun", gun, gun_p)] + extra, tip
 
 
 def unjitter(geo):
@@ -809,6 +965,10 @@ def make_tank(kind, far=False, prefix="", colours=None):
     mz.parent = objs["gun"]
     mz.location = tip - parts[2][2]
     out = [objs["hull"], objs["turret"], objs["gun"], mz]
+    for name, _, origin in parts[3:]:  # the legs: children of hull at their hinges
+        objs[name].parent = objs["hull"]
+        objs[name].location = origin - parts[0][2]
+        out.append(objs[name])
     bpy.context.view_layer.update()
     return objs["hull"], out
 
@@ -837,7 +997,8 @@ def verify(names):
         if info["textures"]:
             problems.append("has textures")
         names_ = sorted(n.get("name") for n in js["nodes"])
-        if names_ != ["gun", "hull", "muzzle", "turret"]:
+        kind = name[:-4] if far else name
+        if names_ != sorted(["gun", "hull", "muzzle", "turret"] + list(EXTRA.get(kind, {}))):
             problems.append("nodes %s" % names_)
         for mname, mi in sorted(info["meshes"].items()):
             if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART"}:
@@ -848,6 +1009,7 @@ def verify(names):
                                                   ", ".join("%s %d" % (k, m["tris"]) for k, m in sorted(info["meshes"].items())),
                                                   ("  !! " + ", ".join(problems)) if problems else ""))
         ok = ok and not problems
+    print("artillery legs: pivot %.2f m up, %.2f m long, LEG_SWING %.4f rad" % (LEG_PIVOT_Z, LEG_LEN, LEG_SWING))
     print("ALL OK" if ok else "PROBLEMS FOUND")
     return ok
 
@@ -864,6 +1026,7 @@ SHEET_VIEWS = {
     "tank_light": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_salvage": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_buggy": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
+    "tank_artillery": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
 }
 
 
@@ -887,6 +1050,13 @@ def render_checks(cam, kinds):
         kit.frame_camera(cam, objs, elevation=30, res=(900, 600), margin=1.12)
         kit.render(os.path.join(SHOT_DIR, "%s_view1_side1.png" % kind))
         remove_tank(objs)
+        if kind == "tank_artillery":  # deployed: legs out, pod turned and raised
+            for i, (yaw, el) in enumerate([(212, 30), (0, 4)]):
+                objs = place(kind, (0, 0, 0), math.radians(yaw), prefix="d_", colours=sides[0])
+                deploy_pose(objs)
+                kit.frame_camera(cam, objs, elevation=el, res=(900, 600), margin=1.12)
+                kit.render(os.path.join(SHOT_DIR, "%s_deployed%d.png" % (kind, i + 1)))
+                remove_tank(objs)
         objs = (place(kind, (-5, 0, 0), math.radians(212), prefix="n_", colours=sides[0])
                 + place(kind, (5, 0, 0), math.radians(212), far=True, prefix="f_", colours=sides[0]))
         kit.frame_camera(cam, objs, elevation=40.0, res=(1600, 800), margin=1.08)

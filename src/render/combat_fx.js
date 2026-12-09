@@ -281,6 +281,24 @@ export function emitShot(fx, x, y, z, dx, dz, heavy, floor, rand, scale = heavy 
   }
 }
 
+export const BACKBLAST = { count: 8, behind: 3.5, out: 6, spread: 0.9 }; // the Scorpion's launch (story 01): dust puffs, metres behind the muzzle, m/s back, sideways share
+
+/**
+ * The backblast of a Scorpion's rocket launch (story 01): a few brown dust puffs thrown back and out over the ground behind the
+ * launcher pod, the shot leaving from the muzzle (x, z) along (dx, dz) (unit, ground plane), over ground at height `floor`.
+ * Counts times the preset's scale and the view's thin, as a blast's (phones get fewer). Returns how many were born.
+ */
+export function emitBackblast(fx, x, z, dx, dz, floor, rand) {
+  const n = Math.max(1, Math.round(BACKBLAST.count * fx.scale * fx.thin));
+  const bx = x - dx * BACKBLAST.behind, bz = z - dz * BACKBLAST.behind;
+  for (let k = 0; k < n; k++) {
+    const side = (rand() * 2 - 1) * BACKBLAST.spread, v = lerp(rand(), 0.4, 1) * BACKBLAST.out;
+    const vx = (-dx - dz * side) * v, vz = (-dz + dx * side) * v;
+    spawn(fx, 'dust', bx + (rand() - 0.5), floor + 0.4, bz + (rand() - 0.5), vx, lerp(rand(), 0.3, 1.2), vz, floor, rand, 1.2 * fx.thinSize);
+  }
+  return n;
+}
+
 // Explosions per kind of impact: [kind, count, size factor, speed out (m/s), speed up (m/s),
 // height of birth above the burst (m, times the blast's scale)]. Speeds are the most a
 // particle gets (each draws between about 0.4 and 1 of them).

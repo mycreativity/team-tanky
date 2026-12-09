@@ -10,6 +10,8 @@
 //     is drawn again once at level 2 (lvl2 then casts). The roller doors `door_build` and `door_repair` roll up
 //     (scale along y from their top edge) in RULES.doorTime from update's `doors` (Map id -> [build, repair] flags, as
 //     doors.js doorWanted byBuilding). Doors, arm and the upgrade scaffold cast no shadow.
+//     Story 01, the Rocket rack (Workshop level 3, bought from level 2 with the same `upgrade` 0..1): a code-made frame with three
+//     launcher pods on the annex roof (rackGeometry), rising out of it (scale in y) with the crane swinging and the yard scaffold up.
 //   - Turrets (STRUCTURES gun; models turret_gun / turret_rocket, nodes `base` and `head`): the head yaws about its node origin to the sim's
 //     `turret` angle (a world angle, as a tank's), eased at TURN_VIEW rad/s so the snapshots' steps do not show; a 'shot' event of the turret
 //     (onEvents) kicks the head back (RECOIL metres, easing out in RECOIL_TIME) and a rocket head tips to the launch pitch (launchPitch) and
@@ -28,6 +30,7 @@
 // Damage smoke comes from the combat view (health_bars.js smokePoints: 2 or 3 roof points per damaged building).
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { propsUnder } from '../sim/structures.js';
 import { createHiddenProps } from './hidden_props.js';
@@ -54,7 +57,8 @@ const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 't
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
-const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
+const YARD = { v: 4, length: 14, width: 4, height: 6 };
+const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
 const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
@@ -70,6 +74,38 @@ function at(f, u, v) {
 }
 
 /** A scaffold for a footprint `length` x `width`, `height` high, in the building's frame (x along the heading): poles and two rails. */
+/**
+ * The Rocket rack (story 01, Workshop level 3), made here in the tank material's format (colour and _part per vertex): a steel frame on the
+ * annex roof with three launcher pods (side paint, _part 3) tipped up towards the yard, their six-tube faces dark (_part 5). Origin at the
+ * frame's foot, so scaling it in y raises it out of the roof while it is bought.
+ */
+function rackGeometry() {
+  const parts = [];
+  const box = (w, h, d, m, rgb, part) => {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed().applyMatrix4(m);
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set(rgb, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('_part', new THREE.BufferAttribute(new Float32Array(n).fill(part), 1));
+    parts.push(g);
+  };
+  const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+  const steel = [0.26, 0.27, 0.28], paint = [0.9, 0.9, 0.9], dark = [0.12, 0.13, 0.13];
+  box(RACK.pods * RACK.gap + 0.4, 0.2, 2.4, at(0, 0.1, 0), steel, 5); // the frame
+  for (let k = 0; k < RACK.pods; k++) {
+    const x = (k - (RACK.pods - 1) / 2) * RACK.gap;
+    for (const dz of [-0.8, 0.8]) box(0.15, 0.7, 0.15, at(x, 0.45, dz * 0.9), steel, 5); // the cradle's posts
+    const tip = new THREE.Matrix4().makeRotationX(-RACK.tilt), pod = at(x, 1.0, 0).multiply(tip);
+    box(1.3, 0.85, 2.0, pod.clone().multiply(at(0, 0, 0)), paint, 3);
+    box(1.1, 0.65, 0.06, pod.clone().multiply(at(0, 0, 1.02)), dark, 5); // the tube face
+  }
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+
 function scaffoldGeometry(length, width, height) {
   const parts = [], hu = length / 2 + 0.5, hv = width / 2 + 0.5;
   const pole = (x, z) => parts.push(new THREE.BoxGeometry(POLE, height, POLE).translate(x, height / 2, z));
@@ -118,6 +154,8 @@ export function createStructureView(level, stage = null, terrain = null) {
   let dustTime = 0;
   if (stage?.renderer) stage.renderer.localClippingEnabled = true;
   const shadows = stage && stage.shadows !== 'off';
+  let rackShared = null; // one Rocket rack geometry for every Workshop
+  const rackGeo = () => (rackShared ??= rackGeometry());
 
   function frame(obj, f, floor, sink = 0, tilt = 0) {
     obj.position.set(f.x, floor - sink, f.z);
@@ -173,7 +211,11 @@ export function createStructureView(level, stage = null, terrain = null) {
         const yard = new THREE.Mesh(scaffoldGeometry(YARD.length, YARD.width, YARD.height).translate(0, 0, YARD.v), scaffoldMat);
         yard.visible = false;
         near.add(yard);
-        ws = { plane2, lvl2: [n.byName.lvl2, f.byName.lvl2].filter(Boolean), arm: n.byName.crane_arm ?? null, yard, look: '',
+        const rack = new THREE.Mesh(rackGeo(), materials[1]); // story 01: the Rocket rack (level 3), near model only
+        rack.position.set(RACK.u, RACK.y, YARD.v);
+        rack.visible = false; rack.castShadow = false; rack.receiveShadow = true;
+        near.add(rack);
+        ws = { plane2, lvl2: [n.byName.lvl2, f.byName.lvl2].filter(Boolean), arm: n.byName.crane_arm ?? null, yard, rack, look: '',
           doors: DOOR_PARTS.map((name) => ({ mesh: n.byName[name] ?? null, open: 0 })), swingT: 0 };
       }
     } else {
@@ -288,6 +330,8 @@ export function createStructureView(level, stage = null, terrain = null) {
         if (was) stage.invalidateShadow(); // upgraded: the cached sun map is drawn again, once
       }
     }
+    w.rack.visible = look.rack > 0; // the Rocket rack rises out of the annex roof while it is bought (story 01)
+    w.rack.scale.y = Math.max(0.02, look.rack);
     if (w.arm) {
       if (look.swing) w.swingT += dt; else w.swingT = 0;
       const yaw = ARM_SWING * Math.sin((w.swingT * ARM_RATE) / ARM_SWING); // peak rate ARM_RATE

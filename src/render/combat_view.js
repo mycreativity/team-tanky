@@ -11,6 +11,8 @@
 //   - A shot: a brief warm flash just ahead of the muzzle, along the gun, and a puff of light
 //     grey smoke (the shot event's x, y, z is the muzzle: RULES muzzleForward along the
 //     turret, muzzleHeight above the ground).
+//     A Scorpion's launch (story 01) also throws a few brown dust puffs on the ground behind its pod (combat_fx.js
+//     emitBackblast, counts by the preset like a blast's); its rockets fly an arc with a smoke trail like the Hornet's.
 //   - A hit, a miss and a destruction (combat_fx.js BLASTS, COLUMN): a brief fireball of
 //     several metres with a hot core and a short glare on the ground, metal bits or clods
 //     thrown out that arc back down and are gone where they land, and a column of dark smoke
@@ -43,7 +45,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts, spawn,
+  KINDS, K, SOLID_FROM, createFx, emitShot, emitBackblast, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts, spawn,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -341,6 +343,7 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
+  const BACKBLAST_AT = 3.5; // metres behind the muzzle where the backblast's ground is taken (combat_fx BACKBLAST.behind)
   let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
@@ -435,6 +438,7 @@ export function createCombatView(stage, level, opts = {}) {
           const tip = e.to ? barrelTip(e, shooterOf(e.id)) : null; // the flash and smoke at the barrel tip, along the shot from there
           if (tip) { dx = e.to.x - (e.x + tip.x); dz = e.to.z - (e.z + tip.z); const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
           emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
+          if (kindOf(e.id) === 'artillery') emitBackblast(fx, e.x, e.z, dx, dz, groundAt(e.x - dx * BACKBLAST_AT, e.z - dz * BACKBLAST_AT), Math.random); // the Scorpion's launch throws dust behind the pod (story 01)
           break;
         }
         case 'hit':

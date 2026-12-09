@@ -25,6 +25,7 @@ const KINDS = {
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 3000, far: 600 },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 1500, far: 400 },
+  artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 3000, far: 600 }, // the Scorpion (story 01): a six-wheeled truck, legs folded
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -148,7 +149,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(h.max[0] + h.min[0]) <= 0.6, 'the hull is centred on the origin along x');
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
-      if (kind !== 'salvage') { // the salvage tank's hook hangs over the cab: its own test below
+      if (kind !== 'salvage' && kind !== 'artillery') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed: own tests below
       if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the buggy's gun stands on a ring above the cage, not past the nose
         `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
@@ -191,7 +192,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
 }
 
 test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
-  for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage')) { // the salvage tank has no muzzle fields
+  for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage' && k !== 'artillery')) { // the salvage tank has no muzzle fields; the Scorpion's is the raised pod (below)
     const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
     assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
     assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
@@ -203,6 +204,32 @@ test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (
   const ring = m.nodes.turret.world, hook = m.nodes.muzzle.world;
   assert.ok(hook[0] > ring[0] + 1.0, `hook ${hook[0].toFixed(2)} m forward, turret ring at ${ring[0].toFixed(2)}`);
   assert.ok(hook[1] > m.nodes.hull.mesh.max[1], `hook ${hook[1].toFixed(2)} m up, hull top at ${m.nodes.hull.mesh.max[1].toFixed(2)}`);
+});
+
+test('tanks: the Scorpion has four legs on the hull at their hinges, the pod (gun) on the turntable, the muzzle at the tube mouths', async () => {
+  const { LEG_SWING } = await import('../src/render/artillery_pose.js');
+  for (const name of ['tank_artillery', 'tank_artillery_far']) {
+    const m = model(name);
+    for (const leg of ['leg_fl', 'leg_fr', 'leg_rl', 'leg_rr']) {
+      const n = m.nodes[leg];
+      assert.ok(n && n.mesh && n.parent === 'hull', `${name}: ${leg} is a mesh on the hull`);
+      assert.ok(Math.abs(Math.abs(n.world[2]) - 1.43) < 0.01 && Math.abs(n.world[1] - 1.0) < 0.01, `${name}: ${leg} hinges at the bed's side, 1 m up`);
+      const len = n.mesh.max[1] - n.world[1]; // folded straight up: the foot pad's top LEG_LEN (1.18) above the hinge
+      assert.ok(Math.abs(Math.PI - Math.acos(1.0 / len) - LEG_SWING) < 0.02, `${name}: ${leg} swung by LEG_SWING puts its foot on the ground (${len.toFixed(2)} m)`);
+    }
+    assert.ok(Math.abs(m.nodes.muzzle.world[0] - m.nodes.gun.mesh.max[0]) <= 0.05, `${name}: the muzzle is at the tube mouths`);
+  }
+});
+
+test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (RULES.artillery muzzleForward from the hull centre along the turret, muzzleHeight; within 0.2 m)', async () => {
+  const { LAUNCH_PITCH } = await import('../src/render/artillery_pose.js');
+  if (!RULES.artillery) return; // the sim's kind lands with story 01
+  const m = model('tank_artillery').nodes;
+  const ring = m.turret.world, gun = m.gun.world, tip = m.muzzle.world;
+  const dx = tip[0] - gun[0], dy = tip[1] - gun[1], c = Math.cos(LAUNCH_PITCH), s = Math.sin(LAUNCH_PITCH);
+  const fwd = gun[0] - ring[0] + dx * c - dy * s, up = gun[1] + dx * s + dy * c;
+  assert.ok(Math.abs(fwd - RULES.artillery.muzzleForward) <= 0.2, `forward ${fwd.toFixed(2)} m from the turntable, RULES ${RULES.artillery.muzzleForward}`);
+  assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
 test('tanks: every tank model uses only _PART 0..6; the side paint (0, 2, 3, 4, 6) and own colours (1, 5)', () => {
