@@ -138,6 +138,16 @@ Seeds 1-48, old opening (tests/bot.test.js):
 | teacher (tools/ai/teacher.mjs) | 42 / 6, 19 (stored) | 21 / 27, 9 |
 | old rule bot (12c2501) | 38 / 10, 18 | 20 / 28, 7 |
 
+The per-side check below is a loose gate (48 seeds, each side at least 16: it catches a level like the old one, 36 / 12, not a
+few points of bias). The real measure is the 1000-seed run each way round; to repeat it (about 7 minutes per 200 seeds on one core):
+`node -e "const {botDuels, botTable} = await import('./tools/balance.mjs'); console.log(botTable(await botDuels(1000, ['island_03'])))"`
+(seeds 1-1000, live opening; for the swapped run, side 0 on the massif base, swap the two bases' `kind` in level.json's
+`bases` and the `side` of the two entries in base_sites.json in memory, as this story's harness did).
+
+The screenshot check of the tor (review): ?level=island_03&view=80,192,70 shows the granite tor (rock_tor_a at (80, 192) and a
+smaller rock_tor_c beside it, with rubble) in the middle of the view, under the start dialog; the boulder pile upper left is the
+coast rock formation at (56, 184) that was there before.
+
 tests/bot.test.js: the per-side check is back (each side at least N / 3 = 16 of 48: the old level's 36 / 12 fails it, the first twin
 variant's 14 / 34 too); OLD_BASE 18 -> 7 and TEACHER_BASE 19 -> 9, both re-measured on the new level (17 of the old 18 base wins
 were side 0's, from the bias). Base kills fell overall: live opening 210 of 1000 (21 %) against 67 of 200 (33 %) before.
