@@ -167,7 +167,9 @@ test('selected tanks out of view: a quiet marker; a selected tank under fire sho
   m = frame(aw, { now: 2, units, selected: (id) => sel.has(id), events: [{ type: 'hit', id: 1 }] });
   assert.equal(m.length, 1);
   assert.equal(m[0].kind, 'hit');
-  assert.equal(m[0].count, 1, 'one tank under fire; the other selected tank merges in');
+  assert.equal(m[0].count, 2, 'the tank under fire and the selected tank that merged in both count');
+  assert.equal(m[0].wx, FX, 'a tap glides to the tank under fire (the shown kind)');
+  assert.equal(m[0].wz, FZ + 3 * HH);
 });
 
 test('nothing without a side; a side change starts over', () => {
