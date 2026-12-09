@@ -72,12 +72,14 @@ The interface cues (`cue_*`, task 05) are synthesised by `tools/audio/synth.mjs`
 | Water Explosion | https://freesound.org/s/519008/ | CC0 1.0 | Sheyvan | miss_water/a |
 | Metal Impact | https://freesound.org/s/530486/ | CC0 1.0 | Rickplayer | hit_armour/a |
 | Explosion_Debris_Short_Stereo.wav | https://freesound.org/s/560510/ | CC0 1.0 | Nox_Sound | hit_armour/a |
-| S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b |
+| S20-48 A squad firing 37mm anti tank guns.wav | https://freesound.org/s/675587/ | CC0 1.0 | craigsmith | shot_light/b, shot_rocket/a |
 | Big falling debris (crash) | https://freesound.org/s/703247/ | CC0 1.0 | xkeril | miss_land/a |
 | Gentle Ocean Waves Loop | https://freesound.org/s/852826/ | CC0 1.0 | kkenny101 | sea/b |
 | WindThroughPinesApril62013.wav | https://freesound.org/s/184277/ | CC0 1.0 | kvgarlic | wind/b |
 | Strong Wind Through Spruce With Birds | https://freesound.org/s/679753/ | CC0 1.0 | Sotiris_Laskaris | bed/b |
 | AMX-13 Engine.wav | https://freesound.org/s/702456/ | CC0 1.0 | AdamHarvester | engine_drive_heavy/b, engine_drive_light/b, engine_idle_heavy/b, engine_idle_light/b |
+| Battle Mech walks (fast & slow sequence) | https://freesound.org/s/557594/ | CC0 1.0 | Breviceps | deploy_servo/a |
+| Sci-Fi Mechanical Door | https://freesound.org/s/739197/ | CC0 1.0 | CheatinSloth | deploy_servo/b |
 
 ## Typefaces for the brand directions (`art/brand/fonts/`)
 

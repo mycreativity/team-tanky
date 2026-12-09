@@ -30,6 +30,24 @@
       "gain": 0.55
     },
     {
+      "name": "deploy_servo/a",
+      "files": [
+        "deploy_servo_a1.m4a",
+        "deploy_servo_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.45
+    },
+    {
+      "name": "deploy_servo/b",
+      "files": [
+        "deploy_servo_b1.m4a",
+        "deploy_servo_b2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.45
+    },
+    {
       "name": "shot_heavy/b",
       "files": [
         "shot_heavy_b1.m4a",
@@ -440,6 +458,75 @@
               "len": 1.59,
               "centroid": 1138,
               "kb": 17.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "deploy_servo",
+      "when": "a Scorpion unfolds (legs out, pod up) or folds back: a hydraulic whine and a clunk",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Mech servo whirr and stomp, pitched down (Breviceps)",
+          "line": {
+            "name": "deploy_servo",
+            "files": [
+              "deploy_servo_a1.m4a",
+              "deploy_servo_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.45
+          },
+          "measured": [
+            {
+              "lufs": -20,
+              "tp": -4.3,
+              "limited": 0,
+              "len": 1.47,
+              "centroid": 2430,
+              "kb": 16.1
+            },
+            {
+              "lufs": -20.1,
+              "tp": -5.3,
+              "limited": 0,
+              "len": 1.69,
+              "centroid": 2430,
+              "kb": 18.1
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "label": "Sci-fi door: hiss and slide, pitched down (CheatinSloth)",
+          "line": {
+            "name": "deploy_servo",
+            "files": [
+              "deploy_servo_b1.m4a",
+              "deploy_servo_b2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.45
+          },
+          "measured": [
+            {
+              "lufs": -20,
+              "tp": -3.3,
+              "limited": 4.8,
+              "len": 1.78,
+              "centroid": 1278,
+              "kb": 19.1
+            },
+            {
+              "lufs": -20,
+              "tp": -3.3,
+              "limited": 2.7,
+              "len": 1.78,
+              "centroid": 1819,
+              "kb": 19.1
             }
           ]
         }

@@ -30,6 +30,15 @@
       "gain": 0.55
     },
     {
+      "name": "deploy_servo",
+      "files": [
+        "deploy_servo_a1.m4a",
+        "deploy_servo_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.45
+    },
+    {
       "name": "shot_heavy",
       "files": [
         "shot_heavy_b1.m4a",

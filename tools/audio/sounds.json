@@ -160,6 +160,22 @@
       "licence": "CC0 1.0",
       "url": "https://cdn.freesound.org/previews/702/702456_13447096-hq.mp3",
       "sha256": "40d754ef1a1e43066ea9fc11e6520a86f3345f4c1de8c825d45e80b84535d0f2"
+    },
+    "fs557594": {
+      "page": "https://freesound.org/s/557594/",
+      "title": "Battle Mech walks (fast & slow sequence)",
+      "author": "Breviceps",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/557/557594_9159316-hq.mp3",
+      "sha256": "47e868d3c965eb86335f0f390db6636eb40d3d95fcb08205283e7bf1d2ebdf22"
+    },
+    "fs739197": {
+      "page": "https://freesound.org/s/739197/",
+      "title": "Sci-Fi Mechanical Door",
+      "author": "CheatinSloth",
+      "licence": "CC0 1.0",
+      "url": "https://cdn.freesound.org/previews/739/739197_13230621-hq.mp3",
+      "sha256": "9f7991310460dd0b270597df6a7d790a7443c4da9c1ea02be6ed4b9374da3d2d"
     }
   },
   "sounds": [
@@ -302,6 +318,68 @@
                   "at": 7.74,
                   "len": 1.8,
                   "af": "asetrate=38000,aresample=44100,lowpass=f=5200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deploy_servo",
+      "when": "a Scorpion unfolds (legs out, pod up) or folds back: a hydraulic whine and a clunk",
+      "category": "impact",
+      "bus": "effects",
+      "gain": 0.45,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Mech servo whirr and stomp, pitched down (Breviceps)",
+          "max": 1.7,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs557594",
+                  "at": 1.45,
+                  "len": 1.4,
+                  "af": "asetrate=36000,aresample=44100,lowpass=f=6000"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs557594",
+                  "at": 3.15,
+                  "len": 1.6,
+                  "af": "asetrate=36000,aresample=44100,lowpass=f=6000"
+                }
+              ]
+            }
+          ]
+        },
+        "b": {
+          "label": "Sci-fi door: hiss and slide, pitched down (CheatinSloth)",
+          "max": 1.8,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs739197",
+                  "at": 0.35,
+                  "len": 1.9,
+                  "af": "asetrate=33000,aresample=44100,lowpass=f=5000"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs739197",
+                  "at": 3.85,
+                  "len": 1.9,
+                  "af": "asetrate=33000,aresample=44100,lowpass=f=5000"
                 }
               ]
             }

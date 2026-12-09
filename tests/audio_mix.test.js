@@ -170,6 +170,27 @@ test('events: each match event maps to its sound (shooter kind, armour or wreck,
   assert.deepEqual([map([{ type: 'shot', id: 2 }]).gain, map([{ type: 'shot', id: 2 }]).rate], [1, 1]);
 });
 
+test('events (story 01): a Scorpion\'s rockets play shot_rocket; its deploy event plays deploy_servo, folding a little lower', () => {
+  const kindOf = (id) => (id === 7 ? 'artillery' : 'light');
+  const s = { name: '', gain: 0, rate: 0 };
+  const map = (e) => (eventSound([e], 0, kindOf, s) ? { ...s } : null);
+  assert.equal(map({ type: 'shot', id: 7 }).name, 'shot_rocket');
+  const out = map({ type: 'deploy', id: 7, side: 0, x: 1, z: 2, on: true }), back = map({ type: 'deploy', id: 7, side: 0, x: 1, z: 2, on: false });
+  assert.equal(out.name, 'deploy_servo');
+  assert.equal(back.name, 'deploy_servo');
+  assert.equal(out.rate, 1);
+  assert.ok(back.rate < 1 && back.rate >= 0.8, `folding a little lower: ${back.rate}`);
+});
+
+test('the manifest has deploy_servo on the effects bus (story 01)', async () => {
+  const fs = await import('node:fs');
+  const json = JSON.parse(fs.readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8'));
+  const { sounds, problems } = parseManifest(json);
+  assert.deepEqual(problems, []);
+  assert.equal(sounds.get('deploy_servo')?.bus, 'effects');
+  for (const f of sounds.get('deploy_servo').files) assert.ok(fs.existsSync(new URL(`../assets/audio/${f}`, import.meta.url)), f);
+});
+
 test('events: a miss on land is sized by the crater that follows it (a heavy shell louder and deeper)', () => {
   const kindOf = () => 'light';
   const s = { name: '', gain: 0, rate: 0 };

@@ -18,7 +18,10 @@
 // - parseManifest(): assets/audio/manifest.json, checked.
 // - eventSound(): which sound a match event makes (src/sim/combat.js events): a shot by its
 //   shooter's kind, a hit on armour or on a wreck, a miss on land (sized by its crater) or in
-//   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it.
+//   the water, a destruction. A killing hit sounds as well as the 'destroyed' that follows it. A Scorpion's
+//   (kind 'artillery', story 01) rockets sound by its kinds.js `shot` ('rocket': shot_rocket); its 'deploy' event
+//   (unfolding, on true, or folding back) plays deploy_servo, folding a little lower (DEPLOY_FOLD_RATE). Each rocket of a
+//   volley gets the engine's per-play pitch and level spread (vary), so a volley does not machine-gun.
 
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { hash2 } from '../sim/rng.js';
@@ -44,6 +47,7 @@ const DISTANT_DULL = 3; // cutoff / (1 + this * view widths outside)
 // heavy gun's at MISS_BIG (gain and playback rate), others in between or beyond, clamped.
 
 const BUILDING_BLAST_GAIN = 1.4; // a placed building's destruction sounds louder (story 09)
+const DEPLOY_FOLD_RATE = 0.9; // folding back plays the servo a little lower than unfolding
 const MISS_SMALL = { gain: 0.75, rate: 1.06 }, MISS_BIG = { gain: 1, rate: 0.94 };
 
 /**
@@ -159,6 +163,7 @@ export function eventSound(events, k, kindOf, out) {
   switch (e.type) {
     case 'shot': { const kind = kindOf(e.id); out.name = `shot_${shotOf(kind) ?? 'light'}`; out.rate = STRUCTURE_SHOTS[kind]?.rate ?? 1; return true; } // a turret's gun a little higher (story 05)
     case 'hit': out.name = e.damage > 0 ? 'hit_armour' : 'hit_wreck'; out.gain = big; out.rate = 1 / big; return true;
+    case 'deploy': out.name = 'deploy_servo'; out.rate = e.on === false ? DEPLOY_FOLD_RATE : 1; return true; // story 01: the Scorpion's legs and pod
     case 'destroyed': out.name = 'destroyed'; if (e.id >= STRUCTURE_ID) out.gain = BUILDING_BLAST_GAIN; return true;
     case 'miss': {
       if (e.water) { out.name = 'miss_water'; return true; }
