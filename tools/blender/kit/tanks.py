@@ -59,7 +59,7 @@ Sizes ("length" is the hull with its tracks or wheels; the gun overhangs the nos
     light  about 5.6 m long and 3.0 m wide; a short autocannon on a small remote turret
     heavy  about 7.2 m long and 3.7 m wide; the long smooth-bore gun overhangs the nose by about
            1.2 m, so neighbours' guns stay out of each other in 8 m formation slots
-The muzzles of light and heavy match src/sim/rules.js muzzleForward and muzzleHeight
+The muzzles of light, heavy and buggy match src/sim/rules.js muzzleForward and muzzleHeight
 (tests/tanks_kit.test.js). The salvage tank has no gun: its `turret` is the crane base, its `gun`
 the crane jib and its `muzzle` the hook (above the hull, ahead of the turret ring).
 
@@ -119,6 +119,23 @@ Shape language:
            plate a side, a plain belt, every wheel an 8-sided disc (face only), the cab a two-ring
            slab, an 8-sided winch drum, box frames, counterweight and stowage, the housing two
            8-sided rings with the roof plate; the jib two square tubes, the sheave, cable and block.
+    buggy  the Hare (story 04), about 3.9 m long and 2.2 m wide: a low desert raid buggy, its four big tyres
+           (16 sides, rubber round a steel disc, their backs closed) pushed out to the corners. The tub is one loft
+           along x: a belly, chines, sides leaning in a little, the top edges chamfered 7 cm (soft); a crowned
+           deck behind the seats, the cockpit's sides cut low between two bucket seats, a raised scuttle, then a
+           long tapered nose with a bumper tube round its tip. Long-travel suspension, all open: double A-arms
+           and a coilover laid back to the A-pillar's foot in front, long trailing arms and a coilover up to the
+           main hoop behind (the springs in the accent colour). The roll cage is bent tube (smooth bends): raked
+           A-pillars from the cowl, the roof rails, the main hoop's legs, rear stays down to the raked tail,
+           cross tubes at the roof's front, under the gun ring and at the hoop; a light bar on the front one.
+           The engine sits open on the tail (a block, an air filter, two exhausts curving out at the back), a
+           spare tyre raked back behind it, a whip antenna with a pennant. The gun ring on the cage: a drum
+           with an accent collar, a curved splash shield, an ammunition box (its lid in the accent), the
+           pintle; the light machine gun: a receiver with spade grips and a feed, a cooling jacket, the barrel
+           and a flash hider at the muzzle.
+           Far: each tyre a plain 8-sided drum, the tub without chamfers or cockpit, the cage in 4-sided tubes
+           (one cross tube), a 6-sided spare drum and the whip; the drum in the accent colour, a box receiver
+           and a 6-sided barrel; no suspension, seats, engine or light bar.
     artillery  the Scorpion (story 01), about 7.3 m long and 3.2 m wide: a six-wheeled truck, an armoured cab with a
            sloped windscreen, a bed with a turntable carrying the launcher pod (six tube mouths in two rows, a side
            stripe and a top plate in the accent colour), four stabiliser legs folded straight up in housings on the
@@ -871,9 +888,9 @@ BUGGY_RIM = 0.1  # the tub's wall at the cockpit
 BUGGY_BODY = [
     (-1.66, 0.40, 0.58, 0.62, 0.76, None),  # the raked tail: the belly rises
     (-1.50, 0.47, 0.44, 0.52, 0.84, None),
-    (-0.86, 0.56, 0.31, 0.42, 0.86, None),  # the firewall behind the seats
-    (-0.80, 0.58, 0.31, 0.42, 0.8, 0.48),  # the cockpit: its sides cut low
-    (0.30, 0.58, 0.31, 0.42, 0.84, 0.48),
+    (-0.86, 0.56, 0.31, 0.42, 0.84, None),  # the firewall behind the seats
+    (-0.80, 0.58, 0.31, 0.42, 0.76, 0.48),  # the cockpit: its sides cut low
+    (0.30, 0.58, 0.31, 0.42, 0.8, 0.48),
     (0.50, 0.56, 0.31, 0.42, 0.94, None),  # the scuttle
     (1.05, 0.44, 0.34, 0.44, 0.82, None),
     (1.62, 0.32, 0.42, 0.48, 0.64, None),
@@ -946,15 +963,15 @@ def buggy_body_sections(far):
         if far and i not in BUGGY_BODY_FAR:
             continue
         b = min(0.07, 0.25 * (zt - zc))
-        kw = w - 0.12
+        kw, wt = w - 0.12, w - 0.05  # the belly's edge; the sides lean in to the top
         if far:
-            half = [(kw, zb), (w, zc), (w, zt), (0.45 * w, zt + 0.03)]
+            half = [(kw, zb), (w, zc), (wt, zt), (0.45 * wt, zt + 0.03)]
             top = zt + 0.04
         elif zf is None:
-            half = [(kw, zb), (w, zc), (w, zt - b), (w - b, zt), (w - BUGGY_RIM, zt + 0.01), (0.45 * (w - BUGGY_RIM), zt + 0.03)]
+            half = [(kw, zb), (w, zc), (wt, zt - b), (wt - b, zt), (wt - BUGGY_RIM, zt + 0.01), (0.45 * (wt - BUGGY_RIM), zt + 0.03)]
             top = zt + 0.04
         else:
-            half = [(kw, zb), (w, zc), (w, zt - b), (w - b, zt), (w - BUGGY_RIM, zt), (w - BUGGY_RIM, zf)]
+            half = [(kw, zb), (w, zc), (wt, zt - b), (wt - b, zt), (wt - BUGGY_RIM, zt), (wt - BUGGY_RIM, zf)]
             top = zf
         ring = [(0.0, zb - 0.02)] + half + [(0.0, top)] + [(-y, z) for y, z in reversed(half)]
         sections.append([Vector((x, y, z)) for y, z in ring])
@@ -1007,6 +1024,8 @@ def buggy_hull(s, far):
         sweep(g, [(0.8, side * 0.5, 0.92), (0.22, y, roof), (-0.82, y, roof), (-0.92, side * 0.56, 0.9)], tr, cn, P_FIT, fit,
               bend=cb, caps=(False, False))
         sweep(g, [(-0.82, y, roof - 0.04), (-1.56, side * 0.42, 0.8)], tr * 0.85, cn, P_FIT, fit, caps=(False, False))
+        if not far:  # the side bar from the A-pillar to the main hoop, over the cockpit's low side
+            sweep(g, [(0.73, y, 1.0), (-0.905, side * 0.55, 1.0)], tr * 0.85, cn, P_FIT, fit, caps=(False, False))
     for x in ((0.22, -0.45, -0.82) if not far else (-0.45,)):
         sweep(g, [(x, 0.5, roof), (x, -0.5, roof)], tr, cn, P_FIT, fit, caps=(False, False))
     if far:
@@ -1030,8 +1049,7 @@ def buggy_hull(s, far):
         x, z = BUGGY_WHEEL_X[1], wheel_lift(BUGGY_WHEEL_R, 16, side)
         yu = side * (BUGGY_WHEEL_Y - BUGGY_WHEEL_W / 2 - 0.05)
         box_at(g, (x, yu, z), (0.16, 0.07, 0.22), P_METAL, dark)
-        sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z - 0.04)], 0.035, 6, P_METAL, steel, caps=(True, False))
-        sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z + 0.08)], 0.026, 6, P_METAL, steel, caps=(False, False))
+        sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z + 0.02)], 0.045, 6, P_METAL, steel, caps=(True, False))
         buggy_coilover(g, Vector((x + 0.08, side * 0.64, z + 0.02)), Vector((-0.88, side * 0.6, 1.12)), steel, ac)
     # two bucket seats (fittings): a cushion and a raked back
     lean = Matrix.Rotation(math.radians(-14), 3, "Y")
