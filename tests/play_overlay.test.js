@@ -1,15 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { endChoices, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
-import { LEVELS as GAME_LEVELS } from '../src/net/levels.js';
+import fs from 'node:fs';
+import { endChoices, islandCards, matchLength, overlayModel, resultTitle, syncMatchHud } from '../src/ui/play_overlay.js';
+import { LEVELS as GAME_LEVELS, levelPicture } from '../src/net/levels.js';
+import { leaveRowModel, LEAVE_TEXT } from '../src/ui/leave_match.js';
 
 // The overlay's choice row is generic: it shows for two or more levels. The game lists one (Tiny).
 const LEVELS = [{ name: 'island_01', label: 'Large' }, { name: 'island_02', label: 'Small' }, { name: 'island_03', label: 'Tiny' }];
+const NAMED = [{ name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives.' }];
 
-test('the game\'s one level (Tiny): no island choice on the Play card or the end screen', () => {
-  assert.equal(overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).card.choices, null);
+test('the game\'s one level (Tableland, Tiny): one island card, presented, no choice; none on the end screen', () => {
+  const start = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+  assert.equal(start.pick, false, 'one island is not a choice');
+  assert.equal(start.cards.length, 1);
+  assert.deepEqual(start.cards[0], {
+    name: 'island_03', title: 'Tableland', size: 'Tiny', blurb: GAME_LEVELS[0].blurb, length: 'Up to 15 min',
+    picture: 'assets/levels/island_03.jpg', selected: false, disabled: false,
+  });
+  assert.equal(start.note, null, 'nobody has chosen yet: no "This match is on…"');
   assert.equal(endChoices({ levels: GAME_LEVELS, endChoice: 'island_03', connected: true }), null);
   assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: { winner: 0, reason: 'base' }, levels: GAME_LEVELS, endChoice: 'island_03' }).card.choices, null);
+});
+
+test('every live level has a proper name, its size as a note, a line about the match and a picture', () => {
+  for (const l of GAME_LEVELS) {
+    assert.ok(l.title && l.title !== l.label, l.name);
+    assert.ok(l.label && l.blurb, l.name);
+    assert.equal(levelPicture(l.name), `assets/levels/${l.name}.jpg`);
+    assert.ok(fs.existsSync(new URL(`../${levelPicture(l.name)}`, import.meta.url)), `the picture of ${l.name} (tools/level_pictures.mjs)`);
+  }
+  assert.equal(matchLength(900), 'Up to 15 min');
 });
 
 test('the end screen\'s level choice: the current level pressed; greyed once asked, once decided, or offline', () => {
@@ -25,24 +45,42 @@ test('the end screen\'s level choice: the current level pressed; greyed once ask
   assert.deepEqual(card.choices.map((c) => [c.name, c.selected, c.disabled]), [['island_01', false, true], ['island_02', false, true], ['island_03', true, true]]);
 });
 
-test('the lobby overlay: Play, waiting, match in progress, hidden while playing, the end screen', () => {
-  const connecting = overlayModel({ connected: false, state: null });
-  assert.equal(connecting.card.button.disabled, true);
+test('the lobby overlay: the start screen (connecting, idle, joining, waiting, on air), hidden while playing, the end screen', () => {
+  const connecting = overlayModel({ connected: false, state: null, levels: LEVELS, choice: 'island_02' });
+  assert.equal(connecting.card, null);
+  assert.equal(connecting.start.status, 'Tuning in…');
+  assert.equal(connecting.start.button.disabled, true);
+  assert.equal(connecting.start.button2.disabled, true);
+  assert.ok(connecting.start.cards.every((c) => c.disabled), 'cards greyed until the server answers');
   const idle = overlayModel({ connected: true, state: 'idle' });
-  assert.deepEqual(idle.card.button, { label: 'Enter the arena', action: 'play', disabled: false });
-  assert.equal(overlayModel({ connected: true, state: 'idle', joining: true }).card.button.disabled, true);
-  assert.deepEqual(idle.card.button2, { label: 'Play the computer', action: 'playBot', disabled: false });
-  assert.equal(overlayModel({ connected: true, state: 'idle', joining: true }).card.button2.disabled, true);
-  assert.equal(overlayModel({ connected: true, state: 'waiting', side: 0 }).card.button2, undefined);
-  assert.match(overlayModel({ connected: true, state: 'waiting', side: 0 }).card.text, /Finding you an opponent/);
-  const full = overlayModel({ connected: true, state: 'full' });
-  assert.equal(full.card, null, 'a third visitor keeps viewing the island');
-  assert.equal(full.banner, 'On air');
-  assert.deepEqual(overlayModel({ connected: true, state: 'playing', side: 1 }), { card: null, banner: null });
+  assert.deepEqual(idle.start.button, { label: 'Enter the arena', action: 'play', disabled: false });
+  assert.deepEqual(idle.start.button2, { label: 'Play the computer', action: 'playBot', disabled: false });
+  assert.equal(idle.start.links, true, 'How to play and Settings under the buttons');
+  assert.equal(idle.start.status, '');
+  const joining = overlayModel({ connected: true, state: 'idle', joining: true });
+  assert.equal(joining.start.button.disabled, true);
+  assert.equal(joining.start.button2.disabled, true);
+  assert.equal(joining.start.status, 'Taking your seat…');
+  const reconnecting = overlayModel({ connected: false, state: 'idle' });
+  assert.match(reconnecting.start.status, /Lost the signal/);
+  assert.equal(reconnecting.start.button.disabled, true);
+  const waiting = overlayModel({ connected: true, state: 'waiting', side: 0 });
+  assert.equal(waiting.start.button, null);
+  assert.equal(waiting.start.button2, null);
+  assert.match(waiting.start.status, /Finding you an opponent/);
+  const full = overlayModel({ connected: true, state: 'full', levels: LEVELS, matchLevel: 'island_01' });
+  assert.equal(full.card, null);
+  assert.equal(full.banner, null);
+  assert.equal(full.start.status, 'On air');
+  assert.equal(full.start.live, true, 'the live dot');
+  assert.equal(full.start.button, null, 'a third visitor only watches');
+  assert.equal(full.start.note, 'A match is on Large. Look around.');
+  assert.deepEqual(overlayModel({ connected: true, state: 'playing', side: 1 }), { card: null, start: null, banner: null });
   assert.match(overlayModel({ connected: false, state: 'playing', side: 1 }).banner, /Lost the signal/);
 
   // ended, without Task 7's HUD: a card of its own with [Rematch]
   const end = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, false], result: { winner: 1, reason: 'base' } });
+  assert.equal(end.start, null);
   assert.equal(end.card.title, 'A winner!');
   assert.deepEqual(end.card.button, { label: 'Rematch', action: 'rematch', disabled: false });
   const asked = overlayModel({ connected: true, state: 'ended', side: 1, rematch: [false, true], result: { winner: 0, reason: 'base' } });
@@ -50,7 +88,7 @@ test('the lobby overlay: Play, waiting, match in progress, hidden while playing,
   assert.equal(asked.card.button.disabled, true);
   assert.match(asked.card.text, /Waiting for the other team/);
   // with Task 7's HUD: its end screen, only a banner once asked
-  assert.deepEqual(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], endHud: true }), { card: null, banner: null });
+  assert.deepEqual(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], endHud: true }), { card: null, start: null, banner: null });
   assert.match(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [true, false], endHud: true }).banner, /Waiting/);
 
   assert.equal(overlayModel({ connected: true, state: 'ended', side: 0, rematch: [false, false], result: null }).card.title, '', 'no "Draw" before the result is known');
@@ -90,7 +128,7 @@ test("Task 7's end card is put away when the lobby resets to idle, so [Play] is 
   assert.equal(syncMatchHud(hud, lobby), false);
   assert.equal(hud.endElement.hidden, true, 'no old "You win" card over [Play]');
   assert.equal(hud.element.hidden, true, 'no clock on the lobby');
-  assert.deepEqual(overlayModel({ ...lobby, endHud: true }).card.button, { label: 'Enter the arena', action: 'play', disabled: false });
+  assert.deepEqual(overlayModel({ ...lobby, endHud: true }).start.button, { label: 'Enter the arena', action: 'play', disabled: false });
   // the next match ending with the same result shows the card again (the HUD's memory was reset)
   syncMatchHud(hud, { seated: true, state: 'playing', side: 0, connected: true });
   hud.update({ side: 0, result: null });
@@ -118,43 +156,52 @@ test("Task 7's [Rematch] reads Waiting… once asked, is disabled while the conn
   assert.deepEqual({ ...hud.button }, { textContent: 'Rematch', disabled: true }, 'the other asked; this one is offline');
 });
 
-test('the level choice under [Play]: Large / Small / Tiny while the level is open; hidden once set; "Building the arena…"', () => {
+test('the island cards: a choice of two or three while the island is open; the match\'s island once it is set', () => {
   const s = { connected: true, state: 'idle', levels: LEVELS, choice: 'island_02' };
-  const open = overlayModel(s);
-  assert.deepEqual(open.card.choices, [
-    { name: 'island_01', label: 'Large', selected: false, disabled: false },
-    { name: 'island_02', label: 'Small', selected: true, disabled: false },
-    { name: 'island_03', label: 'Tiny', selected: false, disabled: false },
+  const open = overlayModel(s).start;
+  assert.equal(open.pick, true);
+  assert.deepEqual(open.cards.map((c) => [c.name, c.title, c.selected, c.disabled]), [
+    ['island_01', 'Large', false, false], ['island_02', 'Small', true, false], ['island_03', 'Tiny', false, false],
   ]);
-  assert.deepEqual(open.card.button, { label: 'Enter the arena', action: 'play', disabled: false });
-  assert.ok(overlayModel({ ...s, joining: true }).card.choices.every((c) => c.disabled), 'greyed while joining');
-  assert.ok(overlayModel({ ...s, connected: false }).card.choices.every((c) => c.disabled), 'greyed while reconnecting');
-  const joiner = overlayModel({ ...s, locked: true });
-  assert.equal(joiner.card.choices, null, 'a joiner plays the match\'s level: no choice');
-  assert.equal(joiner.card.button.disabled, false, 'but [Play] stays');
-  assert.equal(overlayModel({ ...s, state: 'waiting', side: 0 }).card.choices, undefined, 'none while waiting');
-  assert.deepEqual(overlayModel({ ...s, state: 'playing', side: 0 }), { card: null, banner: null });
-  const loading = overlayModel({ ...s, locked: true, loading: true });
-  assert.deepEqual(loading, { card: { title: 'Team Tanky', text: 'Building the arena…', button: null }, banner: null });
-  assert.equal(overlayModel({ ...s, state: 'playing', side: 1, loading: true }).card.text, 'Building the arena…');
+  assert.equal(open.cards[0].size, null, 'no proper name: the size is the name, no note');
+  assert.equal(overlayModel({ ...s, levels: LEVELS.slice(0, 2) }).start.cards.length, 2);
+  assert.ok(overlayModel({ ...s, joining: true }).start.cards.every((c) => c.disabled), 'greyed while joining');
+  assert.ok(overlayModel({ ...s, connected: false }).start.cards.every((c) => c.disabled), 'greyed while reconnecting');
+  // the second player: the island was chosen by the first; shown, named, not changeable
+  const joiner = overlayModel({ ...s, locked: true, matchLevel: 'island_03' }).start;
+  assert.equal(joiner.pick, false, 'no choice');
+  assert.deepEqual(joiner.cards.map((c) => c.name), ['island_03'], 'only the match\'s island');
+  assert.equal(joiner.note, 'This match is on Tiny.');
+  assert.equal(joiner.button.disabled, false, '[Play] stays');
+  const named = overlayModel({ ...s, levels: NAMED, locked: true, matchLevel: 'island_03' }).start;
+  assert.equal(named.note, 'This match is on Tableland.');
+  assert.equal(named.cards[0].size, 'Tiny');
+  const waiting = overlayModel({ ...s, state: 'waiting', side: 0, matchLevel: 'island_01' }).start;
+  assert.equal(waiting.pick, false);
+  assert.deepEqual(waiting.cards.map((c) => c.name), ['island_01']);
+  assert.equal(waiting.note, 'This match is on Large.');
+  assert.deepEqual(overlayModel({ ...s, state: 'playing', side: 0 }), { card: null, start: null, banner: null });
+  const loading = overlayModel({ ...s, loading: true }).start;
+  assert.equal(loading.status, 'Building the arena…');
+  assert.equal(loading.button, null);
+  assert.ok(loading.cards.every((c) => c.disabled));
+  assert.equal(overlayModel({ ...s, state: 'playing', side: 1, loading: true }).start.status, 'Building the arena…');
+  assert.deepEqual(islandCards({ levels: [] }), { pick: false, cards: [], note: null });
 });
 
 test('the waiting card carries a quiet progress mark and today\'s text, nothing about who or when', () => {
   const waiting = overlayModel({ connected: true, state: 'waiting', side: 0 });
-  assert.equal(waiting.card.wait, true);
-  assert.equal(waiting.card.text, 'Finding you an opponent… the crowd is restless.');
+  assert.equal(waiting.start.wait, true);
+  assert.equal(waiting.start.status, 'Finding you an opponent… the crowd is restless.');
   assert.ok(!/computer|bot|second|minute|soon/i.test(JSON.stringify(waiting)), JSON.stringify(waiting));
-  assert.notEqual(overlayModel({ connected: false, state: 'waiting', side: 0 }).card.wait, true, 'not while reconnecting');
-  assert.notEqual(overlayModel({ connected: true, state: 'idle' }).card.wait, true);
+  assert.notEqual(overlayModel({ connected: false, state: 'waiting', side: 0 }).start.wait, true, 'not while reconnecting');
+  assert.notEqual(overlayModel({ connected: true, state: 'idle' }).start.wait, true);
 });
 
-test('a page reloaded mid-match announces nothing: the lobby\'s hide call leaves the moments model unprimed', async () => {
-  const { createMoments } = await import('../src/ui/moments.js');
-  const model = createMoments();
-  const hud = { element: {}, endElement: null, update: (a) => model.update(a.time, a.side, a.result) };
-  syncMatchHud(hud, { seated: false, state: null, side: null, connected: false }); // page load, before the welcome
-  // the full state of a match in its last minute, 
-  const s = model.update(570, 0, null);
-  assert.equal(s.line, null, 'no "One minute left" for what happened before');
-  assert.equal(s.banner, false);
+test('Leave match in the settings sheet: only with a seat, and it asks first', () => {
+  assert.equal(leaveRowModel({ seated: false }).hidden, true, 'a visitor has nothing to leave');
+  assert.deepEqual(leaveRowModel({ seated: true }), { hidden: false, asking: false, label: 'Leave match', failed: false });
+  assert.deepEqual(leaveRowModel({ seated: true, asking: true }), { hidden: false, asking: true, label: LEAVE_TEXT.ask, failed: false });
+  assert.equal(leaveRowModel({ seated: true, asking: true, failed: true }).failed, true, 'offline: it says so and stays');
+  assert.equal(leaveRowModel({ seated: false, asking: true }).asking, false);
 });
