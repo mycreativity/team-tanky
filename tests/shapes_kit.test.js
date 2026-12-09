@@ -34,7 +34,8 @@ test('bevel_box: 44 triangles, exact bounds, soft chamfers, closed', { skip }, (
   assert.deepEqual(b.bounds, [[-1, -0.5, -0.5], [1, 0.5, 0.5]]);
   assert.equal(b.flat, 12, 'the six faces are flat');
   assert.equal(b.soft, 32, '12 edge and 8 corner chamfers are soft');
-  assert.ok(b.chamfer_soft);
+  assert.equal(b.chamfer_faces, 32, 'faces not along an axis are the chamfers');
+  assert.ok(b.chamfer_soft, 'every chamfer face is soft');
   assert.ok(b.closed);
   assert.equal(b.facing_out, 1, 'every face faces out');
   assert.ok(b.volume > 0.97 * 2 && b.volume < 2, `volume just under the box's 2 m3 (${b.volume})`);

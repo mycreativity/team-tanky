@@ -85,7 +85,11 @@ out["bevel_box"] = {
     "returned": n,
     "tris": len(g.f),
     "bounds": [list(lo), list(hi)],
-    "chamfer_soft": all(nm == "soft" for nm in g.nmode if nm != "flat"),
+    # chamfer faces by geometry: their normal is not along an axis
+    "chamfer_soft": all(nm == "soft" for (a, b, c), nm in zip(g.f, g.nmode)
+                        if max(abs(x) for x in (g.v[b] - g.v[a]).cross(g.v[c] - g.v[a]).normalized()) < 0.999),
+    "chamfer_faces": sum(1 for a, b, c in g.f
+                         if max(abs(x) for x in (g.v[b] - g.v[a]).cross(g.v[c] - g.v[a]).normalized()) < 0.999),
     "flat": sum(1 for nm in g.nmode if nm == "flat"),
     "soft": sum(1 for nm in g.nmode if nm == "soft"),
     "closed": all(c == 2 for c in edge_use(g, range(len(g.f))).values()),

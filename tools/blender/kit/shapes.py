@@ -20,6 +20,7 @@ TRACK_THICK = 0.06  # belt thickness, outward from the path (m)
 TRACK_PAD = 0.035  # how far a link's pad stands proud of the belt (m)
 TRACK_PAD_SINK = 0.02  # how deep a pad reaches into the belt, so curves leave no gap (m)
 TRACK_PAD_LEN = 0.55  # a pad's length as a share of the pitch
+TRACK_PAD_WIDTH = 0.96  # a pad's width as a share of the belt's (its sides clear the belt's)
 
 
 def _strip(geo, ra, rb, shader, nmodes, outward=None, closed=True):
@@ -118,13 +119,13 @@ def loft(geo, sections, part, shader, close_ends=True, crease=None):
         nmodes = ["flat"] * n
     else:
         nmodes = ["flat" if i in crease or (i + 1) % n in crease else "round" for i in range(n)]
-    # winding: (ra[i], ra[i + 1], rb[i + 1]) faces out when the ring turns counter-clockwise
-    # about the loft's direction
-    first = [Vector(p) for p in sections[0]]
+    # winding: (ra[i], ra[i + 1], rb[i + 1]) faces out when the rings turn counter-clockwise
+    # about the loft's direction (summed over every ring, so a ring collapsed to a point or an
+    # edge does not decide it)
     ring_n = Vector((0, 0, 0))
-    for i in range(n):
-        p, q = first[i], first[(i + 1) % n]
-        ring_n += p.cross(q)
+    for r in sections:
+        for i in range(n):
+            ring_n += Vector(r[i]).cross(Vector(r[(i + 1) % n]))
     ctr = [sum((Vector(p) for p in r), Vector((0, 0, 0))) / n for r in sections]
     along = ctr[-1] - ctr[0]
     flip = ring_n.dot(along) < 0.0
@@ -230,7 +231,7 @@ def track_run(geo, path, width, pitch, part, shader, links=True, y=0.0):
         nrm = out3[i]
         mid = Vector((at.x, y, at.y))
         sq = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-        across = Vector((0.0, width / 2, 0.0))
+        across = Vector((0.0, width / 2 * TRACK_PAD_WIDTH, 0.0))
         corners = [mid + t * (a * half) + across * b - nrm * TRACK_PAD_SINK for a, b in sq]
         corners += [mid + t * (a * half) + across * b + nrm * TRACK_PAD for a, b in sq]
         count += kit.add_box(geo, corners, part, shader)
