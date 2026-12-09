@@ -209,9 +209,13 @@ async function main() {
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
   const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
-  await expectSizes(levelName, { textures: painted }); // the totals before the first byte (size lists; none: no total)
+  // The size lists are fetched alongside the first files, not before them (no extra round trip): the
+  // progress model takes sizes registered late (the total grows, the bar waits), and the lists
+  // are awaited before the models are chosen.
+  const sizesKnown = expectSizes(levelName, { textures: painted }); // never rejects
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(levelName);
+  await sizesKnown;
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`));
