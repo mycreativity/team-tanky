@@ -80,16 +80,31 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
+  /**
+   * Drops what is scheduled on `param` from t on and holds the value it has at t, so the next
+   * ramp or glide starts there: a glide after a ramp (or a glide) is never overruled by the
+   * earlier ramp's end, no jump, and the events do not pile up. Safari has no
+   * cancelAndHoldAtTime: read the value first (cancelling first would jump to the last
+   * value set), then cancel and set it.
+   */
+  function hold(param, t) {
+    if (typeof param.cancelAndHoldAtTime === 'function') { param.cancelAndHoldAtTime(t); return; }
+    const v = param.value;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(v, t);
+  }
   /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
   function glide(param, v, tau) {
     if (!(tau > 0)) { setLevel(param, v); return; }
-    param.setTargetAtTime(v, ctx.currentTime, tau);
-  }
-  function setLevel(param, v) {
     const t = ctx.currentTime;
-    param.cancelScheduledValues(t);
-    param.setValueAtTime(param.value, t);
-    param.linearRampToValueAtTime(v, t + RAMP);
+    hold(param, t);
+    param.setTargetAtTime(v, t, tau);
+  }
+  /** Ramps `param` to v in `seconds` (RAMP) from where it is now. */
+  function setLevel(param, v, seconds = RAMP) {
+    const t = ctx.currentTime;
+    hold(param, t);
+    param.linearRampToValueAtTime(v, t + seconds);
   }
   const running = () => ctx !== null && ctx.state === 'running' && !document.hidden;
   const resume = () => { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
@@ -164,6 +179,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
   function stopVoice(v) {
     const t = ctx.currentTime;
+    hold(v.gain.gain, t);
     v.gain.gain.setTargetAtTime(0, t, RAMP / 3);
     try { v.source.stop(t + RAMP); } catch { /* already stopped */ }
   }
@@ -314,9 +330,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       if (!ctx) return;
       const t = ctx.currentTime;
       for (const v of phrases) {
-        v.gain.gain.cancelScheduledValues(t);
-        v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-        v.gain.gain.linearRampToValueAtTime(0, t + seconds);
+        setLevel(v.gain.gain, 0, seconds);
         try { v.source.stop(t + seconds); } catch { /* already stopped */ }
       }
       phrases.clear();
