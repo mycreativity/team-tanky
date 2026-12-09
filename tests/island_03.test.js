@@ -9,7 +9,8 @@
 // wood is one tree family (Westwood tall pines, Eastwood round-crowned), the sites are where
 // the design wants them, and a tank drives base to base along every route.
 //
-// Water is judged by body (navgrid.js waterBodies): a body that touches the sea blocks, any
+// Water is judged by body (navgrid.js waterBodies): a body that touches the sea blocks below MAX_SHORE_DEPTH (its
+// shore above drives since #34: tests/beach_strip.test.js), any
 // other is inland water, drivable, slowly (standing water in mud at 2 m/s, deeper water down to
 // 1.2 m/s; polish task 18, before which a body dipping below -0.25 m blocked). The stream's and
 // the gorge's beds are still checked as the design built them, and the mud pools are real

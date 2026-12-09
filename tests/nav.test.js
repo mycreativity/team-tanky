@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUND } from '../src/world/level.js';
 import {
-  NAV_CELL, TANK_RADIUS, MAX_SLOPE_TAN, buildNavGrid, cellIndex, blockCircle, relabelRegions,
+  NAV_CELL, TANK_RADIUS, MAX_SLOPE_TAN, MAX_SHORE_DEPTH, buildNavGrid, waterSpeed, cellIndex, blockCircle, relabelRegions,
   speedAt, mudAt, regionAt, segmentClear, nearestDrivable,
 } from '../src/world/navgrid.js';
 import { findNavPath } from '../src/sim/navpath.js';
@@ -34,17 +34,18 @@ test('fixed values', () => {
   assert.equal(w.nav.minZ, w.level.minZ);
 });
 
-test('cliffs, sea and rock are blocked', () => {
+test('cliffs, sea and rock are blocked; the sea\'s shore down to MAX_SHORE_DEPTH drives (issue #34)', () => {
   const { level: L, nav } = w;
   const h = L.height, g = L.ground;
-  let water = 0, rock = 0;
+  let water = 0, rock = 0, shore = 0;
   for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
     const x = nav.minX + ix * NAV_CELL, z = nav.minZ + iz * NAV_CELL;
     const i = Math.round((z - L.minZ) / h.cell) * h.nx + Math.round((x - L.minX) / h.cell);
-    if (h.data[i] < 0.3) { water++; assert.equal(speedAt(nav, x, z), 0, `water ${x},${z}`); }
+    if (h.data[i] < -MAX_SHORE_DEPTH) { water++; assert.equal(speedAt(nav, x, z), 0, `water ${x},${z}`); }
+    else if (h.data[i] < 0 && speedAt(nav, x, z) > 0) { shore++; assert.ok(speedAt(nav, x, z) <= waterSpeed(h.data[i]) + 1e-6, `shallow shore ${x},${z} is slow`); }
     if (g.data[i * 8 + GROUND.indexOf('rock')] > 127) { rock++; assert.equal(speedAt(nav, x, z), 0, `rock ${x},${z}`); }
   }
-  assert.ok(water > 1000 && rock > 10, `${water} water cells, ${rock} rock cells`);
+  assert.ok(water > 1000 && rock > 10 && shore > 0, `${water} water cells, ${rock} rock cells, ${shore} shallow shore cells`);
   // A raised block: driving straight up any of its sides is refused.
   const L2 = fixtureLevel({ cliffs: [{ x0: 200, z0: 100, x1: 240, z1: 130 }] });
   const n2 = buildNavGrid(L2);
