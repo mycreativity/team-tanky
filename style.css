@@ -570,7 +570,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-moments .match-banner {
   position: absolute;
   left: 50%;
-  top: 30%;
+  top: max(30%, 140px); /* never up under the turn line (58 px below the top edge) on a short screen */
   transform: translate(-50%, -50%);
   max-width: 90vw;
   box-sizing: border-box;
@@ -917,6 +917,8 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #note.note-on { pointer-events: auto; visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-top { bottom: auto; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 92px); } /* under the turn line (#match-moments) */
+/* The opening banner (3 s) has the middle of the screen to itself: the hint line waits for it, and fades in after. */
+html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidden; opacity: 0; transition: none; }
 #hint[data-hint="noRoute"] { box-shadow: inset 0 -3px 0 var(--danger); }
 
 /* The How to play card (ui/how_to_play.js): a dimmed backdrop and one card, five drawings in two
