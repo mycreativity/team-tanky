@@ -81,6 +81,25 @@ test('a Bison goes round a single pine on open ground: no fall', () => {
   assert.equal(events.filter((e) => e.type === 'felled').length, 0);
 });
 
+test('with fellCost out of reach a Bison crossing a field of lone pines never fells one (no corner cut, no unplanned fall)', () => {
+  const props = [];
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) props.push({ kind: PINE, x: 205 + i * 13 + (j % 2) * 6.5, z: 108 + j * 13 });
+  const level = fixtureLevel({ props });
+  const keep = RULES.trees.fellCost;
+  RULES.trees.fellCost = 1e5;
+  try {
+    for (const [ax, az, bx, bz] of [[195, 110, 290, 168], [195, 170, 290, 110], [250, 100, 250, 175], [195, 130, 285, 150]]) {
+      const match = matchOn(level);
+      const t = addTank(match, 'heavy', ax, az, Math.atan2(bz - az, bx - ax));
+      assert.ok(planRoute(match.nav, t, bx, bz).ok);
+      assert.equal(t.pathFells, false, 'a route round every pine');
+      const events = run(match, 60, () => !t.path);
+      assert.ok(!t.path, 'it arrives');
+      assert.equal(events.filter((e) => e.type === 'felled').length, 0, `no pine felled from ${ax},${az}`);
+    }
+  } finally { RULES.trees.fellCost = keep; }
+});
+
 test('a Bison goes round when the detour costs less than fellCost + fallTime, and fells when it costs more', () => {
   const p = (top) => {
     const level = wallLevel(top);

@@ -42,7 +42,7 @@ export function uphillFactor(grade, k) {
 /**
  * Fastest route from `from` to `to` ({x, z} in metres) for a kind's route profile `k` ({uphillK, waterFactor}:
  * the light tank's by default; planRoute passes the tank's, drive.js routeProfile).
- * Returns {points, cost}: points start at `from` and end at `to` exactly, cost is the travel
+ * Returns {points, cost, fells}: fells is the number of pines a felling kind's route knocks over; points start at `from` and end at `to` exactly, cost is the travel
  * time in seconds. Null when either end is blocked or outside the grid, or the two ends lie
  * in different regions.
  */
@@ -71,8 +71,9 @@ function centreOf(nav, o) {
 function finish(nav, points, k) {
   let cost = 0;
   for (let i = 1; i < points.length; i++) cost += segmentTime(nav, points[i - 1], points[i], k);
-  if (k.fell && nav.fellTree) cost += fellCount(nav, points) * fellPenalty();
-  return { points, cost };
+  const fells = k.fell && nav.fellTree ? fellCount(nav, points) : 0; // pines this route knocks over
+  cost += fells * fellPenalty();
+  return { points, cost, fells };
 }
 
 /** Seconds a felling kind's route counts for each pine it knocks over (see the header). */
@@ -185,14 +186,19 @@ function searchFelling(nav, start, goal, k) {
       if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
       const p = jz * nx + jx, sp = speedOf(p);
       if (sp === 0 || done[p] === run) continue;
-      // diagonal: both orthogonal cells beside the step must be passable
-      if (n >= 4 && (speedOf(iz * nx + jx) === 0 || speedOf(jz * nx + ix) === 0)) continue;
+      const tp = tree(p);
+      // diagonal: both orthogonal cells beside the step must be passable; a pine's cell beside it only when the step
+      // fells that pine anyway (it is in o or p), so a corner cut never knocks over a pine the route did not pay for
+      if (n >= 4) {
+        const sa = iz * nx + jx, sb = jz * nx + ix, ta = tree(sa), tb = tree(sb);
+        if (speedOf(sa) === 0 || speedOf(sb) === 0) continue;
+        if ((ta > 0 && ta !== to && ta !== tp) || (tb > 0 && tb !== to && tb !== tp)) continue;
+      }
       let s = (so + sp) / 2;
       if (slopes) {
         const grade = ((sx[o] + sx[p]) * DX[n] + (sz[o] + sz[p]) * DZ[n]) / (n >= 4 ? 2 * SQRT2 : 2);
         s *= uphillFactor(grade, k.uphillK);
       }
-      const tp = tree(p);
       const cost = go + ((n >= 4 ? SQRT2 : 1) * cell) / s + (tp > 0 && tp !== to ? penalty : 0);
       if (seen[p] !== run || cost < g[p]) {
         g[p] = cost;

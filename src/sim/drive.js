@@ -88,6 +88,7 @@
 // and ends orders smoothly with stopSoon (a new destination at the braking distance).
 // Felling pines (issue #33, src/sim/trees.js): a kind with `fells` (the Bison) plans through fellable pines when that is
 // quicker (navpath.js) and steers along such a route over them (segmentPassable instead of segmentClear for its path).
+// Only on a route planned through them (tank.pathFells, route.fells > 0): on a route round a pine it never fells it.
 // When its next step would enter a fellable cell on the way to its steering point, it asks the match's `fell(tank, cell)`
 // (stepDrive's last argument): the pines there start to fall along its heading, the tank stops and is held while
 // tank.felling is set (the match clears it once they are down); a held tank does not move, turn or count as held up.
@@ -163,6 +164,7 @@ export function createTank({ id, side, kind, x, z, heading = 0 }) {
     odometer: 0, turnOdometer: 0, // driven distance and on-the-spot turn since the last stamp
     held: 0, blocker: null, heldLeft: 0, heldPath: null, // heldLeft: metres to go along heldPath when held (see the header)
     haltedAt: null, // match time of the last order given up (set by the match)
+    pathFells: false, // its route was planned through fellable pines (issue #33): only then does it fell them
     felling: null, // the id of the pine this tank waits for while it falls (issue #33, src/sim/trees.js), else null
     target: null, attackAngle: null, reload: 0, chase: null, pick: null, home: null, skipPick: {}, sight: null, // combat (combat.js)
     tow: null, liftFrom: null, liftWait: 0, auto: false, fetch: null, autoAt: 0, skip: {}, repair: null, // salvage (salvage.js): the wreck in tow, automatic mode, the wreck id fetched, match time of the next auto decision, wreck id -> match time until which auto skips it (server-side memory, not in snapshots)
@@ -233,6 +235,7 @@ export function planRoute(nav, tank, x, z) {
   const route = findNavPath(nav, start, dest, routeProfile(tank.kind));
   if (!route) return { ok: false, reason: 'unreachable' };
   tank.path = start.x === tank.x && start.z === tank.z ? route.points.slice(1) : route.points;
+  tank.pathFells = route.fells > 0;
   tank.dest = { x: dest.x, z: dest.z };
   tank.held = 0;
   return { ok: true, dest };
@@ -251,7 +254,9 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   tank.prevX = tank.x; tank.prevZ = tank.z; tank.prevHeading = tank.heading; tank.prevTurret = tank.turret;
   if (tank.felling != null) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; } // waits for its pine to be down (see the header)
   if (!tank.path) { tank.speed = 0; tank.held = 0; tank.blocker = null; return false; }
-  const fells = !!fell && !!nav.fellTree && KINDS[tank.kind]?.fells === true;
+  // Fells only along a route planned through fellable pines: steering past a lone pine on a route round it never knocks
+  // it over, so RULES.trees.fellCost alone decides whether the Bison fells (see the header).
+  const fells = !!fell && !!nav.fellTree && KINDS[tank.kind]?.fells === true && tank.pathFells === true;
 
   const r = bodyRadius(tank);
   const here = cellIndex(nav, tank.x, tank.z);
@@ -423,6 +428,7 @@ export function leaveBlocked(nav, tank) {
   if (!p) return;
   tank.dest = { x: p.x, z: p.z };
   tank.path = [{ x: p.x, z: p.z }];
+  tank.pathFells = false;
   tank.held = 0;
 }
 
@@ -591,6 +597,7 @@ function replan(nav, tank) {
   const route = findNavPath(nav, { x: tank.x, z: tank.z }, dest, routeProfile(tank.kind));
   if (!route) return false;
   tank.path = route.points.slice(1);
+  tank.pathFells = route.fells > 0;
   return true;
 }
 
