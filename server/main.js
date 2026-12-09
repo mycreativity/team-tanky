@@ -197,6 +197,7 @@ export async function startServer({
   };
   const lobby = createLobby({
     createMatch: makeMatch, now, send, botWait, createBot: makeBot, log, gameLog: createGameLog(gameLogFile, log), random, defaultLevel: levelName, hasLevel: (name) => all.has(name), rulesInfo,
+    closeConn: (conn) => { try { conn.ws.close(1001, 'new version'); } catch { conn.ws.terminate(); } }, // an old page reloads (lobby.js, issue #32)
   });
   const guard = (what, fn) => {
     try {

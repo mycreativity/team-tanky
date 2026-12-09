@@ -12,6 +12,7 @@ import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { validateDiff, numberPaths } from '../src/sim/rules_diff.js';
 import { LIMITS, limitError, describeLimit, isMoneyPath } from '../src/sim/rules_limits.js';
 import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS } from '../server/rules_store.js';
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
 import { startServer } from '../server/main.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
@@ -131,7 +132,7 @@ test('a publish reaches new matches only; welcome and full carry the match\'s ru
   await withServer({ rulesDir: tmp(), adminToken: TOKEN }, async (s) => {
     await request(s.port, 'POST', { diff: { light: { hp: 150 } } }, TOKEN);
     const c = await open(s.port);
-    c.ws.send(JSON.stringify({ type: 'hello' }));
+    c.ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION }));
     const welcome = (await c.wait((m) => m.type === 'welcome')).rules;
     const boot = welcome.version.split('.')[0];
     assert.match(welcome.version, /^[0-9a-f]{8}\.1$/); // boot id . history id
@@ -143,7 +144,7 @@ test('a publish reaches new matches only; welcome and full carry the match\'s ru
     await request(s.port, 'POST', { diff: { light: { hp: 90 } } }, TOKEN); // while the match runs
     assert.equal(RULES.light.hp, 150);
     c.msgs.length = 0;
-    c.ws.send(JSON.stringify({ type: 'hello' }));
+    c.ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION }));
     assert.equal((await c.wait((m) => m.type === 'welcome')).rules.version, `${boot}.1`); // still the match's own
     c.ws.close();
   });
@@ -152,7 +153,7 @@ test('a publish reaches new matches only; welcome and full carry the match\'s ru
 test('a server without a rules directory leaves RULES alone and sends no rules', async () => {
   await withServer({}, async (s) => {
     const c = await open(s.port);
-    c.ws.send(JSON.stringify({ type: 'hello' }));
+    c.ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION }));
     assert.equal((await c.wait((m) => m.type === 'welcome')).rules, undefined);
     c.ws.close();
   });

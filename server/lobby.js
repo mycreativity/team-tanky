@@ -111,7 +111,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { encodeFull, encodeSnap, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -143,8 +143,15 @@ function randomToken() {
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null,
 }) {
+  // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
+  // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
+  // but it reloads when it is welcomed after a 1001 close (client.js onRestart): the first outdated hello of a token is closed with
+  // 1001 (`closeConn`), its reconnect is welcomed, and the page reloads for the new files. The token is remembered (at most
+  // OUTDATED_MAX), so a page that comes back still old is welcomed as 'full', never closed again: no reload loop.
+  const outdatedClosed = new Set();
+  const OUTDATED_MAX = 1000;
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
@@ -168,13 +175,14 @@ export function createLobby({
   const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
 
   function standing(c) {
+    if (c.outdated) return 'full'; // an old page: no seat, no match (see above)
     if (c.side !== null) return state;
     return (human(0) && human(1)) || closed ? 'full' : 'idle'; // the bot's seat is open to a player, unless closed
   }
 
   function welcome(conn) {
     const c = conns.get(conn);
-    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level };
+    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level, protocol: PROTOCOL_VERSION };
     if (msg.state === 'ended') { msg.rematch = [...rematch]; msg.nextLevel = nextLevel; }
     const rules = rulesInfo?.(); // the published rules of the match (t39): {version, diff}
     if (rules) msg.rules = rules;
@@ -285,8 +293,22 @@ export function createLobby({
     clearEvents();
   }
 
-  function hello(conn, c, token, pageLevel) {
+  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
+    if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
+      if (token && closeConn && !outdatedClosed.has(token)) {
+        if (outdatedClosed.size >= OUTDATED_MAX) outdatedClosed.clear();
+        outdatedClosed.add(token);
+        log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): closed with 1001 so it reloads`);
+        closeConn(conn);
+        return;
+      }
+      c.outdated = true;
+      c.token = token ?? newToken();
+      c.level = pageLevel ?? null;
+      welcome(conn);
+      return;
+    }
     c.level = pageLevel ?? null;
     c.token = token ?? newToken();
     c.side = sideOf(c.token);
@@ -378,8 +400,8 @@ export function createLobby({
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level);
-      if (c.token === null) return; // nothing before hello
+      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v);
+      if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
       if (msg.type === 'rematch') {

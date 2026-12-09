@@ -10,7 +10,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
-import { parseClientMessage } from '../src/net/protocol.js';
+import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -53,7 +53,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   env.lobby.message(a, { type: 'play' });
   assert.equal(env.lobby.state, 'waiting');
   const waiting = env.last(a);
-  assert.deepEqual(Object.keys(waiting).sort(), ['level', 'side', 'state', 'token', 'type'], 'the waiting welcome carries nothing about a bot');
+  assert.deepEqual(Object.keys(waiting).sort(), ['level', 'protocol', 'side', 'state', 'token', 'type'], 'the waiting welcome carries nothing about a bot');
   env.at(1 + WAIT - 0.1);
   assert.equal(env.lobby.state, 'waiting', 'not before the wait is over');
   assert.equal(env.lobby.bot, null);
@@ -62,7 +62,7 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.equal(env.lobby.botSide, 1, 'the bot takes the free side');
   assert.equal(env.lobby.seats[1].bot, true);
   const w = env.last(a);
-  assert.deepEqual(w, { type: 'welcome', token: env.token(a), side: 0, state: 'playing', level: 'fixture' }, 'the same welcome as against a person');
+  assert.deepEqual(w, { type: 'welcome', token: env.token(a), side: 0, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION }, 'the same welcome as against a person');
   const full = env.last(a, 'full');
   assert.equal(full.side, 0);
   assert.ok(!('bot' in full), 'the full state says nothing about a bot');
@@ -165,14 +165,14 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   assert.ok(m.tanks.some((t) => t.side === 1 && (t.path || t.target !== null)), 'the bot\'s tanks had orders');
   const driver = env.lobby.bot;
   const b = env.join();
-  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: null, state: 'idle', level: 'fixture' }, 'Play is open to a visitor during a bot match');
+  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: null, state: 'idle', level: 'fixture', protocol: PROTOCOL_VERSION }, 'Play is open to a visitor during a bot match');
   const aMsgs = env.sent.get(a).length;
   env.lobby.message(b, { type: 'play' });
   assert.ok(env.lobby.match === m, 'the same match goes on');
   assert.equal(env.lobby.botSide, null);
   assert.equal(env.lobby.bot, null, 'the bot stops');
   assert.equal(env.lobby.state, 'playing');
-  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'playing', level: 'fixture' });
+  assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION });
   const full = env.last(b, 'full');
   assert.equal(full.side, 1);
   for (const t of m.tanks.filter((k) => k.side === 1)) {
@@ -208,7 +208,7 @@ test('takeover after a bot match ended: Play (or Rematch) replaces the bot, then
     env.lobby.message(b, { type: how });
     assert.equal(env.lobby.botSide, null);
     assert.equal(env.lobby.state, 'ended');
-    assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'ended', rematch: [false, false], level: 'fixture', nextLevel: null });
+    assert.deepEqual(env.last(b), { type: 'welcome', token: env.token(b), side: 1, state: 'ended', rematch: [false, false], level: 'fixture', nextLevel: null, protocol: PROTOCOL_VERSION });
     assert.ok(env.last(b, 'full').result, 'the full state with the result');
     const m = env.lobby.match;
     env.lobby.message(a, { type: 'rematch' });
@@ -295,7 +295,7 @@ test('takeover while the first player is away: the newcomer takes the bot\'s sid
   assert.equal(env.lobby.botSide, null);
   for (let i = 0; i < 60; i++) env.lobby.step();
   const a2 = env.join(tokenA);
-  assert.deepEqual(env.last(a2), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'fixture' });
+  assert.deepEqual(env.last(a2), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION });
   assert.ok(env.lobby.match === m, 'back into the same match, now against the newcomer');
   assert.equal(env.last(a2, 'full').side, 0);
 });

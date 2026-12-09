@@ -266,6 +266,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       return true;
     },
     onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
+    onOutdated() { // a server on another protocol (issue #32): new files. At most one reload a minute, so a stale cache cannot loop
+      let last = 0;
+      try { last = Number(sessionStorage.getItem('tanky.outdatedReload')) || 0; sessionStorage.setItem('tanky.outdatedReload', String(Date.now())); } catch { /* private mode */ }
+      if (Date.now() - last > 60000) location.reload();
+    },
     onConnection(open) {
       connected = open;
       showLobby();
