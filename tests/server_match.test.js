@@ -899,7 +899,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
       assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
-      assert.ok(sa.money[0] < 200 - RULES.cost.salvage + 10, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
       a.send({ type: 'buy', kind: 'salvage' });

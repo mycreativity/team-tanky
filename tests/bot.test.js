@@ -16,7 +16,7 @@ import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
-// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000 money,
+// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000K money,
 // a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack } from '../src/sim/match.js';
@@ -172,7 +172,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
 test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
-  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000-money state)
+  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000K-money state)
   m.tanks = [];
   giveWorkshop(m, 0);
   m.money[0] = 5000000; m.time = 100;
@@ -479,7 +479,7 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
 test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', () => {
   const setup = () => {
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
-    m.time = 61; m.money[0] = 200000; // a light fits with the reserve, the Workshop (300) does not
+    m.time = 61; m.money[0] = 200000; // a light fits with the reserve, the Workshop (300K) does not
     return { m, bot: createBot(0, { seed: 4 }) };
   };
   const buy = (m, bot) => nextThink(m, bot).find((o) => o.type === 'buy' || o.type === 'place');
@@ -632,7 +632,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
   assert.deepEqual(o.ids, [far.m.tanks[0].id]);
   assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
   const poor = setupRepair({ x: 385, z: 141 });
-  poor.m.money[0] = 10000; // a full repair of the hurt heavy costs ~122: it stays out
+  poor.m.money[0] = 10000; // a full repair of the hurt heavy costs ~122K: it stays out
   for (let i = 0; i < 6; i++) assert.equal(nextThink(poor.m, poor.bot).find((k) => k.type === 'repair'), undefined, 'cannot pay');
   const near = setupRepair({ x: 170, z: 141 });
   for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
@@ -702,7 +702,7 @@ test('repair money: what the tank in the repair bay still costs stays out of the
     const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
       { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 170 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
     giveWorkshop(m, 0); // story 06: not saving up for one
-    m.money[0] = 160000; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
+    m.money[0] = 160000; // a light is 100K and RESERVE 50K: it fits; the repair of the hurt light (about 53K) does not
     m.time = 61; // past RESERVE_AFTER (60)
     if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };
     return nextThink(m, createBot(0, { seed: 2, ...TEACH })).find((o) => o.type === 'buy'); // story 12: the teacher (the mask keeps the owed money out for the model too)
