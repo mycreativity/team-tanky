@@ -12,7 +12,7 @@ import { baseOf, createMatch, drainEvents, stepMatch, SCRAP_ID } from '../src/si
 import { orderAuto, orderSalvage, salvageable, wreckValue } from '../src/sim/salvage.js';
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
-import { context, checkLayout, FAIR, PLATEAU, YARD_TWIN } from '../tools/scrap_layout.mjs';
+import { context, checkLayout, refuseOverwrite, FAIR, PLATEAU, YARD_TWIN } from '../tools/scrap_layout.mjs';
 import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
 import { inflateNode } from './helpers/png_node.js';
 
@@ -174,3 +174,10 @@ test('the layout check flags a bad layout: the plateau, the sea, a base apron, a
 
 import fs from 'node:fs';
 function fsRead(rel) { return fs.readFileSync(`${ROOT}${rel}`, 'utf8'); }
+
+test('scrap_layout.mjs keeps an existing scrap.json unless --force (island_03\'s is set by hand, story 17 t68)', () => {
+  const why = refuseOverwrite('island_03', true, false);
+  assert.ok(why && why.includes('--force') && why.includes('17-island-fairness.md'), 'refuses and says why');
+  assert.equal(refuseOverwrite('island_03', true, true), null, '--force writes');
+  assert.equal(refuseOverwrite('island_09', false, false), null, 'a new file is written');
+});
