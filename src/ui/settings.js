@@ -30,11 +30,11 @@ export function createSettings(storage) {
   } catch { /* no storage, or not JSON: defaults */ }
   const listeners = new Set();
 
-  const getSetting = (key) => (key in SETTING_DEFAULTS ? set[key] ?? SETTING_DEFAULTS[key] : undefined);
+  const getSetting = (key) => (Object.hasOwn(SETTING_DEFAULTS, key) ? set[key] ?? SETTING_DEFAULTS[key] : undefined);
 
   /** @returns {boolean} false: unknown key or a value of the wrong type (nothing changed) */
   function setSetting(key, value) {
-    const v = key in SETTING_DEFAULTS ? accept(key, value) : undefined;
+    const v = Object.hasOwn(SETTING_DEFAULTS, key) ? accept(key, value) : undefined;
     if (v === undefined) return false;
     const old = getSetting(key);
     if (v === old) return true;

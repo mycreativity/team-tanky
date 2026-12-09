@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent } from '../src/ui/hints.js';
+import { hintActions } from '../src/ui/how_to_play.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 /** A hints model with a log of what it showed and what it saved. */
@@ -223,4 +224,63 @@ test('base hint after 120 s, salvage hint only with a wreck lying and no salvage
   assert.equal(b.f(32, { selected: 1, wrecks: true }), 'salvage');
   assert.equal(b.f(48, { selected: 1, wrecks: false }), null, 'the wreck is gone');
   assert.ok(HINT_ORDER.indexOf('base') < HINT_ORDER.indexOf('tips') && !HINT_ORDER.includes('plateau'));
+});
+
+/** A settings stand-in that records every write. */
+function fakeSettings(hints = true) {
+  const store = { hints }, writes = [];
+  return { writes, getSetting: (k) => store[k], setSetting: (k, v) => { writes.push([k, v]); store[k] = v; return true; } };
+}
+
+test('"Show hints again" resets the seen list and leaves the hints setting alone (#42)', () => {
+  for (const startOn of [true, false]) {
+    const settings = fakeSettings(startOn);
+    const { h } = make({ seen: ['select', 'move', 'attack'], enabled: () => settings.getSetting('hints') });
+    const act = hintActions({ settings, hints: h });
+    assert.equal(h.remaining(), 6);
+    act.showAgain();
+    assert.equal(h.remaining(), 9, 'every hint is back');
+    assert.deepEqual(settings.writes, [], 'no write to the settings');
+    assert.equal(settings.getSetting('hints'), startOn);
+  }
+  // with hints off, the reset shows nothing until they are turned on
+  const settings = fakeSettings(false);
+  const { h } = make({ enabled: () => settings.getSetting('hints') });
+  h.start();
+  hintActions({ settings, hints: h }).showAgain();
+  assert.equal(h.current, null);
+  hintActions({ settings, hints: h }).toggle();
+  assert.equal(settings.getSetting('hints'), true);
+  assert.equal(h.current, null, 'the model follows the setting through refresh, as the page does');
+  h.refresh();
+  assert.equal(h.current, 'select');
+});
+
+test('the hints switch only flips the setting; it never resets the seen list (#42)', () => {
+  const settings = fakeSettings(true);
+  const { h } = make({ seen: ['select'], enabled: () => settings.getSetting('hints') });
+  const act = hintActions({ settings, hints: h });
+  act.toggle();
+  assert.deepEqual(settings.writes, [['hints', false]]);
+  act.toggle();
+  assert.deepEqual(settings.writes, [['hints', false], ['hints', true]]);
+  assert.deepEqual(h.seenIds(), ['select'], 'seen is untouched');
+});
+
+test('a ring refused only while hints are off shows once hints are turned on (#43)', () => {
+  let on = false;
+  const { h, f } = make({ seen: ['select', 'move', 'attack'], enabled: () => on });
+  h.start();
+  f(0, { selected: 1 });
+  h.event('refused');
+  f(16, { selected: 1 });
+  assert.equal(h.current, null, 'nothing shows while off');
+  assert.equal(h.seenIds().includes('noRoute'), false, 'and it is not used up');
+  on = true;
+  h.refresh();
+  assert.equal(h.current, 'noRoute');
+  for (let at = 250; at <= HINTS.noRoute.ms + 500; at += 250) f(at, { selected: 1 });
+  assert.equal(h.current, null, 'shown for its time, then gone');
+  h.event('refused');
+  assert.equal(h.current, null, 'seen on this device: not again');
 });
