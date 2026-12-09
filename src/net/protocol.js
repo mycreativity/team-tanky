@@ -121,7 +121,7 @@
 //            real start time (drawn down at once). A spectator, and everyone after the result, gets all of them. A page
 //            from before the field reads none; an older server sends none (decodeFull: an empty list)
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
+//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result, its own lacks destroyed and hits until then: story 01, no count of kills in the fog), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -271,7 +271,12 @@ function clock(match) {
 /** The statistics as sent (see the header), or null. */
 function statsOf(match, side = null) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s, i) => !match.result && (side === 0 || side === 1) && i !== side ? null : ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
+  const mid = !match.result && (side === 0 || side === 1);
+  // Mid-match a player's own `destroyed` and `hits` would count kills and hits it cannot see (a Scorpion volley into the fog,
+  // story 01; splash): they come with the result only (the end card is their only reader).
+  return match.stats.map((s, i) => (mid && i !== side ? null : mid
+    ? { lost: s.lost, shots: s.shots, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }
+    : { destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
 /** A build record as sent: {queue, left, ready}, or null. */
