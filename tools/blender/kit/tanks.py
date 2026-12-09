@@ -1187,13 +1187,13 @@ def arty_cab_sections(far):
     into the sloped windscreen, a short cowl below it, the nose (narrower: its corners angled in plan) and its chamfer
     ring. Far: without the three chamfer rings."""
     rows = [  # (x, belly z, low half width, wide part's underside, side half width, belt line, top half width, top z, chamfer)
-        (1.55, 0.86, 0.88, 1.17, 1.3, 1.72, 1.2, 2.49, 0.08),   # the back wall's chamfer ring
-        (1.61, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.26, 2.55, 0.1),
-        (2.7, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.26, 2.55, 0.1),   # the roof's front edge
-        (2.84, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.25, 2.47, 0.1),  # rounded into the windscreen
-        (3.28, 0.82, ARTY_LOW_W, ARTY_LOW_Z, 1.35, 1.72, 1.33, 1.9, 0.08),        # the windscreen's foot
-        (3.5, 0.84, 0.9, ARTY_LOW_Z, 1.28, 1.72, 1.26, 1.84, 0.08),               # the nose: corners angled in plan
-        (3.57, 0.88, 0.86, 1.16, 1.2, 1.7, 1.18, 1.78, 0.06),                     # the nose's chamfer ring
+        (1.55, 0.86, 0.88, 1.17, 1.3, 1.72, 1.16, 2.48, 0.12),  # the back wall's chamfer ring
+        (1.62, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.22, 2.55, 0.15),
+        (2.68, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.22, 2.55, 0.15),  # the roof's front edge
+        (2.84, 0.82, ARTY_LOW_W, ARTY_LOW_Z, ARTY_BED_W, 1.72, 1.22, 2.47, 0.12),  # rounded into the windscreen
+        (3.28, 0.82, ARTY_LOW_W, ARTY_LOW_Z, 1.35, 1.72, 1.32, 1.9, 0.08),         # the windscreen's foot
+        (3.5, 0.84, 0.9, ARTY_LOW_Z, 1.26, 1.72, 1.23, 1.84, 0.08),                # the nose: corners angled in plan
+        (3.57, 0.88, 0.86, 1.16, 1.16, 1.7, 1.13, 1.78, 0.06),                     # the nose's chamfer ring
     ]
     if far:
         rows = [rows[k] for k in (1, 2, 4, 5)]
@@ -1249,7 +1249,7 @@ def arty_fender(g, x, side, part, shader, a0=0.25, a1=math.pi - 0.25, segs=3):
 
 def tilted_pane(g, x0, x1, z0, z1, side, shader):
     """A side window on the cab's upper side (leaning in from the belt line), standing a little proud of it."""
-    (ya, za), (yb, zb) = (ARTY_BED_W, 1.72), (1.26, 2.45)
+    (ya, za), (yb, zb) = (ARTY_BED_W, 1.72), (1.22, 2.4)  # the cab's upper side, from the belt line to the roof chamfer
     ny, nz = zb - za, -(yb - ya)
     k = math.hypot(ny, nz)
     ny, nz = ny / k, nz / k
@@ -1308,22 +1308,25 @@ def arty_hull(s, far):
             arty_fender(g, x, side, P_HULL, pt)
     # the cab's side windows and steps; headlamps and a grille on the nose
     for side in (1, -1):
-        tilted_pane(g, 1.9, 2.62, 1.86, 2.3, side, glass)
+        tilted_pane(g, 1.9, 2.6, 1.86, 2.27, side, glass)
         box_at(g, (1.64, side * 1.24, 0.7), (0.16, 0.3, 0.05), P_METAL, metal(METAL_LIGHT))
         shapes.tube(g, (3.55, side * 0.92, 1.3), (3.6, side * 0.92, 1.3), 0.11, 8, P_METAL, glow(LAMP))
         board(g, (3.0, side * 1.3, 2.3), (3.12, side * 1.54, 2.24), 0.04, 0.03, UP, P_METAL, steel)  # the mirror's arm
     box_at(g, (3.58, 0.0, 1.22), (0.03, 1.2, 0.36), P_METAL, metal(GRILLE))
     # on the roof: a hatch, a lamp bar at the front edge
     box_at(g, (1.9, -0.62, 2.58), (0.5, 0.5, 0.07), P_HULL, pt)
-    box_at(g, (2.6, 0.0, 2.6), (0.12, 1.1, 0.08), P_METAL, glow(LAMP))
+    box_at(g, (2.58, 0.0, 2.59), (0.1, 1.1, 0.07), P_METAL, steel)
+    for y in (-0.35, 0.35):
+        box_at(g, (2.635, y, 2.59), (0.02, 0.26, 0.05), P_METAL, glow(LAMP))
     # behind the cab: an exhaust stack, a rack of crates on the bed
     shapes.tube(g, (1.45, -1.18, 1.2), (1.45, -1.18, 2.8), 0.08, 8, P_METAL, steel)
     shapes.bevel_box(g, (1.22, 0.0, deck + 0.26), (0.42, 1.9, 0.52), P_FIT, fit, bevel=0.04)
-    # under the deck plate: a fuel tank a side behind the cab, a locker ahead of the tandem; mud flaps behind it
+    # a tread plate on the rear deck (low: the pod sweeps over it)
+    box_at(g, (-2.98, 0.0, deck + 0.008), (0.8, 1.8, 0.02), P_METAL, metal(METAL_LIGHT))
+    # under the deck plate: a fuel tank a side behind the cab, a locker ahead of the tandem
     for side in (1, -1):
         shapes.tube(g, (0.98, side * 1.12, 0.8), (1.52, side * 1.12, 0.8), 0.24, 10, P_METAL, metal(METAL_LIGHT))
         box_at(g, (-0.02, side * 1.16, 0.85), (0.6, 0.4, 0.42), P_FIT, fit)
-        box_at(g, (-2.86, side * ARTY_WHEEL_Y, 0.55), (0.03, 0.46, 0.5), P_TRACK, wheel_shader(TYRE))
         box_at(g, (-3.57, side * 1.1, 1.2), (0.04, 0.2, 0.12), P_METAL, glow(REAR_LAMP))
     return g
 
@@ -1934,7 +1937,8 @@ def render_checks(cam, kinds):
               ("tank_light", 9, -4, math.pi - 0.25), ("tank_light", 14, 5, math.pi + 0.1),
               ("tank_heavy", 4, 6, math.pi - 0.1), ("tank_light", 17, -9, math.pi + 0.3), ("tank_heavy", 21, 1, math.pi),
               ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4),
-              ("tank_buggy", -4, -9, 0.7), ("tank_buggy", 6, 12, math.pi - 0.6)]
+              ("tank_buggy", -4, -9, 0.7), ("tank_buggy", 6, 12, math.pi - 0.6),
+              ("tank_artillery", -1, -2, 0.15), ("tank_artillery", 15, 13, math.pi - 0.2)]
     for far in (False, True):
         objs = []
         for i, (kind, x, y, yaw) in enumerate(layout):
