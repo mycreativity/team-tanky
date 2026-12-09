@@ -85,3 +85,46 @@ test('fellMax 0 turns the felling off: one pine in the way refuses', () => {
   RULES.build.fellMax = 0;
   try { assert.equal(canPlace(m, 0, 'workshop', home.x, home.z), false); } finally { RULES.build.fellMax = was; }
 });
+
+test('strict (the computer): a pine in the way refuses where the human rules fell it; the stored position is the wire\'s', () => {
+  const m = matchOn(sited({ props: [pine(home.x + 9, home.z + 3)] }));
+  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z, { strict: true }), false);
+  assert.equal(canPlace(m, 0, 'workshop', home.x, home.z), true);
+  const level = sited();
+  const clean = matchOn(level);
+  assert.equal(canPlace(clean, 0, 'workshop', home.x, home.z, { strict: true }), true); // nothing in the way: the same spot
+  const r = orderPlace(clean, 0, 'workshop', home.x, home.z);
+  const s = clean.structures.find((k) => k.id === r.id);
+  assert.equal(s.x, Math.round(s.x * 100) / 100);
+  assert.equal(s.heading, Math.round(s.heading * 1000) / 1000);
+});
+
+test('a second building next to felled pines: the gone ones do not count against fellMax, the connectivity check frees the new ones', () => {
+  const t = hex(home.x + 10, home.z); // the next hex east
+  const props = [pine((home.x + t.x) / 2, home.z), pine(t.x + 5, t.z + 3), pine(t.x + 5, t.z - 3)]; // the first lies in both zones
+  const level = sited({ props });
+  const m = matchOn(level);
+  const was = { ...RULES.build };
+  RULES.build.fellMax = 2;
+  try {
+    assert.ok(orderPlace(m, 0, 'gunTurret', home.x, home.z).ok);
+    assert.equal(m.nav.felled.size, 1, 'only the pine between them fell');
+    const fp = footprint(level, 'gunTurret', t.x, t.z);
+    assert.equal(propsUnder(level, fp).trees.length, 3, 'the second turret\'s margin holds the felled pine and both others');
+    assert.ok(canPlace(m, 0, 'gunTurret', t.x, t.z), '1 felled + 2 new = 2 to fell, within fellMax 2');
+    assert.ok(orderPlace(m, 0, 'gunTurret', t.x, t.z).ok);
+    assert.equal(m.nav.felled.size, 3);
+  } finally { Object.assign(RULES.build, was); }
+});
+
+test('hidden props (structure_view): a hide survives the item, reset shows every one again', async () => {
+  const { createHiddenProps } = await import('../src/render/hidden_props.js');
+  const log = new Map();
+  const h = createHiddenProps((id, v) => log.set(id, v));
+  h.hide('a'); h.hide('b'); h.hide('a');
+  assert.equal(h.size, 2);
+  assert.deepEqual([...log], [['a', true], ['b', true]]);
+  h.reset();
+  assert.deepEqual([...log], [['a', false], ['b', false]]);
+  assert.equal(h.size, 0);
+});

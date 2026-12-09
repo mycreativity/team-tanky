@@ -192,26 +192,30 @@ export function syncPlacementGrid(nav, pristine, structures, wrecks, level = nul
 }
 
 const BIN = 16; // metres, the prop circle index
-const circleIndex = new WeakMap(); // level.props -> {bins: Map, reach (the biggest radius)}
+const circleIndex = new WeakMap(); // level.props -> {bins: Map}: each circle sits in every bin its own extent touches
 
-/** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) within `r` + the biggest circle's radius of (x, z). */
+/** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) that touch the disc of radius `r` round (x, z) (by bin: a few more may come). */
 function circlesNear(level, x, z, r) {
   let g = circleIndex.get(level.props);
   if (!g) {
-    g = { bins: new Map(), reach: 0 };
+    g = { bins: new Map() };
     level.props.forEach((p, i) => {
       for (const c of p.blocks ? propColliders(p) : [{ x: p.x, z: p.z, r: p.radius ?? 0 }]) {
-        const k = Math.floor(c.x / BIN) * 65536 + Math.floor(c.z / BIN);
-        if (!g.bins.has(k)) g.bins.set(k, []);
-        g.bins.get(k).push({ ...c, p, i });
-        g.reach = Math.max(g.reach, c.r);
+        const circle = { ...c, p, i };
+        for (let a = Math.floor((c.x - c.r) / BIN); a <= Math.floor((c.x + c.r) / BIN); a++) {
+          for (let b = Math.floor((c.z - c.r) / BIN); b <= Math.floor((c.z + c.r) / BIN); b++) {
+            const k = a * 65536 + b;
+            if (!g.bins.has(k)) g.bins.set(k, []);
+            g.bins.get(k).push(circle);
+          }
+        }
       }
     });
     circleIndex.set(level.props, g);
   }
-  const e = r + g.reach, out = [];
-  for (let a = Math.floor((x - e) / BIN); a <= Math.floor((x + e) / BIN); a++) {
-    for (let b = Math.floor((z - e) / BIN); b <= Math.floor((z + e) / BIN); b++) out.push(...(g.bins.get(a * 65536 + b) ?? []));
+  const out = new Set();
+  for (let a = Math.floor((x - r) / BIN); a <= Math.floor((x + r) / BIN); a++) {
+    for (let b = Math.floor((z - r) / BIN); b <= Math.floor((z + r) / BIN); b++) for (const c of g.bins.get(a * 65536 + b) ?? []) out.add(c);
   }
   return out;
 }
@@ -277,8 +281,9 @@ export function canPlace(match, side, kind, x, z, { connect = true, strict = fal
   if (!anchors(match, side, kind).some((a) => baseDistance(a, fp.x, fp.z) <= RULES.build.radius)) return false;
   const region = hqRegion(match, nav, side);
   if (!region) return false;
-  const { trees } = strict ? { trees: [] } : propsUnder(level, fp);
-  if (trees.length > RULES.build.fellMax) return false;
+  // The pines this one would fell (not the ones already gone); the computer's strict rules fell none, so refuse when any stands there.
+  const trees = propsUnder(level, fp).trees.filter((t) => !nav.felled?.has(t.id));
+  if (trees.length > (strict ? 0 : RULES.build.fellMax)) return false;
   const gone = new Set(trees.map((t) => t.id)); // felled by this one
   const felled = (id) => gone.has(id) || nav.felled?.has(id);
   const ok = forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
@@ -307,13 +312,14 @@ export function canPlace(match, side, kind, x, z, { connect = true, strict = fal
       for (const k of match.structures ?? []) if ((k.side === side || k.ruin || k.seen?.[side]) && baseDistance(k, px, pz) < APRON + gap) return false; // an unseen enemy building: no oracle
     }
   }
-  return !connect || staysConnected(match, side, fp);
+  return !connect || staysConnected(match, side, fp, trees);
 }
 
 /** With `fp` blocked on a scratch copy of the grid without wrecks: are both HQs and every unit that reached the own HQ still joined? */
-function staysConnected(match, side, fp) {
+function staysConnected(match, side, fp, trees = []) {
   const { nav } = match;
   const scratch = { ...nav, speed: Float32Array.from(nav.baseSpeed ?? nav.speed), region: new Int32Array(nav.region.length) };
+  if (trees.length) freeCells({ ...scratch, baseSpeed: scratch.speed, felled: new Set([...(nav.felled ?? []), ...trees.map((t) => t.id)]) }, match.level, trees, match.structures); // the trees this one fells give their cells back
   blockBases(scratch, [fp]);
   relabelRegions(scratch);
   const home = hqRegion(match, scratch, side);
@@ -346,6 +352,8 @@ export function orderPlace(match, side, kind, x, z) {
   if (!canPlace(match, side, kind, x, z)) return { ok: false, reason: 'spot' };
   match.money[side] -= rule.cost;
   const fp = footprint(match.level, kind, x, z);
+  // As the wire carries it (protocol.js: x, z to 1/100 m, heading to 1/1000), so the page fells the same trees from what it is told.
+  fp.x = Math.round(fp.x * 100) / 100; fp.z = Math.round(fp.z * 100) / 100; fp.heading = Math.round(fp.heading * 1000) / 1000;
   match.structures ??= [];
   const s = {
     id: STRUCTURE_ID + (match.nextStructure ?? 0), side, kind, ...fp,
