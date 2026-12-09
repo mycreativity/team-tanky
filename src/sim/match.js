@@ -27,14 +27,15 @@
 //     not yet given one, so the front tanks drive to the far slots and nobody has to cross
 //     the formation to reach theirs.
 //   - Each tank of the group keeps its slot and the order's number (`groupSlot`, {group, x, z,
-//     swaps, partner}; match.nextGroup counts the group orders). The slots are dealt again as the tanks
+//     swaps, partner, swapTry}; match.nextGroup counts the group orders). The slots are dealt again as the tanks
 //     arrive (issue #56): a tank held for YIELD_AFTER seconds by a tank of the same order that
 //     is parked on its own slot within YIELD_NEAR_DEST metres of the mover's slot (where the
 //     parked one never gives way, below) swaps slots with it, when the parked tank stands
 //     nearer the mover's slot than the mover does: the parked tank drives on to the mover's
 //     slot and the mover takes the one it leaves. So a tank slowed on the way (a heavy uphill)
 //     is never shut out of the formation by one that got there first. A tank swaps at most
-//     MAX_SWAPS times an order. Both routes are planned at once, or neither changes. While the
+//     MAX_SWAPS times an order. Both routes are planned at once, or neither changes (then the
+//     mover tries again after SWAP_RETRY seconds at the earliest, `swapTry`). While the
 //     parked tank is still on its way out (it may first turn on the spot), the wait does not
 //     count towards the mover giving up its order (drive.js GIVE_UP_NEAR).
 //
@@ -130,6 +131,7 @@ const SLOT_GAP = 7; // metres between two slots at least, after snapping
 const SLOT_SNAP = 3; // metres; a lattice point on blocked ground moves at most this far
 const SLOT_RINGS = 3; // lattice rings searched beyond the ones the group needs
 const MAX_SWAPS = 3; // times a tank may swap slots with a parked tank of its group in one order
+const SWAP_RETRY = 1; // seconds after a swap that could not be planned before the mover tries again
 const startGap = () => 2 * Math.max(RULES.light.bodyRadius, RULES.heavy.bodyRadius) + 0.4; // metres between start tanks (read at use: ?admin overrides RULES after load)
 const YIELD_AFTER = 1; // seconds a tank is held by an idle tank of its side before that one gives way
 const YIELD_NEAR_DEST = 15; // metres; an idle tank this close to the mover's destination stays put
@@ -280,7 +282,7 @@ export function orderMove(match, side, ids, x, z) {
     const r = planRoute(nav, t, p.x, p.z);
     if (r.ok) {
       dests[t.id] = r.dest; any = true; endOrders(match, t);
-      t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null };
+      t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null };
     } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
@@ -486,13 +488,13 @@ function swapSlots(match, mover, idle) {
   if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path || idle.tow || idle.fetch || idle.repair) return;
   if (Math.hypot(idle.x - b.x, idle.z - b.z) > ARRIVE_NEAR) return; // not parked on its slot
   if (Math.hypot(idle.x - a.x, idle.z - a.z) >= Math.hypot(mover.x - a.x, mover.z - a.z)) return;
+  if (a.swapTry != null && match.time - a.swapTry < SWAP_RETRY) return; // a failed swap is tried again after a while
   const was = { dest: idle.dest, pathFells: idle.pathFells };
   const ri = planRoute(navOf(match, idle), idle, a.x, a.z);
-  if (!ri.ok || !idle.path) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; return; }
-  const rm = planRoute(navOf(match, mover), mover, b.x, b.z);
-  if (!rm.ok) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; idle.held = 0; return; }
-  idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1, partner: null };
-  mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1, partner: idle.id };
+  const rm = ri.ok && idle.path ? planRoute(navOf(match, mover), mover, b.x, b.z) : null; // a failed planRoute changes nothing
+  if (!rm?.ok) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; a.swapTry = match.time; return; }
+  idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1, partner: null, swapTry: null };
+  mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1, partner: idle.id, swapTry: null };
 }
 
 /**

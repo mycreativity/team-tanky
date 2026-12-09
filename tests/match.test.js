@@ -1,7 +1,7 @@
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
+import { buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
@@ -300,6 +300,65 @@ test('slots are dealt again on arrival: a tank parked on its group slot in the w
       assert.equal(mover.dest, null);
     }
   }
+});
+
+/** A heavy parked on its group slot mid-deck and a light from the same group order held behind it (issue #56). */
+function swapCase(swaps = 0) {
+  const m = matchWith(narrowLevel, [{ side: 0, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }]);
+  const [parked, mover] = m.tanks;
+  assert.equal(orderMove(m, 0, [mover.id], 250, 141).ok, true);
+  parked.dest = { x: 240, z: 141 };
+  parked.groupSlot = { group: 5, x: 240, z: 141, swaps: 0, partner: null, swapTry: null };
+  mover.groupSlot = { group: 5, x: mover.dest.x, z: mover.dest.z, swaps, partner: null, swapTry: null };
+  return { m, parked, mover };
+}
+
+test('a tank swaps slots at most MAX_SWAPS (3) times an order: a 4th swap is refused (issue #56)', () => {
+  for (const swaps of [2, 3]) {
+    const { m, parked, mover } = swapCase(swaps);
+    const events = [];
+    for (let i = 0; i < 30 * 30; i++) { stepMatch(m); events.push(...drainEvents(m)); }
+    if (swaps === 2) {
+      assert.deepEqual(events, [], 'the third swap goes ahead');
+      assert.equal(mover.groupSlot.swaps, 3);
+      assert.ok(Math.hypot(mover.x - 240, mover.z - 141) < 0.3);
+    } else {
+      assert.deepEqual(events, [{ type: 'halted', id: mover.id }], 'no fourth swap: the mover stops close by');
+      assert.equal(parked.x, 240); assert.equal(parked.path, null);
+      assert.equal(mover.groupSlot.swaps, 3);
+    }
+  }
+});
+
+test('a swap that cannot be planned changes neither tank and is tried again a second later at the earliest (issue #56)', () => {
+  // The deck beyond the parked heavy closes once the mover is held (as a wreck would): the heavy finds
+  // no route to the mover's slot, so the swap fails each time it is tried.
+  const { m, parked, mover } = swapCase();
+  const tries = [];
+  let checked = false, closed = false;
+  for (let i = 0; i < 25 * 30; i++) {
+    if (!closed && mover.held > 0.5) {
+      closed = true;
+      for (let x = 243; x <= 262; x += 0.5) for (let z = 135; z <= 147; z += 0.5) {
+        const c = cellIndex(m.nav, x, z);
+        if (c >= 0) m.nav.speed[c] = 0;
+      }
+    }
+    const path = mover.path, dest = mover.dest, fells = mover.pathFells;
+    stepMatch(m);
+    const at = mover.groupSlot.swapTry;
+    if (at !== null && at !== tries[tries.length - 1]) {
+      tries.push(at);
+      assert.equal(parked.path, null, 'the parked tank keeps no route');
+      assert.deepEqual(parked.dest, { x: 240, z: 141 }, 'the parked tank keeps its slot');
+      assert.equal(parked.pathFells, false);
+      if (mover.path) { assert.equal(mover.path, path); assert.equal(mover.dest, dest); assert.equal(mover.pathFells, fells); checked = true; }
+    }
+  }
+  assert.ok(checked && tries.length >= 3, `${tries.length} tries`);
+  for (let k = 1; k < tries.length; k++) assert.ok(tries[k] - tries[k - 1] >= 1 - 1e-9, `tries ${tries[k - 1].toFixed(2)} and ${tries[k].toFixed(2)} s`);
+  assert.equal(parked.x, 240);
+  assert.equal(mover.groupSlot.swaps, 0);
 });
 
 test('a group order tags its tanks with one group number and their slots; a one-tank order clears the tag', () => {
