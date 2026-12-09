@@ -123,7 +123,7 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (3000, 600)}
-PLAIN_KINDS = {"tank_heavy"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
+PLAIN_KINDS = {"tank_heavy", "tank_light"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
 PAINTED = (P_HULL, P_TURRET, P_GUN)
@@ -625,106 +625,206 @@ def heavy_gun(s, far, gun_p):
 # Light: an eight-wheeled armoured car
 # ---------------------------------------------------------------------------
 
-LIGHT_WHEELS_X = (-1.82, -0.78, 0.62, 1.66)
+LIGHT_WHEEL_R, LIGHT_WHEEL_W = 0.5, 0.36
+LIGHT_WHEEL_Y = 1.3  # the wheels' centre line (|y|): outer faces at 1.48
+LIGHT_WHEELS_X = tuple(-1.74 + 1.16 * i for i in range(4))  # four axles evenly spaced, as on the sheet
+LIGHT_SIDE = 1.33  # the upper hull's half width at the ledge over the wheels
+
+
+def wheel_lift(r, n, side):
+    """The axle height that sets the lowest vertex of an n-sided shapes.wheel (axle along side * y)
+    on the ground."""
+    _, u, w = shapes._basis(Vector((0.0, side, 0.0)))
+    return r * max(-(u.z * math.cos(TAU * i / n) + w.z * math.sin(TAU * i / n)) for i in range(n))
+
+
+def tyre_shader(x, z, r, rim, disc=HUB):
+    """A tyre on an axle along y through (x, z): rubber down to `rim` * r, a steel wheel disc
+    inside, mud caked on the lower half."""
+
+    def sh(c):
+        d = math.hypot(c.p.x - x, c.p.z - z)
+        col = lerp3(disc, TYRE, smooth(0.9 * rim * r, 1.02 * rim * r, d))
+        col = lerp3(TRACK_MUD, col, smooth(0.05, 0.45, c.p.z))
+        return mul3(col, lerp(0.7, 1.08, smooth(0.08, 0.6, c.ao)))
+
+    return sh
+
+
+def light_hull_sections():
+    """The hull as one loft along x, rear to nose: a V-shaped lower hull between the wheels (a
+    flat keel, plates rising to the V's corners), a ledge over the wheels, sides leaning in a
+    little, the top edges chamfered (soft). Ahead of the deck the rings are skewed: the belly
+    still runs on (the lower nose plate rises from it), the top already slopes down the long
+    glacis to a narrower nose. Rows: (x of the lower, ledge and upper vertices, belly z, keel half
+    width, V corner half width and z, ledge z, side half width, side top z, top z)."""
+    b = 0.1  # the top chamfer
+    w = LIGHT_SIDE
+    rows = [
+        ((-2.8, -2.8, -2.8), 0.8, 0.5, 1.0, 1.0, 1.06, w - 0.05, 1.7, 1.9),  # the rear plate's chamfer ring
+        ((-2.74, -2.74, -2.74), 0.74, 0.5, 1.02, 0.98, 1.04, w, 1.75, 1.95),
+        ((-2.25, -2.25, -2.25), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.75, 1.95),  # the belly drops behind the rear wheels
+        ((1.25, 1.25, 1.25), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.75, 1.95),  # the deck's front edge
+        ((1.75, 2.0, 2.15), 0.48, 0.5, 1.05, 0.92, 1.04, w, 1.46, 1.66),  # the belly ends, the glacis runs on
+        ((2.78, 2.78, 2.78), 1.1, 0.45, 0.8, 1.14, 1.18, 1.0, 1.38, 1.46),  # the nose
+    ]
+    sections = []
+    for (xl, xm, xt), zb, kw, vw, zv, zl, ws, zs, zt in rows:
+        half = [(xl, kw, zb + 0.03), (xl, vw, zv), (xm, ws, zl), (xt, ws - 0.05, zs), (xt, ws - 0.05 - b, zt)]
+        ring = [(xl, 0.0, zb)] + half + [(xt, 0.0, zt)] + [(x, -y, z) for x, y, z in reversed(half)]
+        sections.append([Vector(p) for p in ring])
+    # ring vertices: 0 keel centre, 1-5 the +y half, 6 the top centre, 7-11 the -y half; the top
+    # chamfer bands (4-5, 7-8) round, every other lengthwise edge sharp
+    crease = {0, 1, 2, 3, 6, 9, 10, 11}
+    return sections, crease
 
 
 def light_hull(s, far):
     g = Geo()
-    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
+    deck = s["deck"]
     pt = paint()
-    r, tw = 0.52, 0.36
-    yc = hw - tw / 2
-    for side in (1, -1):
-        for x in LIGHT_WHEELS_X:
-            wheel(g, x, side * yc, r, r, tw, side, 6 if far else 12, TYRE, hub=not far)
-    # the lower hull: a V between the wheels, a sloped lower nose plate
-    add_hull(g, mirrored([
-        (L - 0.85, 0.62, 0.46), (-L + 0.3, 0.62, 0.48),
-        (L - 0.08, 1.06, 1.12), (-L + 0.02, 1.06, 1.12), (-L + 0.06, 0.9, 0.72),
-    ]), P_HULL, pt)
-    # the upper hull: overhanging the wheels, vertical sides, a long sloped glacis running down
-    # into the nose
-    wu = hw - 0.14
-    add_hull(g, mirrored([
-        (L, wu - 0.12, 1.12), (-L, wu, 1.1),
-        (L - 0.02, wu - 0.14, 1.32), (L - 1.3, wu - 0.04, deck), (-L + 0.06, wu - 0.04, deck), (-L, wu, deck - 0.12),
-    ]), P_HULL, pt)
     fit = paint(grime=0.0, ao_lo=0.5)
-    # stowage racks along both sides behind the turret, and boxes on the rear corners
+    # eight big tyres, four a side evenly spaced (far: each a plain 10-sided drum, its tread and
+    # faces only: the budget has room, and a flat disc alone reads as a sticker beside the hull)
+    r, n = LIGHT_WHEEL_R, 10 if far else 18
     for side in (1, -1):
-        box_at(g, (-L + 1.25, side * (wu + 0.07), 1.55), (2.1, 0.14, 0.48), P_FIT, fit)
-        box_at(g, (-L - 0.09, side * (wu - 0.25), 1.45), (0.18, 0.42, 0.55), P_FIT, fit)
-    # the sensor mast on the hull behind the turret, left; whip antennas at the back
-    mx, my = s["turret_x"] - 0.95, 0.78
-    box_at(g, (mx, my, deck + 0.05), (0.3, 0.3, 0.1), P_METAL, metal(METAL))
-    box_at(g, (mx, my, deck + 0.1 + s["mast"] / 2), (0.1, 0.1, s["mast"]), P_METAL, metal(METAL_LIGHT))
-    box_at(g, (mx, my, deck + 0.1 + s["mast"] + 0.15), (0.32, 0.32, 0.3), P_METAL, metal(METAL_LIGHT))
+        z = wheel_lift(r, n, side)
+        for x in LIGHT_WHEELS_X:
+            y, sh = side * LIGHT_WHEEL_Y, tyre_shader(x, z, r, 0.62)
+            if far:
+                hw = side * LIGHT_WHEEL_W / 2
+                shapes.tube(g, (x, y - hw, z), (x, y + hw, z), r, n, P_TRACK, sh)
+            else:
+                shapes.wheel(g, (x, y, z), Vector((0.0, side, 0.0)), r, LIGHT_WHEEL_W, n, P_TRACK, sh, rim=0.62, hub=0.3)
+    sections, crease = light_hull_sections()
+    loft_bands(g, sections, P_HULL, pt, soft=() if far else (0,), crease=crease)
+    w = LIGHT_SIDE
+    # stowage on the rear half of each side: a long rack of pouches high up, boxes under it; bags
+    # on the rear corners
     for side in (1, -1):
-        whip(g, -L + 0.35, side * (wu - 0.2), deck, s["antenna"])
+        if far:
+            box_at(g, (-1.2, side * 1.37, 1.5), (2.0, 0.14, 0.44), P_FIT, fit)
+        else:
+            shapes.bevel_box(g, (-1.2, side * 1.37, 1.62), (2.0, 0.14, 0.2), P_FIT, fit, bevel=0.03)
+            for k in range(3):
+                shapes.bevel_box(g, (-2.0 + 0.62 * k, side * 1.39, 1.34), (0.56, 0.16, 0.26), P_FIT, fit, bevel=0.03)
+        (box_at if far else shapes.bevel_box)(g, (-2.55, side * 1.4, 1.46), (0.42, 0.2, 0.5), P_FIT, fit,
+                                              **({} if far else {"bevel": 0.04}))
+    # the sensor mast on the deck behind the turret, left: a round post with a box head
+    mx, my, mh = s["turret_x"] - 0.95, 0.78, s["mast"]
+    head_z = deck + 0.1 + mh + 0.15
+    mast_sh = metal(METAL_LIGHT, ao_lo=0.85)  # a thin post: the occlusion floor raised, or it reads black
+    if far:
+        box_at(g, (mx, my, deck + 0.1 + mh / 2), (0.12, 0.12, mh + 0.2), P_METAL, mast_sh)
+        box_at(g, (mx, my, head_z), (0.34, 0.34, 0.3), P_METAL, mast_sh)
+    else:
+        shapes.bevel_box(g, (mx, my, deck + 0.06), (0.32, 0.32, 0.12), P_METAL, metal(METAL), bevel=0.03)
+        shapes.tube(g, (mx, my, deck + 0.1), (mx, my, head_z), 0.06, 10, P_METAL, mast_sh)
+        shapes.tube(g, (mx, my, deck + 0.1 + mh * 0.55), (mx, my, deck + 0.1 + mh * 0.62), 0.09, 10, P_METAL, metal(METAL))
+        shapes.bevel_box(g, (mx, my, head_z), (0.34, 0.34, 0.3), P_METAL, mast_sh, bevel=0.05)
+    # whip antennas at the rear corners
+    for side in (1, -1):
+        whip(g, -2.4, side * 0.98, deck, s["antenna"])
     if far:
         return g
-    # the rear door, hatches on the deck, lamps, a rack rail
-    box_at(g, (-L - 0.015, 0.0, 1.5), (0.04, 1.1, 0.72), P_HULL, pt)
-    box_at(g, (-L - 0.045, 0.3, 1.48), (0.04, 0.08, 0.06), P_METAL, metal(METAL))
-    for x, y in ((-L + 0.9, 0.55), (-L + 0.9, -0.55), (L - 1.6, -0.6)):
-        box_at(g, (x, y, deck + 0.03), (0.62, 0.55, 0.07), P_HULL, pt)
+    # the rear door (two leaves), its handles, red lamps; tow hooks at the nose, round headlamps
+    # on the glacis' corners
+    box_at(g, (-2.815, 0.0, 1.4), (0.03, 1.3, 0.72), P_HULL, pt)
+    box_at(g, (-2.832, 0.0, 1.4), (0.02, 0.03, 0.7), P_METAL, metal(GRILLE))
     for side in (1, -1):
-        box_at(g, (L - 0.12, side * (wu - 0.3), 1.27), (0.1, 0.18, 0.14), P_METAL, glow(LAMP))
-        box_at(g, (-L - 0.03, side * (wu - 0.05), 1.75), (0.05, 0.12, 0.12), P_METAL, glow(REAR_LAMP))
-        board(g, (-L + 0.25, side * (wu + 0.16), 1.82), (-L + 2.25, side * (wu + 0.16), 1.82), 0.04, 0.04, UP, P_METAL, metal(METAL))
-        # straps over the rack boxes
-        for k in range(4):
-            x = -L + 0.45 + k * 0.55
-            box_at(g, (x, side * (wu + 0.145), 1.55), (0.05, 0.02, 0.5), P_METAL, metal(METAL))
-        # a jerrycan on each side of the nose
-        box_at(g, (L - 1.0, side * (wu + 0.05), 1.42), (0.34, 0.12, 0.42), P_FIT, fit)
-    # the driver's vision blocks at the top of the glacis
-    for y in (0.35, 0.0, -0.35):
-        box_at(g, (L - 1.25, y, deck + 0.04), (0.08, 0.22, 0.1), P_METAL, glow(GLASS))
+        box_at(g, (-2.845, side * 0.3, 1.42), (0.03, 0.06, 0.12), P_METAL, metal(METAL))
+        box_at(g, (-2.82, side * 1.0, 1.66), (0.04, 0.12, 0.12), P_METAL, glow(REAR_LAMP))
+        box_at(g, (2.8, side * 0.42, 1.2), (0.08, 0.1, 0.12), P_METAL, metal(METAL))
+        cyl(g, (2.5, side * 0.82, 1.6), (2.62, side * 0.82, 1.6), 0.085, 0.085, 8, P_METAL, glow(LAMP), "round")
+    # the driver's hatch with vision blocks at the deck's front left, the engine grille right
+    shapes.bevel_box(g, (0.95, 0.6, deck + 0.03), (0.6, 0.55, 0.07), P_HULL, pt, bevel=0.025)
+    for y in (0.4, 0.6, 0.8):
+        box_at(g, (1.27, y, deck + 0.05), (0.06, 0.14, 0.1), P_METAL, glow(GLASS))
+    box_at(g, (0.95, -0.62, deck + 0.012), (0.75, 0.55, 0.03), P_METAL, metal(GRILLE))
+    # the rear deck: two square hatches, a round one by the turret
+    for side in (1, -1):
+        shapes.bevel_box(g, (-1.95, side * 0.52, deck + 0.03), (0.7, 0.62, 0.06), P_HULL, pt, bevel=0.02)
+    shapes.wheel(g, (-0.75, -0.62, deck + 0.03), UP, 0.27, 0.06, 12, P_HULL, pt, rim=0.85, hub=0.4)
+    # along the front half of each side: a box and a rail
+    for side in (1, -1):
+        shapes.bevel_box(g, (0.55, side * (w - 0.02), 1.6), (0.42, 0.1, 0.22), P_HULL, pt, bevel=0.03)
+        board(g, (-0.1, side * (w + 0.02), 1.3), (1.9, side * (w + 0.02), 1.3), 0.04, 0.04, UP, P_METAL, metal(METAL))
     return g
 
 
+def light_turret_outline():
+    """The weapon station's body seen from above, (x, y) from the turret ring, counter-clockwise
+    from the front centre: a cradle in front, straight sides, the back corners cut."""
+    half = [(0.42, 0.2), (0.3, 0.32), (-0.42, 0.32), (-0.55, 0.2)]
+    return [(0.42, 0.0)] + half + [(-0.55, 0.0)] + [(x, -y) for x, y in reversed(half)]
+
+
 def light_turret(s, far, ring_p):
+    """The remote weapon station: a low drum on the turret ring, a small body with a raked front
+    and bevelled roof, a box either side (fittings), the mantlet and a sight on the roof."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
     fit = paint(grime=0.0, ao_lo=0.5)
-    n = 8 if far else 14
-    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.12), 0.62, 0.6, n, P_TURRET, pt)
-    z0, z1 = deck + 0.12, deck + h
-    # the remote weapon station: a small box with a raked front, boxes either side
-    add_hull(g, mirrored([(tx + 0.45, 0.22, z0), (tx - 0.5, 0.36, z0), (tx + 0.25, 0.22, z1 + 0.04), (tx - 0.45, 0.32, z1 + 0.04)]),
-             P_TURRET, pt)
-    for side in (1, -1):
-        box_at(g, (tx - 0.05, side * 0.52, (z0 + z1) / 2 + 0.04), (0.78, 0.3, 0.46), P_FIT, fit)
-    # the side's accent: a collar round the turret ring and a plate on each box's lid
     ac = paint(grime=0.0, ao_lo=0.7)
+    _, gun_p, _ = pivots(s)
+    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.1), 0.62, 10 if far else 20, P_TURRET, pt)
+    z0, z1 = deck + 0.1, deck + h + 0.08
+    outline, b = light_turret_outline(), 0.05
+
+    def ring(z, rake, grow=0.0):
+        pts = [(x - rake * x / 0.42 if x > 0.0 else x, y) for x, y in outline]
+        return [Vector((tx + x, y, z)) for x, y in offset2d(pts, grow)]
+
+    if far:
+        shapes.loft(g, [ring(z0, 0.0), ring(z1, 0.16)], P_TURRET, pt)
+    else:
+        sections = [ring(z0, 0.0, -0.03), ring(z0 + 0.05, 0.0), ring(z1 - b, 0.14), ring(z1, 0.16, -b)]
+        loft_bands(g, sections, P_TURRET, pt, soft=(0, 2))
+    # the boxes either side (ammunition and electronics), their lids in the side's accent
+    zb = z0 + 0.22
     for side in (1, -1):
-        box_at(g, (tx - 0.05, side * 0.52, z1 + 0.135), (0.76, 0.28, 0.03), P_FLAG, ac)
-    box_at(g, (tx - 0.27, 0.0, z1 + 0.06), (0.42, 0.56, 0.03), P_FLAG, ac)
+        if far:
+            box_at(g, (tx - 0.05, side * 0.53, zb), (0.92, 0.38, 0.44), P_FIT, fit)
+        else:
+            shapes.bevel_box(g, (tx - 0.05, side * 0.53, zb), (0.92, 0.38, 0.44), P_FIT, fit, bevel=0.06)
+        box_at(g, (tx - 0.08, side * 0.53, zb + 0.225), (0.68, 0.24, 0.02), P_FLAG, ac)
+    # the accent plate on the roof behind the sight (kept on the far model)
+    box_at(g, (tx - 0.32, 0.0, z1 + 0.01), (0.34, 0.44, 0.02), P_FLAG, ac)
+    # the mantlet round the gun's root
+    (box_at if far else shapes.bevel_box)(g, (gun_p.x - 0.02, 0.0, gun_p.z), (0.24, 0.3, 0.24), P_TURRET, pt,
+                                         **({} if far else {"bevel": 0.04}))
     if far:
         return g
-    cyl(g, (tx, 0, deck + 0.03), (tx, 0, deck + 0.1), 0.65, 0.65, n, P_FLAG, ac)
-    # the sight on top, a lid line on each box
-    box_at(g, (tx + 0.05, 0.0, z1 + 0.14), (0.3, 0.22, 0.2), P_TURRET, pt)
-    box_at(g, (tx + 0.205, 0.0, z1 + 0.15), (0.015, 0.16, 0.12), P_METAL, glow(GLASS))
-    for side in (1, -1):
-        box_at(g, (tx - 0.05, side * 0.52, z1 + 0.06), (0.8, 0.32, 0.03), P_METAL, metal(METAL))
+    # a collar round the drum in the accent colour
+    shapes.loft(g, [ring_pts for ring_pts in (
+        [Vector((tx + 0.635 * math.cos(TAU * i / 20), 0.635 * math.sin(TAU * i / 20), zc)) for i in range(20)] for zc in (deck + 0.03, deck + 0.08))],
+        P_FLAG, ac, close_ends=False, crease=set())
+    # the sight on the roof, its glass to the front
+    shapes.bevel_box(g, (tx + 0.04, 0.0, z1 + 0.11), (0.3, 0.26, 0.22), P_TURRET, pt, bevel=0.04)
+    box_at(g, (tx + 0.195, 0.0, z1 + 0.13), (0.02, 0.18, 0.1), P_METAL, glow(GLASS))
     return g
 
 
 def light_gun(s, far, gun_p):
+    """A short autocannon: a sleeve out of the mantlet, a thin barrel, a muzzle brake at the tip."""
     g = Geo()
-    n = 6 if far else 10
     pt = paint(grime=0.0, ao_lo=0.55)
-    y, z = 0.0, gun_p.z
-    x0 = gun_p.x - 0.1
+    z = gun_p.z
+    x0 = gun_p.x - 0.05
     tip = gun_p.x + s["barrel"]
     if far:
-        tube(g, [(x0, 0.1), (x0 + 0.4, 0.1), (x0 + 0.42, 0.06), (tip, 0.06)], y, z, n, P_GUN, pt)
+        shapes.tube(g, (x0, 0.0, z), (x0 + 0.6, 0.0, z), 0.08, 6, P_GUN, pt)
+        shapes.tube(g, (x0 + 0.6, 0.0, z), (tip, 0.0, z), 0.05, 6, P_GUN, pt)
         return g
-    tube(g, [(x0, 0.11), (x0 + 0.42, 0.1), (x0 + 0.44, 0.055), (tip - 0.2, 0.05), (tip - 0.18, 0.075), (tip, 0.075)], y, z, n, P_GUN,
-         pt)
+    n = 12
+
+    def rings(x_r):
+        return [[Vector((x, math.cos(TAU * i / n) * r, z + math.sin(TAU * i / n) * r)) for i in range(n)] for x, r in x_r]
+
+    shapes.loft(g, rings([(x0, 0.1), (x0 + 0.5, 0.09), (x0 + 0.62, 0.06)]), P_GUN, pt, crease=set())
+    shapes.tube(g, (x0 + 0.6, 0.0, z), (tip - 0.24, 0.0, z), 0.042, n, P_GUN, pt)
+    shapes.loft(g, rings([(tip - 0.26, 0.045), (tip - 0.22, 0.065), (tip, 0.065)]), P_GUN, pt, crease=set())
     return g
 
 
