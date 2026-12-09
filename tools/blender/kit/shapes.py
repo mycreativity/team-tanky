@@ -138,11 +138,12 @@ def loft(geo, sections, part, shader, close_ends=True, crease=None):
     return count
 
 
-def wheel(geo, centre, axis, r, width, sides, part, shader, rim=0.7, hub=0.3, bolts=0):
+def wheel(geo, centre, axis, r, width, sides, part, shader, rim=0.7, hub=0.3, bolts=0, face_only=False):
     """A tyre or road wheel of radius `r` on an axle along `axis` through `centre`, `width` wide;
     `axis` points at the outer face. The tread is a band of "smooth" quads; the outer face is
     flat: the tyre's sidewall down to `rim` * r, a step in to the recessed wheel disc, and a hub
-    (`hub` * r) standing halfway back out, with `bolts` studs round it. No inner face."""
+    (`hub` * r) standing halfway back out, with `bolts` studs round it. No inner face.
+    `face_only` (far models): just the outer face, one flat disc of `sides` triangles."""
     ax, u, w = _basis(axis)
     c = Vector(centre)
     out_c = c + ax * (width / 2)
@@ -157,6 +158,8 @@ def wheel(geo, centre, axis, r, width, sides, part, shader, rim=0.7, hub=0.3, bo
         d = u * math.cos(a) + w * math.sin(a)
         return -d if inward else d
 
+    if face_only:
+        return _fan(geo, ring(out_c, r), out_c, part, shader, ax)
     tread_in, tread_out = ring(c - ax * (width / 2), r), ring(out_c, r)
     count += _strip(geo, tread_in, tread_out, shader, ["smooth"] * sides, [radial(i) for i in range(sides)])
 

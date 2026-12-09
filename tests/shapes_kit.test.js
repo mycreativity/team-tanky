@@ -67,6 +67,14 @@ test('wheel: closed tread with radial normals, no inner face', { skip }, () => {
   assert.ok(out.wheel_bolts.tris_bolts > out.wheel_bolts.tris_plain, 'bolts add triangles');
 });
 
+test('wheel: face_only is the outer face alone, one flat disc facing along the axle', { skip }, () => {
+  const w = out.wheel_face;
+  assert.equal(w.returned, w.tris);
+  assert.equal(w.tris, 8, 'a fan of 8 triangles');
+  assert.equal(w.facing_out, 8, 'every triangle faces along +axis');
+  assert.ok(Math.abs(w.y[0] - 0.15) < 1e-6 && Math.abs(w.y[1] - 0.15) < 1e-6, `the disc lies on the outer face (${w.y})`);
+});
+
 test('track_run: links add triangles, both runs are closed loops at the given y', { skip }, () => {
   const { plain, links } = out.track_run;
   assert.equal(plain.returned, plain.tris);

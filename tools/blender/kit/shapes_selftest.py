@@ -152,6 +152,12 @@ g = kit.Geo()
 out["wheel_bolts"] = {"tris_plain": shapes.wheel(g, (0, 0, 0.5), (0, 1, 0), 0.5, 0.3, 18, 1, grey),
                       "tris_bolts": shapes.wheel(g, (0, 0, 0.5), (0, 1, 0), 0.5, 0.3, 18, 1, grey, bolts=5)}
 check_uv("wheel bolts", g)
+# the far models' wheel: the outer face only, a flat disc
+g = kit.Geo()
+n = shapes.wheel(g, (0, 0, 0.5), (0, 1, 0), 0.5, 0.3, 8, 1, grey, face_only=True)
+fn = [(g.v[b] - g.v[a]).cross(g.v[c] - g.v[a]).normalized() for a, b, c in g.f]
+out["wheel_face"] = {"returned": n, "tris": len(g.f), "facing_out": sum(1 for v in fn if v.y > 0.99),
+                     "y": [min(p.y for p in g.v), max(p.y for p in g.v)]}
 
 # track_run: a rounded loop in the side plane (x, z), plain and linked
 path = []

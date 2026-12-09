@@ -456,26 +456,29 @@ def heavy_hull(s, far):
     pt = paint()
     hw = s["width"] / 2
     sections, crease = heavy_hull_sections(s)
-    loft_bands(g, sections, P_HULL, pt, soft=(0, 3, 4), crease=crease)
+    if far:  # without the chamfer rings at the rear plate's top and the glacis' top
+        sections = [sections[k] for k in (1, 2, 3, 5, 6, 7)]
+    loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3, 4), crease=crease)
     # the tracks: a belt round the wheels; links on the run that shows under the skirts
     circles = [HEAVY_IDLER, HEAVY_SPROCKET] + HEAVY_ROAD
     if far:
         drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
         circles = [(x, z - drop, r) for x, z, r in circles]
-    path = convex_path(circles, TAU / (8 if far else 12))
+    path = convex_path(circles, TAU / (6 if far else 12))
     for side in (1, -1):
         y = side * HEAVY_TRACK_Y
         shapes.track_run(g, path, HEAVY_TRACK_W, 0.33, P_TRACK, track_shader, links=not far, y=y,
                          pads_below=HEAVY_SKIRT_LO - 0.15)
-        if far:
-            continue
+        # far: each wheel just its outer face, an 8-sided disc
         ax = Vector((0.0, side, 0.0))
-        for x, z, r in HEAVY_ROAD:
-            shapes.wheel(g, (x, y, z), ax, r, 0.46, 10, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78, hub=0.32)
-        x, z, r = HEAVY_IDLER
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35)
-        x, z, r = HEAVY_SPROCKET
-        shapes.wheel(g, (x, y, z), ax, r, 0.44, 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4)
+        idler, sprocket, road = circles[0], circles[1], circles[2:]
+        for x, z, r in road:
+            shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else 10, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+                         hub=0.32, face_only=far)
+        x, z, r = idler
+        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+        x, z, r = sprocket
+        shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
     # side skirts in panels hung from the sponsons, their tops along the hull's edge; the front
     # panel thicker (add-on armour), its top following the glacis, its bottom raked up over the idler
     lo, hi = HEAVY_SKIRT_LO, HEAVY_SKIRT_HI
@@ -541,7 +544,10 @@ def heavy_turret(s, far, ring_p):
     loft_bands(g, sections, P_TURRET, pt, soft=(0, 2))
     _, gun_p, _ = pivots(s)
     # the mantlet in the wedge's recess, round the gun's root
-    shapes.bevel_box(g, (gun_p.x + 0.12, 0.0, gun_p.z), (0.56, 0.66, 0.52), P_TURRET, pt, bevel=0.07)
+    if far:
+        box_at(g, (gun_p.x + 0.12, 0.0, gun_p.z), (0.56, 0.66, 0.52), P_TURRET, pt)
+    else:
+        shapes.bevel_box(g, (gun_p.x + 0.12, 0.0, gun_p.z), (0.56, 0.66, 0.52), P_TURRET, pt, bevel=0.07)
     # stowage round the back: a basket across the bustle, long boxes on the rear sides
     fit = paint(grime=0.0, ao_lo=0.5)
     bx = tx - 2.1
@@ -588,10 +594,12 @@ def heavy_gun(s, far, gun_p):
         return [[Vector((x, math.cos(TAU * i / n) * r, z + math.sin(TAU * i / n) * r)) for i in range(n)] for x, r in x_r]
 
     # the barrel: a thick root out of the mantlet, tapering into the long tube
+    if far:
+        shapes.tube(g, (x0, 0.0, z), (x0 + 0.6, 0.0, z), 0.18, n, P_GUN, pt)
+        shapes.tube(g, (x0 + 0.6, 0.0, z), (tip, 0.0, z), 0.12, n, P_GUN, pt)
+        return g
     shapes.loft(g, rings([(x0, 0.19), (x0 + 0.55, 0.17), (x0 + 0.7, 0.125)]), P_GUN, pt, crease=set())
     shapes.tube(g, (x0 + 0.68, 0.0, z), (tip, 0.0, z), 0.115, n, P_GUN, pt)
-    if far:
-        return g
     # the fume extractor a little past half way, and a muzzle reference collar at the tip
     fume = x0 + (tip - x0) * 0.5
     shapes.loft(g, rings([(fume - 0.3, 0.118), (fume - 0.18, 0.165), (fume + 0.18, 0.165), (fume + 0.28, 0.118)]), P_GUN, pt,
