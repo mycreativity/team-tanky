@@ -132,7 +132,18 @@ export function createMoments() {
   };
 }
 
-const rate = (s) => (s.shots > 0 ? `${Math.round((100 * s.hits) / s.shots)}%` : '–');
+const pct = (s) => (s.shots > 0 ? (100 * s.hits) / s.shots : null);
+
+/**
+ * `a` and `b` shown by `whole` (a rounding or floor to a whole number) as a pair of strings; when
+ * the whole numbers are equal but the values differ, one decimal each, so a margin under one
+ * unit does not read as a tie (the reason text names the winner).
+ */
+function pair(a, b, whole, unit = '') {
+  if (a === null || b === null) return [a === null ? '–' : `${whole(a)}${unit}`, b === null ? '–' : `${whole(b)}${unit}`];
+  if (whole(a) === whole(b) && Math.abs(a - b) >= 0.05) return [`${(Math.floor(a * 10 + 1e-9) / 10).toFixed(1)}${unit}`, `${(Math.floor(b * 10 + 1e-9) / 10).toFixed(1)}${unit}`];
+  return [`${whole(a)}${unit}`, `${whole(b)}${unit}`];
+}
 
 /**
  * The end card's rows [{label, you, enemy}] from `stats` ([side 0, side 1]) seen by `side`;
@@ -143,11 +154,13 @@ export function endStats(stats, side) {
   const me = side === 1 ? 1 : 0;
   const you = stats[me], enemy = stats[1 - me];
   const L = TEXTS.stats;
+  const [rateYou, rateEnemy] = pair(pct(you), pct(enemy), Math.round, '%');
+  const [salvYou, salvEnemy] = pair(you.salvaged ?? 0, enemy.salvaged ?? 0, Math.floor);
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
     ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
-    { label: L.hitRate, you: rate(you), enemy: rate(enemy) },
-    { label: L.salvaged, you: String(Math.floor(you.salvaged ?? 0)), enemy: String(Math.floor(enemy.salvaged ?? 0)) },
+    { label: L.hitRate, you: rateYou, enemy: rateEnemy },
+    { label: L.salvaged, you: salvYou, enemy: salvEnemy },
   ];
   return rows;
 }
