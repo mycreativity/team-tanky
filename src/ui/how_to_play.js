@@ -3,7 +3,7 @@
 // 844 x 390 (six cards), and the ring legend and the tanks' roles under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
 // [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
 // reaches the map. DOM only; no canvas frames are asked for.
-// Also makeHintsSwitch: the settings row "Show hints again" (see there).
+// Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 
 const TANK = (cls, x, y, flip = 1) =>
