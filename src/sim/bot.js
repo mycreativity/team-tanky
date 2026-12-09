@@ -80,7 +80,8 @@
 //   - Counter: an enemy Scorpion it sees (a volley reveals one for RULES.artillery.revealTime s) gets an attack order from its
 //     ARTY_HUNT nearest fighting units within ARTY_HUNT_R m that have no enemy in range.
 // `artillery: false` (createBot option; tools/balance.mjs --bots --no-artillery) masks buy_scorpion and fire_volley and the level-2
-// upgrade (nothing else needs level 2) and leaves artyGuard and the spotter out: the bot of before story 01, for comparisons.
+// upgrade (nothing else needs level 2) and leaves artyGuard and the spotter out. Not the bot of before story 01: the retrained model
+// never saw this mode (island_03, 48 seeds: 3 base kills and 155 gun turrets, against the version-1 model's 8 base kills).
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
