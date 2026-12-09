@@ -163,7 +163,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   stage.scene.add(structView.group);
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
-  let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
+  let aim = null, lastAim = null; // story 01 (lastAim: the ids of the last fire order sent, for aim mode again on a refusal): the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
   const optCtx = { aiming: false }; // the options bar's context, reused every frame
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
@@ -311,6 +311,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
+      if (msg.fire && lastAim?.some((id) => selection.has(id))) aim = lastAim; // story 01: a refused fire point (off the island, out of range): aim again
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -584,7 +585,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         const sent = client.send({ type: 'fire', ids: aim, x: ground.x, z: ground.z });
         cues?.fire(sent ? 'attack' : 'refused');
         tanks.showOrder({ x: ground.x, z: ground.z, ok: sent });
-        if (sent) aim = null;
+        if (sent) { lastAim = aim; aim = null; }
         return;
       }
       const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets, as the HQ
