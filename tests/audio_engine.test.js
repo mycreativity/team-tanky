@@ -23,19 +23,25 @@ class FakeParam {
     this.events.splice(i, 0, e);
   }
   setValueAtTime(v, t) { this.add({ type: 'set', v, t }); }
-  linearRampToValueAtTime(v, t) { this.add({ type: 'linear', v, t }); }
+  linearRampToValueAtTime(v, t) { this.add({ type: 'linear', v, t, from: this.ctx.currentTime }); } // with no event before it, it starts when called
   setTargetAtTime(v, t, tau) { this.add({ type: 'target', v, t, tau }); }
   cancelScheduledValues(t) { this.events = this.events.filter((e) => e.t < t); }
-  /** Overwritten with undefined on a param of a context without it. */
+  /**
+   * Overwritten with undefined on a param of a context without it. As in the spec (and Chrome):
+   * it holds the value with a new event only when it cuts a ramp or follows a set-target; after
+   * a finished ramp or a set it only cancels, so a later ramp starts from that old event's time.
+   */
   cancelAndHoldAtTime(t) {
     const v = this.at(t);
-    this.cancelScheduledValues(t);
-    this.add({ type: 'set', v, t });
+    const before = this.events.filter((e) => e.t < t), cut = this.events.find((e) => e.t >= t);
+    this.events = before;
+    if (cut?.type === 'linear' || before.at(-1)?.type === 'target') this.add({ type: 'set', v, t });
   }
   /** The value at time T (Web Audio automation: set, linear ramp from the previous event, set-target). */
   at(T) {
-    let f = () => this.base, prevT = 0;
+    let f = () => this.base, prevT = null;
     for (const e of this.events) {
+      if (prevT === null && e.type === 'linear') prevT = Math.min(e.from, e.t);
       if (e.t > T) {
         if (e.type !== 'linear') break;
         const v0 = f(prevT);
@@ -254,6 +260,26 @@ for (const withHold of [true, false]) {
     assert.ok(Math.abs(loopSources(ctx).at(-1).playbackRate.value - r) < 1e-3);
   });
 
+  test(`ramps: a change long after the fade-in ramps from the level it holds, no step (${label})`, async () => {
+    hold = withHold;
+    const audio = await ready();
+    const ctx = last;
+    const h = audio.loop('sea'), h2 = audio.loop('engine');
+    const out = findLoopGain(ctx, h2);
+    ctx.currentTime += 10; // the 30 ms fade-in long done
+    h2.setGain(0.5);
+    ctx.currentTime += 0.001;
+    assert.ok(out.gain.value > 0.45, `setGain without tau: ${out.gain.value} 1 ms in, was 0.5`);
+    ctx.currentTime += 1;
+    assert.ok(Math.abs(out.gain.value - 0.25) < 1e-6);
+    const seaOut = ctx.sources.filter((s) => s.loop)[0].outs[0];
+    h.stop();
+    ctx.currentTime += 0.001;
+    assert.ok(seaOut.gain.value > 0.75, `stop: ${seaOut.gain.value} 1 ms in, was 0.8`);
+    ctx.currentTime += 0.1;
+    assert.ok(seaOut.gain.value < 1e-6);
+  });
+
   test(`ramps: the effects bus fades out and back after a quick change (${label})`, async () => {
     hold = withHold;
     const audio = await ready();
@@ -363,7 +389,14 @@ test('pending loops: a loop that cannot start is reported as such, not as a deco
 });
 
 test('loading: a file that does not decode is reported and skipped; a loop for it keeps waiting silently', async () => {
-  const audio = await ready();
+  const audio = createAudio({ phone: true, settings, manifestUrl: 'http://test/assets/audio/manifest.json', fetch: fakeFetch() });
+  const h = audio.loop('broken');
+  audio.unlock();
+  audio.load();
+  await flush(); await flush();
+  assert.equal(h.playing, false);
+  h.setGain(0.5);
+  h.stop();
   assert.equal(audio.has('broken'), false);
   assert.ok(warnings.some((w) => /broken could not be decoded/.test(w)), warnings.join('\n'));
   assert.equal(audio.play('broken'), false);

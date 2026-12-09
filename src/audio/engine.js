@@ -81,16 +81,17 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
   /**
-   * Drops what is scheduled on `param` from t on and holds the value it has at t, so the next
+   * Drops what is scheduled on `param` from t on and anchors the value it has at t, so the next
    * ramp or glide starts there: a glide after a ramp (or a glide) is never overruled by the
-   * earlier ramp's end, no jump, and the events do not pile up. Safari has no
-   * cancelAndHoldAtTime: read the value first (cancelling first would jump to the last
-   * value set), then cancel and set it.
+   * earlier ramp's end, and nothing jumps. The value is read before cancelling (after, it would
+   * be the last value set). cancelAndHoldAtTime (not in Safari) keeps a ramp cut half way
+   * exact; it adds no event after a finished ramp, so the setValueAtTime is needed either way
+   * (else the next linear ramp starts from the old event's time: a step).
    */
   function hold(param, t) {
-    if (typeof param.cancelAndHoldAtTime === 'function') { param.cancelAndHoldAtTime(t); return; }
     const v = param.value;
-    param.cancelScheduledValues(t);
+    if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
+    else param.cancelScheduledValues(t);
     param.setValueAtTime(v, t);
   }
   /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
