@@ -57,6 +57,7 @@ const MIME = {
   '.onnx': 'application/octet-stream', // the bot's macro model (story 12)
   '.m4a': 'audio/mp4', // sound (AAC), not gzipped: already compressed
   '.mp3': 'audio/mpeg',
+  '.woff2': 'font/woff2', // the interface's fonts (assets/fonts), not gzipped: already compressed
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb']);
 
