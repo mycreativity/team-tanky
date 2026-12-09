@@ -100,6 +100,7 @@ import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../u
 import { workshopLeftInto } from '../ui/match_hud.js';
 import { LEVELS, DEFAULT_LEVEL, arrival, isLevel, levelHref, readLevelChoice, writeLevelChoice } from './levels.js';
 import { createStructureView } from '../render/structure_view.js';
+import { upgradeCostAt } from '../sim/structures.js';
 import { STRUCTURES, capCount, canPlace, candidateHexes, footprint, missingUnlock, syncPlacementGrid } from '../sim/structures.js';
 import { buildNavGrid } from '../world/navgrid.js';
 import { cardStateInto } from '../ui/build_mode.js';
@@ -162,6 +163,8 @@ export function createOnline(level, stage, terrain, models, wear, {
   stage.scene.add(structView.group);
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
+  let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
+  const optCtx = { aiming: false }; // the options bar's context, reused every frame
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
@@ -439,9 +442,15 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Upgrade (story 06): sends {type: 'upgrade'} when the picture says it can pay, else the refused cue. */
     upgrade() {
       if (!seated() || state !== 'playing' || result) return;
-      const ok = (money[side] ?? 0) >= RULES.structure.workshop.upgradeCost && client.send({ type: 'upgrade' });
+      const ok = (money[side] ?? 0) >= upgradeCostAt(wsLevel()) && client.send({ type: 'upgrade' }); // level 1: Upgrade, level 2: Rocket rack (story 01)
       cues?.fire(ok ? 'button' : 'refused');
     },
+    /** The options bar's [Fire] (story 01): aim mode on for the Scorpions `ids` (the next ground tap sends {type: 'fire'}) or off. */
+    fire(ids, on) { aim = on && seated() && state === 'playing' && !result ? ids.slice() : null; cues?.fire(aim || !on ? 'button' : 'refused'); },
+    /** Leaves aim mode (Escape). */
+    aimCancel() { aim = null; },
+    /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
+    deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
     get side() { return side; },
@@ -538,9 +547,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
+        if (aim && (f.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
+        optCtx.aiming = !!aim;
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
-        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '');
+        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '', optCtx);
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;
@@ -566,6 +577,14 @@ export function createOnline(level, stage, terrain, models, wear, {
         terrain?.setPlacementFocus?.(fp.x, fp.z); // the overlay is strongest where the finger is
         if (canPlace(placeMatch, side, placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
         else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
+        return;
+      }
+      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (also under the fog; the server checks the island and the range)
+        if (!ground) return;
+        const sent = client.send({ type: 'fire', ids: aim, x: ground.x, z: ground.z });
+        cues?.fire(sent ? 'attack' : 'refused');
+        tanks.showOrder({ x: ground.x, z: ground.z, ok: sent });
+        if (sent) aim = null;
         return;
       }
       const foes = result ? [] : structures.filter((k) => k.side !== side && !k.ruin).map((k) => ({ ...k, building: true })); // enemy buildings: attack targets, as the HQ

@@ -139,6 +139,7 @@ import { createOptionsBar } from './ui/options_bar.js';
 import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
+import { orderFire, orderDeploy } from './sim/artillery.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -625,14 +626,14 @@ async function main() {
     play.buyPanel = createBuyPanel(controls.element, {
       onBuy(kind) { audio.unlock(); play.buy(kind); requestRender(); },
       onClose() { play.openMenu(null); requestRender(); },
-      onOption(id) { if (id === 'upgrade' && play.upgrade) play.upgrade(); requestRender(); },
+      onOption(id) { if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade(); requestRender(); },
     });
     // Keyboard (story 15): H the HQ menu, W the Workshop menu, Escape closes it (and leaves placement mode).
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, dialog')) return;
       const k = e.key.toLowerCase();
       if (k === 'h' || k === 'w') { audio.unlock(); play.openMenu(k === 'h' ? 'hq' : 'workshop'); }
-      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); }
+      else if (k === 'escape') { play.openMenu(null); play.buildCancel?.(); play.aimCancel?.(); }
       else return;
       requestRender();
     });
@@ -649,7 +650,9 @@ async function main() {
       onToggle(id, ids, on) {
         if (id === 'auto') play.auto(ids, on);
         else if (id === 'repair') play.repair(ids);
-        else if (id === 'upgrade' && play.upgrade) play.upgrade();
+        else if ((id === 'upgrade' || id === 'rack') && play.upgrade) play.upgrade();
+        else if (id === 'deploy' && play.deploy) play.deploy(ids, on);
+        else if (id === 'fire' && play.fire) play.fire(ids, on);
         else return;
         requestRender();
       },
@@ -930,7 +933,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const fade = createUnitFade();
   tanks.setFade(fade.alphaOf);
   let shown = match.tanks;
-  const isSeen = (u) => visibleTo(match, side, u.x, u.z);
+  const isSeen = (u) => seesTank(match, side, u); // a revealed Scorpion too (story 01)
   const shellsSeen = []; // the shells in flight the player may see, reused every frame
   const tanksSeen = []; // the tanks the player may see, reused every frame (hurt smoke)
   const hqHp = [0, 0]; // match.hqs hit points handed to bases.update each frame
@@ -951,6 +954,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const still = { since: 0 }; // match time since which no tank's pose has changed (sim/stepping.js)
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
+  let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
+  const optCtx = { aiming: false }; // the options bar's context, reused every frame
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
@@ -1128,8 +1133,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       if (play.optionsBar) {
         selUnits.length = 0;
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
+        if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
+        optCtx.aiming = !!aim;
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, match.money[side], note);
+        play.optionsBar.update(selUnits, match.money[side], note, optCtx);
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];
@@ -1177,6 +1184,14 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     tap(x, y, now, project, ground) {
       if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
+      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (also under the fog); refused: aim again
+        if (!ground) return;
+        const result = orderFire(match, side, aim, ground.x, ground.z);
+        cues.fire(result.ok ? 'attack' : 'refused');
+        tanks.showOrder({ x: ground.x, z: ground.z, ok: result.ok });
+        if (result.ok) { aim = null; wake(); }
+        return;
+      }
       const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ
       const units = (match.result ? match.tanks : match.tanks.filter((t) => seesTank(match, side, t))).concat(match.hqs.filter((h) => h.hp > 0), foes); // a tank in the fog cannot be tapped
       const screen = new Map(), wreckScreen = new Map();
@@ -1231,6 +1246,17 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** The options bar's Automatic: the salvage tanks `ids` go automatic or not (sim/salvage.js orderAuto). */
     auto(ids, on) {
       const result = orderAuto(match, side, ids, on);
+      cues.fire(result.ok ? 'move' : 'refused');
+      if (result.ok) wake();
+      return result;
+    },
+    /** The options bar's [Fire] (story 01): aim mode on for the Scorpions `ids` (the next ground tap fires) or off. */
+    fire(ids, on) { aim = on && !match.result ? ids.slice() : null; cues.fire(aim || !on ? 'button' : 'refused'); },
+    /** Leaves aim mode (Escape). */
+    aimCancel() { aim = null; },
+    /** The options bar's [Deploy] (story 01): the Scorpions `ids` deploy (on) or fold (sim/artillery.js orderDeploy). */
+    deploy(ids, on) {
+      const result = orderDeploy(match, side, ids, on);
       cues.fire(result.ok ? 'move' : 'refused');
       if (result.ok) wake();
       return result;
