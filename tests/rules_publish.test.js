@@ -8,9 +8,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { validateDiff, numberPaths } from '../src/sim/rules_diff.js';
-import { LIMITS, limitError, describeLimit } from '../src/sim/rules_limits.js';
+import { LIMITS, limitError, describeLimit, isMoneyPath } from '../src/sim/rules_limits.js';
 import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS } from '../server/rules_store.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
 import { startServer } from '../server/main.js';
@@ -255,4 +255,36 @@ test('an old version holding removed rules is cleaned for revert/load: valid pat
   assert.deepEqual(diff, { repair: { rate: 8 }, light: { hp: 150 } });
   assert.deepEqual(left, ['repair.auto' + 'Below', 'repair.gr' + 'ace']);
   assert.deepEqual(validateDiff(diff, DEFAULTS).diff, diff);
+});
+
+test('issue #32: a version published on the old money scale is scaled x1000 on load, never played 1000 times cheaper', () => {
+  const dir = tmp();
+  // As on the server volume before the money went x1000: no moneyScale marker, old units.
+  const old = [{ id: 3, time: 't', note: 'old', diff: { cost: { light: 120 }, income: 3, startMoney: 250, scrap: { heap: 40 }, structure: { workshop: { cost: 280, upgradeCost: 150, hp: 1000 } }, repair: { costShare: 0.5 }, trees: { fellCost: 7 }, light: { hp: 150 } } }];
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(old));
+  const logs = [];
+  const s = createRulesStore({ dir, log: (m) => logs.push(m) });
+  const v = s.current();
+  assert.equal(v.moneyScale, MONEY_SCALE);
+  assert.deepEqual(v.diff, { cost: { light: 120000 }, income: 3000, startMoney: 250000, scrap: { heap: 40000 }, structure: { workshop: { cost: 280000, upgradeCost: 150000, hp: 1000 } }, repair: { costShare: 0.5 }, trees: { fellCost: 7 }, light: { hp: 150 } });
+  assert.ok(logs.some((m) => /version 3: money amounts scaled from 1 to 1000/.test(m)), logs.join('\n'));
+  // The next publish writes every version with the marker; a reload does not scale them again.
+  assert.ok(s.publish({ light: { hp: 160 } }, 'new').version);
+  const stored = JSON.parse(fs.readFileSync(path.join(dir, 'history.json'), 'utf8'));
+  assert.deepEqual(stored.map((x) => x.moneyScale), [MONEY_SCALE, MONEY_SCALE]);
+  const again = createRulesStore({ dir });
+  assert.equal(again.versions()[0].diff.cost.light, 120000);
+  assert.equal(again.versions()[0].diff.income, 3000);
+});
+
+test('issue #32: money amounts are whole numbers with a higher cap; shares and seconds are not money', () => {
+  for (const p of ['income', 'startMoney', 'cost.light', 'cost.buggy', 'scrap.heap', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
+    assert.ok(isMoneyPath(p), p);
+    assert.equal(LIMITS[p].integer, true, p);
+  }
+  for (const p of ['repair.costShare', 'trees.fellCost', 'salvage.ownShare', 'light.hp']) assert.equal(isMoneyPath(p), false, p);
+  assert.equal(limitError('cost.light', 100000.5), 'must be a whole number');
+  assert.equal(limitError('structure.workshop.cost', 5e6), null); // above MAX_VALUE, below MAX_MONEY
+  assert.equal(limitError('light.hp', 5e6), 'must be at most 1000000');
+  assert.equal(limitError('startMoney', 2e9), 'must be at most 1000000000');
 });

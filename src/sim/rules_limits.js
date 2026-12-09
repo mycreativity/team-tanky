@@ -6,6 +6,15 @@
 import { KINDS, UNIT_KINDS } from './kinds.js';
 
 export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo, not a rule)
+export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money is x1000, a Workshop costs 300K)
+
+/**
+ * Whether dotted `path` is a money amount (issue #32): income, startMoney, a price (cost.<kind>), a scrap value, and a building's
+ * or another rule's `cost` and `...Cost` (structure.workshop.upgradeCost, a later rackCost or mine.cost). Shares (repair.costShare)
+ * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
+ */
+export const isMoneyPath = (path) => path === 'income' || path === 'startMoney' || /^(cost|scrap)\.\w+$/.test(path)
+  || /^structure\.\w+\.\w*(cost|Cost)$/.test(path) || /^\w+\.cost$/.test(path);
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
 const NONNEG = { min: 0 };
@@ -34,19 +43,23 @@ export const LIMITS = {
   'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.base': NONNEG, 'vision.workshop': NONNEG,
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG, 'hq.defence.arc': { min: 0, max: 1 },
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
-  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS,
+  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS, // money: whole numbers (below)
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },
 };
 
+// Every money amount is a whole number (money stays an integer in the sim, issue #32).
+for (const path of Object.keys(LIMITS)) if (isMoneyPath(path)) LIMITS[path] = { ...LIMITS[path], integer: true };
+
 /** Why `v` is not allowed for the number at dotted `path`, or null when it is (a finite number within its limit). */
 export function limitError(path, v) {
   const l = LIMITS[path];
   if (typeof v !== 'number' || !Number.isFinite(v)) return 'must be a finite number';
   if (!l) return 'cannot be changed';
-  if (Math.abs(v) > MAX_VALUE) return `must be at most ${MAX_VALUE}`;
+  const cap = isMoneyPath(path) ? MAX_MONEY : MAX_VALUE;
+  if (Math.abs(v) > cap) return `must be at most ${cap}`;
   if (l.integer && !Number.isInteger(v)) return 'must be a whole number';
   if (v < l.min || (l.exclusiveMin && v === l.min)) return `must be ${l.exclusiveMin ? 'more than' : 'at least'} ${l.min}`;
   if (l.max !== undefined && v > l.max) return `must be at most ${l.max}`;

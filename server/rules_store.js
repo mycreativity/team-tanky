@@ -5,12 +5,15 @@
 // The oldest versions beyond MAX_VERSIONS are dropped so the file and GET /admin/api/rules stay small.
 // A corrupt file is renamed to history.json.corrupt-<time> (logged) and the history starts empty; ids continue
 // after the highest one found in it. On load, paths a stored version no longer allows are stripped (logged), not the version.
+// Money scale (issue #32): every version is stored with `moneyScale` (RULES' MONEY_SCALE). A version without it was published before the
+// money went x1000: on load its money amounts are multiplied by 1000 (rules_diff.js migrateDiff, logged) and it gets the marker, so an
+// old published Jackal price of 150 plays as 150K, never as 150 (everything 1000 times cheaper). The file is rewritten at the next publish.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { RULES } from '../src/sim/rules.js';
-import { validateDiff, checkDiff, isObj } from '../src/sim/rules_diff.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
+import { validateDiff, checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
 
 export const MAX_VERSIONS = 500;
 export const MAX_NOTE = 200;
@@ -35,9 +38,12 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
             if (!v || !Number.isInteger(v.id)) continue;
             lastId = Math.max(lastId, v.id);
             if (!isObj(v.diff)) { log(`rules history: version ${v.id} dropped (its diff is not an object)`); continue; }
-            const { diff, problems } = checkDiff(v.diff, DEFAULTS);
+            const scale = v.moneyScale ?? 1;
+            const raw = scale === MONEY_SCALE ? v.diff : migrateDiff(v.diff, scale);
+            if (raw !== v.diff && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}`);
+            const { diff, problems } = checkDiff(raw, DEFAULTS);
             if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
-            versions.push({ ...v, diff });
+            versions.push({ ...v, moneyScale: MONEY_SCALE, diff });
           }
         } catch (err) {
           for (const m of text.matchAll(/"id"\s*:\s*(\d+)/g)) lastId = Math.max(lastId, Number(m[1]));
@@ -64,6 +70,7 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
         time: new Date().toISOString(),
         note: typeof note === 'string' ? note.trim().slice(0, MAX_NOTE) : '',
         diff: checked.diff,
+        moneyScale: MONEY_SCALE,
       };
       const next = [...versions, v].slice(-MAX_VERSIONS);
       if (file) {

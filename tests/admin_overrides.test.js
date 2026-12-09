@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { RULES } from '../src/sim/rules.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { snapshot, numberPaths, applyDiff, resetRules, diffOf, loadDiff, saveDiff, OVERRIDES_KEY } from '../src/admin/overrides.js';
 
 const fresh = () => { const defaults = snapshot(RULES); return { rules: snapshot(RULES), defaults }; };
@@ -61,4 +61,14 @@ test('the server does not read the overrides helper', () => {
   walk(new URL('../server', import.meta.url).pathname);
   walk(new URL('../src/sim', import.meta.url).pathname);
   assert.deepEqual(importers, []);
+});
+
+test('issue #32: a local override saved on the old money scale loads x1000; a new one is stored with its scale', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  m.set(OVERRIDES_KEY, JSON.stringify({ cost: { heavy: 200 }, income: 3, light: { hp: 150 } })); // a bare diff: the old scale
+  assert.deepEqual(loadDiff(storage), { cost: { heavy: 200000 }, income: 3000, light: { hp: 150 } });
+  saveDiff(storage, { cost: { heavy: 200000 } });
+  assert.deepEqual(JSON.parse(m.get(OVERRIDES_KEY)), { moneyScale: MONEY_SCALE, diff: { cost: { heavy: 200000 } } });
+  assert.deepEqual(loadDiff(storage), { cost: { heavy: 200000 } }); // not scaled twice
 });

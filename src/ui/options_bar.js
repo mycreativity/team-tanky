@@ -14,9 +14,8 @@
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
-import { repairCost, repairCostPerHp } from '../sim/repair.js';
+import { repairCost, repairStepCost } from '../sim/repair.js';
 import { SIM_DT } from '../sim/drive.js';
-import { SLACK } from '../sim/money.js';
 import { describe, hideHelp } from './help.js';
 
 export const OPTION_DEFS = [
@@ -59,7 +58,7 @@ const PHASE = { go: 1, in: 2, out: 3 };
 export function repairKey(u, money = Infinity) {
   const r = u.repair;
   if (!r) return 0;
-  if (r.phase === 'in' && money < RULES.repair.rate * SIM_DT * repairCostPerHp(u.kind) - SLACK) return 4e6; // the sim's own test: one step's cost
+  if (r.phase === 'in' && money < repairStepCost(u)) return 4e6; // the sim's own test: one step's cost
   return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
 }
 

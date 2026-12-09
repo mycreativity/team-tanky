@@ -23,7 +23,8 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage), the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels).
+// bought by kind (light / heavy / salvage), the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels);
+// also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
@@ -138,6 +139,7 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
     const level = await loadLevelFromDisk(ROOT, name);
     const wins = [0, 0], reasons = {}, salvaged = [0, 0], bought = [{ light: 0, heavy: 0, salvage: 0 }, { light: 0, heavy: 0, salvage: 0 }];
     let time = 0, hqsDown = 0;
+    const lengths = [];
     for (let seed = 1; seed <= seeds; seed++) {
       const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed });
       const drivers = [0, 1].map((s) => createBotDriver(createBot(s, { seed: seed * 31 + s })));
@@ -152,19 +154,23 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name)) {
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
       time += m.time;
+      lengths.push(m.time);
       hqsDown += m.hqs.filter((h) => h.hp <= 0).length;
     }
-    rows.push({ name, wins, reasons, bought, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, hqsDown });
+    lengths.sort((a, b) => a - b);
+    const median = seeds % 2 ? lengths[(seeds - 1) / 2] : (lengths[seeds / 2 - 1] + lengths[seeds / 2]) / 2;
+    rows.push({ name, seeds, wins, reasons, bought, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median, hqsDown });
   }
   return rows;
 }
 
 export function botTable(rows) {
+  const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
   const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage}`;
   return [
-    '| level | wins 0 / 1 | reasons | HQs down | length s | bought light / heavy / salvage, side 0 | side 1 | money salvaged per duel, side 0 / 1 |',
-    '|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${r.hqsDown} | ${r.time.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+    '| level | wins 0 / 1 | win share 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage, side 0 | side 1 | money salvaged per duel, side 0 / 1 |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');
 }
 
