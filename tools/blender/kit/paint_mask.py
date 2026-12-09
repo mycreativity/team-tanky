@@ -2,7 +2,11 @@
 RGBA PNG (512 x 512) that the game's tank shader colours at runtime with the side's paint. The
 side colour never goes in here: every channel is a role, not a colour.
 
-    R  camo zone: 0 base paint, 128 the second tone, 255 the third (src/ui/sides.js `camo`)
+    R  camo zone: 0 base paint, 128 the second tone, 255 the third (src/ui/sides.js `camo`);
+       texels a zone border crosses hold the mean of 4 x 4 samples (anti-aliased), so the shader
+       picks the zone by thresholds at 0.25 and 0.75 of a linearly filtered sample and gets a
+       clean curve (where the third tone meets the base directly a half-texel seam of R near
+       0.5 lies between them: the shader may widen its thresholds' smoothstep there)
     G  markings: 128 none; darker panel lines, hatch rims and stencils; lighter painted markings
        (a tactical sign)
     B  wear: 0 none, up to 255 bare metal (chipped edges, faint streaks down the sides)
@@ -506,12 +510,42 @@ def _texel_size(geos, size):
     return best[1]
 
 
-def _texel(geo, i, w, sharp, kind, marks, texel):
+LEVELS = (0, 128, 255)  # R of the three camo zones
+
+
+def _camo_r(p, kind, step):
+    """R at a texel centred on `p`: its zone's level, or where a zone border crosses the texel
+    (`step`: the 3D steps of one pixel right and down) the mean level of 4 x 4 samples over it, so
+    the shader's thresholds at 0.25 and 0.75 draw the border as a clean curve between texels."""
+    z = camo_zone(p, kind)
+    if step is None:
+        return LEVELS[z]
+    dx, dy = step
+    if all(camo_zone(p + dx * sx + dy * sy, kind) == z for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))):
+        return LEVELS[z]
+    offs = [(k + 0.5) / 4.0 - 0.5 for k in range(4)]
+    total = sum(LEVELS[camo_zone(p + dx * sx + dy * sy, kind)] for sx in offs for sy in offs)
+    return int(round(total / 16.0))
+
+
+def _steps(geo, i, q):
+    """The 3D steps of one pixel right and one down on face i (its corners at pixels q)."""
+    a, b, c = (geo.v[k] for k in geo.f[i])
+    m00, m01 = q[1][0] - q[0][0], q[2][0] - q[0][0]
+    m10, m11 = q[1][1] - q[0][1], q[2][1] - q[0][1]
+    det = m00 * m11 - m01 * m10
+    if abs(det) < 1e-12:
+        return None
+    e1, e2 = b - a, c - a
+    return (e1 * (m11 / det) + e2 * (-m10 / det), e1 * (-m01 / det) + e2 * (m00 / det))
+
+
+def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     a, b, c = (geo.v[k] for k in geo.f[i])
     p = a * w[0] + b * w[1] + c * w[2]
     n = _face_normal(geo, i)
     part = int(round(geo.part[geo.f[i][0]]))
-    r = (0, 128, 255)[camo_zone(p, kind)]
+    r = _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
     bl = _wear(p, n, sharp[i], part)
     al = 255 if geo.nmode[i] == "plate" else 0
@@ -535,11 +569,12 @@ def _raster(geos, kind, size, img, owner):
                 continue
             q = _pixels(geo, i, size)
             hits = _texels(q, size)
+            step = _steps(geo, i, q)
             if not hits:
                 cx, cy = sum(t[0] for t in q) / 3.0, sum(t[1] for t in q) / 3.0
                 small.append((geo, i, sharp, min(size - 1, int(cx)), min(size - 1, int(cy))))
             for x, y, w in hits:
-                val, p = _texel(geo, i, w, sharp, kind, marks, texel)
+                val, p = _texel(geo, i, w, sharp, kind, marks, texel, step)
                 o = y * size + x
                 if owner[o] is None:
                     owner[o] = p

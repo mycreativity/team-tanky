@@ -329,7 +329,10 @@ test('base: the HQ launcher is drawn HQ_LAUNCHER_RAISE above where the sim start
 // rows, the far model's in the bottom 128.
 const PAINTED_PARTS = new Set([0, 2, 3]);
 const ZONES = [0, 128, 255];
-const zoneOf = (r) => ZONES.findIndex((z) => Math.abs(r - z) <= 2);
+// the zone the shader picks (thresholds at 0.25 and 0.75); texels on a zone border hold the mean
+// of 4 x 4 samples (anti-aliased), so R is a level (within 2) on most texels, between levels on the rest
+const zoneOf = (r) => (r < 64 ? 0 : r < 192 ? 1 : 2);
+const onLevel = (r) => ZONES.some((z) => Math.abs(r - z) <= 2);
 
 /** Every texel (index y * 512 + x) under a painted triangle of `name`, rasterised through TEXCOORD_0. */
 function paintedTexels(name, size) {
@@ -356,12 +359,14 @@ function paintedTexels(name, size) {
 for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   const base = `tank_${kind}`;
 
-  test(`paint: ${base}_mask.png is 512 x 512 RGBA, R in three camo zones, each at least 15 % of the painted texels, near and far`, async () => {
+  test(`paint: ${base}_mask.png is 512 x 512 RGBA, R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels, near and far`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     assert.equal(mask.width, 512);
     assert.equal(mask.height, 512);
     assert.equal(mask.colourType, 6, 'RGBA');
-    for (let i = 0; i < 512 * 512; i++) assert.ok(zoneOf(mask.data[4 * i]) >= 0, `texel ${i}: R ${mask.data[4 * i]}`);
+    let between = 0;
+    for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
+    assert.ok(between / (512 * 512) <= 0.08, `R between levels on ${(100 * between / 512 / 512).toFixed(1)} % of the texels (zone borders only)`);
     for (const [name, rows] of [[base, [0, 384]], [`${base}_far`, [384, 512]]]) {
       const texels = paintedTexels(name, 512);
       const counts = [0, 0, 0];

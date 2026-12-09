@@ -5,6 +5,8 @@ spirit, not replicas of a real vehicle); the salvage tank has no sheet of its ow
 PLAIN_KINDS are built in the smooth shape from shapes.py's blocks (bevelled plates, lofted shells,
 round wheels, linked tracks: smooth normals where the real thing is curved, crisp edges where
 plates meet, a narrow soft chamfer on the edges that catch the light); every kind is in it now.
+Small surface detail that neither changes the silhouette nor casts a visible shadow (grille slats,
+panel seams, hatch outlines, bolt rows) is painted in the kind's mask (paint_mask.py), not modelled.
 
 Run headless from the repository root:
 
@@ -21,14 +23,19 @@ Output (assets/models/, only these files are written):
     near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
+    tank_heavy_mask.png: the heavy's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone, G markings, B wear, A number
+    plates), next to its GLBs; the kinds in MASKED only
     assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png: 160 px wide pictures for the buy buttons
     (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
 side 0 paint; `<kind>_view1_side1.png` in the side 1 paint), near and far side by side, and the
-game camera on a skirmish of both sides.
+game camera on a skirmish of both sides; per kind in MASKED the mask on the models in two check
+tints (`<kind>_mask_check_bluegrey.png`, `_redbrown.png`, `_rear.png`) and its channels side by side
+(`<kind>_mask_channels.png`, written with every build).
 
 Conventions (props.py's): Blender Z-up exported as glTF Y-up, metres, one material, no textures,
-attributes POSITION, NORMAL, COLOR_0 and _PART; colours are direction-free (ambient occlusion,
+attributes POSITION, NORMAL, COLOR_0 and _PART (the kinds in MASKED also TEXCOORD_0 into their mask
+and TEXCOORD_1 on the number plates; see paint_mask.py; still no texture in the GLB); colours are direction-free (ambient occlusion,
 darker undersides and feet), no sun side is baked in. Front is +X (Blender +X is glTF +X), so
 heading 0 in the sim is the model as exported; the base is at y = 0 and the hull is centred on
 the origin.
@@ -67,7 +74,7 @@ Shape language:
            between the tracks, sponsons over them, the deck; the top edges chamfered 9 cm, soft),
            the deck running into a long sloped glacis and a short nose plate. Chamfered skirt
            plates (3.5 cm soft chamfer) hang from the sponsons over the upper third of seven
-           rubber-tyred road wheels (10 sides); the front skirt plate is thicker, its top on the
+           rubber-tyred road wheels (11 sides); the front skirt plate is thicker, its top on the
            glacis line, its bottom raked up over the idler (8 sides). The rear drive sprocket has
            10 sides. The belt wraps the wheels (track_run), its links (pitch 0.33 m) only on the
            run below the skirts. The turret is one loft (an undercut foot, vertical sides, the
@@ -75,12 +82,15 @@ Shape language:
            roof bevel), with a bevelled mantlet, a tall commander's sight left and a low gunner's
            sight right, two round hatches (12 sides), a stowage basket on the bustle and boxes on
            its sides, two whip antennas. The gun: a tapered root, a smooth 12-sided barrel, a fume
-           extractor half way, a collar at the muzzle. The engine deck has two grilles, the rear
-           plate two more, stowage boxes on the rear deck corners.
+           extractor half way, a collar at the muzzle. Stowage boxes on the rear deck corners; number
+           plates (one quad each, nmode "plate") on the turret's sides above the band and on the rear
+           plate. Painted in the mask, not modelled: the engine deck's two grilles, the rear plate's
+           two, the turret roof's vent, the driver's hatch at the glacis top, panel seams, hatch rims,
+           bolt rows along the skirts, a stencil and the chevron (paint_mask.py).
            Far: the same turret loft and hull loft (less its two small chamfer rings), plain skirt
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
-           8-sided gun, no hatches, sights, lamps or accent band.
+           8-sided gun, no hatches, sights, lamps or accent band; the same number plates.
     light  tall on eight big tyres (18 sides, rubber round a steel disc), four a side evenly
            spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
            to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
