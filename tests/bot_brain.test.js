@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UNIT_KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
-import { ACTION, ACTIONS, OBSERVATION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
+import { ACTION, ACTIONS, MODEL_KINDS, OBSERVATION, botModel, maskOf, observe, runOnnx, sample, schemaJson } from '../src/sim/bot_brain.js';
 import { parseOnnx } from '../src/sim/onnx.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -27,11 +27,14 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   assert.deepEqual(s.actions.map((a) => a.name), ACTIONS);
   assert.deepEqual(s.observation.map((o) => o.name), OBSERVATION.map((o) => o.name));
   assert.equal(new Set(s.observation.map((o) => o.name)).size, s.observation.length, 'unique observation names');
-  // The per-kind blocks follow kinds.js: a new kind changes the schema (version bump and retrain).
-  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), UNIT_KINDS.map((k) => `buy_${k}`));
+  // The per-kind blocks follow MODEL_KINDS, the kinds the model was trained on (kinds.js order; story 01's Scorpion is not one: the
+  // rule overlay in bot.js plays it until the model is retrained with it).
+  assert.deepEqual(MODEL_KINDS, UNIT_KINDS.filter((k) => MODEL_KINDS.includes(k)), 'MODEL_KINDS are kinds of kinds.js, in its order');
+  assert.ok(!MODEL_KINDS.includes('artillery'), 'the Scorpion is not in the trained schema (version 1)');
+  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), MODEL_KINDS.map((k) => `buy_${k}`));
   for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
     const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));
-    assert.deepEqual(names, UNIT_KINDS.map((k) => pre + k), `${pre}* follow UNIT_KINDS`);
+    assert.deepEqual(names, MODEL_KINDS.map((k) => pre + k), `${pre}* follow MODEL_KINDS`);
   }
 });
 

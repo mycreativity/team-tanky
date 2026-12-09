@@ -6,7 +6,8 @@
 // plus builtBy (placed buildings per structure kind, counted by orderPlace), structuresLost and structuresDestroyed (buildings only:
 // destroyed and lost count units), turretKills (story 05: units destroyed by the side's turrets), workshopAt and workshopL2At (story 06: match seconds when the side's first Workshop finished
 // and first reached level 2, null if never; from the 'finished' and 'upgraded' events), hqLostAt (story 11: match seconds when the
-// side's HQ fell, null if never; the match may go on while a Workshop stands).
+// side's HQ fell, null if never; the match may go on while a Workshop stands), volleys (story 01: Scorpion volleys started, artillery.js)
+// and artyDamage (the damage its rockets' blasts did to units and buildings, combat.js land()).
 // `bought` is counted by orderBuy itself (match.js): a buy can come between two steps, before
 // the `from` of the next step's events. tallyStep runs
 // at the end of every step over the events that step added (from index `from` of
@@ -30,7 +31,7 @@ const perKind = () => Object.fromEntries(UNIT_KINDS.map((k) => [k, 0]));
 
 /** Zero statistics for both sides. */
 export function createStats() {
-  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null }));
+  return [0, 1].map(() => ({ destroyed: 0, lost: 0, shots: 0, hits: 0, bought: 0, salvaged: 0, spent: 0, repairSpent: 0, buildSpent: 0, boughtBy: perKind(), lostBy: perKind(), builtBy: {}, structuresLost: 0, structuresDestroyed: 0, turretKills: 0, workshopAt: null, workshopL2At: null, hqLostAt: null, volleys: 0, artyDamage: 0 }));
 }
 
 /** The side of tank `id`, live or wreck; null when unknown. */
@@ -59,7 +60,7 @@ export function tallyStep(match, from) {
       if (isSide(s)) stats[1 - s].hits++;
     } else if (e.type === 'finished' && e.kind === 'workshop' && isSide(e.side)) {
       stats[e.side].workshopAt ??= Math.round(match.time * 10) / 10;
-    } else if (e.type === 'upgraded' && isSide(e.side)) {
+    } else if (e.type === 'upgraded' && e.level !== 3 && isSide(e.side)) { // level 2 (the Rocket rack, level 3, is not counted here)
       stats[e.side].workshopL2At ??= Math.round(match.time * 10) / 10;
     } else if (e.type === 'salvaged') {
       if (isSide(e.side)) stats[e.side].salvaged += e.value;

@@ -17,6 +17,8 @@
 // destroyed (workshopLost): its queue is cleared, the units not yet started (queue[1..]) and those ready but not out are refunded,
 // the one in progress, the level and a running upgrade are lost. A tank driving out keeps driving; one inside its repair door is
 // put out (repair.js). The footprint is the same at both levels (the level-2 annex fills the level-1 yard strip).
+// Story 01: at level 2 a second upgrade, the Rocket rack (rackCost, rackTime s, same `upgrade` field and events), makes it level 3:
+// the side's Scorpions fire volleys of RULES.artillery.rackVolley. Level 3 adds no health; losing the Workshop loses it too.
 //
 // match.structures = [{id, side, kind, x, z, heading, length, width, height, hp, built, level, upgrade,
 // ruin, seen, hitAt}]: ids from STRUCTURE_ID (match.nextStructure counts), positive, so isHqId stays
@@ -421,32 +423,38 @@ function workshopLost(match, s) {
   s.upgrade = 0; s.level = 1;
 }
 
+/** The price of the side's next Workshop upgrade for a workshop at `level`: upgradeCost to level 2, rackCost (the Rocket rack, story 01) to level 3. */
+export const upgradeCostAt = (level) => (level >= 2 ? RULES.structure.workshop.rackCost : RULES.structure.workshop.upgradeCost);
+
 /**
- * The side upgrades its workshop to level 2 (see the header): {ok: true, id}, or {ok: false, reason} 'ended' | 'invalid' (no finished,
- * live workshop) | 'max' (already level 2, or an upgrade runs) | 'money', checked in that order; nothing changes on a refusal.
+ * The side upgrades its workshop (see the header): level 1 to 2, or at level 2 the Rocket rack to level 3 (story 01: Scorpion volleys of
+ * RULES.artillery.rackVolley). {ok: true, id}, or {ok: false, reason} 'ended' | 'invalid' (no finished, live workshop) | 'max' (already
+ * level 3, or an upgrade runs) | 'money', checked in that order; nothing changes on a refusal.
  */
 export function orderUpgrade(match, side) {
   if (match.result) return { ok: false, reason: 'ended' };
   const s = workshopOf(match, side), rule = RULES.structure?.workshop;
   if (!s || !rule) return { ok: false, reason: 'invalid' };
-  if (s.level >= 2 || s.upgrade > 0) return { ok: false, reason: 'max' };
-  if (match.money[side] < rule.upgradeCost) return { ok: false, reason: 'money' };
-  match.money[side] -= rule.upgradeCost;
+  if (s.level >= 3 || s.upgrade > 0) return { ok: false, reason: 'max' };
+  const cost = upgradeCostAt(s.level);
+  if (match.money[side] < cost) return { ok: false, reason: 'money' };
+  match.money[side] -= cost;
   s.upgrade = UPGRADE_START;
   match.events.push({ type: 'upgrading', id: s.id, side });
-  if (match.stats) match.stats[side].buildSpent += rule.upgradeCost;
+  if (match.stats) match.stats[side].buildSpent += cost;
   return { ok: true, id: s.id };
 }
 
 const UPGRADE_START = 1e-6; // the upgrade's first value: > 0 marks it running
 
-/** One step of a running upgrade of `s`: at 1 level 2, the health grows, 'upgraded'. */
+/** One step of a running upgrade of `s`: at 1 the next level ('upgraded'); level 2 adds upgradeHp, the Rocket rack (level 3) none. */
 function stepUpgrade(match, s) {
-  const rule = RULES.structure[s.kind];
-  s.upgrade = Math.min(1, s.upgrade + SIM_DT / rule.upgradeTime);
+  const rule = RULES.structure[s.kind], rack = s.level >= 2;
+  s.upgrade = Math.min(1, s.upgrade + SIM_DT / (rack ? rule.rackTime : rule.upgradeTime));
   if (s.upgrade < 1 - 1e-9) return;
-  s.upgrade = 0; s.level = 2; s.hp += rule.upgradeHp;
-  match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: 2 });
+  s.upgrade = 0; s.level = rack ? 3 : 2;
+  if (!rack) s.hp += rule.upgradeHp;
+  match.events.push({ type: 'upgraded', id: s.id, side: s.side, level: s.level });
 }
 
 /** One step: construction (hp grows with progress, 'finished' at 1), upgrades and, every SEEN_EVERY s, what each side has seen. */

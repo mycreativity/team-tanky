@@ -34,7 +34,7 @@ const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('the table: a 14 x 12 x 5 Workshop, one per side, by the HQ; the Bison is bought there at level 1; every kind needs level 1 or 2', () => {
   assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true, vital: true });
-  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 });
+  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200, rackCost: 200, rackTime: 20 });
   assert.equal(RULES.vision.workshop, 40);
   assert.equal(KINDS.heavy.buyAt, 'workshop');
   for (const k of Object.keys(KINDS)) assert.ok(KINDS[k].needLevel === 1 || KINDS[k].needLevel === 2, k);
@@ -144,9 +144,17 @@ test('the upgrade: refusals in order, the price at once, 20 s, the Bison queue k
       assert.ok(events.some((e) => e.type === 'upgrading') && events.some((e) => e.type === 'upgraded' && e.level === 2));
       assert.equal(ws.hp, 900 - 100 + 200);
       assert.equal(structureMaxHp(ws), 1100);
-      assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'max' }, 'level 2 is the last');
       assert.ok(orderBuy(m, 0, 'testArty').ok);
       assert.equal(m.stats[0].workshopL2At !== null, true);
+      const l2At = m.stats[0].workshopL2At, before = m.money[0];
+      assert.ok(orderUpgrade(m, 0).ok, 'level 2: the Rocket rack (story 01)');
+      assert.equal(m.money[0], before - RULES.structure.workshop.rackCost);
+      const rackSecs = stepUntil(m, () => { events.push(...drainEvents(m)); return ws.level === 3; }, 30);
+      assert.ok(Math.abs(rackSecs - RULES.structure.workshop.rackTime) < 2 * SIM_DT, `rack took ${rackSecs}`);
+      assert.ok(events.some((e) => e.type === 'upgraded' && e.level === 3));
+      assert.equal(structureMaxHp(ws), 1100, 'the rack adds no health');
+      assert.equal(m.stats[0].workshopL2At, l2At, 'level 3 is not a second level-2 time');
+      assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'max' }, 'level 3 is the last');
       // Mid-upgrade fall: nothing back.
       const n = fresh();
       const w2 = giveWorkshop(n, 0);
