@@ -29,6 +29,7 @@
 
 import * as THREE from 'three';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
+import { propsUnder } from '../sim/structures.js';
 import { LOD_DISTANCE } from './props_layout.js';
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
@@ -104,6 +105,7 @@ export function createStructureView(level, stage = null) {
   const scaffoldMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#9a8f7a' })); // hazed: the fog darkens it like the ground
   const rubbleMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#3a3633' })); // the ruin's rubble lies under the fog, not over it
   const dustMat = applyHaze(new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false }));
+  const padMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#5e5242' })); // the levelled pad (t69): packed earth under a building on a slope
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far} once both have loaded
@@ -188,7 +190,19 @@ export function createStructureView(level, stage = null) {
     lod.addLevel(near, 0); lod.addLevel(farNode, LOD_DISTANCE);
     frame(lod, s, floor);
     group.add(lod, dust);
-    const it = { lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
+    // The ground it clears (t69): the felled trees and small props under it are hidden, a pad of earth fills the slope below its floor.
+    const gone = propsUnder(level, s), cleared = [...gone.trees, ...gone.small].map((p) => p.id);
+    for (const id of cleared) stage?.setPropHidden?.(id, true);
+    const lo = baseGroundRange(level, s)[0];
+    let pad = null;
+    if (floor - lo > 0.5) { // the plinth reaches about 1.2 m below the floor; deeper than that needs the pad
+      pad = new THREE.Mesh(unit, padMat);
+      pad.scale.set(s.length + 0.8, floor - lo + 0.45, s.width + 0.8);
+      frame(pad, s, lo - 0.5);
+      pad.receiveShadow = true;
+      group.add(pad);
+    }
+    const it = { pad, cleared, lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -225,6 +239,7 @@ export function createStructureView(level, stage = null) {
     if (it.tu) for (const u of it.tu.movers) u();
     if (it.done && stage) for (const m of it.casters) stage.dropCaster(m);
     group.remove(it.lod, it.dust);
+    if (it.pad) group.remove(it.pad);
     if (it.rubble) group.remove(it.rubble);
     for (const m of it.materials) m.dispose();
     it.scaffold.geometry.dispose(); it.dust.geometry.dispose();
@@ -387,7 +402,7 @@ export function createStructureView(level, stage = null) {
     },
     /** Empties everything (a new match: ids repeat). */
     reset() {
-      for (const it of items.values()) drop(it);
+      for (const it of items.values()) { for (const id of it.cleared) stage?.setPropHidden?.(id, false); drop(it); }
       items.clear();
       ghost.visible = ghostLine.visible = selLine.visible = ring.visible = false; ringKey = '';
     },

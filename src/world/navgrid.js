@@ -130,6 +130,7 @@ export function buildNavGrid(level) {
     }
   }
   blockBases(nav, level.baseSites ?? []);
+  nav.bare = Float32Array.from(nav.speed); // the grid before the props (structures.js: what a felled tree gives back)
   applyObstacles(nav, level.props);
   nav.baseSpeed = Float32Array.from(nav.speed); // the grid without wrecks: salvage.js reblockWrecks starts from it
   return nav;

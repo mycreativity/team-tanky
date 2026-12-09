@@ -31,7 +31,12 @@
 //     (the HQ; a finished, non-ruined workshop). Turrets are never anchors (owner's default);
 //   - every nav cell within RULES.build.minGap of the footprint drivable now (no sea, steep, rock, prop,
 //     wreck or building), not water (nav.dry: fords and ponds) and in the region of the own HQ;
-//   - at most MAX_TILT metres of ground height under the footprint (level.js baseGroundRange);
+//   - at most RULES.build.maxTilt metres of ground height under the footprint (level.js baseGroundRange; the view levels a pad);
+//   - trees (t69): the pines within RULES.build.fellMargin of the footprint (propsUnder) are felled when it is placed, so they do not
+//     count as blocked ground; more than RULES.build.fellMax of them (a wood) refuse the spot. Felled ids: nav.felled (a Set; the
+//     page derives the same from the structures, syncPlacementGrid and structure_view), their cells come back in nav.baseSpeed
+//     from nav.bare (the grid before the props). Small props under a footprint are hidden by the view only. Trees still give
+//     cover (combat.js amongTrees keeps its per-level cache: a few felled trees do not change it), and block no sight.
 //   - no live unit or wreck within the footprint plus its body radius plus TANK_RADIUS;
 //   - the HQ's doors keep their apron: the footprint plus minGap stays APRON metres from the point
 //     DOOR_OUT in front of each door (doors.js), so no unit drives out into a wall;
@@ -51,18 +56,17 @@
 import { RULES, bodyRadiusOf } from './rules.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planStart } from './drive.js';
 import { baseOf, islandCentre } from './match.js';
-import { navOf } from './salvage.js';
+import { navOf, reblockWrecks } from './salvage.js';
 import { addSoot } from './hq.js';
 import { DOOR_COUNT, WORKSHOP_DOORS, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
 import { HEX_FLAT, hexCenter, worldToHex } from '../world/hexgrid.js';
-import { baseDistance, baseGroundRange } from '../world/level.js';
+import { baseDistance, baseGroundRange, propColliders } from '../world/level.js';
 import { TANK_RADIUS, blockBases, blockCircle, forEachCellInCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 
 export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
 const STRUCTURE_END = 300000; // the next range (mines, story 03)
-export const MAX_TILT = 1; // metres of ground height difference under a footprint at most
 export const APRON = 10; // metres a footprint (plus minGap) keeps from the point in front of each HQ door
 export const DOOR_OUT = 6; // metres in front of a door where that point lies
 export const SEEN_EVERY = 0.5; // seconds of match time between two checks of what the enemy has seen
@@ -169,13 +173,88 @@ export function candidateHexes(match, side, kind) {
  * The page's copy of the grid for canPlace (it runs no match): `nav` from buildNavGrid(level) with `pristine` its
  * baseSpeed as built; the known structures blocked into baseSpeed and speed, the wrecks into speed, regions relabelled.
  */
-export function syncPlacementGrid(nav, pristine, structures, wrecks) {
+export function syncPlacementGrid(nav, pristine, structures, wrecks, level = null) {
   nav.baseSpeed.set(pristine);
+  nav.felled = new Set();
+  if (level) { // the trees the known structures felled (their cells come back before the structures block theirs)
+    const trees = structures.flatMap((st) => propsUnder(level, st).trees);
+    for (const t of trees) nav.felled.add(t.id);
+    freeCells(nav, level, trees, []);
+  }
   blockBases({ ...nav, speed: nav.baseSpeed }, structures);
   nav.speed.set(nav.baseSpeed);
   for (const w of wrecks) blockCircle(nav, w.x, w.z, bodyRadiusOf(w.kind) + TANK_RADIUS);
   relabelRegions(nav);
   return nav;
+}
+
+const BIN = 16; // metres, the prop circle index
+const circleIndex = new WeakMap(); // level.props -> {bins: Map, reach (the biggest radius)}
+
+/** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) within `r` + the biggest circle's radius of (x, z). */
+function circlesNear(level, x, z, r) {
+  let g = circleIndex.get(level.props);
+  if (!g) {
+    g = { bins: new Map(), reach: 0 };
+    level.props.forEach((p, i) => {
+      for (const c of p.blocks ? propColliders(p) : [{ x: p.x, z: p.z, r: p.radius ?? 0 }]) {
+        const k = Math.floor(c.x / BIN) * 65536 + Math.floor(c.z / BIN);
+        if (!g.bins.has(k)) g.bins.set(k, []);
+        g.bins.get(k).push({ ...c, p, i });
+        g.reach = Math.max(g.reach, c.r);
+      }
+    });
+    circleIndex.set(level.props, g);
+  }
+  const e = r + g.reach, out = [];
+  for (let a = Math.floor((x - e) / BIN); a <= Math.floor((x + e) / BIN); a++) {
+    for (let b = Math.floor((z - e) / BIN); b <= Math.floor((z + e) / BIN); b++) out.push(...(g.bins.get(a * 65536 + b) ?? []));
+  }
+  return out;
+}
+
+/**
+ * The props a footprint `fp` clears when it is placed (t69), in level order: `trees` the blocking pines whose circle comes within
+ * RULES.build.fellMargin of it, `small` the props that block nothing (bushes, stones, tufts) under it. Pure in (level, fp).
+ */
+export function propsUnder(level, fp) {
+  const m = RULES.build.fellMargin, seen = new Set(), trees = [], small = [];
+  for (const c of circlesNear(level, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + m)) {
+    if (seen.has(c.p)) continue;
+    if (c.p.blocks ? c.p.kind.startsWith('pine_') && baseDistance(fp, c.x, c.z) <= m + c.r : baseDistance(fp, c.x, c.z) <= c.r + 0.5) {
+      seen.add(c.p);
+      (c.p.blocks ? trees : small).push(c);
+    }
+  }
+  const byOrder = (a, b) => a.i - b.i;
+  return { trees: trees.sort(byOrder).map((c) => c.p), small: small.sort(byOrder).map((c) => c.p) };
+}
+
+/** Whether nav cell `o` (blocked now) is blocked only by felled trees (`felled(id)`): open ground, no standing prop circle, no structure, no wreck on it. */
+function cellFreed(nav, level, o, felled, structures, wrecks) {
+  if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0) return false;
+  const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
+  let cut = false;
+  for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
+    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) continue;
+    if (!felled(c.p.id)) return false;
+    cut = true;
+  }
+  if (!cut) return false;
+  for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return false;
+  for (const w of wrecks ?? []) if (Math.hypot(cx - w.x, cz - w.z) <= bodyRadiusOf(w.kind) + TANK_RADIUS) return false;
+  return true;
+}
+
+/** Gives back, in nav.baseSpeed, the cells the felled `trees` (already in nav.felled) blocked alone; `structures` are the ones standing. */
+function freeCells(nav, level, trees, structures) {
+  const felled = (id) => nav.felled.has(id);
+  for (const t of trees) for (const c of propColliders(t)) {
+    forEachCellInCircle(nav, c.x, c.z, c.r + TANK_RADIUS, (o) => {
+      if (nav.baseSpeed[o] <= 0 && cellFreed(nav, level, o, felled, structures, null)) nav.baseSpeed[o] = nav.bare[o];
+      return true;
+    });
+  }
 }
 
 /** The region of the side's HQ spawn spot on `nav` (as spawnSpot and deliveryPoint find it), 0 when none. */
@@ -195,13 +274,18 @@ export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
   if (!anchors(match, side, kind).some((a) => baseDistance(a, fp.x, fp.z) <= RULES.build.radius)) return false;
   const region = hqRegion(match, nav, side);
   if (!region) return false;
+  const { trees } = propsUnder(level, fp);
+  if (trees.length > RULES.build.fellMax) return false;
+  const gone = new Set(trees.map((t) => t.id)); // felled by this one
+  const felled = (id) => gone.has(id) || nav.felled?.has(id);
   const ok = forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
-    return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && nav.region[o] === region);
+    return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && nav.region[o] === region)
+      || (trees.length > 0 && nav.speed[o] <= 0 && cellFreed(nav, level, o, felled, match.structures, match.wrecks));
   });
   if (!ok) return false;
   const [lo, hi] = baseGroundRange(level, fp);
-  if (hi - lo > MAX_TILT) return false;
+  if (hi - lo > RULES.build.maxTilt) return false;
   // An enemy unit the side cannot see does not refuse the spot (no oracle through the fog): placing nudges it out (leaveBlocked).
   for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t)) return false;
   for (const w of match.wrecks) if (baseDistance(fp, w.x, w.z) < bodyRadius(w) + TANK_RADIUS) return false;
@@ -266,12 +350,24 @@ export function orderPlace(match, side, kind, x, z) {
   };
   if (shape.gun) { s.turret = s.heading; s.reload = 0; s.lock = null; } // a turret's head angle (world, as a tank's), reload and locked target (hq_defence.js)
   if (kind === 'workshop') s.build = createRecord(); // its own build queue, exits and repair door (build.js)
+  const { trees } = propsUnder(match.level, fp);
+  if (trees.length) fellTrees(match, trees);
   match.nextStructure = (match.nextStructure ?? 0) + 1;
   match.structures.push(s);
   blockStructure(match, s);
   match.events.push({ type: 'placed', id: s.id, side, kind, x: s.x, z: s.z, heading: s.heading });
   if (match.stats) { const st = match.stats[side]; st.builtBy[kind] = (st.builtBy[kind] ?? 0) + 1; st.buildSpent += rule.cost; }
   return { ok: true, id: s.id };
+}
+
+/** The trees `trees` fall (see the header): their cells come back in the grids before the new structure blocks its own. */
+function fellTrees(match, trees) {
+  const { nav } = match;
+  nav.felled ??= new Set();
+  for (const t of trees) nav.felled.add(t.id);
+  freeCells(nav, match.level, trees, match.structures);
+  reblockWrecks(match); // nav.speed from baseSpeed and the wrecks, regions
+  if (match.navS) { match.navS.speed.set(nav.baseSpeed); relabelRegions(match.navS); }
 }
 
 /** Blocks the structure's cells for good (see the header). */

@@ -357,7 +357,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
     placeMatch.hqs = hqs; placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
     const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks); hexesAt = -Infinity; }
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level); hexesAt = -Infinity; }
     if (nowS() - hexesAt < HEX_EVERY) return;
     hexesAt = nowS();
     terrain.setPlacement?.(candidateHexes(placeMatch, side, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
@@ -468,7 +468,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     buildPick(kind) {
       if (!seated() || state !== 'playing' || result) return;
       if (cardStateInto(kind, money[side] ?? 0, liveOfKind(kind), _card, missingOf(kind)).state !== 'ready') { cues?.fire('refused'); return; }
-      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null;
+      placing = kind; ghost = null; hexesAt = -Infinity; selStructure = null; terrain?.setPlacementFocus?.(null);
       cues?.fire('button');
       requestRender();
     },
@@ -563,6 +563,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (placing) { // placement mode: a tap picks the hex (the full check, connectivity too), nothing else
         if (!ground) return;
         const fp = footprint(level, placing, ground.x, ground.z);
+        terrain?.setPlacementFocus?.(fp.x, fp.z); // the overlay is strongest where the finger is
         if (canPlace(placeMatch, side, placing, fp.x, fp.z)) { ghost = fp; badUntil = 0; cues?.fire('button'); }
         else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
         return;
