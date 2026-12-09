@@ -87,7 +87,8 @@ const EPS = 1e-6; // cells within this distance of a segment count as under it
  * Builds the navigation grid of a level, with its blocking props applied. `maxShoreDepth` (metres,
  * MAX_SHORE_DEPTH by default; -Infinity blocks the whole sea as before issue #34) is for tools and
  * tests that compare: the page and the server always build with the default, so their grids are equal.
- * Returns {minX, minZ, cell, nx, nz, speed, mud, region, gx, gz, height}: speed in m/s (0 is
+ * Returns {minX, minZ, cell, nx, nz, speed, mud, sea, region, gx, gz, height}: sea 1 on the cells of the sea's water body
+ * (blocked or its drivable shore; no building there), speed in m/s (0 is
  * blocked), mud weight 0-255 (255 in water), region numbers of connected drivable areas from 1
  * (0 for blocked cells), gx and gz the smoothed ground's slope at each node (rise per metre
  * along x and z, as the too-steep rule measures it; the router's uphill cost, navpath.js), and
@@ -102,6 +103,7 @@ export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
     minX, minZ, cell, nx, nz,
     speed: new Float32Array(n),
     mud: new Uint8Array(n),
+    sea: new Uint8Array(n), // 1 on every cell of the sea's water body, its drivable shore too (issue #34): never build ground (structures.js canPlace)
     dry: new Float32Array(n), // water cells only: the ground speed before the water cap (a kind with a waterFactor reaches min(dry, cap x factor))
     region: new Int32Array(n),
     gx: new Float32Array(n), gz: new Float32Array(n),
@@ -135,6 +137,7 @@ export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
   for (const b of findWaterBodies(level, nx, nz, samples)) {
     for (const o of b.cells) {
       const ground = samples.ground[o];
+      if (b.sea) nav.sea[o] = 1;
       if (b.sea && ground < -maxShoreDepth) nav.speed[o] = 0;
       else if (ground < 0 || (!b.sea && b.muddy)) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(ground)); nav.mud[o] = 255; }
     }

@@ -15,6 +15,9 @@ import { propColliders, sampleHeight } from '../src/world/level.js';
 import { MAX_SHORE_DEPTH, TANK_RADIUS, WATER_LEVEL, buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
+import { createMatch } from '../src/sim/match.js';
+import { STRUCTURES, canPlace, candidateHexes } from '../src/sim/structures.js';
+import { pickSite } from '../src/sim/bot_build.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,7 +111,25 @@ test('island_03: the page and the server build byte-equal grids, the same on eve
   const page = buildNavGrid((await loadLevelFolder('island_03')).level);
   const server = buildNavGrid(await loadLevelFromDisk(ROOT, 'island_03'));
   const again = buildNavGrid(await loadLevelFromDisk(ROOT, 'island_03'));
-  const hash = (n) => crypto.createHash('sha256').update(Buffer.from(n.speed.buffer)).update(Buffer.from(n.region.buffer)).update(Buffer.from(n.mud.buffer)).digest('hex');
+  const hash = (n) => crypto.createHash('sha256').update(Buffer.from(n.speed.buffer)).update(Buffer.from(n.region.buffer)).update(Buffer.from(n.mud.buffer)).update(Buffer.from(n.dry.buffer)).update(Buffer.from(n.sea.buffer)).digest('hex');
   assert.equal(hash(page), hash(server));
   assert.equal(hash(server), hash(again));
+});
+
+test('island_03: no building on the beach: the placement spots of every structure kind per side are exactly those of the grid before #34', async () => {
+  const { level, nav, before } = await island();
+  const spots = (grid, connect, strict) => {
+    const m = createMatch(level, { ...grid, speed: Float32Array.from(grid.speed), baseSpeed: Float32Array.from(grid.baseSpeed), region: Int32Array.from(grid.region) }, { mode: 'duel', seed: 1 });
+    const out = {};
+    for (const kind of Object.keys(STRUCTURES)) for (const side of [0, 1]) {
+      out[`${kind}/${side}`] = candidateHexes(m, side, kind).filter((c) => canPlace(m, side, kind, c.x, c.z, { connect, strict })).map((c) => `${c.x.toFixed(2)},${c.z.toFixed(2)}`).join(' ');
+    }
+    out.bot = [0, 1].map((side) => JSON.stringify(pickSite(m, side, 'workshop', 'behind'))).join(' ');
+    return out;
+  };
+  for (const [connect, strict] of [[false, false], [false, true], [true, false]]) {
+    const now = spots(nav, connect, strict), was = spots(before, connect, strict);
+    for (const k of Object.keys(was)) assert.equal(now[k], was[k], `${k} (strict ${strict}): the same spots as before the shore opened`);
+    assert.ok(Object.values(was).some((v) => v.length > 0), 'there are spots at all');
+  }
 });
