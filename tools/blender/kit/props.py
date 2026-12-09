@@ -198,7 +198,8 @@ FOAM = hexc("#f2f1ea")
 
 
 class Geo:
-    """Triangles with per-vertex _PART; per face a colour shader, a normal mode and a clump id."""
+    """Triangles with per-vertex _PART; per face a colour shader, a normal mode and a clump id;
+    per corner a uv (three per face, parallel to `f`; (0, 0) unless given)."""
 
     def __init__(self):
         self.v = []
@@ -207,23 +208,27 @@ class Geo:
         self.shader = []
         self.nmode = []
         self.cid = []
+        self.uv = []
 
     def vert(self, co, part):
         self.v.append(Vector(co))
         self.part.append(float(part))
         return len(self.v) - 1
 
-    def tri(self, a, b, c, shader, nmode="flat", cid=-1, outward=None, centre=None):
-        """Add a triangle; with `centre` or `outward` it is flipped to face away from it."""
+    def tri(self, a, b, c, shader, nmode="flat", cid=-1, outward=None, centre=None, uv=None):
+        """Add a triangle; with `centre` or `outward` it is flipped to face away from it. `uv`:
+        the (u, v) of corners a, b, c (they stay with their corners when it is flipped)."""
+        ua, ub, uc = uv if uv is not None else ((0.0, 0.0),) * 3
         if centre is not None or outward is not None:
             n = (self.v[b] - self.v[a]).cross(self.v[c] - self.v[a])
             if centre is not None:
                 mid = (self.v[a] + self.v[b] + self.v[c]) / 3.0
                 if n.dot(mid - Vector(centre)) < 0.0:
-                    b, c = c, b
+                    b, c, ub, uc = c, b, uc, ub
             elif n.dot(Vector(outward)) < 0.0:
-                b, c = c, b
+                b, c, ub, uc = c, b, uc, ub
         self.f.append((a, b, c))
+        self.uv.extend((tuple(ua), tuple(ub), tuple(uc)))
         self.shader.append(shader)
         self.nmode.append(nmode)
         self.cid.append(cid)
@@ -251,6 +256,7 @@ def merge(dst, src, cid_offset=0):
         dst.shader.append(sh)
         dst.nmode.append(nm)
         dst.cid.append(c + cid_offset if c >= 0 else -1)
+    dst.uv.extend(src.uv)
 
 
 def hull(points):
@@ -1955,6 +1961,10 @@ def make_object(name, geo, origin=Vector((0, 0, 0)), double_sided=False, tint=No
     me.color_attributes.render_color_index = 0
     part = me.attributes.new("_PART", "FLOAT", "POINT")
     part.data.foreach_set("value", geo.part)
+    uv = getattr(geo, "uv", None)  # rocks.py's geometries have none
+    if uv and any(t[0] or t[1] for t in uv):
+        layer = me.uv_layers.new(name="UVMap")
+        layer.data.foreach_set("uv", [x for t in uv for x in t])
     me.materials.append(material(double_sided))
     obj = bpy.data.objects.new(name, me)
     obj.location = origin
@@ -1970,7 +1980,7 @@ def remove_objects(objs):
             bpy.data.meshes.remove(me)
 
 
-def export(objs, path):
+def export(objs, path, texcoords=False):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -1983,7 +1993,7 @@ def export(objs, path):
         export_vertex_color="MATERIAL",
         export_all_vertex_colors=False,
         export_normals=True,
-        export_texcoords=False,
+        export_texcoords=texcoords,
         export_tangents=False,
         export_materials="EXPORT",
         export_yup=True,
@@ -2437,6 +2447,7 @@ def render_damaged(cam):
     keep = [i for i, f in enumerate(upper.f) if upper.part[f[0]] not in hidden]
     finalize([stump, upper], 0.0, 3.0)
     upper.f = [upper.f[i] for i in keep]
+    upper.uv = [t for i in keep for t in upper.uv[3 * i:3 * i + 3]]
     upper.normals = [n for i in keep for n in upper.normals[3 * i:3 * i + 3]]
     upper.colours = [c for i in keep for c in upper.colours[3 * i:3 * i + 3]]
     so = make_object("dmg_stump", stump)
