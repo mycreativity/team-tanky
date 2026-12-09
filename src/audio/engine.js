@@ -113,8 +113,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     for (const [name, list] of bytes) {
       bytes.delete(name);
       Promise.all(list.map((b) => ctx.decodeAudioData(b)))
-        .then((decoded) => { buffers.set(name, decoded); startWaiting(); })
-        .catch((err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
+        .then((decoded) => { buffers.set(name, decoded); startWaiting(); }, // startWaiting reports its own failures
+          (err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
     }
   }
 
@@ -173,8 +173,19 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     setLevel(rec.out.gain, sound.gain * rec.v); // fades in: no click
     return true;
   }
+  /** Starts the waiting loops that can start now. A loop that throws is dropped and reported (not as a decode failure); the others still start. */
   function startWaiting() {
-    for (const rec of waiting) if (startLoop(rec)) waiting.delete(rec);
+    for (const rec of waiting) {
+      try {
+        if (startLoop(rec)) waiting.delete(rec);
+      } catch (err) {
+        waiting.delete(rec);
+        try { rec.source?.stop(); } catch { /* never started */ }
+        try { rec.out?.disconnect(); } catch { /* never connected */ }
+        rec.source = rec.out = rec.filter = rec.panner = null;
+        console.warn(`audio: loop ${rec.name} could not start: ${err?.message || err}`);
+      }
+    }
   }
 
   function stopVoice(v) {
@@ -227,7 +238,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     load() { // not async: called every frame, and an async call allocates a Promise even when it returns at once
       if (loading || !get) return;
       loading = true;
-      fetchAll();
+      fetchAll().catch((err) => console.warn(`audio: loading failed: ${err?.message || err}`)); // never an unhandled rejection
     },
 
     setListener(x, z, width) { lx = x; lz = z; lw = width; },
