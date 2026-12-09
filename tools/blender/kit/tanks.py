@@ -1257,21 +1257,20 @@ def salvage_hull(s, far):
 
 
 def salvage_crane(s, far, ring_p):
-    """The crane base: a slewing ring, a round housing (an undercut foot, a soft bevel round the
-    roof), a counterweight at the back, cheek plates either side of the jib's root, the accent
+    """The crane base: a slewing ring, a round housing (tapering, a soft bevel round the roof), a
+    counterweight at the back, cheek plates either side of the jib's root, the accent
     band and roof plate, a hatch and a work lamp."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
     ac = paint(grime=0.0, ao_lo=0.7)
     n = 8 if far else 16
-    _, gun_p, _ = pivots(s)
     top = deck + h
 
     def circle(r, z):
         return [Vector((tx + r * math.cos(TAU * i / n), r * math.sin(TAU * i / n), z)) for i in range(n)]
 
-    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.12), 0.95, 12 if not far else n, P_TURRET, pt)  # the slewing ring
+    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.12), 0.95, n if far else 12, P_TURRET, pt)  # the slewing ring
     if far:
         shapes.loft(g, [circle(0.86, deck + 0.12), circle(0.74, top)], P_TURRET, pt, crease=set())
     else:
