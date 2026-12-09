@@ -47,7 +47,7 @@ test('every manifest icon exists at its declared size and type; 192, 512 and a m
     if (icon.type === 'image/png') {
       const [w, h] = pngSize(fs.readFileSync(file));
       assert.equal(`${w}x${h}`, icon.sizes, icon.src);
-    } else assert.equal(icon.type, 'image/svg+xml');
+    } else assert.fail(`${icon.src}: only PNG icons are listed (the SVG has a blur filter some installers ignore)`);
     have.add(`${icon.sizes} ${icon.purpose}`);
   }
   for (const k of ['192x192 any', '512x512 any', '512x512 maskable']) assert.ok(have.has(k), k);

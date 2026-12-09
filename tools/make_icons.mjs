@@ -2,6 +2,7 @@
 // Renders the app icons in assets/icons/ from the brand's mark (art/brand/mark.svg), with
 // headless Chrome over the DevTools protocol (Node only, no packages), as screenshot.mjs does.
 //   node tools/make_icons.mjs            write the files
+//   CHROME=<path> node tools/make_icons.mjs   use another Chrome binary
 //   node tools/make_icons.mjs --check    write nothing; exit 1 when a file on disk differs
 // Files:
 //   icon.svg                the mark itself (the SVG favicon and the manifest's "any" icon)
@@ -21,7 +22,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// Same default path as tools/screenshot.mjs (macOS); CHROME=<path> overrides it.
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'assets', 'icons');
 const check = process.argv.includes('--check');

@@ -44,7 +44,7 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
-  '.webmanifest': 'application/manifest+json', // the web app manifest (polish task 12)
+  '.webmanifest': 'application/manifest+json', // the web app manifest (polish task 12); under GZIP_MIN, so never gzipped
   '.txt': 'text/plain; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -59,7 +59,7 @@ const MIME = {
   '.m4a': 'audio/mp4', // sound (AAC), not gzipped: already compressed
   '.mp3': 'audio/mpeg',
 };
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.u16', '.glb']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb']);
 
 const cache = new Map(); // absolute path -> Promise<{size, mtimeMs, etag, gz: Promise<{body, etag}> | null}>
 const realRoots = new Map(); // root -> Promise<real path of root>
