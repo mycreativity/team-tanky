@@ -226,19 +226,22 @@ function vertices(name, nodeName) {
 }
 
 test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (the sheet: no gap between pairs)', () => {
-  // the wheels are _PART 1; on one side (glTF z > 0.5) their lowest vertices (within 0.15 m of the ground)
-  // fall into one cluster per wheel along x, centred on its hub
-  const xs = vertices('tank_light', 'hull').filter((v) => v[3] === 1 && v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
-  const clusters = [[xs[0], xs[0]]];
-  for (const x of xs.slice(1)) {
-    if (x - clusters.at(-1)[1] > 0.3) clusters.push([x, x]);
-    else clusters.at(-1)[1] = x;
+  // the wheels are _PART 1; on each side (glTF z > 0.5 or < -0.5) their lowest vertices (within 0.15 m of the
+  // ground) fall into one cluster per wheel along x, centred on its hub
+  const hull = vertices('tank_light', 'hull');
+  for (const sign of [1, -1]) {
+    const xs = hull.filter((v) => v[3] === 1 && sign * v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
+    const clusters = [[xs[0], xs[0]]];
+    for (const x of xs.slice(1)) {
+      if (x - clusters.at(-1)[1] > 0.3) clusters.push([x, x]);
+      else clusters.at(-1)[1] = x;
+    }
+    assert.equal(clusters.length, 4, `wheels on side ${sign}: ${clusters.map((c) => c.map((v) => v.toFixed(2)).join('..')).join(', ')}`);
+    const centres = clusters.map(([lo, hi]) => (lo + hi) / 2);
+    const gaps = centres.slice(1).map((c, i) => c - centres[i]);
+    const mean = gaps.reduce((x, y) => x + y, 0) / gaps.length;
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 0.1 * mean, `side ${sign}: wheel spacing ${gaps.map((g) => g.toFixed(2)).join(', ')} m`);
   }
-  assert.equal(clusters.length, 4, `wheels on one side: ${clusters.map((c) => c.map((v) => v.toFixed(2)).join('..')).join(', ')}`);
-  const centres = clusters.map(([a, b]) => (a + b) / 2);
-  const gaps = centres.slice(1).map((c, i) => c - centres[i]);
-  const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
-  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 0.1 * mean, `wheel spacing ${gaps.map((g) => g.toFixed(2)).join(', ')} m`);
 });
 
 test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (hook) is above the hull and ahead of the turret ring', () => {

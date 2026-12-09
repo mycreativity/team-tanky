@@ -82,10 +82,22 @@ Shape language:
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights, lamps or accent band.
-    light  tall and boxy on eight big wheels (two pairs, a gap between): a V-shaped lower hull, a
-           long sloped nose, a small remote weapon turret with boxes either side and a short
-           autocannon, a tall sensor mast, whip antennas, stowage racks along the sides, a rear
-           door with jerrycans
+    light  tall on eight big tyres (18 sides, rubber round a steel disc), four a side evenly
+           spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
+           to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
+           little, the top edges chamfered 13 cm (soft); ahead of the deck the rings are skewed, so
+           the belly runs on into a lower nose plate while the top slopes down a long glacis to a
+           narrower nose. A round sensor mast with a box head behind the turret (left), two whip
+           antennas at the rear, a rack of pouches and three boxes on the rear half of each side,
+           bags on the rear corners, a two-leaf rear door, round headlamps, tow hooks, a driver's
+           hatch with vision blocks, an engine grille, two square and one round deck hatch. The
+           remote weapon station: a low drum on the ring (an accent collar round it), a small
+           lofted body with a raked front and bevelled roof (turret paint), a bevelled box either
+           side (fittings, their lids in the accent), a mantlet and a sight on the roof. The gun:
+           a tapered sleeve, a thin 12-sided barrel, a muzzle brake.
+           Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
+           and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
+           door or collar.
     salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis, a boxy cab at the front
            with a sloped windscreen, a rear winch drum with a chain coil, a hitch, stowage boxes, and
            a slewing crane (round base with a counterweight) whose lattice jib climbs forward over
@@ -658,7 +670,7 @@ def light_hull_sections():
     still runs on (the lower nose plate rises from it), the top already slopes down the long
     glacis to a narrower nose. Rows: (x of the lower, ledge and upper vertices, belly z, keel half
     width, V corner half width and z, ledge z, side half width, side top z, top z)."""
-    b = 0.1  # the top chamfer
+    b = 0.13  # the top chamfer
     w = LIGHT_SIDE
     rows = [
         ((-2.8, -2.8, -2.8), 0.8, 0.5, 1.0, 1.0, 1.06, w - 0.05, 1.7, 1.9),  # the rear plate's chamfer ring
