@@ -292,7 +292,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       due.data = log.data;
       for (const u of units) {
         const r = routes[u.id];
-        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null; }
+        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null; if (r.reload !== undefined) { u.reload = r.reload; u.fire = r.fire; } } // a Scorpion's reload and fire point (story 01)
         lastDrawn.set(u.id, u);
       }
       liveIds.clear();

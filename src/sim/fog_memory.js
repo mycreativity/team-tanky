@@ -22,7 +22,7 @@
 // Known at the start: the level's scrap (side null wrecks) and both HQs (map knowledge). Hidden stamps, craters
 // and soot are looked at again every RECHECK_S of match time at most (the server pays for it per side).
 
-import { nearSight, visibleTo } from './vision.js';
+import { nearSight, seesTank, visibleTo } from './vision.js';
 import { footprintSeen } from './structures.js';
 import { STAMP_FLOATS } from './drive.js';
 
@@ -96,12 +96,12 @@ export function createFogMemory(side) {
     // Units: a copy of every enemy seen now; the others stay frozen until their spot is seen.
     seenNow.clear();
     for (const t of match.tanks) {
-      if (t.side === side || t.hp <= 0 || !visibleTo(match, side, t.x, t.z)) continue;
+      if (t.side === side || t.hp <= 0 || !seesTank(match, side, t)) continue; // a revealed Scorpion (story 01) too
       seenNow.add(t.id);
       const g = tanks.get(t.id) ?? { memory: true };
       g.id = t.id; g.side = t.side; g.kind = t.kind; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
       g.tow = t.tow ? { id: t.tow.id, side: t.tow.side, kind: t.tow.kind, x: t.tow.x, z: t.tow.z, heading: t.tow.heading, lift: t.tow.lift ?? 1, turret: t.tow.turret ?? t.tow.heading } : null;
-      g.auto = !!t.auto; g.exit = t.exit ? { ...t.exit } : null; g.repair = null;
+      g.auto = !!t.auto; g.exit = t.exit ? { ...t.exit } : null; g.repair = null; g.deploy = t.deploy ?? 0; g.unfold = t.unfold ?? 0;
       tanks.set(t.id, g);
     }
     ghosts.length = 0;

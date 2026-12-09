@@ -230,6 +230,7 @@ test('the removed toggle message is ignored and the tank tuple has repair at ind
   m.tanks = [createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, heading: 0 })];
   m.tanks[0].repair = { phase: 'in', k: 0 };
   const tuple = encodeFull(m, null).tanks[0];
-  assert.equal(tuple.length, 13);
+  assert.equal(tuple.length, 15); // story 01 appended deploy and unfold (0 and 0 for every kind but the Scorpion)
   assert.deepEqual(tuple[12], [1, 0]);
+  assert.deepEqual(tuple.slice(13), [0, 0]);
 });

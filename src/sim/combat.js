@@ -148,6 +148,8 @@ import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
+import { isManual } from './kinds.js';
+import { stepArtillery } from './artillery.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -168,9 +170,12 @@ const CHASE_END_SPARE = 2 * ARRIVE; // metres a chase's end lies inside the rang
 const EPS = 1e-6; // seconds; float slack on the reload and the shell's flight
 const SIGHT_EVERY = 0.25; // seconds a tank pair's line of sight is kept before it is looked at again
 
-/** Whether tanks of `kind` have a gun (the salvage tank has none: range 0). */
+/**
+ * Whether tanks of `kind` have a gun that aims by itself and takes attack orders (the salvage tank has none: range 0). The Scorpion
+ * (kinds.js `manual`, story 01) counts as none here: it fires only on a fire order at a ground point (artillery.js stepArtillery).
+ */
 export function hasGun(kind) {
-  return RULES[kind].range > 0;
+  return RULES[kind].range > 0 && !isManual(kind);
 }
 
 /**
@@ -420,6 +425,7 @@ export function stepCombat(match) {
   const ground = live.map((t) => sampleHeight(level, t.x, t.z));
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
+    if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
     if (!hasGun(t.kind)) { turnTurret(t, t.tow ? Math.atan2(t.tow.z - t.z, t.tow.x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
     let aim = null, ordered = null, best = Infinity;
@@ -501,7 +507,9 @@ export function stepCombat(match) {
 /** A shell lands (see the header); a target it destroys goes on `dead`; a splash shell then blasts round the landing point. */
 function land(match, s, dead) {
   landOne(match, s, dead);
-  if (s.splash > 0) blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead);
+  if (!(s.splash > 0)) return;
+  const done = blast(match, s.to.x, s.to.z, s.splash, s.damage, s.splashShare, s.side, s.shooter, s.hit ? s.target : null, dead, s.buildingShare ?? 1);
+  if (s.arty && match.stats && (s.side === 0 || s.side === 1)) match.stats[s.side].artyDamage = (match.stats[s.side].artyDamage ?? 0) + done; // story 01: a Scorpion rocket's damage
 }
 
 /**
@@ -509,10 +517,12 @@ function land(match, s, dead) {
  * dmg * share * (1 - d / r), d the distance to its body edge (bodyRadius) or footprint; own units take
  * RULES.splashFriendly of that (own buildings nothing). `skip` is the id that took the direct hit. Units inside a
  * door take nothing; a unit with RULES[kind].coverShare among trees takes that share of it. Destroyed units go on
- * `dead` with `by`. Order: match.tanks, then match.hqs, then match.structures. No rng.
+ * `dead` with `by`. Buildings (HQs and placed) take `buildingShare` of their amount (the Scorpion's rockets: half, story 01).
+ * Order: match.tanks, then match.hqs, then match.structures. No rng. Returns the damage done in all.
  */
-export function blast(match, x, z, r, dmg, share, side, by, skip, dead) {
+export function blast(match, x, z, r, dmg, share, side, by, skip, dead, buildingShare = 1) {
   const { level, events } = match;
+  let done = 0;
   const hurt = (b, f) => {
     const d = isBuildingId(b.id) ? hqGap(b, x, z) : Math.max(0, Math.hypot(b.x - x, b.z - z) - bodyRadius(b));
     return d >= r ? 0 : dmg * share * (1 - d / r) * f;
@@ -525,19 +535,22 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead) {
     if (cover != null && amongTrees(level, t.x, t.z)) f *= cover;
     const amount = hurt(t, f);
     if (amount <= 0) continue;
+    done += Math.min(amount, t.hp);
     t.hp -= amount;
     const dl = Math.hypot(t.x - x, t.z - z) || 1; // away from the blast, for the soot mark
     events.push({ type: 'hit', id: t.id, x: t.x, y: sampleHeight(level, t.x, t.z) + HIT_HEIGHT, z: t.z, dx: (t.x - x) / dl, dz: (t.z - z) / dl, damage: amount, hp: Math.max(0, t.hp), splash: true });
     if (t.hp <= 0) dead.push({ tank: t, by });
   }
   for (const b of [...(match.hqs ?? []), ...(match.structures ?? [])]) {
-    if (b.side === side || b.hp <= 0 || b.id === skip) continue;
-    const amount = hurt(b, 1);
+    if (b.side === side || b.hp <= 0 || b.id === skip || b.ruin) continue;
+    const amount = hurt(b, buildingShare);
     if (amount <= 0) continue;
+    done += Math.min(amount, b.hp);
     if (b.id < 0) damageHq(match, b, amount, by); else damageStructure(match, b, amount, by);
     const p = nearestOnFootprint(b, x, z), dl = Math.hypot(p.x - x, p.z - z) || 1; // the spark lands on the building, pointing away from the blast
     events.push({ type: 'hit', id: b.id, x: p.x, y: sampleHeight(level, p.x, p.z) + HIT_HEIGHT, z: p.z, dx: (p.x - x) / dl, dz: (p.z - z) / dl, damage: amount, hp: b.hp, splash: true });
   }
+  return done;
 }
 
 /** The point of the footprint of building `b` ({x, z, heading, length, width}) nearest to (x, z); (x, z) itself when inside. */

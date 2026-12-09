@@ -123,7 +123,7 @@
     },
     {
       "id": "shot.rocket.a1",
-      "name": "Shot, rocket turret (Hornet): Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 1)",
+      "name": "Shot, rocket (Hornet turret, Scorpion): Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 1)",
       "group": "Combat",
       "category": "shot",
       "sound": "shot_rocket",
@@ -147,7 +147,7 @@
     },
     {
       "id": "shot.rocket.a2",
-      "name": "Shot, rocket turret (Hornet): Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 2)",
+      "name": "Shot, rocket (Hornet turret, Scorpion): Rocket launch: the 37 mm gun pitched down and softened, a longer tail (craigsmith) (variant 2)",
       "group": "Combat",
       "category": "shot",
       "sound": "shot_rocket",
@@ -166,6 +166,98 @@
           "author": "craigsmith",
           "licence": "CC0 1.0",
           "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "deploy.servo.a1",
+      "name": "Scorpion unfolds or folds: Mech servo whirr and stomp, pitched down (Breviceps) (variant 1)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "deploy_servo",
+      "candidate": "a",
+      "file": "deploy_servo_a1.m4a",
+      "duration": 1.47,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Scorpion unfolds (legs out, pod up) or folds back: a hydraulic whine and a clunk"
+      ],
+      "source": [
+        {
+          "title": "Battle Mech walks (fast & slow sequence)",
+          "author": "Breviceps",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/557594/"
+        }
+      ]
+    },
+    {
+      "id": "deploy.servo.a2",
+      "name": "Scorpion unfolds or folds: Mech servo whirr and stomp, pitched down (Breviceps) (variant 2)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "deploy_servo",
+      "candidate": "a",
+      "file": "deploy_servo_a2.m4a",
+      "duration": 1.69,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "a Scorpion unfolds (legs out, pod up) or folds back: a hydraulic whine and a clunk"
+      ],
+      "source": [
+        {
+          "title": "Battle Mech walks (fast & slow sequence)",
+          "author": "Breviceps",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/557594/"
+        }
+      ]
+    },
+    {
+      "id": "deploy.servo.b1",
+      "name": "Scorpion unfolds or folds: Sci-fi door: hiss and slide, pitched down (CheatinSloth) (variant 1)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "deploy_servo",
+      "candidate": "b",
+      "file": "deploy_servo_b1.m4a",
+      "duration": 1.78,
+      "bus": "effects",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": [
+        {
+          "title": "Sci-Fi Mechanical Door",
+          "author": "CheatinSloth",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/739197/"
+        }
+      ]
+    },
+    {
+      "id": "deploy.servo.b2",
+      "name": "Scorpion unfolds or folds: Sci-fi door: hiss and slide, pitched down (CheatinSloth) (variant 2)",
+      "group": "Combat",
+      "category": "impact",
+      "sound": "deploy_servo",
+      "candidate": "b",
+      "file": "deploy_servo_b2.m4a",
+      "duration": 1.78,
+      "bus": "effects",
+      "loop": false,
+      "used": false,
+      "usedBy": [],
+      "source": [
+        {
+          "title": "Sci-Fi Mechanical Door",
+          "author": "CheatinSloth",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/739197/"
         }
       ]
     },

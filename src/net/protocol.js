@@ -27,8 +27,13 @@
 //   {type: 'place', kind, x, z}    the sender's side places a building of `kind` (a structures.js STRUCTURES kind)
 //                                  at (x, z) (src/sim/structures.js orderPlace; snapped to the hex centre).
 //                                  Buildings are never repaired: there is no message for it
-//   {type: 'upgrade'}              the sender's side upgrades its Workshop to level 2 (src/sim/structures.js orderUpgrade; no fields:
-//                                  a side has one Workshop). Refused 'invalid' | 'max' | 'money': {type: 'refused', reason, upgrade: 'workshop'}
+//   {type: 'upgrade'}              the sender's side upgrades its Workshop: to level 2, or at level 2 the Rocket rack to level 3 (story 01)
+//                                  (src/sim/structures.js orderUpgrade; no fields: a side has one Workshop). Refused 'invalid' | 'max' |
+//                                  'money': {type: 'refused', reason, upgrade: 'workshop'}
+//   {type: 'fire', ids, x, z}      the sender's Scorpions `ids` fire one volley at the ground point (x, z), anywhere on the island, also
+//                                  under the fog (src/sim/artillery.js orderFire: a packed one unfolds first). Refused 'island' | 'range':
+//                                  {type: 'refused', reason, fire: true, x, z}
+//   {type: 'deploy', ids, on}      the sender's Scorpions `ids` unfold (`on` true) or fold (false) (artillery.js orderDeploy)
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
@@ -36,7 +41,8 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//       `protocol` is PROTOCOL_VERSION: a page whose own differs reloads (client.js), so old and new tuples never meet.
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
 //       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
 //       first Play, kept through rematches) or null while nobody has tapped Play, also for a
@@ -81,11 +87,14 @@
 //            (src/sim/doors.js) and hid (bit 1 tank, bit 2 its load: wholly inside, not drawn) (src/sim/build.js; the door state comes from it),
 //            building 0 for the HQ's doors, else the id of the Workshop whose door it passes (story 06),
 //            repair 0 or [phase, k]: on a trip to the repair door (src/sim/repair.js), phase 0 going / waiting
-//            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out)
+//            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out),
+//            then (story 01, appended) deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
+//            and pod, src/sim/artillery.js; 0 and 0 for every other kind)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
-//            target and whether the tank sees it (combat.js; the ring is dashed while false)
+//            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
+//            `reload` (seconds left, 1/100) and `fire` ({x, z} of its pending fire order, or null): own only, never the enemy's
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
 //   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash] per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
@@ -129,6 +138,7 @@ import { isLevel } from './levels.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
+export const PROTOCOL_VERSION = 2; // 2: story 01, the Scorpion (tank tuple deploy/unfold, routes reload/fire, 'fire' and 'deploy' orders)
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
 export const ROUTE_POINTS = 32; // points of a route sent at most
@@ -177,6 +187,10 @@ export function parseClientMessage(text) {
       return typeof m.kind === 'string' && Object.hasOwn(STRUCTURES, m.kind) && coord(m.x) && coord(m.z) ? { type: 'place', kind: m.kind, x: m.x, z: m.z } : null;
     case 'upgrade':
       return { type: 'upgrade' };
+    case 'fire':
+      return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'fire', ids: [...m.ids], x: m.x, z: m.z } : null;
+    case 'deploy':
+      return validIds(m.ids) && (m.on === true || m.on === false) ? { type: 'deploy', ids: [...m.ids], on: m.on } : null;
     default:
       return null;
   }
@@ -194,7 +208,7 @@ function coord(v) {
 const PHASES = ['go', 'in', 'out'];
 
 function tankTuple(t) {
-  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0];
+  return [t.id, t.side, t.kind, r2(t.x), r2(t.z), r3(t.heading), r3(t.turret), r2(t.hp), r3(t.mud), t.tow ? [t.tow.id, t.tow.side, t.tow.kind, r2(t.tow.x), r2(t.tow.z), r3(t.tow.heading), r3(t.tow.lift ?? 1), r3(t.tow.turret ?? t.tow.heading)] : null, t.auto ? 1 : 0, t.exit ? [r3(t.exit.t), r3(t.exit.clear), t.exit.door ?? 0, t.exit.hid ?? 0, t.exit.building ?? 0] : 0, t.repair ? [PHASES.indexOf(t.repair.phase), t.repair.k] : 0, t.deploy ?? 0, r3(t.unfold ?? 0)];
 }
 
 /** The routes of the `side`'s own live tanks (none for side null). */
@@ -210,6 +224,7 @@ function routesOf(match, side) {
       path: t.path ? thin(t.path).map((p) => ({ x: r2(p.x), z: r2(p.z) })) : null,
       target: t.target ?? null,
       sight: t.sight ?? null,
+      ...(t.fire !== undefined && { reload: r2(t.reload), fire: t.fire ? { x: r2(t.fire.x), z: r2(t.fire.z) } : null }), // a Scorpion (story 01)
     };
   }
   return routes;
@@ -374,10 +389,10 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null)
   };
 }
 
-/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
+/** A tank tuple as an object {id, side, kind, x, z, heading, turret, hp, mud, tow, auto, exit, repair, deploy, unfold} (tow null or {id, side, kind, x, z, heading, lift, turret}: the wreck's pose, lift 0..1 while it is being hoisted, else 1). */
 export function decodeTank(a) {
   const w = a[9];
-  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null };
+  return { id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6], hp: a[7], mud: a[8], tow: Array.isArray(w) ? { id: w[0], side: w[1], kind: w[2], x: w[3], z: w[4], heading: w[5], lift: w[6] ?? 1, turret: w[7] ?? w[5] } : null, auto: a[10] === 1, exit: Array.isArray(a[11]) ? { t: a[11][0], clear: a[11][1], door: a[11][2] ?? 0, hid: a[11][3] ?? 0, building: a[11][4] || null } : null, repair: Array.isArray(a[12]) ? { phase: PHASES[a[12][0]] ?? 'go', k: a[12][1] ?? 0 } : null, deploy: a[13] ?? 0, unfold: a[14] ?? 0 };
 }
 
 function decodeShell(a) {

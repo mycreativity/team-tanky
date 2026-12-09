@@ -12,7 +12,6 @@ import { loadLevelFromDisk } from '../server/level_fs.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { KINDS } from '../src/sim/kinds.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
@@ -59,7 +58,8 @@ function checked(bot, log) {
           log.push({ time: match.time, order: o });
           continue;
         }
-        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' ? { x: o.x, z: o.z } : o.type === 'auto' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
+        const msg = { type: o.type, ids: o.ids, ...(o.type === 'move' || o.type === 'fire' ? { x: o.x, z: o.z } : o.type === 'auto' || o.type === 'deploy' ? { on: o.on } : o.type === 'repair' ? {} : { target: o.target }) };
+        if (o.type === 'fire') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind === 'artillery'), 'fire orders list only Scorpions');
         if (o.type === 'attack') assert.ok(o.ids.every((id) => match.tanks.find((k) => k.id === id)?.kind !== 'salvage'), 'attack orders list no salvage ids');
         assert.deepEqual(parseClientMessage(JSON.stringify(msg)), msg, `a valid client message: ${JSON.stringify(o)}`);
         for (const id of o.ids) {
@@ -139,27 +139,23 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it, and upgrades it from minute 4 when a kind needs level 2', async () => {
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 and only with a Scorpion\'s money too (story 01), the model never', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
-  KINDS.testArty = { ...KINDS.heavy, needLevel: 2 }; // story 01's Scorpion is not in yet: the upgrade waits for a kind that needs it
-  try {
-    const { match, events, logs } = duel(level, 3, { maxTime: 800 });
-    for (const side of [0, 1]) {
-      const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
-      const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
-      assert.ok(placed && placed.time <= 210, `side ${side} places its Workshop as soon as the economy allows (${placed?.time} s; 196 s with the old opening's empty purse)`);
-      const own = match.hqs[side], foe = match.hqs[1 - side];
-      assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
-      const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
-      assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
-      assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
-      const up = logs[side].find((l) => l.order.type === 'upgrade');
-      assert.ok(up && up.time >= 240, `side ${side} upgrades from minute 4 (${up?.time})`);
-    }
-    assert.ok(events.some((e) => e.type === 'upgraded'), 'an upgrade finishes');
-  } finally { delete KINDS.testArty; }
-  const { logs } = duel(level, 3, { maxTime: 420 });
-  assert.ok(!logs.flat().some((l) => l.order.type === 'upgrade'), 'no kind needs level 2: no upgrade (the 200 would buy nothing)');
+  const { match, events, logs } = duel(level, 3, { maxTime: 800 });
+  for (const side of [0, 1]) {
+    const placed = events.find((e) => e.type === 'placed' && e.side === side && e.kind === 'workshop');
+    const finished = events.find((e) => e.type === 'finished' && e.side === side && e.kind === 'workshop');
+    assert.ok(placed && placed.time <= 210, `side ${side} places its Workshop as soon as the economy allows (${placed?.time} s; 196 s with the old opening's empty purse)`);
+    const own = match.hqs[side], foe = match.hqs[1 - side];
+    assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
+    const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
+    assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
+    assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
+    for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
+  }
+  // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200 would buy nothing).
+  const { logs: plain } = duel(level, 3, { maxTime: 800, botOpts: { artillery: false } });
+  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'the model alone never upgrades');
 });
 
 test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTION_DEFS, optionButtons, toggleTarget } from '../src/ui/options_bar.js';
+import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus } from '../src/ui/options_bar.js';
+import { RULES } from '../src/sim/rules.js';
 
 const salvage = (id, auto = false) => ({ id, kind: 'salvage', auto });
 const light = (id) => ({ id, kind: 'light' });
@@ -45,4 +46,27 @@ test('a tap toggles to the opposite of the current state for all applicable ids'
   assert.equal(toggleTarget(off), true);
   const [on] = optionButtons([salvage(1, true), salvage(2, true)]);
   assert.equal(toggleTarget(on), false);
+});
+
+test('the Scorpion (story 01): [Deploy] on while deploying or deployed, [Fire] on in aim mode; its line; the Rocket rack on a level-2 Workshop', () => {
+  const arty = (id, deploy, extra = {}) => ({ id, kind: 'artillery', hp: RULES.artillery.hp, deploy, unfold: 0, reload: 0, fire: null, ...extra });
+  const ids = (b) => b.map((x) => x.id);
+  assert.deepEqual(ids(optionButtons([arty(1, 0), light(2)])), ['deploy', 'fire']);
+  assert.equal(optionButtons([arty(1, 0)])[0].on, false);
+  assert.equal(optionButtons([arty(1, 2)])[0].on, true);
+  assert.equal(optionButtons([arty(1, 1), arty(2, 0)])[0].on, false, 'one packed: off');
+  assert.equal(optionButtons([arty(1, 2)], OPTION_DEFS, { aiming: true })[1].on, true);
+  assert.equal(optionButtons([arty(1, 2)], OPTION_DEFS, { aiming: false })[1].on, false);
+  assert.deepEqual(optionButtons([arty(1, 2)])[1].ids, [1]);
+  assert.equal(artilleryStatus(arty(1, 1, { unfold: 0.4 })), 'Deploying 40 %');
+  assert.equal(artilleryStatus(arty(1, 2)), 'Ready');
+  assert.equal(artilleryStatus(arty(1, 2, { reload: 11.2 })), 'Reloading 12 s');
+  assert.equal(artilleryStatus(arty(1, 3)), 'Folding');
+  assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap the ground');
+  assert.equal(artilleryStatus(light(1)), '');
+  const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
+  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${RULES.structure.workshop.upgradeCost}`]]);
+  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${RULES.structure.workshop.rackCost}`]]);
+  assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
+  assert.deepEqual(optionButtons([ws(3)]), []);
 });

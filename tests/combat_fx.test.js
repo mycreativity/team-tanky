@@ -415,3 +415,26 @@ test('an mg shell stays in the burst tail until its last tracer lands, then goes
   trackBursts(tail, many, 10, () => true);
   assert.equal(tail.size, BURST_TAIL_MAX);
 });
+
+test('backblast (story 01): a Scorpion launch throws dust behind the muzzle, back along the shot, fewer on a phone preset', async () => {
+  const { createFx, emitBackblast, BACKBLAST, FX_PRESET, setThin, viewThin } = await import('../src/render/combat_fx.js');
+  const fx = createFx();
+  let r = 0;
+  const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const n = emitBackblast(fx, 10, 20, 1, 0, 0, rand);
+  assert.equal(n, BACKBLAST.count);
+  let found = 0;
+  const pool = fx.matte;
+  for (let i = 0; i < pool.x.length; i++) {
+    if (pool.kind[i] !== -1) {
+      found++;
+      assert.ok(pool.x[i] < 10 - BACKBLAST.behind + 0.6, 'behind the muzzle');
+      assert.ok(pool.vx[i] < 0, 'thrown back, against the shot');
+    }
+  }
+  assert.equal(found, n);
+  const low = Object.values(FX_PRESET).reduce((a, p) => (p.scale < a.scale ? p : a));
+  const phone = createFx({ scale: low.scale });
+  setThin(phone, viewThin(40, low.thinFloor));
+  assert.ok(emitBackblast(phone, 0, 0, 0, 1, 0, rand) < n, 'fewer puffs on the phone preset, zoomed in');
+});

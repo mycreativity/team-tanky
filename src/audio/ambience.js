@@ -67,7 +67,7 @@ export function ambienceLevels(share, groundY, viewWidth, out) {
 // ---- Engines
 
 export const ENGINE_SLOTS = 4;
-export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7, buggy: 12 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind)
+export const ENGINE_TOP = { light: 9, heavy: 6, salvage: 7, buggy: 12, artillery: 6.5 }; // m/s: the engine at its highest pitch (tests/kinds.test.js: one entry per kind)
 const IDLE_TO_DRIVE = 1.5; // m/s over which the idle loop gives way to the driving loop
 const ENGINE_PITCH = { buggy: 1.25 }; // the Hare reuses the light engine loops, a higher version of them
 const IDLE_RATE = [0.95, 1.05], DRIVE_RATE = [0.8, 1.3]; // playback rate at standstill and at ENGINE_TOP

@@ -55,6 +55,28 @@ const SALVAGE = {
   pushSpeed: `Speed in m/s at which the ${U.salvage} shoves aside a wreck its body overlaps (wrecks never block it). Higher: wrecks are pushed away faster.`,
   pushSlow: 'Share of its speed it keeps while shoving a wreck (0.5 = half). Higher: shoving barely slows it; lower: it crawls through wrecks.',
 };
+// The Scorpion (story 01): manual rocket artillery; its own lines where the tank line does not fit.
+const ARTILLERY = {
+  hp: `Health of the ${U.artillery}. Weaker than a ${U.light}: it must stay behind the line, escorted.`,
+  range: `How far the ${U.artillery} can fire, in metres (1000: the whole island, owner). It fires only at a ground point the player orders, never by itself.`,
+  minRange: `Metres round the ${U.artillery} inside which it cannot fire (a safety distance). Higher: easier to rush; 0: it may fire at its own feet.`,
+  damage: `Health one rocket takes off a unit right where it lands (splashShare 1); it falls to 0 at the edge of the splash. Higher: deadlier volleys.`,
+  volley: `Rockets in one volley. Owner: 2. Higher: each fire order does more.`,
+  rackVolley: `Rockets in one volley once the side's Workshop has the Rocket rack (level 3). Owner: 3.`,
+  volleyGap: 'Seconds between two rockets of a volley. Higher: a slower ripple; 0: all at once.',
+  reload: `Seconds after a volley before the ${U.artillery} can fire again (owner: long). Higher: fewer volleys; lower: a rocket rain.`,
+  shellSpeed: 'Speed of the rockets in m/s along their high curve. Higher: shorter flights, harder to dodge; lower: time to drive out of the way.',
+  arc: 'How high the rockets arc, as a share of the distance (the apex above the straight line). Higher: steeper, longer flights. Looks and flight time.',
+  spreadBase: 'Metres round the aim point a rocket may land at any distance. Higher: less precise.',
+  spreadPerM: 'Extra metres of spread per metre of distance to the aim point (0.02: 8 m more at 400 m). Higher: far volleys scatter more.',
+  splash: 'Radius in metres round a landing rocket within which enemy units and buildings take damage. Higher: hits more of a group.',
+  splashShare: 'Share of the rocket damage at the very centre of the splash (it falls to 0 at the edge). 1: the full damage.',
+  buildingShare: 'Share of its damage a rocket does to buildings and the HQ (owner: half). Higher: sieges are quicker.',
+  deployTime: `Seconds the ${U.artillery} takes to unfold (legs out, then the pod up) before it can fire. Higher: slower to bring into action.`,
+  foldTime: `Seconds it takes to fold back (pod down, legs in) before it can drive. Higher: harder to get away after a volley.`,
+  revealTime: `Seconds the enemy sees the ${U.artillery} after each volley, wherever it stands (a launch is hard to hide). 0: it stays hidden in the fog.`,
+  crater: 'Radius in metres of the crater a rocket digs. Looks only.',
+};
 
 const E = {
   damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
@@ -86,6 +108,11 @@ const E = {
   'vision.heavy': `Metres round a ${U.heavy} that its side can see. Higher: ${U.heavy}s spot enemies sooner.`,
   'vision.salvage': `Metres round a ${U.salvage} that its side can see. Higher: ${U.salvage}s spot danger sooner.`,
   'vision.buggy': `Metres round a ${U.buggy} that its side can see: the farthest of all units. Higher: a better scout.`,
+  'vision.artillery': `Metres round a ${U.artillery} that its side can see: small (owner), it needs a scout to find targets.`,
+  'cost.artillery': `Price of a ${U.artillery} (needs the Workshop at level 2). Higher: rarer artillery.`,
+  'buildTime.artillery': `Seconds the Workshop needs to build one ${U.artillery}. Higher: it arrives later.`,
+  'structure.workshop.rackCost': `Price of the Rocket rack, the Workshop upgrade at level 2 that makes it level 3: ${U.artillery} volleys of artillery.rackVolley rockets. Higher: the bigger volley comes later.`,
+  'structure.workshop.rackTime': 'Seconds the Rocket rack upgrade takes. The Workshop keeps working meanwhile.',
   'vision.base': 'Metres round the own base that its side always sees. Higher: attackers are spotted further out.',
   'vision.workshop': 'Metres round a finished Workshop that its side sees (both levels). Higher: a Workshop doubles as a watch post.',
   'structure.workshop.hp': 'Health of the Workshop at level 1 (the upgrade adds structure.workshop.upgradeHp). The HQ has 1500. Higher: harder to raid.',
@@ -159,7 +186,7 @@ const E = {
 
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-const KIND_EXPLAIN = { salvage: SALVAGE }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { salvage: SALVAGE, artillery: ARTILLERY }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];

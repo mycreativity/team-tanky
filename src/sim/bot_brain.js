@@ -4,14 +4,18 @@
 // the model is read and run by onnx.js, never by an async runtime, so a match stays the same for the same seed.
 //
 // The data contract (ai/ai_schema.json, the same for Unity): OBSERVATION and ACTIONS below, in this order. A test keeps the JSON equal
-// to these lists. Adding a unit kind (kinds.js) adds its buy action and its count entries: bump SCHEMA_VERSION, re-record, retrain.
+// to these lists. The lists use MODEL_KINDS, the kinds the committed model was trained on (schema version 1), not kinds.js: a kind added
+// since (the Scorpion, story 01) is left out, so the model keeps its shape and is not retrained for it; the rule overlay in bot.js plays
+// that kind. Adding a kind to the model: add it to MODEL_KINDS (its buy action and its count entries), bump SCHEMA_VERSION, re-record, retrain.
 
 import { RULES } from './rules.js';
-import { KINDS, UNIT_KINDS } from './kinds.js';
+import { KINDS } from './kinds.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
 export const SCHEMA_VERSION = 1;
+/** The unit kinds of the schema (and of ai/rts_bot.onnx): the trained ones, in kinds.js order. Not the Scorpion ('artillery'): see the header. */
+export const MODEL_KINDS = ['light', 'heavy', 'salvage', 'buggy'];
 export const MACRO_EVERY = 1.5; // seconds between two macro decisions
 export const SALVAGE_MAX = 2; // salvage tanks alive at most (a mask)
 export const BUGGY_MAX = 2; // scouts alive at most (a mask)
@@ -30,7 +34,7 @@ const STRUCT = () => RULES.structure;
 export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 
 /** The actions, in output order. */
-export const ACTIONS = ['wait', ...UNIT_KINDS.map((k) => `buy_${k}`), 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout'];
+export const ACTIONS = ['wait', ...MODEL_KINDS.map((k) => `buy_${k}`), 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout'];
 export const ACTION = Object.fromEntries(ACTIONS.map((a, i) => [a, i]));
 export const TURRET_OF = { place_gun_turret: 'gunTurret', place_rocket_turret: 'rocketTurret' };
 
@@ -44,8 +48,8 @@ const FEATURES = [
   ...PHASES.map((s) => [`phase_${s}s`, `1 once the match is ${s} s old`, (f) => +(f.now >= s)]),
   ['own_hq_hp', 'own HQ health share', (f) => f.hqHp],
   ['enemy_hq_hp', 'enemy HQ health share', (f) => f.foeHqHp],
-  ...UNIT_KINDS.map((k) => [`own_${k}`, `own live ${k} units (also in a door) / COUNT_SCALE`, (f) => (f.own[k] ?? 0) / COUNT_SCALE]),
-  ...UNIT_KINDS.map((k) => [`enemy_${k}`, `enemy ${k} units in sight or seen lately / COUNT_SCALE`, (f) => (f.foe[k] ?? 0) / COUNT_SCALE]),
+  ...MODEL_KINDS.map((k) => [`own_${k}`, `own live ${k} units (also in a door) / COUNT_SCALE`, (f) => (f.own[k] ?? 0) / COUNT_SCALE]),
+  ...MODEL_KINDS.map((k) => [`enemy_${k}`, `enemy ${k} units in sight or seen lately / COUNT_SCALE`, (f) => (f.foe[k] ?? 0) / COUNT_SCALE]),
   ['queue_busy', '1 when a unit is in the own build queue', (f) => +(f.pending > 0)],
   ['unit_room', '(RULES.unitCap - live - queued) / RULES.unitCap', (f) => (RULES.unitCap - f.live - f.pending) / RULES.unitCap],
   ['fighting', 'own gun units taking orders and not pulled back / COUNT_SCALE', (f) => f.fighting / COUNT_SCALE],
@@ -71,8 +75,8 @@ const FEATURES = [
   ['wrecks', 'salvageable wrecks on the map / 5', (f) => f.wrecks / 5],
   ['buggy_ready', '1 when a lost scout may be replaced', (f) => +(f.now >= f.buggyAt)],
   ['idle_scouts', 'own scouts waiting at home / BUGGY_MAX', (f) => f.idleScouts / BUGGY_MAX],
-  ...UNIT_KINDS.map((k) => [`afford_${k}`, `1 when money minus repair owed pays a ${k}`, (f) => +canAfford(f.money - f.owed, k)]),
-  ...UNIT_KINDS.map((k) => [`spare_${k}`, `1 when money minus repair owed minus SPARE pays a ${k}`, (f) => +canAfford(f.money - f.owed - SPARE, k)]),
+  ...MODEL_KINDS.map((k) => [`afford_${k}`, `1 when money minus repair owed pays a ${k}`, (f) => +canAfford(f.money - f.owed, k)]),
+  ...MODEL_KINDS.map((k) => [`spare_${k}`, `1 when money minus repair owed minus SPARE pays a ${k}`, (f) => +canAfford(f.money - f.owed - SPARE, k)]),
   ['afford_workshop', '1 when money pays the Workshop', (f) => +(f.money >= STRUCT().workshop.cost)],
   ['spare_upgrade', '1 when money minus owed minus SPARE pays the upgrade', (f) => +(f.money - f.owed - SPARE >= STRUCT().workshop.upgradeCost)],
   ['spare_gun_turret', '1 when money minus owed minus SPARE pays a gun turret', (f) => +(f.money - f.owed - SPARE >= STRUCT().gunTurret.cost)],

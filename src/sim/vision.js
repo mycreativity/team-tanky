@@ -7,7 +7,8 @@
 // props and wrecks do not hide anything, and a ridge narrower than VISION_CELL can slip between two samples.
 //
 // visibleTo(match, side, x, z)       is the point in the side's vision? side null: always (spectator)
-// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo
+// seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo, or while it is revealed: a Scorpion for
+//                                    RULES.artillery.revealTime s after each volley (`revealUntil`, artillery.js), wherever it is
 // eventVisibleTo / maskEvent         which events a side is told of, and what a told event still hides
 // buildVisionGrid(match, side, out)  fills `out` ({cell, nx, nz, minX, minZ, data: Uint8Array})
 //                                    with 255 inside the union and 0 outside, one value per cell
@@ -89,7 +90,7 @@ export function visibleTo(match, side, x, z) {
 }
 
 export function seesTank(match, side, tank) {
-  return side !== 0 && side !== 1 || tank.side === side || visibleTo(match, side, tank.x, tank.z);
+  return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z);
 }
 
 /** A grid for the level of `match`, ready for buildVisionGrid. */
@@ -165,6 +166,11 @@ export function eventVisibleTo(match, side, e) {
       return visibleTo(match, side, e.x, e.z);
     }
     case 'miss': case 'wreckMoved': return visibleTo(match, side, e.x, e.z);
+    case 'deploy': { // the Scorpion unfolds or folds (artillery.js): its side, or where the side sees it (a revealed one too)
+      if (e.side === side) return true;
+      const t = match.tanks.find((k) => k.id === e.id);
+      return !!t && seesTank(match, side, t);
+    }
     case 'halted': case 'salvaged': case 'built': {
       if (e.side === side) return true;
       const t = match.tanks.find((k) => k.id === e.id);
@@ -186,7 +192,7 @@ export function eventVisibleTo(match, side, e) {
       return !!t && visibleTo(match, side, t.x, t.z);
     }
     case 'dropped': case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
-    default: return true; // queued, ended
+    default: return true; // queued, ended. A new event type must get its own case above (story 01's 'deploy' has one)
   }
 }
 

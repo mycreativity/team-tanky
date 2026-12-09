@@ -35,7 +35,7 @@ test('both queues count against the cap and show their own head', () => {
   assert.equal(q.progress, 0.5); assert.equal(q.wsProgress, 0);
 });
 
-test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgrading), none at level 2; no Repair for a building', () => {
+test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgrading), at level 2 the Rocket rack instead (story 01), none at level 3; no Repair for a building', () => {
   const ws = { id: 1001, building: true, kind: 'workshop', level: 1, upgrade: 0, built: 1, ruin: false, hp: 10 };
   const b = optionButtons([ws]);
   assert.deepEqual(b.map((x) => x.id), ['upgrade']);
@@ -43,7 +43,8 @@ test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgradin
   assert.equal(b[0].short, true);
   assert.equal(b[0].busy, false);
   assert.equal(optionButtons([{ ...ws, upgrade: 0.3 }])[0].busy, true);
-  for (const other of [{ level: 2 }, { built: 0.5 }, { ruin: true }]) assert.deepEqual(optionButtons([{ ...ws, ...other }]), []);
+  assert.deepEqual(optionButtons([{ ...ws, level: 2 }]).map((x) => x.id), ['rack']);
+  for (const other of [{ level: 3 }, { built: 0.5 }, { ruin: true }]) assert.deepEqual(optionButtons([{ ...ws, ...other }]), []);
 });
 
 test('the Workshop status line: upgrade progress, else its queue', () => {
@@ -62,10 +63,14 @@ test('moment lines: Workshop ready, and upgraded (wins); only for your side', ()
 
 test('the model: level 2 parts hidden at level 1, rising with the scaffold while upgrading, whole at level 2', () => {
   const base = { level: 1, upgrade: 0, built: 1, ruin: false };
-  assert.deepEqual(workshopLook(base), { lvl2: false, cut: 0, arm: false, swing: false, scaffold: false });
+  assert.deepEqual(workshopLook(base), { lvl2: false, cut: 0, arm: false, swing: false, scaffold: false, rack: 0 });
   const up = workshopLook({ ...base, upgrade: 0.5 });
-  assert.deepEqual(up, { lvl2: true, cut: 0.5, arm: true, swing: true, scaffold: true });
-  assert.deepEqual(workshopLook({ ...base, level: 2 }), { lvl2: true, cut: 1, arm: true, swing: false, scaffold: false });
+  assert.deepEqual(up, { lvl2: true, cut: 0.5, arm: true, swing: true, scaffold: true, rack: 0 });
+  assert.deepEqual(workshopLook({ ...base, level: 2 }), { lvl2: true, cut: 1, arm: true, swing: false, scaffold: false, rack: 0 });
+  // story 01: the Rocket rack (level 3) rises on the annex while bought from level 2, the level-2 look stays
+  assert.deepEqual(workshopLook({ ...base, level: 2, upgrade: 0.4 }), { lvl2: true, cut: 1, arm: true, swing: true, scaffold: true, rack: 0.4 });
+  assert.deepEqual(workshopLook({ ...base, level: 3 }), { lvl2: true, cut: 1, arm: true, swing: false, scaffold: false, rack: 1 });
+  assert.equal(workshopLook({ ...base, level: 2, upgrade: 0.4, ruin: true }).rack, 0, 'a ruin shows no rack rising');
   assert.equal(workshopLook({ ...base, built: 0.5 }).lvl2, false);
   assert.equal(workshopLook({ ...base, upgrade: 0.5, ruin: true }).scaffold, false);
 });
