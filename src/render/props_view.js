@@ -886,6 +886,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   // static caster (the cached sun map is drawn again) and costs nothing per frame. The meshes are kept per prop id
   // (a new match reuses them) and their matrices written in place: no allocation per frame.
   const falls = new Map(); // id -> {p, t, dx, dz, state: 'wait' | 'fall' | 'rest', meshes, pivot, lift, rest, removeMover}
+  const moving = new Set(); // the falls not at rest yet: the only ones setFalls looks at every frame
+  let settleFrames = 0; // frames still to draw after a fall came to rest (the cached sun map takes it on the next one)
   const fallMeshes = new Map(); // id -> {meshes, base: [Matrix4 per mesh], height, halfWidth}
   let fallList = null, fallCount = 0;
   const _fq = new THREE.Quaternion(), _fa = new THREE.Vector3(), _fm = new THREE.Matrix4(), _ft = new THREE.Matrix4();
@@ -929,7 +931,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     for (let i = 0; i < meshes.length; i++) {
       meshes[i].instanceMatrix.array.set(_fm.multiplyMatrices(_ft, base[i]).elements);
       meshes[i].instanceMatrix.needsUpdate = true;
-      meshes[i].boundingBox = null; // the movers' shadow map fits round it (stage.updateMovers)
+      meshes[i].computeBoundingBox(); // in place (its Box3 is reused): the movers' shadow map fits round it (stage.updateMovers)
     }
   }
 
@@ -946,6 +948,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
         if (ids.has(id)) continue;
         group.remove(f.meshes.group);
         f.removeMover?.();
+        moving.delete(f);
         if (f.state !== 'wait') { setHidden(id, false); for (const m of f.meshes.meshes) opts.dropCaster?.(m); }
         falls.delete(id);
       }
@@ -968,12 +971,13 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           a.needsUpdate = true;
         }
         falls.set(e.id, f);
+        moving.add(f);
       }
     }
+    if (settleFrames > 0) settleFrames--;
     let falling = false;
     const time = RULES.trees.fallTime;
-    for (const f of falls.values()) {
-      if (f.state === 'rest') continue;
+    for (const f of moving) {
       const u = (now - f.t) / time;
       if (f.state === 'wait') {
         if (u < 0) { falling = true; continue; } // a chain's next pine: still standing
@@ -985,12 +989,14 @@ export async function createPropsView(level, quality = {}, opts = {}) {
       poseFall(f, fallAngle(u, f.rest));
       if (fallSettled(u)) {
         f.state = 'rest';
+        moving.delete(f);
+        settleFrames = 2; // this frame and the next: the loop stays awake until the sun map has the lying tree
         f.removeMover?.(); f.removeMover = null;
         for (const m of f.meshes.meshes) if (m.castShadow) opts.staticCaster?.(m);
         opts.onChange?.(); // the cached sun map takes the lying tree
       } else falling = true;
     }
-    return falling;
+    return falling || settleFrames > 0;
   }
 
   /** Reorders every mesh of `lod` to its new order (slot -> instance) from the prop-order arrays. */
@@ -1183,7 +1189,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   return {
     group, models, setHidden, update, stats, setFalls,
     /** True while a felled pine is still falling (or waiting to: a chain). */
-    get falling() { for (const f of falls.values()) if (f.state !== 'rest') return true; return false; },
+    get falling() { return moving.size > 0 || settleFrames > 0; }, // also a frame or two after a fall settled (setFalls)
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
