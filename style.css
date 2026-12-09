@@ -671,7 +671,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   opacity: 0.9;
 }
 #play-overlay button {
-  height: 52px;
+  height: calc(var(--tap) + 8px); /* 52 px */
   min-width: 140px;
   margin-top: 6px;
   padding: 0 var(--space-6);
@@ -679,7 +679,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   border-radius: var(--radius-xl);
   background: rgba(var(--ink-rgb), 0.92);
   color: var(--ink-dark);
-  font: 700 var(--text-cta)/52px var(--font-ui);
+  font: 700 var(--text-cta)/calc(var(--tap) + 8px) var(--font-ui);
   cursor: pointer;
   touch-action: manipulation;
 }
