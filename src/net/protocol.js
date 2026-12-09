@@ -50,7 +50,7 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, hq, structures, result, stats, stamps}
+//    money, rate, hq, structures, felled, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
 //   {type: 'snap', t, tanks, routes, shells, money, rate, hq, structures, time, events, stamps}
@@ -103,6 +103,14 @@
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
 //            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
+//   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
+//            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
+//            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Like craters,
+//            only where the receiver sees (vision.js eventVisibleTo): a pine felled in the fog would give a Bison or its
+//            shell away. For a player the list is its fog memory's (below): the pines it saw fall or has seen down since;
+//            one felled in the fog stands on its page until its spot is seen, then arrives as a 'felled' event with its
+//            real start time (drawn down at once). A spectator, and everyone after the result, gets all of them. A page
+//            from before the field reads none; an older server sends none (decodeFull: an empty list)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
@@ -119,7 +127,7 @@
 // or null, index 12 = 1), `wrecks`, `craters`, `soot` and `hq` (the enemy's) are as last seen, `stamps` come
 // from the side's own track log (stamps made in the fog are appended once seen), `ghosts` (full and snap) are
 // tank tuples of the remembered enemy units, a snap carries `wrecks` only when the side's known wrecks changed,
-// and 'crater' / 'soot' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
+// and 'crater' / 'soot' / 'felled' events made in the fog arrive once seen. Without a memory (a spectator) all is live.
 // decodeSnap and decodeFull turn the tuples back into objects for the page.
 
 import { STAMP_FLOATS } from '../sim/drive.js';
@@ -290,6 +298,7 @@ function structuresFor(match, side, memory = null) {
   return out;
 }
 
+const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
 
@@ -338,6 +347,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     buildWs: buildWsOf(match, side),
     hq: hqOf(match, mem),
     structures: structuresFor(match, side, mem),
+    felled: (mem ? mem.felled : match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
     stamps: stampsFrom(mem ? mem.tracks : match.tracks, 0),
@@ -354,7 +364,7 @@ export function encodeSnap(match, events, fromStamp, side = null, memory = null)
   const wrecks = seat && match.result ? match.wrecks : mem?.wrecksChanged ? mem.wrecks : null; // the result: all live
   const told = (events ?? []).filter( // the other side's buys and what the fog hides are not sent
     (e) => (e.type !== 'queued' || side === null || e.side === side) && eventVisibleTo(match, side, e)).map((e) => (e.type === 'ended' ? { ...roundDeep(e), stats: statsOf(match, side) } : roundDeep(maskEvent(match, side, e))));
-  if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters and soot made in the fog, seen now
+  if (mem) for (const e of mem.fresh) told.push(roundDeep(e)); // craters, soot and felled pines made in the fog, seen now
   return {
     type: 'snap',
     t: r3(match.time), time: clock(match),
@@ -404,5 +414,6 @@ export function decodeFull(msg) {
     wrecks: msg.wrecks.map(decodeWreck),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
     soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
+    felled: (msg.felled ?? []).map((a) => ({ id: a[0], t: a[1], dx: a[2], dz: a[3] })),
   };
 }

@@ -213,3 +213,31 @@ test('the gap between two tors stays open', () => {
   assert.equal(regionAt(nav, mid.x, mid.z), regionAt(nav, home.x, home.z), 'the gap joins the open ground');
   assert.ok(segmentClear(nav, { x: mid.x, z: mid.z - 15 }, { x: mid.x, z: mid.z + 15 }), 'a straight line through the gap');
 });
+
+test('fellable pines (issue #33): segmentPassable and fellRegions open them for a felling kind only, and its route pays for every pine it cuts', async () => {
+  const { buildNavGrid: build, fellRegions, segmentPassable } = await import('../src/world/navgrid.js');
+  const { markFellable } = await import('../src/sim/trees.js');
+  const { RULES } = await import('../src/sim/rules.js');
+  // A cliff wall with a gap closed by one lone pine.
+  const level = fixtureLevel({ cliffs: [{ x0: 236, x1: 244, z0: 0, z1: 136 }, { x0: 236, x1: 244, z0: 144, z1: 400 }], props: [{ kind: 'pine_dense_a', x: 240, z: 140 }] });
+  const n = build(level);
+  markFellable(n, level); relabelRegions(n);
+  const a = { x: 200, z: 140 }, b = { x: 280, z: 140 };
+  assert.ok(!segmentClear(n, a, b) && segmentPassable(n, a, b));
+  assert.notEqual(regionAt(n, a.x, a.z), regionAt(n, b.x, b.z), 'the plain regions stay split');
+  assert.equal(regionAt(n, a.x, a.z, fellRegions(n)), regionAt(n, b.x, b.z, fellRegions(n)), 'one felling region');
+  assert.equal(findNavPath(n, a, b), null, 'no way for a kind that never fells');
+  const heavy = { uphillK: RULES.heavy.uphillK, waterFactor: 1, fell: true };
+  const r = findNavPath(n, a, b, heavy);
+  assert.equal(r.fells, 1, 'one pine felled');
+  assert.ok(Math.abs(r.cost - (80 / 7 + RULES.trees.fellCost + RULES.trees.fallTime)) < 0.5, `paid once: ${r.cost}`);
+  // Open ground past a lone pine: the felling kind's route never clips its cells (no diagonal corner cut).
+  const open = fixtureLevel({ props: [{ kind: 'pine_dense_a', x: 240, z: 141.3 }] });
+  const m = build(open);
+  markFellable(m, open); relabelRegions(m);
+  for (const [p, q] of [[{ x: 200, z: 120 }, { x: 280, z: 160 }], [{ x: 200, z: 160 }, { x: 280, z: 120 }], [{ x: 200, z: 141 }, { x: 280, z: 141 }]]) {
+    const f = findNavPath(m, p, q, { ...heavy });
+    assert.equal(f.fells, 0, 'round the pine');
+    for (let i = 1; i < f.points.length; i++) assert.ok(segmentClear(m, f.points[i - 1], f.points[i]), 'over drivable cells only');
+  }
+});

@@ -469,3 +469,20 @@ test('a building\'s build progress and hit points ease towards the newest messag
   const r = v.frame(102.26).structures[0];
   assert.equal(r.hp, 0); assert.equal(r.built, 1); assert.equal(r.ruin, true);
 });
+
+test('felled pines (issue #33): from the full state, then from the due felled events; an older full without them reads none; a new match clears them', () => {
+  const v = createOnlineView();
+  v.applyFull(full({ felled: [['p7', 2.5, 1, 0]] }), 100);
+  assert.deepEqual(v.frame(100.2).felled, [{ id: 'p7', t: 2.5, dx: 1, dz: 0 }]);
+  v.applySnap(snap(5.2, { events: [{ type: 'felled', id: 'p9', t: 5.2, dx: 0, dz: -1, x: 1, z: 2 }] }), 100.25);
+  let f;
+  for (let w = 100.3; w < 101.5; w += 0.1) f = v.frame(w);
+  assert.deepEqual(f.felled.map((e) => e.id), ['p7', 'p9']);
+  assert.deepEqual(f.felled[1], { id: 'p9', t: 5.2, dx: 0, dz: -1 });
+  const before = f.felled;
+  v.applySnap(snap(5.4, { events: [{ type: 'felled', id: 'p9', t: 5.2, dx: 0, dz: -1, x: 1, z: 2 }] }), 100.45);
+  for (let w = 101.5; w < 102; w += 0.1) f = v.frame(w);
+  assert.equal(f.felled, before, 'a repeat changes nothing');
+  v.applyFull(full({ t: 1, stamps: stamps(0, 0) }), 103); // a new match, from a server without the field
+  assert.deepEqual(v.frame(103.2).felled, []);
+});
