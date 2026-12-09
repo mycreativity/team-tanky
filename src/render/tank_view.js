@@ -123,6 +123,7 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
+const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RING_SEGMENTS = 40;
 const HATCH_METRES = 1.1; // the spacing of a selection fill's diagonal lines
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -783,6 +784,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
   const fires = []; // {id, x, z, r} of the selected Scorpions with a pending fire order (story 01: the point and its scatter disc)
+  let aimRings = []; // story 01: [{x, z, r}] the min-range rings of the Scorpions being aimed (ui/aim.js aimRings)
   let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
@@ -1153,6 +1155,10 @@ export function createTankView(stage, level, models, opts = {}) {
         for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
       }
     }
+    for (const a of aimRings) { // story 01: no fire point inside: a dashed red ring at minRange round each Scorpion being aimed
+      const step = (Math.PI * 2) / AIM_RING.dashes;
+      for (let k = 0; k < AIM_RING.dashes; k++) m.arc(a.x, a.z, a.r, AIM_RING.minPx, AIM_RING.halfPx, REFUSED, AIM_RING.alpha, k * step, (k + 1 - AIM_RING.gap) * step);
+    }
     for (let i = 0; i < fireCount; i++) {
       const f = fires[i];
       if (!selection.has(f.id)) continue;
@@ -1192,6 +1198,13 @@ export function createTankView(stage, level, models, opts = {}) {
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);
+      drawGround();
+    },
+    /** Story 01: the min-range rings while aiming ([{x, z, r}], ui/aim.js aimRings; [] none). Redraws only when they change. */
+    setAimRings(rings) {
+      const same = rings.length === aimRings.length && rings.every((a, i) => a.x === aimRings[i].x && a.z === aimRings[i].z && a.r === aimRings[i].r);
+      if (same) return;
+      aimRings = rings.map((a) => ({ ...a }));
       drawGround();
     },
     /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused). */

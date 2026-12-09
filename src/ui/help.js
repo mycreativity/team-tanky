@@ -17,7 +17,7 @@ export const ROLE = {
   heavy: 'Heavy tank: long range, holds ground. Built at the Workshop.',
   salvage: 'Salvage tank: tows wrecks and scrap home for money. Starts in Automatic.',
   buggy: 'Scout: very fast, sees far ahead, light gun.',
-  artillery: 'Rocket artillery: fires only where you tell it. Deploy, tap [Fire], tap the ground anywhere. Sees little; the enemy sees it for a moment after each volley. Built at an upgraded Workshop.',
+  artillery: 'Rocket artillery, long range only: fires only where you tell it, at ground you see now. Scout first (a Hare), deploy, tap [Fire], tap the ground. Sees little; the enemy sees it for a moment after each volley. One at a time, built at an upgraded Workshop.',
 };
 export const STRUCTURE_ROLE = {
   workshop: 'Builds the Bison and repairs it; upgrade it for stronger tanks.',
@@ -30,7 +30,7 @@ const OPTION = {
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${RULES.structure.workshop.upgradeCost}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${RULES.structure.workshop.rackCost}; lost with the Workshop.`,
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). It fires only deployed; a move order folds it first (${RULES.artillery.foldTime} s).`,
-  fire: () => `Fire: then tap the ground anywhere on the island, also under the fog, at least ${RULES.artillery.minRange} m away. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
+  fire: () => `Fire: then tap ground you see now (not in the fog: scout it first), at least ${RULES.artillery.minRange} m away (the red ring), as far as the whole island. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
 };
 
 /** Every key a button may have (for the test that each one has a text). */

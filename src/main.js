@@ -142,6 +142,7 @@ import { createBuildMode } from './ui/build_mode.js';
 import { orderSalvage, orderAuto } from './sim/salvage.js';
 import { orderRepair } from './sim/repair.js';
 import { orderFire, orderDeploy } from './sim/artillery.js';
+import { AIM_NOTES, AIM_NOTE_S, aimRings } from './ui/aim.js';
 import { createHealthBars, healthBarInto, hqBarInto, hqTargeted, BAR_MAX, BAR_ABOVE, HQ_BAR_ABOVE } from './ui/health_bars.js';
 import { keepStepping, stillAt } from './sim/stepping.js';
 import { doorWanted, newDoorFlags } from './sim/doors.js';
@@ -528,7 +529,7 @@ async function main() {
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
     if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
-    if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
+    if (play) { fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); fog.setAim(!!play.aiming); } // after the units moved: the island's materials read it when drawn; story 01: aiming hatches the fog
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     soundFrame(time); // after the tanks have moved
@@ -970,7 +971,9 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
   const barItems = Array.from({ length: BAR_MAX }, () => ({ x: 0, y: 0, fill: 1, tone: 'ok' }));
   const selUnits = []; // the selected tanks, for the options bar, reused every frame
   let aim = null; // story 01: the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
-  const optCtx = { aiming: false }; // the options bar's context, reused every frame
+  const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
+  let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
+  const rings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings)
   const routeUnits = []; // the selected tanks whose routes are drawn, reused every frame
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: hqHp, hqHit: false, buildingHit: null, news: null, ws: [null, null] }; // reused every frame
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, menu: null, status: '', options: [] }; // reused every frame
@@ -1151,6 +1154,8 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         for (const t of match.tanks) if (selection.has(t.id)) selUnits.push(t);
         if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
         optCtx.aiming = !!aim;
+        if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
+        tanks.setAimRings(aim ? aimRings(match.tanks.filter((t) => aim.includes(t.id) && t.hp > 0), rings) : []);
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
         if (play.optionsBar.update(selUnits, match.money[side], note, optCtx)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
@@ -1200,12 +1205,13 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
      */
     tap(x, y, now, project, ground) {
       if (build.tapPlace(ground)) return; // placement mode: a tap picks the hex, nothing else
-      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (also under the fog); refused: aim again
+      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (only ground the side sees now, minRange out); refused: aim again, the line says why
         if (!ground) return;
         const result = orderFire(match, side, aim, ground.x, ground.z);
         cues.fire(result.ok ? 'attack' : 'refused');
         tanks.showOrder({ x: ground.x, z: ground.z, ok: result.ok });
-        if (result.ok) { aim = null; wake(); }
+        if (result.ok) { aim = null; optCtx.aimNote = ''; wake(); }
+        else if (AIM_NOTES[result.reason]) { optCtx.aimNote = AIM_NOTES[result.reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; }
         return;
       }
       const foes = match.result ? [] : build.foes(); // enemy buildings: attack targets, as the HQ

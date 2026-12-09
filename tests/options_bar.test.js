@@ -65,7 +65,9 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed and then 
   assert.equal(artilleryStatus(arty(1, 2, { reload: 11.2 })), 'Reloading 12 s');
   assert.equal(artilleryStatus(arty(1, 3)), 'Folding');
   assert.equal(artilleryStatus(arty(1, 2, { volley: { left: 1 } })), 'Firing');
-  assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap the ground');
+  assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap ground you see');
+  assert.equal(artilleryStatus(arty(1, 2), true, 'Scout it first: fire only at ground you see'), 'Scout it first: fire only at ground you see', 'a refused tap\'s reason');
+  assert.equal(artilleryStatus(arty(1, 2), false, 'x'), 'Ready', 'only while aiming');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
   assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${RULES.structure.workshop.upgradeCost}`]]);

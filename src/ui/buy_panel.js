@@ -23,6 +23,9 @@
 //     state counts that queue only). Without a finished Workshop of the kind's needLevel (`wsLevel`: 0 none, 1, 2; an upgrade
 //     under way counts as 1) the button is 'locked': greyed, a small lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
 //     level-1 Workshop) in place of the picture; still tappable (the caller gives the refused cue).
+//   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
+//     has that many alive or in a build queue (ownedOf: the page's own units and queues; the server counts those waiting to drive out
+//     as well and refuses 'max'), its line "Max 1".
 //   - story 11: with the own HQ destroyed (`hqUp` false) a kind bought at the HQ is 'locked' too, its line "Needs HQ" (the match goes
 //     on while a Workshop stands; the sim refuses those buys 'locked').
 // The DOM is written only when a shown value changes (whole money, the rate, a button's state or
@@ -64,23 +67,35 @@ export function liveOf(units, side) {
   return n;
 }
 
-/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked) and the own HQ up or not (`hqUp`). */
-export const isLocked = (kind, wsLevel = Infinity, hqUp = true) => (KINDS[kind]?.buyAt === 'workshop' ? wsLevel < KINDS[kind].needLevel : !hqUp);
+/** Whether the side is at `kind`'s per-side maximum (kinds.js `max`) with `owned` of them alive or queued. */
+export const atMax = (kind, owned = 0) => !!KINDS[kind]?.max && owned >= KINDS[kind].max;
 
-/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level, "Needs HQ" for an HQ kind with the HQ down; '' when not locked. */
-export function lockNote(kind, wsLevel = Infinity, hqUp = true) {
-  if (!isLocked(kind, wsLevel, hqUp)) return '';
-  if (KINDS[kind]?.buyAt !== 'workshop') return 'Needs HQ';
-  return wsLevel >= 1 ? 'Needs Workshop upgrade' : 'Needs Workshop';
+/** Whether `kind` is locked with a Workshop of level `wsLevel` (0: none; Infinity: never locked), the own HQ up or not (`hqUp`) and `owned` of the kind (its max). */
+export const isLocked = (kind, wsLevel = Infinity, hqUp = true, owned = 0) => (KINDS[kind]?.buyAt === 'workshop' ? wsLevel < KINDS[kind].needLevel : !hqUp) || atMax(kind, owned);
+
+/** The locked button's line: "Needs Workshop" without one, "Needs Workshop upgrade" with one of too low a level, "Needs HQ" for an HQ kind with the HQ down, "Max 1" at its maximum; '' when not locked. */
+export function lockNote(kind, wsLevel = Infinity, hqUp = true, owned = 0) {
+  if (!isLocked(kind, wsLevel, hqUp, owned)) return '';
+  if (KINDS[kind]?.buyAt !== 'workshop') return hqUp ? `Max ${KINDS[kind].max}` : 'Needs HQ';
+  if (wsLevel < KINDS[kind].needLevel) return wsLevel >= 1 ? 'Needs Workshop upgrade' : 'Needs Workshop';
+  return `Max ${KINDS[kind].max}`;
+}
+
+/** Units of `kind` of `side` the page knows of: alive among `units`, and in the queues `build` / `buildWs` (the server's ownedCount also counts those waiting to drive out). */
+export function ownedOf(kind, units, side, build = null, buildWs = null) {
+  let n = 0;
+  for (let i = 0; i < (units?.length ?? 0); i++) if (units[i].side === side && units[i].hp > 0 && units[i].kind === kind) n++;
+  for (const b of [build, buildWs]) if (b) for (const q of b.queue) if (q === kind) n++;
+  return n;
 }
 
 /**
  * A buy button's look into `out`: `state` 'locked' | 'full' | 'queue' | 'ready' | 'short' and `fill` (0 to 1, how
  * much of the price `money` covers; 1 when ready or full). `queued`: the queue of the kind's own building; `wsLevel` see the header.
  */
-export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity, hqUp = true) {
+export function buyStateInto(money, live, kind, out, queued = 0, wsLevel = Infinity, hqUp = true, owned = 0) {
   const cost = RULES.cost[kind];
-  out.state = isLocked(kind, wsLevel, hqUp) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
+  out.state = isLocked(kind, wsLevel, hqUp, owned) ? 'locked' : live >= RULES.unitCap ? 'full' : queued >= RULES.buildQueueMax ? 'queue' : canAfford(money, kind) ? 'ready' : 'short';
   out.fill = out.state === 'short' ? Math.max(0, Math.min(1, (Number.isFinite(money) ? money : 0) / cost)) : 1;
   return out;
 }
@@ -215,8 +230,9 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
       queueInfoInto(build, _q, buildWs);
       for (const k of buttons) {
         if (k.at !== open) continue;
-        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel, hqUp);
-        const note = lockNote(k.kind, wsLevel, hqUp);
+        const owned = KINDS[k.kind].max ? ownedOf(k.kind, units, side, build, buildWs) : 0; // story 01: one Scorpion a side
+        const s = buyStateInto(cash, live, k.kind, _s, k.at === 'workshop' ? queuedWs : queued, wsLevel, hqUp, owned);
+        const note = lockNote(k.kind, wsLevel, hqUp, owned);
         if (s.state !== k.state || note !== k.note) {
           k.state = s.state; k.note = note;
           k.b.dataset.state = s.state;
@@ -224,7 +240,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
           if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.startsWith('Max') ? `at most ${KINDS[k.kind].max} at a time` : note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;
