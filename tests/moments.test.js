@@ -127,4 +127,9 @@ test('endStats: a margin under one whole unit shows as one decimal, not as equal
   const rate = (a, b) => endStats([s({ shots: 1000, hits: a }), s({ shots: 1000, hits: b })], 0)[2];
   assert.deepEqual(rate(501, 504), { label: 'Hit rate', you: '50.1%', enemy: '50.4%' });
   assert.deepEqual(rate(500, 600), { label: 'Hit rate', you: '50%', enemy: '60%' });
+  // under a tenth apart: both would show 120.3, so they stay whole (equal) rather than pretend
+  assert.deepEqual(salvage(120.31, 120.39), { label: 'Salvage earned', you: '120', enemy: '120' }, 'no tenth tells them apart: whole, not a fake margin');
+  assert.deepEqual(salvage(120.39, 120.41), { label: 'Salvage earned', you: '120.3', enemy: '120.4' });
+  assert.deepEqual(rate(504, 496), { label: 'Hit rate', you: '50.4%', enemy: '49.6%' }, 'rounds to 50 and 50 whole; the decimals use the same rounding');
+  assert.deepEqual(rate(505, 505), { label: 'Hit rate', you: '51%', enemy: '51%' }, 'equal stays equal');
 });
