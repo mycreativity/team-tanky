@@ -80,31 +80,42 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
+  // What glide and setLevel last scheduled on a param: {t0, v0, v1, t1} (a ramp) or {t0, v0, v1, tau}
+  // (a glide). Its value now is worked out from this, not read from param.value: Firefox may answer
+  // the last value set rather than the automated one, and Chrome answers the last render quantum.
+  // Every automation goes through hold(); a param set by .value directly is never automated after.
+  const shadows = new WeakMap();
+  function shadowValue(param, t) {
+    const s = shadows.get(param);
+    if (!s) return param.value; // never automated: its value is what was set
+    if (s.tau !== undefined) return s.v1 + (s.v0 - s.v1) * Math.exp(-(t - s.t0) / s.tau);
+    return t >= s.t1 ? s.v1 : s.v0 + (s.v1 - s.v0) * (t - s.t0) / (s.t1 - s.t0);
+  }
   /**
-   * Drops what is scheduled on `param` from t on and anchors the value it has at t, so the next
-   * ramp or glide starts there: a glide after a ramp (or a glide) is never overruled by the
-   * earlier ramp's end, and nothing jumps. The value is read before cancelling (after, it would
-   * be the last value set). cancelAndHoldAtTime (not in Safari) keeps a ramp cut half way
-   * exact; it adds no event after a finished ramp, so the setValueAtTime is needed either way
-   * (else the next linear ramp starts from the old event's time: a step).
+   * Drops what is scheduled on `param` from t on and anchors the value it has at t (returned), so
+   * the next ramp or glide starts there: a glide after a ramp (or a glide) is never overruled by
+   * the earlier ramp's end, and nothing jumps. cancelAndHoldAtTime (not in Safari or Firefox)
+   * adds no event after a finished ramp, so the setValueAtTime is needed either way (else the next
+   * linear ramp starts from the old event's time: a step).
    */
   function hold(param, t) {
-    const v = param.value;
+    const v = shadowValue(param, t);
     if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
     else param.cancelScheduledValues(t);
     param.setValueAtTime(v, t);
+    return v;
   }
   /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
   function glide(param, v, tau) {
     if (!(tau > 0)) { setLevel(param, v); return; }
     const t = ctx.currentTime;
-    hold(param, t);
+    shadows.set(param, { t0: t, v0: hold(param, t), v1: v, tau });
     param.setTargetAtTime(v, t, tau);
   }
   /** Ramps `param` to v in `seconds` (RAMP) from where it is now. */
   function setLevel(param, v, seconds = RAMP) {
     const t = ctx.currentTime;
-    hold(param, t);
+    shadows.set(param, { t0: t, v0: hold(param, t), v1: v, t1: t + seconds });
     param.linearRampToValueAtTime(v, t + seconds);
   }
   const running = () => ctx !== null && ctx.state === 'running' && !document.hidden;
