@@ -43,8 +43,8 @@ export function teacher(f, mask) {
   // turret reaches; without this the teacher built 235 gun turrets in 48 duels instead of 29).
   const ws = RULES.structure.workshop, scorpions = f.own.artillery ?? 0;
   if (f.everSalvage && calm && money >= ws.cost && ok('place_workshop')) return ACTION.place_workshop;
-  if (f.ws?.level === 1 && calm && now >= UPGRADE_AT && money >= ws.upgradeCost + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
-  if (ok('buy_scorpion')) return ACTION.buy_scorpion;
+  if (f.ws?.level === 1 && (f.own.buggy ?? 0) > 0 && calm && now >= UPGRADE_AT && money >= ws.upgradeCost + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
+  if ((f.own.buggy ?? 0) > 0 && ok('buy_scorpion')) return ACTION.buy_scorpion; // with a Hare to spot for it (it fires only at what its side sees)
   if (f.ws?.level === 2 && scorpions > 0 && calm && money >= ws.rackCost + RACK_RESERVE + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
   if (hqUp && calm && (f.ws?.built >= 1 || now >= TURRET_AT) && now - f.hqHurtAt <= TURRET_HURT && now - f.threatAt <= TURRET_HURT && f.turrets < RULES.turretCap) {
     const a = now - f.heavySeenAt <= TURRET_SEEN ? 'place_rocket_turret' : 'place_gun_turret';
@@ -88,6 +88,6 @@ function buyChoice(f, calm, hqUp) {
  * UPGRADE_AT, calm, no defence on, an army of STRIKE_MIN not outnumbered, and no Scorpion alive or wanted beyond ARTY_MAX. */
 export function savingScorpion(f, calm) {
   const ws = f.ws;
-  return !!(ws && ws.built >= 1 && ws.level <= 2) && (f.own.artillery ?? 0) < ARTY_MAX && f.needsLevel2 && !f.noArtillery && f.now >= UPGRADE_AT
+  return (f.own.buggy ?? 0) > 0 && !!(ws && ws.built >= 1 && ws.level <= 2) && (f.own.artillery ?? 0) < ARTY_MAX && f.needsLevel2 && !f.noArtillery && f.now >= UPGRADE_AT
     && calm && f.now >= f.defendUntil && f.combat >= SAVE_ARMY && f.foeGuns <= f.combat;
 }

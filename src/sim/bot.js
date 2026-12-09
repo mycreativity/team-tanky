@@ -71,8 +71,9 @@
 // (artyReady: loaded, no order pending, no volley flying, not on the move, no enemy gun within ARTY_FLEE) to fire ({type: 'fire'}, manual
 // only, as a player) at the best of what its side has seen (artyTarget): the middle of the largest group of enemy units in sight now (at
 // least ARTY_GROUP within ARTY_GROUP_R of one another; seen by any unit, the scouts too), else the enemy's last seen vital building: its HQ
-// while it stands, else its seen standing Workshop (lastBuilding), with a little aim noise (artyRng, its own stream). Only points between
-// minRange + ARTY_SPARE and range - ARTY_SPARE from it, so the order is never refused. A packed one unfolds first (artillery.js).
+// while it stands, else its seen standing Workshop (lastBuilding), with a little aim noise (artyRng, its own stream). Only points its side
+// sees right now (vision.js visibleTo, the same rule as a player's: owner, 9 December 2026) between minRange + ARTY_SPARE and range -
+// ARTY_SPARE from it, so the order is never refused. A packed one unfolds first (artillery.js).
 // Its spotter (story 04 scout): while it has a Scorpion, its first scout leaves the tour and holds SCOUT_FRONT m in front of the enemy HQ,
 // over the enemy's muster where a volley lands (falling back as a scout does when hit or threatened); the other scouts tour.
 // Rules the model has no action for (artyGuard, each think):
@@ -113,7 +114,7 @@ import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 import { STRUCTURES, isStructureId, liveStructure, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
-import { seesTank } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
@@ -506,7 +507,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   /** Where Scorpion `t` fires (see the header): {p, group}: a group of enemies in sight, else the enemy's HQ or its last seen vital building; null when none is in its range. */
   function artyTarget(match, t, seenNow, foeHq) {
     const rule = RULES[t.kind];
-    const ok = (p) => { const d = distTo(p, t); return d >= rule.minRange + ARTY_SPARE && d <= rule.range - ARTY_SPARE; };
+    const ok = (p) => { const d = distTo(p, t); return d >= rule.minRange + ARTY_SPARE && d <= rule.range - ARTY_SPARE && visibleTo(match, side, p.x, p.z); }; // as a player: only where its side sees now
     let best = null, bestN = ARTY_GROUP - 1;
     for (const e of seenNow) {
       const near = seenNow.filter((o) => distTo(o, e) <= ARTY_GROUP_R);

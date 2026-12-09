@@ -20,7 +20,7 @@ export const SCHEMA_VERSION = 2;
 export const MODEL_KINDS = ['light', 'heavy', 'salvage', 'buggy'];
 /** The kind each buy action buys (buy_<kind>, and buy_scorpion: the Scorpion, story 01). */
 export const BUY_KIND = { ...Object.fromEntries(MODEL_KINDS.map((k) => [`buy_${k}`, k])), buy_scorpion: 'artillery' };
-export const ARTY_MAX = 1; // Scorpions alive or queued at most (a mask)
+export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at most (kinds.js max: the sim refuses more; a mask)
 export const UPGRADE_FROM = 240; // seconds into the match: the earliest Workshop upgrade (story 06: from minute 4; a mask)
 export const MACRO_EVERY = 1.5; // seconds between two macro decisions
 export const SALVAGE_MAX = 2; // salvage tanks alive at most (a mask)

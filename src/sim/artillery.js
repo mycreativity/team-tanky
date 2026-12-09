@@ -3,9 +3,13 @@
 //
 // Manual fire only. It never picks a target, never chases and takes no attack order (combat.js hasGun is false for a kinds.js
 // `manual` kind, so every auto-aim, soft pick, attack and the bot's combat lists skip it). The player orders a volley at a ground
-// point (orderFire): anywhere on the island (inside the level's rectangle), also under the fog, at least minRange and at most range
-// metres away. Nothing about the point decides the order: only the level's bounds and the unit's own state, so an order tells the
-// player nothing about what stands there.
+// point (orderFire): on the island (inside the level's rectangle), at least minRange and at most range metres away, and only where its
+// side sees right now (vision.js visibleTo: its own units' and buildings' vision this step, not the fog memory; owner, 9 December 2026:
+// scout it first, with a Hare for instance). Refused 'fog' otherwise. What decides an order is only what the player already knows (the
+// level's bounds, its own vision, its unit's place): a refusal tells nothing about what stands there.
+// A pending order (not yet a volley) whose point falls back into the fog, while it deploys or turns, is dropped at that step: no
+// firing blind. The event {type: 'fireLost', id, side, x, z} tells its side (vision.js: its side only). A volley already started
+// fires all its rockets at its point.
 //
 // Deploy (fields on the tank, createTank in drive.js for a manual kind): `deploy` 0 packed, 1 deploying, 2 deployed, 3 folding, and
 // `unfold` 0..1 (0 packed, 1 deployed; the view swings the legs out over the first part, then raises the pod). It fires only when
@@ -40,6 +44,7 @@ import { sampleHeight } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
 import { workshopLevel } from './structures.js';
 import { arcLength } from './combat.js';
+import { visibleTo } from './vision.js';
 
 export const AIM_TOLERANCE = 0.05; // rad; the pod points this close to the fire point to launch (as combat.js)
 const EPS = 1e-6;
@@ -73,7 +78,8 @@ export function onIsland(level, x, z) {
 
 /**
  * The side's Scorpions `ids` fire one volley at (x, z) (see the header). {ok: true, ids} for those that took it, or {ok: false, reason}:
- * 'ended' once there is a result, 'invalid' with no live own Scorpion among the ids, 'island' for a point off the island, 'range'
+ * 'ended' once there is a result, 'invalid' with no live own Scorpion among the ids, 'island' for a point off the island, 'fog' for a
+ * point its side does not see right now, 'range'
  * when the point is inside minRange (or beyond range) of every one of them. A packed one stops and unfolds first; a new order replaces
  * a pending one (not a volley already flying). Nothing changes on a refusal.
  */
@@ -82,6 +88,7 @@ export function orderFire(match, side, ids, x, z) {
   const units = ownManual(match, side, ids);
   if (!units.length) return { ok: false, reason: 'invalid' };
   if (!onIsland(match.level, x, z)) return { ok: false, reason: 'island' };
+  if (!visibleTo(match, side, x, z)) return { ok: false, reason: 'fog' }; // owner, 9 December 2026: only where there is no fog of war
   const took = [];
   for (const t of units) {
     const rule = RULES[t.kind], d = Math.hypot(x - t.x, z - t.z);
@@ -163,6 +170,10 @@ export function stepArtillery(match, t) {
   const rule = RULES[t.kind];
   t.reload = Math.max(0, t.reload - SIM_DT);
   if (t.volley) stepVolley(match, t, rule);
+  if (t.fire && !visibleTo(match, t.side, t.fire.x, t.fire.z)) { // the point fell back into the fog before the volley: no firing blind
+    match.events.push({ type: 'fireLost', id: t.id, side: t.side, x: t.fire.x, z: t.fire.z });
+    t.fire = null;
+  }
   const at = t.volley ?? ((t.deploy === 1 || t.deploy === 2) && t.fire ? t.fire : null);
   const want = at ? Math.atan2(at.z - t.z, at.x - t.x) : t.deploy === 0 || t.deploy === 3 ? t.heading + Math.PI : t.turret;
   const left = turnTurret(t, Math.atan2(Math.sin(want), Math.cos(want)), rule.turretRate);
