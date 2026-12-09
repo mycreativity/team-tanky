@@ -433,6 +433,33 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
   });
 });
 
+test('a felled pine (issue #33): both players get the event whatever their fog, and a reconnect gets it in its full state', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, tokenA } = await twoPlayers(server);
+    const match = server.lobby.match;
+    const { fellableIds, fellNear } = await import('../src/sim/trees.js');
+    const ids = fellableIds(match.level);
+    const pine = match.level.props.find((p) => ids.has(p.id)); // anywhere: trees are public terrain, no fog
+    assert.ok(fellNear(match, pine.x - 1, pine.z, 1, 0, true) >= 1, 'a Bison shell lands 1 m west of it');
+    const seen = (m) => m.events.some((e) => e.type === 'felled' && e.id === pine.id);
+    const [ea, eb] = await Promise.all([a.snap(seen, 'a: the felled event'), b.snap(seen, 'b: the felled event')]);
+    const e = ea.events.find((k) => k.type === 'felled' && k.id === pine.id);
+    assert.deepEqual([e.dx, e.dz], [1, 0], 'away from the impact');
+    assert.ok(eb.events.some((k) => k.type === 'felled' && k.id === pine.id));
+    a.drop();
+    await sleep(300);
+    const a2 = await Client.open(server.port);
+    a2.send({ type: 'hello', token: tokenA });
+    await a2.welcome();
+    const f = await a2.full();
+    const row = f.felled.find((k) => k[0] === pine.id);
+    assert.ok(row, 'in the full state');
+    assert.deepEqual(row.slice(2), [1, 0]);
+    assert.ok(Math.abs(row[1] - match.felled.find((k) => k.id === pine.id).t) < 0.001, 'its start time');
+    a2.close(); b.close();
+  });
+});
+
 test('third visitor gets full', async () => {
   await withServer({}, async (server) => {
     const { a, b } = await twoPlayers(server);

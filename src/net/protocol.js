@@ -50,7 +50,7 @@
 //                    full of the rematch name it as `level`, so a page on the old island moves
 //         'full'     no side, and both sides are taken (a third visitor)
 //   {type: 'full', side, state, level, mode, t, time, tanks, routes, wrecks, shells, craters,
-//    money, rate, hq, structures, result, stats, stamps}
+//    money, rate, hq, structures, felled, result, stats, stamps}
 //       The whole match, for a player: when the match starts, after a reconnect, and on a
 //       rematch. Its `stamps` hold every track stamp so far (from 0); `level` as in the welcome.
 //   {type: 'snap', t, tanks, routes, shells, money, rate, hq, structures, time, events, stamps}
@@ -103,6 +103,11 @@
 //            may know of (src/sim/structures.js): its own, and the enemy's as last seen (fog memory, below; without one:
 //            once seen, then live), in full and snap; positions to the centimetre, hp to 1/100, built and
 //            upgrade to 1/1000, ruin 0 | 1. Their 'placed', 'finished', 'upgrading' and 'upgraded' events follow the same rule (vision.js)
+//   felled   [id, t, dx, dz] per pine felled by a tank, a chain or a shell (issue #33, src/sim/trees.js match.felled): the prop's
+//            id, the match time it began (or begins: a chain's next pine) to fall, t to 1/1000, and the unit direction it falls in,
+//            to 1/1000. Full state only; a snap brings new ones as {type: 'felled', id, t, dx, dz, x, z} events. Trees are public
+//            terrain: every receiver gets all of them, fog or not (the event passes vision.js eventVisibleTo's default). A page
+//            from before the field reads none; an older server sends none (decodeFull: an empty list)
 //   result   null | {winner: 0 | 1 | null, reason}
 //   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
@@ -290,6 +295,7 @@ function structuresFor(match, side, memory = null) {
   return out;
 }
 
+const felledTuple = (f) => [f.id, r3(f.t), r3(f.dx), r3(f.dz)];
 const wreckTuple = (w) => [w.id, w.side, w.kind, r2(w.x), r2(w.z), r3(w.heading), r3(w.turret)];
 const markTuple = (c) => [r3(c.x), r3(c.z), r3(c.r)]; // as their 'crater' / 'soot' events: the page's ledger matches the two by position
 
@@ -338,6 +344,7 @@ export function encodeFull(match, side = null, state = null, level = null, memor
     buildWs: buildWsOf(match, side),
     hq: hqOf(match, mem),
     structures: structuresFor(match, side, mem),
+    felled: (match.felled ?? []).map(felledTuple),
     result: match.result ? { winner: match.result.winner ?? null, reason: match.result.reason } : null,
     stats: statsOf(match, side),
     stamps: stampsFrom(mem ? mem.tracks : match.tracks, 0),
@@ -404,5 +411,6 @@ export function decodeFull(msg) {
     wrecks: msg.wrecks.map(decodeWreck),
     craters: msg.craters.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
     soot: msg.soot.map((a) => ({ x: a[0], z: a[1], r: a[2] })),
+    felled: (msg.felled ?? []).map((a) => ({ id: a[0], t: a[1], dx: a[2], dz: a[3] })),
   };
 }

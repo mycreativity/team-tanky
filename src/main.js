@@ -263,10 +263,12 @@ async function main() {
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
     terrain, models: kitModels, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
-    shadowPass: () => stage.shadowPass,
+    shadowPass: () => stage.shadowPass, addMover: stage.addMover, dropCaster: stage.dropCaster,
   });
   stage.scene.add(props.group);
   stage.setPropHidden = props.setHidden; // a placed building clears the trees under it (structure_view.js)
+  stage.setTreeFalls = props.setFalls; // the pines felled by tanks and shells (issue #33), sandbox and online
+  stage.treesFalling = () => props.falling;
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   const bases = createBaseView(stage, level, await baseModels);
@@ -1048,7 +1050,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /**
@@ -1111,6 +1113,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
       combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
+      stage.setTreeFalls?.(match.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33; trees are public: no fog)
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);

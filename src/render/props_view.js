@@ -76,6 +76,8 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
 import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
+import { fallAngle, fallSettled, restAngle } from './tree_fall.js';
+import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_DISTANCE, PART_MASK_ALL, propFamily,
@@ -863,6 +865,109 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     opts.onChange?.();
   }
 
+  // Felled pines (issue #33; tree_fall.js): the instance is hidden (setHidden: its parts, shadow, blob) once its fall
+  // begins and a mesh of its own near model is drawn instead, turned about its foot along the fall direction. While it
+  // falls it is a mover (opts.addMover: the movers' small shadow map follows it); once it has settled it becomes a
+  // static caster (the cached sun map is drawn again) and costs nothing per frame. The meshes are kept per prop id
+  // (a new match reuses them) and their matrices written in place: no allocation per frame.
+  const falls = new Map(); // id -> {p, t, dx, dz, state: 'wait' | 'fall' | 'rest', meshes, pivot, lift, rest, removeMover}
+  const fallMeshes = new Map(); // id -> {meshes, base: [Matrix4 per mesh], height, halfWidth}
+  let fallList = null, fallCount = 0;
+  const _fq = new THREE.Quaternion(), _fa = new THREE.Vector3(), _fm = new THREE.Matrix4(), _ft = new THREE.Matrix4();
+
+  /** The fall meshes of prop `p` (near model, 'always' material, the foot band off), made once. */
+  function fallMeshesOf(p) {
+    let f = fallMeshes.get(p.id);
+    if (f) return f;
+    const model = models.get(p.kind);
+    if (!model) return null;
+    const d = data.get(p.id), family = propFamily(p.kind), size = modelSize(model);
+    f = { meshes: [], base: [], height: size.height * p.scale, halfWidth: size.halfWidth * p.scale, group: new THREE.Group() };
+    f.group.name = `felled ${p.id}`;
+    for (const part of model.parts) {
+      if (part.name === 'foam') continue;
+      const mesh = buildInstances(part, [p], data, material(family, 'always'));
+      mesh.name = `${p.kind}/${part.name} felled ${p.id}`;
+      mesh.geometry.getAttribute('aGround').array.fill(0); // lying, the whole tree is "near the ground": no darker foot band
+      mesh.castShadow = casters.some((c) => p.kind.startsWith(c));
+      mesh.customDepthMaterial = depthMaterial;
+      mesh.frustumCulled = false; // a single instance; its upright bounding sphere would not hold the lying tree
+      f.base.push(propMatrix(p, d.y ?? p.y, new THREE.Matrix4(), d.normal).multiply(part.matrix));
+      f.meshes.push(mesh);
+      f.group.add(mesh);
+    }
+    fallMeshes.set(p.id, f);
+    return f;
+  }
+
+  /** Writes the pose of fall `f` at angle `a` into its meshes. */
+  function poseFall(f, a) {
+    const k = f.rest > 0 ? Math.min(1, a / f.rest) : 1;
+    _fa.set(f.dz, 0, -f.dx); // up x (dx, 0, dz): turning up about it by +a tips the top along (dx, dz)
+    _fq.setFromAxisAngle(_fa, a);
+    // about the foot: T(pivot + lift) R T(-pivot)
+    _ft.makeTranslation(f.pivot.x, f.pivot.y + f.lift * k, f.pivot.z).multiply(_fm.makeRotationFromQuaternion(_fq));
+    _ft.multiply(_fm.makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
+    const { base, meshes } = f.meshes;
+    for (let i = 0; i < meshes.length; i++) {
+      meshes[i].instanceMatrix.array.set(_fm.multiplyMatrices(_ft, base[i]).elements);
+      meshes[i].instanceMatrix.needsUpdate = true;
+      meshes[i].boundingBox = null; // the movers' shadow map fits round it (stage.updateMovers)
+    }
+  }
+
+  /**
+   * The felled pines `list` ([{id, t, dx, dz}]: sim/trees.js match.felled, or online_view's) at match time `now`.
+   * A pine leaves the list only with a new match: it stands again. Returns true while one is still falling.
+   */
+  function setFalls(list, now) {
+    list ??= [];
+    if (list !== fallList || list.length !== fallCount) { // the sandbox's match.felled grows in place
+      fallList = list; fallCount = list.length;
+      const ids = new Set(list.map((e) => e.id));
+      for (const [id, f] of falls) {
+        if (ids.has(id)) continue;
+        group.remove(f.meshes.group);
+        f.removeMover?.();
+        if (f.state !== 'wait') { setHidden(id, false); for (const m of f.meshes.meshes) opts.dropCaster?.(m); }
+        falls.delete(id);
+      }
+      for (const e of list) {
+        if (falls.has(e.id)) continue;
+        const p = props.find((q) => q.id === e.id);
+        const meshes = p && fallMeshesOf(p);
+        if (!meshes) continue;
+        const d = data.get(p.id), len = Math.hypot(e.dx, e.dz) || 1;
+        const f = { p, t: e.t, dx: e.dx / len, dz: e.dz / len, state: 'wait', meshes, removeMover: null };
+        f.pivot = { x: p.x, y: d.y ?? p.y, z: p.z };
+        f.lift = Math.max(0, d.prop[0] - f.pivot.y) + (p.radius ?? 0) * 0.5;
+        f.rest = restAngle((x, z) => sampleHeight(level, x, z), p.x, p.z, f.pivot.y + f.lift, meshes.height, meshes.halfWidth, f.dx, f.dz);
+        falls.set(e.id, f);
+      }
+    }
+    let falling = false;
+    const time = RULES.trees.fallTime;
+    for (const f of falls.values()) {
+      if (f.state === 'rest') continue;
+      const u = (now - f.t) / time;
+      if (f.state === 'wait') {
+        if (u < 0) { falling = true; continue; } // a chain's next pine: still standing
+        setHidden(f.p.id, true);
+        group.add(f.meshes.group);
+        f.removeMover = opts.addMover?.(f.meshes.group) ?? null;
+        f.state = 'fall';
+      }
+      poseFall(f, fallAngle(u, f.rest));
+      if (fallSettled(u)) {
+        f.state = 'rest';
+        f.removeMover?.(); f.removeMover = null;
+        for (const m of f.meshes.meshes) if (m.castShadow) opts.staticCaster?.(m);
+        opts.onChange?.(); // the cached sun map takes the lying tree
+      } else falling = true;
+    }
+    return falling;
+  }
+
   /** Reorders every mesh of `lod` to its new order (slot -> instance) from the prop-order arrays. */
   function applyOrder(lod, order, n) {
     for (const mesh of lod.meshes) {
@@ -1051,7 +1156,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   }
 
   return {
-    group, models, setHidden, update, stats,
+    group, models, setHidden, update, stats, setFalls,
+    /** True while a felled pine is still falling (or waiting to: a chain). */
+    get falling() { for (const f of falls.values()) if (f.state !== 'rest') return true; return false; },
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
