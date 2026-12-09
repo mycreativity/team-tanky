@@ -58,7 +58,7 @@ The two side colours: CIE76 difference in Lab after the Machado, Oliveira and Fe
 In `docs/cost-log.md` (2026-12-09). Phone preset, a running sandbox fight with the whole HUD on screen: frame interval median 16.70 ms / p95 16.70 ms before, 16.70 / 16.70-16.80 after (vsync-bound both times); WebGL render 4.10-4.23 ms before, 3.82-4.10 ms after. No `backdrop-filter` anywhere. Headless Chrome on the Mac with phone emulation, not a real phone.
 
 ## Tests
-`npm test`: 1295 pass, 0 fail (after the merge of main aefa22e). `tests/kit_tokens.test.js` (new, 7 tests): no literal colour, radius or font family outside the token block; the brand's values; fonts self-hosted with swap and the files exist; WebGL marks mirrored; contrast; colour blindness; icons; the kit's stages repeat the short-screen rules. Updated on purpose: `tests/play_overlay.test.js`, `tests/match_hud.test.js` (new strings), `tests/server_static.test.js` (`.woff2`, the SVG marks).
+`npm test`: 1316 pass, 0 fail (after the second merge of main, dbfcef6). `tests/kit_tokens.test.js` (new, 7 tests): no literal colour, radius or font family outside the token block; the brand's values; fonts self-hosted with swap and the files exist; WebGL marks mirrored; contrast; colour blindness; icons; the kit's stages repeat the short-screen rules. Updated on purpose: `tests/play_overlay.test.js`, `tests/match_hud.test.js` (new strings), `tests/server_static.test.js` (`.woff2`, the SVG marks).
 
 ## Decisions for the owner
 1. **Factions stay paused.** Side colours remain `--you` / `--enemy`; the labels stay You / Enemy, Green / Red, West / East; BRAND.md's team colours and names are not wired.
@@ -73,6 +73,14 @@ In `docs/cost-log.md` (2026-12-09). Phone preset, a running sandbox fight with t
 10. **The box-select rectangle** stays in the side colour.
 11. **On a phone** the end card sits under the match bar instead of over it, and How to play shows its seven drawings in two rows of four so nothing scrolls. `?kit`'s stages repeat those short-screen rules (a media query sees the window, not the stage); a test keeps the two in step.
 12. **Not done**: a `touchstart` listener for `:active` on old iOS (no game code was touched for it); a check on a real phone in sunlight (the owner's iPhone 16 and OnePlus 7).
+
+## Review round 1
+- **Placement line under the confirm button** (shot 04, phone): the line moves to the top (`.hint-top`) while the ghost and its two buttons are in the lower half of the screen, and stays at the bottom otherwise, so the buttons never sit on its words. Checked with the longest name ("Workshop") with the ghost low, in the middle and high. Not changed: with the ghost right under the top edge the two buttons can sit on the match bar, as before.
+- **Edge marker on [Automatic]** (shot 01, phone): the options bar (`#options`) is an edge-marker keep-out; `options_bar.update` returns true when it wrote, and the markers measure again on the next frame (sandbox and online).
+- **End reasons** now match the win rule: "Their HQ and Workshop are destroyed." / "Your HQ and Workshop are destroyed.", the draw "Both sides lost their HQ and Workshop at the same moment. What a finish.", and the lobby's neutral "A side lost its HQ and Workshop."
+- Old strings out of the comments in `src/main.js`, `server/lobby.js`, `src/net/online_game.js`.
+- Settings rows: no row has an icon now (the sound and fullscreen icons stay in the module and the kit). The start card's sticker sits 6 px higher on a phone. The token test also reads the `border-*-radius` longhands.
+- `task-11-shots/review-1-before-after.jpg`: the fixed spots at 844 x 390.
 
 ## Screenshots
 `task-11-shots/`: the after state of every screen at both sizes (JPEG), `22-kit-*` the kit page (laptop 1760 wide in two columns, and at 844 wide), and `contact-sheet.jpg`: before (main 06d0e28) and after side by side. Two things the laptop shots caught and that were fixed: the lobby's draw title ran out of its card at 44 px (it wraps now), and How to play scrolled on a phone.
