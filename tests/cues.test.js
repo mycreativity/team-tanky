@@ -241,3 +241,49 @@ test('a cue asked before its sound is decoded plays when it is, within a moment;
   hidden.fire('button');
   assert.equal(q.length, 0);
 });
+
+test('late cues: taps before the decode leave one retry per sound, played once, and keep the gap', () => {
+  let t = 1000, loaded = false;
+  const played = [], timers = [];
+  const cues = createCues({
+    play: (n) => { if (!loaded) return false; played.push(n); return true; },
+    has: () => loaded, later: (fn) => timers.push(fn), now: () => t,
+  });
+  for (let i = 0; i < 4; i++) { cues.fire('button'); t += 120; }
+  loaded = true;
+  while (timers.length) timers.shift()();
+  assert.deepEqual(played, ['cue_button'], 'one sound for four taps');
+});
+
+test('late cues: decoded but refused (hidden page) gives up; a late end phrase counts for fadePhrases', () => {
+  let t = 1000, loaded = false, running = false;
+  const played = [], timers = [];
+  const cues = createCues({
+    play: (n) => { if (!loaded || !running) return false; played.push(n); return true; },
+    has: () => loaded, later: (fn) => timers.push(fn), now: () => t, fadePhrases: () => {},
+  });
+  cues.fire('button');
+  t += 100; loaded = true; // decoded, page still hidden
+  timers.shift()();
+  assert.equal(timers.length, 0, 'no further retry');
+  running = true; t += 100;
+  assert.deepEqual(played, [], 'nothing plays on return');
+  loaded = false;
+  cues.clock(600, { winner: 0, reason: 'damage' }, 0); // end phrase, not decoded yet
+  t += 200; loaded = true;
+  timers.shift()();
+  assert.deepEqual(played, ['cue_win']);
+  assert.equal(cues.fadePhrases(), true, 'the late phrase is seen');
+});
+
+test('fadePhrases: a duplicate call inside the fade still reports the phrase that is fading', () => {
+  let t = 1000;
+  const cues = createCues({ play: () => true, now: () => t, fadePhrases: () => {} });
+  cues.clock(600, { winner: 0, reason: 'damage' }, 0);
+  t += 500;
+  assert.equal(cues.fadePhrases(), true); // [Rematch]
+  t += 100;
+  assert.equal(cues.fadePhrases(), true, 'the server move 0.1 s later still waits');
+  t += 1000;
+  assert.equal(cues.fadePhrases(), false);
+});

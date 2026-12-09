@@ -58,15 +58,31 @@ export const CUES = {
 export function createCues({ play, buzz = () => false, soundOn = () => true, now = () => performance.now(), fadePhrases = () => {}, has = null, later = (fn, ms) => setTimeout(fn, ms) }) {
   const last = new Map(); // cue -> now() of its last firing
   let lastSelect = { ids: [], at: -Infinity };
-  let prevLeft = NaN, ended = false, lastHqAlert = -Infinity, lastFade = -Infinity, phraseAt = -Infinity;
+  let prevLeft = NaN, ended = false, lastHqAlert = -Infinity, lastFade = -Infinity, phraseAt = -Infinity, fadingUntil = -Infinity;
 
-  function playLate(sound, since) {
+  // One pending retry per sound: a newer request replaces the older (taps before the decode do not pile up
+  // and sound together). It gives up at once when the sound is decoded but play() still says no (the context
+  // is suspended or the page hidden: that must not play on return) and keeps MIN_GAP_MS.
+  const pending = new Map(); // sound -> the token of its one pending retry
+  function playLate(name, sound, since) {
+    const token = {};
+    pending.set(sound, token);
     const attempt = () => {
-      if (now() - since > LATE_MS || !soundOn() || play(sound)) return;
+      if (pending.get(sound) !== token) return; // replaced by a newer request
+      const t = now();
+      if (t - since > LATE_MS || !soundOn()) { pending.delete(sound); return; }
+      if (t - (lastLate.get(sound) ?? -Infinity) >= MIN_GAP_MS && play(sound)) {
+        lastLate.set(sound, t);
+        if (PHRASES.has(name)) phraseAt = t;
+        pending.delete(sound);
+        return;
+      }
+      if (has(sound)) { pending.delete(sound); return; } // decoded, still refused: not for later
       later(attempt, LATE_POLL_MS);
     };
     later(attempt, LATE_POLL_MS);
   }
+  const lastLate = new Map(); // sound -> when a retry last played it
 
   function fire(name) {
     const cue = CUES[name];
@@ -75,7 +91,7 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
     if (t - (last.get(name) ?? -Infinity) < MIN_GAP_MS) return false;
     last.set(name, t);
     const sounded = soundOn() && play(cue.sound);
-    if (!sounded && has && soundOn() && !has(cue.sound)) playLate(cue.sound, t);
+    if (!sounded && has && soundOn() && !has(cue.sound)) playLate(name, cue.sound, t);
     if (sounded && PHRASES.has(name)) phraseAt = t;
     const buzzed = cue.haptic ? buzz(cue.haptic) : false;
     return sounded || buzzed;
@@ -124,11 +140,12 @@ export function createCues({ play, buzz = () => false, soundOn = () => true, now
 
     fadePhrases() {
       const t = now();
-      if (t - lastFade < FADE_S * 1000) return false; // the HUD and the online page both ask on one tap: fade once
+      if (t - lastFade < FADE_S * 1000) return t < fadingUntil; // fade once (the HUD and the online page both ask); a phrase is still fading
       lastFade = t;
       fadePhrases(FADE_S);
       const playing = t - phraseAt < PHRASE_MS;
       phraseAt = -Infinity;
+      fadingUntil = playing ? t + FADE_S * 1000 : -Infinity;
       return playing;
     },
   };
