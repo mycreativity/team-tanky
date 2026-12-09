@@ -431,7 +431,7 @@ export function stepCombat(match) {
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind];
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
-    if (!hasGun(t.kind)) { turnTurret(t, t.tow ? Math.atan2(t.tow.z - t.z, t.tow.x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
+    if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
     let aim = null, ordered = null, best = Infinity;
     for (let j = 0; j < live.length; j++) {

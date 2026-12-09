@@ -14,6 +14,7 @@
 // --time         time 5 x 60 renders (gl.finish by a 1-pixel read-back; needs ?debug for
 //                window.tanky) and print the median ms per render
 // --scale <n>    device pixel ratio of the emulated screen (default 1)
+// --full         the whole page, however long (a page that scrolls, such as ?kit)
 // --phone        emulate a phone in landscape: 844 x 390 CSS px (unless a size is given), device
 //                pixel ratio 3 (unless --scale), mobile viewport, touch and a coarse pointer
 // --profile <dir> use (and keep) this Chrome profile folder, so localStorage survives between
@@ -41,6 +42,7 @@ const profileArg = flag('--profile');
 const boolFlag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 const time = boolFlag('--time');
 const phone = boolFlag('--phone');
+const full = boolFlag('--full'); // the whole page, not only the window (a page that scrolls: ?kit)
 const scale = Number(scaleArg ?? (phone ? 3 : 1));
 const [query, out, size = phone ? '844,390' : '1600,900'] = args;
 if (query === undefined || !out) {
@@ -148,7 +150,12 @@ async function run() {
       runs.sort((a, b) => a - b);
       return runs[2].toFixed(2) + ' (median of 5 x 60, ' + gl.drawingBufferWidth + ' x ' + gl.drawingBufferHeight + ')'; })()`));
   }
-  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  let clip;
+  if (full) {
+    const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)');
+    clip = { x: 0, y: 0, width, height: h, scale: 1 };
+  }
+  const shot = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip, captureBeyondViewport: true } : {}) });
   if (!shot?.data) throw new Error('no screenshot data');
   fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
   if (!state) { console.error(`${file} (warning: the page never reported ready)`); return 1; }

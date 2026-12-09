@@ -16,7 +16,7 @@
 //     middle (your team and side in your colour, the goal under it) and the turn line under
 //     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
-//   - the end screen once there is a result: "You win" / "You lose" / "Draw", the reason in
+//   - the end screen once there is a result: "A winner!" / "Knocked out" / "Nobody wins tonight", the reason in
 //     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
 //     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
 //     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
@@ -33,12 +33,13 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
 import { createMoments, openingText, endStats, TEXTS } from './moments.js';
+import { icon } from './icons.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
 export const REMATCH_ARM_MS = 700; // [Rematch] ignores taps this long after the end card appears
 export const END_DELAY_MS = 1200; // the end card appears this long after the result (a destroyed tank's fireball lasts up to 0.8 s)
-const CLOCK_ICON = '<svg class="match-clock-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="8" r="5"/><path d="M7 8V5.4M5.4 1.4h3.2M7 1.4V3M11.1 3.5l.9-.9"/></svg>';
+const CLOCK_ICON = icon('clock', 16);
 
 export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a reconnect or a frozen tab, not a match seen running
 
@@ -98,11 +99,11 @@ export function formatClock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** "You win", "You lose" or "Draw" for match.result {winner, reason} seen by `side`. */
+/** The end card's title for match.result {winner, reason} seen by `side`, in the Host's words (art/BRAND.md): "A winner!", "Knocked out" or "Nobody wins tonight". */
 export function resultTitle(result, side) {
   if (!result) return '';
-  if (result.winner !== 0 && result.winner !== 1) return 'Draw';
-  return result.winner === side ? 'You win' : 'You lose';
+  if (result.winner !== 0 && result.winner !== 1) return 'Nobody wins tonight';
+  return result.winner === side ? 'A winner!' : 'Knocked out';
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
@@ -111,16 +112,16 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
   const won = result.winner === side;
   switch (result.reason) {
     case 'base':
-      return won ? 'Every enemy building is destroyed.' : 'Every building of yours is destroyed.'; // story 11: the HQ and every Workshop
+      return won ? 'Their HQ and Workshop are destroyed.' : 'Your HQ and Workshop are destroyed.'; // story 11: the HQ and every Workshop
     case 'damage': // story 11: the damage to every building that counts (HQ and Workshops); no winner: equal
       if (result.winner !== 0 && result.winner !== 1) return 'Time ran out with equal damage on both sides.';
       return won
         ? 'Time ran out; the enemy buildings had taken more damage.'
         : 'Time ran out; your buildings had taken more damage.';
     case 'draw':
-      return 'Both sides lost their last building at the same moment.';
+      return 'Both sides lost their HQ and Workshop at the same moment. What a finish.';
     default:
-      return 'The match is over.';
+      return 'That\'s the show.';
   }
 }
 
@@ -171,9 +172,9 @@ export function createMatchHud({ onRematch } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status"></div>`;
+    <div class="match-line" role="status">${icon('alert', 16)}<span class="match-line-text"></span></div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
-  const line = $(moments, '.match-line');
+  const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
@@ -226,7 +227,8 @@ export function createMatchHud({ onRematch } = {}) {
       set('banner', m.banner, (v) => banner.classList.toggle('on', v));
       if (m.seq !== shown.lineSeq) {
         shown.lineSeq = m.seq;
-        line.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
+        lineText.textContent = TEXTS.lines[m.line].replace('{name}', m.name ?? '');
+        line.dataset.line = m.line; // style.css: a line about an attack or a loss shows the alert mark
         line.dataset.run = line.dataset.run === 'a' ? 'b' : 'a'; // restarts the fade
       }
       set('lineOn', m.line !== null, (v) => line.classList.toggle('on', v));

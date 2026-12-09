@@ -5,7 +5,7 @@
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
 // first two players and runs the match, and this page draws its snapshots and sends the orders.
 // The camera starts at the player's own base; there is no side switch. A third visitor sees
-// "Match in progress" and can look around the island.
+// "On air" and can look around the island.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
@@ -62,6 +62,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
+//                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
@@ -199,6 +201,13 @@ main().catch((err) => {
 });
 
 async function main() {
+  if (params.has('kit')) { // the interface kit in place of the game (src/ui/kit.js): every component in every state
+    const { openKitPage } = await import('./ui/kit.js');
+    loading.finish();
+    await openKitPage();
+    document.documentElement.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
+    return;
+  }
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
@@ -338,6 +347,7 @@ async function main() {
     markIn.side = side;
     markIn.ring = null;
     if (side === 0 || side === 1) {
+      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
       markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
@@ -382,7 +392,7 @@ async function main() {
   if (overridden) { // ?admin's values are in use: say so, with the way back
     const b = document.body.appendChild(document.createElement('a'));
     b.href = `${location.pathname}?admin`; b.textContent = 'Testwaarden actief';
-    b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;padding:3px 12px;border-radius:12px;background:#f2c200;color:#222;font:600 13px system-ui,sans-serif;text-decoration:none';
+    b.id = 'test-flag'; b.className = 'sticker'; // style.css: a paper sticker at the top centre
   }
 
   let size = stage.resize();
@@ -1142,7 +1152,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
         optCtx.aiming = !!aim;
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, match.money[side], note, optCtx);
+        if (play.optionsBar.update(selUnits, match.money[side], note, optCtx)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];

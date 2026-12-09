@@ -875,6 +875,7 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
+  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
   /**
@@ -927,6 +928,15 @@ export function createTankView(stage, level, models, opts = {}) {
       t.sky = b.sky;
       if (tp) {
         const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
+        if (t.hook) { // the load hangs from the hook: it follows the crane's slew (the sim's pose is for a crane straight behind), eased in as the lift starts
+          t.lod.updateMatrixWorld(true);
+          t.hook.getWorldPosition(_hook);
+          t.lod.worldToLocal(_hl.copy(_hook));
+          const top = t.pivots[0].position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
+          t.lod.localToWorld(_hr.set(top.x - reach, _hl.y, top.z));
+          const k = lifting ? tp.lift : 1;
+          w.x += (_hook.x - _hr.x) * k; w.z += (_hook.z - _hr.z) * k;
+        }
         const blend = lifting ? Math.min(1, tp.lift / (1 - LIFT_LAG)) : 1, rise = lifting ? LIFT_RISE * Math.sin(Math.PI * tp.lift) : 0;
         towSeen.add(w.id);
         let tw = towed.get(w.id);
@@ -1032,7 +1042,6 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const CABLE_ALIGN = 0.9; // the cable shows once the crane points within about 25 degrees of its load
   let cableGeo = null, cableMat = null;
-  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3();
   /** The cable from the tank's hook to the front of the wreck `tw` in its tow (one shared mesh pair, reused vectors). */
   function drawCable(t, tw) {
     if (!tw.cable) {

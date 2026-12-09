@@ -14,6 +14,7 @@ import { STRUCTURES, capOf } from '../sim/structures.js';
 export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
 import { structureName } from './names.js';
 import { describe } from './help.js';
+import { icon } from './icons.js';
 
 
 /**
@@ -47,7 +48,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   const confirm = document.createElement('div');
   confirm.id = 'build-confirm';
   confirm.hidden = true;
-  confirm.innerHTML = '<button type="button" class="build-ok" aria-label="Build here" data-own-cue>✓</button><button type="button" class="build-cancel" aria-label="Cancel">✗</button>';
+  confirm.innerHTML = `<button type="button" class="build-ok" aria-label="Build here" data-own-cue>${icon('check')}</button><button type="button" class="build-cancel" aria-label="Cancel">${icon('close')}</button>`;
   confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
   confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
   menu.appendChild(sheet);
@@ -56,6 +57,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
   const shown = { sheet: false, hint: '' };
+  let lineTop = false;
 
   function buildCards() {
     sheet.textContent = '';
@@ -97,10 +99,12 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
       const hint = placing ? placeHint(placing) : '';
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
-    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. */
+    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. With the ghost in the lower half of the screen the line moves to the top (.hint-top), so the buttons never sit on its words. */
     setConfirmAt(p) {
       confirm.hidden = !p;
       if (p) confirm.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      const top = !!p && p.y > (globalThis.innerHeight ?? 0) / 2; // the line keeps to the half of the screen the two buttons are not in
+      if (top !== lineTop) { lineTop = top; line.classList.toggle('hint-top', top); }
     },
   };
 }

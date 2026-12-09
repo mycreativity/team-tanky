@@ -14,6 +14,9 @@
   <link rel="icon" href="./assets/icons/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
   <link rel="manifest" href="./assets/manifest.webmanifest" />
+  <!-- The two families of the first screen (the loading screen: the wordmark and its line); the other two load when used. -->
+  <link rel="preload" href="./assets/fonts/RubikDirt-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./assets/fonts/Nunito-VF.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -82,16 +85,21 @@
 <body>
   <!-- The loading screen: in the page itself so it shows before any script has loaded (src/ui/loading_screen.js). -->
   <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-    <h1 id="loading-title">Team Tanky</h1>
+    <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72" />
+    <h1 id="loading-title">Team <span class="wordmark-accent">Tanky</span></h1>
     <div id="loading-bar"><div id="loading-fill"></div></div>
     <p id="loading-line">Building the arena…</p>
+    <p id="loading-aside" aria-hidden="true">Stay tuned.</p>
     <button id="loading-retry" type="button" hidden>Try again</button>
   </div>
   <canvas id="view"></canvas>
   <div id="vignette"></div>
   <div id="message" hidden></div>
     <div id="note" role="status"></div>
-  <div id="rotate"><p>Rotate your device</p></div>
+  <div id="rotate">
+    <svg class="icon" viewBox="0 0 24 24" width="56" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="14" height="8" rx="2"/><path d="M12 4a8 8 0 0 1 8 8M20 12l-2.6-2.2M20 12l2.2-2.6"/></svg>
+    <p>Turn your phone sideways. The arena is wide.</p>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

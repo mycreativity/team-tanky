@@ -5,6 +5,7 @@
 // reaches the map. DOM only; no canvas frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
+import { icon } from './icons.js';
 
 const TANK = (cls, x, y, flip = 1) =>
   `<g class="htp-tank ${cls}" transform="translate(${x} ${y}) scale(${flip * 1.15} 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><circle r="4.2"/><path d="M4 0H15"/></g>`;
@@ -84,7 +85,7 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';
-  close.textContent = '×';
+  close.innerHTML = icon('close');
   close.setAttribute('aria-label', 'Close how to play');
   head.append(title, goal, close);
   const grid = document.createElement('div');
