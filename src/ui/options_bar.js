@@ -21,7 +21,7 @@ import { SLACK } from '../sim/money.js';
 import { describe, hideHelp } from './help.js';
 import { isManual } from '../sim/kinds.js';
 
-// The Scorpion (story 01): [Deploy] (a toggle: on while deploying or deployed; a tap folds it again) and [Fire] (a toggle: on
+// The Scorpion (story 01): [Deploy/Fold] (a toggle: on while deploying or deployed, then labelled "Fold" (onLabel); a tap folds it again) and [Fire] (a toggle: on
 // while the page is in aim mode, `ctx.aiming`; the next tap on the ground is the fire point, see main.js and online_game.js).
 // Its line (artilleryStatus) says what it does: "Deploying 40 %", "Ready", "Firing", "Reloading 12 s", "Folding", "Aim: tap the ground".
 const deployed = (u) => u.deploy === 1 || u.deploy === 2;
@@ -31,7 +31,7 @@ export const OPTION_DEFS = [
   { id: 'repair', label: 'Repair', toggle: false, appliesTo: (u) => !u.building && u.hp < RULES[u.kind]?.hp && !u.repair && !u.tow && !(u.exit && !u.exit.arrived), price: repairCost },
   { id: 'upgrade', label: 'Upgrade', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 1 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.upgradeCost },
   { id: 'rack', label: 'Rocket rack', toggle: false, short: true, appliesTo: (u) => u.building && u.kind === 'workshop' && u.level === 2 && u.built >= 1 && !u.ruin, busy: (u) => u.upgrade > 0, price: () => RULES.structure.workshop.rackCost },
-  { id: 'deploy', label: 'Deploy', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind), isOn: deployed },
+  { id: 'deploy', label: 'Deploy', onLabel: 'Fold', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind), isOn: deployed },
   { id: 'fire', label: 'Fire', toggle: true, appliesTo: (u) => !u.building && isManual(u.kind), isOn: (u, ctx) => !!ctx?.aiming },
 ];
 
@@ -71,7 +71,8 @@ export function optionButtons(units, defs = OPTION_DEFS, ctx = null) {
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u, ctx) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
+    const label = on && def.onLabel ? def.onLabel : def.label; // [Deploy] reads [Fold] once all of them are (being) deployed
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${label} · ${Math.round(price)}` : label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
   }
   return out;
 }
@@ -122,7 +123,7 @@ export function createOptionsBar(parent, { onToggle }) {
         for (let k = 0; k < selected.length; k++) {
           const u = selected[k];
           if (!def.appliesTo(u)) continue;
-          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0) + (def.busy?.(u) ? 13 : 0)) | 0;
+          n[0]++; n[2] = (n[2] * 31 + u.id + (def.price ? Math.round(def.price(u)) : 0) + (def.short && money < def.price(u) ? 7 : 0) + (def.busy?.(u) ? 13 : 0) + (def.onLabel && def.isOn(u, ctx) ? 17 : 0)) | 0; // the label too (Deploy / Fold)
           if (!(def.isOn ? def.isOn(u, ctx) : u[def.id])) n[1] = 0;
         }
         const o = sig[i];
