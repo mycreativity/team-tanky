@@ -76,9 +76,10 @@ Shape language:
            its sides, two whip antennas. The gun: a tapered root, a smooth 12-sided barrel, a fume
            extractor half way, a collar at the muzzle. The engine deck has two grilles, the rear
            plate two more, stowage boxes on the rear deck corners.
-           Far: the same hull and turret lofts, plain skirt plates, a plain belt (no road wheels:
-           at that zoom they are a few pixels, and 14 wheels cost more than the whole far budget),
-           an 8-sided gun without the fume extractor, no hatches, sights or lamps.
+           Far: the same turret loft and hull loft (less its two small chamfer rings), plain skirt
+           plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
+           costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
+           8-sided gun, no hatches, sights, lamps or accent band.
     light  tall and boxy on eight big wheels (two pairs, a gap between): a V-shaped lower hull, a
            long sloped nose, a small remote weapon turret with boxes either side and a short
            autocannon, a tall sensor mast, whip antennas, stowage racks along the sides, a rear
