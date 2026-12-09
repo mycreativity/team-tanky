@@ -152,7 +152,7 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (3000, 600)}
-PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
+PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
 PAINTED = (P_HULL, P_TURRET, P_GUN)
@@ -858,77 +858,264 @@ def light_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
-# Buggy: a small open four-wheeled recon car with a roll cage and a pintle-mounted light machine gun
+# Buggy: the "Hare", a low, wide desert raid buggy: four big tyres out at the corners on long-travel
+# suspension (A-arms in front, trailing arms behind, coilovers), a slim tub with a tapered nose, a tubular roll
+# cage carrying the gun ring, the engine open on the raked tail with a spare tyre behind it
 # ---------------------------------------------------------------------------
+
+BUGGY_WHEEL_R, BUGGY_WHEEL_W = 0.46, 0.36
+BUGGY_WHEEL_X = (1.28, -1.28)  # front and rear axle
+BUGGY_WHEEL_Y = 0.9  # the tyres' centre line (|y|): their outer faces at 1.08
+BUGGY_RIM = 0.1  # the tub's wall at the cockpit
+# the tub, rear to nose: (x, side half width, belly z, chine z, top z, cockpit floor z or None for a deck)
+BUGGY_BODY = [
+    (-1.66, 0.40, 0.58, 0.62, 0.76, None),  # the raked tail: the belly rises
+    (-1.50, 0.47, 0.44, 0.52, 0.84, None),
+    (-0.86, 0.56, 0.31, 0.42, 0.86, None),  # the firewall behind the seats
+    (-0.80, 0.58, 0.31, 0.42, 0.8, 0.48),  # the cockpit: its sides cut low
+    (0.30, 0.58, 0.31, 0.42, 0.84, 0.48),
+    (0.50, 0.56, 0.31, 0.42, 0.94, None),  # the scuttle
+    (1.05, 0.44, 0.34, 0.44, 0.82, None),
+    (1.62, 0.32, 0.42, 0.48, 0.64, None),
+    (1.86, 0.22, 0.5, 0.53, 0.58, None),  # the nose
+]
+BUGGY_BODY_FAR = [0, 2, 5, 6, 7, 8]  # the far tub: these rows, no cockpit
+
+
+def fillet(pts, rad, seg):
+    """A polyline with each inner corner replaced by a curve (`seg` steps, a quadratic Bezier
+    between the points `rad`-ish from the corner): a bent tube's centre line."""
+    pts = [Vector(p) for p in pts]
+    out = [pts[0]]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        d1, d2 = a - b, c - b
+        ang = d1.angle(d2)
+        if ang > math.pi - 1e-3:
+            out.append(b)
+            continue
+        t = min(rad / math.tan(ang / 2), 0.45 * d1.length, 0.45 * d2.length)
+        p0, p1 = b + d1.normalized() * t, b + d2.normalized() * t
+        out += [(1 - s) ** 2 * p0 + 2 * (1 - s) * s * b + s * s * p1 for s in (k / seg for k in range(seg + 1))]
+    out.append(pts[-1])
+    return out
+
+
+def sweep(g, pts, r, n, part, shader, bend=0.0, seg=2, caps=(True, True), nmode="smooth"):
+    """A round tube of radius `r` (n sides) along the polyline `pts`, its corners bent (fillet,
+    `bend` the bend radius) and mitred, one shell with smooth sides (a roll cage, an exhaust, a
+    suspension arm); `caps` closes the start and end. Returns the triangles added."""
+    path = fillet(pts, bend, seg) if bend > 0.0 else [Vector(p) for p in pts]
+    m = len(path)
+    d = [(path[i + 1] - path[i]).normalized() for i in range(m - 1)]
+    tang = [d[0]] + [(d[i - 1] + d[i]).normalized() for i in range(1, m - 1)] + [d[-1]]
+    _, u, _ = shapes._basis(tang[0])
+    rings = []
+    for i in range(m):
+        if i > 0:  # carry the frame along without twisting it
+            u = tang[i - 1].rotation_difference(tang[i]) @ u
+            u = (u - tang[i] * u.dot(tang[i])).normalized()
+        w = tang[i].cross(u)
+        pts_i = [u * math.cos(TAU * k / n) * r + w * math.sin(TAU * k / n) * r for k in range(n)]
+        if 0 < i < m - 1:  # mitre: stretch the ring across the bend so the tube keeps its radius
+            bd = d[i] - d[i - 1]
+            bd -= tang[i] * bd.dot(tang[i])
+            if bd.length > 1e-6:
+                bd.normalize()
+                k = 1.0 / max(0.5, d[i].dot(tang[i]))
+                pts_i = [v + bd * (v.dot(bd) * (k - 1.0)) for v in pts_i]
+        rings.append([path[i] + v for v in pts_i])
+    ids = [[g.vert(p, part) for p in ring_pts] for ring_pts in rings]
+    count = 0
+    for i in range(m - 1):
+        mid = (path[i] + path[i + 1]) / 2
+        out = [(rings[i][k] + rings[i][(k + 1) % n] + rings[i + 1][k] + rings[i + 1][(k + 1) % n]) / 4 - mid for k in range(n)]
+        count += shapes._strip(g, ids[i], ids[i + 1], shader, [nmode] * n, out)
+    for at, ring_pts, t, on in ((path[0], rings[0], -tang[0], caps[0]), (path[-1], rings[-1], tang[-1], caps[1])):
+        if on:
+            count += shapes._fan(g, [g.vert(p, part) for p in ring_pts], at, part, shader, t)
+    return count
+
+
+def buggy_body_sections(far):
+    """The tub as one loft along x, rear to nose. Near: a belly, chines, sides, the top edges
+    chamfered (soft), then either a slightly crowned deck or, between the cockpit's rings, the rim
+    and the cockpit floor. Ring vertices: 0 belly centre, 1-6 the +y half, 7 the top (or floor)
+    centre, 8-13 the -y half. Far: no chamfer and no cockpit (10 vertices)."""
+    sections = []
+    for i, (x, w, zb, zc, zt, zf) in enumerate(BUGGY_BODY):
+        if far and i not in BUGGY_BODY_FAR:
+            continue
+        b = min(0.07, 0.25 * (zt - zc))
+        kw = w - 0.12
+        if far:
+            half = [(kw, zb), (w, zc), (w, zt), (0.45 * w, zt + 0.03)]
+            top = zt + 0.04
+        elif zf is None:
+            half = [(kw, zb), (w, zc), (w, zt - b), (w - b, zt), (w - BUGGY_RIM, zt + 0.01), (0.45 * (w - BUGGY_RIM), zt + 0.03)]
+            top = zt + 0.04
+        else:
+            half = [(kw, zb), (w, zc), (w, zt - b), (w - b, zt), (w - BUGGY_RIM, zt), (w - BUGGY_RIM, zf)]
+            top = zf
+        ring = [(0.0, zb - 0.02)] + half + [(0.0, top)] + [(-y, z) for y, z in reversed(half)]
+        sections.append([Vector((x, y, z)) for y, z in ring])
+    crease = None if far else {0, 1, 2, 6, 7, 8, 12, 13}
+    return sections, crease
+
+
+def buggy_wheel(g, x, side, far, spare=False):
+    """One tyre (a rubber band round a steel disc) with its back closed; far: a plain 8-sided drum."""
+    r, w = BUGGY_WHEEL_R, BUGGY_WHEEL_W
+    n = 8 if far else 16
+    z = wheel_lift(r, n, side)
+    y = side * BUGGY_WHEEL_Y
+    sh = tyre_shader(x, z, r, 0.6, disc=WHEEL_DISC)
+    if far:
+        return shapes.tube(g, (x, y - side * w / 2, z), (x, y + side * w / 2, z), r, n, P_TRACK, sh)
+    count = shapes.wheel(g, (x, y, z), Vector((0.0, side, 0.0)), r, w, n, P_TRACK, sh, rim=0.6, hub=0.28, bolts=0)
+    # the back (inner) face: an open buggy shows the far tyres' backs between the arms
+    count += shapes.wheel(g, (x, y, z), Vector((0.0, -side, 0.0)), r, w, n, P_TRACK, sh, face_only=True)
+    return count
+
+
+def buggy_coilover(g, lo, hi, steel, ac):
+    """A coil-over damper from `lo` (on the arm) to `hi` (on the body): a thin shaft, the spring
+    round its upper part in the side's accent colour."""
+    sweep(g, [lo, lo.lerp(hi, 0.3)], 0.02, 6, P_METAL, steel, caps=(False, False))
+    sweep(g, [lo.lerp(hi, 0.25), hi], 0.048, 8, P_FLAG, ac, caps=(True, False))
 
 
 def buggy_hull(s, far):
     g = Geo()
-    L, hw, deck = s["length"] / 2, s["width"] / 2, s["deck"]
     pt = paint()
-    fit = paint(grime=0.0, ao_lo=0.5)
-    r, tw = 0.46, 0.4
-    yc = hw - tw / 2
-    for side in (1, -1):
-        for x in (-1.15, 1.15):
-            wheel(g, x, side * yc, r, r, tw, side, 5 if far else 12, TYRE, hub=not far)
-    # the chassis, a sloped bonnet and a tail
-    add_hull(g, mirrored([(L - 0.2, 0.55, 0.4), (-L + 0.1, 0.55, 0.4), (L - 0.2, 0.55, 0.8), (-L + 0.1, 0.55, 0.85)]), P_HULL, pt)
-    add_hull(g, mirrored([(L, 0.5, 0.5), (0.5, 0.58, 0.55), (L - 0.12, 0.5, 0.95), (0.5, 0.58, 1.08)]), P_HULL, pt)
-    # two seats (not on the far model)
-    for side in (1, -1) if not far else ():
-        box_at(g, (-0.25, side * 0.33, 0.98), (0.5, 0.42, 0.16), P_HULL, pt)
-        box_at(g, (-0.5, side * 0.33, 1.2), (0.12, 0.42, 0.45), P_HULL, pt)
-    # the roll cage: four posts, rails along the sides, cross bars (the gun ring stands on the middle one)
-    for x in (0.55, -1.0):
+    fit = paint(grime=0.0, ao_lo=0.8)  # the cage: thin tubes, the occlusion floor raised
+    steel = metal(METAL_LIGHT, ao_lo=0.8)
+    dark = metal(METAL, ao_lo=0.7)
+    ac = paint(grime=0.0, ao_lo=0.75)
+    for x in BUGGY_WHEEL_X:
         for side in (1, -1):
-            box_at(g, (x, side * 0.62, 1.3), (0.07, 0.07, 0.9), P_FIT, fit)
+            buggy_wheel(g, x, side, far)
+    sections, crease = buggy_body_sections(far)
+    loft_bands(g, sections, P_HULL, pt, crease=crease)
+    # the roll cage: per side one bent tube (the raked A-pillar from the cowl, the roof rail, the
+    # main hoop's leg down to the tub), a rear stay down to the tail; cross tubes at the roof's
+    # front, under the gun ring and at the hoop
+    roof = s["deck"] - 0.05
+    tr = 0.04
+    cn, cb = (4, 0.0) if far else (6, 0.14)
     for side in (1, -1):
-        box_at(g, (-0.225, side * 0.62, 1.7), (1.62, 0.07, 0.07), P_FIT, fit)
-    for x in (0.55, -0.45, -1.0):
-        box_at(g, (x, 0.0, 1.7), (0.07, 1.24, 0.07), P_FIT, fit)
-    # a rack at the tail, the whip antenna with its pennant
-    box_at(g, (-L + 0.15, 0.0, 1.0), (0.5, 1.0, 0.25), P_FIT, fit)
-    whip(g, -L + 0.1, 0.62, 0.95, s["antenna"])
-    box_at(g, (-L + 0.1 - 0.17, 0.62, 0.95 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, paint(grime=0.0, ao_lo=0.7))
+        y = side * 0.5
+        sweep(g, [(0.8, side * 0.5, 0.92), (0.22, y, roof), (-0.82, y, roof), (-0.92, side * 0.56, 0.9)], tr, cn, P_FIT, fit,
+              bend=cb, caps=(False, False))
+        sweep(g, [(-0.82, y, roof - 0.04), (-1.56, side * 0.42, 0.8)], tr * 0.85, cn, P_FIT, fit, caps=(False, False))
+    for x in ((0.22, -0.45, -0.82) if not far else (-0.45,)):
+        sweep(g, [(x, 0.5, roof), (x, -0.5, roof)], tr, cn, P_FIT, fit, caps=(False, False))
     if far:
+        # the tail's spare tyre and the whip with its pennant set the box: kept, plain
+        shapes.tube(g, (-1.72, 0.0, 1.06), (-1.87, 0.0, 1.0), 0.36, 6, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6, disc=WHEEL_DISC))
+        whip(g, -1.5, -0.5, 0.82, s["antenna"])
+        box_at(g, (-1.5 - 0.17, -0.5, 0.82 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, ac)
         return g
+    # long-travel suspension. Front: double A-arms from the tub to the upright, a coilover laid
+    # back from the lower arm to the A-pillar's foot (its spring in the side's accent colour)
     for side in (1, -1):
-        box_at(g, (L - 0.04, side * 0.38, 0.82), (0.08, 0.2, 0.16), P_METAL, glow(LAMP))
-        box_at(g, (-L - 0.01, side * 0.4, 0.82), (0.04, 0.14, 0.1), P_METAL, glow(REAR_LAMP))
-        box_at(g, (-L + 0.5, side * 0.45, 1.19), (0.3, 0.2, 0.3), P_FIT, fit)
-    box_at(g, (0.4, 0.0, 1.12), (0.5, 0.06, 0.3), P_METAL, glow(GLASS))  # a windscreen frame
+        x, z = BUGGY_WHEEL_X[0], wheel_lift(BUGGY_WHEEL_R, 16, side)
+        yu = side * (BUGGY_WHEEL_Y - BUGGY_WHEEL_W / 2 - 0.05)
+        box_at(g, (x, yu, z), (0.1, 0.07, 0.3), P_METAL, dark)  # the upright
+        for zo, zi in ((z - 0.11, 0.36), (z + 0.12, 0.64)):
+            sweep(g, [(x - 0.28, side * 0.3, zi), (x, yu, zo), (x + 0.22, side * 0.28, zi)], 0.022, 5, P_METAL, steel,
+                  caps=(False, False))
+        buggy_coilover(g, Vector((x - 0.04, side * 0.64, z - 0.06)), Vector((0.76, side * 0.52, 1.0)), steel, ac)
+    # rear: a long trailing arm from under the cockpit to the hub, a coilover up to the main hoop
+    for side in (1, -1):
+        x, z = BUGGY_WHEEL_X[1], wheel_lift(BUGGY_WHEEL_R, 16, side)
+        yu = side * (BUGGY_WHEEL_Y - BUGGY_WHEEL_W / 2 - 0.05)
+        box_at(g, (x, yu, z), (0.16, 0.07, 0.22), P_METAL, dark)
+        sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z - 0.04)], 0.035, 6, P_METAL, steel, caps=(True, False))
+        sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z + 0.08)], 0.026, 6, P_METAL, steel, caps=(False, False))
+        buggy_coilover(g, Vector((x + 0.08, side * 0.64, z + 0.02)), Vector((-0.88, side * 0.6, 1.12)), steel, ac)
+    # two bucket seats (fittings): a cushion and a raked back
+    lean = Matrix.Rotation(math.radians(-14), 3, "Y")
+    for side in (1, -1):
+        box_at(g, (-0.3, side * 0.25, 0.56), (0.42, 0.36, 0.12), P_FIT, paint(grime=0.0, ao_lo=0.5))
+        shapes.bevel_box(g, (-0.6, side * 0.25, 0.86), (0.1, 0.38, 0.62), P_FIT, paint(grime=0.0, ao_lo=0.5), bevel=0.04, rot=lean)
+    # the light bar on the roof's front tube: a housing, its lamps
+    box_at(g, (0.2, 0.0, roof + 0.09), (0.12, 0.86, 0.12), P_METAL, dark)
+    box_at(g, (0.265, 0.0, roof + 0.09), (0.02, 0.74, 0.07), P_METAL, glow(LAMP))
+    # the open engine on the tail: a block, an air filter, two exhausts curving out at the back
+    shapes.bevel_box(g, (-1.18, 0.0, 1.0), (0.48, 0.46, 0.24), P_METAL, dark, bevel=0.04)
+    shapes.tube(g, (-1.1, 0.0, 1.12), (-1.1, 0.0, 1.26), 0.12, 8, P_METAL, steel)
+    for side in (1, -1):
+        sweep(g, [(-1.3, side * 0.2, 0.96), (-1.55, side * 0.3, 0.9), (-1.7, side * 0.3, 1.02)], 0.035, 5, P_METAL, steel,
+              bend=0.08, seg=1, caps=(False, True))
+    # the spare tyre raked back behind the engine
+    rake = Vector((-1.0, 0.0, -0.35)).normalized()
+    shapes.wheel(g, (-1.79, 0.0, 1.03), rake, 0.36, 0.2, 10, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6, disc=WHEEL_DISC),
+                 rim=0.6, hub=0.3)
+    shapes.wheel(g, (-1.79, 0.0, 1.03), -rake, 0.36, 0.2, 10, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6), face_only=True)
+    # the whip antenna and its pennant at the rear right
+    whip(g, -1.5, -0.5, 0.82, s["antenna"])
+    box_at(g, (-1.5 - 0.17, -0.5, 0.82 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, ac)
+    # a bumper tube round the nose's tip; red lamps at the tail
+    sweep(g, [(1.62, 0.3, 0.5), (1.9, 0.18, 0.5), (1.9, -0.18, 0.5), (1.62, -0.3, 0.5)], 0.03, 5, P_METAL, steel, bend=0.1,
+          caps=(False, False))
+    for side in (1, -1):
+        box_at(g, (-1.665, side * 0.3, 0.7), (0.02, 0.1, 0.06), P_METAL, glow(REAR_LAMP))
     return g
 
 
 def buggy_turret(s, far, ring_p):
-    """The gun ring: a low drum on the cage, a shield plate in front of the gun, an ammunition box."""
+    """The gun ring on the cage: a drum (an accent collar round it), the pintle post up to the gun,
+    a curved splash shield under the gun and an ammunition box beside it."""
     g = Geo()
     tx, deck = ring_p.x, s["deck"]
     pt = paint(grime=0.0, ao_lo=0.5)
     fit = paint(grime=0.0, ao_lo=0.5)
     ac = paint(grime=0.0, ao_lo=0.7)
-    n = 8 if far else 12
-    cyl(g, (tx, 0, deck), (tx, 0, deck + 0.14), 0.3, 0.28, n, P_TURRET, pt)
-    box_at(g, (tx + 0.34, 0.0, deck + 0.38), (0.05, 0.52, 0.42), P_TURRET, pt)
-    box_at(g, (tx - 0.12, 0.28, deck + 0.24), (0.26, 0.16, 0.2), P_FIT, fit)
-    box_at(g, (tx - 0.1, 0.0, deck + 0.145), (0.3, 0.3, 0.03), P_FLAG, ac)
+    _, gun_p, _ = pivots(s)
+    n = 8 if far else 16
+    # the drum (far: in the accent colour, standing in for the near model's collar)
+    shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.08), 0.3, n, P_FLAG if far else P_TURRET, ac if far else pt)
+    # the shield: a plate bent round the front of the ring under the gun, leaning out at the top
+    arc = [math.radians(a) for a in range(-60, 61, 60 if far else 20)]
+    rs, th = 0.3, 0.025
+    z0, z1 = deck + 0.08, gun_p.z - 0.08
+    prof = [(rs, z0), (rs + 0.06, z1), (rs + 0.06 - th, z1), (rs - th, z0)]
+    first = len(g.f)
+    shapes.loft(g, [[Vector((tx + rr * math.cos(a), rr * math.sin(a), zz)) for rr, zz in prof] for a in arc], P_TURRET, pt)
+    if not far:
+        soften(g, first, first + 8 * (len(arc) - 1), "round")
+    # the ammunition box on the left, its lid in the side's accent
+    (box_at if far else shapes.bevel_box)(g, (tx - 0.08, 0.2, deck + 0.18), (0.26, 0.16, 0.2), P_FIT, fit,
+                                         **({} if far else {"bevel": 0.03}))
     if far:
+        box_at(g, (gun_p.x, 0.0, (deck + gun_p.z) / 2), (0.07, 0.07, gun_p.z - deck), P_METAL, metal(METAL))
         return g
-    cyl(g, (tx, 0, deck + 0.02), (tx, 0, deck + 0.1), 0.32, 0.32, n, P_FLAG, ac)
+    box_at(g, (tx - 0.08, 0.2, deck + 0.285), (0.2, 0.12, 0.012), P_FLAG, ac)
+    shapes.tube(g, (gun_p.x, 0.0, deck + 0.08), (gun_p.x, 0.0, gun_p.z - 0.05), 0.035, 6, P_METAL, metal(METAL))
+    shapes.loft(g, [[Vector((tx + 0.305 * math.cos(TAU * i / n), 0.305 * math.sin(TAU * i / n), zc)) for i in range(n)]
+                    for zc in (deck + 0.015, deck + 0.065)], P_FLAG, ac, close_ends=False, crease=set())
     return g
 
 
 def buggy_gun(s, far, gun_p):
+    """A light machine gun on the pintle: a receiver with spade grips and a feed box, a cooling
+    jacket, the barrel and a flash hider that ends at the muzzle."""
     g = Geo()
-    n = 6 if far else 8
     pt = paint(grime=0.0, ao_lo=0.55)
     z = gun_p.z
-    x0 = gun_p.x - 0.2
+    x0 = gun_p.x
     tip = gun_p.x + s["barrel"]
-    tube(g, [(x0, 0.07), (x0 + 0.4, 0.07), (x0 + 0.42, 0.04), (tip, 0.04)], 0.0, z, n, P_GUN, pt)
-    if not far:
-        box_at(g, (gun_p.x - 0.1, 0.0, z - 0.1), (0.14, 0.06, 0.2), P_METAL, metal(METAL))  # the pintle
+    if far:
+        box_at(g, (x0 - 0.12, 0.0, z), (0.34, 0.1, 0.12), P_GUN, pt)
+        shapes.tube(g, (x0 + 0.05, 0.0, z), (tip, 0.0, z), 0.035, 6, P_GUN, pt)
+        return g
+    shapes.bevel_box(g, (x0 - 0.12, 0.0, z), (0.36, 0.1, 0.13), P_GUN, pt, bevel=0.025)
+    box_at(g, (x0 - 0.33, 0.0, z - 0.02), (0.06, 0.16, 0.1), P_METAL, metal(METAL))  # spade grips
+    box_at(g, (x0 - 0.1, -0.1, z + 0.01), (0.14, 0.1, 0.1), P_METAL, metal(METAL))  # the feed
+    n = 8
+    sweep(g, [(x0 + 0.05, 0.0, z), (x0 + 0.32, 0.0, z)], 0.045, n, P_GUN, pt, caps=(False, True))  # the jacket
+    sweep(g, [(x0 + 0.32, 0.0, z), (tip - 0.08, 0.0, z)], 0.024, n, P_GUN, pt, caps=(False, False))
+    shapes.tube(g, (tip - 0.09, 0.0, z), (tip, 0.0, z), 0.036, n, P_GUN, pt)
     return g
 
 
