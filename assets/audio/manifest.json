@@ -185,14 +185,6 @@
       "gain": 0.5
     },
     {
-      "name": "cue_plateau_taken",
-      "files": [
-        "cue_plateau_taken_a1.m4a"
-      ],
-      "bus": "interface",
-      "gain": 0.9
-    },
-    {
       "name": "cue_plateau_lost",
       "files": [
         "cue_plateau_lost_a1.m4a"
