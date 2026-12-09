@@ -525,8 +525,9 @@ async function main() {
 
   let pending = false;
   let seaTimer = 0;
+  let firstFrameOk = false; // no frame (the loading screen fades out at the first) until the start screen's pictures and faces are ready (below)
   function requestRender() {
-    if (pending) return;
+    if (pending || !firstFrameOk) return;
     pending = true;
     requestAnimationFrame(render);
   }
@@ -729,7 +730,7 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
-    marks = createEdgeMarkers({ onTap: glideTo });
+    marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
   canvas.addEventListener('pointerdown', (e) => { stopDrift(); pointersDown.add(e.pointerId); requestRender(); });
@@ -845,6 +846,7 @@ async function main() {
     const fonts = document.fonts ? ['400 20px "Caveat Brush"', '700 12px "Space Mono"'].map((f) => document.fonts.load(f).catch(() => {})) : [];
     await Promise.race([Promise.all([play.pictures(), ...fonts]), new Promise((r) => setTimeout(r, PICTURES_WAIT_MS))]);
   }
+  firstFrameOk = true;
   requestRender();
 }
 

@@ -312,7 +312,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       rematch = msg.rematch ?? null;
       matchLevel = msg.level ?? null;
       joining = false;
-      if (!inMatch() && view.hasMatch) { view.clear(); result = null; } // the match is gone (the lobby reset, or no seat)
+      if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
+        view.clear(); result = null;
+        leavePlacement(); structView.reset(); selStructure = null; gridKey = null;
+        selection.clear(); tanks.setSelection([]);
+      }
       if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
       if (seated() && side !== focusedSide) focusOwn(null);
       showLobby();
