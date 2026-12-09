@@ -27,14 +27,16 @@
 //     not yet given one, so the front tanks drive to the far slots and nobody has to cross
 //     the formation to reach theirs.
 //   - Each tank of the group keeps its slot and the order's number (`groupSlot`, {group, x, z,
-//     swaps}; match.nextGroup counts the group orders). The slots are dealt again as the tanks
+//     swaps, partner}; match.nextGroup counts the group orders). The slots are dealt again as the tanks
 //     arrive (issue #56): a tank held for YIELD_AFTER seconds by a tank of the same order that
 //     is parked on its own slot within YIELD_NEAR_DEST metres of the mover's slot (where the
 //     parked one never gives way, below) swaps slots with it, when the parked tank stands
 //     nearer the mover's slot than the mover does: the parked tank drives on to the mover's
 //     slot and the mover takes the one it leaves. So a tank slowed on the way (a heavy uphill)
 //     is never shut out of the formation by one that got there first. A tank swaps at most
-//     MAX_SWAPS times an order. Both routes are planned at once, or neither changes.
+//     MAX_SWAPS times an order. Both routes are planned at once, or neither changes. While the
+//     parked tank is still on its way out (it may first turn on the spot), the wait does not
+//     count towards the mover giving up its order (drive.js GIVE_UP_NEAR).
 //
 // Avoidance: each tank avoids the other live tanks and the wrecks as it drives (steering, a
 // speed cap and a step that never overlaps two bodies; see the header of drive.js). The match
@@ -278,7 +280,7 @@ export function orderMove(match, side, ids, x, z) {
     const r = planRoute(nav, t, p.x, p.z);
     if (r.ok) {
       dests[t.id] = r.dest; any = true; endOrders(match, t);
-      t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0 };
+      t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null };
     } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
@@ -429,6 +431,7 @@ export function stepMatch(match) {
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
+    if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
     if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan, fell)) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
@@ -488,8 +491,20 @@ function swapSlots(match, mover, idle) {
   if (!ri.ok || !idle.path) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; return; }
   const rm = planRoute(navOf(match, mover), mover, b.x, b.z);
   if (!rm.ok) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; idle.held = 0; return; }
-  idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1 };
-  mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1 };
+  idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1, partner: null };
+  mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1, partner: idle.id };
+}
+
+/**
+ * Whether `t` is held by the tank it swapped slots with while that one is still on its way to
+ * its new slot (turning on the spot first, say): then `t` does not count the wait towards
+ * giving up its order. Once the partner arrives or gives up, the usual rules hold again.
+ */
+function swapLeaving(match, t) {
+  const g = slotOrder(t);
+  if (!g || g.partner == null || t.blocker !== g.partner) return false;
+  const p = match.tanks.find((k) => k.id === g.partner);
+  return !!p && p.hp > 0 && !!p.path && slotOrder(p)?.group === g.group;
 }
 
 /** Where `idle` goes to clear the route of `mover`, or null (see the header). */

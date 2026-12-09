@@ -276,9 +276,11 @@ test('slots are dealt again on arrival: a tank parked on its group slot in the w
   // On the single-file deck a heavy stands parked on its slot, 10 m short of the light's slot
   // beyond it. With the same group order they swap: the heavy drives on to the far slot and
   // the light takes the near one. From different orders the parked tank stays and the light
-  // stops close by (gives up its order), as before.
-  for (const same of [true, false]) {
-    const m = matchWith(narrowLevel, [{ side: 0, kind: 'heavy', x: 240, z: 141 }, { side: 0, kind: 'light', x: 195, z: 141 }]);
+  // stops close by (gives up its order), as before. A parked tank facing back turns on the spot
+  // first; the mover waits for it without giving up its order.
+  const cases = [[true, 'heavy', 'light', 0], [true, 'heavy', 'light', Math.PI], [true, 'heavy', 'heavy', Math.PI], [true, 'light', 'heavy', Math.PI], [false, 'heavy', 'light', 0]];
+  for (const [same, pk, mk, heading] of cases) {
+    const m = matchWith(narrowLevel, [{ side: 0, kind: pk, x: 240, z: 141, heading }, { side: 0, kind: mk, x: 195, z: 141 }]);
     const [parked, mover] = m.tanks, far = { x: 250, z: 141 };
     assert.equal(orderMove(m, 0, [mover.id], far.x, far.z).ok, true);
     parked.dest = { x: 240, z: 141 };
@@ -287,7 +289,7 @@ test('slots are dealt again on arrival: a tank parked on its group slot in the w
     const events = [];
     for (let i = 0; i < 30 * 30; i++) { stepMatch(m); assertApart(m, `step ${i}`); events.push(...drainEvents(m)); }
     if (same) {
-      assert.deepEqual(events, [], 'nobody gave up');
+      assert.deepEqual(events, [], `${pk} parked, ${mk} moving, heading ${heading}: nobody gave up`);
       assert.ok(Math.hypot(parked.x - far.x, parked.z - far.z) < 0.3, 'the parked heavy drove on to the far slot');
       assert.ok(Math.hypot(mover.x - 240, mover.z - 141) < 0.3, 'the light took the slot the heavy left');
       assert.equal(parked.groupSlot.swaps, 1); assert.equal(mover.groupSlot.swaps, 1);
