@@ -329,7 +329,10 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: calc(max(var(--edge-s), env(safe-area-inset-top)) + 92px); }
 #build-menu .menu-options { display: flex; gap: var(--space-2); }
 #controls #build-menu .menu-options .option-button { min-height: 40px; }
-#controls #build-menu .menu-close { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 18px; }
+/* The × is two drawn bars, centred in the button: a glyph sits low in its line box whatever the font (story 19). */
+#controls #build-menu .menu-close { position: relative; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 0; }
+#build-menu .menu-close::before, #build-menu .menu-close::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 2px; margin: -1px 0 0 -8px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
+#build-menu .menu-close::after { transform: rotate(-45deg); }
 #buy {
   display: flex;
   flex-wrap: wrap;
