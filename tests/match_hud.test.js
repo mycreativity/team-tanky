@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS } from '../src/ui/match_hud.js';
+import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
 import { healthBar, healthBarInto, hqBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -122,7 +122,15 @@ test('the meters show hp shares per side from the viewer\'s side', () => {
   assert.deepEqual(hqShares(null, 0), { you: 1, enemy: 1 }, 'no data: full');
 });
 
-test('the end card waits for the last blast only when the match was seen running (#45)', () => {
-  assert.equal(endCardDelay(true), END_DELAY_MS, 'the result came while this page watched: after the blast');
-  assert.equal(endCardDelay(false), 0, 'a reconnect into an ended match: at once');
+test('the end card waits for the last blast only right after live frames (#45)', () => {
+  assert.equal(endCardDelay(1000, 1016), END_DELAY_MS, 'live frames, then the result: after the blast');
+  assert.equal(endCardDelay(1000, 1000 + LIVE_GAP_MS - 1), END_DELAY_MS);
+  assert.equal(endCardDelay(1000, 1000 + LIVE_GAP_MS), 0, 'a gap (websocket reconnect, frozen tab): at once');
+  assert.equal(endCardDelay(1000, 60000), 0);
+  assert.equal(endCardDelay(null, 5), 0, 'fresh load into an ended match, or after leaving: at once');
+  // a rematch: the next result comes after new live frames
+  let live = 1000;
+  assert.equal(endCardDelay(live, 1010), END_DELAY_MS);
+  live = 90000; // frames of the new match
+  assert.equal(endCardDelay(live, 90016), END_DELAY_MS);
 });
