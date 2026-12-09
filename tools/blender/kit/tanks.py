@@ -1767,7 +1767,8 @@ def render_checks(cam, kinds):
               ("tank_light", -13, 9, -0.2), ("tank_heavy", -22, -11, 0.4),
               ("tank_light", 9, -4, math.pi - 0.25), ("tank_light", 14, 5, math.pi + 0.1),
               ("tank_heavy", 4, 6, math.pi - 0.1), ("tank_light", 17, -9, math.pi + 0.3), ("tank_heavy", 21, 1, math.pi),
-              ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4)]
+              ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4),
+              ("tank_buggy", -4, -9, 0.7), ("tank_buggy", 6, 12, math.pi - 0.6)]
     for far in (False, True):
         objs = []
         for i, (kind, x, y, yaw) in enumerate(layout):
