@@ -90,3 +90,26 @@ test('the sheet\'s quality choice: Auto while the device picked the preset, else
   assert.equal(qualityPressed({ name: 'low', source: 'stored' }), 'low');
   assert.equal(qualityPressed({ name: 'high', source: 'url' }), 'high');
 });
+
+test('inherited names are not keys: toString, constructor, __proto__ are unknown', () => {
+  const storage = memory();
+  const s = createSettings(storage);
+  for (const key of ['toString', 'constructor', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    assert.equal(s.getSetting(key), undefined, key);
+    assert.equal(s.setSetting(key, 1), false, key);
+  }
+  assert.equal(storage.data.size, 0);
+});
+
+test('storage that throws on only one side: reads fall back, a failed write still applies, notifies and is not stored', () => {
+  const readOnlyFails = { getItem() { throw new Error('denied'); }, setItem() {} };
+  assert.equal(createSettings(readOnlyFails).getSetting('sound'), 0.8);
+  const writeFails = { getItem: () => JSON.stringify({ sound: 0.3 }), setItem() { throw new Error('quota'); } };
+  const s = createSettings(writeFails);
+  assert.equal(s.getSetting('sound'), 0.3, 'what could be read is kept');
+  const heard = [];
+  s.onSettingChange((k, v, old) => heard.push([k, v, old]));
+  assert.equal(s.setSetting('sound', 0.9), true);
+  assert.equal(s.getSetting('sound'), 0.9);
+  assert.deepEqual(heard, [['sound', 0.9, 0.3]]);
+});

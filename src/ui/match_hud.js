@@ -19,7 +19,7 @@
 //   - the end screen once there is a result: "You win" / "You lose" / "Draw", the reason in
 //     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
 //     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
-//     END_DELAY_MS after the result (a timer, since frames stop once the smoke is gone), so it
+//     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
 //     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
 //     result comes does not wipe the battlefield before anyone has read it.
@@ -39,6 +39,17 @@ const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
 export const REMATCH_ARM_MS = 700; // [Rematch] ignores taps this long after the end card appears
 export const END_DELAY_MS = 1200; // the end card appears this long after the result (a destroyed tank's fireball lasts up to 0.8 s)
 const CLOCK_ICON = '<svg class="match-clock-icon" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="8" r="5"/><path d="M7 8V5.4M5.4 1.4h3.2M7 1.4V3M11.1 3.5l.9-.9"/></svg>';
+
+export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a reconnect or a frozen tab, not a match seen running
+
+/**
+ * Ms until the end card shows: END_DELAY_MS (the last blast) when this page drew the match running
+ * (no result) at most LIVE_GAP_MS before `now`, else 0: a result there on arrival, after a dropped
+ * connection or after a tab that was frozen has no blast to wait for. `lastLiveAt` null: never seen live.
+ */
+export function endCardDelay(lastLiveAt, now) {
+  return lastLiveAt !== null && Number.isFinite(lastLiveAt) && now - lastLiveAt < LIVE_GAP_MS ? END_DELAY_MS : 0;
+}
 
 /** Whether [Rematch] takes a tap at `now` (ms) for an end card shown at `shownAt` (ms; null: not shown). */
 export function rematchArmed(shownAt, now, delay = REMATCH_ARM_MS) {
@@ -169,6 +180,7 @@ export function createMatchHud({ onRematch } = {}) {
   labelYou.after(force.you);
   labelEnemy.before(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
+  let lastLiveAt = null; // performance.now() of the last frame drawn with a side and no result (see endCardDelay)
   $(end, '.match-end-rematch').addEventListener('click', () => {
     if (!rematchArmed(shownAt, performance.now())) return;
     if (onRematch) onRematch();
@@ -220,6 +232,9 @@ export function createMatchHud({ onRematch } = {}) {
       set('lineOn', m.line !== null, (v) => line.classList.toggle('on', v));
       // The result by its fields, not its identity (an online client gets a new object with every
       // snapshot); its time stops with it, so winner, reason and side say what is shown.
+      const frameAt = performance.now();
+      if (!result && (side === 0 || side === 1)) lastLiveAt = frameAt;
+      else if (side !== 0 && side !== 1) lastLiveAt = null; // left the match
       const has = !!result, winner = has ? result.winner : null, why = has ? result.reason : null;
       if (has !== shown.hasResult || winner !== shown.winner || why !== shown.reason || side !== shown.resultSide || stats !== shown.stats) {
         shown.hasResult = has; shown.winner = winner; shown.reason = why; shown.resultSide = side; shown.stats = stats;
@@ -229,7 +244,9 @@ export function createMatchHud({ onRematch } = {}) {
           end.hidden = true;
         } else if (end.hidden && !endTimer) {
           // shown a moment after the result; armed REMATCH_ARM_MS after that (a side switch does not re-arm)
-          endTimer = setTimeout(() => { endTimer = 0; end.hidden = false; shownAt = performance.now(); }, END_DELAY_MS);
+          const delay = endCardDelay(lastLiveAt, frameAt);
+          if (delay === 0) { end.hidden = false; shownAt = performance.now(); } // a reconnect into an ended match: no blast to wait for
+          else endTimer = setTimeout(() => { endTimer = 0; end.hidden = false; shownAt = performance.now(); }, delay);
         }
         if (result) {
           title.textContent = resultTitle(result, side);

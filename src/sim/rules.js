@@ -63,9 +63,16 @@ export const RULES = {
   duelStart: { light: 0, heavy: 0 }, // tanks per side at the start of a duel (owner, 7 December 2026: none, start with money instead)
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
   // Placed buildings (story 09; src/sim/structures.js): within `radius` metres of an own anchor building (the HQ's footprint), `minGap` metres
-  // clear of other buildings and blocked ground, starting at `startShare` of their health and growing to full while they are built.
+  // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
-  build: { radius: 100, minGap: 4, startShare: 0.1 },
+  build: { radius: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4 },
+  // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
+  // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
+  // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
+  // `fallTime` seconds until it is down. A falling pine knocks over at most `chainMax` more fellable pines in its fall line within
+  // `chainLength` metres. A missed shell landing within `shellFell` metres of a fellable pine fells it (`heavyOnly` 1: only the Bison's
+  // shells, 0: every shell). A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
+  trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, heavyOnly: 1 },
   // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // The turrets (story 05; src/sim/hq_defence.js stepDefences): gunTurret "Badger" (straight shots) and rocketTurret "Hornet" (rockets on an arc,

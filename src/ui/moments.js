@@ -132,7 +132,23 @@ export function createMoments() {
   };
 }
 
-const rate = (s) => (s.shots > 0 ? `${Math.round((100 * s.hits) / s.shots)}%` : '–');
+const pct = (s) => (s.shots > 0 ? (100 * s.hits) / s.shots : null);
+
+/**
+ * `a` and `b` as a pair of strings: by `whole` (a rounding or floor to a whole number) and, when
+ * those are equal, by `tenth` (the same rounding at one decimal), if that tells them apart. A
+ * margin under one unit then does not read as a tie (the reason text names the winner).
+ */
+function pair(a, b, whole, tenth, unit = '') {
+  if (a === null || b === null) return [a === null ? '–' : `${whole(a)}${unit}`, b === null ? '–' : `${whole(b)}${unit}`];
+  if (whole(a) === whole(b)) {
+    const ta = tenth(a).toFixed(1), tb = tenth(b).toFixed(1);
+    if (ta !== tb) return [`${ta}${unit}`, `${tb}${unit}`];
+  }
+  return [`${whole(a)}${unit}`, `${whole(b)}${unit}`];
+}
+const floorTenth = (x) => Math.floor(x * 10 + 1e-9) / 10; // the decimal of Math.floor
+const roundTenth = (x) => Math.round(x * 10) / 10; // the decimal of Math.round
 
 /**
  * The end card's rows [{label, you, enemy}] from `stats` ([side 0, side 1]) seen by `side`;
@@ -143,11 +159,13 @@ export function endStats(stats, side) {
   const me = side === 1 ? 1 : 0;
   const you = stats[me], enemy = stats[1 - me];
   const L = TEXTS.stats;
+  const [rateYou, rateEnemy] = pair(pct(you), pct(enemy), Math.round, roundTenth, '%');
+  const [salvYou, salvEnemy] = pair(you.salvaged ?? 0, enemy.salvaged ?? 0, Math.floor, floorTenth);
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
     ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server
-    { label: L.hitRate, you: rate(you), enemy: rate(enemy) },
-    { label: L.salvaged, you: String(Math.floor(you.salvaged ?? 0)), enemy: String(Math.floor(enemy.salvaged ?? 0)) },
+    { label: L.hitRate, you: rateYou, enemy: rateEnemy },
+    { label: L.salvaged, you: salvYou, enemy: salvEnemy },
   ];
   return rows;
 }

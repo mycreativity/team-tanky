@@ -53,13 +53,16 @@
 //     (kept on the shell when it is fired, as its damage: the shooter may be gone when it
 //     lands; CRATER_RADIUS for a shell without one). A crater is a mark on the ground only: it
 //     does not change the navigation grid. A miss in the water (ground below WATER_LEVEL)
-//     leaves no crater.
+//     leaves no crater. A miss on land may fell a fellable pine next to it (issue #33, trees.js fellNear:
+//     within RULES.trees.shellFell; with RULES.trees.heavyOnly only a Bison's shell, `fells` on the shell).
 //
 // Among trees (builder's definition): at least COVER_TREES blocking pines (`blocks` set, kind
 // starting with 'pine_') stand within COVER_RADIUS metres of the target's centre. The pines are
 // sorted into a grid of COVER_RADIUS cells once per level (cached), so a shot looks at the
 // trees in 3 x 3 cells, not at all the props. Documented limits: a level changed in place
-// keeps its old cover grid, and a tree kind not starting with 'pine_' gives no cover.
+// keeps its old cover grid, and a tree kind not starting with 'pine_' gives no cover. A felled pine
+// (match.fallen from the moment it begins to fall, nav.felled once a building cleared it) gives none either:
+// the grid is the level's, the match's felled sets are passed in.
 //
 // Destroyed: at hp <= 0 the tank leaves match.tanks (the view drops it on 'destroyed') and
 // becomes a wreck {id, side, kind, x, z, heading, turret} in match.wrecks (the turret angle
@@ -143,11 +146,13 @@ import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, pla
 import { askPlan } from './plans.js';
 import { seesTank } from './vision.js';
 import { RULES, hurtShare } from './rules.js';
+import { KINDS } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
+import { fellNear, treesFalling } from './trees.js';
 
 const TURRET_FIRST = 1e4; // metres a turret is counted nearer than a building without a gun when a unit picks a building to shoot at
 const AIM_TOLERANCE = 0.05; // rad; the turret points this close to the target to fire
@@ -522,7 +527,7 @@ export function blast(match, x, z, r, dmg, share, side, by, skip, dead) {
     let f = t.side === side ? RULES.splashFriendly : 1;
     if (f <= 0) continue;
     const cover = RULES[t.kind]?.coverShare; // story 02's marines: among trees a squad takes only this share
-    if (cover != null && amongTrees(level, t.x, t.z)) f *= cover;
+    if (cover != null && amongTrees(level, t.x, t.z, match.fallen, match.nav?.felled)) f *= cover;
     const amount = hurt(t, f);
     if (amount <= 0) continue;
     t.hp -= amount;
@@ -579,6 +584,7 @@ function landOne(match, s, dead) {
     const r = s.crater > 0 ? s.crater : CRATER_RADIUS;
     match.craters.push({ x, z, r });
     events.push({ type: 'crater', x, z, r });
+    fellNear(match, x, z, x - s.from.x, z - s.from.z, s.fells === true); // a pine beside it may fall (issue #33, trees.js)
   }
 }
 
@@ -611,7 +617,7 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   }
   const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, side: shooter.side };
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
   match.shells.push(shell);
   match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
   const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
@@ -643,7 +649,7 @@ export function arcLength(from, to, arc) {
 export function hitChance(match, shooter, target, range = effectiveRange(match, shooter, target)) {
   const d = Math.hypot(target.x - shooter.x, target.z - shooter.z);
   let p = Math.min(0.95, Math.max(0.1, 0.95 - 0.5 * d / range));
-  if (amongTrees(match.level, target.x, target.z)) p *= 1 - RULES.treeCover;
+  if (amongTrees(match.level, target.x, target.z, match.fallen, match.nav?.felled)) p *= 1 - RULES.treeCover;
   p *= 1 - RULES.movingDodge * Math.min(1, Math.abs(target.speed ?? 0) / RULES.dodgeSpeed);
   return Math.max(0.1, p);
 }
@@ -675,15 +681,19 @@ function coverGrid(level) {
   const start = new Int32Array(nx * nz + 1);
   for (const p of trees) start[cellOf(p) + 1]++;
   for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c];
-  const fill = start.slice(0, -1), xs = new Float64Array(trees.length), zs = new Float64Array(trees.length);
-  for (const p of trees) { const k = fill[cellOf(p)]++; xs[k] = p.x; zs[k] = p.z; }
-  g = { minX, minZ, nx, nz, start, xs, zs };
+  const fill = start.slice(0, -1), xs = new Float64Array(trees.length), zs = new Float64Array(trees.length), ids = new Array(trees.length);
+  for (const p of trees) { const k = fill[cellOf(p)]++; xs[k] = p.x; zs[k] = p.z; ids[k] = p.id; }
+  g = { minX, minZ, nx, nz, start, xs, zs, ids };
   coverGrids.set(level, g);
   return g;
 }
 
-/** True when at least COVER_TREES blocking pines stand within COVER_RADIUS of (x, z). */
-export function amongTrees(level, x, z) {
+/**
+ * True when at least COVER_TREES blocking pines stand within COVER_RADIUS of (x, z). A pine whose id is in `fallen` or
+ * `felled` (Sets: the match's felled pines from when they begin to fall, issue #33, and nav.felled, cleared by a building)
+ * gives no cover; the grid itself stays per level (levels are shared between matches).
+ */
+export function amongTrees(level, x, z, fallen = null, felled = null) {
   const g = coverGrid(level);
   const cx = Math.floor((x - g.minX) / COVER_RADIUS), cz = Math.floor((z - g.minZ) / COVER_RADIUS);
   let n = 0;
@@ -691,7 +701,9 @@ export function amongTrees(level, x, z) {
     for (let ix = Math.max(0, cx - 1); ix <= Math.min(g.nx - 1, cx + 1); ix++) {
       const c = iz * g.nx + ix;
       for (let k = g.start[c]; k < g.start[c + 1]; k++) {
-        if ((g.xs[k] - x) ** 2 + (g.zs[k] - z) ** 2 <= COVER_RADIUS * COVER_RADIUS && ++n >= COVER_TREES) return true;
+        if ((g.xs[k] - x) ** 2 + (g.zs[k] - z) ** 2 > COVER_RADIUS * COVER_RADIUS) continue;
+        if ((fallen?.size && fallen.has(g.ids[k])) || (felled?.size && felled.has(g.ids[k]))) continue;
+        if (++n >= COVER_TREES) return true;
       }
     }
   }
@@ -711,7 +723,7 @@ export function amongTrees(level, x, z) {
 export function matchBusy(match) {
   if (match.result) return false;
   if (match.mode === 'duel') return true;
-  if (match.shells.length || buildBusy(match)) return true;
+  if (match.shells.length || buildBusy(match) || treesFalling(match)) return true;
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);

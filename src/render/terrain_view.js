@@ -1057,6 +1057,9 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     setDefine('TERRAIN_PLACE', !!list?.length);
   }
 
+  /** The ghost's x, z (null: none), where the placement hexes show strongest (grid_overlay.js). */
+  function setPlacementFocus(x, z) { gridOverlay.setPlacementFocus(x, z); }
+
   /** Remakes every texture from the Level arrays (after a lost WebGL context). */
   function rebuildTextures() {
     const fresh = makeTextures(level, heightOffset);
@@ -1075,5 +1078,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, heightRange: range, wear };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, heightRange: range, wear };
 }

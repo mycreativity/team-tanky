@@ -29,30 +29,33 @@
 
 import * as THREE from 'three';
 import { baseGroundRange, sampleHeight } from '../world/level.js';
+import { propsUnder } from '../sim/structures.js';
+import { createHiddenProps } from './hidden_props.js';
 import { LOD_DISTANCE } from './props_layout.js';
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
-import { createTankMaterial } from './tank_view.js';
+import { createTankMaterial, createGroundMarks } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { workshopLook } from './workshop_look.js';
-import { SIDES } from '../ui/sides.js';
+import { SIDES, SELECT_COLOR } from '../ui/sides.js';
 
 export const GHOST_OPACITY = 0.5;
 const RUIN_DARK = 0.25, RUIN_SINK = 0.3, RUIN_TILT = (3 * Math.PI) / 180;
 const OUTLINE_LIFT = 0.25;
+const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
 const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`
-const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35, RING_SEGMENTS = 72; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad), ring points
+const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
-const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c'), WHITE = new THREE.Color('#ffffff');
+const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
 function corners(f, grow = 0) {
@@ -97,18 +100,20 @@ function mergeAll(list) {
   return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('normal', new THREE.BufferAttribute(nor, 3)).setIndex(new THREE.BufferAttribute(idx, 1));
 }
 
-export function createStructureView(level, stage = null) {
+export function createStructureView(level, stage = null, terrain = null) {
   const group = new THREE.Group();
   group.name = 'structures';
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const scaffoldMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#9a8f7a' })); // hazed: the fog darkens it like the ground
   const rubbleMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#3a3633' })); // the ruin's rubble lies under the fog, not over it
   const dustMat = applyHaze(new THREE.PointsMaterial({ color: '#b9a888', size: 0.9, transparent: true, opacity: 0.45, depthWrite: false }));
+  const padMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#5e5242' })); // the levelled pad (t69): packed earth under a building on a slope
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
   const models = {}; // kind -> {near, far} once both have loaded
   for (const [k, file] of Object.entries(MODELS)) Promise.all([loadKitModel(file), loadKitModel(`${file}_far`)]).then(([near, far]) => { if (near && far) models[k] = { near, far }; }).catch(() => {});
   const shared = lightUniforms(level);
+  const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)
   const items = new Map(); // id -> {lod, casters, materials, scaffold, dust, rubble, plane, floor, key, done, ruin, unmove, model, ws}
   let dustTime = 0;
   if (stage?.renderer) stage.renderer.localClippingEnabled = true;
@@ -188,7 +193,19 @@ export function createStructureView(level, stage = null) {
     lod.addLevel(near, 0); lod.addLevel(farNode, LOD_DISTANCE);
     frame(lod, s, floor);
     group.add(lod, dust);
-    const it = { lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
+    // The ground it clears (t69): the felled trees and small props under it are hidden, a pad of earth fills the slope below its floor.
+    const gone = propsUnder(level, s), cleared = [...gone.trees, ...gone.small].map((p) => p.id);
+    for (const id of cleared) hidden.hide(id);
+    const lo = baseGroundRange(level, s)[0];
+    let pad = null;
+    if (floor - lo > 0.5) { // the plinth reaches about 1.2 m below the floor; deeper than that needs the pad
+      pad = new THREE.Mesh(unit, padMat);
+      pad.scale.set(s.length + 0.8, floor - lo + 0.45, s.width + 0.8);
+      frame(pad, s, lo - 0.5);
+      pad.receiveShadow = true;
+      group.add(pad);
+    }
+    const it = { pad, cleared, lod, casters, materials, scaffold, dust, rubble: null, plane, floor, key: '', done: false, ruin: false, unmove: null, seed: s.id * 7919, model: !!model, ws, tu };
     if (stage) it.unmove = stage.addMover(lod);
     return it;
   }
@@ -225,6 +242,7 @@ export function createStructureView(level, stage = null) {
     if (it.tu) for (const u of it.tu.movers) u();
     if (it.done && stage) for (const m of it.casters) stage.dropCaster(m);
     group.remove(it.lod, it.dust);
+    if (it.pad) group.remove(it.pad);
     if (it.rubble) group.remove(it.rubble);
     for (const m of it.materials) m.dispose();
     it.scaffold.geometry.dispose(); it.dust.geometry.dispose();
@@ -291,23 +309,26 @@ export function createStructureView(level, stage = null) {
   const ghost = new THREE.Mesh(unit, ghostMat);
   ghost.visible = false; ghost.renderOrder = 4;
   group.add(ghost);
-  const ghostLine = outline(GREEN), selLine = outline(WHITE);
-  const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(RING_SEGMENTS * 3), 3)), new THREE.LineBasicMaterial({ color: WHITE, transparent: true, opacity: 0.55, depthTest: false }));
-  ring.renderOrder = 5; ring.visible = false; ring.frustumCulled = false;
-  group.add(ring);
-  let ringKey = '';
-  /** The selected turret's range ring, draped on the ground (redrawn only when the turret or its range changes). */
-  function drawRing(s) {
-    const range = RULES.structure?.[s.kind]?.range ?? 0, key = `${s.id}|${range}`;
-    ring.visible = range > 0;
-    if (key === ringKey) return;
-    ringKey = key;
-    const r = range + Math.hypot(s.length, s.width) / 4, p = ring.geometry.getAttribute('position'); // the sim measures to the footprint's edge
-    for (let i = 0; i < RING_SEGMENTS; i++) {
-      const a = (i / RING_SEGMENTS) * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
-      p.setXYZ(i, x, sampleHeight(level, x, z) + OUTLINE_LIFT, z);
+  const ghostLine = outline(GREEN);
+  // Story 19: the selection (outline, hatched fill, range ring) is drawn as ground marks, draped on the drawn terrain like a tank's ring.
+  const marks = terrain ? createGroundMarks(terrain.uniforms, 4096) : null;
+  if (marks) group.add(marks.mesh);
+  /** The selected turret's range ring and every selection mark of `s` (a footprint {x, z, heading, length, width}, `kind` for the turret ring); null clears them. */
+  let selKey = '';
+  function drawSelection(s) {
+    if (!marks) return;
+    const key = s ? `${s.id}|${s.x}|${s.z}|${s.heading}|${s.kind}|${s.ruin ? 1 : 0}` : '';
+    if (key === selKey) return; // the marks stay in the buffers until the selection or its footprint changes
+    selKey = key;
+    const m = marks.builder;
+    m.begin();
+    if (s) {
+      m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.5);
+      m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
+      const range = !s.ruin && STRUCTURES[s.kind]?.gun ? RULES.structure?.[s.kind]?.range ?? 0 : 0;
+      if (range > 0) m.circleLine(s.x, s.z, range + Math.hypot(s.length, s.width) / 4, 1.1, SELECT_COLOR, 0.6); // the sim measures to the footprint's edge
     }
-    p.needsUpdate = true;
+    m.end();
   }
 
   return {
@@ -322,7 +343,7 @@ export function createStructureView(level, stage = null) {
       return false;
     },
     /** The known structures [{id, side, kind, x, z, heading, hp, built, ruin, level, upgrade, length, width, height}]; `selectedId` gets the outline; `dt` seconds for the dust; `doors` Map id -> [build, repair] wanted (a Workshop's roller doors). */
-    update(list, selectedId = null, dt = 0, doors = null) {
+    update(list, selectedId = null, dt = 0, doors = null, hq = null) {
       dustTime += dt;
       const keep = new Set();
       for (const s of list) {
@@ -363,9 +384,7 @@ export function createStructureView(level, stage = null) {
         }
       }
       for (const [id, it] of items) if (!keep.has(id)) { drop(it); items.delete(id); }
-      const sel = selectedId === null ? null : list.find((s) => s.id === selectedId);
-      if (sel) drawOutline(selLine, sel, WHITE); else selLine.visible = false;
-      if (sel && STRUCTURES[sel.kind]?.gun && !sel.ruin) drawRing(sel); else { ring.visible = false; ringKey = ''; }
+      drawSelection(selectedId === null ? null : hq?.id === selectedId ? hq : list.find((s) => s.id === selectedId) ?? null); // `hq`: the own HQ's footprint when it is the selection
     },
     /** A turret's 'shot' events (events of the frame): the head kicks back, a rocket head tips to the launch pitch. */
     onEvents(events) {
@@ -387,9 +406,10 @@ export function createStructureView(level, stage = null) {
     },
     /** Empties everything (a new match: ids repeat). */
     reset() {
+      hidden.reset();
       for (const it of items.values()) drop(it);
       items.clear();
-      ghost.visible = ghostLine.visible = selLine.visible = ring.visible = false; ringKey = '';
+      ghost.visible = ghostLine.visible = false; selKey = 'x'; drawSelection(null);
     },
   };
 }

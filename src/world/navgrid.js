@@ -130,6 +130,7 @@ export function buildNavGrid(level) {
     }
   }
   blockBases(nav, level.baseSites ?? []);
+  nav.bare = Float32Array.from(nav.speed); // the grid before the props (structures.js: what a felled tree gives back)
   applyObstacles(nav, level.props);
   nav.baseSpeed = Float32Array.from(nav.speed); // the grid without wrecks: salvage.js reblockWrecks starts from it
   return nav;
@@ -288,14 +289,38 @@ export function applyObstacles(nav, props) {
   return nav;
 }
 
-/** Recomputes `region`: four-connected flood fill over drivable cells, numbered from 1 in scan order. */
+/**
+ * Recomputes `region`: four-connected flood fill over drivable cells, numbered from 1 in scan order. A grid with a
+ * fellable-pine layer (nav.fellTree, src/sim/trees.js) also gets the regions of the kinds that fell pines: the same fill
+ * with those cells counted drivable (fellRegions).
+ */
 export function relabelRegions(nav) {
   const { nx, nz, speed, region } = nav;
-  region.fill(0);
   const stack = new Int32Array(nx * nz);
+  const next = fill(nx, nz, region, stack, (o) => speed[o] > 0);
+  if (nav.fellTree) {
+    let f = fellRegionMaps.get(region);
+    if (!f || f.length !== region.length) { f = new Int32Array(region.length); fellRegionMaps.set(region, f); }
+    const fell = nav.fellTree;
+    fill(nx, nz, f, stack, (o) => speed[o] > 0 || fell[o] > 0);
+  }
+  return next;
+}
+
+// The felling kinds' regions per grid, keyed by its `region` array (a copy of a grid, { ...nav, region: new }, has its own).
+const fellRegionMaps = new WeakMap();
+
+/** The regions of a kind that fells pines (see relabelRegions): fellable cells count as drivable. `region` itself without the layer. */
+export function fellRegions(nav) {
+  return fellRegionMaps.get(nav.region) ?? nav.region;
+}
+
+/** Four-connected flood fill into `region` over the cells where `pass(o)`, numbered from 1 in scan order; returns the count. */
+function fill(nx, nz, region, stack, pass) {
+  region.fill(0);
   let next = 0;
   for (let start = 0; start < nx * nz; start++) {
-    if (region[start] || speed[start] === 0) continue;
+    if (region[start] || !pass(start)) continue;
     const id = ++next;
     let top = 0;
     stack[top++] = start;
@@ -303,10 +328,10 @@ export function relabelRegions(nav) {
     while (top) {
       const o = stack[--top];
       const ix = o % nx;
-      if (ix > 0 && !region[o - 1] && speed[o - 1] > 0) { region[o - 1] = id; stack[top++] = o - 1; }
-      if (ix < nx - 1 && !region[o + 1] && speed[o + 1] > 0) { region[o + 1] = id; stack[top++] = o + 1; }
-      if (o >= nx && !region[o - nx] && speed[o - nx] > 0) { region[o - nx] = id; stack[top++] = o - nx; }
-      if (o < nx * (nz - 1) && !region[o + nx] && speed[o + nx] > 0) { region[o + nx] = id; stack[top++] = o + nx; }
+      if (ix > 0 && !region[o - 1] && pass(o - 1)) { region[o - 1] = id; stack[top++] = o - 1; }
+      if (ix < nx - 1 && !region[o + 1] && pass(o + 1)) { region[o + 1] = id; stack[top++] = o + 1; }
+      if (o >= nx && !region[o - nx] && pass(o - nx)) { region[o - nx] = id; stack[top++] = o - nx; }
+      if (o < nx * (nz - 1) && !region[o + nx] && pass(o + nx)) { region[o + nx] = id; stack[top++] = o + nx; }
     }
   }
   return next;
@@ -330,10 +355,10 @@ export function mudAt(nav, x, z) {
   return o < 0 ? 0 : nav.mud[o];
 }
 
-/** Region number at (x, z); 0 when blocked or outside the grid. */
-export function regionAt(nav, x, z) {
+/** Region number at (x, z); 0 when blocked or outside the grid. `regions`: another numbering of the cells (fellRegions). */
+export function regionAt(nav, x, z, regions = nav.region) {
   const o = cellIndex(nav, x, z);
-  return o < 0 ? 0 : nav.region[o];
+  return o < 0 ? 0 : regions[o];
 }
 
 /**
@@ -372,18 +397,25 @@ export function segmentClear(nav, a, b) {
   return forEachCellOnSegment(nav, a, b, (o) => speed[o] > 0);
 }
 
+/** True when every cell under the segment a-b is drivable or a fellable pine's (nav.fellTree, src/sim/trees.js): the way of a kind that fells. */
+export function segmentPassable(nav, a, b) {
+  const speed = nav.speed, fell = nav.fellTree;
+  if (!fell) return segmentClear(nav, a, b);
+  return forEachCellOnSegment(nav, a, b, (o) => speed[o] > 0 || fell[o] > 0);
+}
+
 /**
  * Centre of the drivable cell closest to (x, z), within maxDist metres, or null.
- * With `region` set, only cells of that region count. Ties go to the first cell in scan order.
+ * With `region` set, only cells of that region count (in `regions`, nav.region by default). Ties go to the first cell in scan order.
  */
-export function nearestDrivable(nav, x, z, maxDist, region = 0) {
+export function nearestDrivable(nav, x, z, maxDist, region = 0, regions = nav.region) {
   const { minX, minZ, cell, nx, nz, speed } = nav;
   const ix0 = Math.max(0, Math.ceil((x - maxDist - minX) / cell)), ix1 = Math.min(nx - 1, Math.floor((x + maxDist - minX) / cell));
   const iz0 = Math.max(0, Math.ceil((z - maxDist - minZ) / cell)), iz1 = Math.min(nz - 1, Math.floor((z + maxDist - minZ) / cell));
   let best = null, bestD2 = maxDist * maxDist;
   for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
     const o = iz * nx + ix;
-    if (speed[o] === 0 || (region && nav.region[o] !== region)) continue;
+    if (speed[o] === 0 || (region && regions[o] !== region)) continue;
     const cx = minX + ix * cell, cz = minZ + iz * cell;
     const d2 = (cx - x) * (cx - x) + (cz - z) * (cz - z);
     if (d2 <= bestD2 && (best === null || d2 < bestD2)) { best = { x: cx, z: cz }; bestD2 = d2; }

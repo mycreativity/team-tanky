@@ -31,7 +31,7 @@ export const TITLES = {
   engine_idle_light: `Engine idle, ${J} (loop)`, engine_drive_light: `Engine driving, ${J} (loop)`,
   engine_idle_heavy: `Engine idle, ${B} (loop)`, engine_drive_heavy: `Engine driving, ${B} (loop)`,
   cue_select: 'Select', cue_move: 'Move order', cue_attack: 'Attack order', cue_refused: 'Order refused', cue_button: 'Button',
-  cue_plateau_taken: 'Plateau taken', cue_plateau_lost: 'Base hit (plateau lost)', cue_tank_lost: 'Tank lost',
+  cue_plateau_lost: 'Base hit (plateau lost)', cue_tank_lost: 'Tank lost',
   cue_last_minute: 'Last minute', cue_win: 'You win', cue_lose: 'You lose', cue_draw: 'Draw',
 };
 const groupOf = (name, bus) => (name.startsWith('cue_') ? 'Interface cues' : name.startsWith('engine_') ? 'Engines' : bus === 'ambience' ? 'Ambience' : 'Combat');

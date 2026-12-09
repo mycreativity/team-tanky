@@ -15,6 +15,9 @@
 //   hq          [side 0, side 1] hp: the own live, the enemy's as last seen (footprintSeen).
 //   craters, soot  the marks seen ([{x, z, r}], never taken away); `fresh` the ones revealed since settle()
 //               that were made in the fog, as 'crater' / 'soot' events (the visible ones came as their own events).
+//   felled      the felled pines seen fall or seen down ([{id, t, dx, dz}] as match.felled, issue #33; a new array when
+//               one is added, never taken away): one felled in the fog stands until its spot is seen, then it is added
+//               (and in `fresh` as a 'felled' event) with its real start time, so it is drawn down, not falling again.
 // settle() after the changes were handed on (a snapshot sent, a frame drawn): `fresh` and `wrecksChanged` are kept
 // until then, so an extra update (the server's before a full) loses nothing for the next snapshot.
 //   tracks      the side's own track log {count, data} (drive.js layout): stamps seen when made, and the ones
@@ -30,6 +33,8 @@ export const RECHECK_S = 0.5;
 export const WRECK_MOVE_S = 1; // seconds of match time between two wreck lists sent for moves alone (a shove moves a pile every 0.25 s; the page's own 'wreckMoved' events move the seen ones meanwhile)
 const BUCKET = 32; // metres: hidden stamps are kept in squares this wide, and a square no viewer comes near is skipped whole
 
+const felledEntry = (f) => ({ id: f.id, t: f.t, dx: f.dx, dz: f.dz });
+
 export function createFogMemory(side) {
   const tanks = new Map(); // enemy id -> its last seen copy
   const seenNow = new Set();
@@ -44,6 +49,7 @@ export function createFogMemory(side) {
   const hq = [0, 0];
   const craters = [], soot = [], fresh = [];
   const hiddenCraters = [], hiddenSoot = [];
+  let felled = []; const hiddenFelled = []; let felledAt = 0, propById = null; // felled pines (issue #33)
   const hiddenStamps = new Map(); // square key -> {x, z (its centre), list: stamp numbers}
   const tracks = { count: 0, data: new Float32Array(STAMP_FLOATS * 1024) };
   let craterAt = 0, sootAt = 0, stampAt = 0, recheckAt = -Infinity, started = false, wrecksChanged = false, listDirty = false, movePending = false, moveSentAt = -Infinity;
@@ -155,8 +161,31 @@ export function createFogMemory(side) {
         b.list.push(stampAt);
       }
     }
+    // Felled pines: at their prop's spot.
+    const all = match.felled ?? [];
+    if (felledAt < all.length) {
+      propById ??= new Map(match.level.props.map((p) => [p.id, p]));
+      const seen = [];
+      for (; felledAt < all.length; felledAt++) {
+        const f = all[felledAt], p = propById.get(f.id);
+        if (!p) continue;
+        const k = { id: f.id, t: f.t, dx: f.dx, dz: f.dz, x: p.x, z: p.z };
+        if (visibleTo(match, side, p.x, p.z)) seen.push(k); else hiddenFelled.push(k);
+      }
+      if (seen.length) felled = [...felled, ...seen.map(felledEntry)];
+    }
     if (match.time >= recheckAt) {
       recheckAt = match.time + RECHECK_S;
+      if (hiddenFelled.length) {
+        let k = 0; const seen = [];
+        for (const f of hiddenFelled) {
+          if (!visibleTo(match, side, f.x, f.z)) { hiddenFelled[k++] = f; continue; }
+          seen.push(felledEntry(f));
+          fresh.push({ type: 'felled', id: f.id, t: f.t, dx: f.dx, dz: f.dz, x: f.x, z: f.z });
+        }
+        hiddenFelled.length = k;
+        if (seen.length) felled = [...felled, ...seen];
+      }
       revealMarks(hiddenCraters, craters, 'crater', match);
       revealMarks(hiddenSoot, soot, 'soot', match);
       for (const [key, b] of hiddenStamps) {
@@ -180,5 +209,6 @@ export function createFogMemory(side) {
     get wrecks() { return wreckList; },
     get wrecksChanged() { return wrecksChanged; },
     get fresh() { return fresh; },
+    get felled() { return felled; },
   };
 }

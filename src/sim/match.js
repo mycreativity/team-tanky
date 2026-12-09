@@ -57,6 +57,9 @@
 // Route searches made in the step (chases, routes planned again) share the match's budget of
 // one long search a step, taken in turns (src/sim/plans.js); orderMove answers at once.
 //
+// Trees (issue #33, src/sim/trees.js): the Bison knocks over sparse pines on a shortcut, missed shells fell them too;
+// match.felled lists every felled pine {id, t, dx, dz}, and at the start of a step the ones whose fall is over open
+// their cells (stepTrees).
 // One step: attack orders chase or stop (combat.js steerAttacks), every live tank drives,
 // then shells land, tanks fire and the destroyed become wrecks (combat.js stepCombat), the
 // clock advances, and in a duel the money comes in (money.js: before the result, so a side
@@ -104,6 +107,8 @@ import { canAfford, incomeRate, stepMoney } from './money.js';
 import { BAY_V, createBuild, enqueue, pendingCount, recordFor, stepBuild } from './build.js';
 import { WORKSHOP_DOORS } from './doors.js';
 import { stepStructures, workshopLevel } from './structures.js';
+import { fellAt, initTrees, stepTrees } from './trees.js';
+import { relabelRegions } from '../world/navgrid.js';
 
 export { orderAttack, matchBusy } from './combat.js';
 export { orderPlace, orderUpgrade } from './structures.js';
@@ -162,6 +167,8 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     build: createBuild(), // per side: the build queue and the units waiting to drive out (src/sim/build.js)
   };
   match.rate = [incomeRate(), incomeRate()];
+  initTrees(match); // the pines the Bison and shells may fell (trees.js)
+  relabelRegions(nav); // and the felling kinds' regions
   if (scrap) addScrap(match);
   const centre = islandCentre(level);
   for (const side of [0, 1]) {
@@ -394,8 +401,10 @@ export function stepMatch(match) {
   const from = match.events.length; // this step's events, for the statistics
   stepBuild(match, spawnSpot, makeRoom);
   stepStructures(match); // construction and what each side has seen (structures.js)
+  stepTrees(match); // felled pines that are down open their cells, the tanks waiting for them drive on (trees.js)
   startPlans(match);
   const mayPlan = (t) => askPlan(match, t);
+  const fell = (t, o) => fellAt(match, t, o);
   if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
@@ -404,7 +413,7 @@ export function stepMatch(match) {
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
-    if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan)) {
+    if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan, fell)) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.

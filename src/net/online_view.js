@@ -25,6 +25,8 @@
 //             snapshot's, without any id that is among `units` (draw them, never tap or count them)
 //   craters   [{x, z, r}] in the order they were made (a full state's, then the events')
 //   soot      [{x, z, r}] the permanent soot marks, likewise
+//   felled    [{id, t, dx, dz}] the pines felled by tanks, chains and shells (issue #33; protocol.js `felled`), from the full
+//             state and the due 'felled' events; a new array whenever one is added
 //   hq        [side 0, side 1] hit points of the HQs: the last full state's, then each snapshot's as it
 //             falls due (the page's HQ meters and bars), a side set to 0 when its HQ's 'destroyed'
 //             event is due (the ruin shows with the explosion)
@@ -116,6 +118,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let wrecks = [];
   let craters = [];
   let soot = [];
+  let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
   const liveIds = new Set();
@@ -147,6 +150,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     wrecks = [];
     craters = [];
     soot = [];
+    felled = [];
     ghosts = [];
     structures = [];
     eased.clear(); easedAt = null;
@@ -197,6 +201,8 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       craters.push({ x: e.x, z: e.z, r: e.r });
     } else if (e.type === 'soot') {
       soot.push({ x: e.x, z: e.z, r: e.r });
+    } else if (e.type === 'felled') {
+      if (!felled.some((f) => f.id === e.id)) felled = [...felled, { id: e.id, t: e.t, dx: e.dx, dz: e.dz }]; // a new list: the view sees the change
     } else if (e.type === 'ended') {
       result = { winner: e.winner ?? null, reason: e.reason };
       if (e.stats) stats = e.stats;
@@ -240,6 +246,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       wrecks = f.wrecks.map((w) => ({ ...w }));
       craters = f.craters.map((c) => ({ ...c }));
       soot = f.soot.map((c) => ({ ...c }));
+      felled = f.felled;
       ghosts = f.ghosts;
       structures = f.structures;
       hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
@@ -305,7 +312,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
         else if (rt >= sh.t0) flying.push(sh);
       }
       const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, ghosts: ghostsShown, craters, soot, structures: easeStructures(structures, now), hq, result, stats, events,
+        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, ghosts: ghostsShown, craters, soot, felled, structures: easeStructures(structures, now), hq, result, stats, events,
         tracks: due, rebuild, newMatch, side,
       };
       rebuild = false;
