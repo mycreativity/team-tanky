@@ -6,6 +6,7 @@
 // assert.equal prints and diffs the whole match (its navigation grid too), which takes minutes.
 
 // The helper sets RULES before rules_store clones DEFAULTS; no override test here depends on the duelStart/startMoney defaults.
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import './helpers/old_opening.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -123,7 +124,7 @@ async function twoPlayers(server) {
   a.send({ type: 'hello' });
   const wa = await a.welcome('idle');
   a.send({ type: 'play' });
-  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01' });
+  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01', protocol: PROTOCOL_VERSION });
   const b = await Client.open(server.port);
   b.send({ type: 'hello' });
   const wb = await b.welcome('idle');
@@ -327,7 +328,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     await sleep(300);
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01' });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01', protocol: PROTOCOL_VERSION });
     const f = await a2.full();
     const count = f.stamps.data.length / STAMP_FLOATS;
     assert.equal(f.stamps.from, 0);
@@ -475,7 +476,7 @@ test('both gone 120 s ends the match', async () => {
     // The old token no longer has a side; a new match can start.
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null, protocol: PROTOCOL_VERSION });
     a2.send({ type: 'play' });
     assert.equal((await a2.welcome('waiting')).side, 0);
     a2.close(); c.close();

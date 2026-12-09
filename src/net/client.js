@@ -48,6 +48,8 @@
 //   browser releases it when the page is hidden), unless the time ran out.
 // The browser APIs are injectable, so the logic has Node tests (tests/client.test.js).
 
+import { PROTOCOL_VERSION } from './protocol.js';
+
 export const TOKEN_KEY = 'tanky.token';
 export const BACKOFF_FIRST = 0.5; // seconds
 export const BACKOFF_MAX = 5; // seconds
@@ -73,6 +75,20 @@ export function defaultStorage() {
     return null;
   }
 }
+
+/**
+ * True when the welcome's `protocol` differs from this page's PROTOCOL_VERSION (src/net/protocol.js) and the page has not reloaded
+ * for that protocol yet (kept in storage, so a page its browser keeps serving stale cannot reload in a loop). Story 01.
+ */
+export function staleProtocol(storage, protocol) {
+  if (protocol === undefined || protocol === PROTOCOL_VERSION) return false;
+  try {
+    if (storage?.getItem(PROTOCOL_KEY) === String(protocol)) return false;
+    storage?.setItem(PROTOCOL_KEY, String(protocol));
+  } catch { return false; }
+  return true;
+}
+const PROTOCOL_KEY = 'tanky.protocolReload';
 
 /** The stored token, or null (none, malformed, or no storage). */
 export function readToken(storage) {
@@ -248,7 +264,7 @@ export function connectGame({
         if (elsewhere(msg)) return;
         state = msg.state ?? null;
         wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
-        if (restarted) { restarted = false; onRestart?.(); }
+        if (restarted || staleProtocol(storage, msg.protocol)) { restarted = false; onRestart?.(); } // story 01: a server speaking another protocol (a redeploy) reloads the page too
         onWelcome?.(msg);
         onState?.(state, msg);
         break;

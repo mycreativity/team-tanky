@@ -55,6 +55,9 @@
 // story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
+// Story 01, the Scorpion: {type: 'fire', ids, x, z} by orderFire (the point anywhere on the island, also under the fog: the order says
+// nothing about what stands there), refused 'island' | 'range' as {type: 'refused', reason, fire: true, x, z}; {type: 'deploy', ids, on}
+// by orderDeploy, never answered. The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
@@ -108,10 +111,10 @@
 
 import { RULES } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
-import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, stepMatch, drainEvents } from '../src/sim/match.js';
+import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { PROTOCOL_VERSION, encodeFull, encodeSnap } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -174,7 +177,7 @@ export function createLobby({
 
   function welcome(conn) {
     const c = conns.get(conn);
-    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level };
+    const msg = { type: 'welcome', token: c.token, side: c.side, state: standing(c), level, protocol: PROTOCOL_VERSION };
     if (msg.state === 'ended') { msg.rematch = [...rematch]; msg.nextLevel = nextLevel; }
     const rules = rulesInfo?.(); // the published rules of the match (t39): {version, diff}
     if (rules) msg.rules = rules;
@@ -358,7 +361,11 @@ export function createLobby({
     else if (o.type === 'upgrade') {
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
-    } else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
+    } else if (o.type === 'fire') { // story 01: a Scorpion volley at a ground point, also under the fog (artillery.js checks island and range)
+      const r = orderFire(match, c.side, o.ids, o.x, o.z);
+      if (!r.ok && (r.reason === 'island' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, x: o.x, z: o.z });
+    } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
+    else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
       const r = orderPlace(match, c.side, o.kind, o.x, o.z);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, place: o.kind, x: o.x, z: o.z });
     } else {
@@ -394,7 +401,7 @@ export function createLobby({
         else broadcast();
         return;
       }
-      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
+      if ((msg.type === 'move' || msg.type === 'attack' || msg.type === 'buy' || msg.type === 'salvage' || msg.type === 'auto' || msg.type === 'repair' || msg.type === 'place' || msg.type === 'upgrade' || msg.type === 'fire' || msg.type === 'deploy') && state === 'playing' && c.side !== null && c.queue.length < QUEUE_MAX) {
         c.queue.push(msg);
       }
     },
