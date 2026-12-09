@@ -91,7 +91,7 @@ export function createOptionsBar(parent, { onToggle }) {
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line. Allocates and writes the DOM only when the buttons change. */
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the bar's box changed: it is an edge-marker keep-out). */
     update(selected, money = Infinity, note = '') {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
@@ -109,8 +109,9 @@ export function createOptionsBar(parent, { onToggle }) {
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       if (note) key = note;
-      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
-      if (!changed) return;
+      let wrote = false;
+      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; wrote = true; }
+      if (!changed) return wrote;
       sig = now.map((n) => n.slice());
       const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
       hideHelp();
@@ -132,6 +133,7 @@ export function createOptionsBar(parent, { onToggle }) {
       element.appendChild(status);
       element.hidden = !buttons && !statusKey;
       if (focused) element.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
+      return true;
     },
   };
 }

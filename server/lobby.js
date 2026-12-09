@@ -73,11 +73,11 @@
 //     gets a match against the bot, which takes the free side. A second player tapping Play
 //     before then gets the normal two-player match. Nobody is told: the welcome, the full
 //     state and the snapshots of a bot match are those of any match (the owner's wish), and
-//     the waiting screen says only "Waiting for the other player…".
+//     the waiting screen says only "Finding you an opponent… the crowd is restless.".
 //   - {type: 'playBot'} (the player's choice [Play the computer]; also ?bot=now) is Play
 //     followed by the bot match at once. That match is CLOSED (below); the match the wait
 //     starts is open.
-//   - Two modes, so: "Play online" (play: waits for a person; after botWait the computer
+//   - Two modes, so: "Enter the arena" (play: waits for a person; after botWait the computer
 //     takes the free side, and a visitor may still take over its seat) and "Play the
 //     computer" (playBot: a closed match, the player chose to be alone).
 //   - Closed match (playBot): no takeover. A visitor during it, on its end screen and across
