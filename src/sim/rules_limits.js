@@ -24,6 +24,8 @@ export const LIMITS = {
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
   'soot.factor': NONNEG, 'soot.hq': NONNEG, 'soot.structure': NONNEG,
   'build.radius': POS, 'build.minGap': NONNEG, 'build.startShare': SHARE, 'build.maxTilt': NONNEG, 'build.fellMax': { min: 0, integer: true }, 'build.fellMargin': NONNEG,
+  'trees.denseCount': { min: 0, integer: true }, 'trees.denseRadius': NONNEG, 'trees.fellCost': NONNEG, 'trees.fallTime': { min: 0.1, max: 10 }, 'trees.chainLength': NONNEG,
+  'trees.chainMax': { min: 0, max: 10, integer: true }, 'trees.shellFell': NONNEG, 'trees.heavyOnly': { min: 0, max: 1, integer: true },
   'structure.workshop.hp': POS, 'structure.workshop.cost': POS, 'structure.workshop.buildTime': { min: 0.5 },
   'structure.workshop.upgradeCost': POS, 'structure.workshop.upgradeTime': { min: 0.5 }, 'structure.workshop.upgradeHp': NONNEG,
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),

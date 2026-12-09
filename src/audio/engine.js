@@ -80,16 +80,43 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
   const heard = { name: '', gain: 1, rate: 1 }; // onEvents: the sound of one event (mix.js eventSound)
 
   const level = (key) => { const v = settings.getSetting(key); return v * v; };
+  // What glide and setLevel last scheduled on a param: {t0, v0, v1, t1} (a ramp) or {t0, v0, v1, tau}
+  // (a glide). Its value now is worked out from this, not read from param.value: Firefox may answer
+  // the last value set rather than the automated one, and Chrome answers the last render quantum.
+  // Every automation goes through hold(); a param set by .value directly is never automated after.
+  const shadows = new WeakMap();
+  function shadowValue(param, t) {
+    const s = shadows.get(param);
+    if (!s) return param.value; // never automated: its value is what was set
+    if (s.tau !== undefined) return s.v1 + (s.v0 - s.v1) * Math.exp(-(t - s.t0) / s.tau);
+    return t >= s.t1 ? s.v1 : s.v0 + (s.v1 - s.v0) * (t - s.t0) / (s.t1 - s.t0);
+  }
+  /**
+   * Drops what is scheduled on `param` from t on and anchors the value it has at t (returned), so
+   * the next ramp or glide starts there: a glide after a ramp (or a glide) is never overruled by
+   * the earlier ramp's end, and nothing jumps. cancelAndHoldAtTime (not in Safari or Firefox)
+   * adds no event after a finished ramp, so the setValueAtTime is needed either way (else the next
+   * linear ramp starts from the old event's time: a step).
+   */
+  function hold(param, t) {
+    const v = shadowValue(param, t);
+    if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
+    else param.cancelScheduledValues(t);
+    param.setValueAtTime(v, t);
+    return v;
+  }
   /** Glides `param` to v with time constant tau seconds (no click, no steps), or ramps in RAMP seconds. */
   function glide(param, v, tau) {
     if (!(tau > 0)) { setLevel(param, v); return; }
-    param.setTargetAtTime(v, ctx.currentTime, tau);
-  }
-  function setLevel(param, v) {
     const t = ctx.currentTime;
-    param.cancelScheduledValues(t);
-    param.setValueAtTime(param.value, t);
-    param.linearRampToValueAtTime(v, t + RAMP);
+    shadows.set(param, { t0: t, v0: hold(param, t), v1: v, tau });
+    param.setTargetAtTime(v, t, tau);
+  }
+  /** Ramps `param` to v in `seconds` (RAMP) from where it is now. */
+  function setLevel(param, v, seconds = RAMP) {
+    const t = ctx.currentTime;
+    shadows.set(param, { t0: t, v0: hold(param, t), v1: v, t1: t + seconds });
+    param.linearRampToValueAtTime(v, t + seconds);
   }
   const running = () => ctx !== null && ctx.state === 'running' && !document.hidden;
   const resume = () => { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
@@ -98,8 +125,8 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     for (const [name, list] of bytes) {
       bytes.delete(name);
       Promise.all(list.map((b) => ctx.decodeAudioData(b)))
-        .then((decoded) => { buffers.set(name, decoded); startWaiting(); })
-        .catch((err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
+        .then((decoded) => { buffers.set(name, decoded); startWaiting(); }, // startWaiting reports its own failures
+          (err) => console.warn(`audio: ${name} could not be decoded: ${err?.message || err}`));
     }
   }
 
@@ -158,13 +185,29 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     setLevel(rec.out.gain, sound.gain * rec.v); // fades in: no click
     return true;
   }
+  /**
+   * startLoop that never throws: 'started', 'later' (no context or buffer yet: it waits), or
+   * 'failed' (reported, not as a decode failure, and its half-made nodes undone; it never plays).
+   */
+  function tryStartLoop(rec) {
+    try {
+      return startLoop(rec) ? 'started' : 'later';
+    } catch (err) {
+      try { rec.source?.stop(); } catch { /* never started */ }
+      try { rec.out?.disconnect(); } catch { /* never connected */ }
+      rec.source = rec.out = rec.filter = rec.panner = null;
+      console.warn(`audio: loop ${rec.name} could not start: ${err?.message || err}`);
+      return 'failed';
+    }
+  }
+  /** Starts the waiting loops that can start now; one that fails is dropped, the others still start. */
   function startWaiting() {
-    for (const rec of waiting) if (startLoop(rec)) waiting.delete(rec);
+    for (const rec of waiting) if (tryStartLoop(rec) !== 'later') waiting.delete(rec);
   }
 
   function stopVoice(v) {
     const t = ctx.currentTime;
-    v.gain.gain.setTargetAtTime(0, t, RAMP / 3);
+    setLevel(v.gain.gain, 0); // a linear ramp reaches 0 by the stop: no click
     try { v.source.stop(t + RAMP); } catch { /* already stopped */ }
   }
 
@@ -211,7 +254,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
     load() { // not async: called every frame, and an async call allocates a Promise even when it returns at once
       if (loading || !get) return;
       loading = true;
-      fetchAll();
+      fetchAll().catch((err) => console.warn(`audio: loading failed: ${err?.message || err}`)); // never an unhandled rejection
     },
 
     setListener(x, z, width) { lx = x; lz = z; lw = width; },
@@ -236,15 +279,16 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       }
       const buffer = list[ui ? 0 : variation.index];
       const now = ctx.currentTime;
-      const source = ctx.createBufferSource();
-      const out = ctx.createGain();
-      const voice = { source, gain: out };
-      if (ui) {
-        if (buffer.duration > 1) phrases.add(voice);
-      } else {
+      // the budget and the repeat guard first: a refused sound makes no node. The voice is the
+      // handle the budget holds (and evicts or releases), so its nodes are filled in after.
+      const voice = { source: null, gain: null };
+      if (!ui) {
         if (!voices.start(name, gain, now, now + buffer.duration / rate, voice)) return false;
         if (voices.evicted) stopVoice(voices.evicted);
       }
+      const source = voice.source = ctx.createBufferSource();
+      const out = voice.gain = ctx.createGain();
+      if (ui && buffer.duration > 1) phrases.add(voice);
       source.buffer = buffer;
       source.playbackRate.value = rate;
       out.gain.value = gain;
@@ -266,7 +310,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
 
     loop(name, opts) {
       const rec = { name, v: 1, rate: 1, spatial: !!opts?.spatial, offset: opts?.offset ?? 0, pan: 0, cutoff: 18000, source: null, out: null, filter: null, panner: null };
-      if (!startLoop(rec)) waiting.add(rec);
+      if (tryStartLoop(rec) === 'later') waiting.add(rec);
       let stopped = false;
       return {
         get playing() { return rec.source !== null && !stopped; },
@@ -313,9 +357,7 @@ export function createAudio({ phone = false, settings, manifestUrl = MANIFEST_UR
       if (!ctx) return;
       const t = ctx.currentTime;
       for (const v of phrases) {
-        v.gain.gain.cancelScheduledValues(t);
-        v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-        v.gain.gain.linearRampToValueAtTime(0, t + seconds);
+        setLevel(v.gain.gain, 0, seconds);
         try { v.source.stop(t + seconds); } catch { /* already stopped */ }
       }
       phrases.clear();

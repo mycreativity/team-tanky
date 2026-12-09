@@ -24,7 +24,7 @@
 // Keep-outs (the HUD, the menu button, [Box], the side switch) block stretches of the ring; a
 // marker that would sit on one slides along the ring to the nearest free spot.
 // Then markers closer than MERGE_PX merge into one (any kinds: the most urgent kind shows, with
-// the count of its tanks), and at most MARKER_MAX show, the most urgent first.
+// the count of all the merged tanks), and at most MARKER_MAX show, the most urgent first.
 //
 // Per frame nothing is allocated: fixed pools for the sources, the tank records, the losses
 // and the markers.
@@ -186,7 +186,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
   const tanks = Array.from({ length: MAX_TANKS }, () => ({ id: null, t: -Infinity, pulse: false }));
   const spots = Array.from({ length: MAX_SPOTS }, () => ({ kind: null, x: 0, z: 0, until: -Infinity, pulse: false, key: 0 }));
   const sources = Array.from({ length: MAX_SOURCES }, () => ({ kind: '', x: 0, y: 0, wx: 0, wz: 0, pulse: false, key: 0 }));
-  const markers = Array.from({ length: MAX_SOURCES }, () => ({ kind: '', x: 0, y: 0, count: 0, pulse: false, wx: 0, wz: 0, key: 0, sx: 0, sz: 0 }));
+  const markers = Array.from({ length: MAX_SOURCES }, () => ({ kind: '', x: 0, y: 0, count: 0, pulse: false, wx: 0, wz: 0, key: 0, sx: 0, sz: 0, sn: 0 }));
   const clip = { x: 0, y: 0, w: 0 }, edge = { x: 0, y: 0 }, slid = { x: 0, y: 0 };
   let lastSide = null;
   let spotKey = 1e6; // keys of spots (tanks use their id)
@@ -204,13 +204,14 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
   }
 
   function reset() {
-    for (const t of tanks) { t.id = null; t.t = -Infinity; t.pulse = false; }
-    for (const s of spots) { s.kind = null; s.until = -Infinity; s.pulse = false; }
+    for (let i = 0; i < tanks.length; i++) { const t = tanks[i]; t.id = null; t.t = -Infinity; t.pulse = false; }
+    for (let i = 0; i < spots.length; i++) { const s = spots[i]; s.kind = null; s.until = -Infinity; s.pulse = false; }
   }
 
   function tankRecord(id) {
     let free = null;
-    for (const t of tanks) {
+    for (let i = 0; i < tanks.length; i++) {
+      const t = tanks[i];
       if (t.id === id) return t;
       if (!free || t.t < free.t) free = t; // the oldest record is reused
     }
@@ -220,7 +221,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
 
   function addSpot(kind, x, z, until, pulse = false) {
     let free = spots[0];
-    for (const s of spots) if (s.until < free.until) free = s;
+    for (let i = 0; i < spots.length; i++) if (spots[i].until < free.until) free = spots[i];
     free.kind = kind; free.x = x; free.z = z; free.until = until; free.pulse = pulse; free.key = spotKey++;
   }
 
@@ -244,7 +245,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
         if (e.type === 'hit' && (e.id < 0 || e.id >= STRUCTURE_ID)) { // an HQ hit (ids are negative) or a placed building's: only your own, only while it still takes damage
           if (!(e.damage > 0) || (e.id < 0 ? e.id !== -1 - side : !structures.some((s) => s.id === e.id && s.side === side))) continue;
           let s = null;
-          for (const k of spots) if (k.kind === 'hq') { s = k; break; }
+          for (let j = 0; j < spots.length; j++) if (spots[j].kind === 'hq') { s = spots[j]; break; }
           if (!s) { addSpot('hq', e.x, e.z, now + HIT_LINGER, true); continue; }
           s.x = e.x; s.z = e.z; s.until = now + HIT_LINGER; s.pulse = true;
         } else if (e.type === 'hit') {
@@ -253,7 +254,7 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
           const r = tankRecord(e.id);
           r.t = now; r.pulse = true;
         } else if (e.type === 'destroyed' && e.kind !== 'hq' && e.side === side) {
-          for (const t of tanks) if (t.id === e.id) { t.id = null; t.t = -Infinity; } // the loss marker replaces it
+          for (let j = 0; j < tanks.length; j++) if (tanks[j].id === e.id) { tanks[j].id = null; tanks[j].t = -Infinity; } // the loss marker replaces it
           addSpot('lost', e.x, e.z, now + LOSS_LINGER);
         }
       }
@@ -263,23 +264,23 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
       for (let i = 0; i < units.length; i++) {
         const u = units[i];
         if (u.side !== side || !(u.hp > 0)) continue;
-        for (const t of tanks) if (t.id === u.id && now - t.t <= HIT_LINGER) { source('hit', u.x, u.z, t.pulse, u.id); break; }
+        for (let j = 0; j < tanks.length; j++) { const t = tanks[j]; if (t.id === u.id && now - t.t <= HIT_LINGER) { source('hit', u.x, u.z, t.pulse, u.id); break; } }
       }
-      for (const s of spots) if (s.kind === 'hit' && now <= s.until) source('hit', s.x, s.z, s.pulse, s.key);
-      for (const s of spots) if (s.kind === 'hq' && now <= s.until) source('hq', s.x, s.z, s.pulse, s.key);
-      for (const s of spots) if (s.kind === 'lost' && now <= s.until) source('lost', s.x, s.z, false, s.key);
+      for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'hit' && now <= s.until) source('hit', s.x, s.z, s.pulse, s.key); }
+      for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'hq' && now <= s.until) source('hq', s.x, s.z, s.pulse, s.key); }
+      for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'lost' && now <= s.until) source('lost', s.x, s.z, false, s.key); }
       if (selected) {
         for (let i = 0; i < units.length; i++) {
           const u = units[i];
           if (u.side !== side || !(u.hp > 0) || !selected(u.id)) continue;
           let hit = false;
-          for (const t of tanks) if (t.id === u.id && now - t.t <= HIT_LINGER) { hit = true; break; }
+          for (let j = 0; j < tanks.length; j++) if (tanks[j].id === u.id && now - tanks[j].t <= HIT_LINGER) { hit = true; break; }
           if (!hit) source('selected', u.x, u.z, false, u.id); // one source per tank: under fire wins
         }
       }
-      for (const s of spots) if (s.kind === 'selected' && now <= s.until) source('selected', s.x, s.z, false, s.key);
-      for (const t of tanks) t.pulse = false; // once per hit
-      for (const s of spots) s.pulse = false;
+      for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (s.kind === 'selected' && now <= s.until) source('selected', s.x, s.z, false, s.key); }
+      for (let i = 0; i < tanks.length; i++) tanks[i].pulse = false; // once per hit
+      for (let i = 0; i < spots.length; i++) spots[i].pulse = false;
 
       // Merge: each source joins the first marker within MERGE_PX, else starts one.
       let nm = 0;
@@ -292,12 +293,13 @@ export function createAwareness({ heightAt = () => 0 } = {}) {
         }
         if (!m) {
           m = markers[nm++];
-          m.kind = s.kind; m.x = s.x; m.y = s.y; m.count = 0; m.pulse = false; m.key = s.key; m.sx = 0; m.sz = 0;
+          m.kind = s.kind; m.x = s.x; m.y = s.y; m.count = 0; m.sn = 0; m.pulse = false; m.key = s.key; m.sx = 0; m.sz = 0;
         }
-        if (s.kind === m.kind) { m.count++; m.sx += s.wx; m.sz += s.wz; } // the count is of its own kind
+        m.count++; // every tank that merged counts, whatever its kind: the lower kind's count is not hidden
+        if (s.kind === m.kind) { m.sn++; m.sx += s.wx; m.sz += s.wz; } // a tap glides to the middle of the shown kind
         if (s.pulse) m.pulse = true;
       }
-      for (let j = 0; j < nm; j++) { const m = markers[j]; m.wx = m.sx / m.count; m.wz = m.sz / m.count; }
+      for (let j = 0; j < nm; j++) { const m = markers[j]; m.wx = m.sx / m.sn; m.wz = m.sz / m.sn; }
       return Math.min(nm, MARKER_MAX); // in priority order already: the first markers are the most urgent
     },
   };

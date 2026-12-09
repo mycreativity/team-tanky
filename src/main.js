@@ -146,7 +146,7 @@ import { createStructureView } from './render/structure_view.js';
 import { createSandboxBuild } from './ui/sandbox_build.js';
 import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
-import { createCues } from './audio/cues.js';
+import { createCues, FADE_S } from './audio/cues.js';
 import { createHintsView } from './ui/hints_view.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
@@ -209,9 +209,13 @@ async function main() {
   // be loaded the ground falls back to flat colours, with a console note.
   const painted = quality.textures !== 'low';
   const levelName = pageLevel(params, defaultStorage(), DEFAULT_LEVEL);
-  await expectSizes(levelName, { textures: painted }); // the totals before the first byte (size lists; none: no total)
+  // The size lists are fetched alongside the first files, not before them (no extra round trip): the
+  // progress model takes sizes registered late (the total grows, the bar waits), and the lists
+  // are awaited before the models are chosen.
+  const sizesKnown = expectSizes(levelName, { textures: painted }); // never rejects
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(levelName);
+  await sizesKnown;
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`));
@@ -263,10 +267,12 @@ async function main() {
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
     terrain, models: kitModels, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
-    shadowPass: () => stage.shadowPass,
+    shadowPass: () => stage.shadowPass, addMover: stage.addMover, dropCaster: stage.dropCaster,
   });
   stage.scene.add(props.group);
   stage.setPropHidden = props.setHidden; // a placed building clears the trees under it (structure_view.js)
+  stage.setTreeFalls = props.setFalls; // the pines felled by tanks and shells (issue #33), sandbox and online
+  stage.treesFalling = () => props.falling;
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   const bases = createBaseView(stage, level, await baseModels);
@@ -282,13 +288,14 @@ async function main() {
     buzz: (name) => !document.hidden && haptics.buzz(name),
     soundOn: () => getSetting('sound') > 0,
     fadePhrases: (seconds) => audio.fadePhrases(seconds),
+    has: (sound) => audio.has(sound), // a cue asked before its file is decoded plays when it is (the first click)
   });
   // First-match hints (ui/hints_view.js) and the How to play card (ui/how_to_play.js, opened from the sheet and the Play card).
   const hintsView = createHintsView({ getSetting, onSettingChange });
   const hints = hintsView.model;
   const howToPlay = createHowToPlay();
   // Every button answers with a plain click (Play, Rematch, island choice, the sheet's buttons). A buy button (data-own-cue) the buy or refused cue. After the button's own handler (which
-  // unlocks the audio), so the first click may be silent.
+  // unlocks the audio), so the first click plays once the sounds are decoded (cues.js has).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('button');
     if (b && !b.disabled && b.id !== 'select-box' && !('ownCue' in b.dataset)) cues.fire('button');
@@ -356,7 +363,10 @@ async function main() {
       playBot: params.get('bot') === 'now', // a test hook (README)
       bases, // a destroyed HQ's ruin
       levelName, // the match's level may differ: the page then moves to it
-      moveTo: (href) => { loading.show('Building the arena…'); location.replace(href); }, // the loading screen, then the reload
+      moveTo: (href) => { // the loading screen, then the reload; an end phrase still playing fades first, it is not cut
+        loading.show('Building the arena…');
+        if (cues.fadePhrases()) setTimeout(() => location.replace(href), FADE_S * 1000 + 50); else location.replace(href);
+      },
       preset: preset.name, // the combat effects' size (combat_view.js FX_SCALE)
       audio,
       cues,
@@ -504,6 +514,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
@@ -1048,7 +1059,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /**
@@ -1111,6 +1122,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
       combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
+      stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);

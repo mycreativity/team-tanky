@@ -51,6 +51,8 @@ test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
     ['/assets/audio/manifest.json', 'application/json'],
     ['/', 'text/html'],
     ['/index.html', 'text/html'],
+    ['/assets/manifest.webmanifest', 'application/manifest+json'],
+    ['/assets/icons/icon-192.png', 'image/png'],
   ];
   for (const [p, type] of cases) {
     const r = await get(p);

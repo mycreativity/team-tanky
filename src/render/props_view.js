@@ -76,6 +76,8 @@ import { TERRAIN_GLSL } from './terrain_view.js';
 import { createRockFoam } from './water_view.js';
 import { propColliders, sampleHeight } from '../world/level.js';
 import { groundingOf } from './grounding.js';
+import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
+import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
   bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_DISTANCE, PART_MASK_ALL, propFamily,
@@ -324,13 +326,23 @@ const PROP_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
+// A felled pine's normal (createPropMaterial felled): uUntilt is the inverse of the fall's turn R. The share of the
+// normal that pointed up while the tree stood (its crown normals lean up) is moved from the tree's own up (R up, now
+// along the ground) back to the world's up; the rest turns with the tree. Upright (R = I) nothing changes.
+const FELLED_NORMAL = `
+        {
+          vec3 tiltUp = vec3(uUntilt[0][1], uUntilt[1][1], uUntilt[2][1]); // R up
+          float upShare = (uUntilt * vPropN).y;
+          vPropN = normalize(vPropN + upShare * (vec3(0.0, 1.0, 0.0) - tiltUp));
+        }`;
+
 /**
  * A prop material: vertex colours, the props' light, haze. `lod` [distance, side, z]: side 1
  * near, -1 far (z: the cross-fade band), 0 always (z > 0: instances shrink between distance and
  * z), 2 mid (from distance, z the band there, to `lodOut` [distance, band]). Near and far
  * materials share one program, mid ones another, all others a third; only uniforms differ.
  */
-export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND]) {
+export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], lodOut = [LOD_DISTANCE, LOD_BAND], { felled = false } = {}) {
   const f = FAMILY[family] ?? FAMILY.rock;
   const mid = lod[1] === 2;
   const own = {
@@ -339,6 +351,9 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
     uLod: { value: new THREE.Vector3(...lod) },
   };
   if (mid) own.uLodOut = { value: new THREE.Vector2(...lodOut) };
+  // A felled pine (setFalls): the up part of its normals stays up (FELLED_NORMAL), or the foliage, whose crown normals
+  // lean up and out of an upright crown, would lie on its side in its own shade.
+  if (felled) own.uUntilt = { value: new THREE.Matrix3() };
   const vertexMain = mid ? PROP_VERTEX_MAIN.replace(LOD_KEEP, MID_KEEP) : PROP_VERTEX_MAIN;
   const dithering = mid ? LOD_DITHER.replace(LOD_DISCARD, MID_DISCARD) : LOD_DITHER;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -347,7 +362,8 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
     shader.vertexShader = (mid ? MID_VERTEX_PARS : '') + PROP_VERTEX_PARS + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexMain}`)
       .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
-        vPropN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);`);
+        vPropN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);${felled ? FELLED_NORMAL : ''}`);
+    if (felled) shader.vertexShader = 'uniform mat3 uUntilt;\n' + shader.vertexShader;
     shader.fragmentShader = (mid ? MID_FRAGMENT_PARS : '') + PROP_FRAGMENT_PARS + shader.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${dithering}`)
       .replace('#include <lights_fragment_begin>', PROP_LIGHT)
@@ -356,8 +372,9 @@ export function createPropMaterial(shared, family, lod = [LOD_DISTANCE, 0, 0], l
   };
   const dither = lod[1] !== 0;
   if (dither) material.defines = { LOD_DITHER: '' };
-  material.customProgramCacheKey = () => (mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : 'kit prop');
+  material.customProgramCacheKey = () => (mid ? 'kit prop lod mid' : dither ? 'kit prop lod' : felled ? 'kit prop felled' : 'kit prop');
   material.userData.lod = own.uLod.value;
+  if (felled) material.userData.untilt = own.uUntilt.value;
   if (mid) material.userData.lodOut = own.uLodOut.value;
   applyHaze(material);
   return material;
@@ -863,6 +880,125 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     opts.onChange?.();
   }
 
+  // Felled pines (issue #33; tree_fall.js): the instance is hidden (setHidden: its parts, shadow, blob) once its fall
+  // begins and a mesh of its own near model is drawn instead, turned about its foot along the fall direction. While it
+  // falls it is a mover (opts.addMover: the movers' small shadow map follows it); once it has settled it becomes a
+  // static caster (the cached sun map is drawn again) and costs nothing per frame. The meshes are kept per prop id
+  // (a new match reuses them) and their matrices written in place: no allocation per frame.
+  const falls = new Map(); // id -> {p, t, dx, dz, state: 'wait' | 'fall' | 'rest', meshes, pivot, lift, rest, removeMover}
+  const moving = new Set(); // the falls not at rest yet: the only ones setFalls looks at every frame
+  let settleFrames = 0; // frames still to draw after a fall came to rest (the cached sun map takes it on the next one)
+  const fallMeshes = new Map(); // id -> {meshes, base: [Matrix4 per mesh], height, halfWidth}
+  let fallList = null, fallCount = 0;
+  const _fq = new THREE.Quaternion(), _fa = new THREE.Vector3(), _fm = new THREE.Matrix4(), _ft = new THREE.Matrix4();
+
+  /** The fall meshes of prop `p` (near model, a material of its own that lights it as if it stood, the foot band off), made once. */
+  function fallMeshesOf(p) {
+    let f = fallMeshes.get(p.id);
+    if (f) return f;
+    const model = models.get(p.kind);
+    if (!model) return null;
+    const d = data.get(p.id), family = propFamily(p.kind), size = modelSize(model);
+    const mat = createPropMaterial(shared, family, [LOD_DISTANCE, 0, 0], undefined, { felled: true });
+    f = { meshes: [], base: [], height: size.height * p.scale, halfWidth: size.halfWidth * p.scale, group: new THREE.Group(), untilt: mat.userData.untilt };
+    f.group.name = `felled ${p.id}`;
+    for (const part of model.parts) {
+      if (part.name === 'foam') continue;
+      const mesh = buildInstances(part, [p], data, mat);
+      mesh.name = `${p.kind}/${part.name} felled ${p.id}`;
+      mesh.geometry.getAttribute('aGround').array.fill(0); // lying, the whole tree is "near the ground": no darker foot band
+      mesh.castShadow = casters.some((c) => p.kind.startsWith(c));
+      mesh.customDepthMaterial = depthMaterial;
+      mesh.frustumCulled = false; // a single instance; its upright bounding sphere would not hold the lying tree
+      f.base.push(propMatrix(p, d.y ?? p.y, new THREE.Matrix4(), d.normal).multiply(part.matrix));
+      f.meshes.push(mesh);
+      f.group.add(mesh);
+    }
+    fallMeshes.set(p.id, f);
+    return f;
+  }
+
+  /** Writes the pose of fall `f` at angle `a` into its meshes. */
+  function poseFall(f, a) {
+    const k = f.rest > 0 ? Math.min(1, a / f.rest) : 1;
+    _fa.set(f.dz, 0, -f.dx); // up x (dx, 0, dz): turning up about it by +a tips the top along (dx, dz)
+    _fq.setFromAxisAngle(_fa, a);
+    f.meshes.untilt.setFromMatrix4(_fm.makeRotationFromQuaternion(_fq)).transpose(); // its normals' up share stays up (FELLED_NORMAL)
+    // about the foot: T(pivot + lift) R T(-pivot)
+    _ft.makeTranslation(f.pivot.x, f.pivot.y + f.lift * k, f.pivot.z).multiply(_fm.makeRotationFromQuaternion(_fq));
+    _ft.multiply(_fm.makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
+    const { base, meshes } = f.meshes;
+    for (let i = 0; i < meshes.length; i++) {
+      meshes[i].instanceMatrix.array.set(_fm.multiplyMatrices(_ft, base[i]).elements);
+      meshes[i].instanceMatrix.needsUpdate = true;
+      meshes[i].computeBoundingBox(); // in place (its Box3 is reused): the movers' shadow map fits round it (stage.updateMovers)
+    }
+  }
+
+  /**
+   * The felled pines `list` ([{id, t, dx, dz}]: sim/trees.js match.felled, or online_view's) at match time `now`.
+   * A pine leaves the list only with a new match: it stands again. Returns true while one is still falling.
+   */
+  function setFalls(list, now) {
+    list ??= [];
+    if (list !== fallList || list.length !== fallCount) { // the sandbox's match.felled grows in place
+      fallList = list; fallCount = list.length;
+      const ids = new Set(list.map((e) => e.id));
+      for (const [id, f] of falls) {
+        if (ids.has(id)) continue;
+        group.remove(f.meshes.group);
+        f.removeMover?.();
+        moving.delete(f);
+        if (f.state !== 'wait') { setHidden(id, false); for (const m of f.meshes.meshes) opts.dropCaster?.(m); }
+        falls.delete(id);
+      }
+      for (const e of list) {
+        if (falls.has(e.id)) continue;
+        const p = props.find((q) => q.id === e.id);
+        const meshes = p && fallMeshesOf(p);
+        if (!meshes) continue;
+        const d = data.get(p.id), len = Math.hypot(e.dx, e.dz) || 1;
+        const f = { p, t: e.t, dx: e.dx / len, dz: e.dz / len, state: 'wait', meshes, removeMover: null };
+        f.pivot = { x: p.x, y: d.y ?? p.y, z: p.z };
+        f.lift = Math.max(0, d.prop[0] - f.pivot.y) + (p.radius ?? 0) * 0.5;
+        f.rest = restAngle((x, z) => sampleHeight(level, x, z), p.x, p.z, f.pivot.y + f.lift, meshes.height, meshes.halfWidth, f.dx, f.dz);
+        // Its light as it lies: the bake where the crown comes to rest (the foot's sun-clear height would leave a lying
+        // tree, all of it low, in the foot's shade), measured from the foot's ground as before.
+        const reach = meshes.height * CROWN_AT * Math.sin(f.rest), b = bakeAt(level, p.x + f.dx * reach, p.z + f.dz * reach);
+        for (const m of meshes.meshes) {
+          const a = m.geometry.getAttribute('aProp');
+          a.array[1] = b.clear; a.array[2] = b.sun; a.array[3] = b.sky;
+          a.needsUpdate = true;
+        }
+        falls.set(e.id, f);
+        moving.add(f);
+      }
+    }
+    if (settleFrames > 0) settleFrames--;
+    let falling = false;
+    const time = RULES.trees.fallTime;
+    for (const f of moving) {
+      const u = (now - f.t) / time;
+      if (f.state === 'wait') {
+        if (u < 0) { falling = true; continue; } // a chain's next pine: still standing
+        setHidden(f.p.id, true);
+        group.add(f.meshes.group);
+        f.removeMover = opts.addMover?.(f.meshes.group) ?? null;
+        f.state = 'fall';
+      }
+      poseFall(f, fallAngle(u, f.rest));
+      if (fallSettled(u)) {
+        f.state = 'rest';
+        moving.delete(f);
+        settleFrames = 2; // this frame and the next: the loop stays awake until the sun map has the lying tree
+        f.removeMover?.(); f.removeMover = null;
+        for (const m of f.meshes.meshes) if (m.castShadow) opts.staticCaster?.(m);
+        opts.onChange?.(); // the cached sun map takes the lying tree
+      } else falling = true;
+    }
+    return falling || settleFrames > 0;
+  }
+
   /** Reorders every mesh of `lod` to its new order (slot -> instance) from the prop-order arrays. */
   function applyOrder(lod, order, n) {
     for (const mesh of lod.meshes) {
@@ -1051,7 +1187,9 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   }
 
   return {
-    group, models, setHidden, update, stats,
+    group, models, setHidden, update, stats, setFalls,
+    /** True while a felled pine is still falling (or waiting to: a chain). */
+    get falling() { return moving.size > 0 || settleFrames > 0; }, // also a frame or two after a fall settled (setFalls)
     /** Debug: the LOD switch distance (Infinity: near models only, 0: far models only). */
     setLodDistance: setLod,
     get lodDistance() { return lodDistance; },
