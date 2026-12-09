@@ -45,7 +45,7 @@ import { TANK_RADIUS, blockCircle, nearestDrivable, regionAt, relabelRegions, sp
 import { baseOf } from './match.js';
 import { SIM_DT, bodyRadius, leaveBlocked, planRoute, planStart, stopSoon } from './drive.js';
 import { askPlan } from './plans.js';
-import { RULES, bodyRadiusOf } from './rules.js';
+import { RULES, bodyRadiusOf, hurtShare } from './rules.js';
 import { LANE_CLEAR } from './build.js';
 import { doorPlane } from './doors.js';
 
@@ -63,7 +63,7 @@ const OUT_SIDE = 5; // metres along the wall the tank leaves to, clear of the ne
 const CRANE_ALIGN = 0.4; // rad: the lift starts once the crane points this close to the wreck (or after MAX_AIM s)
 const MAX_AIM = 3;
 const BACK_RUN = 4; // metres before the load's tow distance at which a fetching tank stops, turns its back to the wreck and reverses the last stretch (owner 2026-12-08)
-const BACK_SPEED = 3.5; // m/s of the reverse
+const BACK_SHARE = 0.5; // the reverse's speed: this share of the forward ground speed (terrain, speedFactor and damage count as in drive.js)
 const BACK_TURN = 2.4; // rad/s the hull turns in place to face away from the wreck
 const BACK_ALIGNED = 0.12; // rad: reversing starts once the back points this close to the wreck
 const BACK_TIMEOUT = 10; // seconds of backing after which the old front pick-up is used (a blocked approach)
@@ -143,7 +143,7 @@ export function orderSalvage(match, side, ids, wreckId) {
   let refused = null, any = false;
   for (const t of tanks) {
     const r = planRoute(salvageNav(match), t, wreck.x, wreck.z);
-    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true;
+    if (r.ok) { t.fetch = wreckId; t.auto = false; any = true; t.back = null; t.backTried = false;
       if (t.repair) t.repair = null; } else refused ??= r.reason;
   }
   return any ? { ok: true } : { ok: false, reason: refused };
@@ -211,7 +211,7 @@ export function stepSalvage(match) {
 /** A driving salvage tank shoves the wrecks its body overlaps (see the header). */
 function push(match, t) {
   t.pushing = false;
-  if (t.speed <= 0) return;
+  if (t.speed <= 0 && !t.back) return; // a reversing Mule shoves too
   for (const w of match.wrecks) {
     const dx = w.x - t.x, dz = w.z - t.z, d = Math.hypot(dx, dz);
     if (w.id === t.fetch || d >= bodyRadius(t) + bodyRadius(w)) continue;
@@ -257,10 +257,10 @@ function fetching(match, t) {
     t.tow = { ...w, lift: 0, prevX: w.x, prevZ: w.z, prevHeading: w.heading };
     t.liftFrom = { x: w.x, z: w.z, heading: w.heading, turret: w.turret ?? w.heading };
     t.liftWait = 0;
-    t.fetch = null; t.back = null; t.backT = 0; t.backTried = false;
+    t.fetch = null; t.back = null; t.backT = 0; // backTried is cleared by the next step
     match.events.push({ type: 'towed', id: t.id, wreck: w.id, side: t.side, kind: w.kind });
     t.path = null; t.dest = null; // it stops at the wreck for the lift
-  } else if (!near && !t.path) t.fetch = null; // the route ended or was given up short of the wreck
+  } else if (!near && !t.path) { if (t.backTried) t.skip[w.id] = match.time + RULES.salvage.skipTime; t.fetch = null; } // the route ended or was given up short of the wreck (after a failed reverse auto leaves it alone a while)
   else if (t.auto && match.time >= t.autoAt) {
     t.autoAt = match.time + AUTO_EVERY;
     if (enemyNear(match, t.side, w)) { t.fetch = null; goHome(match, t); }
@@ -276,9 +276,11 @@ function backUp(match, t, w, dTow) {
   const turn = Math.max(-BACK_TURN * SIM_DT, Math.min(BACK_TURN * SIM_DT, diff));
   t.heading = angDiff(t.heading + turn, 0); t.turret = angDiff(t.turret + turn, 0);
   if (Math.abs(diff - turn) > BACK_ALIGNED) return true;
-  const step = Math.min(BACK_SPEED * SIM_DT, Math.hypot(w.x - t.x, w.z - t.z) - dTow);
+  const nav = salvageNav(match), ground = speedAt(nav, t.x, t.z, RULES.salvage.waterFactor) * RULES.salvage.speedFactor * Math.max(0, 1 - RULES.damageSlow * hurtShare('salvage', t.hp)) * (t.pushing ? RULES.salvage.pushSlow : 1);
+  const step = Math.min(BACK_SHARE * ground * SIM_DT, Math.hypot(w.x - t.x, w.z - t.z) - dTow);
   const nx = t.x - Math.cos(t.heading) * step, nz = t.z - Math.sin(t.heading) * step;
-  if (speedAt(salvageNav(match), nx, nz) <= 0) return false;
+  if (ground <= 0 || speedAt(nav, nx, nz) <= 0) return false;
+  if (match.tanks.some((o) => o !== t && o.hp > 0 && Math.hypot(nx - o.x, nz - o.z) < bodyRadius(t) + bodyRadius(o))) return false; // a tank behind: the old front pick-up
   t.x = nx; t.z = nz; t.speed = 0;
   return true;
 }

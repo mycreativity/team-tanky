@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
-import { orderSalvage } from '../src/sim/salvage.js';
+import { orderSalvage, salvageNav } from '../src/sim/salvage.js';
+import { cellIndex } from '../src/world/navgrid.js';
+import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const base = fixtureLevel();
@@ -51,17 +53,54 @@ test('after the lift the Mule drives off forward with the load behind', () => {
   assert.ok((t.x - x0) * Math.cos(hd) + (t.z - z0) * Math.sin(hd) > 0 || Math.abs(t.heading - hd) > 0.3, 'forward (or turning to its route)');
 });
 
-test('a blocked reverse falls back to the front pick-up', () => {
+/** A Mule 20 m short of a heap, ordered to fetch it. */
+function scene() {
   const h = baseOf(base, 0), at = { x: h.x + 60, z: h.z + 10 };
   const level = { ...base, scrap: [{ kind: 'heap', ...at, heading: 0 }] };
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
   const t = createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: at.x - 20, z: at.z, heading: 0 });
   m.tanks = [t];
-  m.nav.speed.fill(0); // nothing behind it is drivable
-  orderSalvage(m, 0, [t.id], m.wrecks[0].id);
-  m.tanks[0].back = null;
-  t.x = at.x - 4; // already close: the old rule picks up
-  let got = false;
-  for (let i = 0; i < 400 && !got; i++) { stepMatch(m); got = drainEvents(m).some((e) => e.type === 'towed'); }
-  assert.ok(got || t.fetch === null, 'no endless reverse');
+  assert.ok(orderSalvage(m, 0, [t.id], m.wrecks[0].id).ok);
+  return { m, t, at };
+}
+
+/** Steps until the pick-up; `each` runs after every step. Returns {sawBack, backTried at the pick-up} or null. */
+function untilTowed(m, t, each = () => {}) {
+  let sawBack = false;
+  for (let i = 0; i < 2000; i++) {
+    stepMatch(m);
+    sawBack ||= !!t.back;
+    each();
+    if (drainEvents(m).some((e) => e.type === 'towed')) return { sawBack, backTried: t.backTried };
+  }
+  return null;
+}
+
+test('a reverse into undrivable ground falls back to the front pick-up (backTried)', () => {
+  const { m, t, at } = scene(), nav = salvageNav(m), dTow = 3.1 + RULES.salvage.hookReach + 2.4 + 0.6;
+  for (let x = at.x - dTow - 3.5; x <= at.x - dTow - 1; x += 0.5) for (let z = at.z - 3; z <= at.z + 3; z += 0.5) { const i = cellIndex(nav, x, z); if (i >= 0) nav.speed[i] = 0; } // the strip the reverse would roll over
+  const r = untilTowed(m, t);
+  assert.ok(r, 'picked up after all');
+  assert.ok(r.sawBack, 'it tried to reverse first');
+  assert.equal(r.backTried, true);
+});
+
+test('a reverse that takes longer than BACK_TIMEOUT falls back', () => {
+  const { m, t } = scene();
+  const r = untilTowed(m, t, () => { if (t.back && t.backT < 100) t.backT = 100; });
+  assert.ok(r && r.sawBack);
+  assert.equal(r.backTried, true);
+});
+
+test('another tank right behind the Mule stops the reverse (fallback)', () => {
+  const { m, t } = scene();
+  let put = false;
+  const r = untilTowed(m, t, () => {
+    if (put || !t.back) return;
+    put = true; // the next reverse step would overlap it
+    const d = 3.1 + RULES.light.bodyRadius + 0.05;
+    m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: t.x - Math.cos(t.heading) * d, z: t.z - Math.sin(t.heading) * d, heading: 0 }));
+  });
+  assert.ok(r && put);
+  assert.equal(r.backTried, true);
 });
