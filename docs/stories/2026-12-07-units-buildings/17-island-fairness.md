@@ -52,8 +52,8 @@ build.py only if base sites alone cannot do it. Gate: at least 200 seeds of bot 
 
 Harness: whole duels as `tools/balance.mjs --bots` steps them (createMatch, a fresh nav grid per duel, createBotDriver per side, the
 model as the policy), run in seed shards in parallel; per duel the winner, reason, Workshop sites, damage. "Live opening" is the
-default RULES (200 money, no tanks), "old opening" the bot.test.js one (2 lights a side, no money). Checked against tests/bot.test.js:
-the same seeds give the same 48 results.
+default RULES (200 money, no tanks), "old opening" the bot.test.js one (2 lights a side, no money). Checked against tests/bot.test.js
+(seeds 1-48: the same wins and reasons in total) and against tools/balance.mjs botDuels (see Result).
 
 ### Baseline (HEAD 1bca660, the level as it was)
 
@@ -69,7 +69,7 @@ The old rule bot (12c2501) on seeds 1-48, old opening: 38 / 10, 18 base wins (th
 
 Every twin HQ pair that passes tools/base_sites.mjs's checks round the two start points (searched every 3 m within 80 m) lies in one
 pocket north-east of the bay base (x 98-116, z 117-126). For each, the bot's Workshop site (bot_build.js pickSite 'behind', at the
-start of a duel) is (80, 191) for side 0, 67-79 m from its HQ, and (355-375, 147-199) for side 1, 31-43 m from its HQ: 58-111 m
+start of a duel) is (80, 191) for side 0, 67-82 m from its HQ, and (325-375, 147-199) for side 1, 31-44 m from its HQ: 58-111 m
 off the twin of side 0's. The placeable Workshop hexes show why: side 0 has open, flat ground south and south-west of the bay base
 ((80, 191), (95, 165), (105, 165)) whose twins are massif rock or its slope; side 1's room south of the massif base ((360, 191),
 (355, 199)) has twins north of the bay base that are blocked (a coast rock formation at (95, 82) and low shore ground). (Two pairs
@@ -123,6 +123,9 @@ Shipped: HEAD's scrap layout with only pair 5 moved 2 m, (72, 90) / (378, 190) t
 | live opening | 1-1000 | 501 / 497 (2) | 50.2 % | 46.7, 52.5, 50.8, 48.0, 53.0 | 91 / 119 |
 | live opening, bases swapped (side 0 takes the massif base) | 1-1000 | 537 / 459 (4) | 53.9 % | 55.8, 48.7, 53.3, 53.5, 58.3 | 121 / 90 |
 
+`tools/balance.mjs --bots` itself (botDuels(200, ['island_03'])) on the shipped files: 93 / 106 (46.7 %), damage 157, base 43,
+salvaged 448 / 427 per duel: the same as the harness's seeds 1-200.
+
 By base over both runs: the massif base 1034 of 1994 decided duels, 51.9 %; by side index: side 0 52.1 %. Mean damage per duel
 (normal run): Workshops 474 (bay) / 451 (massif), HQs 357 / 316; HQs down 119 / 91. Workshops in every duel at (90, 87) and
 (360, 191). Money salvaged per duel 447 / 428.
@@ -149,6 +152,17 @@ massif's twin lay. Heights change only round those two spots, blocking props onl
 tufts) elsewhere moved, as fill_detail places them in one sequence. Review: ?level=island_03&view=90,87,70,
 ?level=island_03&view=360,193,70, ?level=island_03&view=80,192,70.
 
-Open for the owner: the look of the two edited spots (not reviewed in the game by eye); the lower bar (base kills 7 of 48 for the
-old rule bot) for #28 (the Mule) and later bar tasks; canPlace accepts hexes off the map (seen in the base-site search, not hit by
-the bot on the shipped sites).
+Draws: 2 and 4 per 1000 (the baselines had none in 600), all on the clock with equal building damage (reason 'damage'), none
+without a result.
+
+Open for the owner:
+- The look of the two edited spots (not reviewed in the game by eye).
+- The scrap is a trap: on the same terrain three layouts gave side 0 36.9 %, 45.1 % and 50.2 % (1000 seeds each), and the
+  cause is not found. The shipped scrap.json is set by hand (HEAD's layout, pair 5 moved 2 m); re-running
+  tools/scrap_layout.mjs on this level writes the 36.9 % layout again. The per-side check in tests/bot.test.js catches that one
+  (14 / 34 on seeds 1-48), so a re-laid scrap file fails the suite rather than slipping in.
+- The swapped run's 200-seed blocks reach 55.8 and 58.3 %: a 200-seed recheck can land outside 45-55 % on this level; the
+  1000-seed shares are inside.
+- The bars fell (old rule bot 18 -> 7 base wins of 48, teacher 19 -> 9): #28 (the Mule) measured 12 / 48 against the old bar on
+  the old level and must be re-measured on this one.
+- canPlace accepts hexes off the map (seen in the base-site search, not hit by the bot on the shipped sites).
