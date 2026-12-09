@@ -67,6 +67,9 @@ import { TANK_RADIUS, blockBases, blockCircle, forEachCellInCircle, regionAt, re
 
 export const STRUCTURE_ID = 200000; // the first structure id: far above tanks, shells (match.nextId) and scrap (100000)
 const STRUCTURE_END = 300000; // the next range (mines, story 03)
+// What the computer's pickSite keeps to (`strict`): the rules as they were before t69. Its duels were balanced on them (bot.test.js island_03:
+// with the looser rules it builds where it never did and every-building kills fall from 16 to 3 of 48); a human gets the looser RULES.build.
+const STRICT = { minGap: 4, maxTilt: 1 };
 export const APRON = 10; // metres a footprint (plus minGap) keeps from the point in front of each HQ door
 export const DOOR_OUT = 6; // metres in front of a door where that point lies
 export const SEEN_EVERY = 0.5; // seconds of match time between two checks of what the enemy has seen
@@ -267,14 +270,14 @@ function hqRegion(match, nav, side) {
  * Whether `side` may place a structure of `kind` at (x, z) now (see the header). Pure. `connect: false`
  * skips the island-connectivity check (cheap enough to colour every hex; the server always checks it).
  */
-export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
+export function canPlace(match, side, kind, x, z, { connect = true, strict = false } = {}) {
   const shape = STRUCTURES[kind];
   if (!shape || (side !== 0 && side !== 1) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-  const { level, nav } = match, gap = RULES.build.minGap, fp = footprint(level, kind, x, z);
+  const { level, nav } = match, gap = strict ? STRICT.minGap : RULES.build.minGap, fp = footprint(level, kind, x, z);
   if (!anchors(match, side, kind).some((a) => baseDistance(a, fp.x, fp.z) <= RULES.build.radius)) return false;
   const region = hqRegion(match, nav, side);
   if (!region) return false;
-  const { trees } = propsUnder(level, fp);
+  const { trees } = strict ? { trees: [] } : propsUnder(level, fp);
   if (trees.length > RULES.build.fellMax) return false;
   const gone = new Set(trees.map((t) => t.id)); // felled by this one
   const felled = (id) => gone.has(id) || nav.felled?.has(id);
@@ -285,7 +288,7 @@ export function canPlace(match, side, kind, x, z, { connect = true } = {}) {
   });
   if (!ok) return false;
   const [lo, hi] = baseGroundRange(level, fp);
-  if (hi - lo > RULES.build.maxTilt) return false;
+  if (hi - lo > (strict ? STRICT.maxTilt : RULES.build.maxTilt)) return false;
   // An enemy unit the side cannot see does not refuse the spot (no oracle through the fog): placing nudges it out (leaveBlocked).
   for (const t of match.tanks) if (t.hp > 0 && baseDistance(fp, t.x, t.z) < bodyRadius(t) + TANK_RADIUS && seesTank(match, side, t)) return false;
   for (const w of match.wrecks) if (baseDistance(fp, w.x, w.z) < bodyRadius(w) + TANK_RADIUS) return false;
