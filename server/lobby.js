@@ -13,6 +13,11 @@
 //   - The match ends with its result (match.result set by the rules): 'ended'. Rematch on the
 //     end screen: when both players have asked, a new match starts (createMatch gives it a
 //     navigation grid of its own).
+//   - Leave match ({type: 'leave'}, polish task 13; `leave` below): a seated player gives up its
+//     seat at once. Against a person (playing or on the end screen) the computer takes that side
+//     over, as an open bot match (the other player is told nothing and plays on; on the end
+//     screen the computer is ready for the rematch); otherwise (waiting, against the computer)
+//     the lobby is cleared as below. The leaver's token no longer holds a seat.
 //   - Both seated players gone (no open connection) for RULES.abandonTime seconds by `now()`:
 //     the seats and the match are cleared and the lobby is open again ('idle'). This also
 //     frees a seat whose player left while waiting. One player gone keeps everything.

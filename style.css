@@ -1484,7 +1484,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage { position: relative; width: 844px; height: 390px; overflow: hidden; transform: translateZ(0); background-size: cover; background-position: center; border-radius: var(--radius-s); }
 /* On a phone the page's own margin goes, so a stage is the screen edge to edge. */
 @media (max-width: 880px) { #kit .kit-stage { margin-left: calc(-1 * var(--space-5)); } }
-#kit .kit-stage :is(#loading, #play-overlay .play-card, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
+#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .start-brand, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
 /* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules
    (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
@@ -1512,6 +1512,22 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
+/* The start screen's short-screen rules (task 13), on the kit's phone-sized stages. */
+#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
+#kit .kit-stage #play-overlay .start-brand .play-tagline { font-size: 18px; }
+#kit .kit-stage #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+#kit .kit-stage #play-overlay .island-cards { gap: var(--space-2); }
+#kit .kit-stage #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
+#kit .kit-stage #play-overlay .island-size { font-size: 18px; }
+#kit .kit-stage #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
+#kit .kit-stage #play-overlay .start-note { font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .start-actions { min-width: 210px; }
+#kit .kit-stage #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
+#kit .kit-stage #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
+#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }

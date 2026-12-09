@@ -295,27 +295,34 @@ function menus(root) {
   }
 }
 
-const LEVELS = [{ name: 'a', label: 'Large' }, { name: 'b', label: 'Small' }, { name: 'c', label: 'Tiny' }];
+// Three made-up islands for the start screen's cards (the game has one today: src/net/levels.js); all show island_03's picture.
+const PICTURE = 'assets/levels/island_03.jpg';
+const LEVELS = [
+  { name: 'a', label: 'Large', title: 'Longreach', blurb: 'Long drives, room to flank.', picture: PICTURE },
+  { name: 'b', label: 'Small', title: 'Twin Coves', blurb: 'Two bays, one ridge between.', picture: PICTURE },
+  { name: 'c', label: 'Tiny', title: 'Tableland', blurb: 'Short drives. Three roads meet at the plateau.', picture: PICTURE },
+];
 
 function lobby(root) {
   const s = section(root, 'The lobby', 'Every state listed in src/ui/play_overlay.js.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const overlayIn = (box, state) => {
-    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {} });
+    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {} });
     o.set(state);
     into(box, o.element);
     return o;
   };
   const base = { connected: true, levels: LEVELS, choice: 'b' };
-  overlayIn(stage(grid, 'connecting: the button greyed', 'light'), { connected: false, state: null });
-  overlayIn(stage(grid, 'idle: the two buttons, the arena choice (the chosen one circled), How to play', 'dark'), { ...base, state: 'idle' });
-  overlayIn(stage(grid, 'idle, the arena already chosen by the other player (today’s card: one level)', 'light'), { ...base, state: 'idle', locked: true });
+  overlayIn(stage(grid, 'connecting: the buttons and cards greyed', 'light'), { ...base, connected: false, state: null });
+  overlayIn(stage(grid, 'idle: three island cards (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
+  overlayIn(stage(grid, 'idle with one island (the game today): its card, not a choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
+  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: its card and which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
   overlayIn(stage(grid, 'Play tapped: joining', 'dark'), { ...base, state: 'idle', joining: true });
   overlayIn(stage(grid, 'waiting: the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
   overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark'), { ...base, state: 'idle', loading: true });
-  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot)', 'light');
-  overlayIn(box, { ...base, state: 'full' });
+  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island)', 'light');
+  overlayIn(box, { ...base, state: 'full', matchLevel: 'b' });
   box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
   hudIn(box, {});
   overlayIn(box, { connected: false, state: 'playing', side: 0 });
