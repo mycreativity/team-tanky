@@ -26,6 +26,18 @@
 //   - the slots farthest along the way the group travels go first, each to the nearest tank
 //     not yet given one, so the front tanks drive to the far slots and nobody has to cross
 //     the formation to reach theirs.
+//   - Each tank of the group keeps its slot and the order's number (`groupSlot`, {group, x, z,
+//     swaps, partner, swapTry}; match.nextGroup counts the group orders). The slots are dealt again as the tanks
+//     arrive (issue #56): a tank held for YIELD_AFTER seconds by a tank of the same order that
+//     is parked on its own slot within YIELD_NEAR_DEST metres of the mover's slot (where the
+//     parked one never gives way, below) swaps slots with it, when the parked tank stands
+//     nearer the mover's slot than the mover does: the parked tank drives on to the mover's
+//     slot and the mover takes the one it leaves. So a tank slowed on the way (a heavy uphill)
+//     is never shut out of the formation by one that got there first. A tank swaps at most
+//     MAX_SWAPS times an order. Both routes are planned at once, or neither changes (then the
+//     mover tries again after SWAP_RETRY seconds at the earliest, `swapTry`). While the
+//     parked tank is still on its way out (it may first turn on the spot), the wait does not
+//     count towards the mover giving up its order (drive.js GIVE_UP_NEAR).
 //
 // Avoidance: each tank avoids the other live tanks and the wrecks as it drives (steering, a
 // speed cap and a step that never overlaps two bodies; see the header of drive.js). The match
@@ -33,7 +45,7 @@
 //   - A tank held up for YIELD_AFTER seconds by a tank of its own side that has no order
 //     (idle, or one that gave up its order) makes that tank give way, unless the idle tank
 //     stands within YIELD_NEAR_DEST metres of the mover's destination (then the mover simply
-//     stops close by, as drive.js says), or it gave up an order itself less than YIELD_REST
+//     stops close by, as drive.js says, unless the two swap slots as above), or it gave up an order itself less than YIELD_REST
 //     seconds ago (it is stuck too; asking again at once would keep it standing with an
 //     order for longer than the give-up time).
 //   - The idle tank gets a short order: forward along the mover's route, every YIELD_STEP
@@ -118,6 +130,8 @@ const SLOT_SPACING = 8; // metres between neighbouring slots of a group
 const SLOT_GAP = 7; // metres between two slots at least, after snapping
 const SLOT_SNAP = 3; // metres; a lattice point on blocked ground moves at most this far
 const SLOT_RINGS = 3; // lattice rings searched beyond the ones the group needs
+const MAX_SWAPS = 3; // times a tank may swap slots with a parked tank of its group in one order
+const SWAP_RETRY = 1; // seconds after a swap that could not be planned before the mover tries again
 const startGap = () => 2 * Math.max(RULES.light.bodyRadius, RULES.heavy.bodyRadius) + 0.4; // metres between start tanks (read at use: ?admin overrides RULES after load)
 const YIELD_AFTER = 1; // seconds a tank is held by an idle tank of its side before that one gives way
 const YIELD_NEAR_DEST = 15; // metres; an idle tank this close to the mover's destination stays put
@@ -126,6 +140,7 @@ const YIELD_STEP = 2; // metres between the points tried along the mover's route
 const YIELD_SEARCH = 80; // metres of the mover's route searched for room to the side
 const YIELD_AROUND = 24; // metres around the idle tank searched when the route has no room
 const YIELD_REST = 3; // seconds after giving up an order before a tank is asked to give way
+const ARRIVE_NEAR = 1; // metres; a tank without a path this close to its slot is parked on it
 const BUILDING_R = 10; // metres; a base site without a footprint (length/width) counts as this circle round its centre
 const spawnClear = () => RULES.heavy.bodyRadius + 0.4; // metres from the building's front to where the search for a spawn spot starts
 const SPAWN_RING = 2; // metres between the rings searched for a spawn spot
@@ -163,6 +178,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
+    nextGroup: 1, // the number of the next group order (orderMove: groupSlot)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
     build: createBuild(), // per side: the build queue and the units waiting to drive out (src/sim/build.js)
   };
@@ -217,7 +233,7 @@ export function orderMove(match, side, ids, x, z) {
   const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
-    if (r.ok) endOrders(match, tanks[0]);
+    if (r.ok) { endOrders(match, tanks[0]); tanks[0].groupSlot = null; }
     return r.ok ? { ok: true, dests: { [tanks[0].id]: r.dest } } : { ok: false, reason: r.reason };
   }
 
@@ -259,10 +275,15 @@ export function orderMove(match, side, ids, x, z) {
 
   const dests = {};
   let refused = null, any = false;
+  const group = match.nextGroup ?? 1; // ?? : a match from before the counter
+  match.nextGroup = group + 1;
   for (const t of tanks) {
     const p = slotOf.get(t);
     const r = planRoute(nav, t, p.x, p.z);
-    if (r.ok) { dests[t.id] = r.dest; any = true; endOrders(match, t); } else refused ??= r.reason;
+    if (r.ok) {
+      dests[t.id] = r.dest; any = true; endOrders(match, t);
+      t.groupSlot = { group, x: r.dest.x, z: r.dest.z, swaps: 0, partner: null, swapTry: null };
+    } else refused ??= r.reason;
   }
   return any ? { ok: true, dests } : { ok: false, reason: refused };
 }
@@ -412,6 +433,7 @@ export function stepMatch(match) {
   for (const w of match.wrecks) bodies.push(w);
   for (const t of match.tanks) {
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
+    if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
     if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan, fell)) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
@@ -443,10 +465,48 @@ function giveWay(match, mover, bodies) {
   const idle = match.tanks.find((k) => k.id === mover.blocker);
   if (!idle || idle.side !== mover.side || idle.hp <= 0 || (idle.path && !isSoft(idle)) || idle.target !== null) return;
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
-  if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) return;
+  if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = navOf(match, idle);
   const p = yieldPoint(nav, mover, idle, idle.kind === 'salvage' ? bodies.filter((o) => o.hp !== undefined) : bodies);
   if (p) planRoute(nav, idle, p.x, p.z);
+}
+
+/** A tank's group slot, when it still has that order (its destination is the slot), else null. */
+function slotOrder(t) {
+  const g = t.groupSlot;
+  return g && t.dest && g.x === t.dest.x && g.z === t.dest.z ? g : null;
+}
+
+/**
+ * `mover`, held by `idle` (an idle tank of its side near the mover's destination), swaps slots
+ * with it when both have the same group order, idle is parked on its slot and stands nearer
+ * the mover's slot than the mover (see the header). Both routes are planned, or neither.
+ */
+function swapSlots(match, mover, idle) {
+  const a = slotOrder(mover), b = slotOrder(idle);
+  if (!a || !b || a.group !== b.group || (a.x === b.x && a.z === b.z)) return;
+  if (a.swaps >= MAX_SWAPS || b.swaps >= MAX_SWAPS || idle.path || idle.tow || idle.fetch || idle.repair) return;
+  if (Math.hypot(idle.x - b.x, idle.z - b.z) > ARRIVE_NEAR) return; // not parked on its slot
+  if (Math.hypot(idle.x - a.x, idle.z - a.z) >= Math.hypot(mover.x - a.x, mover.z - a.z)) return;
+  if (a.swapTry != null && match.time - a.swapTry < SWAP_RETRY) return; // a failed swap is tried again after a while
+  const was = { dest: idle.dest, pathFells: idle.pathFells };
+  const ri = planRoute(navOf(match, idle), idle, a.x, a.z);
+  const rm = ri.ok && idle.path ? planRoute(navOf(match, mover), mover, b.x, b.z) : null; // a failed planRoute changes nothing
+  if (!rm?.ok) { idle.path = null; idle.dest = was.dest; idle.pathFells = was.pathFells; a.swapTry = match.time; return; }
+  idle.groupSlot = { group: a.group, x: idle.dest.x, z: idle.dest.z, swaps: b.swaps + 1, partner: null, swapTry: null };
+  mover.groupSlot = { group: a.group, x: mover.dest.x, z: mover.dest.z, swaps: a.swaps + 1, partner: idle.id, swapTry: null };
+}
+
+/**
+ * Whether `t` is held by the tank it swapped slots with while that one is still on its way to
+ * its new slot (turning on the spot first, say): then `t` does not count the wait towards
+ * giving up its order. Once the partner arrives or gives up, the usual rules hold again.
+ */
+function swapLeaving(match, t) {
+  const g = slotOrder(t);
+  if (!g || g.partner == null || t.blocker !== g.partner) return false;
+  const p = match.tanks.find((k) => k.id === g.partner);
+  return !!p && p.hp > 0 && !!p.path && slotOrder(p)?.group === g.group;
 }
 
 /** Where `idle` goes to clear the route of `mover`, or null (see the header). */

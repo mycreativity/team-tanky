@@ -587,7 +587,8 @@ test('island_01: the duel starts with RULES.duelStart per side in front of their
  * A group of 8 (light and heavy, in a block of group slots around `from`, two heavy bodies
  * apart) ordered to `to`. Steps 120 s, checking every step that no two overlap, all stay on
  * drivable ground and none stands with a path for over 10 s; `passes(tank)` marks a tank
- * that went through the choke. Every tank must pass and arrive on its slot.
+ * that went through the choke. Every tank must pass and arrive on a slot of the group (its
+ * own or one swapped for on the way), within 2 m and without giving up its order.
  */
 async function groupThrough(from, to, passes) {
   const { level, nav } = await island();
@@ -613,24 +614,41 @@ async function groupThrough(from, to, passes) {
     }
   }
   assert.equal(through.size, 8, 'every tank went through the choke');
+  // Every tank arrived on a slot of the group: its own, or one it swapped for with a tank of
+  // the group parked in its way (match.js, issue #56: before, a slow heavy on the gully ramp
+  // stopped up to 15 m short). The slots are those dealt, each taken by one tank.
+  const dealt = Object.values(r.dests).map((p) => `${p.x},${p.z}`).sort();
+  const taken = m.tanks.map((t) => (t.dest ? `${t.dest.x},${t.dest.z}` : 'none')).sort();
+  assert.deepEqual(taken, dealt, 'the tanks hold the dealt slots, one each');
   for (const t of m.tanks) {
-    const d = Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z);
-    // At its slot, or stopped close by with its way taken (drive.js gives up an order held
-    // GIVE_UP_NEAR seconds within NEAR, 15 m, of its destination). Since uphill slows the tanks
-    // (polish task 18) a slow heavy on a ramp may park in front of another's slot. Re-dealing
-    // slots on arrival would fix it: docs/polish/DEFERRED.md.
-    assert.ok(t.path === null && (d < 0.3 || (t.haltedAt !== null && d < 15)), `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+    const d = Math.hypot(t.x - t.dest.x, t.z - t.dest.z);
+    assert.ok(t.path === null && t.haltedAt === null && d < 2, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+    assert.ok(t.groupSlot.swaps <= 1, `tank ${t.id} swapped slots ${t.groupSlot.swaps} times`);
   }
+  return { m, r };
 }
 
 test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
-  await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
+  const { m, r } = await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
     (t) => Math.abs(t.x - BRIDGE.x) < BRIDGE.half && Math.abs(t.z - BRIDGE.z) < BRIDGE.across);
+  // Single file over the bridge, every tank reaches the slot it was dealt: no swap.
+  for (const t of m.tanks) assert.deepEqual(t.dest, r.dests[t.id], `tank ${t.id} kept its slot`);
 });
 
 test('island_01: a group of 8 drives up the gully ramp of the Tableland, without overlap or a long wait', async () => {
   const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
-  await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+  const { m } = await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+  // The last heavy up the ramp finds a heavy of the group parked in front of its slot: they swap.
+  assert.ok(m.tanks.some((t) => t.kind === 'heavy' && t.groupSlot.swaps === 1), 'two heavies swapped slots');
+});
+
+test('island_01: the gully group run, slot swaps included, is the same twice (issue #56)', async () => {
+  const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
+  const once = async () => {
+    const { m } = await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+    return m.tanks.map((t) => [t.id, t.x, t.z, t.heading, t.dest, t.groupSlot]);
+  };
+  assert.deepEqual(await once(), await once());
 });
 
 test('island_01: no pine stands at the waterline, in mud, on a face or inside a rock or the hut', async () => {
