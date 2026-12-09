@@ -107,17 +107,22 @@ test('tube: smooth radial sides, capped', { skip }, () => {
   assert.ok(Math.abs(t.volume - Math.PI * 0.01 * 2) < 0.01, `volume near pi r2 l (${t.volume})`);
 });
 
-test('Geo.uv: three per face after every block and after merge; a flip keeps each uv on its corner', { skip }, () => {
-  for (const [name, ok] of out.uv.lengths) assert.ok(ok, `${name}: len(uv) == 3 * len(f)`);
+test('Geo.uv and uv2: three per face after every block and after merge; a flip keeps each on its corner', { skip }, () => {
+  for (const [name, ok] of out.uv.lengths) assert.ok(ok, `${name}: len(uv) == len(uv2) == 3 * len(f)`);
   const { faces, uv } = out.uv.flip;
   assert.deepEqual(uv.slice(0, 3), [[0, 0], [0, 0], [0, 0]], 'default uv is (0, 0)');
   assert.deepEqual(faces[1], [0, 2, 1], 'the second triangle was flipped');
   assert.deepEqual(uv.slice(3), [[0.1, 0.2], [0.5, 0.6], [0.3, 0.4]], 'uvs follow their corners');
   assert.deepEqual(out.uv.merged_tail, uv, 'merge copies uv');
+  const { uv2 } = out.uv.flip;
+  assert.deepEqual(uv2.slice(0, 3), [[-1, -1], [-1, -1], [-1, -1]], 'default uv2 is (-1, -1)');
+  assert.deepEqual(uv2.slice(3), [[1, 0], [3, 1], [2, 0.5]], 'uv2s follow their corners');
+  assert.deepEqual(out.uv.merged_tail2, uv2, 'merge copies uv2');
 });
 
-test('make_object: a UVMap layer only when some uv is non-zero, with the Geo\'s values', { skip }, () => {
+test('make_object: UVMap and UVMap2 (TEXCOORD_1, v flipped for Blender) only when some uv is non-zero, with the Geo\'s values', { skip }, () => {
   assert.deepEqual(out.make_object.plain_layers, []);
-  assert.deepEqual(out.make_object.uv_layers, ['UVMap']);
+  assert.deepEqual(out.make_object.uv_layers, ['UVMap', 'UVMap2']);
   assert.ok(out.make_object.uv_match);
+  assert.ok(out.make_object.uv2_match, 'UVMap2 holds (u, 1 - v) of Geo.uv2');
 });

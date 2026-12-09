@@ -171,6 +171,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402  (helpers; props.py builds only when run as the main script)
 import shapes  # noqa: E402  (bevelled boxes, lofts, wheels, track runs; `shapes.tube` is not this file's `tube`)
+import paint_mask  # noqa: E402  (UVs and the paint mask PNG of the kinds in MASKED)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, lerp3, mul3, smooth = kit.hexc, kit.lerp, kit.lerp3, kit.mul3, kit.smooth
@@ -184,6 +185,7 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (4000, 800)}
+MASKED = {"tank_heavy"}  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
@@ -357,6 +359,19 @@ def wheel(geo, x, y, z, r, w, side, n, tone, hub=True):
         cyl(geo, (x, y_out - side * 0.01, z), (x, y_out + side * 0.035, z), r * 0.45, r * 0.4, 6, P_TRACK, wheel_shader(HUB))
 
 
+def number_plate(geo, centre, normal, w, h, part, shader):
+    """A number plate `w` x `h` on a vertical face, `normal` its outward direction: one quad 6 mm
+    proud of `centre` (a point on the face), 2 triangles, nmode "plate" (paint_mask gives it
+    A = 255 and the plate coordinates, TEXCOORD_1, the shader draws the unit number through)."""
+    n = Vector(normal).normalized()
+    right = (-n).cross(UP).normalized()
+    face = Vector(centre) + n * 0.006
+    ids = [geo.vert(face + right * (sx * w / 2) + UP * (sz * h / 2), part) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    geo.tri(ids[0], ids[1], ids[2], shader, "plate", outward=n)
+    geo.tri(ids[0], ids[2], ids[3], shader, "plate", outward=n)
+    return 2
+
+
 def whip(geo, x, y, z0, h):
     """A whip antenna: a base block and a thin mast."""
     box_at(geo, (x, y, z0 + 0.06), (0.12, 0.12, 0.12), P_METAL, metal(METAL))
@@ -492,6 +507,7 @@ def loft_bands(geo, sections, part, shader, soft=(), close_ends=True, crease=Non
 # drive sprocket; the belt's inner face wraps them, its pads touch the ground (z = 0)
 HEAVY_BELT_Z = shapes.TRACK_THICK + shapes.TRACK_PAD  # the inner face of the bottom run
 HEAVY_ROAD_R = 0.35
+HEAVY_ROAD_SIDES = 11  # the road wheels' sides (near)
 HEAVY_ROAD = [(2.45 - 4.9 * i / 6, HEAVY_BELT_Z + HEAVY_ROAD_R, HEAVY_ROAD_R) for i in range(7)]
 HEAVY_IDLER = (3.2, 0.64, 0.27)
 HEAVY_SPROCKET = (-3.18, 0.68, 0.31)
@@ -547,7 +563,7 @@ def heavy_hull(s, far):
         ax = Vector((0.0, side, 0.0))
         idler, sprocket, road = circles[0], circles[1], circles[2:]
         for x, z, r in road:
-            shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else 10, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+            shapes.wheel(g, (x, y, z), ax, r, 0.46, 8 if far else HEAVY_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
                          hub=0.32, face_only=far)
         x, z, r = idler
         shapes.wheel(g, (x, y, z), ax, r, 0.44, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
@@ -565,22 +581,17 @@ def heavy_hull(s, far):
             side_plate(g, [(xa, lo), (xb, lo), (xb, hi), (xa, hi)], side * hw, 0.07, 0.035, P_HULL, pt, far)
         side_plate(g, [(1.98, lo), (3.42, lo + 0.14), (3.42, 0.95), (2.75, 1.11), (2.02, 1.32), (1.98, 1.32)],
                    side * hw, 0.13, 0.045, P_HULL, pt, far)
-    # the engine deck behind the turret: two grilles; the rear plate's two grilles
-    gx = -2.75
-    for side in (1, -1):
-        box_at(g, (gx, side * 0.62, 1.425), (1.1, 0.9, 0.03), P_METAL, metal(GRILLE))
+    # the number plate on the rear plate; the engine deck's and the rear plate's grilles, the
+    # driver's hatch, panel seams and bolt rows are painted in the mask (paint_mask.HEAVY_GRILLES,
+    # _heavy_marks), not modelled
+    number_plate(g, (-3.58, 0.0, 1.04), (-1.0, 0.0, 0.0), 0.5, 0.18, P_HULL, pt)
     if far:
         return g
-    for side in (1, -1):
-        box_at(g, (-3.585, side * 0.62, 1.05), (0.03, 0.85, 0.32), P_METAL, metal(GRILLE))
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
     for side in (1, -1):
         box_at(g, (3.43, side * 1.38, 1.05), (0.16, 0.22, 0.14), P_METAL, glow(LAMP))
         box_at(g, (-3.6, side * 1.48, 1.22), (0.05, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
     box_at(g, (-3.62, 0.0, 0.74), (0.1, 1.2, 0.12), P_METAL, metal(METAL))
-    # the driver's hatch at the glacis top, right of the gun
-    shapes.bevel_box(g, (2.2, -0.48, 1.38), (0.5, 0.55, 0.08), P_HULL, pt, bevel=0.03,
-                     rot=Matrix.Rotation(math.radians(16), 3, "Y"))
     # stowage boxes on the rear deck corners
     fit = paint(grime=0.0)
     for side in (1, -1):
@@ -638,6 +649,13 @@ def heavy_turret(s, far, ring_p):
     # round the turret's sides
     ac = paint(grime=0.0, ao_lo=0.7)
     box_at(g, (tx - 0.25, 0.0, z1 + 0.012), (1.3, 1.5, 0.03), P_FLAG, ac)
+    # the number plates on the sides, above the band, ahead of the side boxes: the side's face
+    # there is the outline's long edge, leaning in 2 cm from the foot's ring to the roof's
+    xl, zc = 0.05, z0 + 0.575
+    (ax, ay), (bx, by) = outline[3], outline[4]
+    y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
+    for side in (1, -1):
+        number_plate(g, (tx + xl, side * y_face, zc), (0.0, side, 0.0), 0.45, 0.17, P_TURRET, pt)
     if far:
         return g
     band = []
@@ -652,8 +670,7 @@ def heavy_turret(s, far, ring_p):
     box_at(g, (tx + 0.905, -0.75, z1 + 0.08), (0.02, 0.22, 0.08), P_METAL, glow(GLASS))
     for y in (0.4, -0.38):
         shapes.wheel(g, (tx - 0.35, y, z1 + 0.04), UP, 0.3, 0.08, 12, P_TURRET, pt, rim=0.82, hub=0.45)
-    box_at(g, (tx - 1.25, 0.0, z1 + 0.04), (0.34, 0.34, 0.06), P_METAL, metal(GRILLE))
-    return g
+    return g  # the roof's vent grille is painted in the mask (paint_mask.HEAVY_GRILLES)
 
 
 def heavy_gun(s, far, gun_p):
@@ -1825,9 +1842,32 @@ _BUILT = {}
 
 
 def built(kind, far=False):
+    """build_kind, once per (kind, far); a kind in MASKED is built near and far together and
+    unwrapped into its mask's two regions (paint_mask.unwrap)."""
     if (kind, far) not in _BUILT:
-        _BUILT[(kind, far)] = build_kind(kind, far)
+        if kind in MASKED:
+            for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
+                _BUILT[(kind, f)] = build_kind(kind, f)
+                paint_mask.unwrap([geo for _, geo, _ in _BUILT[(kind, f)][0]], region)
+        else:
+            _BUILT[(kind, far)] = build_kind(kind, far)
     return _BUILT[(kind, far)]
+
+
+def mask_path(kind):
+    return os.path.join(OUT_DIR, kind + "_mask.png")
+
+
+def bake_masks(kinds):
+    """The paint mask of every kind in `kinds` that is in MASKED (assets/models/<kind>_mask.png),
+    and its channels side by side for a look (shots/tanks/<kind>_mask_channels.png)."""
+    for kind in kinds:
+        if kind not in MASKED:
+            continue
+        near, far = ([geo for _, geo, _ in built(kind, f)[0]] for f in (False, True))
+        img = paint_mask.bake_mask(near, far, kind, mask_path(kind))
+        os.makedirs(SHOT_DIR, exist_ok=True)
+        paint_mask.write_preview(os.path.join(SHOT_DIR, kind + "_mask_channels.png"), img)
 
 
 def make_tank(kind, far=False, prefix="", colours=None):
@@ -1884,7 +1924,8 @@ def verify(names):
         if names_ != sorted(["gun", "hull", "muzzle", "turret"] + list(EXTRA.get(kind, {}))):
             problems.append("nodes %s" % names_)
         for mname, mi in sorted(info["meshes"].items()):
-            if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART"}:
+            want = {"POSITION", "NORMAL", "COLOR_0", "_PART"} | ({"TEXCOORD_0", "TEXCOORD_1"} if kind in MASKED else set())
+            if mi["attrs"] != want:
                 problems.append("%s attributes %s" % (mname, sorted(mi["attrs"])))
             if mi["bad_normals"]:
                 problems.append("%s has %d non-unit normals" % (mname, mi["bad_normals"]))
@@ -1954,6 +1995,9 @@ def render_checks(cam, kinds):
         kit.frame_camera(cam, objs, elevation=40.0, res=(1600, 800), margin=1.08)
         kit.render(os.path.join(SHOT_DIR, kind + "_near_far.png"))
         remove_tank(objs)
+    for kind in kinds:
+        if kind in MASKED:
+            render_mask_check(cam, kind)
     render_ui(cam, kinds)
     if set(kinds) != set(KINDS):
         return
@@ -1973,6 +2017,95 @@ def render_checks(cam, kinds):
         for width in (40, 130, 300) if not far else (300, 1100):
             kit.game_camera(cam, (0.0, 0.0, 0.0), float(width), res=(1688, 780))
             kit.render(os.path.join(SHOT_DIR, "game_w%d%s.png" % (width, "_far" if far else "")))
+        remove_tank(objs)
+
+
+# check tints for the mask (not the game's sides): (paint, second tone, third tone)
+MASK_TINTS = {"bluegrey": (hexc("#6f7f8c"), hexc("#4c5863"), hexc("#9aa3a6")),
+              "redbrown": (hexc("#8a4a36"), hexc("#5a3024"), hexc("#a8826a"))}
+
+
+def mask_material(kind, tint):
+    """A check material (never exported): the vertex colour, times the camo tone R picks on the
+    painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (A)
+    a light grey. Roughly what src/render/tank_view.js will draw (Task 8)."""
+    name = "mask_%s_%s" % (kind, tint)
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    img = bpy.data.images.load(mask_path(kind), check_existing=True)
+    img.colorspace_settings.name = "Non-Color"
+    img.alpha_mode = "CHANNEL_PACKED"
+    mat = bpy.data.materials.new(name)
+    if getattr(mat, "node_tree", None) is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nodes, link = nt.nodes, nt.links.new
+    bsdf = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 1.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.0
+    uv = nodes.new("ShaderNodeUVMap")
+    uv.uv_map = "UVMap"
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image, tex.interpolation = img, "Linear"
+    link(uv.outputs["UV"], tex.inputs["Vector"])
+    sep = nodes.new("ShaderNodeSeparateColor")
+    link(tex.outputs["Color"], sep.inputs["Color"])
+    vc = nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = "Color"
+    part = nodes.new("ShaderNodeAttribute")
+    part.attribute_name = "_PART"
+
+    def math_node(op, a, b):
+        m = nodes.new("ShaderNodeMath")
+        m.operation = op
+        for k, v in enumerate((a, b)):
+            if isinstance(v, float):
+                m.inputs[k].default_value = v
+            else:
+                link(v, m.inputs[k])
+        return m.outputs[0]
+
+    def mix(fac, a, b, blend="MIX"):
+        m = nodes.new("ShaderNodeMix")
+        m.data_type, m.blend_type = "RGBA", blend
+        for sock, v in ((m.inputs[0], fac), (m.inputs[6], a), (m.inputs[7], b)):
+            if isinstance(v, (float, tuple)):
+                sock.default_value = v if isinstance(v, float) else tuple(kit.to_linear(c) for c in v) + (1.0,)
+            else:
+                link(v, sock)
+        return m.outputs[2]
+
+    base, second, third = MASK_TINTS[tint]
+    tone = mix(math_node("GREATER_THAN", sep.outputs["Red"], 0.25), base, second)
+    tone = mix(math_node("GREATER_THAN", sep.outputs["Red"], 0.75), tone, third)
+    gk = math_node("ADD", math_node("MULTIPLY", math_node("SUBTRACT", sep.outputs["Green"], 0.5), 1.6), 1.0)
+    marked = nodes.new("ShaderNodeVectorMath")
+    marked.operation = "SCALE"
+    link(tone, marked.inputs[0])
+    link(gk, marked.inputs["Scale"])
+    worn = mix(math_node("MULTIPLY", sep.outputs["Blue"], 0.8), marked.outputs[0], hexc("#b4b2aa"))
+    plated = mix(tex.outputs["Alpha"], worn, hexc("#d8d8d0"))
+    painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
+                        math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
+    lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")
+    link(mix(painted, vc.outputs["Color"], lit), bsdf.inputs["Base Color"])
+    return mat
+
+
+def render_mask_check(cam, kind):
+    """The mask on the models, near (left) and far (right), in the two check tints, a
+    three-quarter front view and one from the back: shots/tanks/<kind>_mask_check_<tint>.png and
+    <kind>_mask_check_rear.png."""
+    for tint, yaw, suffix in (("bluegrey", 212, "bluegrey"), ("redbrown", 212, "redbrown"), ("bluegrey", 32, "rear")):
+        objs = (place(kind, (-5, 0, 0), math.radians(yaw), prefix="m_")
+                + place(kind, (5, 0, 0), math.radians(yaw), far=True, prefix="mf_"))
+        mat = mask_material(kind, tint)
+        for o in objs:
+            if o.type == "MESH":
+                o.data.materials[0] = mat
+        kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900), margin=1.06)
+        kit.render(os.path.join(SHOT_DIR, "%s_mask_check_%s.png" % (kind, suffix)))
         remove_tank(objs)
 
 
@@ -2012,11 +2145,12 @@ def run(kinds, cam=None, render=None):
     if "props" in bpy.data.materials:
         kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
+    bake_masks(kinds)
     for far in (False, True):
         for kind in kinds:
             name = kind + ("_far" if far else "")
             _, objs = make_tank(kind, far)
-            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"))
+            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"), texcoords=kind in MASKED)
             remove_tank(objs)
             names.append(name)
     ok = verify(names)

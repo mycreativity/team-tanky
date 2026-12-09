@@ -30,7 +30,7 @@ def grey(c):
 
 
 def check_uv(name, geo):
-    uv_ok.append([name, len(geo.uv) == 3 * len(geo.f)])
+    uv_ok.append([name, len(geo.uv) == 3 * len(geo.f) and len(geo.uv2) == 3 * len(geo.f)])
 
 
 def edge_use(geo, faces):
@@ -211,14 +211,16 @@ check_uv("tube", g)
 g = kit.Geo()
 a, b, c = g.vert((0, 0, 0), 0), g.vert((1, 0, 0), 0), g.vert((0, 1, 0), 0)
 g.tri(a, b, c, grey)
-g.tri(a, b, c, grey, uv=((0.1, 0.2), (0.3, 0.4), (0.5, 0.6)), outward=(0, 0, -1))  # flipped
-flip = {"faces": [list(f) for f in g.f], "uv": [list(t) for t in g.uv]}
+g.tri(a, b, c, grey, uv=((0.1, 0.2), (0.3, 0.4), (0.5, 0.6)), outward=(0, 0, -1),
+      uv2=((1.0, 0.0), (2.0, 0.5), (3.0, 1.0)))  # flipped
+flip = {"faces": [list(f) for f in g.f], "uv": [list(t) for t in g.uv], "uv2": [list(t) for t in g.uv2]}
 check_uv("tri", g)
 dst = kit.Geo()
 shapes.bevel_box(dst, (0, 0, 0), (1, 1, 1), 0, grey)
 kit.merge(dst, g)
 check_uv("merge", dst)
-out["uv"] = {"flip": flip, "merged_tail": [list(t) for t in dst.uv[-6:]], "lengths": uv_ok}
+out["uv"] = {"flip": flip, "merged_tail": [list(t) for t in dst.uv[-6:]], "merged_tail2": [list(t) for t in dst.uv2[-6:]],
+             "lengths": uv_ok}
 
 # make_object: a UVMap only when some uv is non-zero
 plain = kit.Geo()
@@ -228,17 +230,25 @@ po = kit.make_object("plain", plain)
 withuv = kit.Geo()
 shapes.bevel_box(withuv, (0, 0, 0), (1, 1, 1), 0, grey)
 withuv.uv = [(0.25 + 0.001 * i, 0.75) for i in range(len(withuv.uv))]
+withuv.uv2 = [(0.5 * i, 0.25) if i < 3 else (-1.0, -1.0) for i in range(len(withuv.uv2))]
 kit.finalize([withuv], None)
 wo = kit.make_object("withuv", withuv)
 uvs = [0.0] * (2 * len(wo.data.loops))
 if wo.data.uv_layers:
     wo.data.uv_layers[0].data.foreach_get("uv", uvs)
+uvs2 = [0.0] * (2 * len(wo.data.loops))
+if len(wo.data.uv_layers) > 1:
+    wo.data.uv_layers[1].data.foreach_get("uv", uvs2)
 out["make_object"] = {
     "plain_layers": [l.name for l in po.data.uv_layers],
     "uv_layers": [l.name for l in wo.data.uv_layers],
     "uv_match": bool(wo.data.uv_layers) and all(
         abs(uvs[2 * i] - withuv.uv[i][0]) < 1e-6 and abs(uvs[2 * i + 1] - withuv.uv[i][1]) < 1e-6
         for i in range(len(withuv.uv))),
+    # Blender's layer holds 1 - v, so the glTF file carries uv2 as given
+    "uv2_match": len(wo.data.uv_layers) > 1 and all(
+        abs(uvs2[2 * i] - withuv.uv2[i][0]) < 1e-6 and abs(uvs2[2 * i + 1] - (1.0 - withuv.uv2[i][1])) < 1e-6
+        for i in range(len(withuv.uv2))),
 }
 
 print("SHAPES_SELFTEST " + json.dumps(out))

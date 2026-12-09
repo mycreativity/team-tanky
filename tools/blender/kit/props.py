@@ -199,7 +199,10 @@ FOAM = hexc("#f2f1ea")
 
 class Geo:
     """Triangles with per-vertex _PART; per face a colour shader, a normal mode and a clump id;
-    per corner a uv (three per face, parallel to `f`; (0, 0) unless given)."""
+    per corner a uv (three per face, parallel to `f`; (0, 0) unless given) and a uv2 (likewise,
+    (-1, -1) unless given). `uv` is in Blender's convention (v up from the image's bottom; the
+    glTF exporter writes 1 - v); `uv2` is TEXCOORD_1 as exported (glTF's convention: make_object
+    writes 1 - v into Blender's layer, so the file carries the values given here)."""
 
     def __init__(self):
         self.v = []
@@ -209,26 +212,29 @@ class Geo:
         self.nmode = []
         self.cid = []
         self.uv = []
+        self.uv2 = []
 
     def vert(self, co, part):
         self.v.append(Vector(co))
         self.part.append(float(part))
         return len(self.v) - 1
 
-    def tri(self, a, b, c, shader, nmode="flat", cid=-1, outward=None, centre=None, uv=None):
-        """Add a triangle; with `centre` or `outward` it is flipped to face away from it. `uv`:
-        the (u, v) of corners a, b, c (they stay with their corners when it is flipped)."""
+    def tri(self, a, b, c, shader, nmode="flat", cid=-1, outward=None, centre=None, uv=None, uv2=None):
+        """Add a triangle; with `centre` or `outward` it is flipped to face away from it. `uv`,
+        `uv2`: the (u, v) of corners a, b, c (they stay with their corners when it is flipped)."""
         ua, ub, uc = uv if uv is not None else ((0.0, 0.0),) * 3
+        wa, wb, wc = uv2 if uv2 is not None else ((-1.0, -1.0),) * 3
         if centre is not None or outward is not None:
             n = (self.v[b] - self.v[a]).cross(self.v[c] - self.v[a])
             if centre is not None:
                 mid = (self.v[a] + self.v[b] + self.v[c]) / 3.0
                 if n.dot(mid - Vector(centre)) < 0.0:
-                    b, c, ub, uc = c, b, uc, ub
+                    b, c, ub, uc, wb, wc = c, b, uc, ub, wc, wb
             elif n.dot(Vector(outward)) < 0.0:
-                b, c, ub, uc = c, b, uc, ub
+                b, c, ub, uc, wb, wc = c, b, uc, ub, wc, wb
         self.f.append((a, b, c))
         self.uv.extend((tuple(ua), tuple(ub), tuple(uc)))
+        self.uv2.extend((tuple(wa), tuple(wb), tuple(wc)))
         self.shader.append(shader)
         self.nmode.append(nmode)
         self.cid.append(cid)
@@ -257,6 +263,7 @@ def merge(dst, src, cid_offset=0):
         dst.nmode.append(nm)
         dst.cid.append(c + cid_offset if c >= 0 else -1)
     dst.uv.extend(src.uv)
+    dst.uv2.extend(src.uv2)
 
 
 def hull(points):
@@ -412,7 +419,7 @@ def finalize(geos, ground_z=0.0, ao_dist=3.0, crown_geos=None, crown_w=(0.45, 0.
             jit = face_jitter(i, 0.035, len(g.f))
             for k in (a, b, c):
                 p = g.v[k]
-                if nm == "flat":
+                if nm in ("flat", "plate"):  # "plate": a flat number plate (tanks.py, paint_mask.py)
                     n = fn
                 elif nm == "smooth":
                     n = vn[k]
@@ -1965,6 +1972,10 @@ def make_object(name, geo, origin=Vector((0, 0, 0)), double_sided=False, tint=No
     if uv and any(t[0] or t[1] for t in uv):
         layer = me.uv_layers.new(name="UVMap")
         layer.data.foreach_set("uv", [x for t in uv for x in t])
+        uv2 = getattr(geo, "uv2", None)
+        if uv2:  # with a UVMap always a UVMap2 (TEXCOORD_1), given in glTF's v, written in Blender's
+            layer = me.uv_layers.new(name="UVMap2")
+            layer.data.foreach_set("uv", [x for t in uv2 for x in (t[0], 1.0 - t[1])])
     me.materials.append(material(double_sided))
     obj = bpy.data.objects.new(name, me)
     obj.location = origin
@@ -2448,6 +2459,7 @@ def render_damaged(cam):
     finalize([stump, upper], 0.0, 3.0)
     upper.f = [upper.f[i] for i in keep]
     upper.uv = [t for i in keep for t in upper.uv[3 * i:3 * i + 3]]
+    upper.uv2 = [t for i in keep for t in upper.uv2[3 * i:3 * i + 3]]
     upper.normals = [n for i in keep for n in upper.normals[3 * i:3 * i + 3]]
     upper.colours = [c for i in keep for c in upper.colours[3 * i:3 * i + 3]]
     so = make_object("dmg_stump", stump)
