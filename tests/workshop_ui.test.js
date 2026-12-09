@@ -35,7 +35,7 @@ test('both queues count against the cap and show their own head', () => {
   assert.equal(q.progress, 0.5); assert.equal(q.wsProgress, 0);
 });
 
-test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgrading), none at level 2; no Repair for a building', () => {
+test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgrading), at level 2 the Rocket rack instead (story 01), none at level 3; no Repair for a building', () => {
   const ws = { id: 1001, building: true, kind: 'workshop', level: 1, upgrade: 0, built: 1, ruin: false, hp: 10 };
   const b = optionButtons([ws]);
   assert.deepEqual(b.map((x) => x.id), ['upgrade']);
@@ -43,7 +43,8 @@ test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgradin
   assert.equal(b[0].short, true);
   assert.equal(b[0].busy, false);
   assert.equal(optionButtons([{ ...ws, upgrade: 0.3 }])[0].busy, true);
-  for (const other of [{ level: 2 }, { built: 0.5 }, { ruin: true }]) assert.deepEqual(optionButtons([{ ...ws, ...other }]), []);
+  assert.deepEqual(optionButtons([{ ...ws, level: 2 }]).map((x) => x.id), ['rack']);
+  for (const other of [{ level: 3 }, { built: 0.5 }, { ruin: true }]) assert.deepEqual(optionButtons([{ ...ws, ...other }]), []);
 });
 
 test('the Workshop status line: upgrade progress, else its queue', () => {

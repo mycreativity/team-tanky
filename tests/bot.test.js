@@ -139,7 +139,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 and only with a Scorpion's money too (story 01), the model never', async () => {
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 and only with a Scorpion\'s money too (story 01), the model never', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const { match, events, logs } = duel(level, 3, { maxTime: 800 });
   for (const side of [0, 1]) {
