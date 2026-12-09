@@ -62,6 +62,7 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed, [Fire] o
   assert.equal(artilleryStatus(arty(1, 2)), 'Ready');
   assert.equal(artilleryStatus(arty(1, 2, { reload: 11.2 })), 'Reloading 12 s');
   assert.equal(artilleryStatus(arty(1, 3)), 'Folding');
+  assert.equal(artilleryStatus(arty(1, 2, { volley: { left: 1 } })), 'Firing');
   assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap the ground');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });

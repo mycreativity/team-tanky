@@ -23,7 +23,7 @@ import { isManual } from '../sim/kinds.js';
 
 // The Scorpion (story 01): [Deploy] (a toggle: on while deploying or deployed; a tap folds it again) and [Fire] (a toggle: on
 // while the page is in aim mode, `ctx.aiming`; the next tap on the ground is the fire point, see main.js and online_game.js).
-// Its line (artilleryStatus) says what it does: "Deploying 40 %", "Ready", "Reloading 12 s", "Folding", "Aim: tap the ground".
+// Its line (artilleryStatus) says what it does: "Deploying 40 %", "Ready", "Firing", "Reloading 12 s", "Folding", "Aim: tap the ground".
 const deployed = (u) => u.deploy === 1 || u.deploy === 2;
 
 export const OPTION_DEFS = [
@@ -41,6 +41,7 @@ export function artilleryStatus(u, aiming = false) {
   if (aiming) return 'Aim: tap the ground';
   if (u.deploy === 1) return `Deploying ${Math.min(99, Math.floor(100 * (u.unfold ?? 0)))} %`;
   if (u.deploy === 3) return 'Folding';
+  if (u.volley) return 'Firing';
   if (u.reload > 0) return `Reloading ${Math.ceil(u.reload)} s`;
   if (u.deploy === 2) return u.fire ? 'Aiming' : 'Ready';
   return u.fire ? 'Deploying' : '';

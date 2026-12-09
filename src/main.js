@@ -122,7 +122,7 @@ import { createSettingsSheet } from './ui/settings_sheet.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
-import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
+import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames } from './render/tank_view.js';
 import { createBaseView, baseModelNames } from './render/base_view.js';
@@ -1344,6 +1344,15 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       }
       wake();
       return { ok: true };
+    },
+    /** Debug: selects the own tanks `ids` (screenshots of the options bar, story 01's aim mode). */
+    select(ids) { selection.set(ids.filter((id) => match.tanks.some((t) => t.id === id && t.side === side && t.hp > 0))); showSelection(); wake(); return selection.ids(); },
+    /** Debug: a side's unit of `kind` at (x, z), at rest (story 01's screenshots); its id. */
+    spawn(s, kind, x, z, facing = 0) {
+      const t = createTank({ id: match.nextId++, side: s, kind, x, z, heading: facing });
+      match.tanks.push(t);
+      wake();
+      return t.id;
     },
     /** Debug: `seconds` of match time stepped at once; the events come through the next frame as usual. */
     skip(seconds) {
