@@ -51,6 +51,8 @@ test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
     ['/assets/audio/manifest.json', 'application/json'],
     ['/', 'text/html'],
     ['/index.html', 'text/html'],
+    ['/assets/manifest.webmanifest', 'application/manifest+json'],
+    ['/assets/icons/icon-192.png', 'image/png'],
   ];
   for (const [p, type] of cases) {
     const r = await get(p);
@@ -67,7 +69,7 @@ test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
 });
 
 test('gzip when accepted', async () => {
-  for (const p of ['/src/sim/match.js', '/levels/island_01/level.json', '/levels/island_01/height.u16', '/assets/models/rock_tor_c.glb', '/style.css']) {
+  for (const p of ['/src/sim/match.js', '/levels/island_01/level.json', '/levels/island_01/height.u16', '/assets/models/rock_tor_c.glb', '/style.css', '/assets/manifest.webmanifest']) {
     const r = await get(p, { 'accept-encoding': 'gzip, deflate, br' });
     assert.equal(r.status, 200, p);
     assert.equal(r.headers['content-encoding'], 'gzip', p);
