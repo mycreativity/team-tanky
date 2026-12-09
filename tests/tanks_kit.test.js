@@ -21,10 +21,10 @@ import { BASE_HQ } from '../src/world/level.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const KINDS = {
-  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 3000, far: 600 },
-  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 3000, far: 600 },
-  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 1500, far: 400 },
+  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800 },
+  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000 },
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800 },
+  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500 },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 
@@ -136,6 +136,15 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(far.tris <= spec.far, `far ${far.tris} triangles`);
       console.log(`# ${base}: near ${near.tris}, far ${far.tris} triangles`);
     });
+
+    // the smooth-units rebuild (bevels, round wheels, linked tracks) spends about 1.4x the old
+    // triangles; a kind that has been rebuilt names the floor its near model must clear
+    if (spec.rebuilt) {
+      test(`tanks: ${base} near has at least 1.4× the triangles of before`, () => {
+        const near = model(base);
+        assert.ok(near.tris > spec.rebuilt, `near ${near.tris} triangles, want more than ${spec.rebuilt}`);
+      });
+    }
 
     test(`tanks: ${base} hull with tracks is ${spec.length[0]}-${spec.length[1]} m long, at most ${spec.maxWidth} m wide, base on y = 0, front +X`, () => {
       const m = model(base);

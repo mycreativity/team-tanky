@@ -78,6 +78,16 @@ test('track_run: links add triangles, both runs are closed loops at the given y'
   assert.ok(Math.abs(plain.y[0] - 0.95) < 1e-6 && Math.abs(plain.y[1] - 1.45) < 1e-6, `plain belt spans y 0.95..1.45 (${plain.y})`);
 });
 
+test('track_run: pads_below keeps the pads to the lower run (the upper run hides under skirts)', { skip }, () => {
+  const { plain, links, lower } = out.track_run;
+  assert.equal(lower.returned, lower.tris);
+  assert.ok(lower.pads > 0 && lower.tris < links.tris, `${lower.pads} pads, ${lower.tris} < ${links.tris} triangles`);
+  assert.equal((lower.tris - plain.tris) % 12, 0, 'whole pads of 12 triangles');
+  // a pad centred just under the line reaches at most half a pad length and its height above it
+  assert.ok(lower.pad_top < 0.3 + 0.1, `pads reach z ${lower.pad_top}`);
+  assert.ok(lower.closed, 'belt and pads closed');
+});
+
 test('tube: smooth radial sides, capped', { skip }, () => {
   const t = out.tube;
   assert.equal(t.tris, 4 * 12);

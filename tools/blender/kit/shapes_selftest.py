@@ -173,6 +173,16 @@ for links in (False, True):
         "y": [lo.y, hi.y],
     }
     check_uv("track_run links=%s" % links, g)
+# pads only on the lower run: below z = 0.3 of the loop (it spans z -0.06..0.86)
+g = kit.Geo()
+shapes.track_run(g, path, 0.5, 0.3, 1, grey, links=False, y=1.2)
+plain_v = len(g.v)
+g = kit.Geo()
+n = shapes.track_run(g, path, 0.5, 0.3, 1, grey, links=True, y=1.2, pads_below=0.3)
+pad_z = [g.v[k].z for k in range(plain_v, len(g.v))]
+runs["lower"] = {"returned": n, "tris": len(g.f), "pads": (len(g.f) - runs["plain"]["tris"]) // 12,
+                 "pad_top": max(pad_z) if pad_z else None,
+                 "closed": all(c == 2 for c in welded_edge_use(g, range(len(g.f))).values())}
 out["track_run"] = runs
 
 # tube: from a to b, smooth sides

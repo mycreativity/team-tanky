@@ -184,11 +184,13 @@ def wheel(geo, centre, axis, r, width, sides, part, shader, rim=0.7, hub=0.3, bo
     return count
 
 
-def track_run(geo, path, width, pitch, part, shader, links=True, y=0.0):
+def track_run(geo, path, width, pitch, part, shader, links=True, y=0.0, pads_below=None):
     """A track belt round the closed `path` ((x, z) points in the side plane, the belt's inner
     face), `width` wide and centred on `y`, TRACK_THICK thick outwards. With `links` the outer
     face carries a raised pad (a closed box, TRACK_PAD high) every `pitch` metres; without, it
-    is a plain belt. Inner and outer faces "smooth" along the run, the side faces flat."""
+    is a plain belt. `pads_below`: only the pads whose centre is below this z (the run that
+    shows under the skirts); None: all round. Inner and outer faces "smooth" along the run, the
+    side faces flat."""
     pts = [Vector((x, z)) for x, z in path]
     n = len(pts)
     area = sum(pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y for i in range(n))
@@ -227,6 +229,8 @@ def track_run(geo, path, width, pitch, part, shader, links=True, y=0.0):
             i += 1
         t2 = (outer[(i + 1) % n] - outer[i]).normalized()
         at = outer[i] + t2 * (s - start)
+        if pads_below is not None and at.y >= pads_below:
+            continue
         t = Vector((t2.x, 0.0, t2.y))
         nrm = out3[i]
         mid = Vector((at.x, y, at.y))
