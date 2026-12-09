@@ -98,10 +98,27 @@ Shape language:
            Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
            door or collar.
-    salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis, a boxy cab at the front
-           with a sloped windscreen, a rear winch drum with a chain coil, a hitch, stowage boxes, and
-           a slewing crane (round base with a counterweight) whose lattice jib climbs forward over
-           the cab to a sheave, cable and hook; the crane base wears the accent band and roof plate
+    salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis in the heavy's style. The
+           hull is one loft along x with the heavy's T-shaped section (the top edges chamfered 8 cm,
+           soft), a long flat deck, a short glacis and nose plate; two chamfered skirt panels a side
+           and a thicker front panel raked up over the idler hang over five rubber-tyred road wheels
+           (10 sides), the idler (8) and the rear sprocket (8), the linked belt wrapping them. The
+           cab at the front is a slab across y through its side profile (a sloped lower front plate,
+           the sloped windscreen in two panes, rounded roof edges, side edges chamfered 7 cm), side
+           windows, a lamp bar and an amber beacon on the roof, a roof hatch, an exhaust stack behind
+           it. The rear winch drum is two wheels back to back (the cable coil their tread, the flanges
+           their faces) between side frames, the cable led to a fairlead on the rear plate over the
+           hitch; stowage boxes either side of the crane. The slewing crane: a slewing ring, a round
+           housing (16 sides, a soft roof bevel) with the accent band and a round accent roof plate,
+           a counterweight with a rounded back (above the stowage boxes, clear of them when it
+           slews), cheek plates either side of the jib's root, a hatch and a work lamp. The lattice
+           jib: four tapering chord tubes laced on the sides and across the top, a luffing ram under
+           it, side plates and the sheave at its head, the cable dropping from the sheave's front
+           edge to the hook block (the muzzle) and a hook below it.
+           Far: the same hull loft (less its chamfer rings), one plain skirt plate and the front
+           plate a side, a plain belt, every wheel an 8-sided disc (face only), the cab a two-ring
+           slab, an 8-sided winch drum, box frames, counterweight and stowage, the housing two
+           8-sided rings with the roof plate; the jib two square tubes, the sheave, cable and block.
     artillery  the Scorpion (story 01), about 7.3 m long and 3.2 m wide: a six-wheeled truck, an armoured cab with a
            sloped windscreen, a bed with a turntable carrying the launcher pod (six tube mouths in two rows, a side
            stripe and a top plate in the accent colour), four stabiliser legs folded straight up in housings on the
@@ -1122,20 +1139,24 @@ def salvage_cab_profile():
             (0.37, 2.55), (0.32, 2.44)]
 
 
-def salvage_cab(g, pt, far):
-    """The cab: one loft across y through the side profile, its side edges chamfered (soft)."""
-    prof, w = salvage_cab_profile(), SALV_CAB_W
-    crease = {0, 1, 2, 3, 8}
+def side_slab(g, prof, w, bevel, crease, part, shader, far=False):
+    """A slab across y (from -w to w) through a convex side profile ((x, z)), its two side faces'
+    edges chamfered `bevel` wide (soft) unless `far`; `crease` as for shapes.loft (the profile's
+    vertices whose edges stay sharp, the bands between the others round)."""
 
     def ring(pts, y):
         return [Vector((x, y, z)) for x, z in pts]
 
     if far:
-        return shapes.loft(g, [ring(prof, -w), ring(prof, w)], P_HULL, pt, crease=crease)
-    b = 0.07
-    inner = offset2d(prof, -b)
-    sections = [ring(inner, -w), ring(prof, -w + b), ring(prof, w - b), ring(inner, w)]
-    return loft_bands(g, sections, P_HULL, pt, soft=(0, 2), crease=crease)
+        return shapes.loft(g, [ring(prof, -w), ring(prof, w)], part, shader, crease=crease)
+    inner = offset2d(prof, -bevel)
+    sections = [ring(inner, -w), ring(prof, -w + bevel), ring(prof, w - bevel), ring(inner, w)]
+    return loft_bands(g, sections, part, shader, soft=(0, 2), crease=crease)
+
+
+def salvage_cab(g, pt, far):
+    """The cab: a slab across y through the side profile, its side edges chamfered (soft)."""
+    return side_slab(g, salvage_cab_profile(), SALV_CAB_W, 0.07, {0, 1, 2, 3, 8}, P_HULL, pt, far)
 
 
 def salvage_hull(s, far):
@@ -1257,11 +1278,12 @@ def salvage_crane(s, far, ring_p):
         loft_bands(g, [circle(0.86, deck + 0.12), circle(0.78, top - 0.08), circle(0.7, top)],
                    P_TURRET, pt, soft=(1,), crease=set())
     # the counterweight at the back, above the stowage boxes
-    cw = (tx - 0.95, 0.0, deck + 0.75)
+    f, b, lo, hi = tx - 0.66, tx - 1.24, deck + 0.5, deck + 1.0  # its back rounded, seen from the side
+    prof = [(f, lo), (f, hi), (b + 0.15, hi), (b + 0.03, hi - 0.09), (b, (lo + hi) / 2), (b + 0.03, lo + 0.09), (b + 0.15, lo)]
     if far:
-        box_at(g, cw, (0.55, 1.5, 0.5), P_TURRET, pt)
+        box_at(g, ((f + b) / 2, 0.0, (lo + hi) / 2), (f - b, 1.5, hi - lo), P_TURRET, pt)
     else:
-        shapes.bevel_box(g, cw, (0.55, 1.5, 0.5), P_TURRET, pt, bevel=0.08)
+        side_slab(g, prof, 0.75, 0.06, {0, 1}, P_TURRET, pt)
     # the side's accent: a round roof plate (kept on the far model)
     shapes.wheel(g, (tx - 0.4, 0.0, top + 0.005), UP, 0.3, 0.01, 8 if far else 16, P_FLAG, ac, face_only=True)
     if far:
