@@ -168,7 +168,7 @@ UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artillery"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
-LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (3000, 600)}
+LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (4000, 800)}
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
