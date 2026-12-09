@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS } from '../src/ui/match_hud.js';
+import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS } from '../src/ui/match_hud.js';
 import { healthBar, healthBarInto, hqBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -120,4 +120,9 @@ test('the meters show hp shares per side from the viewer\'s side', () => {
   assert.deepEqual(hqShares(hp, 1), { you: 0.5, enemy: 1 });
   assert.deepEqual(hqShares([-5, 9e9], 0), { you: 0, enemy: 1 }, 'clamped');
   assert.deepEqual(hqShares(null, 0), { you: 1, enemy: 1 }, 'no data: full');
+});
+
+test('the end card waits for the last blast only when the match was seen running (#45)', () => {
+  assert.equal(endCardDelay(true), END_DELAY_MS, 'the result came while this page watched: after the blast');
+  assert.equal(endCardDelay(false), 0, 'a reconnect into an ended match: at once');
 });
