@@ -10,8 +10,13 @@
 // A cell is water when the ground at its node is lower than WATER_LEVEL (0.3 m). Water cells
 // joined side to side form a body of water. A body that reaches the sea (any of its nodes lies
 // on sea in the level's shore map, which counts only water joined to the open sea, so its wet
-// beach just above the surface belongs to the sea too) is the sea: every cell of it is
-// blocked, a tank is stuck there. Every other body is inland water and drivable, slowly where
+// beach just above the surface belongs to the sea too) is the sea. A cell of the sea is blocked
+// where its ground lies more than MAX_SHORE_DEPTH (0.2 m) below the sea surface (0 m); the
+// shore above that drives (issue #34, the owner: "a tank does not break when it touches a
+// little water"): the wet beach between 0 and 0.3 m as its ground, the shallow water below
+// 0 m like inland water at no more than waterSpeed(ground), in full mud. Before #34 every cell
+// of the sea blocked, which closed island_03's beach strip south-west of the massif base
+// (x 300-340, z 224-230): there the tor's obstacles reach the wet beach. Every other body is inland water and drivable, slowly where
 // water shows (polish task 18; before it, inland water with ground below -0.25 m blocked
 // whole). Water shows in a cell of a body that holds mud (a cell with a mud weight above
 // WET_MUD, 127, somewhere: the ground shader draws standing water on mud), and in any cell
@@ -34,7 +39,8 @@
 // 3.25 m/s in mud. Light tanks are meant to be faster everywhere.
 //
 // A cell is blocked (speed 0) when
-//   - sea: it belongs to a body of water that reaches the sea (above);
+//   - sea: it belongs to a body of water that reaches the sea and its ground lies below
+//     -MAX_SHORE_DEPTH (above);
 //   - too steep: the slope of the height smoothed with a 4 m box (the mean over the square
 //     of +- 2 m around a point), by central differences 1 m either side of the node, is
 //     steeper than MAX_SLOPE_TAN;
@@ -66,7 +72,7 @@ export const MAX_SLOPE_TAN = 0.95; // steepest drivable smoothed slope (about 43
 export const WATER_LEVEL = 0.3; // ground lower than this is water
 export const STANDING_WATER_SPEED = 2; // m/s, the most a tank does in water on ground at or above 0 m
 export const DEEP_WATER_SPEED = 1.2; // m/s, the most a tank does in water FULL_DEPTH deep or deeper
-export const MAX_SHORE_DEPTH = 0.2; // EXPERIMENT (t34)
+export const MAX_SHORE_DEPTH = 0.2; // metres below the sea surface the shore still drives (issue #34); deeper sea blocks
 export const FULL_DEPTH = 0.5; // metres of water (ground below 0 m) at which DEEP_WATER_SPEED applies
 const ROCK_LIMIT = 127; // rock weight above this blocks
 const SHORE_LINE = 128; // shore map bytes below this are sea (level.js)
@@ -78,7 +84,9 @@ const ROCK = GROUND.indexOf('rock'), MUD = GROUND.indexOf('mud');
 const EPS = 1e-6; // cells within this distance of a segment count as under it
 
 /**
- * Builds the navigation grid of a level, with its blocking props applied.
+ * Builds the navigation grid of a level, with its blocking props applied. `maxShoreDepth` (metres,
+ * MAX_SHORE_DEPTH by default; -Infinity blocks the whole sea as before issue #34) is for tools and
+ * tests that compare: the page and the server always build with the default, so their grids are equal.
  * Returns {minX, minZ, cell, nx, nz, speed, mud, region, gx, gz, height}: speed in m/s (0 is
  * blocked), mud weight 0-255 (255 in water), region numbers of connected drivable areas from 1
  * (0 for blocked cells), gx and gz the smoothed ground's slope at each node (rise per metre
@@ -123,11 +131,12 @@ export function buildNavGrid(level, { maxShoreDepth = MAX_SHORE_DEPTH } = {}) {
     nav.mud[o] = g.data[t + MUD];
     nav.speed[o] = steep || g.data[t + ROCK] > ROCK_LIMIT || rest === 0 ? 0 : sum / rest;
   }
-  // Water (see the header): the sea blocks whole; inland water is slow where it shows, and mud.
+  // Water (see the header): the sea blocks below -maxShoreDepth, its shore above drives; water is slow where it shows, and mud.
   for (const b of findWaterBodies(level, nx, nz, samples)) {
     for (const o of b.cells) {
-      if (b.sea) { if (samples.ground[o] < -maxShoreDepth) nav.speed[o] = 0; else if (samples.ground[o] < 0) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; } }
-      else if (b.muddy || samples.ground[o] < 0) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(samples.ground[o])); nav.mud[o] = 255; }
+      const ground = samples.ground[o];
+      if (b.sea && ground < -maxShoreDepth) nav.speed[o] = 0;
+      else if (ground < 0 || (!b.sea && b.muddy)) { nav.dry[o] = nav.speed[o]; nav.speed[o] = Math.min(nav.speed[o], waterSpeed(ground)); nav.mud[o] = 255; }
     }
   }
   blockBases(nav, level.baseSites ?? []);
