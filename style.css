@@ -148,6 +148,26 @@
   --tab-h: 34px;                            /* a tab in a sheet's head */
   --chip-h: 36px;                           /* a choice chip in a sheet (quality, the debug layers) */
   --fade-more: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);  /* a scrolling body with more below */
+  /* the start, waiting and end screens (#108) */
+  --scrim-art: linear-gradient(90deg, rgba(10, 11, 12, 0.94) 0%, rgba(10, 11, 12, 0.82) 30%, rgba(10, 11, 12, 0.35) 48%, rgba(10, 11, 12, 0) 64%);  /* the key art's calm left 40 % */
+  --dim-art: rgba(10, 11, 12, 0.2);         /* over the end pictures */
+  --scrim-wait: rgba(10, 11, 12, 0.45);     /* the island behind the waiting card */
+  --art-victory: url("./assets/ui/end/victory.jpg");
+  --art-defeat: url("./assets/ui/end/defeat.jpg");
+  --mark-url: url("./assets/ui/mark.svg");
+  --rule: rgba(241, 236, 226, 0.12);        /* a hairline between rows (the end card's statistics) */
+  --text-wordmark-l: 64px;                  /* the start screen's wordmark */
+  --text-result-l: 56px;                    /* the end card's title */
+  --text-vs: 34px;
+  --mark: 58px;                             /* the mark on the start screen */
+  --mark-s: 44px;
+  --seat: 68px;                             /* a seat on the waiting card */
+  --strip-h: 64px;                          /* the island strip on the waiting card */
+  --strip-h-s: 52px;
+  --start-w: 340px;                         /* the start screen's column */
+  --start-w-s: 244px;
+  --start-w-watch: 380px;
+  --wait-w: 460px;
   /* names from before the brand, still used by the developer pages (src/admin) */
   --ink: var(--on-glass);
   --ink-rgb: var(--on-glass-rgb);
@@ -799,54 +819,67 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { opacity: 0.25; }
 
-/* ---- The end screen: over the game's buttons (#controls 18), under the rotate notice (40). ---- */
+/* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
+   menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
+   puts the victory picture behind the card, a loss the defeat picture (each a little dimmed); a draw dims the
+   island. With a picture behind it nothing of the field shows, so the layer takes the taps; on a draw the
+   field stays live (pan, the side switch, a refused order's red ring). ---- */
 #match-end {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--scrim-light);
-  pointer-events: none; /* the field stays live: pan, the side switch, a refused order's red ring */
+  background: var(--scrim);
+  pointer-events: none;
 }
+#match-end[data-outcome="win"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-victory) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
+#match-end[data-outcome="lose"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-defeat) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
+#match-end:is([data-outcome="win"], [data-outcome="lose"]) { animation: kit-fade var(--enter) both; }
 #match-end[hidden] { display: none; }
 #match-end .match-end-card {
   pointer-events: auto;
   box-sizing: border-box;
-  min-width: 300px;
-  max-width: min(84vw, 440px);
+  width: min(92vw, 440px);
+  max-height: 100%;
+  overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-6);
-  text-align: center;
+  text-align: left;
   animation: kit-enter var(--enter) both;
 }
-/* The winner's card glows in lime: it appears once and settles. */
-#match-end[data-outcome="win"] .match-end-card { box-shadow: var(--accent-glow), var(--shadow-card); }
-#match-end .match-end-title { margin: 0 0 var(--space-2); font-size: var(--text-result); line-height: 1; }
-#match-end[data-outcome="win"] .match-end-title { color: var(--accent); }
+#match-end .match-end-kicker { margin: 0 0 var(--space-1); color: var(--on-glass-dim); font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#match-end .match-end-kicker:empty { display: none; }
+#match-end .match-end-title { margin: 0; font-size: var(--text-result-l); line-height: 0.95; color: var(--on-glass); }
 #match-end[data-outcome="lose"] .match-end-title { color: var(--alert); }
-#match-end .match-end-reason { margin: 0 0 var(--space-4); font-size: var(--text-l); line-height: 1.35; color: var(--on-glass-dim); }
-/* The statistics (ui/moments.js endStats): you on the left, the enemy on the right, as in the HUD. */
-#match-end .match-end-stats { margin: 0 auto var(--space-5); border-collapse: collapse; font-size: var(--text-m); line-height: 1.2; }
+#match-end .match-end-reason { margin: var(--space-1) 0 var(--space-4); font-size: var(--text-l); line-height: 1.35; color: var(--on-glass-dim); }
+/* The statistics (ui/moments.js endStats): a row per figure, you then the enemy, each column marked with its side. */
+#match-end .match-end-stats { width: 100%; margin: 0 0 var(--space-5); border-collapse: collapse; font-size: var(--text-m); line-height: 1.2; }
 #match-end .match-end-stats[hidden] { display: none; }
-#match-end .match-end-stats th { padding: 0 var(--space-4) var(--space-1); }
+#match-end .match-end-stats th { padding: 0 0 var(--space-1) var(--space-4); text-align: left; color: var(--on-glass-dim); }
 #match-end .match-end-stats th:is(.stats-you, .stats-enemy)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1); border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
 #match-end .match-end-stats th.stats-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
-#match-end .match-end-stats td { padding: 3px var(--space-4) 0; }
-#match-end .match-end-stats .stats-label { color: var(--on-glass-dim); font-size: var(--text-s); }
-#match-end .match-end-stats td:is(.stats-you, .stats-enemy) { font-size: var(--text-l); }
-/* A phone in landscape (about 340 to 390 px high): a tighter card, so the title, reason, statistics,
-   [Rematch] and the island choice fit without scrolling. */
+#match-end .match-end-stats td { padding: var(--space-2) 0 var(--space-2) var(--space-4); border-bottom: 1px solid var(--rule); }
+#match-end .match-end-stats .stats-label { padding-left: 0; color: var(--on-glass); font-size: var(--text-m); }
+#match-end .match-end-stats td:is(.stats-you, .stats-enemy) { width: 22%; font-size: var(--text-l); }
+#match-end .match-end-stats td.stats-you { color: var(--you); }
+#match-end .match-end-stats td.stats-enemy { color: var(--enemy); }
+#match-end .match-end-rematch { min-width: 200px; }
+#match-end .level-choice { justify-content: flex-start; }
+/* A phone in landscape (about 340 to 390 px high): a tighter card, so the kicker, title, reason, statistics,
+   [Fight again] and the island choice fit without scrolling. */
 @media (max-height: 430px) {
-  /* The card sits under the match bar, not over it: the clock and both health bars stay in view. */
-  #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
-  #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
-  #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
-  #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
-  #match-end .match-end-stats { margin-bottom: var(--space-4); }
-  #match-end .match-end-stats td { padding-top: 1px; }
+  #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+  /* a draw has no picture: the card sits under the match bar, so the clock and both health bars stay in view */
+  #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
+  #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
+  #match-end .match-end-title { font-size: var(--text-result); }
+  #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
+  #match-end .match-end-stats { margin-bottom: var(--space-3); }
+  #match-end .match-end-stats td { padding: 3px 0 3px var(--space-4); }
+  #match-end .match-end-stats .stats-label { padding-left: 0; }
   #match-end .match-end-rematch { height: var(--tap); }
-  #match-end .level-choice { margin-top: var(--space-3); }
+  #match-end .level-choice { margin-top: var(--space-2); }
 }
 /* Armed 0.7 s after the card appears (match_hud.js REMATCH_ARM_MS): it fades in meanwhile. */
 #match-end:not([hidden]) .match-end-rematch { animation: rematch-arm var(--dur-arm) ease-in both; }
@@ -921,11 +954,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 
-/* ---- The online lobby (ui/play_overlay.js): a card in the middle with the primary button, and a
-   small banner under the HUD ("On air", "Lost the signal…", "Waiting for the other team…"), so it never
-   covers the clock. The layer catches no taps, only the card does, so the
-   island can be panned and zoomed around it. Under the rotate screen (40), over the game's
-   controls and over the end screen (#match-end, 30), so the banner is not dimmed by it. ---- */
+/* ---- The online lobby (ui/play_overlay.js): the start screen, the waiting card, the overlay's own end card and a
+   small banner under the HUD ("Lost the signal…", "Waiting for the other team…"), so it never covers the clock.
+   The layer catches no taps, only its cards do, so the island can be panned and zoomed around them. Under the
+   rotate screen (40), over the game's controls and over the end screen (#match-end, 20). ---- */
 #play-overlay {
   position: fixed;
   inset: 0;
@@ -953,9 +985,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #play-overlay [hidden] { display: none !important; } /* over every display rule of the card's parts */
 #play-overlay h1 { font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
 .wordmark-accent { color: var(--accent); }
-#play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; } /* "Nobody wins tonight" takes two lines on a laptop */
-#play-overlay .play-tagline { margin-top: var(--space-1); }
-#play-overlay .sticker { position: absolute; top: calc(var(--space-5) * -1); right: calc(var(--space-6) * -1); }
+#play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; }
 #play-overlay p {
   margin: var(--space-3) 0 0;
   font-size: var(--text-l);
@@ -963,11 +993,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   color: var(--on-glass-dim);
 }
 #play-overlay :is(#play-button, #rematch-button) { min-width: 240px; margin-top: var(--space-5); }
-/* [Play the computer] under the primary button: the same width, the secondary look. */
+/* [Fight the AI] under the primary button: the same width, the secondary look. */
 #play-overlay .play-bot { min-width: 240px; margin-top: var(--space-3); }
-/* The arena choice under [Play] and under [Rematch] on the end screen (src/ui/play_overlay.js): a label and
-   thumb-sized pills, the chosen one filled and circled with a marker; on the Play card only while the match's
-   level is still open. */
+/* The arena choice under [Fight again] on the end screen (src/ui/play_overlay.js): a label and thumb-sized pills,
+   the chosen one filled and circled with a marker. */
 :is(#play-overlay, #match-end) .level-choice {
   display: flex;
   align-items: center;
@@ -987,33 +1016,34 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   pointer-events: none;
 }
 :is(#play-overlay, #match-end) .level-choice[hidden] { display: none; }
-/* [How to play] under the choice on the Play card (ui/play_overlay.js): a quiet text button. */
+/* How to play and Settings under the buttons: quiet buttons in the display face, no plate. */
 #play-overlay .play-how {
   height: var(--tap);
   min-width: 0;
-  margin-top: var(--space-2);
-  padding: 0 var(--space-4);
+  margin: 0;
+  padding: 2px var(--space-4) 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--on-glass);
-  font: var(--weight-body) var(--text-m)/1 var(--font-body);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font: var(--weight-display) var(--text-button)/1 var(--font-display);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
 }
 #play-overlay .play-how:active { background: rgba(var(--on-glass-rgb), 0.16); }
-/* The waiting card's progress mark (ui/play_overlay.js `wait`): a short dash moving to and fro along a
-   faint track. It never fills, so it says nothing about when or whether anyone joins. */
-#play-overlay .play-wait { width: 120px; margin: var(--space-4) auto var(--space-1); }
+/* The waiting card's progress mark (ui/play_overlay.js `wait`): a yellow run that slides to and fro along a faint
+   track. It never fills, so it says nothing about when or whether anyone joins. */
+#play-overlay .play-wait { width: 100%; }
 #play-overlay .play-wait::after {
   content: "";
-  width: 30%;
+  width: 20%;
   right: auto;
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0), var(--accent), rgba(var(--accent-rgb), 0));
   animation: play-wait var(--dur-wait) ease-in-out infinite alternate;
 }
-@keyframes play-wait { from { transform: translateX(0); } to { transform: translateX(233%); } }
+@keyframes play-wait { from { transform: translateX(0); } to { transform: translateX(400%); } }
 #play-overlay .play-banner {
   position: absolute;
   left: 50%;
@@ -1024,50 +1054,51 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   gap: var(--space-2);
   animation: kit-fade var(--enter) both;
 }
-/* "On air": the live dot (alert, beside its words). */
+/* At the end the card fills the middle: "Waiting for the other team…" goes under it, at the bottom. */
+html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var(--edge-s), env(safe-area-inset-bottom)); }
 #play-overlay .play-banner[data-live]::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
 
-/* ---- The start screen (ui/play_overlay.js `start`, polish task 13): the drifting island is the picture.
-   The wordmark sits at the top left beside the menu button, straight on the island with the dark text
-   shadow (wiki Art-Brand: the one exception to "text sits on glass"); one glass panel at the bottom holds
-   the island cards on the left and the actions on the right, so the middle of the picture stays clear.
-   The layer catches no taps, only the panel: the island pans and zooms around it. Fits 844 x 390 with
-   three cards (the max-height block below). ---- */
-#play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }
-#play-overlay .start-brand {
-  position: absolute;
-  top: var(--top);
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-4));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-shadow: var(--text-shadow);
+/* ---- The start screen (ui/play_overlay.js `start`, brand B #108). The menu ('menu'): the key art (#start-art)
+   over the whole screen, under the menu button and the page's messages, a dark scrim on its left 40 %, and on it one
+   column right of the menu button: the mark, the wordmark, the tagline, the level line in yellow, the two buttons,
+   How to play and Settings. The waiting card ('waiting') in the middle and a third visitor's ('watch') at the
+   bottom sit over the live island. Fits 667 x 375 (the max-height block below). ---- */
+#start-art {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--glass-solid);
+  pointer-events: auto; /* nothing of the island shows: a tap on the picture moves nothing behind it */
   animation: kit-fade var(--enter) both;
 }
-#play-overlay .start-wordmark { margin: 0; font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
-#play-overlay .start-brand .play-tagline { margin-top: var(--space-1); }
-#play-overlay .start-brand .sticker { position: absolute; top: var(--space-1); left: calc(100% + var(--space-3)); right: auto; }
+#start-art[hidden] { display: none; }
+#start-art .start-art-picture { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
+#start-art::after { content: ""; position: absolute; inset: 0; background: var(--scrim-art); }
+#play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }
+#play-overlay .start-screen[data-view="waiting"] { background: var(--scrim-wait); } /* the island dimmed behind the waiting card; it still pans */
 #play-overlay .start-panel {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  width: fit-content;
-  margin: 0 auto; /* centred without a transform: kit-enter animates `translate` */
+  top: var(--top);
+  bottom: max(var(--edge-s), env(safe-area-inset-bottom));
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-5));
   box-sizing: border-box;
-  max-width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left), env(safe-area-inset-right)));
+  width: var(--start-w);
   display: flex;
-  align-items: stretch;
-  gap: var(--space-5);
-  padding: var(--space-4) var(--space-5);
-  background: var(--glass);
-  border-radius: var(--radius-bubble);
-  box-shadow: var(--hairline), var(--shadow-card);
+  flex-direction: column;
+  justify-content: center;
   color: var(--on-glass);
-  pointer-events: auto;
+  pointer-events: none;
   animation: kit-enter var(--enter) both;
 }
-#play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; }
+#play-overlay .start-panel > * { pointer-events: auto; }
+#play-overlay .start-brand { display: flex; flex-direction: column; align-items: flex-start; }
+#play-overlay .start-mark { display: block; width: var(--mark); height: var(--mark); margin-bottom: var(--space-3); }
+#play-overlay .start-wordmark { margin: 0; font-size: var(--text-wordmark-l); line-height: 0.92; white-space: nowrap; }
+#play-overlay .start-brand p { margin: 0; }
+#play-overlay .start-tagline { margin-top: var(--space-4) !important; color: var(--on-glass-dim); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#play-overlay .start-level { margin-top: var(--space-2) !important; }
+#play-overlay :is(.start-level, .wait-level) { color: var(--accent); white-space: nowrap; }
+#play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; margin-top: var(--space-3); }
 #play-overlay .start-label {
   margin-bottom: var(--space-2);
   color: var(--on-glass-dim);
@@ -1075,95 +1106,114 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   letter-spacing: var(--track-label);
   text-transform: uppercase;
 }
-#play-overlay .island-cards { display: flex; gap: var(--space-3); }
+/* A choice of islands (two or more): compact pills with the island's name, the chosen one in yellow. */
+#play-overlay .island-cards { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #play-overlay .island-card {
   position: relative;
   box-sizing: border-box;
-  width: 200px;
+  height: var(--tap);
   margin: 0;
-  padding: 0 0 var(--space-2);
+  padding: 0 var(--space-4);
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
+  align-items: center;
   border: 0;
-  border-radius: var(--radius-tile);
-  background: rgba(var(--on-glass-rgb), 0.06);
+  border-radius: var(--radius-pill);
+  background: rgba(var(--on-glass-rgb), 0.1);
   box-shadow: var(--outline);
   color: var(--on-glass);
-  font: var(--weight-body) var(--text-s)/1.25 var(--font-body);
-  text-align: left;
+  font: var(--weight-label) var(--text-m)/1 var(--font-body);
+  white-space: nowrap;
   touch-action: manipulation;
 }
-#play-overlay .island-cards[data-count="1"] .island-card { width: 260px; }
+#play-overlay .island-card :is(.island-picture, .island-blurb, .island-length, .island-size) { display: none; }
 #play-overlay button.island-card { cursor: pointer; }
 #play-overlay button.island-card:active { translate: 0 1px; }
 #play-overlay button.island-card:disabled { opacity: 0.55; translate: none; cursor: default; }
-/* The chosen island: a lime edge and the lime glow (the marker circle of a pill would cross the card's words). */
-#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.35); }
-#play-overlay .island-picture {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-xs) var(--radius-xs);
-  background: var(--glass-solid);
-}
-#play-overlay .island-name { margin: var(--space-1) var(--space-3) 0; font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
-#play-overlay .island-size {
-  margin-left: var(--space-1);
-  color: var(--accent);
-  font: var(--weight-display) var(--text-note)/1 var(--font-hand);
-  letter-spacing: 0;
-}
-#play-overlay .island-blurb { margin: 0 var(--space-3); color: var(--on-glass-dim); }
-#play-overlay .island-length { margin: 0 var(--space-3); color: var(--on-glass-dim); font: 700 var(--text-xs)/1.2 var(--font-mono); }
-#play-overlay .start-note { margin: var(--space-2) 0 0; max-width: 260px; font-size: var(--text-m); line-height: 1.3; color: var(--on-glass); }
-#play-overlay .start-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 240px;
-}
+#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+#play-overlay .start-note { margin: var(--space-2) 0 0; font-size: var(--text-m); line-height: 1.3; color: var(--on-glass); }
+#play-overlay .start-actions { display: flex; flex-direction: column; align-items: stretch; margin-top: var(--space-5); }
 #play-overlay .start-status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  max-width: 260px;
-  font-size: var(--text-l);
+  font-size: var(--text-m);
   line-height: 1.3;
   color: var(--on-glass-dim);
-  text-align: center;
 }
 #play-overlay .start-status[data-live] { color: var(--on-glass); font-weight: var(--weight-label); }
 #play-overlay .start-status[data-live]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
-#play-overlay .start-actions .play-wait { margin: 0 auto var(--space-3); }
-#play-overlay .start-actions #play-button { min-width: 240px; }
-#play-overlay .start-actions .play-bot { min-width: 240px; margin-top: var(--space-3); }
-#play-overlay .start-links { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
-#play-overlay .start-links .play-how { margin-top: 0; color: var(--on-glass-dim); }
-/* Without buttons (waiting, a third visitor, moving to another island) the actions are only words. */
-#play-overlay .start-panel[data-mode="status"] .start-actions { min-width: 200px; }
-/* A phone in landscape: smaller cards and a smaller wordmark, so three cards and the actions fit 844 x 390. */
+#play-overlay .start-actions #play-button { width: 100%; min-width: 0; margin: 0; }
+#play-overlay .start-actions .play-bot { width: 100%; min-width: 0; height: var(--control); margin-top: var(--space-3); font: var(--weight-display) var(--text-cta)/1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; background: var(--glass); }
+#play-overlay .start-actions .play-bot:active { background: color-mix(in srgb, var(--on-glass) 26%, var(--glass-solid)); }
+#play-overlay .start-links { display: flex; gap: var(--space-5); margin: var(--space-2) 0 0 calc(var(--space-4) * -1); }
+
+/* The waiting card: the island strip with the level line, the two seats either side of "VS", the progress mark and
+   the line. A third visitor's card ('watch') has no seats and no mark and sits at the bottom, clear of the island. */
+#play-overlay .wait-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  width: min(92vw, var(--wait-w));
+  margin: 0 auto; /* centred without a transform on x: kit-enter animates `translate` */
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--glass);
+  border-radius: var(--radius-bubble);
+  box-shadow: var(--hairline), var(--shadow-card);
+  color: var(--on-glass);
+  text-align: center;
+  pointer-events: auto;
+  animation: kit-enter var(--enter) both;
+}
+#play-overlay .wait-card[data-view="watch"] { top: auto; bottom: max(var(--edge), env(safe-area-inset-bottom)); transform: none; width: min(92vw, var(--start-w-watch)); padding-bottom: var(--space-4); }
+#play-overlay .wait-strip { position: relative; height: var(--strip-h); overflow: hidden; background: var(--glass-solid); }
+#play-overlay .wait-picture { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+#play-overlay .wait-strip::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(var(--shadow-rgb), 0), rgba(var(--shadow-rgb), 0.8)); }
+#play-overlay .wait-level { position: absolute; left: var(--space-6); bottom: var(--space-3); z-index: 1; margin: 0; text-align: left; }
+#play-overlay .wait-seats { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: var(--space-5) var(--space-6) 0; }
+#play-overlay .wait-seat { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+#play-overlay .seat-face { box-sizing: border-box; width: var(--seat); height: var(--seat); border-radius: var(--radius-tile); }
+#play-overlay .seat-you .seat-face { background: var(--mark-url) center / 70% no-repeat, rgba(var(--on-glass-rgb), 0.08); box-shadow: inset 0 0 0 3px var(--you); }
+#play-overlay .seat-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  background: rgba(var(--on-glass-rgb), 0.03);
+  color: var(--accent);
+  font: var(--weight-display) var(--text-vs)/1 var(--font-display);
+}
+#play-overlay .seat-name { font: var(--weight-label) var(--text-m)/1.2 var(--font-body); color: var(--on-glass-dim); }
+#play-overlay .seat-you .seat-name { color: var(--you); }
+#play-overlay .wait-vs { padding: 0 var(--space-5) var(--space-6); color: var(--on-glass-dim); font: var(--weight-display) var(--text-vs)/1 var(--font-display); letter-spacing: var(--track-display); }
+#play-overlay .wait-card .play-wait { width: auto; margin: var(--space-5) var(--space-6) 0; }
+#play-overlay .wait-card .wait-status { justify-content: center; margin: var(--space-4) var(--space-6) var(--space-5); font-size: var(--text-l); color: var(--on-glass); }
+#play-overlay .wait-card[data-view="watch"] .wait-status { margin: var(--space-4) var(--space-6) 0; }
+#play-overlay .wait-card .wait-note { margin: var(--space-1) var(--space-6) 0; font-size: var(--text-m); color: var(--on-glass-dim); }
+/* A phone in landscape (667 x 375 to 844 x 390): a smaller wordmark and buttons, so the column fits. */
 @media (max-height: 430px) {
-  #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
-  #play-overlay .start-brand .play-tagline { font-size: 18px; }
-  #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
-  #play-overlay .island-cards { gap: var(--space-2); }
-  #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
-  #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
-  #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
-  #play-overlay .island-size { font-size: 18px; }
-  #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
-  #play-overlay .start-note { font-size: var(--text-s); }
-  #play-overlay .start-actions { min-width: 210px; }
-  #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
-  #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
-  #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
+  #play-overlay .start-panel { width: var(--start-w-s); }
+  #play-overlay .start-mark { width: var(--mark-s); height: var(--mark-s); margin-bottom: var(--space-2); }
+  #play-overlay .start-wordmark { font-size: var(--text-wordmark); }
+  #play-overlay .start-tagline { margin-top: var(--space-3) !important; font-size: var(--text-xs); }
+  #play-overlay .start-level { font-size: var(--text-xs); }
+  /* a choice of islands takes the mark's and the tagline's room, its pills on one line */
+  #play-overlay .start-panel:has(.start-islands:not([hidden])) :is(.start-mark, .start-tagline) { display: none; }
+  #play-overlay .island-cards { flex-wrap: nowrap; width: max-content; }
+  #play-overlay .island-card { padding: 0 var(--space-3); font-size: var(--text-s); }
+  #play-overlay .start-islands { margin-top: var(--space-2); }
+  #play-overlay .start-actions { margin-top: var(--space-4); }
+  #play-overlay .start-actions #play-button { height: var(--control); }
+  #play-overlay .start-actions .play-bot { height: var(--tap); margin-top: var(--space-2); font-size: var(--text-note); }
+  #play-overlay .start-status { margin-bottom: var(--space-2); }
   #play-overlay .start-links { margin-top: 0; }
+  #play-overlay .wait-strip { height: var(--strip-h-s); }
+  #play-overlay .wait-seats { padding-top: var(--space-4); }
+  #play-overlay .wait-card .play-wait { margin-top: var(--space-4); }
+  #play-overlay .wait-card .wait-status { margin: var(--space-3) var(--space-6) var(--space-4); }
 }
 
 /* ---- The settings sheet (ui/settings_sheet.js, issue #107): the menu button's dialog. A dimmed backdrop
@@ -1653,45 +1703,49 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage { position: relative; width: 844px; height: 390px; overflow: hidden; transform: translateZ(0); background-size: cover; background-position: center; border-radius: var(--radius-s); }
 /* On a phone the page's own margin goes, so a stage is the screen edge to edge. */
 @media (max-width: 880px) { #kit .kit-stage { margin-left: calc(-1 * var(--space-5)); } }
-#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .start-brand, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
+#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .wait-card, #start-art, #match-end, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
 /* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules
    (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
    the two in step. */
-#kit .kit-stage #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
-#kit .kit-stage #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
-#kit .kit-stage #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
-#kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
-#kit .kit-stage #match-end .match-end-stats { margin-bottom: var(--space-4); }
-#kit .kit-stage #match-end .match-end-stats td { padding-top: 1px; }
+#kit .kit-stage #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+#kit .kit-stage #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
+#kit .kit-stage #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
+#kit .kit-stage #match-end .match-end-title { font-size: var(--text-result); }
+#kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
+#kit .kit-stage #match-end .match-end-stats { margin-bottom: var(--space-3); }
+#kit .kit-stage #match-end .match-end-stats td { padding: 3px 0 3px var(--space-4); }
+#kit .kit-stage #match-end .match-end-stats .stats-label { padding-left: 0; }
 #kit .kit-stage #match-end .match-end-rematch { height: var(--tap); }
-#kit .kit-stage #match-end .level-choice { margin-top: var(--space-3); }
-#kit .kit-stage #loading { gap: var(--space-3); }
-#kit .kit-stage #loading-mark { width: 56px; height: 56px; }
+#kit .kit-stage #match-end .level-choice { margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-panel { width: var(--start-w-s); }
+#kit .kit-stage #play-overlay .start-mark { width: var(--mark-s); height: var(--mark-s); margin-bottom: var(--space-2); }
+#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark); }
+#kit .kit-stage #play-overlay .start-tagline { margin-top: var(--space-3) !important; font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .start-level { font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .start-panel:has(.start-islands:not([hidden])) :is(.start-mark, .start-tagline) { display: none; }
+#kit .kit-stage #play-overlay .island-cards { flex-wrap: nowrap; width: max-content; }
+#kit .kit-stage #play-overlay .island-card { padding: 0 var(--space-3); font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .start-islands { margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-actions { margin-top: var(--space-4); }
+#kit .kit-stage #play-overlay .start-actions #play-button { height: var(--control); }
+#kit .kit-stage #play-overlay .start-actions .play-bot { height: var(--tap); margin-top: var(--space-2); font-size: var(--text-note); }
+#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); }
+#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
+#kit .kit-stage #play-overlay .wait-strip { height: var(--strip-h-s); }
+#kit .kit-stage #play-overlay .wait-seats { padding-top: var(--space-4); }
+#kit .kit-stage #play-overlay .wait-card .play-wait { margin-top: var(--space-4); }
+#kit .kit-stage #play-overlay .wait-card .wait-status { margin: var(--space-3) var(--space-6) var(--space-4); }
 #kit .kit-stage #play-overlay h1 { font-size: var(--text-wordmark-s); }
 #kit .kit-stage #play-overlay h1.is-result { font-size: var(--text-result-s); }
 #kit .kit-stage #play-overlay .play-card { padding: var(--space-5) var(--space-6) var(--space-3); }
 #kit .kit-stage #play-overlay :is(#play-button, #rematch-button) { margin-top: var(--space-4); }
 #kit .kit-stage #play-overlay .sticker { top: calc(var(--space-6) * -1); }
+#kit .kit-stage #loading { gap: var(--space-3); }
+#kit .kit-stage #loading-mark { width: 56px; height: 56px; }
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
-/* The start screen's short-screen rules (task 13), on the kit's phone-sized stages. */
-#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
-#kit .kit-stage #play-overlay .start-brand .play-tagline { font-size: 18px; }
-#kit .kit-stage #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
-#kit .kit-stage #play-overlay .island-cards { gap: var(--space-2); }
-#kit .kit-stage #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
-#kit .kit-stage #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
-#kit .kit-stage #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
-#kit .kit-stage #play-overlay .island-size { font-size: 18px; }
-#kit .kit-stage #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
-#kit .kit-stage #play-overlay .start-note { font-size: var(--text-s); }
-#kit .kit-stage #play-overlay .start-actions { min-width: 210px; }
-#kit .kit-stage #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
-#kit .kit-stage #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
-#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
-#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }

@@ -1,51 +1,78 @@
 // The online page's lobby layer over the island (style.css #play-overlay). Outside a match it is
-// the start screen (polish task 13): the wordmark at the top left, clear of the middle of the
-// picture, and one glass panel at the bottom with the island cards, the status line, the big
-// [Enter the arena], [Play the computer] under it and two quiet links, How to play and
-// Settings. Behind it the camera drifts over the island (render/drift.js; main.js follows
-// <html data-start>). The panel catches taps; the rest of the screen pans and zooms the island.
+// the start screen (polish task 13, brand B #108): a key art picture over the whole screen (one of
+// KEY_ART, picked at random each time the menu opens; START_BACKDROP switches back to the live
+// island drift) with a dark scrim on its left, and on that scrim one column: the mark, the
+// wordmark, the tagline, the level line ("Tableland · 1 v 1 · Up to 15 min"), [Into battle],
+// [Fight the AI] and two quiet buttons, How to play and Settings. While the art is up
+// <html data-start="art"> tells main.js to stop the drift and the sea's frames (nothing of the
+// island shows); otherwise data-start="on" and the camera drifts (render/drift.js).
 //   connecting           "Tuning in…", the buttons greyed, the cards greyed
-//   idle                 [Enter the arena] (online) and [Play the computer] (a closed match against the bot,
+//   idle                 [Into battle] (online) and [Fight the AI] (a closed match against the bot,
 //                        server/lobby.js), the island cards (src/net/levels.js: one per level; with two
-//                        or more they are a choice, the chosen one circled; with one, that island's
-//                        card, presented, not a choice)
+//                        or more they are a choice under the level line, the chosen one marked; with
+//                        one, no card: the level line names that island)
 //   (Play tapped)        the buttons greyed, "Taking your seat…", until the server answers
-//   idle, locked         the island is set already (the other player tapped Play first): only the
-//                        match's island card, "This match is on <name>.", no choice; [Play] stays
+//   idle, locked         the island is set already (the other player tapped Play first): no choice,
+//                        "This match is on <name>." under the level line; [Into battle] stays
 //   loading              "Building the arena…" (the page is moving to another island; the loading
 //                        screen of task 09 covers it)
-//   waiting              "Finding you an opponent…" over a quiet progress mark (`wait`; style.css
-//                        .play-wait, CSS only): it moves without filling, so it tells nothing about
-//                        when or whether anyone joins; the match's island card
-//   full (lobby state)   a third visitor: "On air" with the live dot and "A match is on <name>.", no
-//                        buttons; the island can be looked around
+//   waiting              the waiting card in the middle over the drifting island: the island strip
+//                        (levelPicture) with the level line, You, "VS", an empty seat with a "?",
+//                        a progress mark that slides and never fills (style.css .play-wait), so it
+//                        tells nothing about when or whether anyone joins, and "Finding you an
+//                        opponent… the crowd is restless."
+//   full (lobby state)   a third visitor: the same card at the bottom, without seats: "On air" with
+//                        the live dot and "A match is on <name>. Look around."; the island can be
+//                        looked around
 //   playing              nothing; "Lost the signal. Tuning back in…" as a small banner while the connection is lost
 //   reconnecting         on the start screen: the status line says so and the buttons are greyed
 //   ended                the end screen. With Task 7's match HUD (src/ui/match_hud.js, its own end
-//                        screen and [Rematch]) only a banner "Waiting for the other team…"
+//                        screen and [Fight again]) only a banner "Waiting for the other team…"
 //                        once this player asked for the rematch; without it a card of its own:
-//                        "A winner!" / "Knocked out" / "Nobody wins tonight", the reason, [Rematch]. Either way the
-//                        level choice sits under [Rematch] (endChoices; syncEndChoice puts it on
+//                        "Victory" / "Defeat" / "Stalemate", the reason, [Fight again]. Either way the
+//                        level choice sits under [Fight again] (endChoices; syncEndChoice puts it on
 //                        Task 7's card): the current level pressed at first; the first to tap
-//                        Rematch names the next match's level, and once somebody asked the
+//                        it names the next match's level, and once somebody asked the
 //                        buttons show that level and are greyed (`endLocked`).
 // syncMatchHud keeps Task 7's match HUD in step with the lobby (see there).
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
 // It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
 // hides [Box] unless it is 'playing', which only a seated player gets (a third
-// visitor's state is 'full'); and <html data-start> while the start screen is up.
+// visitor's state is 'full'); and <html data-start> ('art' or 'on') while the start screen is up.
 
 import { RULES } from '../sim/rules.js';
 import { levelPicture } from '../net/levels.js';
 
-const TITLE = 'Team Tanky';
-// The Host's words (wiki Art-Brand "Voice"): cheerful, polite, at most one exclamation mark a screen.
-const PLAY = 'Enter the arena';
+// Brand B's voice (art/brand-v2/directions.mjs 'b') for the buttons and the result; the status lines keep the Host's words.
+const PLAY = 'Into battle';
+const PLAY_BOT = 'Fight the AI';
+export const REMATCH = 'Fight again';
 const RECONNECTING = 'Lost the signal. Tuning back in…';
 const WAITING_REMATCH = 'Waiting for the other team…';
 export const ON_AIR = 'On air';
-export const TAGLINE = 'The island is the arena.';
-export const STICKER = 'live from the arena';
+export const TAGLINE = 'Steel, smoke and one island.';
+export const WAITING = 'Finding you an opponent… the crowd is restless.';
+/** The player's own seat on the waiting card. #109 brings names and avatars: they replace this. */
+export const YOU = 'You';
+
+/**
+ * Behind the start screen's menu: 'art' (a key art picture, the screen's own) or 'island' (today's
+ * live drift over the island). The one switch.
+ */
+export const START_BACKDROP = 'art';
+/** The key art pool (assets/ui/keyart, from art/brand-v2/img): every picture keeps its left 40 % calm and dark. */
+export const KEY_ART = ['forged', 'command', 'convoy', 'scorpion', 'salvage'].map((n) => `assets/ui/keyart/${n}.jpg`);
+
+/** A key art picture at random (`rand` in [0, 1)), another than `last` when the pool has more than one. */
+export function pickKeyArt(rand = Math.random, last = null, pool = KEY_ART) {
+  const from = pool.length > 1 ? pool.filter((p) => p !== last) : pool;
+  return from[Math.min(from.length - 1, Math.floor(rand() * from.length))] ?? null;
+}
+
+/** "Tableland · 1 v 1 · Up to 15 min": the start screen's and the waiting card's level line for an island card. */
+export function levelLine(card) {
+  return card ? `${card.title} · 1 v 1 · ${card.length}` : '';
+}
 export const REASONS = {
   base: 'A side lost its HQ and Workshop.',
   damage: 'Time is up: the side whose buildings took less damage wins.',
@@ -53,10 +80,10 @@ export const REASONS = {
   ended: 'The show was stopped.',
 };
 
-/** "A winner!" / "Knocked out" / "Nobody wins tonight" for the player of `side` (wiki Art-Brand's string table). */
+/** "Victory" / "Defeat" / "Stalemate" for the player of `side` (brand B's voice). */
 export function resultTitle(result, side) {
-  if (!result || result.winner === null || result.winner === undefined) return 'Nobody wins tonight';
-  return result.winner === side ? 'A winner!' : 'Knocked out';
+  if (!result || result.winner === null || result.winner === undefined) return 'Stalemate';
+  return result.winner === side ? 'Victory' : 'Defeat';
 }
 
 /** "Up to 15 min": the match clock's length (RULES.matchTime, which the server's published rules may change). */
@@ -95,10 +122,12 @@ export function islandCards({ levels = [], choice = null, island = null, off = f
  * title, blurb}] from src/net/levels.js), choice (the chosen level's name), locked (the match's
  * level is set already), matchLevel (that level's name, for the cards; the choice when not
  * given), loading (moving to another island)}.
- * @returns {{card: null | {title, text, button, choices?}, start: null | {status, live, wait,
+ * @returns {{card: null | {title, text, button, choices?}, start: null | {view, status, live, wait,
  *   button, button2, pick, cards: [{name, title, size, blurb, length, picture, selected, disabled}],
  *   note, links}, banner: string|null}}
- *   `card` is the end screen's card in the middle; `start` the start screen.
+ *   `card` is the end screen's card in the middle; `start` the start screen, whose `view` is 'menu'
+ *   (the column over the key art: connecting, idle, joining, loading), 'waiting' (the waiting card)
+ *   or 'watch' (a third visitor's card at the bottom).
  */
 export function overlayModel(s) {
   const {
@@ -110,13 +139,13 @@ export function overlayModel(s) {
   const island = matchLevel ?? choice;
   const start = (fields, cards) => ({
     card: null,
-    start: { status: '', live: false, wait: false, button: null, button2: null, links: true, ...cards, ...fields },
+    start: { view: 'menu', status: '', live: false, wait: false, button: null, button2: null, links: true, ...cards, ...fields },
     banner: null,
   });
   if (loading) return start({ status: 'Building the arena…' }, islandCards({ levels, choice, island: null, off: true }));
   if (state === null) {
     return start({
-      status: 'Tuning in…', button: { label: PLAY, action: 'play', disabled: true }, button2: { label: 'Play the computer', action: 'playBot', disabled: true },
+      status: 'Tuning in…', button: { label: PLAY, action: 'play', disabled: true }, button2: { label: PLAY_BOT, action: 'playBot', disabled: true },
     }, islandCards({ levels, choice, off: true }));
   }
   switch (state) {
@@ -125,14 +154,14 @@ export function overlayModel(s) {
       return start({
         status: joining ? 'Taking your seat…' : lost ? RECONNECTING : '',
         button: { label: PLAY, action: 'play', disabled: off },
-        button2: { label: 'Play the computer', action: 'playBot', disabled: off },
+        button2: { label: PLAY_BOT, action: 'playBot', disabled: off },
       }, islandCards({ levels, choice, island: locked ? island : null, off }));
     }
     case 'waiting':
-      return start({ status: lost ? RECONNECTING : 'Finding you an opponent… the crowd is restless.', wait: !lost },
+      return start({ view: 'waiting', status: lost ? RECONNECTING : WAITING, wait: !lost },
         islandCards({ levels, choice, island }));
     case 'full':
-      return start({ status: lost ? RECONNECTING : ON_AIR, live: !lost },
+      return start({ view: 'watch', status: lost ? RECONNECTING : ON_AIR, live: !lost },
         islandCards({ levels, choice, island, noteText: 'A match is on %s. Look around.' }));
     case 'playing':
       return banner(null);
@@ -144,7 +173,7 @@ export function overlayModel(s) {
         card: {
           title: result ? resultTitle(result, side) : '', // no title until the result is drawn
           text: asked ? WAITING_REMATCH : reason,
-          button: { label: 'Rematch', action: 'rematch', disabled: asked || !connected },
+          button: { label: REMATCH, action: 'rematch', disabled: asked || !connected },
           choices: endChoices({ levels, endChoice, endLocked, asked, connected }),
         },
         start: null,
@@ -208,7 +237,6 @@ export function syncEndChoice(hud, choices, onChoose) {
   fillChoices(row, choices);
 }
 
-const REMATCH = 'Rematch';
 const ASKED = 'Waiting…';
 
 /**
@@ -216,7 +244,7 @@ const ASKED = 'Waiting…';
  *   - the clock, point marks and score meters (`element`) only for a seated player while playing or at the end;
  *   - otherwise the end screen (`endElement`) is put away: update() with no result (the HUD
  *     hides its end screen only that way, and remembers what it showed) and endElement hidden,
- *     so an old "A winner!" card never covers [Play] after the lobby went back to idle;
+ *     so an old "Victory" card never covers [Into battle] after the lobby went back to idle;
  *   - its [Rematch] button (.match-end-rematch) reads "Waiting…" and is disabled once this
  *     player asked, and is disabled while the connection is lost.
  * Writes only properties of the objects it is given (Node tests pass fakes). Returns whether
@@ -287,15 +315,19 @@ function fillCards(box, label, start) {
 
 /**
  * @param {{onPlay: () => void, onPlayBot?: () => void, onRematch: () => void, onChoose?: (name: string) => void,
- *   onHowToPlay?: () => void, onSettings?: () => void}} handlers
- *   onPlayBot: [Play the computer];
+ *   onHowToPlay?: () => void, onSettings?: () => void, backdrop?: 'art' | 'island', rand?: () => number}} handlers
+ *   onPlayBot: [Fight the AI];
  *   onChoose: an island card (start screen) or a level button (the end card) was tapped;
- *   onHowToPlay, onSettings: the start screen's two quiet links (each shown only when given)
- * @returns {{element: HTMLElement, set(s): void, readonly model: object, pictures(): Promise}}
- *   pictures(): resolves once the start screen's island pictures are decoded (or failed), so the
- *   first frame can wait for them (no card that fills in after the loading screen has gone)
+ *   onHowToPlay, onSettings: the start screen's two quiet buttons (each shown only when given);
+ *   backdrop: START_BACKDROP unless given (?kit); rand: the key art draw
+ * @returns {{element: HTMLElement, backdrop: HTMLElement, set(s): void, readonly model: object, pictures(): Promise}}
+ *   backdrop: the key art layer (#start-art), put in the page just over the island's canvas and its
+ *   vignette, under the menu button and the page's messages (?kit places it itself);
+ *   pictures(): resolves once the start screen's pictures (the key art, the island) are decoded (or
+ *   failed), so the first frame can wait for them (nothing fills in after the loading screen has gone)
  */
-export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onChoose = () => {}, onHowToPlay = null, onSettings = null }) {
+export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onChoose = () => {}, onHowToPlay = null, onSettings = null,
+  backdrop: backdropKind = START_BACKDROP, rand = Math.random }) {
   const make = (tag, className, text) => {
     const e = document.createElement(tag);
     if (className) e.className = className;
@@ -305,19 +337,34 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   const element = make('div');
   element.id = 'play-overlay';
 
-  // ---- The start screen: the wordmark at the top left, the panel at the bottom.
+  // ---- The key art behind the menu (its own layer: see @returns), with the scrim on its left.
+  const backdrop = make('div');
+  backdrop.id = 'start-art';
+  backdrop.hidden = true;
+  backdrop.setAttribute('aria-hidden', 'true');
+  const art = make('img', 'start-art-picture');
+  art.alt = '';
+  art.decoding = 'async';
+  backdrop.append(art);
+  let artSrc = null;
+
+  // ---- The start screen's menu: one column on the scrim.
   const startEl = make('div', 'start-screen');
   startEl.hidden = true;
-  const brand = make('div', 'start-brand');
-  const wordmark = make('h1', 'start-wordmark');
-  wordmark.innerHTML = 'Team <span class="wordmark-accent">Tanky</span>';
-  const tagline = make('div', 'play-tagline', TAGLINE);
-  const sticker = make('span', 'sticker', STICKER);
-  sticker.setAttribute('aria-hidden', 'true');
-  brand.append(wordmark, tagline, sticker);
   const panel = make('div', 'start-panel');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Start');
+  const brand = make('div', 'start-brand');
+  const mark = make('img', 'start-mark');
+  mark.src = 'assets/ui/mark.svg';
+  mark.alt = '';
+  mark.width = 64;
+  mark.height = 64;
+  const wordmark = make('h1', 'start-wordmark');
+  wordmark.innerHTML = 'Team <span class="wordmark-accent">Tanky</span>';
+  const tagline = make('p', 'start-tagline', TAGLINE);
+  const level = make('p', 'play-tagline start-level');
+  brand.append(mark, wordmark, tagline, level);
   const islands = make('div', 'start-islands');
   const islandsLabel = make('div', 'start-label');
   const cards = make('div', 'island-cards');
@@ -328,12 +375,10 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
     onChoose(b.dataset.level);
   });
   const note = make('p', 'start-note');
-  islands.append(islandsLabel, cards, note);
+  islands.append(islandsLabel, cards);
   const actions = make('div', 'start-actions');
   const status = make('p', 'start-status');
   status.setAttribute('role', 'status');
-  const wait = make('div', 'play-wait'); // the waiting card's progress mark (style.css .play-wait)
-  wait.setAttribute('aria-hidden', 'true');
   const play = make('button');
   play.type = 'button';
   play.id = 'play-button';
@@ -350,9 +395,38 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   settingsLink.hidden = !onSettings;
   settingsLink.addEventListener('click', () => onSettings?.());
   links.append(how, settingsLink);
-  actions.append(status, wait, play, bot, links);
-  panel.append(islands, actions);
-  startEl.append(brand, panel);
+  actions.append(status, play, bot, links);
+  panel.append(brand, islands, note, actions);
+
+  // ---- The waiting card (and a third visitor's): the island strip, the two seats, the progress mark, the line.
+  const waitCard = make('div', 'wait-card');
+  waitCard.setAttribute('role', 'dialog');
+  const strip = make('div', 'wait-strip');
+  const stripPicture = make('img', 'wait-picture');
+  stripPicture.alt = '';
+  stripPicture.width = 320;
+  stripPicture.height = 180;
+  stripPicture.decoding = 'async';
+  const stripLine = make('p', 'play-tagline wait-level');
+  strip.append(stripPicture, stripLine);
+  const seats = make('div', 'wait-seats');
+  // #109: the player's name and avatar go into .seat-you (its face in .seat-face, the name in .seat-name)
+  const seatYou = make('div', 'wait-seat seat-you');
+  seatYou.append(make('div', 'seat-face'), make('span', 'seat-name', YOU));
+  const vs = make('div', 'wait-vs', 'VS');
+  vs.setAttribute('aria-hidden', 'true');
+  const seatOpen = make('div', 'wait-seat seat-open');
+  const empty = make('div', 'seat-face seat-empty', '?');
+  empty.setAttribute('aria-hidden', 'true');
+  seatOpen.append(empty, make('span', 'seat-name', 'Searching'));
+  seats.append(seatYou, vs, seatOpen);
+  const wait = make('div', 'play-wait'); // the progress mark (style.css .play-wait, CSS only)
+  wait.setAttribute('aria-hidden', 'true');
+  const waitStatus = make('p', 'start-status wait-status');
+  waitStatus.setAttribute('role', 'status');
+  const waitNote = make('p', 'start-note wait-note');
+  waitCard.append(strip, seats, wait, waitStatus, waitNote);
+  startEl.append(panel, waitCard);
 
   // ---- The end card in the middle (the overlay's own, without Task 7's HUD).
   const card = make('div', 'play-card');
@@ -366,17 +440,22 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   const banner = make('div', 'play-banner');
   banner.setAttribute('role', 'status');
   element.append(startEl, card, banner);
+  const vignette = document.getElementById('vignette');
+  if (vignette) vignette.after(backdrop); else document.body.prepend(backdrop);
   document.body.appendChild(element);
 
   play.addEventListener('click', () => { if (!play.disabled) onPlay(); });
   bot.addEventListener('click', () => { if (!bot.disabled) onPlayBot(); });
   button.addEventListener('click', () => { if (!button.disabled) onRematch(); });
 
+  const decode = (imgs) => Promise.all(imgs.map((img) => img.decode?.().catch(() => {}))).then(() => {});
   let key = '', cardsKey = '';
   let model = null;
+  let menuShown = false; // the menu was up at the last change: a new key art only when it opens again
   let decoded = Promise.resolve();
   return {
     element,
+    backdrop,
     get model() { return model; },
     pictures() { return decoded; },
     set(s) {
@@ -388,28 +467,52 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
       if (k === key) return;
       key = k;
       const st = model.start;
+      const menu = !!st && st.view === 'menu';
+      const withArt = menu && backdropKind === 'art';
+      if (withArt && !menuShown) { // the menu opens: a picture from the pool
+        artSrc = pickKeyArt(rand, artSrc);
+        art.src = artSrc;
+      }
+      menuShown = menu;
+      backdrop.hidden = !withArt;
       startEl.hidden = !st;
-      if (st) document.documentElement.dataset.start = 'on'; else delete document.documentElement.dataset.start;
+      if (st) document.documentElement.dataset.start = withArt ? 'art' : 'on'; else delete document.documentElement.dataset.start;
       if (st) {
+        startEl.dataset.view = st.view;
+        const shown = st.cards.find((c) => c.selected) ?? st.cards[0] ?? null; // the island the level line names
         const ck = JSON.stringify([st.pick, st.cards]);
         if (ck !== cardsKey) {
           cardsKey = ck;
           fillCards(cards, islandsLabel, st);
-          decoded = Promise.all([...cards.querySelectorAll('img')].map((img) => img.decode?.().catch(() => {}))).then(() => {});
+          if (shown && stripPicture.getAttribute('src') !== shown.picture) stripPicture.src = shown.picture;
         }
-        islands.hidden = !st.cards.length;
+        decoded = decode([...(withArt ? [art] : []), ...(menu ? cards.querySelectorAll('img') : [stripPicture])]);
+        // the menu: a card row only for a choice (one island is named by the level line)
+        islands.hidden = !menu || !st.pick;
+        level.textContent = levelLine(shown);
+        level.hidden = !shown;
         note.textContent = st.note ?? '';
-        note.hidden = !st.note;
+        note.hidden = !menu || !st.note;
         status.textContent = st.status;
-        status.hidden = !st.status;
-        status.toggleAttribute('data-live', st.live); // the live dot
-        wait.hidden = !st.wait;
+        status.hidden = !menu || !st.status;
         play.hidden = !st.button;
         if (st.button) { play.textContent = st.button.label; play.disabled = st.button.disabled; }
         bot.hidden = !st.button2;
         if (st.button2) { bot.textContent = st.button2.label; bot.disabled = st.button2.disabled; }
         links.hidden = !st.links || (!onHowToPlay && !onSettings);
-        panel.dataset.mode = st.button ? 'play' : 'status'; // style.css: a smaller panel without buttons
+        panel.hidden = !menu;
+        panel.dataset.mode = st.button ? 'play' : 'status';
+        // the waiting card, and a third visitor's (no seats, no progress mark)
+        waitCard.hidden = menu;
+        waitCard.dataset.view = st.view;
+        stripLine.textContent = levelLine(shown);
+        seats.hidden = st.view !== 'waiting';
+        wait.hidden = !st.wait;
+        waitStatus.textContent = st.status;
+        waitStatus.hidden = !st.status;
+        waitStatus.toggleAttribute('data-live', st.live); // the live dot
+        waitNote.textContent = st.view === 'watch' ? st.note ?? '' : ''; // waiting: the strip names the island already
+        waitNote.hidden = !waitNote.textContent;
       }
       const c = model.card;
       card.hidden = !c;
