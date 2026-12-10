@@ -14,7 +14,7 @@ import { lineClear } from '../src/sim/sight.js';
 import { STRUCTURES, STRUCTURE_ID, canPlace, missingUnlock, orderPlace, sightBoxes } from '../src/sim/structures.js';
 import { buildVisionGrid, createVisionGrid, eventVisibleTo } from '../src/sim/vision.js';
 import { decodeFull, decodeSnap, encodeFull, encodeSnap, parseClientMessage } from '../src/net/protocol.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const TEST = { length: 8, width: 8, height: 4, cap: 2, near: ['hq'], vision: false };
 const saved = {};

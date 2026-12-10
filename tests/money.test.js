@@ -7,7 +7,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, baseOf, islandCentre } from '../src/sim/match.js';
 import { incomeAt, incomeRate, canAfford, STEPS_PER_SECOND } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut, stepUntil } from './helpers/queue.js';
 
 const BIG = { kind: 'capture', x: 240, z: 141, r: 12.5 };

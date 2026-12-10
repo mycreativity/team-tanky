@@ -10,7 +10,7 @@ import { STAMP_FLOATS } from '../src/sim/drive.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { createFogMemory, RECHECK_S, WRECK_MOVE_S } from '../src/sim/fog_memory.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) }); // flat: only distance hides
 const R = RULES.vision.light;

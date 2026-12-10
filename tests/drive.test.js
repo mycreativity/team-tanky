@@ -4,7 +4,7 @@ import { TANK_RADIUS, buildNavGrid, speedAt, blockCircle, relabelRegions, neares
 import {
   SIM_DT, TRACK_SPACING, MAX_CATCHUP_STEPS, STAMP_FLOATS, STAMP_PIVOT, KIND_CODE, createTank, planRoute, stepDrive, createTrackLog, createClock,
 } from '../src/sim/drive.js';
-import { fixtureLevel, richLevel, findShorePointInWater } from './helpers/level_fixture.js';
+import { fixtureLevel, richLevel, findShorePointInWater } from '../tools/level_fixture.js';
 import { RULES } from '../src/sim/rules.js';
 
 // ---------------------------------------------------------------------------

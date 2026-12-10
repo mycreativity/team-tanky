@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inspector from 'node:inspector';
 import { register } from 'node:module';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const { createTankView } = await import('../src/render/tank_view.js');

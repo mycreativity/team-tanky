@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
 import { incomeAt, incomeRate } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const duel = () => { const l = fixtureLevel(); return createMatch(l, buildNavGrid(l), { mode: 'duel', opening: false, seed: 1 }); };
 const kill = (m, side) => { for (const t of m.tanks) if (t.side === side) t.hp = 0; };

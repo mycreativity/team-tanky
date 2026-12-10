@@ -13,7 +13,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
 import { matchBusy, orderAttack } from '../src/sim/combat.js';
 import { PROP_TOP, TREES_BLOCK, blockerShapes, canSee, lineClear } from '../src/sim/sight.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { modelMeshesFromGlb } from './helpers/model_sizes.js';
 
 const Z = 141;

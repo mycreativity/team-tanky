@@ -1,5 +1,6 @@
-// In-memory levels for the tests, built without files, and a writer that turns a Level back
-// into the files of a level folder (for the parser's round trip). Not a test file itself.
+// In-memory levels for the tests and tools/balance.mjs, built without files, and a writer that turns a Level
+// back into the files of a level folder (for the parser's round trip). In tools/ (issue #57) so the balance tool
+// does not import from tests/; the tests import it from here. Not a test file itself.
 //
 // fixtureLevel() is an island of grass at 1.5 m on a -6 m sea: by default 400 x 200 m, with
 // 40 m of sea around it (the level is 480 x 280 m, origin (0, 0)). The coast falls from
@@ -8,8 +9,8 @@
 // end, next to a 12 m rise 50 m to its north. Both are off the line between the bases, so on
 // open ground the two travel times to the middle are equal.
 
-import { GROUND, propBlocks, sampleHeight } from '../../src/world/level.js';
-import { nearestDrivable, regionAt, speedAt } from '../../src/world/navgrid.js';
+import { GROUND, propBlocks, sampleHeight } from '../src/world/level.js';
+import { nearestDrivable, regionAt, speedAt } from '../src/world/navgrid.js';
 import { writePng } from './png_node.js';
 
 const CELL = 0.5; // height, ground and bake cell

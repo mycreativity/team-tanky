@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { groundingOf } from '../src/render/grounding.js';
 import { sampleHeight } from '../src/world/level.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel({ hills: [{ x: 200, z: 140, h: 8, r: 20 }] });
 const at = (kind, id, x, z, scale = 1) => ({ id, kind, x, z, y: sampleHeight(level, x, z), rot: 0, scale, tint: [1, 1, 1] });

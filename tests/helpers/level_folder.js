@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng } from '../../src/world/png.js';
 import { buildLevel, parseLevelJson } from '../../src/world/level.js';
-import { inflateNode } from './png_node.js';
+import { inflateNode } from '../../tools/png_node.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 

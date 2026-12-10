@@ -3,7 +3,7 @@ import './helpers/old_opening.js';
 import { giveWorkshop } from './helpers/workshop.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, cellSpeed, STANDING_WATER_SPEED } from '../src/world/navgrid.js';
 import { createTank, createTrackLog, planRoute, routeProfile, stepDrive } from '../src/sim/drive.js';
 import { findNavPath, segmentTime } from '../src/sim/navpath.js';

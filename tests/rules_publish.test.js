@@ -15,7 +15,7 @@ import { createRulesStore, DEFAULTS, MAX_NOTE, MAX_VERSIONS, STALE_ADMIN } from 
 import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createRulesSync } from '../src/net/rules_sync.js';
 import { startServer } from '../server/main.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN = 'secret-token-of-at-least-32-characters-long';

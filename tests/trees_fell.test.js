@@ -3,7 +3,7 @@
 // gives no cover and blocks nothing, the other kinds never fell, woods stay blocked, and all of it is deterministic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid, cellIndex, fellRegions, regionAt, relabelRegions } from '../src/world/navgrid.js';
 import { createMatch, stepMatch, drainEvents, orderMove } from '../src/sim/match.js';
 import { createTank, planRoute, SIM_DT } from '../src/sim/drive.js';

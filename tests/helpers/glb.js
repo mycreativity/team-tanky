@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { decodePng } from '../../src/world/png.js';
-import { inflateNode } from './png_node.js';
+import { inflateNode } from '../../tools/png_node.js';
 
 const MODELS = fileURLToPath(new URL('../../assets/models/', import.meta.url));
 

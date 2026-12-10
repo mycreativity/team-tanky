@@ -11,7 +11,7 @@ import { createHqs, damageHq, hqGap, hqId, isHqId, targetOf } from '../src/sim/h
 import { duelResult } from '../src/sim/result.js';
 import { createStats, tallyStep } from '../src/sim/stats.js';
 import { encodeFull, encodeSnap } from '../src/net/protocol.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const sited = (opts) => {
   const l = fixtureLevel(opts);

@@ -7,7 +7,7 @@ import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match
 import {
   MAX_MESSAGE_BYTES, MAX_IDS, parseClientMessage, encodeFull, encodeSnap, decodeSnap, decodeFull,
 } from '../src/net/protocol.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
 const freshMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 7 });

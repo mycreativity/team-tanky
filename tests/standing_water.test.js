@@ -13,7 +13,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { sampleHeight } from '../src/world/level.js';
 import {
   DEEP_WATER_SPEED, MAX_SHORE_DEPTH, STANDING_WATER_SPEED, WATER_LEVEL, buildNavGrid, cellIndex, mudAt, regionAt, relabelRegions, speedAt, waterSpeed,
