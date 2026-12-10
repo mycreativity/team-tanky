@@ -141,7 +141,7 @@
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
-  --scrim-strong: rgba(10, 11, 12, 0.86);   /* behind How to play: its cards sit straight on the dimmed, blurred island */
+  --scrim-strong: rgba(10, 11, 12, 0.9);    /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
   /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */
   --sheet-w: min(380px, 58%);
   --debug-w: min(400px, 62%);
@@ -500,7 +500,10 @@ button, input { font-family: inherit; }
 }
 #debug-panel .debug-close:active { background: rgba(var(--on-glass-rgb), 0.16); }
 #debug-panel .debug-body { padding: var(--space-3) var(--space-4) var(--space-4); }
-#debug-panel pre { margin: 0; font: var(--weight-body) var(--text-xs)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#debug-panel .debug-stats { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); margin: 0; font: var(--weight-body) var(--text-xs)/1.4 var(--font-mono); }
+#debug-panel .debug-stats dt { color: var(--on-glass-dim); }
+#debug-panel .debug-stats dd { margin: 0; overflow-wrap: anywhere; }
+#debug-panel .debug-stats dd.debug-warn { color: var(--accent); }
 #debug-panel .debug-note { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--on-glass-dim); }
 #debug-panel .debug-layer { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
 #debug-panel .debug-layer > span { flex: none; width: 6.5em; color: var(--on-glass-dim); font: var(--weight-number) var(--text-xs)/1 var(--font-mono); }
@@ -1398,7 +1401,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
    two tabs (Controls, Tanks). The head (title, tabs, close, the goal) stays; the cards scroll under it when
    they do not fit. Columns follow the body's width: Controls 4 from about 800 px, 3 from 600, else 2; Tanks
    5, 3, 2. A tap on the backdrop or below the cards closes it. ---- */
-#how-to-play { z-index: 36; background: var(--scrim-strong); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#how-to-play { z-index: 36; background: var(--scrim-strong); }
 #how-to-play .htp-panel {
   position: absolute;
   inset: 0;

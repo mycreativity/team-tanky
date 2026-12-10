@@ -184,8 +184,9 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     },
   };
   close.addEventListener('click', () => api.close());
-  // a tap beside the cards (the backdrop, the body's empty foot) closes it
-  root.addEventListener('click', (e) => { if (e.target === root || e.target === body || e.target.classList?.contains('sheet-pane')) api.close(); });
+  // a tap beside the cards closes it: the sheet's edges, the empty head, the body's empty foot
+  const outside = new Set([root, panel, head, body, ...Object.values(tabs.panes)]);
+  root.addEventListener('click', (e) => { if (outside.has(e.target)) api.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.isOpen()) api.close(); });
   return api;
 }

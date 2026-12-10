@@ -40,8 +40,31 @@ export function createDebugPanel({
   const tabs = createTabs({ names: DEBUG_TABS, key: 'tanky.tab.debug', label: 'Debug', body });
   head.append(title, close, tabs.list);
 
-  const stats = document.createElement('pre');
+  // the numbers: a key column and a value column that wraps under itself (a long tank line)
+  const stats = document.createElement('dl');
+  stats.className = 'debug-stats';
   tabs.panes.Stats.append(stats);
+  let statKeys = '', statValues = []; // the rows shown; rebuilt only when a line comes or goes (samplers, tank)
+  const showStats = (lines) => {
+    const keys = lines.map(([k]) => k).join(' ');
+    if (keys !== statKeys) {
+      statKeys = keys;
+      stats.replaceChildren();
+      statValues = lines.map(([key]) => {
+        const dt = document.createElement('dt');
+        dt.textContent = key;
+        const dd = document.createElement('dd');
+        stats.append(dt, dd);
+        return dd;
+      });
+    }
+    lines.forEach(([, value, warn = false], i) => {
+      const dd = statValues[i];
+      if (dd.textContent !== value) dd.textContent = value;
+      if (dd.classList.contains('debug-warn') !== warn) dd.classList.toggle('debug-warn', warn);
+    });
+  };
+
 
   const note = document.createElement('p');
   note.className = 'debug-note';
@@ -104,13 +127,15 @@ export function createDebugPanel({
       // The GPU's largest texture, and the wear map's cell (?sandbox) with the one asked for
       // when it did not fit (wear_stamp.js wearLayout).
       const wear = wearCell ? `, tracks ${wearCell} m${wearWanted && wearWanted !== wearCell ? ` (wanted ${wearWanted} m)` : ''}` : '';
-      stats.textContent =
-        `preset    ${preset} (${SOURCE_TEXT[presetSource] ?? presetSource})${autoStep ? `, auto step textures:${autoStep}` : ''}\n` +
-        `pixels    ${ratio.toFixed(2)}x of ${maxRatio.toFixed(2)}x (screen ${devicePixelRatio.toFixed(2)}x)\n` +
-        `calls     ${drawCalls}\ntriangles ${triangles}\n` +
-        `texture   max ${maxTextureSize ?? '?'}${wear}` +
-        (samplers ? `\nsamplers  ${samplers.max} of ${samplers.limit} (${samplers.worst})${samplers.max > samplers.limit ? ' OVER' : ''}` : '') +
-        (tank ? `\ntank      ${tank}` : '');
+      showStats([
+        ['preset', `${preset} (${SOURCE_TEXT[presetSource] ?? presetSource})${autoStep ? `, auto step textures:${autoStep}` : ''}`],
+        ['pixels', `${ratio.toFixed(2)}x of ${maxRatio.toFixed(2)}x (screen ${devicePixelRatio.toFixed(2)}x)`],
+        ['calls', String(drawCalls)],
+        ['triangles', String(triangles)],
+        ['texture', `max ${maxTextureSize ?? '?'}${wear}`],
+        ...(samplers ? [['samplers', `${samplers.max} of ${samplers.limit} (${samplers.worst})${samplers.max > samplers.limit ? ' OVER' : ''}`, samplers.max > samplers.limit]] : []),
+        ...(tank ? [['tank', tank]] : []),
+      ]);
     },
   };
 }
