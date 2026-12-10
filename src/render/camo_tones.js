@@ -1,26 +1,19 @@
-// The level's camo tones (Task 12b, owner 2026-12-10: "from blue and red-brown towards the level's
-// surroundings, so the camouflage, besides being cool, also does a little of its job"). Pure, no three.js.
+// The level's camo tones (Task 12b, issue #111). Pure, no three.js.
 //
-// The units with camo (tanks.py CAMO_KINDS: Bison, Jackal, Scorpion) paint three tones by the mask's R: the
-// side paint, and the second and third tone (tank_view.js uCamo1, uCamo2). The paint stays the side's own
-// (recognition); the second and third tone lean from it towards the level's ground:
-//   - groundTones: the colours of the level's land (every STEP-th ground cell each way whose height is above
-//     WATER_LEVEL; a cell's colour is its eight paint weights' mix of the terrain's flat colours,
-//     terrain_view.js GROUND_COLORS, in linear light). `mean` is all land by area, `shade` the darker half
-//     and `light` the lighter half (by luminance). Ground only: the trees and rocks are not counted.
-//   - camoTones: in OKLab, tone k (0 the second, darker tone, 1 the third, lighter one) takes
-//       hue and colourfulness (a, b): the side paint's, moved CAMO_LEAN.chroma[side][k] of the way to the
-//         ground's (shade for tone 0, light for tone 1);
-//       lightness (L): the fallback tone's (SIDES camo[k]), moved CAMO_LEAN.light of the way to the ground's.
-//     The lightness stays near the fallback's because the ground's shade and light are close in lightness
-//     (an olive island: about #79743c and #958452), so a plain mix of paint and ground would give two tones
-//     of nearly one lightness and the camo would fade into one flat colour. A tone that would lose its side's
-//     lean (side 0 blue above red by SIDE_LEAN in sRGB, side 1 red above blue) or come nearer the other
-//     side's paint than its own (chroma) leans less, in steps of 0.02, so an owner-edited level of any
-//     ground keeps the sides apart (tests/camo_tones.test.js holds the rules on every material). A tone is
-//     never further from the ground in hue than its fallback: where the fallback's hue is the nearer (side 1's
-//     sandy ochre on olive or dry grass), it keeps that hue with the level's lightness.
-// No land, or no ground data: the fallback, SIDES[side].camo.
+// The units with camo (tanks.py CAMO_KINDS: the Bison, the Jackal, the Scorpion) paint three tones by the mask's R: the
+// side scheme's base, second and third tone (src/ui/sides.js SIDES camo; tank_view.js uPaint, uCamo1, uCamo2). Since
+// #111 every tone is a "green tank" tone and the sides are told apart by their recognition markings, not by the hull,
+// so the old rules that kept one side blue and the other red are gone. On a level the scheme:
+//   - leans a little towards the level's ground (groundTones: the colours of its land, every STEP-th ground cell each
+//     way whose height is above WATER_LEVEL; a cell's colour is its eight paint weights' mix of the terrain's flat
+//     colours, terrain_view.js GROUND_COLORS, in linear light): each tone moves CAMO_LEAN.chroma of the way to the
+//     ground's mean in OKLab hue and colourfulness (a, b) and CAMO_LEAN.light of the way in lightness;
+//   - then keeps a contrast floor: the unit's area-weighted colour (AREA: base 45 %, second 35 %, third 20 %, mixed in
+//     linear light) stays at least CONTRAST_FLOOR from the ground's mean in OKLab (contrastOf), so a unit never vanishes
+//     into the ground (owner, #111: "only island_03 matters"; tests/camo_tones.test.js holds it there and on every
+//     ground material). A scheme below the floor moves all three tones' lightness away from the ground's (darker on a
+//     lighter ground) in steps of 0.005 until it holds.
+// No land, or no ground data: the scheme as it is, SIDES[side].camo.
 
 import { GROUND } from '../world/level.js';
 import { WATER_LEVEL } from '../world/navgrid.js';
@@ -28,10 +21,12 @@ import { SIDES } from '../ui/sides.js';
 
 /** Every STEP-th ground cell in x and z is read (island_01: 2201 x 1161 cells, about 160 000 read). */
 export const STEP = 4;
-/** How far the tones lean towards the ground: chroma per side [tone 0, tone 1], lightness for all. */
-export const CAMO_LEAN = { chroma: [[0.48, 0.48], [0.48, 0.48]], light: 0.2 };
-/** sRGB counts by which a side-0 tone keeps blue above red, a side-1 tone red above blue. */
-export const SIDE_LEAN = 4;
+/** How far the tones lean towards the ground's mean: OKLab hue and colourfulness, and lightness. */
+export const CAMO_LEAN = { chroma: 0.12, light: 0.05 };
+/** The share of a unit's painted area each tone covers (base, second, third; paint_mask.py CAMO shares). */
+export const AREA = [0.45, 0.35, 0.2];
+/** The smallest OKLab distance between a unit's area-weighted colour and the ground's mean. */
+export const CONTRAST_FLOOR = 0.1;
 
 const BINS = 256;
 
@@ -122,42 +117,38 @@ export function groundTones(level, colours, step = STEP) {
   return { mean: all.map((v) => v / n), shade: shade.map((v) => v / (n / 2)), light: light.map((v) => v / (n / 2)) };
 }
 
-const chromaDistance = (x, y) => Math.hypot(x[1] - y[1], x[2] - y[2]);
-
-/** Whether side `side`'s tone (hex) keeps its side: its sRGB lean, and nearer its own paint than the other's (chroma). */
-function keepsSide(hex, side, paints) {
-  const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, b = n & 255;
-  if (side === 0 ? b < r + SIDE_LEAN : r < b + SIDE_LEAN) return false;
-  const t = oklab(linearOf(hex));
-  return chromaDistance(t, paints[side]) < chromaDistance(t, paints[1 - side]);
+/** OKLab distance between the area-weighted colour of `tones` ([base, second, third] as '#rrggbb') and `ground` (linear). */
+export function contrastOf(tones, ground) {
+  const mix = [0, 0, 0];
+  tones.forEach((hex, k) => linearOf(hex).forEach((v, c) => { mix[c] += AREA[k] * v; }));
+  const a = oklab(mix), g = oklab(ground);
+  return Math.hypot(a[0] - g[0], a[1] - g[1], a[2] - g[2]);
 }
 
 /**
- * The second and third camo tone per side, [[tone0, tone1], [tone0, tone1]] as '#rrggbb', leaning towards
- * the ground `env` (groundTones); null gives the fallback, SIDES[side].camo.
+ * The camo scheme per side, [[base, second, third], [base, second, third]] as '#rrggbb', leaned towards the ground `env`
+ * (groundTones) and kept CONTRAST_FLOOR from it; null gives the schemes as they are, SIDES[side].camo.
  */
-export function camoTones(env, sides = SIDES, lean = CAMO_LEAN) {
+export function camoTones(env, sides = SIDES, lean = CAMO_LEAN, floor = CONTRAST_FLOOR) {
   if (!env) return sides.map((s) => s.camo.slice());
-  const paints = sides.map((s) => oklab(linearOf(s.paint)));
-  return sides.map((s, side) => s.camo.map((fallback, k) => {
-    const e = oklab(k === 0 ? env.shade : env.light), p = paints[side];
-    const L = oklab(linearOf(fallback))[0];
-    const lightness = L + (e[0] - L) * lean.light;
-    let tone;
-    for (let a = lean.chroma[side][k]; ; a = Math.max(0, a - 0.02)) {
-      tone = hexOf(linearFromOklab([lightness, p[1] + (e[1] - p[1]) * a, p[2] + (e[2] - p[2]) * a]));
-      if (a === 0 || keepsSide(tone, side, paints)) break;
+  const g = oklab(env.mean);
+  return sides.map((s) => {
+    const leaned = s.camo.map((hex) => {
+      const t = oklab(linearOf(hex));
+      return [t[0] + (g[0] - t[0]) * lean.light, t[1] + (g[1] - t[1]) * lean.chroma, t[2] + (g[2] - t[2]) * lean.chroma];
+    });
+    const avgL = leaned.reduce((sum, t, k) => sum + AREA[k] * t[0], 0);
+    const dir = avgL > g[0] ? 1 : -1; // away from the ground's lightness: darker on a lighter ground
+    let tones;
+    for (let shift = 0; ; shift += 0.005) {
+      tones = leaned.map((t) => hexOf(linearFromOklab([t[0] + dir * shift, t[1], t[2]])));
+      if (contrastOf(tones, env.mean) >= floor || shift >= 0.4) break;
     }
-    // Never further from the ground in hue than the fallback: where the fallback's own hue is nearer (side 1's
-    // sandy ochre on olive grass), it keeps that hue, with the level's lightness, if that keeps the side.
-    const f = oklab(linearOf(fallback));
-    const kept = hexOf(linearFromOklab([lightness, f[1], f[2]]));
-    if (chromaDistance(f, e) < chromaDistance(oklab(linearOf(tone)), e) && keepsSide(kept, side, paints)) return kept;
-    return tone;
-  }));
+    return tones;
+  });
 }
 
-/** camoTones of the level's own ground (groundTones with `colours`); the fallback without a level or ground. */
+/** camoTones of the level's own ground (groundTones with `colours`); the schemes as they are without a level or ground. */
 export function levelCamoTones(level, colours, sides = SIDES) {
   return camoTones(groundTones(level, colours), sides);
 }

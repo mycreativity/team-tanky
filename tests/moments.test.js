@@ -6,8 +6,8 @@ import { RULES } from '../src/sim/rules.js';
 const END = { winner: 0, reason: 'base' };
 
 test('the opening names your team and side of the island, in the string table', () => {
-  assert.deepEqual(openingText(0), { name: 'Green · west bay', goal: TEXTS.goal });
-  assert.deepEqual(openingText(1), { name: 'Red · east massif', goal: TEXTS.goal });
+  assert.deepEqual(openingText(0), { name: 'Blue · west bay', goal: TEXTS.goal });
+  assert.deepEqual(openingText(1), { name: 'White · east massif', goal: TEXTS.goal });
   assert.equal(TEXTS.goal, 'Destroy the enemy HQ and Workshop.');
   assert.equal(openingText(null), null);
   const all = JSON.stringify(TEXTS).toLowerCase();

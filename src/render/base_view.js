@@ -1,10 +1,10 @@
 // The base buildings (polish task 16): one base_hq (tools/blender/kit/base_hq.py) per entry of
-// level.baseSites (levels/<name>/base_sites.json), the same model for both sides, in its side's
-// paint. A level without base sites draws nothing.
+// level.baseSites (levels/<name>/base_sites.json), the same model for both sides, in the same neutral
+// paint (issue #111: realistic walls; the side shows by its flag). A level without base sites draws nothing.
 //
 // Material: the tank material (tank_view.js createTankMaterial), which is the props' light model
-// with the side paint by _part: the walls in the side's paint, crates in its fittings colour, the
-// flag in its mark colour (SIDE_COLOR), concrete, earth and metal as built; with the HQ's paint mask
+// with the paint by _part (sides.js paintOf with no kind): the walls in BUILDING_PAINT (an olive concrete), crates
+// in FITTINGS, the flag in the side's accent, concrete, earth and metal as built; with the HQ's paint mask
 // (assets/models/base_hq_mask.png, baseMaskNames; loaded with the model, a missing one is the plain
 // paint): camo, markings and wear (Task 12). Its bake is the bake at the building's centre, its mud none.
 //
@@ -23,7 +23,7 @@
 // HQ's shot events call it. It is not part of the cached sun map (it moves), but casts a normal shadow.
 //
 // The garage doors (t33 build, t34 salvage, t40 repair on the vehicle bay's outer side wall; src/sim/doors.js DOORS lists them): the model's vehicle bay is open to the
-// front, so each base gets separate simple roller doors (boxes in the side's paint colour, not in the exported model):
+// front, so each base gets separate simple roller doors (boxes in BUILDING_PAINT, not in the exported model):
 // the build door in the bay's opening (measured on tools/blender/kit/base_hq.py's bay), the salvage door on the command
 // block's outer side wall (the repair door likewise on the bay's), in front of a dark panel that reads as the opening. update's
 // third argument `doors` (index side * DOOR_COUNT + door, doors.js doorWanted) says whether a door is wanted open (1)
@@ -42,7 +42,7 @@ import { createTankMaterial } from './tank_view.js';
 import { baseGroundRange, baseDistance } from '../world/level.js';
 import { DOORS, DOOR_COUNT, doorPlane } from '../sim/doors.js';
 import { RULES } from '../sim/rules.js';
-import { SIDES } from '../ui/sides.js';
+import { BUILDING_PAINT } from '../ui/sides.js';
 
 const LOD_HYSTERESIS = 0.05; // as tank_view.js
 const RUIN_SINK = 0.6; // metres a destroyed HQ sinks
@@ -132,7 +132,7 @@ export function createBaseView(stage, level, models) {
     lod.rotation.y = -b.heading;
     lod.updateMatrixWorld(true);
     group.add(lod);
-    const doorMaterial = new THREE.MeshLambertMaterial({ color: SIDES[b.side].paint });
+    const doorMaterial = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT });
     materials.push(doorMaterial);
     const doors = DOORS.map((d, i) => {
       const p = doorPlane(b, i), mesh = new THREE.Mesh(geometries[i], doorMaterial);

@@ -19,6 +19,7 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
 import { isManual } from '../sim/kinds.js';
+import { shownNumber } from '../sim/unit_numbers.js';
 
 // The Scorpion (story 01): [Deploy/Fold] (a toggle: on while deploying or deployed, then labelled "Fold" (onLabel); a tap folds it again) and [Fire] (a toggle: on
 // while the page is in aim mode, `ctx.aiming`; the next tap on the ground is the fire point, see main.js and online_game.js).
@@ -59,6 +60,27 @@ export function structureStatus(s, buildWs = null) {
   if (!q.length) return '';
   const pct = Math.max(0, Math.min(99, Math.floor(100 * (1 - buildWs.left / RULES.buildTime[q[0]]))));
   return `Building: ${UNIT_NAMES[q[0]] ?? q[0]} ${pct} %${q.length > 1 ? ` · Queue: ${q.length}` : ''}`;
+}
+
+/**
+ * The selection line (issue #111): the tactical numbers the selected units carry on their plates, so the player can
+ * match the unit on screen: one unit "Bison #14", several "#14 #25 #36" (at most SELECTION_SHOWN, then "+2"). '' when
+ * no unit with a number is selected (a building, or an older tuple without one). The line yields to the repair and the
+ * Scorpion lines.
+ */
+export const SELECTION_SHOWN = 5;
+export function selectionLabel(units) {
+  let first = null, n = 0, text = '';
+  for (const u of units) {
+    const k = u.building ? 0 : shownNumber(u.serial);
+    if (!k) continue;
+    if (!first) first = u;
+    if (n < SELECTION_SHOWN) text += `${n ? ' ' : ''}#${k}`;
+    n++;
+  }
+  if (!first) return '';
+  if (n === 1) return `${UNIT_NAMES[first.kind] ?? first.kind} ${text}`;
+  return n > SELECTION_SHOWN ? `${text} +${n - SELECTION_SHOWN}` : text;
 }
 
 /** The buttons for `units` (the selected ones): [{id, label, toggle, on, ids}], none when no def applies. */
@@ -135,6 +157,7 @@ export function createOptionsBar(parent, { onToggle }) {
       let key = 0;
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], !!ctx?.aiming, ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
+      if (!key && !note) note = selectionLabel(selected); // #111: the selected units' tactical numbers
       if (note) key = note;
       let wrote = false;
       if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; wrote = true; }

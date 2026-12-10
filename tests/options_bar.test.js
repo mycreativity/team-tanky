@@ -76,3 +76,16 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed and then 
   assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
   assert.deepEqual(optionButtons([ws(3)]), []);
 });
+
+// Issue #111: the selection line shows the selected units' tactical numbers, as on their plates.
+test('selectionLabel: one unit by name and number, several by numbers (at most five, then +n), none without a number or for a building', async () => {
+  const { selectionLabel } = await import('../src/ui/options_bar.js');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14 }]), 'Bison #14');
+  assert.equal(selectionLabel([{ kind: 'buggy', serial: 99 }]), 'Hare #99');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 14 }, { kind: 'light', serial: 25 }, { kind: 'salvage', serial: 36 }]), '#14 #25 #36');
+  const seven = [11, 12, 13, 14, 15, 16, 17].map((serial) => ({ kind: 'light', serial }));
+  assert.equal(selectionLabel(seven), '#11 #12 #13 #14 #15 +2');
+  assert.equal(selectionLabel([]), '');
+  assert.equal(selectionLabel([{ kind: 'heavy', serial: 0 }]), '', 'an older tuple without a number');
+  assert.equal(selectionLabel([{ kind: 'workshop', building: true, serial: 12 }]), '');
+});

@@ -41,8 +41,8 @@
   --paper: #f1ece2;                         /* a sticker's ground: bone */
   /* colour: the two sides. SIDE_COLOR in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
      team colours below are not wired to anything yet */
-  --you: #7fb3bd;
-  --enemy: #c0612f;
+  --you: #38a6ee;
+  --enemy: #eef0f3;
   --team-blue: #8aa4bd;
   --team-brood: #ff7a3d;
   --team-strays: #bf7cff;

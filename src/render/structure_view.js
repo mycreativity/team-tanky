@@ -1,8 +1,8 @@
 // Placed buildings on the page (story 09): the structures this side knows of, the placement ghost and the selection
 // outline (the placement hexes are drawn by the ground: grid_overlay.js placement mode, terrain_view.js setPlacement).
 // Driven by plain data each frame (online_game.js). A kind with a model (MODELS: the Workshop, story 06, and the turrets,
-// story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (side paint, uChar for the ruin); any other kind,
-// and a model kind until its model has arrived, is a box of its footprint and height in its side's paint (the item is
+// story 05, tools/blender/kit/buildings.py) is drawn with it in the tank material (the neutral building paint, issue #111; uChar for the ruin); any other kind,
+// and a model kind until its model has arrived, is a box of its footprint and height in the building paint (the item is
 // made again when the model arrives).
 //   - Workshop (workshopLook): node `lvl2` (the annex, rocket rack, crane mast) shows at level 2 and while upgrading,
 //     cut by its own clip plane rising with `upgrade`; `crane_arm` shows with it and swings (peak ARM_RATE rad/s) while
@@ -45,7 +45,7 @@ import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { launchPitch } from '../sim/hq_defence.js';
 import { workshopLook } from './workshop_look.js';
-import { SIDES, SELECT_COLOR } from '../ui/sides.js';
+import { SIDES, SELECT_COLOR, BUILDING_PAINT } from '../ui/sides.js';
 
 export const GHOST_OPACITY = 0.5;
 const RUIN_DARK = 0.25, RUIN_SINK = 0.3, RUIN_TILT = (3 * Math.PI) / 180;
@@ -232,7 +232,7 @@ export function createStructureView(level, stage = null, terrain = null) {
           doors: DOOR_PARTS.map((name) => ({ mesh: n.byName[name] ?? null, open: 0 })), swingT: 0 };
       }
     } else {
-      const mat = new THREE.MeshLambertMaterial({ color: SIDES[s.side]?.paint ?? '#888888', clippingPlanes: [plane], clipShadows: true });
+      const mat = new THREE.MeshLambertMaterial({ color: BUILDING_PAINT, clippingPlanes: [plane], clipShadows: true });
       mesh = new THREE.Mesh(unit, mat); far = new THREE.Mesh(unit, mat);
       for (const m of [mesh, far]) { m.scale.set(s.length, s.height, s.width); m.castShadow = shadows; m.receiveShadow = true; }
       near = new THREE.Group(); farNode = new THREE.Group();
@@ -417,7 +417,7 @@ export function createStructureView(level, stage = null, terrain = null) {
           if (s.ruin) {
             frame(it.lod, s, it.floor, RUIN_SINK, RUIN_TILT);
             if (it.model) for (const m of it.materials) m.userData.own.uChar.value = 1;
-            else it.materials[0].color.set(SIDES[s.side]?.paint ?? '#888888').multiplyScalar(RUIN_DARK);
+            else it.materials[0].color.set(BUILDING_PAINT).multiplyScalar(RUIN_DARK);
             addRubble(it, s);
           }
           if ((done || s.ruin) && !it.done) { it.done = true; settle(it); } else if (s.ruin && it.done && !it.ruin && stage) stage.invalidateShadow();

@@ -129,7 +129,7 @@ import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
-import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, loadTankMasks, loadTankDigits } from './render/tank_view.js';
+import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, EMBLEMS_FILE, loadTankMasks, loadTankDigits, loadTankEmblems } from './render/tank_view.js';
 import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
 import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
@@ -250,7 +250,7 @@ async function main() {
   const kitOpts = { mid: quality.geometry === 'screen' };
   progress.only('models', [
     ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
-    ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, // the paint masks and the digit atlas load with the models (below)
+    ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, EMBLEMS_FILE, // the paint masks, the digit atlas and the emblem atlas load with the models (below)
     ...(quality.trees === 'impostors' ? Object.values(ATLAS_FILES).map((f) => `assets/models/${f}`) : []), // the far pines' atlas (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
@@ -296,8 +296,8 @@ async function main() {
   // The props are in place before the first frame, so `ready` (screenshots) includes them.
   // The tank models load alongside the props (a missing one is drawn as boxes).
   // Their masks (camo, markings, wear) load with them, into the same map (tank_<kind>_mask; a missing one is null: plain paint),
-  // and the unit numbers' digit atlas (tank_digits; null: no numbers).
-  const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits()]).then(([m, masks, digits]) => new Map([...m, ...masks, ['tank_digits', digits]]));
+  // and the unit numbers' digit atlas (tank_digits; null: no numbers) and the emblem atlas (tank_emblems, #111; null: no emblems).
+  const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits(), loadTankEmblems()]).then(([m, masks, digits, emblems]) => new Map([...m, ...masks, ['tank_digits', digits], ['tank_emblems', emblems]]));
   const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level))]).then(([m, masks]) => new Map([...m, ...masks])); // the base buildings (base_sites.json), with any match, and their paint mask
   const kitModels = await models;
   await loading.step('Placing trees and rocks');

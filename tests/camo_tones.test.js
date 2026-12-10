@@ -1,11 +1,7 @@
-// The level's camo tones (src/render/camo_tones.js): the second and third camo tone of the units with camo
-// (Bison, Jackal, Scorpion) lean from the side paint towards the colours of the level's own ground, so the
-// camouflage does a little of its job; the sides stay apart (owner, 2026-12-10, Task 12b).
-//
-// Side recognition is judged in OKLab's chroma plane (a, b: hue and colourfulness), not by the full OKLab
-// distance: the camo tones are a dark and a light tone by design, and by lightness alone even the fallback
-// tones (SIDES camo) sit nearer the other side's paint. Lightness is kept apart by the area-weighted
-// luminance ratio of sides.test.js (at least 1.6), applied to the level tones.
+// The level's camo tones (src/render/camo_tones.js, issue #111): the camo kinds (Bison, Jackal, Scorpion) wear their
+// side's "green tank" scheme, leaning a little towards the colours of the level's own ground, with a contrast floor so
+// a unit never vanishes into the ground (judged on the area-weighted colour against the ground's mean, OKLab). The
+// sides are told apart by their recognition markings, not by the hull, so there are no blue / red rules any more.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { SIDES } from '../src/ui/sides.js';
 import { GROUND } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
-import { groundTones, camoTones, levelCamoTones, oklab, linearOf, hexOf } from '../src/render/camo_tones.js';
+import { groundTones, camoTones, levelCamoTones, contrastOf, oklab, linearOf, hexOf, CAMO_LEAN, CONTRAST_FLOOR } from '../src/render/camo_tones.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
@@ -27,7 +23,6 @@ const rgb8 = (hex) => [16, 8, 0].map((k) => (parseInt(hex.slice(1), 16) >> k) & 
 const luminance = (hex) => { const [r, g, b] = rgb8(hex).map((v) => lin(v / 255)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const lab = (hex) => oklab(linearOf(hex));
 const chroma = (x, y) => Math.hypot(x[1] - y[1], x[2] - y[2]);
-const full = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
 
 /** A level of nx * nz ground cells (cell 1 m), every cell `weights(i, j)` (8 bytes summing to 255), height `h(i, j)`. */
 function synthetic(nx, nz, weights, h = () => 5, hcell = 1) {
@@ -41,38 +36,28 @@ function synthetic(nx, nz, weights, h = () => 5, hcell = 1) {
 const only = (name) => { const w = new Array(8).fill(0); w[GROUND.indexOf(name)] = 255; return w; };
 const close = (a, b, eps = 1e-6) => a.every((v, k) => Math.abs(v - b[k]) < eps);
 
-/** The side-recognition rules for one set of tones against the environment `env` (groundTones). */
-function assertRecognised(tones, env, where, shipped = false) {
-  const paint = SIDES.map((s) => lab(s.paint));
+/** The rules for one set of schemes against the environment `env` (groundTones), issue #111. */
+function assertSchemes(tones, env, where) {
+  const g = oklab(env.mean);
   for (const side of [0, 1]) {
-    const other = 1 - side;
+    assert.equal(tones[side].length, 3, `${where}: side ${side} has three tones`);
     tones[side].forEach((hex, k) => {
       assert.match(hex, /^#[0-9a-f]{6}$/, `${where}: side ${side} tone ${k}`);
-      const t = lab(hex), e = oklab(k === 0 ? env.shade : env.light);
+      const t = lab(hex), f = lab(SIDES[side].camo[k]);
       const msg = `${where}: side ${side} tone ${k} ${hex}`;
-      // nearer its own paint than the other side's paint and the other side's tones (chroma plane)
-      assert.ok(chroma(t, paint[side]) < chroma(t, paint[other]), `${msg} nearer the other paint`);
-      for (const o of tones[other]) assert.ok(chroma(t, paint[side]) < chroma(t, lab(o)), `${msg} nearer the other side's tone ${o}`);
-      // and nearer its own paint than the environment (the blue side stays bluish, the red-brown red-brown), or
-      // at least no further from its paint than the fallback tone is (side 1's sandy ochre is already near grass)
-      const fb = lab(SIDES[side].camo[k]);
-      assert.ok(chroma(t, paint[side]) < chroma(t, e) || chroma(t, paint[side]) <= chroma(fb, paint[side]) + 1e-3, `${msg} nearer the environment than its paint`);
-      const [r, , b] = rgb8(hex);
-      assert.ok(side === 0 ? b >= r + 4 : r >= b + 4, `${msg} leans ${side === 0 ? 'blue' : 'red'} (r ${r}, b ${b})`);
-      // it leans towards the environment: nearer it than the side paint is (chroma)
-      assert.ok(chroma(t, e) < chroma(paint[side], e) - 1e-4, `${msg} does not lean towards the environment`);
-      // never further from it in hue than the fallback tone (chroma), and on the shipped islands nearer it than the
-      // fallback in full OKLab too: the camo hides at least as well as before
-      assert.ok(chroma(t, e) <= chroma(fb, e) + 1e-3, `${msg} further from the environment in hue than the fallback ${SIDES[side].camo[k]}`);
-      if (shipped) assert.ok(full(t, e) < full(fb, e), `${msg} not nearer the environment than the fallback ${SIDES[side].camo[k]}`);
+      // it leans towards the ground in hue and colourfulness, never away from it, and only a little (a modest lean)
+      assert.ok(chroma(t, g) <= chroma(f, g) + 1e-3, `${msg} leans away from the ground`);
+      assert.ok(chroma(t, f) <= CAMO_LEAN.chroma * chroma(f, g) + 4e-3, `${msg} leans more than CAMO_LEAN`);
     });
+    // the tones keep their order in lightness (the bands stay the same bands)
+    const order = (list) => list.map((h, k) => [luminance(h), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join();
+    assert.equal(order(tones[side]), order(SIDES[side].camo), `${where}: side ${side} tones keep their lightness order`);
+    // the floor: the unit's area-weighted colour never vanishes into the ground
+    const c = contrastOf(tones[side], env.mean);
+    assert.ok(c >= CONTRAST_FLOOR - 1e-3, `${where}: side ${side} contrast ${c.toFixed(3)} below the floor ${CONTRAST_FLOOR}`);
   }
-  // lightness: the area-weighted luminance (paint 50 %, tone 0 30 %, tone 1 20 %) keeps side 1 at least 1.6 above side 0
-  const avg = (s) => 0.5 * luminance(SIDES[s].paint) + 0.3 * luminance(tones[s][0]) + 0.2 * luminance(tones[s][1]);
-  const ratio = (avg(1) + 0.05) / (avg(0) + 0.05);
-  assert.ok(ratio >= 1.6, `${where}: camo-averaged luminance ratio ${ratio.toFixed(2)}`);
-  // the dark tone stays darker than the light one (the two patches stay two)
-  for (const side of [0, 1]) assert.ok(luminance(tones[side][0]) < luminance(tones[side][1]) * 0.75, `${where}: side ${side} tones ${tones[side]}`);
+  // the two schemes stay two: east's sand stripes stay much lighter than west's earth brown
+  assert.ok(luminance(tones[1][1]) > 1.8 * luminance(tones[0][1]), `${where}: east's second tone ${tones[1][1]} against west's ${tones[0][1]}`);
 }
 
 test('camo tones: colour helpers round-trip (sRGB hex, linear, OKLab)', () => {
@@ -117,23 +102,33 @@ test('ground tones: shade is the darker half of the land, light the lighter half
   assert.ok(close(m, g.map((v, k) => (128 * v + 127 * r[k]) / 255), 1e-6), hexOf(m));
 });
 
-test('ground tones: no land at all gives null; camoTones(null) is the fallback, SIDES camo', () => {
+test('ground tones: no land at all gives null; camoTones(null) is the scheme as it is, SIDES camo', () => {
   assert.equal(groundTones(synthetic(10, 10, () => only('sand'), () => -3), GROUND_COLORS), null);
   assert.deepEqual(camoTones(null), SIDES.map((s) => s.camo));
   assert.deepEqual(levelCamoTones(null, GROUND_COLORS), SIDES.map((s) => s.camo));
   assert.deepEqual(levelCamoTones({ minX: 0, minZ: 0 }, GROUND_COLORS), SIDES.map((s) => s.camo));
 });
 
-test('camo tones: on every single ground material and on mixes the sides stay recognisable and lean towards it', () => {
+test('camo tones: on every single ground material and on mixes the schemes lean a little towards it and keep the contrast floor', () => {
   for (const name of GROUND) {
     const env = groundTones(synthetic(16, 16, () => only(name)), GROUND_COLORS);
-    assertRecognised(camoTones(env), env, name);
+    assertSchemes(camoTones(env), env, name);
   }
   const mixes = [['grass', 'sand'], ['earth', 'rock'], ['grass_dry', 'mud'], ['grass', 'earth'], ['path', 'sand_wet']];
   for (const [a, b] of mixes) {
     const env = groundTones(synthetic(16, 16, (i) => only(i < 8 ? a : b)), GROUND_COLORS);
-    assertRecognised(camoTones(env), env, `${a} + ${b}`);
+    assertSchemes(camoTones(env), env, `${a} + ${b}`);
   }
+});
+
+test('camo tones: a scheme below the floor moves away from the ground in lightness (darker on a lighter ground)', () => {
+  // a ground of the west base tone itself: the scheme starts nearly on it and must move away
+  const env = { mean: linearOf(SIDES[0].camo[0]), shade: linearOf(SIDES[0].camo[0]), light: linearOf(SIDES[0].camo[0]) };
+  const tones = camoTones(env);
+  assert.ok(contrastOf(tones[0], env.mean) >= CONTRAST_FLOOR - 1e-3);
+  const lighter = { mean: linearOf('#c8c0a0'), shade: linearOf('#c8c0a0'), light: linearOf('#c8c0a0') };
+  const t2 = camoTones(lighter, SIDES, CAMO_LEAN, 0.6); // a floor that a lighter ground forces by darkening
+  for (const side of [0, 1]) assert.ok(luminance(t2[side][0]) < luminance(SIDES[side].camo[0]), `side ${side} went darker: ${t2[side]}`);
 });
 
 // Every playable level in levels/ (a folder with its base sites and a ground), so a new island is covered without
@@ -149,18 +144,18 @@ test('camo tones: the level list covers the playable islands', () => {
 });
 
 for (const name of PLAYABLE) {
-  test(`camo tones: ${name}'s own ground keeps the sides apart and leans the tones towards it`, async () => {
+  test(`camo tones: ${name}'s own ground: the schemes lean a little towards it and keep the contrast floor`, async () => {
     const { level } = await loadLevelFolder(name);
     const t0 = performance.now();
     const env = groundTones(level, GROUND_COLORS);
     const ms = performance.now() - t0;
     const tones = camoTones(env);
     assert.deepEqual(levelCamoTones(level, GROUND_COLORS), tones);
-    assertRecognised(tones, env, name, true);
-    // the tones really moved off the fallback
-    for (const side of [0, 1]) for (const k of [0, 1]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);
+    assertSchemes(tones, env, name);
+    // the tones really moved off the scheme (the lean)
+    for (const side of [0, 1]) for (const k of [0, 1, 2]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);
     // no wall-clock assertion (a loaded CI runner flakes); the time is logged below
     console.log(`${name}: ground mean ${hexOf(env.mean)} shade ${hexOf(env.shade)} light ${hexOf(env.light)}; ` +
-      `side 0 ${tones[0].join(' ')}, side 1 ${tones[1].join(' ')}; ${ms.toFixed(1)} ms`);
+      `side 0 ${tones[0].join(' ')} (contrast ${contrastOf(tones[0], env.mean).toFixed(3)}), side 1 ${tones[1].join(' ')} (contrast ${contrastOf(tones[1], env.mean).toFixed(3)}); ${ms.toFixed(1)} ms`);
   });
 }

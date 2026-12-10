@@ -10,28 +10,33 @@
 // not jump. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
 //
-// Side paint (src/ui/sides.js SIDES): the models carry a neutral paint, marked by _part (tanks.py:
-// 0 hull, 2 turret, 3 gun), which the shader multiplies by the side's paint colour; _part 4
-// (stowage, racks) by the side's fittings colour, _part 6 (the base's
-// flag, a tank's turret band and roof plate) by its accent colour.
-// Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
-// this material too.
+// Paint (src/ui/sides.js paintOf, issue #111): a unit's paint belongs to its kind, not its side. The models carry
+// a neutral paint, marked by _part (tanks.py: 0 hull, 2 turret, 3 gun), which the shader multiplies by the kind's
+// paint (the CAMO_KINDS: the side's camo scheme; the Mule olive, the Hare galvanised steel; the buildings a neutral
+// olive concrete); _part 4 (stowage, racks) by FITTINGS (canvas khaki, every side), _part 6 (the recognition
+// panel on the roof, the turret band, the pennant, the Hare's bonnet, the base's flag) by the side's accent.
+// Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) and the structures use
+// this material too (kind null: the building paint).
 // Mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png, TEXCOORD_0): on the
-// painted parts R picks the camo tone (the paint, the side's second and third tone), G darkens or
-// lightens the markings (seams, grilles, chevrons), B wears the paint towards bare steel; all under
-// the mud, soot, char and memory looks. Only the CAMO_KINDS (tanks.py: Bison, Jackal, Scorpion) have
-// camo zones; the other masks (Mule, Hare, the buildings) keep R 0, the paint. A model without a mask
-// (uHasMask 0) the plain paint as before. The second and third tone are the level's
-// (Task 12b, camo_tones.js: the side paint leaning towards the level's ground), set by createTankView
-// through setCamoTones into one uniform pair per side that every material shares; SIDES camo is the
-// fallback (no level, no land). The buildings (structure_view.js, base_view.js; Task 12) have
-// masks too (<model>_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
+// painted parts R picks the tone (0 the paint, 128 the second, 255 the third tone), G darkens or
+// lightens the markings (seams, grilles, chevrons; below HAZARD_G nearly black: the Mule crane's hazard
+// stripes), B wears the paint towards bare steel; all under the mud, soot, char and memory looks. The
+// CAMO_KINDS have camo bands in R, the Mule its load bed (128) and crane (255); the Hare and the buildings keep R 0.
+// A model without a mask (uHasMask 0) the plain paint. The camo kinds' three tones are the level's
+// (Task 12b, camo_tones.js: the side's scheme leaning a little towards the level's ground, with a contrast
+// floor), set by createTankView through setCamoTones into one uniform set per side that every camo material
+// shares; SIDES camo is the fallback (no level, no land). The buildings (structure_view.js, base_view.js; Task 12)
+// have masks too (<model>_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
 // crane) that takes the mask's G and B (a lattice, chips) but no camo and no paint.
-// Unit numbers (Task 9): where the mask's A marks a number plate, the unit's serial (plateNumber: three
-// digits, 001-999) in the side's accent colour at 90 % over the paint, from the digit atlas
-// (assets/models/tank_digits.png, paint_mask.py bake_digits; loadTankDigits, once, shared). The plates'
-// own coordinate is TEXCOORD_1 (three's `uv1`, only on the kinds with a mask; (-1, -1) off the plates):
-// u 0..3 across the three digit slots, v 0..1 up. uNumber -1 (wrecks, no serial, no atlas): none.
+// Plates (TEXCOORD_1, three's `uv1`, only on the kinds with a mask; (-1, -1) off the plates):
+//   u 0..2, v 0..1  a tactical number plate (issue #111: on the roof and the sides): the unit's two-digit number
+//                   (plateNumber: 10..99) as a large off-white stencil (STENCIL) over the plain paint, from the digit
+//                   atlas (assets/models/tank_digits.png, paint_mask.py bake_digits; loadTankDigits, once, shared);
+//                   slot 0 the tens, slot 1 the ones. uNumber -1 (wrecks, no serial, no atlas): none
+//   u 4..5, v 0..1  an emblem plate on the recognition panel (_part 6): the side's emblem (SIDES emblem, 0 the anchor,
+//                   1 the mountain peak) in EMBLEM_INK over the accent, from the emblem atlas
+//                   (assets/models/tank_emblems.png, paint_mask.py bake_emblems; loadTankEmblems). The shape tells
+//                   the sides apart for colour-blind players. Wrecks: none
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
 // and tilted with the ground under the hull's footprint. The turret is a world angle in the
@@ -98,8 +103,9 @@ import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../wor
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { spreadAt } from '../sim/artillery.js';
+import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop } from './mark_shapes.js';
-import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
+import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL, EMBLEM_INK } from '../ui/sides.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 
@@ -173,6 +179,7 @@ export function maskFiles(names) {
   return names.map((n) => `assets/models/${n}.png`);
 }
 export const DIGITS_FILE = 'assets/models/tank_digits.png';
+export const EMBLEMS_FILE = 'assets/models/tank_emblems.png';
 
 /**
  * The default texture load: fetched through the loading bar's counter (loading.js track), so the bar
@@ -216,10 +223,32 @@ export async function loadTankDigits(load = trackedLoad) {
   }
 }
 
-/** The number on a unit's plates: its serial (already the shown number, src/sim/unit_numbers.js: 1..999, offset per match) kept to 1..999 (never 000); -1 for none (no serial, a wreck). */
+/**
+ * Loads the emblem atlas of the recognition panels (assets/models/tank_emblems.png, issue #111): one texture for every
+ * tank, the emblems side by side (SIDES emblem: the cell), upright and flipped on upload as the digit atlas; null
+ * (warned) when it cannot be loaded: no emblems. `load(url)` is for the tests.
+ */
+export async function loadTankEmblems(load = trackedLoad) {
+  try {
+    const t = await load(`./${EMBLEMS_FILE}`);
+    t.flipY = true;
+    t.colorSpace = THREE.NoColorSpace;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  } catch (err) {
+    console.warn(`tanks: tank_emblems.png could not be loaded (${err?.message || err}); drawn without emblems`);
+    return null;
+  }
+}
+
+/** The number on a unit's plates: its serial (already the shown number, src/sim/unit_numbers.js: 10..99, offset per match) kept to 10..99; -1 for none (no serial, a wreck). */
 export function plateNumber(unit, burnt = false) {
-  const n = unit?.serial;
-  return burnt || !(n >= 1) ? -1 : ((Math.floor(n) - 1) % 999) + 1;
+  const n = shownNumber(unit?.serial);
+  return burnt || !n ? -1 : n;
 }
 /**
  * Loads the masks `names` (tankMaskNames): Map(name -> THREE.Texture|null). Data, not colour:
@@ -381,8 +410,13 @@ const TANK_VERTEX_MAIN = /* glsl */ `
 // The mask (Task 8): R's two smoothsteps (around 0.25 and 0.75: zone values 0, 0.5, 1), G's
 // darkest and lightest factor (0.5 = none), the bare steel B wears towards (linear, a multiplier
 // of the neutral vertex paint as the side paint is: tanks.py's check #b4b2aa) and how far.
+// HAZARD_G: below the first value G goes to the near black of the second (the Mule's hazard stripes, #111;
+// every other marking is above it: paint_mask.py SLAT_G 52 is the darkest).
 const CAMO_EDGE = ['0.15', '0.35', '0.65', '0.85'];
 const MARK_RANGE = ['0.8', '1.15'];
+const HAZARD_G = ['0.08', '0.17', '0.08'];
+const STENCIL_SHARE = '0.92'; // the numbers' ink over the paint
+const EMBLEM_SHARE = '0.95'; // the emblem's ink over the accent
 const BARE_STEEL = '0.456, 0.445, 0.402';
 const WEAR_SHARE = '0.5';
 export const MEMORY_LOOK = '0.65'; // view constant: how far a remembered enemy (story 14) goes to a darker grey
@@ -397,6 +431,10 @@ uniform vec3 uCamo1, uCamo2; // the side's second and third camo tone (linear)
 varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (tank_digits.png: 0-9 left to right)
 uniform float uNumber;     // the number on the plates (plateNumber), -1: none
+uniform sampler2D uEmblems; // the emblem atlas (tank_emblems.png: the emblems left to right)
+uniform float uEmblem;      // the side's emblem cell, -1: none
+uniform float uEmblemCells; // the atlas's cells
+uniform vec3 uStencil, uEmblemInk; // the numbers' off-white and the emblem's ink (linear)
 varying vec2 vTankPlate;
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
 uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in (a dither, no blending)
@@ -429,9 +467,11 @@ const TANK_LIGHT = /* glsl */ `
   if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
+  vec3 tankFlag = uFlag;
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
+  vec2 emblemDx = dFdx(vTankPlate) * vec2(1.0 / uEmblemCells, 1.0), emblemDy = dFdy(vTankPlate) * vec2(1.0 / uEmblemCells, 1.0);
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -441,22 +481,28 @@ const TANK_LIGHT = /* glsl */ `
     vec4 mask = texture2D(uMask, vTankUv);
     tankPaint = mix(tankPaint, uCamo1, smoothstep(${CAMO_EDGE[0]}, ${CAMO_EDGE[1]}, mask.r));
     tankPaint = mix(tankPaint, uCamo2, smoothstep(${CAMO_EDGE[2]}, ${CAMO_EDGE[3]}, mask.r));
-    tankPaint *= mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g);
+    float hazard = mix(${HAZARD_G[2]}, 1.0, smoothstep(${HAZARD_G[0]}, ${HAZARD_G[1]}, mask.g)); // the hazard stripes' black
+    tankPaint *= mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard;
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
-    markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
+    markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
     markedWear = mask.b * ${WEAR_SHARE};
-    if (uNumber >= 0.0 && vTankPlate.x >= 0.0) {
-      // The unit number: slot 0 the hundreds (left as seen from in front), 2 the ones; the accent
-      // colour at 90 % over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
+    if (uNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
+      // The tactical number: slot 0 the tens (left as seen from in front), 1 the ones; the off-white
+      // stencil over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
       // opaque RGB and its alpha means nothing (a premultiplying decoder, WebKit, would otherwise
       // wipe the colour under alpha 0).
-      float slot = min(floor(vTankPlate.x), 2.0);
-      float digit = mod(floor((uNumber + 0.5) / (slot < 0.5 ? 100.0 : slot < 1.5 ? 10.0 : 1.0)), 10.0);
+      float slot = min(floor(vTankPlate.x), 1.0);
+      float digit = mod(floor((uNumber + 0.5) / (slot < 0.5 ? 10.0 : 1.0)), 10.0);
       float ink = textureGrad(uDigits, vec2((digit + clamp(vTankPlate.x - slot, 0.0, 1.0)) / 10.0, vTankPlate.y), plateDx, plateDy).r;
-      tankPaint = mix(tankPaint, uFlag, 0.9 * ink);
+      tankPaint = mix(tankPaint, uStencil, ${STENCIL_SHARE} * ink);
+    }
+    if (uEmblem >= 0.0 && vTankPlate.x >= 4.0) {
+      // The side's emblem on the recognition panel (_part 6): the ink over the accent.
+      float ink = textureGrad(uEmblems, vec2((uEmblem + clamp(vTankPlate.x - 4.0, 0.0, 1.0)) / uEmblemCells, vTankPlate.y), emblemDx, emblemDy).r;
+      tankFlag = mix(tankFlag, uEmblemInk, ${EMBLEM_SHARE} * ink);
     }
   }
-  diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
+  diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (tankFlag - 1.0);
   if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   {
@@ -500,44 +546,56 @@ const TANK_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
-// The second and third camo tone per side (uCamo1, uCamo2): one uniform pair per side, shared by every
-// material of that side, so setCamoTones reaches the materials already made as well as later ones.
+// The camo kinds' three tones per side (uPaint, uCamo1, uCamo2): one uniform set per side, shared by every
+// camo material of that side, so setCamoTones reaches the materials already made as well as later ones.
 const CAMO_UNIFORMS = SIDES.map((s) => ({
-  uCamo1: { value: new THREE.Color(s.camo[0]) },
-  uCamo2: { value: new THREE.Color(s.camo[1]) },
+  uPaint: { value: new THREE.Color(s.camo[0]) },
+  uCamo1: { value: new THREE.Color(s.camo[1]) },
+  uCamo2: { value: new THREE.Color(s.camo[2]) },
 }));
 
 /**
- * Sets the sides' second and third camo tone, [[tone0, tone1], [tone0, tone1]] as sRGB hex (camo_tones.js
+ * Sets the sides' camo scheme, [[base, second, third], [base, second, third]] as sRGB hex (camo_tones.js
  * levelCamoTones), in place; null: back to the fallback, SIDES[side].camo.
  */
 export function setCamoTones(tones) {
   CAMO_UNIFORMS.forEach((u, side) => {
     const t = tones?.[side] ?? SIDES[side].camo;
-    u.uCamo1.value.set(t[0]);
-    u.uCamo2.value.set(t[1]);
+    u.uPaint.value.set(t[0]);
+    u.uCamo1.value.set(t[1]);
+    u.uCamo2.value.set(t[2]);
   });
 }
 
 /**
- * One tank's (or a base's) material: vertex colours, the props' light, the paint of side `side`
- * (SIDES; THREE.Color converts the sRGB hex to linear), its own bake and mud uniforms, haze.
- * `mask`: the kind's mask texture (loadTankMasks), which paints the camo tones (the side's, setCamoTones),
- * markings and wear on the painted parts (camo only where the mask's R has it: the CAMO_KINDS); null
- * (a model without a mask): the plain paint, as before. `digits`: the unit numbers' atlas (loadTankDigits); the number
- * itself is `userData.own.uNumber` (plateNumber; -1 none).
+ * One tank's (or a building's) material: vertex colours, the props' light, the paint of unit kind `kind` for side
+ * `side` (sides.js paintOf; kind null: a building; THREE.Color converts the sRGB hex to linear), its own bake and mud
+ * uniforms, haze. `mask`: the kind's mask texture (loadTankMasks), which paints the tones by R (a camo kind: its side's
+ * scheme, shared and set by setCamoTones), markings and wear on the painted parts; null (a model without a mask): the
+ * plain paint. `digits`: the unit numbers' atlas (loadTankDigits); the number itself is `userData.own.uNumber`
+ * (plateNumber; -1 none). `emblems`: the emblem atlas (loadTankEmblems); `userData.own.uEmblem` is the side's cell
+ * when the atlas is given (-1 none; buildTank sets -1 on a wreck).
  */
-export function createTankMaterial(shared, side = 0, mask = null, digits = null) {
-  const colours = SIDES[side] ?? SIDES[0];
-  const camo = CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0];
-  const own = {
+export function createTankMaterial(shared, side = 0, mask = null, digits = null, { kind = null, emblems = null } = {}) {
+  const colours = paintOf(kind, side);
+  const tones = colours.camo ? CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0] : {
     uPaint: { value: new THREE.Color(colours.paint) },
+    uCamo1: { value: new THREE.Color(colours.tones[0]) },
+    uCamo2: { value: new THREE.Color(colours.tones[1]) },
+  };
+  const own = {
+    uPaint: tones.uPaint,
     uMask: { value: mask },
     uHasMask: { value: mask ? 1 : 0 },
     uDigits: { value: digits },
     uNumber: { value: -1 }, // buildTank: plateNumber(unit)
-    uCamo1: camo.uCamo1,
-    uCamo2: camo.uCamo2,
+    uEmblems: { value: emblems },
+    uEmblem: { value: emblems ? (SIDES[side] ?? SIDES[0]).emblem : -1 },
+    uEmblemCells: { value: SIDES.length },
+    uStencil: { value: new THREE.Color(STENCIL) },
+    uEmblemInk: { value: new THREE.Color(EMBLEM_INK) },
+    uCamo1: tones.uCamo1,
+    uCamo2: tones.uCamo2,
     uFit: { value: new THREE.Color(colours.fittings) },
     uFlag: { value: new THREE.Color(colours.accent) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -958,6 +1016,7 @@ export function createTankView(stage, level, models, opts = {}) {
     kits.set(kind, { near, far, size: hullSize(near, kind), mask });
   }
   const digits = models?.get('tank_digits') ?? null; // loadTankDigits, in the same map (one for all)
+  const emblems = models?.get('tank_emblems') ?? null; // loadTankEmblems, likewise
   for (const kind of SCRAP_KINDS) {
     const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
     kits.set(kind, { near: parts, far: parts, size: hullSize(parts, kind), scrap: true });
@@ -986,8 +1045,9 @@ export function createTankView(stage, level, models, opts = {}) {
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
   function buildTank(unit, burnt = false) {
     const kit = kits.get(unit.kind) ?? kits.get('light');
-    const material = createTankMaterial(shared, unit.side, kit.mask ?? null, digits);
+    const material = createTankMaterial(shared, unit.side, kit.mask ?? null, digits, { kind: kit.scrap ? null : unit.kind, emblems });
     if (kit.mask && digits) material.userData.own.uNumber.value = plateNumber(unit, burnt); // Task 9: wrecks none
+    if (burnt) material.userData.own.uEmblem.value = -1; // #111: a wreck shows no emblem
     if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
     if (burnt) material.userData.own.uChar.value = kit.scrap ? SCRAP_CHAR : 1;
     const lod = new THREE.LOD();

@@ -5,11 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
-import { SIDES } from '../src/ui/sides.js';
+import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, setCamoTones, tankMaskNames, loadTankMasks, loadTankDigits, plateNumber } = await import('../src/render/tank_view.js');
+const { createTankMaterial, setCamoTones, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -17,47 +17,67 @@ const close = (c, hex) => {
   assert.ok(Math.abs(c.r - want.r) + Math.abs(c.g - want.g) + Math.abs(c.b - want.b) < 1e-6, `${c.getHexString()} vs ${hex}`);
 };
 
-test('without a mask: uHasMask 0, the side paint as before', () => {
+test('without a mask: uHasMask 0; no kind (a building, base_view.js and structure_view.js) is the neutral building paint for both sides', () => {
   for (const side of [0, 1]) {
     const own = createTankMaterial(shared, side).userData.own;
     assert.equal(own.uHasMask.value, 0);
     assert.equal(own.uMask.value, null);
-    close(own.uPaint.value, SIDES[side].paint);
+    close(own.uPaint.value, BUILDING_PAINT);
+    close(own.uFit.value, FITTINGS);
+    close(own.uFlag.value, SIDES[side].accent); // the flag: the side's recognition colour
   }
-  // the two-argument call (base_view.js, structure_view.js) is the same
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });
 
-test('with a mask: uHasMask 1, the mask bound, the camo tones from SIDES[side].camo (linear)', () => {
+test('paint per kind: the camo kinds their side scheme (shared uniforms), the Mule and the Hare their own paint on both sides, the accent per side', () => {
   const tex = new THREE.Texture();
   for (const side of [0, 1]) {
-    const own = createTankMaterial(shared, side, tex).userData.own;
-    assert.equal(own.uHasMask.value, 1);
-    assert.equal(own.uMask.value, tex);
-    close(own.uPaint.value, SIDES[side].paint);
-    close(own.uCamo1.value, SIDES[side].camo[0]);
-    close(own.uCamo2.value, SIDES[side].camo[1]);
+    for (const kind of ['heavy', 'light', 'artillery']) {
+      const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
+      assert.equal(own.uHasMask.value, 1);
+      assert.equal(own.uMask.value, tex);
+      close(own.uPaint.value, SIDES[side].camo[0]);
+      close(own.uCamo1.value, SIDES[side].camo[1]);
+      close(own.uCamo2.value, SIDES[side].camo[2]);
+      close(own.uFlag.value, SIDES[side].accent);
+      close(own.uFit.value, FITTINGS);
+    }
+    for (const kind of ['salvage', 'buggy']) {
+      const own = createTankMaterial(shared, side, tex, null, { kind }).userData.own;
+      close(own.uPaint.value, KIND_PAINT[kind][0]);
+      close(own.uCamo1.value, KIND_PAINT[kind][1]);
+      close(own.uCamo2.value, KIND_PAINT[kind][2]);
+      close(own.uFlag.value, SIDES[side].accent);
+    }
   }
+  // one Bison of each side: the same uniform objects as another camo unit of its side, not of the other side
+  const a = createTankMaterial(shared, 0, tex, null, { kind: 'heavy' }).userData.own, b = createTankMaterial(shared, 0, tex, null, { kind: 'light' }).userData.own;
+  const c = createTankMaterial(shared, 1, tex, null, { kind: 'heavy' }).userData.own;
+  assert.equal(a.uPaint, b.uPaint);
+  assert.notEqual(a.uPaint, c.uPaint);
 });
 
-test('setCamoTones: the level\'s tones reach the materials already made and those made later; null restores SIDES camo', () => {
+test("setCamoTones: the level's schemes reach the camo materials already made and those made later; null restores SIDES camo; other kinds untouched", () => {
   const tex = new THREE.Texture();
-  const before = [0, 1].map((side) => createTankMaterial(shared, side, tex).userData.own);
-  const tones = [['#2a4a3a', '#6f7f70'], ['#7a5030', '#c89a6a']];
+  const before = [0, 1].map((side) => createTankMaterial(shared, side, tex, null, { kind: 'heavy' }).userData.own);
+  const mule = createTankMaterial(shared, 0, tex, null, { kind: 'salvage' }).userData.own;
+  const tones = [['#4a5a30', '#5a4a30', '#202818'], ['#505530', '#a09060', '#383d22']];
   try {
     setCamoTones(tones);
-    const after = [0, 1].map((side) => createTankMaterial(shared, side, tex).userData.own);
+    const after = [0, 1].map((side) => createTankMaterial(shared, side, tex, null, { kind: 'artillery' }).userData.own);
     for (const side of [0, 1]) for (const own of [before[side], after[side]]) {
-      close(own.uCamo1.value, tones[side][0]);
-      close(own.uCamo2.value, tones[side][1]);
-      close(own.uPaint.value, SIDES[side].paint); // the paint itself never changes
+      close(own.uPaint.value, tones[side][0]);
+      close(own.uCamo1.value, tones[side][1]);
+      close(own.uCamo2.value, tones[side][2]);
     }
+    close(mule.uPaint.value, KIND_PAINT.salvage[0]);
   } finally {
     setCamoTones(null);
   }
   for (const side of [0, 1]) {
-    close(before[side].uCamo1.value, SIDES[side].camo[0]);
-    close(before[side].uCamo2.value, SIDES[side].camo[1]);
+    close(before[side].uPaint.value, SIDES[side].camo[0]);
+    close(before[side].uCamo1.value, SIDES[side].camo[1]);
+    close(before[side].uCamo2.value, SIDES[side].camo[2]);
   }
 });
 
@@ -98,30 +118,39 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
   assert.equal(tex.generateMipmaps, true);
 });
 
-// Unit numbers (Task 9): the serial on the number plates (TEXCOORD_1, three's uv1), in the accent
-// colour, from the digit atlas (assets/models/tank_digits.png).
+// Tactical numbers (Task 9, issue #111): the serial on the number plates (TEXCOORD_1, three's uv1, u 0..2), two digits in
+// the off-white stencil, from the digit atlas (assets/models/tank_digits.png); the side's emblem on the recognition
+// panel (u 4..5) from the emblem atlas (assets/models/tank_emblems.png).
 
-test("plateNumber: the serial as the plates' number 1..999 (wrapping after 999); none for no serial or a wreck", () => {
-  assert.equal(plateNumber({ serial: 1 }), 1);
+test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial or a wreck", () => {
+  assert.equal(plateNumber({ serial: 10 }), 10);
   assert.equal(plateNumber({ serial: 42 }), 42);
-  assert.equal(plateNumber({ serial: 999 }), 999);
-  assert.equal(plateNumber({ serial: 1000 }), 1, 'wraps, never 000');
+  assert.equal(plateNumber({ serial: 99 }), 99);
+  assert.equal(plateNumber({ serial: 100 }), 10, 'wraps to 10, never 00..09 or three digits');
+  assert.equal(plateNumber({ serial: 7 }), 97, 'an older serial below 10 wraps too');
   assert.equal(plateNumber({ serial: 0 }), -1);
   assert.equal(plateNumber({}), -1, 'an older tuple or a test tank without one');
-  assert.equal(plateNumber({ serial: 7 }, true), -1, 'a wreck');
+  assert.equal(plateNumber({ serial: 17 }, true), -1, 'a wreck');
 });
 
-test('the material: uNumber -1 and the atlas null by default; given, both bound', () => {
+test('the material: uNumber -1 and the atlases null by default; given, bound, with the side\'s emblem cell', () => {
   const own = createTankMaterial(shared, 0, new THREE.Texture()).userData.own;
   assert.equal(own.uNumber.value, -1);
   assert.equal(own.uDigits.value, null);
-  const digits = new THREE.Texture();
-  const own2 = createTankMaterial(shared, 1, new THREE.Texture(), digits).userData.own;
-  assert.equal(own2.uDigits.value, digits);
-  assert.equal(own2.uNumber.value, -1, 'buildTank sets the number');
+  assert.equal(own.uEmblems.value, null);
+  assert.equal(own.uEmblem.value, -1, 'no atlas, no emblem');
+  const digits = new THREE.Texture(), emblems = new THREE.Texture();
+  for (const side of [0, 1]) {
+    const own2 = createTankMaterial(shared, side, new THREE.Texture(), digits, { kind: 'heavy', emblems }).userData.own;
+    assert.equal(own2.uDigits.value, digits);
+    assert.equal(own2.uEmblems.value, emblems);
+    assert.equal(own2.uEmblem.value, SIDES[side].emblem);
+    assert.equal(own2.uEmblemCells.value, 2);
+    assert.equal(own2.uNumber.value, -1, 'buildTank sets the number');
+  }
 });
 
-test("the shader: the plates' coordinate only where the geometry has uv1, the digits in the accent over the paint, under mud and char", () => {
+test("the shader: the plates' coordinate only where the geometry has uv1, two digits in the stencil over the paint, the emblem over the accent, under mud and char", () => {
   const m = createTankMaterial(shared, 0, new THREE.Texture(), new THREE.Texture());
   const shader = {
     uniforms: {},
@@ -129,18 +158,37 @@ test("the shader: the plates' coordinate only where the geometry has uv1, the di
     fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n',
   };
   m.onBeforeCompile(shader);
-  assert.ok(shader.uniforms.uDigits && shader.uniforms.uNumber);
+  assert.ok(shader.uniforms.uDigits && shader.uniforms.uNumber && shader.uniforms.uEmblems && shader.uniforms.uEmblem && shader.uniforms.uStencil);
   assert.match(shader.vertexShader, /#ifdef USE_UV1\s+vTankPlate\s*=\s*uv1;\s+#else\s+vTankPlate\s*=\s*vec2\(-1\.0\);\s+#endif/);
   assert.doesNotMatch(shader.vertexShader, /attribute vec2 uv1/, 'three declares uv1 itself (USE_UV1)');
   const f = shader.fragmentShader;
   const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
-  const digits = at('textureGrad(uDigits');
-  assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0') < digits);
+  const digits = at('textureGrad(uDigits'), emblem = at('textureGrad(uEmblems');
+  assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
+  assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
+  assert.ok(at('uEmblem >= 0.0 && vTankPlate.x >= 4.0') < emblem, 'the emblem on u >= 4');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
   assert.ok(at('texture2D(uMask') < digits, 'after the mask');
-  assert.match(f, /mix\(tankPaint, uFlag, 0\.9 \* ink\)/);
+  assert.match(f, /mix\(tankPaint, uStencil, 0\.92 \* ink\)/);
+  assert.match(f, /mix\(tankFlag, uEmblemInk, 0\.95 \* ink\)/);
+  assert.match(f, /vTankPaint\.z \* \(tankFlag - 1\.0\)/, 'the flag part takes the emblem');
   assert.doesNotMatch(f, /mask\.a\b/, 'the plates come from TEXCOORD_1 alone: the mask is opaque, its alpha means nothing');
-  for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) assert.ok(digits < at(later), `the digits before ${later}`);
+  for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) {
+    assert.ok(digits < at(later), `the digits before ${later}`);
+    assert.ok(emblem < at(later), `the emblem before ${later}`);
+  }
+});
+
+test('the shader: G below the markings goes to a near black (the hazard stripes), every marking above it is untouched', () => {
+  const m = createTankMaterial(shared, 0, new THREE.Texture());
+  const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n', fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n' };
+  m.onBeforeCompile(shader);
+  const k = shader.fragmentShader.match(/float hazard = mix\(([\d.]+), 1\.0, smoothstep\(([\d.]+), ([\d.]+), mask\.g\)\)/);
+  assert.ok(k, 'the hazard term');
+  const [black, lo, hi] = k.slice(1).map(Number);
+  assert.ok(black <= 0.1, 'near black');
+  assert.ok(hi * 255 <= 52, 'the darkest marking (paint_mask.py SLAT_G 52) is not touched');
+  assert.ok(lo > 0);
 });
 
 test("loadTankDigits: the atlas, upright (flipped on upload: the plate's v runs up), linear, mipmapped; null when it cannot be loaded", async () => {
@@ -153,4 +201,15 @@ test("loadTankDigits: the atlas, upright (flipped on upload: the plate's v runs 
   assert.equal(tex.generateMipmaps, true);
   assert.equal(tex.minFilter, THREE.LinearMipmapLinearFilter);
   assert.equal(await loadTankDigits(async () => { throw new Error('404'); }), null);
+});
+
+test('loadTankEmblems: the emblem atlas, upright, linear, mipmapped; null when it cannot be loaded', async () => {
+  const tex = new THREE.Texture();
+  let url = null;
+  assert.equal(await loadTankEmblems(async (u) => { url = u; return tex; }), tex);
+  assert.equal(url, './assets/models/tank_emblems.png');
+  assert.equal(tex.flipY, true);
+  assert.equal(tex.colorSpace, THREE.NoColorSpace);
+  assert.equal(tex.generateMipmaps, true);
+  assert.equal(await loadTankEmblems(async () => { throw new Error('404'); }), null);
 });

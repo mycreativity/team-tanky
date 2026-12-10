@@ -1,7 +1,7 @@
 // The match's moments (task 08), pure so the rules of which text shows when have Node tests
 // (tests/moments.test.js); the DOM is src/ui/match_hud.js.
 //   - The opening: while the match clock is under OPENING_S seconds and there is no result, a
-//     banner names your side by its colour and base ("Green · west bay") over the goal.
+//     banner names your side by its colour and base ("Blue · west bay", issue #111: the recognition colour) over the goal.
 //     Driven by match time, not by events: a reconnect in the middle of a match comes in with
 //     a later time and sees no banner; a rematch (the clock back at 0, also while the server
 //     holds the new match for pages moving to another island) opens again; the sandbox, the
@@ -29,6 +29,7 @@ import { formatMoney } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { structureName } from './names.js';
+import { SIDES } from './sides.js';
 
 export const OPENING_S = 3; // seconds of match time the opening banner shows
 export const HQ_ALERT_GAP = 10; // seconds of match time between two 'your base is under attack' lines
@@ -37,8 +38,8 @@ const NEW_MATCH_BACK = 1; // seconds the clock must go back to count as a new ma
 
 export const TEXTS = {
   opening: [
-    { team: 'Green', place: 'west bay' }, // side 0: the bay base, green / dark blue
-    { team: 'Red', place: 'east massif' }, // side 1: the massif base, red / brown
+    { team: SIDES[0].team, place: SIDES[0].place }, // side 0: the bay base, sky blue (sides.js, #111)
+    { team: SIDES[1].team, place: SIDES[1].place }, // side 1: the massif base, off-white
   ],
   goal: 'Destroy the enemy HQ and Workshop.',
   lines: {
