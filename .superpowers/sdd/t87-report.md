@@ -5,8 +5,8 @@ Branch `feat/t87-far-tree-impostors`, built on main 0bfe947. It merges cleanly w
 ## What was built
 
 - **Quality layer `trees`** (`src/render/quality.js`) with two levels:
-  - `models`: the default and the high preset. This is today's look, pixel-identical to main. Checked at 1600 x 900 and at 844 x 390 DPR 3 with a still sea: 0 pixels differ.
-  - `impostors`: the medium and low presets. `?q=trees:impostors` turns it on over high.
+  - `models`: the default on **every preset** (owner's decision after review: phones zoom out to about 350 m, where the gain is small, against 3.1 MB of download and about 16 MB of GPU memory). This is today's look, pixel-identical to main. Checked at 1600 x 900 and at 844 x 390 DPR 3 with a still sea: 0 pixels differ. The atlas is not downloaded.
+  - `impostors`: only through `?q=trees:impostors`, over any preset, so it can be measured on a real low-end phone later. The phone numbers below are medium and low with this switch on.
 - **Switch distance by pixels on screen** (`src/render/impostor_layout.js` `impostorDistanceFor`, the same rule as `screenDistanceFor`):
   - On a drawing buffer 1800 px tall the switch is at 500 m. There a pine has no more pixels than its 128 px atlas cell, so an impostor is never magnified. A test checks every kind's frame against this.
   - Smaller buffers switch proportionally sooner, but never before 320 m (`LOD_DISTANCE + LOD_BAND`). The near, mid and far switches at 300 m are untouched.
@@ -74,7 +74,7 @@ Branch `feat/t87-far-tree-impostors`, built on main 0bfe947. It merges cleanly w
    - Phone side-by-sides (`t87-shots/phone-{300,600,900}-pair.jpg`, 844 x 390 DPR 3, medium before against after).
    - At phone size I see no loss.
    - Up close on the laptop, the impostors are a little softer than the far models. The round-crowned "tall" pines read **fuller and a little lighter**, because the atlas is made from the near model, while the far model has sparser clumps. This is arguably closer to the designed look, but it is a visible change at 1:1 on a 3200 x 1800 screen.
-2. **High on or off.** High keeps `trees:models` (the standing rule "the high preset stays untouched by phone work"). The laptop saving (0.2 to 0.8 ms at 600 m and wider) is only there with `?q=trees:impostors`. Should high switch them on?
+2. **On or off by default.** Decided by the owner: off on every preset; `?q=trees:impostors` stays for measurements on a low-end phone.
 3. **Pop when zooming.** This needs a live check (see below).
 
 ## Acceptance criteria

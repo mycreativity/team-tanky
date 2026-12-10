@@ -39,11 +39,12 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   instead of 8 x 8. The near-to-far switch stays at 300 m as on the laptop: earlier far
  *   switches showed on the phone (darker, blobbier pines; rocks without their forms). high
  *   keeps geometry:full, the look as designed.
- * - trees:impostors on medium and low (issue #87): beyond the impostor distance (where a pine has
- *   no more pixels than its atlas cell: props_layout-style by the drawing height, impostor_layout.js
- *   impostorDistanceFor; never before the far models are in, 320 m) the far pines become
- *   camera-facing quads from an atlas of the near models, one draw call per 512 m sector. high keeps
- *   trees:models, the look as designed (?q=trees:impostors turns them on there).
+ * - trees:models on every preset (issue #87, owner's decision): ?q=trees:impostors turns on the far
+ *   pines' impostors (beyond the impostor distance, where a pine has no more pixels than its atlas
+ *   cell: impostor_layout.js impostorDistanceFor; never before 320 m, camera-facing quads from an
+ *   atlas of the near models, one draw call per 512 m sector). Phones zoom out to about 350 m, where
+ *   they save little, and the atlas costs 3.1 MB to download and about 16 MB of GPU memory; the
+ *   switch stays so a low-end phone can be measured. With trees:models the atlas is never loaded.
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -52,9 +53,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', trees: 'impostors',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', trees: 'impostors' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 export const PRESET_NAMES = Object.keys(PRESETS);
