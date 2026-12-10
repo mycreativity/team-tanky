@@ -9,7 +9,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
-import { parseClientMessage } from '../src/net/protocol.js';
+import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
 const level = fixtureLevel();
@@ -46,7 +46,7 @@ test('alone while waiting: the lobby is open again at once', () => {
   env.leave(a);
   assert.equal(env.lobby.state, 'idle');
   assert.deepEqual(env.lobby.seats, [null, null]);
-  assert.deepEqual(env.last(a), { type: 'welcome', token: env.last(a).token, side: null, state: 'idle', level: null });
+  assert.deepEqual(env.last(a), { type: 'welcome', token: env.last(a).token, side: null, state: 'idle', level: null, protocol: PROTOCOL_VERSION });
 });
 
 test('against the computer (Play the computer): the match is cleared and logged as left', () => {
@@ -79,7 +79,7 @@ test('against a person while playing: the computer takes the side over, the othe
   assert.ok(env.lobby.bot, 'the computer plays that side');
   const toB = env.sent.get(b).slice(before);
   assert.deepEqual(toB.map((m) => m.type), ['welcome'], 'only its standing again');
-  assert.deepEqual(toB[0], { type: 'welcome', token: env.last(b).token, side: sideB, state: 'playing', level: 'fixture' }, 'the same welcome as before: nothing about a computer');
+  assert.deepEqual(toB[0], { type: 'welcome', token: env.last(b).token, side: sideB, state: 'playing', level: 'fixture', protocol: PROTOCOL_VERSION }, 'the same welcome as before: nothing about a computer');
   assert.equal(env.last(a).side, null);
   assert.equal(env.last(a).state, 'full', 'the leaver watches this match: no Play that would take it back');
   // the leaver's token is not seated again by a new connection

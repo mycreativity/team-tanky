@@ -31,7 +31,8 @@
 // createBuyPanel.
 
 import { RULES } from '../sim/rules.js';
-import { SLACK, canAfford } from '../sim/money.js';
+import { canAfford } from '../sim/money.js';
+import { formatMoney, formatPrice, formatRate } from './money_format.js';
 import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { describe, hideHelp } from './help.js';
@@ -42,14 +43,14 @@ const FILL_STEPS = 50; // the bar moves in 2 % steps
 const LABEL = UNIT_NAMES;
 export const BUY_IMAGE = Object.fromEntries(UNIT_KINDS.map((k) => [k, `assets/ui/tank_${k}.png`])); // rendered by tools/blender/kit/tanks.py
 
-/** Money as shown: whole units (the float sum of the steps may fall a hair short). */
+/** Money as a whole number, at least 0 (the sim's money is an integer; issue #32). */
 export function wholeMoney(money) {
-  return Number.isFinite(money) ? Math.max(0, Math.floor(money + SLACK)) : 0;
+  return Number.isFinite(money) ? Math.max(0, Math.floor(money)) : 0;
 }
 
-/** "120 · +11/s" for `money` and `rate` a second. */
+/** "120K · +2.5K/s" for `money` and `rate` a second (money_format.js). */
 export function moneyText(money, rate) {
-  return `${wholeMoney(money)} · +${Number.isFinite(rate) ? Math.round(rate) : 0}/s`;
+  return `${formatMoney(wholeMoney(money))} · ${formatRate(rate)}`;
 }
 
 /** The one tank counter: live tanks of any kind over the cap, "5/8". */
@@ -175,9 +176,9 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
      * (options_bar.js optionButtons: [Upgrade]). The rest: the money and the buttons' states (see the header).
      */
     update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true, menu: open = null, status = '', options = [] } = {}) {
-      const whole = wholeMoney(cash), r = Number.isFinite(rate) ? Math.round(rate) : 0;
-      if (whole !== shown.money) { shown.money = whole; amount.textContent = String(whole); }
-      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = `+${r}/s`; }
+      const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
+      if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
+      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; }
       const live = liveOf(units, side) + pendingOf(build, buildWs);
       const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
@@ -223,8 +224,8 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           k.lockNote.textContent = note;
           describe(k.b, `unit:${k.kind}`, note);
           k.b.setAttribute('aria-disabled', String(s.state !== 'ready'));
-          if (k.price.textContent === '') k.price.textContent = String(RULES.cost[k.kind]);
-          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${RULES.cost[k.kind]}`);
+          if (k.price.textContent === '') k.price.textContent = formatPrice(RULES.cost[k.kind]);
+          k.b.setAttribute('aria-label', s.state === 'locked' ? `${LABEL[k.kind]}: ${note.toLowerCase()}` : s.state === 'full' ? `${LABEL[k.kind]}: you have the most tanks` : s.state === 'queue' ? `${LABEL[k.kind]}: the build queue is full` : `Buy a ${LABEL[k.kind]} for ${formatPrice(RULES.cost[k.kind])}`);
         }
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;

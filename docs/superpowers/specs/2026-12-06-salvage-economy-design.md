@@ -108,7 +108,7 @@ The owner (6 December 2026): the capture rings are "wat simpel, mist uitdaging".
    - A destroyed factory is gone; rebuilding starts from level 1.
    - While the factory upgrades, it cannot build.
    - Tanks attack buildings with the normal attack order (a tap on the building).
-8. **A small base income stays** (`RULES.income`, now 2/s) so a side is never fully stuck. Elimination: a side whose HQ is destroyed loses. The old "no tanks and no money" rule goes; the HQ is the life.
+8. **A small base income stays** (`RULES.income`, now 2500/s, shown as 2.5K; issue #32: every money amount x1000) so a side is never fully stuck. Elimination: a side whose HQ is destroyed loses. The old "no tanks and no money" rule goes; the HQ is the life.
 9. **Rocket tank:**
    - long range, about 70 m (the old capture-ring range limit goes with the rings);
    - slow reload, high damage, weak up close: a minimum range of about 15 m inside which it cannot fire;
@@ -141,7 +141,7 @@ The factory model with two levels (the level-2 look visibly upgraded), hex place
 
 ## Controller's calls after the builder check (minor)
 
-- The salvage tank costs about 150, has light-like HP, a speed between the light's and the heavy's, and no gun. Target picking and `effectiveRange` must handle a unit without a gun. It counts towards `RULES.unitCap`.
+- The salvage tank costs about 150K (150 before issue #32 made every money amount x1000), has light-like HP, a speed between the light's and the heavy's, and no gun. Target picking and `effectiveRange` must handle a unit without a gun. It counts towards `RULES.unitCap`.
 - The delivery zone is a circle of about 12 m round the HQ.
 - The capture code, `tools/capture_points.mjs` and the `capture_points.json` files are removed in step 1; the result function moves wherever the base-kill win lives.
 - The tank spawn uses `spawnSpot` per building: bought at the HQ spawns at the HQ, bought at the factory spawns at the factory.

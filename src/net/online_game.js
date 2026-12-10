@@ -94,6 +94,7 @@ import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
 import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
+import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
@@ -303,6 +304,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       return true;
     },
     onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
+    onOutdated() { // a server on another protocol (issue #32, net/outdated.js): reload at most once a minute, else a visible [Reload]
+      let storage = null;
+      try { storage = sessionStorage; } catch { /* private mode */ }
+      outdatedAction({ storage, nowMs: Date.now(), doc: document, reload: () => location.reload() });
+    },
     onConnection(open) {
       connected = open;
       showLobby();

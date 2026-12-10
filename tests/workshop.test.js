@@ -27,14 +27,14 @@ afterEach(() => { delete KINDS.testArty; });
 
 const fresh = () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
-  m.money = [10000, 10000];
+  m.money = [1e7, 1e7];
   return m;
 };
 const wire = (msg) => JSON.parse(JSON.stringify(msg));
 
 test('the table: a 14 x 12 x 5 Workshop, one per side, by the HQ; the Bison is bought there at level 1; every kind needs level 1 or 2', () => {
   assert.deepEqual(STRUCTURES.workshop, { length: 14, width: 12, height: 5, cap: 1, near: ['hq'], vision: true, vital: true });
-  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200 });
+  assert.deepEqual(RULES.structure.workshop, { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200 });
   assert.equal(RULES.vision.workshop, 40);
   assert.equal(KINDS.heavy.buyAt, 'workshop');
   for (const k of Object.keys(KINDS)) assert.ok(KINDS[k].needLevel === 1 || KINDS[k].needLevel === 2, k);
@@ -120,21 +120,21 @@ test('the upgrade: refusals in order, the price at once, 20 s, the Bison queue k
   const run = () => {
     const m = fresh();
     KINDS.testArty = { ...KINDS.heavy, needLevel: 2 };
-    RULES.cost.testArty = 300; RULES.buildTime.testArty = 5; RULES.testArty = RULES.heavy;
+    RULES.cost.testArty = 300000; RULES.buildTime.testArty = 5; RULES.testArty = RULES.heavy;
     try {
       assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'invalid' }, 'no Workshop');
       const ws = giveWorkshop(m, 0);
       ws.built = 0.5;
       assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'invalid' }, 'not finished');
       ws.built = 1;
-      m.money[0] = 199;
+      m.money[0] = 199000;
       assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'money' });
-      m.money[0] = 10000;
+      m.money[0] = 1e7;
       ws.hp -= 100; // damage taken stays taken
       assert.ok(orderBuy(m, 0, 'heavy').ok);
       assert.equal(orderBuy(m, 0, 'testArty').reason, 'locked');
       assert.ok(orderUpgrade(m, 0).ok);
-      assert.equal(m.money[0], 10000 - RULES.cost.heavy - 200);
+      assert.equal(m.money[0], 1e7 - RULES.cost.heavy - 200000);
       assert.deepEqual(orderUpgrade(m, 0), { ok: false, reason: 'max' }, 'running');
       assert.equal(orderBuy(m, 0, 'testArty').reason, 'locked', 'an upgrade under way counts as level 1');
       const events = [];

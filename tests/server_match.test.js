@@ -22,7 +22,7 @@ import { buyOut } from './helpers/queue.js';
 import { ORDER_EVERY, createLobby } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
-import { MAX_MESSAGE_BYTES } from '../src/net/protocol.js';
+import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 
 const START_TANKS = 2 * (RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
@@ -89,7 +89,7 @@ class Client {
     return c;
   }
 
-  send(msg) { this.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); }
+  send(msg) { this.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg?.type === 'hello' && msg.v === undefined ? { ...msg, v: PROTOCOL_VERSION } : msg)); } // the page's hello carries its protocol (issue #32)
 
   /** The next message (after the ones already read) that passes `pred`; those before it count as read. */
   next(pred = () => true, what = 'a message', ms = 5000) {
@@ -123,7 +123,7 @@ async function twoPlayers(server) {
   a.send({ type: 'hello' });
   const wa = await a.welcome('idle');
   a.send({ type: 'play' });
-  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01' });
+  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01', protocol: PROTOCOL_VERSION });
   const b = await Client.open(server.port);
   b.send({ type: 'hello' });
   const wb = await b.welcome('idle');
@@ -327,7 +327,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     await sleep(300);
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01' });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01', protocol: PROTOCOL_VERSION });
     const f = await a2.full();
     const count = f.stamps.data.length / STAMP_FLOATS;
     assert.equal(f.stamps.from, 0);
@@ -530,7 +530,7 @@ test('both gone 120 s ends the match', async () => {
     // The old token no longer has a side; a new match can start.
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null });
+    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null, protocol: PROTOCOL_VERSION });
     a2.send({ type: 'play' });
     assert.equal((await a2.welcome('waiting')).side, 0);
     a2.close(); c.close();
@@ -891,7 +891,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
       assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
-      match.money = [200, 200]; // the start holds no money: give both sides enough for a salvage tank
+      match.money = [200000, 200000]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'salvage' });
       const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
@@ -899,7 +899,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
       assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
-      assert.ok(sa.money[0] < 200 - RULES.cost.salvage + 10, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
       a.send({ type: 'buy', kind: 'salvage' });
@@ -940,7 +940,7 @@ test('a seated client salvage order and auto toggle reach the match; a refused s
   const { lobby } = env;
   const { a, b } = env.match();
   const m = lobby.match;
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   const s = buyOut(m, 0, 'salvage');
   const spot = { x: s.x + 40, z: s.z };
   m.wrecks.push({ id: 900, side: 1, kind: 'light', x: spot.x, z: spot.z, heading: 0, turret: 0 });

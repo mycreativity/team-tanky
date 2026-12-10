@@ -3,7 +3,8 @@
 // and the tests share it.
 //
 // Client -> server (parseClientMessage checks them; anything else is null and is ignored):
-//   {type: 'hello', token?, level?} first message on every connection; `token` (8-64 letters,
+//   {type: 'hello', token?, level?, v?} first message on every connection; `v` the page's PROTOCOL_VERSION (absent: a page from
+//                                  before issue #32, version 1); `token` (8-64 letters,
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one); `level`
 //                                  the level this page shows (one of LEVELS), so the server
@@ -39,7 +40,9 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//       `protocol` the server's PROTOCOL_VERSION: a page whose own differs reloads for the new files (client.js onOutdated). A hello
+//       with another `v` is never seated (server/lobby.js): it gets state 'full' and no match, so an old page never reads new money.
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
 //       one to keep, `side` 0 | 1 | null, `level` the level folder of the match (chosen by the
 //       first Play, kept through rematches) or null while nobody has tapped Play, also for a
@@ -96,7 +99,8 @@
 //            'soot' event passes through roundDeep
 //   craters  [x, z, r] per crater, rounded to 1/1000 like the 'crater' events, so the page can
 //            tell a crater it got as an event from the same one in a later full state
-//   money    [side 0, side 1] each side's money (src/sim/money.js), rounded to 1/100; the enemy's is null for a player (a spectator gets both)
+//   money    [side 0, side 1] each side's money (src/sim/money.js), a whole number (x1000 since protocol 2, issue #32: a JSON number, no
+//            field width); the enemy's is null for a player (a spectator gets both)
 //   rate     [side 0, side 1] the money each side earns a second (the enemy's null for a player, as money)
 //   build    the receiver's own build queue {queue: [kind, ...] (first is being built), left: seconds left of the first,
 //            ready: units finished and waiting to drive out} (src/sim/build.js), null without a side. The enemy's is not sent
@@ -140,6 +144,12 @@ import { isLevel } from './levels.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
+/**
+ * The version of these messages (issue #32). 2: money is x1000 (a Jackal 100000, shown as 100K). Bump it whenever a page from before
+ * the change would misread a message; the server seats only a hello with the same `v`, and a page welcomed by another reloads.
+ */
+export const PROTOCOL_VERSION = 2;
+
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
 export const ROUTE_POINTS = 32; // points of a route sent at most
@@ -166,7 +176,8 @@ export function parseClientMessage(text) {
       if (m.token === undefined || m.token === null) token = null;
       else if (typeof m.token === 'string' && TOKEN.test(m.token)) token = m.token;
       else return null;
-      return isLevel(m.level) ? { type: 'hello', token, level: m.level } : { type: 'hello', token };
+      const v = Number.isSafeInteger(m.v) && m.v > 0 ? m.v : 1; // no v: a page from before protocol 2
+      return isLevel(m.level) ? { type: 'hello', token, level: m.level, v } : { type: 'hello', token, v };
     }
     case 'play':
     case 'playBot':

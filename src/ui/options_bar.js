@@ -11,12 +11,11 @@
 // Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
 // tappable: the caller gives the refused cue) while the money is short. A selected Workshop's line (structureStatus) says what it
 // builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
-import { repairCost, repairCostPerHp } from '../sim/repair.js';
-import { SIM_DT } from '../sim/drive.js';
-import { SLACK } from '../sim/money.js';
+import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
 
 export const OPTION_DEFS = [
@@ -49,7 +48,7 @@ export function optionButtons(units, defs = OPTION_DEFS) {
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${formatPrice(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
   }
   return out;
 }
@@ -59,7 +58,7 @@ const PHASE = { go: 1, in: 2, out: 3 };
 export function repairKey(u, money = Infinity) {
   const r = u.repair;
   if (!r) return 0;
-  if (r.phase === 'in' && money < RULES.repair.rate * SIM_DT * repairCostPerHp(u.kind) - SLACK) return 4e6; // the sim's own test: one step's cost
+  if (r.phase === 'in' && money < repairStepCost(u)) return 4e6; // the sim's own test: one step's cost
   return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
 }
 

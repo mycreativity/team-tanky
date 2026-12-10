@@ -24,7 +24,7 @@ before(async () => { level = await loadLevelFromDisk(ROOT, 'island_03'); });
 
 const fresh = (opts = {}) => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, ...opts });
-  m.money = [10000, 10000];
+  m.money = [1e7, 1e7];
   return m;
 };
 const live = (m, side) => m.tanks.filter((t) => t.side === side && t.hp > 0);
@@ -40,7 +40,7 @@ test('a buy pays at once, queues, and spawns nothing until its build time is ove
   const m = fresh({ opening: false });
   drainEvents(m);
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: true, queued: 1 });
-  assert.equal(m.money[0], 10000 - RULES.cost.light);
+  assert.equal(m.money[0], 1e7 - RULES.cost.light);
   assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'light' }]);
   const before = live(m, 0).length;
   const secs = stepUntil(m, () => live(m, 0).length > before, 30);
@@ -243,9 +243,9 @@ test('buy panel helpers: counts per kind, the head\'s progress, a full queue and
   assert.equal(pendingOf({ queue: ['light'], left: 1, ready: ['light', 'heavy'] }), 3, 'the match\'s own build state works too');
   assert.equal(pendingOf(null), 0);
   const s = { state: '', fill: 0 };
-  assert.equal(buyStateInto(1000, 2, 'light', s, RULES.buildQueueMax).state, 'queue');
-  assert.equal(buyStateInto(1000, 2, 'light', s, RULES.buildQueueMax - 1).state, 'ready');
-  assert.equal(buyStateInto(1000, RULES.unitCap, 'light', s, RULES.buildQueueMax).state, 'full', 'the limit comes first');
+  assert.equal(buyStateInto(1e6, 2, 'light', s, RULES.buildQueueMax).state, 'queue');
+  assert.equal(buyStateInto(1e6, 2, 'light', s, RULES.buildQueueMax - 1).state, 'ready');
+  assert.equal(buyStateInto(1e6, RULES.unitCap, 'light', s, RULES.buildQueueMax).state, 'full', 'the limit comes first');
 });
 
 test('the bot uses the same queue: it buys through orderBuy, one unit in the queue at a time, and stays within the cap', () => {
@@ -266,7 +266,7 @@ test('the bot uses the same queue: it buys through orderBuy, one unit in the que
 
 test('the bot counts a unit still driving out against the cap', () => {
   const m = fresh({ opening: false });
-  m.money = [0, 10000];
+  m.money = [0, 1e7];
   const bot = createBot(1, { seed: 5 });
   const have = live(m, 1).length;
   const extra = RULES.unitCap - have - 1;

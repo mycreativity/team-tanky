@@ -48,6 +48,8 @@
 //   browser releases it when the page is hidden), unless the time ran out.
 // The browser APIs are injectable, so the logic has Node tests (tests/client.test.js).
 
+import { PROTOCOL_VERSION } from './protocol.js';
+
 export const TOKEN_KEY = 'tanky.token';
 export const BACKOFF_FIRST = 0.5; // seconds
 export const BACKOFF_MAX = 5; // seconds
@@ -150,6 +152,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {(state: string, msg) => void} [opts.onState]  the lobby state of each welcome
  * @param {(open: boolean) => void} [opts.onConnection]  the socket opened or was lost
  * @param {() => void} [opts.onRestart]  welcomed again after the server went away for a redeploy (1001)
+ * @param {(protocol: number) => void} [opts.onOutdated]  welcomed by a server on another PROTOCOL_VERSION (issue #32): the page reloads
  * @param {string} [opts.level]  the level folder this page shows
  * @param {(level: string, info: {token: string|null, stored: boolean}) => boolean|void} [opts.onLevel]
  *   the match is on another level than `level` (once); return false when the page cannot move
@@ -161,7 +164,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  *   readonly connected: boolean, readonly attempt: number}}
  */
 export function connectGame({
-  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, level = null, onLevel, token: carried = null,
+  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, onOutdated, level = null, onLevel, token: carried = null,
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
@@ -200,7 +203,7 @@ export function connectGame({
       if (my !== gen) return;
       lastMessage = now();
       const token = readToken(storage) ?? lastToken;
-      const hello = token ? { type: 'hello', token } : { type: 'hello' };
+      const hello = token ? { type: 'hello', token, v: PROTOCOL_VERSION } : { type: 'hello', v: PROTOCOL_VERSION };
       if (level !== null) hello.level = level;
       sock.send(JSON.stringify(hello));
       onConnection?.(true);
@@ -245,6 +248,7 @@ export function connectGame({
         attempt = 0;
         if (typeof msg.token === 'string' && TOKEN.test(msg.token)) lastToken = msg.token;
         tokenStored = writeToken(storage, msg.token);
+        if (Number.isSafeInteger(msg.protocol) && msg.protocol !== PROTOCOL_VERSION) { onOutdated?.(msg.protocol); return; } // a new server: reload (issue #32)
         if (elsewhere(msg)) return;
         state = msg.state ?? null;
         wake((msg.side === 0 || msg.side === 1) && (state === 'waiting' || state === 'playing' || state === 'ended'));
