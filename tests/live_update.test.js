@@ -292,3 +292,34 @@ test('showUpdateNotice: one line, its text replaced on a second call', () => {
   assert.equal(a.attrs.role, 'status');
   assert.equal(a.textContent, 'The server has a broken update; try again later');
 });
+
+test('checkForUpdate: the plugin reports latest, the own id is something else (a stale or missing manifest) → none, no download', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: LATEST.bundleId });
+  const r = await checkForUpdate({ LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '', ownId: async () => 'f'.repeat(16) });
+  assert.deepEqual(r, { action: 'none' });
+  assert.deepEqual(LiveUpdate.names(), READS);
+});
+
+test('startLiveUpdates: the plugin\'s id matches latest though the own manifest hashes otherwise → no download, no reload', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: LATEST.bundleId });
+  const g = fakeApp(LiveUpdate, { manifest: '<html>index.html served for a missing file</html>' });
+  await startLiveUpdates({ g, getLobbyState: () => 'idle', notice: () => {} });
+  assert.deepEqual(LiveUpdate.names(), ['ready', ...READS]);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('checkForUpdate: after a rejected download the next check downloads again', async () => {
+  const LiveUpdate = fakeLiveUpdate({ downloadFails: true });
+  const args = { LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '' };
+  assert.deepEqual(await checkForUpdate(args), { action: 'none' });
+  assert.deepEqual(await checkForUpdate(args), { action: 'none' });
+  assert.equal(LiveUpdate.names().filter((n) => n === 'downloadBundle').length, 2);
+  assert.ok(!LiveUpdate.names().includes('setNextBundle'));
+});
+
+test('startLiveUpdates: store with the same protocol does not hold Play', async () => {
+  const LiveUpdate = fakeLiveUpdate({ versionCode: '1' });
+  let held = 0;
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, minShell: 2 } }), getLobbyState: () => null, notice: () => {}, holdPlay: () => held++ });
+  assert.equal(held, 0);
+});

@@ -18,7 +18,8 @@
 // The current bundle's id: getCurrentBundle() answers null for the built-in bundle, so the game
 // hashes its own manifest (capawesome-live-update-manifest.json is in every bundle) the way the
 // server does: the first 16 hex characters of the SHA-256 of its text. getCurrentBundle() is the
-// fallback when that file cannot be read.
+// fallback when that file cannot be read; and the bundle counts as current when either id matches
+// latest (a stale or missing manifest in a downloaded bundle must not download it again and again).
 // The plugin and every DOM effect come in as arguments (Node tests).
 
 import { isApp, plugin, serverBase } from './app.js';
@@ -76,7 +77,10 @@ export async function checkForUpdate({ LiveUpdate, fetchJson, protocol, base, ow
   const { versionCode } = (await LiveUpdate.getVersionCode()) ?? {};
   let latest = null;
   try { latest = latestOf(await fetchJson(`${base}/app/latest.json`)); } catch { latest = null; }
-  const current = (await ownId()) ?? reported;
+  // Current when either id matches: the plugin's is authoritative for a downloaded bundle (its own
+  // manifest file may be missing or not byte-identical); the own one covers the built-in bundle (null).
+  const own = await ownId();
+  const current = latest && (own === latest.bundleId || reported === latest.bundleId) ? latest.bundleId : own ?? reported;
   const { action } = decideUpdate({ current, latest, blocked: blocked ?? [], shell: Number(versionCode), protocol });
   if (action !== 'download') return { action };
   try {
