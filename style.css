@@ -141,12 +141,12 @@
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
-  --scrim-strong: rgba(10, 11, 12, 0.9);    /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
+  --scrim-strong: rgba(10, 11, 12, 0.96);   /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
   /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */
   --sheet-w: min(380px, 58%);
-  --debug-w: min(400px, 62%);
+  --debug-w: min(360px, 50%);             /* the right half stays free to tap and select under it */
   --tab-h: 34px;                            /* a tab in a sheet's head */
-  --chip-h: 30px;                           /* a choice chip in a sheet (quality, the debug layers) */
+  --chip-h: 36px;                           /* a choice chip in a sheet (quality, the debug layers) */
   --fade-more: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);  /* a scrolling body with more below */
   /* names from before the brand, still used by the developer pages (src/admin) */
   --ink: var(--on-glass);

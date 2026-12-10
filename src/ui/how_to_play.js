@@ -27,7 +27,7 @@ export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, st
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';
 /** The ring legend: the Controls tab's last card ("Rings: " is its title). */
-export const RINGS_NOTE = 'Rings: pale, on its way. Amber, attacking (dashed: no sight). Red, no route there.';
+export const RINGS_NOTE = 'Rings: yellow, on its way. Orange, attacking (dashed: no sight). Red, no route there.'; // the colours the island draws (src/ui/sides.js SELECT_COLOR, TARGET_COLOR)
 const RINGS_CARD = {
   title: 'Rings',
   text: RINGS_NOTE.replace(/^Rings: /, '').replace(/^./, (c) => c.toUpperCase()),
@@ -42,7 +42,7 @@ export function builtAt(kind) {
   return 'Built at the HQ';
 }
 /** The Tanks tab: a card per unit kind in the buy order. */
-export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the Workshop\./, '') })); // the card says where it is built
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the Workshop\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
 const WRECK = (x, y) => `<g class="htp-wreck" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><path d="M-5 -3L5 3M5 -3L-5 3"/></g>`;
@@ -184,8 +184,8 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     },
   };
   close.addEventListener('click', () => api.close());
-  // a tap beside the cards closes it: the sheet's edges, the empty head, the body's empty foot
-  const outside = new Set([root, panel, head, body, ...Object.values(tabs.panes)]);
+  // a tap beside the cards closes it: the sheet's edges and the body's empty foot
+  const outside = new Set([root, body, ...Object.values(tabs.panes)]); // not the head or the panel's padding: a tap that misses a tab keeps the sheet
   root.addEventListener('click', (e) => { if (outside.has(e.target)) api.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.isOpen()) api.close(); });
   return api;
