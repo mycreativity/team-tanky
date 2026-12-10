@@ -178,7 +178,7 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
   if (context === 'none') return;
   // bottom right: build tiles for a building, or for units the selection tile and the actions that apply to them
   const TS = 52, P = 6, G = 4, SL = status ? 22 : 0;
-  const n = context === 'building' ? 4 : 1 + actions.length;
+  const n = context === 'building' ? 4 : actions.length;
   const w = n * TS + (n - 1) * G + 2 * P, h = TS + 2 * P + SL;
   const dock = doc.frame({ parent: s, name: context === 'building' ? 'Dock/Build' : 'Dock/Actions', x: SW - w, y: SH - h, width: w, height: h,
     props: dockProps(dir, 'br', { height: h, width: w, sizingH: 'fixed' }) });
@@ -187,8 +187,8 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
   if (context === 'building') {
     UNITS.forEach(([pic, price], i) => doc.use(lib.buyTile, dock, P + i * (TS + G), P + SL, { props: { State: build[i] }, texts: build[i] === 'Locked' ? {} : { '120K': price }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
   } else {
-    doc.use(lib.selection, dock, P, P + SL, { texts: { '×3': `×${selected}` }, images: { Picture: doc.asset(`../../assets/ui/${pick}`) } });
-    actions.forEach(([key, state], i) => doc.use(lib[key], dock, P + (i + 1) * (TS + G), P + SL, { props: { State: state } }));
+    // only what the selection can do: the selection itself shows on the map (owner: a tile for it said nothing)
+    actions.forEach(([key, state], i) => doc.use(lib[key], dock, P + i * (TS + G), P + SL, { props: { State: state } }));
   }
 }
 

@@ -157,14 +157,6 @@ export function componentsPage(doc, dir) {
   // the Scorpion's own two (src/ui/options_bar.js): Deploy, a toggle that reads Fold when on, and Fire, on while aiming
   lib.deploy = actionTile('Tile/Deploy', 'deploy', { Default: 'Deploy', Active: 'Fold' }, ['Default', 'Active'], 480);
   lib.fire = actionTile('Tile/Fire', 'target', 'Fire', ['Default', 'Active'], 624);
-  // Selection: what is selected and how many, in the build tile's own form: the picture, then ×3
-  const ct = tileFrame('Tile/Selection', 336, 610);
-  if (dir.id === 'b') doc.set(ct, { fills: [{ type: 'radialGradient', stops: ['#575c62', '#25292d'], from: [0.5, 0.42], to: [0.5, 1.05] }] });
-  const cimg = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: ct, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
-  doc.step('image.adjust', { ids: [doc.ref(cimg)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
-  doc.rect({ parent: ct, name: 'Foot', x: 0, y: 34, width: TS, height: TS - 34, props: { fill: '#000000a6' } });
-  T('number', '×3', { parent: ct, name: 'Count', x: 0, y: 34, width: TS, size: 12, color: c['you-ink'], props: { textAlignHorizontal: 'center' } });
-  lib.selection = doc.component('Tile/Selection', ct);
 
   // ---- Health bar: Side
   label('Health bar · above a unit', 480, 500);

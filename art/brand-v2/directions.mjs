@@ -66,7 +66,7 @@ export const DIRECTIONS = [
     stroke: { hair: 1, icon: 2.5 },
     shape: 'chamfer', // panels: solid steel plates, chamfered corners, a light top edge
     motion: 'Plates slam in from 12 px with a 160 ms ease-out and a 1 px settle. Buttons press down 2 px.',
-    icon: 'Bold 2.5 px strokes, mitred joins, chunky like stamped metal.',
+    icon: 'Filled shapes on a 24 grid, holes cut out, no outlines: solid like stamped metal.',
     voice: { play: 'Into battle', bot: 'Fight the AI', waiting: 'Waiting for an enemy', win: 'Victory', lose: 'Defeat', draw: 'Stalemate', rematch: 'Fight again', loading: 'Loading the battlefield', tagline: 'Steel, smoke and one island.' },
   },
   {

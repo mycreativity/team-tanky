@@ -1,6 +1,8 @@
 // The shape language of each direction: how a panel, a button and an icon are drawn. Every helper
 // creates layers inside `parent` with the doc writer and returns the main layer's step name.
 
+import { ICONS_SOLID, EVENODD } from './icons_solid.mjs';
+
 export const ICONS = {
   menu: ['M4 7H20', 'M4 12H20', 'M4 17H20'],
   close: ['M6 6L18 18', 'M18 6L6 18'],
@@ -23,6 +25,12 @@ export const ICONS = {
 export function icon(doc, dir, name, parent, x, y, { size = 24, color } = {}) {
   const f = doc.frame({ parent, name: `icon/${name}`, x, y, width: size, height: size, props: { fill: 'none', clip: false } });
   const k = size / 24;
+  if (dir.id === 'b') { // filled, one shape, holes by even-odd (lib/icons_solid.mjs)
+    const scaled = ICONS_SOLID[name].replace(/-?\d+(\.\d+)?/g, (v) => String(+(Number(v) * k).toFixed(2)));
+    const v = doc.vector(scaled, { parent: f, x: 0, y: 0, props: { fill: color ?? dir.color.text, stroke: 'none' } });
+    if (EVENODD.has(name)) doc.step('vector.fillRule', { ids: [doc.ref(v)], rule: 'evenOdd' });
+    return f;
+  }
   const weight = dir.stroke.icon * Math.max(0.75, k);
   const cap = dir.id === 'c' ? 'round' : 'square';
   const join = dir.id === 'c' ? 'round' : 'miter';
@@ -53,7 +61,7 @@ export function panel(doc, dir, parent, x, y, w, h, { name = 'Panel', solid = fa
       fills: [{ type: 'linearGradient', stops: ['#30353a', '#1a1c1f'] }],
       cornerRadius: dir.radius.panel, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1.5, strokeAlign: 'outside', clip: false, ...(layout ?? {}),
     } });
-    doc.step('image.place', { path: doc.asset('img/tex-gunmetal.jpg'), target: doc.ref(p), mode: 'fill' });
+    // no texture: clean steel (owner, 10 December 2026)
     doc.effect(p, { type: 'innerShadow', color: '#ffffff2e', offset: [0, 1.5], radius: 0, spread: 0, visible: true, blend: 'normal' });
     doc.shadow(p, { y: 8, blur: 22, color: '#00000088' });
     return p;
