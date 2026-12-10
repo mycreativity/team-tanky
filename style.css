@@ -141,6 +141,13 @@
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
+  --scrim-strong: rgba(10, 11, 12, 0.96);   /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
+  /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */
+  --sheet-w: min(380px, 58%);
+  --debug-w: min(360px, 50%);             /* the right half stays free to tap and select under it */
+  --tab-h: 34px;                            /* a tab in a sheet's head */
+  --chip-h: 36px;                           /* a choice chip in a sheet (quality, the debug layers) */
+  --fade-more: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);  /* a scrolling body with more below */
   /* names from before the brand, still used by the developer pages (src/admin) */
   --ink: var(--on-glass);
   --ink-rgb: var(--on-glass-rgb);
@@ -455,43 +462,77 @@ button, input { font-family: inherit; }
   z-index: 21;
 }
 
-/* Below the menu button. Developer tools: not branded, but in the kit's colours. */
+/* ---- The debug panel (ui/debug_panel.js, issue #107): docked left, the full height of the screen, in tabs
+   (Stats, Quality, Overlays). Under the menu button (21), whose corner it leaves free: the head starts right
+   of it. The head stays; the body scrolls. ---- */
 #debug-panel {
   position: fixed;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + var(--tap) + var(--space-3));
-  left: max(var(--edge), env(safe-area-inset-left));
+  top: 0;
+  bottom: 0;
+  left: 0;
   z-index: 20;
-  /* A phone in landscape is about 340 to 390 px high: the panel scrolls rather than overflows. */
-  max-height: calc(100% - max(var(--edge), env(safe-area-inset-top)) - var(--tap) - var(--space-3) - max(var(--edge), env(safe-area-inset-bottom)));
   box-sizing: border-box;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: var(--space-2) var(--space-3);
-  background: rgba(var(--glass-rgb), 0.78);
+  width: var(--debug-w);
+  display: flex;
+  flex-direction: column;
+  padding-left: env(safe-area-inset-left);
+  background: var(--glass);
+  box-shadow: inset -1px 0 0 rgba(var(--shadow-rgb), 0.9), 8px 0 24px rgba(var(--shadow-rgb), 0.3);
   color: var(--on-glass);
-  font: 400 var(--text-xs)/1.35 var(--font-dev);
-  pointer-events: none;
-  border-radius: var(--radius-s);
+  font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
+  touch-action: none;
 }
 #debug-panel[hidden] { display: none; }
-#debug-panel pre { margin: 0 0 var(--space-2); font: inherit; }
-#debug-panel .debug-layers { pointer-events: auto; margin: 0 0 var(--space-2); }
-#debug-panel .debug-layer { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-1); }
-#debug-panel .debug-layer span { width: 7.5em; opacity: 0.75; }
-#debug-panel .debug-layer button {
-  min-width: var(--tap);
-  height: var(--avatar);
-  padding: 0 var(--space-3);
-  border: 1px solid rgba(var(--on-glass-rgb), 0.35);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+#debug-panel .debug-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) calc(var(--edge) + var(--tap) + var(--space-3));
+  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
 }
-#debug-panel .debug-layer button[aria-pressed="true"] { background: var(--on-glass); color: var(--glass-solid); border-color: var(--on-glass); cursor: default; }
-#debug-panel .debug-toggle { display: block; pointer-events: auto; cursor: pointer; }
-#debug-panel .debug-preset { padding-bottom: var(--space-1); margin-bottom: var(--space-2); border-bottom: 1px solid rgba(var(--on-glass-rgb), 0.25); }
+#debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; margin-left: calc(-1 * (var(--tap) + var(--space-3))); }
+#debug-panel .debug-title { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#debug-panel .debug-close {
+  display: flex; align-items: center; justify-content: center;
+  width: var(--tap); height: var(--tap); margin: 0; padding: 0; border: 0;
+  border-radius: var(--radius-tile); background: transparent; color: var(--on-glass); cursor: pointer; touch-action: manipulation;
+}
+#debug-panel .debug-close:active { background: rgba(var(--on-glass-rgb), 0.16); }
+#debug-panel .debug-body { padding: var(--space-3) var(--space-4) var(--space-4); }
+#debug-panel .debug-stats { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); margin: 0; font: var(--weight-body) var(--text-xs)/1.4 var(--font-mono); }
+#debug-panel .debug-stats dt { color: var(--on-glass-dim); }
+#debug-panel .debug-stats dd { margin: 0; overflow-wrap: anywhere; }
+#debug-panel .debug-stats dd.debug-warn { color: var(--accent); }
+#debug-panel .debug-note { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--on-glass-dim); }
+#debug-panel .debug-layer { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
+#debug-panel .debug-layer > span { flex: none; width: 6.5em; color: var(--on-glass-dim); font: var(--weight-number) var(--text-xs)/1 var(--font-mono); }
+#debug-panel .debug-preset > span { color: var(--accent); }
+#debug-panel .debug-choices { display: flex; flex-wrap: wrap; gap: 3px; }
+#debug-panel .debug-choices button {
+  height: var(--chip-h);
+  min-width: var(--avatar);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+  color: var(--on-glass);
+  font: var(--weight-number) var(--text-xs)/1 var(--font-mono);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#debug-panel .debug-choices button:active { background: rgba(var(--on-glass-rgb), 0.2); }
+#debug-panel .debug-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
+#debug-panel .debug-toggle {
+  display: flex; align-items: flex-start; gap: var(--space-4);
+  width: 100%; margin: 0; padding: var(--space-2) 0; border: 0;
+  background: transparent; color: var(--on-glass); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+}
+#debug-panel .debug-words { display: flex; flex-direction: column; gap: 2px; }
+#debug-panel .debug-name { font-size: var(--text-l); }
+#debug-panel .debug-what { font-size: var(--text-xs); color: var(--on-glass-dim); }
 
 /* Hidden unless ?debug or the "Show frame rate" setting: frame rate, frame time, pixel ratio and preset (main.js createHud). Top
    right; never catches a tap. */
@@ -1125,8 +1166,174 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   #play-overlay .start-links { margin-top: 0; }
 }
 
-/* ---- Leave match in the settings sheet (ui/leave_match.js, task 13): a wide row that asks first. ---- */
-#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; }
+/* ---- The settings sheet (ui/settings_sheet.js, issue #107): the menu button's dialog. A dimmed backdrop
+   over everything but the rotate notice (40), and the sheet docked right, the full height of the screen, in
+   tabs (Sound, Display, Game). The backdrop catches every tap, so none reaches the map, and a tap on it
+   closes the sheet. The head (title, close, tabs) stays; the body scrolls when a tab does not fit. ---- */
+#settings-sheet, #how-to-play {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--scrim);
+  touch-action: none;
+}
+#settings-sheet[hidden], #how-to-play[hidden] { display: none; }
+@keyframes sheet-from-right { from { opacity: 0; translate: var(--space-6) 0; } to { opacity: 1; translate: 0 0; } }
+#settings-sheet .sheet-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  width: var(--sheet-w);
+  display: flex;
+  flex-direction: column;
+  padding-right: env(safe-area-inset-right);
+  border-radius: 0;
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: inset 1px 0 0 rgba(var(--shadow-rgb), 0.9), -8px 0 24px rgba(var(--shadow-rgb), 0.35);
+  animation: sheet-from-right var(--enter) both;
+}
+#settings-sheet .sheet-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: max(var(--space-2), env(safe-area-inset-top)) var(--space-3) var(--space-4) var(--space-5);
+  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
+}
+#settings-sheet .sheet-head .sheet-tabs { grid-column: 1 / -1; margin-right: var(--space-2); }
+#settings-sheet h2, #how-to-play h2 { font-size: var(--text-title); line-height: 1.1; }
+/* :not(#none) lifts these to the icon tile rule's weight (its list holds two ids), so the later rule wins */
+#settings-sheet .sheet-close:not(#none) { background: transparent; box-shadow: none; color: var(--on-glass); }
+#settings-sheet .sheet-close:not(#none):active { background: rgba(var(--on-glass-rgb), 0.16); }
+
+/* Tabs in a sheet's head (ui/sheet_tabs.js): a sunk segmented bar; the chosen tab is a yellow plate. */
+.sheet-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-tile);
+  background: rgba(var(--shadow-rgb), 0.4);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+}
+.sheet-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--tab-h);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--on-glass);
+  font: var(--weight-label) var(--text-xs)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sheet-tab:active { background: rgba(var(--on-glass-rgb), 0.12); }
+.sheet-tab[aria-selected="true"] { background: var(--accent); color: var(--glass-solid); cursor: default; }
+.sheet-tab:focus-visible { outline: 2px solid var(--on-glass); outline-offset: -2px; }
+.sheet-pane[hidden] { display: none; }
+/* A sheet's body: it scrolls on its own, one finger; with more below it fades out over its last 28 px. */
+:is(#settings-sheet .sheet-body, #debug-panel .debug-body, #how-to-play .htp-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--on-glass-rgb), 0.5) transparent;
+}
+:is(#settings-sheet .sheet-body, #debug-panel .debug-body, #how-to-play .htp-body)[data-more] { -webkit-mask-image: var(--fade-more); mask-image: var(--fade-more); }
+
+#settings-sheet .sheet-rows { display: flex; flex-direction: column; padding: var(--space-1) var(--space-5) var(--space-5); }
+#settings-sheet .sheet-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex: none;
+  width: 100%;
+  min-height: var(--tap);
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--on-glass-rgb), 0.1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--on-glass);
+  font: var(--weight-body) var(--text-body)/1.2 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#settings-sheet button.sheet-row:active { background: rgba(var(--on-glass-rgb), 0.08); }
+#settings-sheet .sheet-label { flex: none; display: flex; align-items: center; gap: var(--space-3); }
+#settings-sheet .sheet-label .icon { color: var(--accent); }
+#settings-sheet .sheet-value { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+/* A slider: the part up to the value yellow, the rest a pale groove; a steel thumb. The row is the 44 px target. */
+#settings-sheet input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  height: var(--tap);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-bar); background: linear-gradient(to right, var(--accent) calc(var(--value, 0.5) * 100%), rgba(var(--on-glass-rgb), 0.22) 0); }
+#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
+#settings-sheet input[type="range"]::-moz-range-progress { height: var(--bar); border-radius: var(--radius-bar); background: var(--accent); }
+#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; margin-top: -10px; border: 0; border-radius: var(--radius-xs); background: var(--steel-top); box-shadow: inset 0 0 0 2px rgba(var(--shadow-rgb), 0.85), 0 1px 3px rgba(var(--shadow-rgb), 0.5); }
+#settings-sheet input[type="range"]::-moz-range-thumb { width: 20px; height: 26px; border: 0; border-radius: var(--radius-xs); background: var(--steel-top); box-shadow: inset 0 0 0 2px rgba(var(--shadow-rgb), 0.85), 0 1px 3px rgba(var(--shadow-rgb), 0.5); }
+#settings-sheet input[type="range"]:active::-webkit-slider-thumb { background: var(--accent-press); }
+/* A switch: off is a pale groove with a bone knob, on is a yellow plate with a dark knob. */
+:is(#settings-sheet .sheet-track, #debug-panel .debug-track, .kit-switch) {
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.22);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.6);
+}
+:is(#settings-sheet .sheet-track, #debug-panel .debug-track, .kit-switch)::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(var(--switch-h) - 6px);
+  height: calc(var(--switch-h) - 6px);
+  border-radius: var(--radius-xs);
+  background: var(--on-glass);
+}
+:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, #debug-panel .debug-toggle[aria-checked="true"] .debug-track, .kit-switch.is-selected) { background: var(--accent); box-shadow: none; }
+:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, #debug-panel .debug-toggle[aria-checked="true"] .debug-track, .kit-switch.is-selected)::after { left: calc(var(--switch-w) - var(--switch-h) + 3px); background: var(--glass-solid); }
+/* Quality: four chips beside the label, small enough for the narrowest sheet. */
+#settings-sheet .sheet-choices { display: flex; gap: 3px; }
+#settings-sheet .sheet-choices button {
+  height: var(--chip-h);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+  font: var(--weight-label) var(--text-xs)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+}
+#settings-sheet .sheet-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
+
+/* Leave match (ui/leave_match.js, task 13): the Game tab's last row, a red-edged button that asks first. */
+#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; border-bottom: 0; padding-top: var(--space-3); }
 #settings-sheet .sheet-leave[hidden] { display: none; }
 #settings-sheet .sheet-leave-buttons { display: flex; gap: var(--space-2); }
 #settings-sheet .sheet-leave-buttons button {
@@ -1135,118 +1342,23 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   min-width: var(--box-w);
   padding: 0 var(--space-5);
   border: 0;
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.1);
+  border-radius: var(--radius-tile);
+  background: rgba(var(--on-glass-rgb), 0.08);
   box-shadow: var(--outline);
   color: var(--on-glass);
-  font: var(--weight-label) var(--text-l)/1 var(--font-body);
+  font: var(--weight-display) var(--text-button)/1 var(--font-display);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
 }
 #settings-sheet .sheet-leave-buttons button[hidden] { display: none; }
-#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.28); }
-#settings-sheet .sheet-leave-confirm { background: var(--alert) !important; box-shadow: none !important; color: var(--glass-solid) !important; }
+#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.24); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-open { background: transparent; box-shadow: inset 0 0 0 2px var(--alert); color: var(--alert); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-open:active { background: rgba(var(--alert-rgb), 0.16); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-confirm { background: var(--alert); box-shadow: none; color: var(--glass-solid); }
 #settings-sheet .sheet-leave-note { flex-basis: 100%; color: var(--alert); font-size: var(--text-m); }
 #settings-sheet .sheet-leave-note[hidden] { display: none; }
-
-/* ---- The settings sheet (ui/settings_sheet.js): the menu button's dialog. A dimmed backdrop over
-   everything but the rotate notice (40) and a panel in the middle; the backdrop catches every tap,
-   so none reaches the map, and a tap on it closes the sheet. Two columns where there is room;
-   a phone in landscape (about 390 px high) scrolls the panel rather than overflow. Rows take
-   .sheet-row (a later task's row: sheet.addRow); .sheet-wide spans both columns. ---- */
-#settings-sheet, #how-to-play {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--scrim);
-  touch-action: none;
-}
-#settings-sheet[hidden], #how-to-play[hidden] { display: none; }
-#settings-sheet .sheet-panel {
-  box-sizing: border-box;
-  width: min(92vw, 660px);
-  max-height: calc(100% - 2 * var(--edge));
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  box-shadow: var(--hairline), var(--shadow-card);
-  animation: kit-enter var(--enter) both;
-}
-#settings-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
-#settings-sheet h2, #how-to-play h2 { font-size: var(--text-title); line-height: 1.1; }
-#settings-sheet .sheet-close, #how-to-play .htp-close { background: transparent; box-shadow: none; }
-:is(#settings-sheet .sheet-close, #how-to-play .htp-close):active { background: rgba(var(--on-glass-rgb), 0.16); }
-#settings-sheet .sheet-rows { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-6); }
-#settings-sheet .sheet-row {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--tap);
-  margin: 0;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-tile);
-  background: transparent;
-  color: var(--on-glass);
-  font: var(--weight-body) var(--text-body)/1.2 var(--font-body);
-  text-align: left;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-#settings-sheet button.sheet-row:active { background: rgba(var(--on-glass-rgb), 0.1); }
-#settings-sheet .sheet-wide { grid-column: 1 / -1; }
-#settings-sheet .sheet-label { flex: none; display: flex; align-items: center; gap: var(--space-3); }
-#settings-sheet .sheet-label .icon { color: var(--accent); }
-#settings-sheet .sheet-value { color: var(--on-glass-dim); font-size: var(--text-m); }
-/* A slider: a pale track and a lime thumb; the row is the 44 px target. */
-#settings-sheet input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1 1 0;
-  min-width: 0;
-  height: var(--tap);
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
-#settings-sheet input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
-#settings-sheet input[type="range"]:active::-webkit-slider-thumb { background: var(--on-glass); }
-/* A switch: off is pale, on is lime with a dark knob. */
-:is(#settings-sheet .sheet-track, .kit-switch) {
-  position: relative;
-  flex: none;
-  width: var(--switch-w);
-  height: var(--switch-h);
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.22);
-}
-:is(#settings-sheet .sheet-track, .kit-switch)::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: calc(var(--switch-h) - 6px);
-  height: calc(var(--switch-h) - 6px);
-  border-radius: var(--radius-round); corner-shape: round;
-  background: var(--on-glass);
-}
-:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected) { background: var(--accent); }
-:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected)::after { left: calc(var(--switch-w) - var(--switch-h) + 3px); background: var(--glass-solid); }
-#settings-sheet .sheet-choices { display: flex; gap: var(--space-3); }
-#settings-sheet .sheet-choices button[aria-pressed="true"] { cursor: default; }
-#settings-sheet .sheet-developer { margin-top: var(--space-3); border-top: 1px solid rgba(var(--on-glass-rgb), 0.2); border-radius: 0; font-size: var(--text-m); color: var(--on-glass-dim); }
-@media (max-width: 520px) {
-  #settings-sheet .sheet-rows { grid-template-columns: 1fr; }
-}
 
 /* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above [Box] and the
    side switch (bottom + the button + gap), under the buttons' layer (18) and catching no taps.
@@ -1285,36 +1397,58 @@ html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidd
 /* While a building is being placed its own line speaks: one bubble at a time. */
 html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }
 
-/* ---- The How to play card (ui/how_to_play.js): a dimmed backdrop and one panel, six drawings in two
-   rows of three, sized to fit 844 x 390 without scrolling. A tap on the backdrop closes it. ---- */
-#how-to-play { z-index: 36; }
+/* ---- How to play (ui/how_to_play.js, issue #107): the whole screen, its cards straight on the dimmed island, in
+   two tabs (Controls, Tanks). The head (title, tabs, close, the goal) stays; the cards scroll under it when
+   they do not fit. Columns follow the body's width: Controls 4 from about 800 px, 3 from 600, else 2; Tanks
+   5, 3, 2. A tap on the backdrop or below the cards closes it. ---- */
+#how-to-play { z-index: 36; background: var(--scrim-strong); }
 #how-to-play .htp-panel {
+  position: absolute;
+  inset: 0;
   box-sizing: border-box;
-  width: min(94vw, 780px);
-  max-height: calc(100% - 2 * var(--edge-s));
-  overflow-y: auto;
-  padding: var(--space-3) var(--space-5) var(--space-4);
-  box-shadow: var(--hairline), var(--shadow-card);
-  animation: kit-enter var(--enter) both;
+  display: flex;
+  flex-direction: column;
+  padding: 0 max(var(--space-4), env(safe-area-inset-right)) 0 max(var(--space-4), env(safe-area-inset-left));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: kit-fade var(--enter) both;
 }
-#how-to-play .htp-head { display: flex; align-items: center; gap: var(--space-4); }
-#how-to-play h2 { flex: none; }
-#how-to-play .htp-head p { flex: 1 1 0; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2) var(--space-5); }
-#how-to-play .htp-cell { display: flex; flex-direction: column; align-items: center; text-align: center; }
-#how-to-play .htp-art { height: 68px; }
-/* A phone in landscape: all seven drawings in two rows of four (the last one takes the two cells
-   that are left), so nothing scrolls. */
-@media (max-height: 430px) and (min-width: 700px) {
-  #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
-  #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
-  #how-to-play .htp-art { height: 52px; }
-  #how-to-play .htp-cell:last-child { grid-column: span 2; }
-  #how-to-play .htp-panel .htp-roles { margin-top: 0; }
+#how-to-play .htp-head {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 2px var(--space-4);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
 }
-#how-to-play h3 { margin: var(--space-1) 0 2px; font: var(--weight-label) var(--text-l)/1.2 var(--font-body); }
-#how-to-play .htp-cell p { margin: 0; font-size: var(--text-xs); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-xs); line-height: 1.3; text-align: center; color: var(--on-glass-dim); }
+#how-to-play .htp-head .sheet-tabs { width: 200px; }
+#how-to-play .htp-head .htp-close { margin-right: calc(-1 * var(--space-2)); }
+#how-to-play .htp-goal { grid-column: 1 / -1; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
+#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+#how-to-play :is(.htp-grid, .htp-tanks) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@container (min-width: 560px) { #how-to-play :is(.htp-grid, .htp-tanks) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 760px) {
+  #how-to-play .htp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #how-to-play .htp-tanks { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* A card: a steel plate with a lit top edge; its drawing or picture in a band across the top. */
+#how-to-play .htp-cell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--plate-edge);
+}
+#how-to-play .htp-art { display: flex; justify-content: center; flex: none; height: 40px; background: rgba(var(--shadow-rgb), 0.25); }
+#how-to-play .htp-art svg { width: auto; height: 100%; }
+#how-to-play h3 { margin: var(--space-2) var(--space-4) 2px; color: var(--accent); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#how-to-play .htp-cell p { margin: 0 var(--space-4) var(--space-2); font-size: var(--text-xs); line-height: 1.28; color: var(--on-glass); }
+#how-to-play .htp-picture { height: 84px; background: linear-gradient(var(--steel-light), var(--steel-light-foot)); }
+#how-to-play .htp-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#how-to-play .htp-tank-card h3 { margin-bottom: 2px; color: var(--on-glass); font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
+#how-to-play .htp-at { margin: 0 var(--space-4) var(--space-2); color: var(--accent); font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
 #how-to-play .htp-art svg { display: block; overflow: visible; fill: none; stroke: var(--on-glass); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #how-to-play .htp-you { stroke: var(--you); }
 #how-to-play .htp-enemy { stroke: var(--enemy); }
@@ -1329,9 +1463,6 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #how-to-play .htp-hp-left { stroke: var(--warn); opacity: 1; }
 #how-to-play .htp-mid { stroke: var(--on-glass); stroke-width: 1.4; }
 #how-to-play .htp-note text { fill: var(--on-glass); stroke: none; font: var(--weight-body) var(--text-xs) var(--font-body); text-anchor: middle; opacity: 0.8; }
-@media (max-width: 560px) {
-  #how-to-play .htp-grid { grid-template-columns: repeat(2, 1fr); }
-}
 
 /* ---- Edge markers (ui/edge_markers.js): over the canvas, inside the safe area, clear of the HUD and the buttons
    (the page slides them along the edge). Each is a 44 px tap target with a small glass pill: a dot and,
@@ -1535,11 +1666,6 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage #match-end .match-end-stats td { padding-top: 1px; }
 #kit .kit-stage #match-end .match-end-rematch { height: var(--tap); }
 #kit .kit-stage #match-end .level-choice { margin-top: var(--space-3); }
-#kit .kit-stage #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
-#kit .kit-stage #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
-#kit .kit-stage #how-to-play .htp-art { height: 52px; }
-#kit .kit-stage #how-to-play .htp-cell:last-child { grid-column: span 2; }
-#kit .kit-stage #how-to-play .htp-panel .htp-roles { margin-top: 0; }
 #kit .kit-stage #loading { gap: var(--space-3); }
 #kit .kit-stage #loading-mark { width: 56px; height: 56px; }
 #kit .kit-stage #play-overlay h1 { font-size: var(--text-wordmark-s); }

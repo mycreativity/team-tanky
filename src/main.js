@@ -802,7 +802,7 @@ async function main() {
     if (on && !panel) {
       panel = createDebugPanel({
         quality, preset: preset.name, presetSource: preset.source, grid,
-        onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset,
+        onGrid: setGrid, onQuality: reloadWithQuality, onPreset: reloadWithPreset, onClose: () => setPanel(false),
       });
     }
     panelOpen = on;
@@ -817,7 +817,7 @@ async function main() {
   // Online: [Leave match] (task 13) while this page holds a seat, with a confirmation; back to the start screen.
   if (!sandbox && play?.leave) {
     const leaveRow = createLeaveRow({ seated: () => play.seated, leave: () => play.leave(), closeSheet: () => sheet.close() });
-    sheet.addRow(leaveRow.element, { wide: true });
+    sheet.addRow(leaveRow.element, { wide: true, last: true }); // the Game tab's last row, under Developer
     sheet.onOpen(leaveRow.refresh);
     play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
   }

@@ -20,6 +20,9 @@ import { createMatchHud } from './match_hud.js';
 import { createPlayOverlay } from './play_overlay.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
+import { createLeaveRow } from './leave_match.js';
+import { createDebugPanel } from './debug_panel.js';
+import { PRESETS } from '../render/quality.js';
 import { createHud } from './hud.js';
 import { createBuyPanel } from './buy_panel.js';
 import { createBuildMode } from './build_mode.js';
@@ -359,24 +362,54 @@ function endCards(root) {
 }
 
 function sheets(root) {
-  const s = section(root, 'Sheets and screens', 'The settings sheet, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
+  const s = section(root, 'Sheets and screens', 'The settings sheet and the debug panel in their tabs, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
-  let box = stage(grid, 'The settings sheet: sliders, the quality choice, switches on and off, rows', 'light');
+  // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
+  // once plain and once asking.
   const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
-  const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
-  const rows = makeHintRows({ settings, hints: { reset() {} }, howToPlay: { open() {} }, closeSheet() {} });
-  for (const row of rows.rows) sheet.addRow(row);
-  sheet.open();
-  into(box, sheet.button, sheet.element);
+  const settingsIn = (caption, tab, asking = false) => {
+    const box = stage(grid, caption, 'light');
+    const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
+    const leave = createLeaveRow({ seated: () => true, leave: () => 'sent', closeSheet() {} });
+    sheet.addRow(leave.element, { wide: true, last: true });
+    const rows = makeHintRows({ settings, hints: { reset() {} }, howToPlay: { open() {} }, closeSheet() {} });
+    for (const row of rows.rows) sheet.addRow(row);
+    sheet.open();
+    sheet.tabs.select(tab);
+    if (asking) leave.element.querySelector('.sheet-leave-open').click();
+    into(box, sheet.button, sheet.element);
+    requestAnimationFrame(() => sheet.tabs.refresh());
+  };
+  settingsIn('The settings sheet: Sound (sliders; Haptics only where the phone can vibrate)', 'Sound');
+  settingsIn('The settings sheet: Display (the quality choice, switches off; Full screen where the browser has it)', 'Display');
+  settingsIn('The settings sheet: Game (rows, a switch on, Developer, Leave match)', 'Game');
+  settingsIn('The settings sheet: Game, Leave match asking first; the body scrolls', 'Game', true);
 
-  box = stage(grid, 'How to play', 'dark');
-  const how = createHowToPlay();
-  how.open();
-  into(box, how.element);
+  // The debug panel (Developer), one stage per tab.
+  for (const tab of ['Stats', 'Quality', 'Overlays']) {
+    const box = stage(grid, `The debug panel: ${tab}`, 'dark');
+    const panel = createDebugPanel({ quality: { ...PRESETS.high }, preset: 'high', presetSource: 'auto', grid: tab === 'Overlays' });
+    panel.setStats({ drawCalls: 412, triangles: 1843210, ratio: 2, maxRatio: 2, devicePixelRatio: 3, maxTextureSize: 16384, wearCell: 0.25,
+      samplers: { max: 14, limit: 16, worst: 'terrain' }, tank: '#3 heavy 6.20 m/s, grade +4 %, x0.86, target 21 in sight, hit 72 %' });
+    panel.tabs.select(tab);
+    into(box, panel.element);
+    requestAnimationFrame(() => panel.tabs.refresh());
+  }
 
+  // How to play, both tabs.
+  for (const tab of ['Controls', 'Tanks']) {
+    const box = stage(grid, `How to play: ${tab}`, 'dark');
+    const how = createHowToPlay();
+    how.open();
+    how.tabs.select(tab);
+    into(box, how.element);
+    requestAnimationFrame(() => how.tabs.refresh());
+  }
+
+  let box;
   const loadingIn = (b, error) => {
     const l = el('div', error ? 'is-error' : '', `
       <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72">
@@ -422,6 +455,7 @@ export async function openKitPage() {
   lobby(root);
   endCards(root);
   sheets(root);
+  for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();
   scrollTo(0, 0);
   await document.fonts?.ready;
