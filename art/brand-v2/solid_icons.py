@@ -68,6 +68,9 @@ ICONS = {
   'deploy': rect(1.5, 18.5, 17, 3) + pod(15, 17.5, 13, 5.6, 38) + rect(19.6, 7, 2.4, 7) + poly([(17, 8), (23.4, 8), (20.8, 3.5)]),
   'fold': rect(1.5, 18.5, 17, 3) + pod(16.5, 16.5, 14, 5.6, 0) + rect(19.6, 3, 2.4, 6.5) + poly([(17, 8.5), (23.4, 8.5), (20.8, 13)]),
   'lock': rect(4.5, 10.5, 15, 11) + poly(arc(12, 8.5, 5, 180, 360) + [(17, 10.5), (14.6, 10.5)] + arc(12, 8.5, 2.6, 360, 180) + [(9.4, 10.5), (7, 10.5)]) + rect(10.9, 13.5, 2.2, 5),
+  # the Workshop's upgrades (src/ui/options_bar.js): Upgrade, two chevrons up; Rocket rack, three rockets on a rail
+  'upgrade': poly([(3, 10), (12, 3), (21, 10), (21, 13.6), (12, 6.6), (3, 13.6)]) + poly([(3, 17.4), (12, 10.4), (21, 17.4), (21, 21), (12, 14), (3, 21)]),
+  'rack': rect(2, 19.5, 20, 2.5) + ''.join(rect(x, 8, 4, 9) + poly([(x, 8), (x + 2, 3), (x + 4, 8)]) + poly([(x - 1.2, 18.5), (x, 15), (x + 4, 15), (x + 5.2, 18.5)]) for x in (3, 10, 17)),
   'wreck': rect(2, 18, 20, 2.5) + poly([(5.5, 17.5), (8, 12.5), (16, 12.5), (18.5, 17.5)]) + circle(10, 8, 2.6) + circle(13.5, 5.5, 2) + circle(14.5, 9.5, 1.6),
 }
 # the clock face, the gear, the target and the alert carry holes: even-odd

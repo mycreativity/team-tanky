@@ -160,6 +160,9 @@ export function componentsPage(doc, dir) {
   // the Scorpion's own two (src/ui/options_bar.js): Deploy, a toggle that reads Fold when on, and Fire, on while aiming
   lib.deploy = actionTile('Tile/Deploy', { Default: 'deploy', Active: 'fold' }, { Default: 'Deploy', Active: 'Fold' }, ['Default', 'Active'], 480);
   lib.fire = actionTile('Tile/Fire', 'target', 'Fire', ['Default', 'Active'], 624);
+  // the Workshop's own (src/ui/options_bar.js): Upgrade at level 1, Rocket rack at level 2; the price under the icon, dimmed while short
+  lib.upgrade = actionTile('Tile/Upgrade', 'upgrade', '200K', ['Default', 'Disabled'], 336);
+  lib.rack = actionTile('Tile/Rocket rack', 'rack', '200K', ['Default', 'Disabled'], 768);
 
   // ---- Health bar: Side
   label('Health bar · above a unit', 480, 500);

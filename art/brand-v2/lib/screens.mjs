@@ -14,11 +14,11 @@ export function screensPage(doc, dir) {
   const dark = dir.id !== 'c';
   const img = (f) => doc.asset(`img/${f}`);
   const keyart = existsSync(img(`${dir.id}-keyart.jpg`)) ? img(`${dir.id}-keyart.jpg`) : null;
-  const board = doc.frame({ name: `${dir.name} · Screens`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 48 + (dir.id === 'b' ? 5 : 3) * (SH + 80) + 40, props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · Screens`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 48 + (dir.id === 'b' ? 6 : 3) * (SH + 80) + 40, props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Screens at 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
   // owner, 10 December 2026: the start screen picks its key art at random, each time it opens
   if (dir.id === 'b') {
-    const pool = doc.frame({ name: 'Start key art pool', x: 0, y: 48 + 5 * (SH + 80) + 80, width: 48 * 2 + SW * 2 + 40, height: 300, props: { fill: c.ground } });
+    const pool = doc.frame({ name: 'Start key art pool', x: 0, y: 48 + 6 * (SH + 80) + 80, width: 48 * 2 + SW * 2 + 40, height: 300, props: { fill: c.ground } });
     doc.text(dir, 'label', 'Start key art pool · one at random each time the start screen opens; every picture keeps its left 40 % calm', { parent: pool, x: 48, y: 24, color: c.accent });
     ['b-keyart', 'a-keyart', 'keyart-convoy', 'keyart-scorpion', 'keyart-salvage'].forEach((n, i) => {
       const f = doc.frame({ parent: pool, name: n, x: 48 + i * 348, y: 56, width: 332, height: 141, props: { fill: '#000000', clip: true } });
@@ -32,7 +32,7 @@ export function screensPage(doc, dir) {
   if (dir.id === 'b') doc.text(dir, 'text', 'Start screen: its key art is drawn at random from the pool of five (the strip below this page) each time the screen opens. Every picture keeps its left 40 % calm and dark, so the logo and menu sit the same on all of them. Loading shows the real level you are about to fight on.', { parent: board, x: 48 + SW + 40, y: 18, width: SW, size: 12, color: c['text-dim'] });
   const T = (role, s, o) => doc.text(dir, role, s, o);
   const slots = [[48, 80], [48 + SW + 40, 80], [48, 80 + SH + 80], [48 + SW + 40, 80 + SH + 80], [48, 80 + 2 * (SH + 80)], [48 + SW + 40, 80 + 2 * (SH + 80)],
-    [48, 80 + 3 * (SH + 80)], [48 + SW + 40, 80 + 3 * (SH + 80)], [48, 80 + 4 * (SH + 80)], [48 + SW + 40, 80 + 4 * (SH + 80)]];
+    [48, 80 + 3 * (SH + 80)], [48 + SW + 40, 80 + 3 * (SH + 80)], [48, 80 + 4 * (SH + 80)], [48 + SW + 40, 80 + 4 * (SH + 80)], [48, 80 + 5 * (SH + 80)], [48 + SW + 40, 80 + 5 * (SH + 80)]];
   let k = 0;
   const screen = (title, bg, { dim = 0, slot } = {}) => {
     const [x, y] = slots[slot ?? k++];
@@ -100,6 +100,34 @@ export function screensPage(doc, dir) {
     doc.use(lib.button, s, 32, 276, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: dir.voice.bot }, size: { width: 232, sizingH: 'fixed' } });
     doc.use(lib.button, s, 26, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'How to play' } });
     doc.use(lib.button, s, 150, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Settings' } });
+    doc.use(lib.profile, s, SW - 120, 0);
+  }
+
+  // ---------------------------------------------------------------- Waiting for an opponent (B)
+  // src/ui/play_overlay.js 'waiting': "Finding you an opponent…" over a progress mark that moves without filling (it tells nothing
+  // about when anyone joins), with the match's island. Behind it the island drifts, as on the start screen.
+  if (dir.id === 'b') {
+    const s = screen('Waiting for an opponent', img('bg-wide.jpg'), { dim: 0.55, slot: 10 });
+    const W = 460, H = 300, X = (SW - W) / 2, Y = (SH - H) / 2;
+    const card = panel(doc, dir, s, X, Y, W, H, { name: 'Waiting card', solid: true });
+    // the island of this match: its picture as a strip along the top of the card
+    const strip = doc.frame({ parent: card, name: 'Island', x: 0, y: 0, width: W, height: 64, props: { fill: '#000000', clip: true } });
+    doc.image(doc.asset('../../assets/levels/island_03.jpg'), { parent: strip, x: 0, y: -60, width: W, height: W * 0.5, name: 'Island picture' });
+    doc.rect({ parent: strip, x: 0, y: 0, width: W, height: 64, props: { fills: [{ type: 'linearGradient', stops: ['#00000000', '#000000cc'], from: [0.5, 0], to: [0.5, 1] }] } });
+    T('label', 'Tableland · 1 v 1 · up to 15 min', { parent: strip, x: 24, y: 40, color: c.accent });
+    // you, and the empty seat across from you
+    doc.use(lib.avatar, card, 70, 86, { props: { Side: 'You', Size: 'L' } });
+    T('label', 'Marten', { parent: card, x: 40, y: 164, width: 132, size: 13, case: 'original', tracking: '0%', color: c['you-ink'], props: { textAlignHorizontal: 'center' } });
+    T('display', 'VS', { parent: card, x: 0, y: 102, width: W, size: 34, color: c['text-dim'], props: { textAlignHorizontal: 'center' } });
+    const seat = doc.frame({ parent: card, name: 'Empty seat', x: W - 70 - 72, y: 86, width: 72, height: 72,
+      props: { fill: '#ffffff08', stroke: c.accent, strokeWeight: 1.5, dashes: [6, 5], cornerRadius: 8, cornerStyle: 'chamfer' } });
+    T('display', '?', { parent: seat, x: 0, y: 12, width: 72, size: 40, color: c.accent, props: { textAlignHorizontal: 'center' } });
+    T('label', 'Searching', { parent: card, x: W - 70 - 72 - 30, y: 164, width: 132, size: 13, case: 'original', tracking: '0%', color: c['text-dim'], props: { textAlignHorizontal: 'center' } });
+    // the progress mark: a yellow run that slides along the track and never fills it
+    const track = doc.frame({ parent: card, name: 'Searching mark', x: 40, y: 204, width: W - 80, height: 6, props: { fill: '#ffffff14', clip: true, cornerRadius: 1 } });
+    doc.rect({ parent: track, name: 'Run (slides, loops)', x: 150, y: 0, width: 90, height: 6, props: { fills: [{ type: 'linearGradient', stops: [`${c.accent}00`, c.accent, `${c.accent}00`], from: [0, 0.5], to: [1, 0.5] }] } });
+    T('text', 'Finding you an opponent… the crowd is restless.', { parent: card, x: 0, y: 222, width: W, size: 14, color: c.text, props: { textAlignHorizontal: 'center' } });
+    doc.use(lib.button, card, (W - 200) / 2, 248, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Play the computer instead' }, size: { width: 200, sizingH: 'fixed' } });
     doc.use(lib.profile, s, SW - 120, 0);
   }
 
@@ -308,7 +336,7 @@ const UNITS = [['tank_light.png', '60K'], ['tank_heavy.png', '120K'], ['tank_sal
 /** The match HUD on screen s. Docks touch the screen edge. context: none | building | units.
  *  build: per unit tile its State (Default, Selected, Short, Locked). */
 export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Selected', 'Default', 'Locked'], money = '201K', income = '+2.5K/s', units = '3/8', capped = false,
-  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, selected = '3', pick = 'tank_heavy.png', actions = [['repair', 'Default']], status = '', statusAlert = false } = {}) {
+  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, kinds = [0, 1, 2, 3], extra = [], selected = '3', pick = 'tank_heavy.png', actions = [['repair', 'Default']], status = '', statusAlert = false } = {}) {
   const c = dir.color, lib = LIB[dir.id];
   // a screen-wide row that pushes the dock against the right edge, whatever its width
   const row = doc.frame({ parent: s, name: 'Top row', x: 0, y: 0, width: SW, height: HUD_H, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', sizingH: 'fixed', sizingV: 'fixed' } });
@@ -326,8 +354,8 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
   if (context === 'none') return;
   // bottom right: build tiles for a building, or for units the selection tile and the actions that apply to them
   const TS = 52, P = 6, G = 4, SL = 0;
-  const n = context === 'building' ? 4 : actions.length;
-  const w = n * TS + (n - 1) * G + 2 * P, h = TS + 2 * P + SL;
+  const n = context === 'building' ? kinds.length + extra.length : actions.length;
+  const w = n * TS + (n - 1) * G + 2 * P + (context === 'building' && extra.length ? G : 0), h = TS + 2 * P + SL;
   const dock = doc.frame({ parent: s, name: context === 'building' ? 'Dock/Build' : 'Dock/Actions', x: SW - w, y: SH - h, width: w, height: h,
     props: dockProps(dir, 'br', { height: h, width: w, sizingH: 'fixed' }) });
   hudSurface(doc, dir, dock);
@@ -338,7 +366,10 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
     doc.shadow(st, { y: 0, blur: 6, color: '#000000b3' });
   }
   if (context === 'building') {
-    UNITS.forEach(([pic, price], i) => doc.use(lib.buyTile, dock, P + i * (TS + G), P + SL, { props: { State: build[i] }, texts: build[i] === 'Locked' ? {} : { '120K': price }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
+    // only the kinds bought at that building (HQ: all four; Workshop: Bison and Scorpion), then its own options (Workshop: Upgrade)
+    kinds.forEach((u, i) => { const [pic, price] = UNITS[u];
+      doc.use(lib.buyTile, dock, P + i * (TS + G), P + SL, { props: { State: build[i] }, texts: build[i] === 'Locked' ? {} : { '120K': price }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }); });
+    extra.forEach(([key, state], j) => doc.use(lib[key], dock, P + (kinds.length + j) * (TS + G) + G, P + SL, { props: { State: state } }));
   } else {
     // only what the selection can do: the selection itself shows on the map (owner: a tile for it said nothing)
     actions.forEach(([key, state], i) => doc.use(lib[key], dock, P + i * (TS + G), P + SL, { props: { State: state } }));
@@ -349,7 +380,7 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
 export function hudStatesPage(doc, dir) {
   const c = dir.color, lib = LIB[dir.id];
   const img = (f) => doc.asset(`img/${f}`);
-  const board = doc.frame({ name: `${dir.name} · HUD states`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 120 + 4 * (SH + 100), props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · HUD states`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 120 + 5 * (SH + 100), props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · HUD states through a match, 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
   doc.text(dir, 'text', 'One dock top right: the match (each side\'s bar is its share of all damage done so far, issue #103), then money and units, then the menu in the corner; it sits flush with the screen edge. Bottom right shows build tiles when an HQ or Workshop is selected and actions when units are selected; never both.', { parent: board, x: 48, y: 46, width: 1600, color: c['text-dim'] });
   const states = [
@@ -360,7 +391,9 @@ export function hudStatesPage(doc, dir) {
     ['5 · Under attack', 'bg-base.jpg', { context: 'none', toast: 'Your HQ is under attack', you: 0.34, enemy: 0.62 }, false],
     ['6 · Last minute, two Mules selected: repair and Automatic', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '2', pick: 'tank_salvage.png', actions: [['repair', 'Default'], ['auto', 'Active']] }, true],
     ['7 · Scorpion selected, deploying', 'bg-fight.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Default']], status: 'Deploying 40 %' }, true],
-    ['8 · Scorpion aiming: the view zooms out, tap ground you see', 'bg-wide.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Active']], status: 'Aim: tap ground you see', aim: true }, false],
+    ['8 · Scorpion aiming: the hexes it may fire at light up (seen now, beyond its minimum range)', 'bg-wide.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Active']], status: 'Aim: tap ground you see', aim: true }, false],
+    ['9 · Workshop selected: build Bison or Scorpion, or upgrade', 'bg-base.jpg', { context: 'building', kinds: [1, 3], build: ['Selected', 'Default'], extra: [['upgrade', 'Default']], status: 'Building: Bison 60 % · Queue: 2' }, false],
+    ['10 · Workshop level 2, short of money: Rocket rack', 'bg-base.jpg', { context: 'building', money: '120K', income: '+3.1K/s', kinds: [1, 3], build: ['Default', 'Short'], extra: [['rack', 'Disabled']] }, false],
   ];
   states.forEach(([title, bg, opts, fight], i) => {
     const x = 48 + (i % 2) * (SW + 40), y = 110 + Math.floor(i / 2) * (SH + 100);
@@ -370,6 +403,19 @@ export function hudStatesPage(doc, dir) {
     if (fight) fightHealth(doc, lib, s);
     if (opts.aim) { // the Scorpion's minimum range, a red ring around it, and a hint where it may fire
       doc.rect({ parent: s, name: 'Aim dim', x: 0, y: 0, width: SW, height: SH, props: { fill: '#0000004d' } });
+      // the targetable hexes (src/render/grid_overlay.js aim mode): the placement green, a quiet fill and a brighter edge, on the
+      // ground the side sees now; none inside the minimum range and none in the fog (here: the far right and the top band)
+      const R = 13, HX = R * 1.5, HY = R * Math.sqrt(3) * 0.55; // flat-top hexes, squashed for the camera's tilt
+      let d = ''; // path coordinates are the screen's own
+      for (let col = 0; col < 48; col++) for (let row = 0; row < 24; row++) {
+        const cx = 40 + col * HX, cy = 96 + row * HY + (col % 2 ? HY / 2 : 0);
+        if (cx > 700 || cy > 360 || cx < 60 + 40 * Math.max(0, 1 - (cy - 96) / 160)) continue; // not over the sea on the left
+        if (((cx - 410) / 124) ** 2 + ((cy - 215) / 76) ** 2 < 1) continue; // inside the minimum range
+        if (cx > 560 + 60 * Math.sin(cy / 40)) continue; // the fogged edge, not a straight line
+        const pts = [0, 60, 120, 180, 240, 300].map((a) => [cx + (R - 1.5) * Math.cos(a * Math.PI / 180), cy + (R - 1.5) * 0.55 * Math.sin(a * Math.PI / 180)]);
+        d += 'M' + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
+      }
+      doc.vector(d, { parent: s, x: 0, y: 0, props: { name: 'Aim hexes', fill: '#4de66129', stroke: '#8bee98a6', strokeWeight: 1 } });
       doc.ellipse({ parent: s, name: 'Min range', x: 300, y: 150, width: 220, height: 130, props: { fill: '#f05a4414', stroke: c.alert, strokeWeight: 2, dashes: [8, 6] } });
       doc.ellipse({ parent: s, name: 'Scorpion', x: 404, y: 210, width: 12, height: 12, props: { fill: c['you-ink'], stroke: '#000000', strokeWeight: 1 } });
     }
