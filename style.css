@@ -263,7 +263,7 @@ button, input { font-family: inherit; }
 @keyframes kit-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* The primary button: lime, the worn display face in capitals, a glow. One per screen. */
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary) {
   box-sizing: border-box;
   height: var(--control-l);
   min-width: 180px;
@@ -281,12 +281,12 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:active, .is-pressed) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:active, .is-pressed) {
   background: var(--accent-press);
   box-shadow: 0 0 0 1.5px var(--accent-press);
   translate: 0 1px;
 }
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:disabled, .is-disabled) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:disabled, .is-disabled) {
   background: rgba(var(--on-glass-rgb), 0.14);
   box-shadow: none;
   color: var(--on-glass-dim);
@@ -295,7 +295,7 @@ button, input { font-family: inherit; }
 }
 
 /* The secondary button: a glass pill with a pale edge; the chosen one of a group is filled. */
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary) {
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary) {
   box-sizing: border-box;
   height: var(--tap);
   min-width: var(--box-w);
@@ -311,13 +311,13 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is([aria-pressed="true"], .is-selected) {
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is([aria-pressed="true"], .is-selected) {
   background: var(--on-glass);
   box-shadow: none;
   color: var(--glass-solid);
 }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
 /* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
@@ -373,7 +373,7 @@ button, input { font-family: inherit; }
   box-shadow: var(--hairline);
   color: var(--on-glass);
 }
-:is(#play-overlay .play-card, #match-end .match-end-card, .kit-card) {
+:is(#play-overlay .play-card, #match-end .match-end-card, #android-guide .guide-card, .kit-card) {
   background: var(--glass);
   border-radius: var(--radius-bubble);
   box-shadow: var(--hairline), var(--shadow-card);
@@ -414,7 +414,7 @@ button, input { font-family: inherit; }
   background: var(--host) center / 135% no-repeat;
 }
 /* A title in the worn display face: capitals only. */
-:is(#play-overlay h1, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, .match-banner-name, .kit-title) {
+:is(#play-overlay h1, #android-guide h2, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, .match-banner-name, .kit-title) {
   margin: 0;
   font-family: var(--font-display);
   font-weight: var(--weight-display);
@@ -1893,3 +1893,68 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-ring { width: 62px; height: 40px; border-radius: var(--radius-round); corner-shape: round; border: 2px solid var(--select); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--select) 50%, transparent) 0 2px, transparent 2px 7px); }
 #kit .kit-ring-target { border-color: var(--target); background: none; }
 #kit .kit-box-select { width: 80px; height: 46px; box-sizing: border-box; border: 1.5px solid var(--you); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--you) 14%, transparent); }
+
+/* ---- The Android install guide (ui/android_guide.js, #119): a card over the start screen. Over the rotate
+   screen (40) and the loading screen (35), so it is the first thing an Android browser shows, also upright.
+   The layer takes every tap, so the start screen behind it cannot be pressed. ---- */
+#android-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  background: var(--scrim);
+  overflow: auto;
+  animation: kit-fade var(--enter) both;
+}
+#android-guide[hidden] { display: none; }
+#android-guide .guide-card {
+  box-sizing: border-box;
+  width: min(100%, 520px);
+  max-height: 100%;
+  margin: auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: kit-enter var(--enter) both;
+}
+#android-guide h2 { margin: 0; font-size: var(--text-banner); line-height: 1; }
+#android-guide .guide-steps {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: guide;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+  font-size: var(--text-l);
+  line-height: 1.3;
+  color: var(--on-glass);
+}
+#android-guide .guide-steps li { display: flex; align-items: baseline; gap: var(--space-3); counter-increment: guide; }
+#android-guide .guide-steps li::before {
+  content: counter(guide);
+  flex: none;
+  width: 1.6em;
+  text-align: center;
+  color: var(--accent);
+  font: var(--weight-display) var(--text-l)/1.3 var(--font-display);
+}
+#android-guide .guide-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); }
+#android-guide .guide-download { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+#android-guide .guide-browser { height: var(--control-l); }
+#android-guide .guide-version { margin: var(--space-3) 0 0; min-height: 1.2em; font-size: var(--text-m); color: var(--on-glass-dim); }
+@media (max-height: 500px) {
+  #android-guide { padding: var(--space-2); }
+  #android-guide .guide-card { padding: var(--space-4) var(--space-5); width: min(100%, 640px); }
+  #android-guide h2 { font-size: var(--text-wordmark-s); }
+  #android-guide .guide-steps { margin-top: var(--space-3); gap: var(--space-1); }
+  #android-guide .guide-buttons { margin-top: var(--space-3); }
+  #android-guide .guide-version { margin-top: var(--space-2); }
+}
