@@ -68,7 +68,7 @@ FOOT_DROP = 1.2  # as base_hq.py: the plinth reaches this far below the floor (s
 FLOOR = 0.12
 HY0, HY1 = -2.0, 6.0  # the hangar across (Blender y; v -6..+2)
 YY0, YY1 = -6.0, -2.0  # the yard strip / annex (v +2..+6)
-WALL, ROOF_TOP = 4.9, 5.4  # eaves clear the tallest unit (the Mule's jib 4.4 m, story 13)  # the hangar's eaves and the sawtooth's ridges
+WALL, ROOF_TOP = 4.9, 5.6  # eaves clear the tallest unit (the Mule's jib 4.4 m, story 13)  # the hangar's eaves and the sawtooth's ridges
 ANNEX_WALL, ANNEX_TOP = 3.0, 4.0
 BUILD_DOOR = {"y": 2.0, "w": 5.0, "h": 4.6}  # doors.js: u +7, v -2
 REPAIR_DOOR = {"x": -2.0, "w": 5.0, "h": 4.6}  # doors.js: u -2, v -6 (Blender y +6)
@@ -97,63 +97,151 @@ def concrete(tone=CONCRETE, ao_lo=0.5):
     return sh
 
 
+def rrect(hx, hy, r, k, cx=0.0, cy=0.0):
+    """A rounded rectangle in the plane, counter-clockwise: half sizes hx, hy round (cx, cy), the corners rounded with radius `r`
+    in `k` segments; and the crease set for shapes.loft that keeps the straight sides flat and the corners round (a point 1 cm
+    in from each end of every side, creased). r = 0: a plain rectangle, every edge sharp."""
+    if r <= 0.0:
+        return [(cx + hx, cy + hy), (cx - hx, cy + hy), (cx - hx, cy - hy), (cx + hx, cy - hy)], {0, 1, 2, 3}
+    pts, crease = [], set()
+    quads = ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0))
+    for q, (qx, qy, a0) in enumerate(quads):
+        ox, oy = cx + qx * (hx - r), cy + qy * (hy - r)
+        arc = [(ox + r * math.cos(math.radians(a0 + 90.0 * j / k)), oy + r * math.sin(math.radians(a0 + 90.0 * j / k))) for j in range(k + 1)]
+        nx, ny, _ = quads[(q + 1) % 4]
+        nxt = (cx + nx * (hx - r) + r * math.cos(math.radians(a0 + 90.0)), cy + ny * (hy - r) + r * math.sin(math.radians(a0 + 90.0)))
+        e = arc[-1]
+        d = math.hypot(nxt[0] - e[0], nxt[1] - e[1])
+        ux, uy = (nxt[0] - e[0]) / d, (nxt[1] - e[1]) / d
+        pts += arc
+        crease |= {len(pts), len(pts) + 1}
+        pts += [(e[0] + ux * 0.01, e[1] + uy * 0.01), (nxt[0] - ux * 0.01, nxt[1] - uy * 0.01)]
+    return pts, crease
+
+
+def block(g, rings, part, shader, r, k, soft=(), close_ends=True):
+    """A loft of rounded-rectangle rings stacked up z: `rings` [(z, hx, hy, cx, cy)], the corners radius `r` in `k` segments
+    (r = 0: sharp); the bands after ring k in `soft` are bevel bands (soft normals)."""
+    sections, crease = [], set()
+    for z, hx, hy, cx, cy in rings:
+        pts, crease = rrect(hx, hy, r, k, cx, cy)
+        sections.append([Vector((x, y, z)) for x, y in pts])
+    return tanks.loft_bands(g, sections, part, shader, soft=soft, close_ends=close_ends, crease=crease)
+
+
 def plinth(g, far):
+    """The concrete slab with a chamfered edge on sloped earth sides reaching FOOT_DROP below the floor."""
     hw = WIDTH / 2
-    add_hull(g, [Vector((sx * L, sy * hw, FLOOR)) for sx in (-1, 1) for sy in (-1, 1)]
-             + [Vector((sx * (L + 0.05), sy * (hw + 0.05), -0.1)) for sx in (-1, 1) for sy in (-1, 1)], P_GROUND, concrete())
-    add_hull(g, [Vector((sx * (L + 0.05), sy * (hw + 0.05), -0.1)) for sx in (-1, 1) for sy in (-1, 1)]
-             + [Vector((sx * (L + 0.9), sy * (hw + 0.9), -FOOT_DROP)) for sx in (-1, 1) for sy in (-1, 1)], P_GROUND, concrete(EARTH, 0.6))
+    r, k = (0.0, 1) if far else (0.3, 2)
+    block(g, [(-FOOT_DROP, L + 0.9, hw + 0.9, 0, 0), (-0.1, L + 0.06, hw + 0.06, 0, 0)], P_GROUND, concrete(EARTH, 0.6), r, k, close_ends=False)
+    rings = [(-0.1, L + 0.06, hw + 0.06, 0, 0), (FLOOR - 0.05, L + 0.06, hw + 0.06, 0, 0), (FLOOR, L, hw, 0, 0)]
+    block(g, rings[1:] if far else rings, P_GROUND, concrete(), r, k, soft=() if far else (1,))
 
 
-def sawtooth(g, y0, y1, wall, top, teeth, pt, glass, far):
-    """Walls from FLOOR to `wall` over x -L..L, y0..y1, and `teeth` sawtooth roof prisms rising to `top` (glazed faces to +x)."""
-    add_hull(g, [Vector((x, y, z)) for x in (-L, L) for y in (y0, y1) for z in (FLOOR, wall)], P_PAINT, pt)
+def tooth_ring(x0, x1, base, top, y, n):
+    """A sawtooth roof's section at `y`: from the low eave at x0 a curved slope (n points) up to the crest at x1, the glazed face
+    down to `base`. Ring points and the crease set (the eave, the crest, the face's foot)."""
+    pts = [Vector((x0 + (x1 - x0) * t, y, base + (top - base) * math.sin(t * math.pi / 2))) for t in (j / (n - 1) for j in range(n))]
+    return pts + [Vector((x1, y, base))], {0, n - 1, n}
+
+
+def sawtooth(g, y0, y1, base, top, teeth, pt, far):
+    """`teeth` northlight roofs over x -L..L between y0 and y1, overhanging 0.15 at the gables: curved slopes up to crests
+    at their front (+x), the glazed faces under the crests."""
     step = LENGTH / teeth
+    glass = glow(tanks.GLASS)
     for i in range(teeth):
         x0, x1 = -L + i * step, -L + (i + 1) * step
-        add_hull(g, [Vector((x0, y, wall)) for y in (y0 - 0.15, y1 + 0.15)] + [Vector((x1, y, wall)) for y in (y0 - 0.15, y1 + 0.15)]
-                 + [Vector((x1, y, top)) for y in (y0 - 0.15, y1 + 0.15)], P_PAINT, pt)
-        if not far:
-            box_at(g, (x1 - 0.03, (y0 + y1) / 2, (wall + top) / 2 + 0.05), (0.05, y1 - y0 - 0.6, (top - wall) * 0.7), P_METAL, glass)
+        secs, crease = [], set()
+        for y in (y0 - 0.15, y1 + 0.15):
+            ring, crease = tooth_ring(x0, x1, base, top, y, 3 if far else 7)
+            secs.append(ring)
+        shapes.loft(g, secs, P_PAINT, pt, crease=crease)
+        box_at(g, (x1 + 0.02, (y0 + y1) / 2, (base + top) / 2 + 0.02), (0.04, y1 - y0 - 0.5, (top - base) * 0.66), P_METAL, glass)
 
 
-def door_opening(g, centre, size):
-    box_at(g, centre, size, P_METAL, metal(DOOR_DARK, 0.9))
+def roof_z(x, teeth=3, base=None, top=None):
+    """The height of the hangar's roof at x (its curved slopes)."""
+    base, top = WALL if base is None else base, ROOF_TOP if top is None else top
+    step = LENGTH / teeth
+    t = ((x + L) % step) / step
+    return base + (top - base) * math.sin(t * math.pi / 2)
+
+
+def door_frame(g, axis, centre_y, w, h, x_face, mt, housing):
+    """Posts either side of a door opening and the round housing the roller door rolls into over it; `axis` 'x': a door in
+    the wall facing +x at x = x_face, its middle at y = centre_y; 'y': in the wall facing +y at y = x_face, its middle at x = centre_y."""
+    def at(u, out, z):  # along the wall, out of it, up
+        return (x_face + out, u, z) if axis == "x" else (u, x_face + out, z)
+
+    def size(su, so, sz):
+        return (so, su, sz) if axis == "x" else (su, so, sz)
+
+    for s in (-1, 1):
+        shapes.bevel_box(g, at(centre_y + s * (w / 2 + 0.16), 0.1, FLOOR + h / 2), size(0.32, 0.2, h), P_METAL, mt, bevel=0.04)
+    if housing:
+        a, b = at(centre_y - w / 2 - 0.3, 0.24, FLOOR + h + 0.12), at(centre_y + w / 2 + 0.3, 0.24, FLOOR + h + 0.12)
+        shapes.tube(g, a, b, 0.2, 16, P_PAINT, paint(grime=0.1, ao_lo=0.6))
+
+
+def lamp(g, at, n=12):
+    """A wall lamp: a bracket out of the wall and a round shade looking down, its glass glowing; `at` the shade's top."""
+    x, y, z = at
+    shapes.revolve(g, (x, y, z), (0, 0, -1), [(0.07, 0.0), (0.2, 0.13), (0.22, 0.17, True), (0.15, 0.17)], n, P_METAL, metal(tanks.METAL), cap_top=False)
+    shapes.revolve(g, (x, y, z), (0, 0, -1), [(0.15, 0.17)], n, P_METAL, glow(tanks.LAMP))
 
 
 def hangar(g, far):
     pt = paint(grime=0.22, ao_lo=0.5)
-    sawtooth(g, HY0, HY1, WALL, ROOF_TOP, 3, pt, glow(tanks.GLASS), far)
+    hy, cy = (HY1 - HY0) / 2, (HY0 + HY1) / 2
+    if far:
+        block(g, [(FLOOR, L, hy, 0, cy), (WALL, L, hy, 0, cy)], P_PAINT, pt, 0.0, 1, close_ends=False)
+    else:  # walls with round vertical corners, a chamfer under the eaves
+        block(g, [(FLOOR, L, hy, 0, cy), (WALL - 0.1, L, hy, 0, cy), (WALL, L - 0.06, hy - 0.06, 0, cy)], P_PAINT, pt, 0.3, 3, soft=(1,),
+              close_ends=False)
+    sawtooth(g, HY0, HY1, WALL, ROOF_TOP, 3, pt, far)
     # the dark openings behind the roller doors (the doors are their own nodes)
-    d = BUILD_DOOR
-    door_opening(g, (L + 0.02, d["y"], FLOOR + d["h"] / 2), (0.04, d["w"], d["h"]))
-    r = REPAIR_DOOR
-    door_opening(g, (r["x"], HY1 + 0.02, FLOOR + r["h"] / 2), (r["w"], 0.04, r["h"]))
+    d, r = BUILD_DOOR, REPAIR_DOOR
+    dark = metal(DOOR_DARK, 0.9)
+    box_at(g, (L + 0.02, d["y"], FLOOR + d["h"] / 2), (0.04, d["w"], d["h"]), P_METAL, dark)
+    box_at(g, (r["x"], HY1 + 0.02, FLOOR + r["h"] / 2), (r["w"], 0.04, r["h"]), P_METAL, dark)
     if far:
         return
-    # door frames: lintels and posts in metal
     mt = metal(tanks.METAL)
-    box_at(g, (L + 0.08, d["y"], FLOOR + d["h"] + 0.15), (0.16, d["w"] + 0.5, 0.3), P_METAL, mt)
-    for s in (-1, 1):
-        box_at(g, (L + 0.08, d["y"] + s * (d["w"] / 2 + 0.15), FLOOR + d["h"] / 2), (0.16, 0.3, d["h"]), P_METAL, mt)
-        box_at(g, (r["x"] + s * (r["w"] / 2 + 0.15), HY1 + 0.08, FLOOR + r["h"] / 2), (0.3, 0.16, r["h"]), P_METAL, mt)
-    box_at(g, (r["x"], HY1 + 0.08, FLOOR + r["h"] + 0.15), (r["w"] + 0.5, 0.16, 0.3), P_METAL, mt)
-    # a lamp over each door, a small man door in the front wall beside the big one
-    box_at(g, (L + 0.2, d["y"], WALL - 0.1), (0.2, 0.6, 0.14), P_METAL, glow(tanks.LAMP))
-    box_at(g, (r["x"], HY1 + 0.2, r["h"] + 0.5), (0.6, 0.2, 0.14), P_METAL, glow(tanks.LAMP))
-    box_at(g, (L + 0.03, 5.2, FLOOR + 1.0), (0.06, 0.9, 2.0), P_METAL, metal(DOOR_DARK))
-    # the gantry crane rail over the front apron: two brackets on the roof edge, a beam sticking out
-    for y in (0.0, 4.0):
-        board(g, (L - 0.6, y, WALL), (L + 1.4, y, WALL + 0.9), 0.18, 0.18, Vector((0, 1, 0)), P_METAL, mt)
-    box_at(g, (L + 1.3, 2.0, WALL + 0.95), (0.25, 5.0, 0.25), P_METAL, metal(tanks.METAL_LIGHT))
-    box_at(g, (L + 1.3, 2.3, WALL + 0.55), (0.35, 0.5, 0.5), P_METAL, mt)  # the trolley
-    # roof vents
-    for x in (-4.5, 0.2):
-        cyl(g, (x, 4.6, WALL + 0.4), (x, 4.6, WALL + 1.0), 0.32, 0.26, 8, P_METAL, mt)
+    door_frame(g, "x", d["y"], d["w"], d["h"], L, mt, True)
+    door_frame(g, "y", r["x"], r["w"], r["h"], HY1, mt, True)
+    # steel columns on the back and side walls (their shadows give the long walls depth; panel seams are for the mask)
+    for y in (0.0, 2.0, 4.0):
+        shapes.bevel_box(g, (-L - 0.1, y, (FLOOR + WALL) / 2), (0.2, 0.3, WALL - FLOOR - 0.12), P_METAL, mt, bevel=0.04)
+    for x in (-6.0, 2.2, 4.6):
+        shapes.bevel_box(g, (x, HY1 + 0.1, (FLOOR + WALL) / 2), (0.3, 0.2, WALL - FLOOR - 0.12), P_METAL, mt, bevel=0.04)
+    for x in (-4.6, 0.0, 4.6):
+        shapes.bevel_box(g, (x, HY0 - 0.1, (FLOOR + WALL) / 2), (0.3, 0.2, WALL - FLOOR - 0.12), P_METAL, mt, bevel=0.04)
+    # the gutter along the back eave, downpipes at its ends
+    lite = metal(tanks.METAL_LIGHT)
+    shapes.tube(g, (-L - 0.14, HY0 - 0.15, WALL - 0.02), (-L - 0.14, HY1 + 0.15, WALL - 0.02), 0.1, 10, P_METAL, lite)
+    for y in (HY0 + 0.35, HY1 - 0.35):
+        shapes.tube(g, (-L - 0.14, y, FLOOR + 0.05), (-L - 0.14, y, WALL - 0.05), 0.07, 10, P_METAL, lite)
+    # lamps beside the doors, a man door in the front wall beside the big one
+    lamp(g, (L + 0.32, d["y"] - d["w"] / 2 - 0.75, 3.9))
+    lamp(g, (r["x"] + r["w"] / 2 + 0.75, HY1 + 0.32, 3.9))
+    shapes.bevel_box(g, (L + 0.04, 5.2, FLOOR + 1.05), (0.08, 0.95, 2.1), P_METAL, metal(DOOR_DARK), bevel=0.03)
+    # the gantry crane over the front apron: two struts from the eaves, a beam across, its trolley
+    for y in (0.2, 3.8):
+        a, b = Vector((L - 0.1, y, WALL - 0.6)), Vector((L + 1.3, y, WALL + 0.62))
+        mid, dv = (a + b) / 2, b - a
+        rot = Matrix.Rotation(-math.atan2(dv.z, dv.x), 3, "Y")
+        shapes.bevel_box(g, mid, (dv.length, 0.2, 0.2), P_METAL, mt, bevel=0.04, rot=rot)
+    shapes.bevel_box(g, (L + 1.3, 2.0, WALL + 0.75), (0.26, 5.2, 0.26), P_METAL, metal(tanks.METAL_LIGHT), bevel=0.05)
+    shapes.bevel_box(g, (L + 1.3, 2.6, WALL + 0.42), (0.42, 0.55, 0.4), P_METAL, mt, bevel=0.06)
+    # mushroom vents on the first two slopes
+    for x, y in ((-4.2, 4.4), (0.5, 4.4)):
+        z = roof_z(x) - 0.08
+        shapes.revolve(g, (x, y, z), UP, [(0.17, 0.0), (0.17, 0.3, True), (0.32, 0.36), (0.32, 0.42), (0.18, 0.5)], 16, P_METAL, mt)
 
 
 def yard(g, far):
-    """The level-1 yard strip: a painted concrete pad and a low fence; the annex (lvl2) stands on it."""
+    """The level-1 yard strip: a dark concrete pad with its markings and a low pipe fence; the annex (lvl2) stands on it."""
     box_at(g, (0, (YY0 + YY1) / 2, FLOOR + 0.01), (LENGTH - 0.4, YY1 - YY0 - 0.3, 0.02), P_GROUND, concrete(CONCRETE_DARK))
     if far:
         return
@@ -162,91 +250,144 @@ def yard(g, far):
         box_at(g, (x, (YY0 + YY1) / 2, FLOOR + 0.025), (0.12, 3.0, 0.01), P_METAL, mk)
     box_at(g, (0, YY0 + 0.45, FLOOR + 0.025), (LENGTH - 1.0, 0.12, 0.01), P_METAL, mk)
     fence = metal(tanks.METAL_LIGHT)
-    xs = [-L + 0.15 + i * (LENGTH - 0.3) / 6 for i in range(7)]
-    for x in xs:
-        box_at(g, (x, YY0 + 0.15, FLOOR + 0.6), (0.1, 0.1, 1.2), P_METAL, fence)
-    for z in (0.55, 1.15):
-        box_at(g, (0, YY0 + 0.15, FLOOR + z), (LENGTH - 0.3, 0.05, 0.05), P_METAL, fence)
+    y0 = YY0 + 0.15
+    posts = [(-L + 0.15 + i * (LENGTH - 0.3) / 6, y0) for i in range(7)] + [(x, (YY0 + YY1) / 2) for x in (-L + 0.15, L - 0.15)]
+    for x, y in posts:
+        shapes.revolve(g, (x, y, FLOOR), UP, [(0.06, 0.0), (0.06, 1.2), (0.03, 1.24)], 8, P_METAL, fence)
+    for z in (0.55, 1.12):
+        shapes.tube(g, (-L + 0.15, y0, FLOOR + z), (L - 0.15, y0, FLOOR + z), 0.035, 8, P_METAL, fence)
     for x in (-L + 0.15, L - 0.15):
-        box_at(g, (x, (YY0 + YY1) / 2, FLOOR + 0.6), (0.1, 0.1, 1.2), P_METAL, fence)
-        box_at(g, (x, (YY0 + YY1) / 2, FLOOR + 1.15), (0.05, YY1 - YY0, 0.05), P_METAL, fence)
+        shapes.tube(g, (x, y0, FLOOR + 1.12), (x, YY1, FLOOR + 1.12), 0.035, 8, P_METAL, fence)
 
 
 def props_near(g):
-    """Oil drums by the front corner, a tool rack and crates on the side wall."""
+    """Oil drums by the front corner, gas bottles by the back wall, crates along the side wall."""
     for k, (x, y) in enumerate(((L + 0.6, 5.0), (L + 0.6, 5.7), (L + 1.25, 5.35))):
-        cyl(g, (x, y, FLOOR), (x, y, FLOOR + 0.9), 0.3, 0.3, 8, P_METAL, metal(DRUM if k != 2 else RED))
+        shapes.revolve(g, (x, y, FLOOR), UP, [(0.29, 0.0), (0.3, 0.04), (0.3, 0.86), (0.28, 0.9)], 16, P_METAL, metal(DRUM if k != 2 else RED))
+    for k in range(3):
+        x, y = -L - 0.34, 0.9 + 0.4 * k
+        shapes.revolve(g, (x, y, FLOOR), UP, [(0.15, 0.0), (0.15, 1.1), (0.1, 1.24), (0.04, 1.3)], 14, P_METAL, metal((RED, DRUM, tanks.METAL_LIGHT)[k]))
+    # a fuel tank on two saddles along the back wall
     mt = metal(tanks.METAL)
-    box_at(g, (3.5, HY1 + 0.25, 1.4), (2.2, 0.1, 1.6), P_METAL, metal(tanks.GRILLE))  # the tool board
-    for k in range(5):
-        box_at(g, (2.6 + 0.45 * k, HY1 + 0.33, 1.3 + 0.2 * (k % 2)), (0.08, 0.06, 0.7), P_METAL, mt)
+    for y in (3.0, 4.8):
+        shapes.bevel_box(g, (-L - 0.62, y, FLOOR + 0.22), (0.7, 0.24, 0.44), P_METAL, mt, bevel=0.04)
+    shapes.revolve(g, (-L - 0.62, 2.45, FLOOR + 0.78), (0, 1, 0), [(0.3, 0.0), (0.43, 0.14), (0.45, 0.3), (0.45, 2.6), (0.43, 2.76), (0.3, 2.9)],
+                   16, P_METAL, metal(hexc("#c9c2ad")), cap_bottom=True)
     fit = paint(grime=0.0, ao_lo=0.5)
-    for (x, s, z) in ((5.4, 0.9, 0), (5.4, 0.7, 0.9), (-5.6, 0.8, 0)):
-        box_at(g, (x, HY1 + 0.6, FLOOR + z + s / 2), (s, s, s), P_FIT, fit)
+    for (x, s, z) in ((5.4, 0.9, 0), (5.4, 0.7, 0.9), (-5.2, 0.8, 0)):
+        shapes.bevel_box(g, (x, HY1 + 0.6, FLOOR + z + s / 2), (s, s, s), P_FIT, fit, bevel=0.05)
 
 
 def door_geo(axis, w, h, stripes=False):
-    """A roller door hanging down from its top edge at the origin: `axis` 'x' (in a wall facing +x) or 'y'."""
+    """A roller door hanging down from its top edge at the origin: `axis` 'x' (in a wall facing +x) or 'y'. Its slats are for
+    the mask; a bottom bar; the repair door's red-white stripes along its foot."""
     g = Geo()
     pt = paint(grime=0.1, ao_lo=0.6)
     size = (0.18, w, h) if axis == "x" else (w, 0.18, h)
-    box_at(g, (0, 0, -h / 2), size, P_PAINT, pt)
-    slat = (0.2, w, 0.04) if axis == "x" else (w, 0.2, 0.04)
-    for k in range(1, 6):
-        box_at(g, (0, 0, -h * k / 6), slat, P_METAL, metal(tanks.METAL))
+    shapes.bevel_box(g, (0, 0, -h / 2), size, P_PAINT, pt, bevel=0.04)
+    bar = (0.24, w + 0.04, 0.12) if axis == "x" else (w + 0.04, 0.24, 0.12)
+    shapes.bevel_box(g, (0, 0, -h + 0.06), bar, P_METAL, metal(tanks.METAL), bevel=0.03)
     if stripes:  # red-white stripes along the foot: the repair door
         n = 6
         for k in range(n):
             x = -w / 2 + (k + 0.5) * w / n
-            box_at(g, (x, 0.06, -h + 0.3), (w / n, 0.12, 0.5), P_METAL, metal(RED if k % 2 else WHITE, 0.8))
+            box_at(g, (x, 0.1, -h + 0.42), (w / n, 0.02, 0.4), P_METAL, metal(RED if k % 2 else WHITE, 0.8))
     return g
+
+
+def pennant(g, px, py, z0, far):
+    """A pole on the hangar roof and the pennant flying from it in the side's paint."""
+    lite = metal(tanks.METAL_LIGHT)
+    top = ROOF_TOP + 2.0
+    shapes.revolve(g, (px, py, z0), UP, [(0.05, 0.0), (0.04, top - z0)], 6 if far else 8, P_METAL, lite)
+    if not far:
+        shapes.revolve(g, (px, py, top), UP, [(0.07, 0.0), (0.08, 0.05), (0.05, 0.12)], 8, P_METAL, lite)
+    fl = paint(grime=0.0, ao_lo=0.85)
+    m = 3 if far else 7
+    secs = []
+    for j in range(m):
+        t = j / (m - 1)
+        x, w = px + 0.05 + 1.6 * t, 0.35 * (1.0 - 0.8 * t)
+        y = py + 0.1 * math.sin(t * math.pi * 1.5)
+        zc = top - 0.4 - 0.1 * t
+        secs.append([Vector((x, y - 0.02, zc + w)), Vector((x, y - 0.02, zc - w)), Vector((x, y + 0.02, zc - w)), Vector((x, y + 0.02, zc + w))])
+    shapes.loft(g, secs, P_PAINT, fl, crease={0, 1, 2, 3})
 
 
 def level2(far):
-    """What the upgrade adds (node lvl2): the annex bay, the rocket rack, the tall crane mast and lamp, the pennant."""
+    """What the upgrade adds (node lvl2): the annex bay with its flat roof (where the Rocket rack lands at level 3), its small
+    roller door, a rack of three rockets on the hangar roof, the tall crane mast with its red lamp, the pennant."""
     g = Geo()
     pt = paint(grime=0.22, ao_lo=0.5)
-    if far:
-        add_hull(g, [Vector((x, y, z)) for x in (-L, L) for y in (YY0, YY1) for z in (FLOOR, ANNEX_TOP)], P_PAINT, pt)
-        return g
-    sawtooth(g, YY0, YY1, ANNEX_WALL, ANNEX_TOP, 2, pt, glow(tanks.GLASS), far)
-    # its own small roller door, shut, in the front
-    box_at(g, (L + 0.05, -4.0, FLOOR + 1.3), (0.12, 2.8, 2.6), P_PAINT, paint(grime=0.1, ao_lo=0.6))
-    box_at(g, (L + 0.08, -4.0, FLOOR + 2.75), (0.16, 3.2, 0.25), P_METAL, metal(tanks.METAL))
-    # the rocket rack on the hangar roof: a rail and three tubes pointing up (a Scorpion's, for show)
-    mt = metal(tanks.METAL)
-    box_at(g, (-1.0, 3.0, ROOF_TOP - 0.55), (0.3, 3.4, 0.25), P_METAL, mt)
-    for k in range(3):
-        y = 1.9 + k * 1.1
-        cyl(g, (-1.0, y, ROOF_TOP - 0.45), (-0.6, y, ROOF_TOP + 1.6), 0.28, 0.28, 8, P_METAL, metal(tanks.METAL_LIGHT))
-        cyl(g, (-0.6, y, ROOF_TOP + 1.6), (-0.59, y, ROOF_TOP + 1.63), 0.2, 0.2, 8, P_METAL, metal(DOOR_DARK))
-    # the tall crane mast in the yard's back corner, a red lamp on top
+    ay, acy = (YY1 - YY0) / 2, (YY0 + YY1) / 2
+    r, k = (0.0, 1) if far else (0.3, 3)
+    block(g, [(FLOOR, L, ay, 0, acy), (ANNEX_TOP - 0.24, L, ay, 0, acy)], P_PAINT, pt, r, k, close_ends=False)
+    rings = [(ANNEX_TOP - 0.26, L + 0.1, ay + 0.1, 0, acy), (ANNEX_TOP - 0.08, L + 0.1, ay + 0.1, 0, acy), (ANNEX_TOP, L + 0.02, ay + 0.02, 0, acy)]
+    block(g, rings, P_PAINT, pt, r, k, soft=() if far else (1,))
     mx, my = MAST
-    add_hull(g, [Vector((mx + dx, my + dy, FLOOR)) for dx in (-0.3, 0.3) for dy in (-0.3, 0.3)]
-             + [Vector((mx + dx, my + dy, MAST_TOP)) for dx in (-0.18, 0.18) for dy in (-0.18, 0.18)], P_METAL, metal(MARKING, 0.7))
-    for z in (2.5, 5.0, 7.2):
-        box_at(g, (mx, my, z), (0.7, 0.7, 0.08), P_METAL, mt)
-    box_at(g, (mx, my, MAST_TOP + 0.85), (0.3, 0.3, 0.3), P_METAL, glow(LAMP_RED))
-    # the pennant on the hangar roof, in the side's paint
-    px, py = 4.5, 5.2
-    box_at(g, (px, py, ROOF_TOP + 1.0), (0.08, 0.08, 2.0), P_METAL, metal(tanks.METAL_LIGHT))
-    fl = paint(grime=0.0, ao_lo=0.85)
-    add_hull(g, [Vector((px, py - 0.04, ROOF_TOP + 1.9)), Vector((px, py - 0.04, ROOF_TOP + 1.2)), Vector((px + 1.6, py - 0.04, ROOF_TOP + 1.6)),
-                 Vector((px, py + 0.04, ROOF_TOP + 1.9)), Vector((px, py + 0.04, ROOF_TOP + 1.2)), Vector((px + 1.6, py + 0.04, ROOF_TOP + 1.6))], P_PAINT, fl)
+    lite, mt = metal(tanks.METAL_LIGHT), metal(tanks.METAL)
+    yel = metal(MARKING, 0.7)
+    # the crane mast (its lattice is for the mask) out of the annex roof's back corner
+    block(g, [(ANNEX_TOP - 0.1, 0.32, 0.32, mx, my), (MAST_TOP, 0.2, 0.2, mx, my)], P_METAL, yel, 0.0 if far else 0.08, 1)
+    # the rocket rack on the hangar roof: a rail, two cradles, three tubes leaning forward (a Scorpion's, for show)
+    rx = -1.0
+    base = roof_z(rx)
+    tip = Vector((0.4, 0.0, 2.05))
+    if far:
+        for y in (1.9, 3.0, 4.1):
+            shapes.tube(g, (rx, y, base), Vector((rx, y, base)) + tip, 0.28, 6, P_METAL, lite)
+        box_at(g, (mx, my, MAST_TOP + 0.15), (0.3, 0.3, 0.3), P_METAL, glow(LAMP_RED))
+        pennant(g, 4.5, 5.2, roof_z(4.5) - 0.1, far)
+        return g
+    shapes.bevel_box(g, (rx, 3.0, base + 0.1), (0.5, 3.6, 0.24), P_METAL, mt, bevel=0.05)
+    for y in (2.45, 3.55):
+        shapes.bevel_box(g, (rx + 0.1, y, base + 0.5), (0.2, 0.2, 0.8), P_METAL, mt, bevel=0.04)
+    mouth = metal(hexc("#0c0c0d"), 1.0)
+    for y in (1.9, 3.0, 4.1):
+        b = Vector((rx, y, base + 0.1))
+        shapes.revolve(g, b, tip, [(0.26, 0.0), (0.26, 2.0), (0.19, 2.06, True)], 14, P_METAL, lite, cap_bottom=True, cap_top=False)
+        shapes.revolve(g, b, tip, [(0.19, 2.06)], 14, P_METAL, mouth)
+        shapes.revolve(g, b + tip.normalized() * 2.06, tip, [(0.12, 0.0), (0.0, 0.25)], 10, P_METAL, metal(RED), cap_top=False)  # the warhead
+    # the annex's small roller door, shut, in the front: posts, its housing
+    d = paint(grime=0.1, ao_lo=0.6)
+    shapes.bevel_box(g, (L + 0.06, -4.0, FLOOR + 1.3), (0.12, 2.8, 2.6), P_PAINT, d, bevel=0.03)
+    for s in (-1, 1):
+        shapes.bevel_box(g, (L + 0.1, -4.0 + s * 1.56, FLOOR + 1.35), (0.2, 0.3, 2.7), P_METAL, mt, bevel=0.04)
+    shapes.tube(g, (L + 0.2, -5.75, FLOOR + 2.82), (L + 0.2, -2.25, FLOOR + 2.82), 0.17, 12, P_PAINT, d)
+    # the mast's platforms, the red lamp on the crane's peak (on the slewing axis: the arm turns under it)
+    for z in (ANNEX_TOP + 1.2, ANNEX_TOP + 2.8):
+        shapes.bevel_box(g, (mx, my, z), (0.8, 0.8, 0.08), P_METAL, mt, bevel=0.03)
+    shapes.revolve(g, (mx, my, MAST_TOP + ARM_PEAK), UP, [(0.13, 0.0), (0.13, 0.12), (0.08, 0.22)], 12, P_METAL, glow(LAMP_RED))
+    pennant(g, 4.5, 5.2, roof_z(4.5) - 0.1, far)
     return g
 
 
+ARM_PEAK = 1.85  # the crane's peak over its slewing ring (the red lamp sits on it)
+
+
 def crane_arm(far):
-    """The jib in base coordinates (the node origin is ARM_PIVOT): a slewing head, a lattice jib along +x over the annex, a hook."""
+    """The jib in base coordinates (the node origin is ARM_PIVOT): a slewing ring and machinery house, the peak with its ties,
+    the jib along +x over the annex (its lattice for the mask) with a sheave, trolley, cable and hook block, the counter-jib
+    with its counterweight."""
     g = Geo()
     px, py, pz = ARM_PIVOT
     yel = metal(MARKING, 0.7)
-    box_at(g, (px, py, pz + 0.3), (0.8, 0.8, 0.5), P_METAL, yel)
-    box_at(g, (px + 4.5, py, pz + 0.55), (9.0, 0.35, 0.3), P_METAL, yel)
-    box_at(g, (px - 1.4, py, pz + 0.5), (1.6, 0.6, 0.6), P_METAL, metal(tanks.METAL))  # counterweight
-    if not far:
-        box_at(g, (px + 7.5, py, pz - 1.4), (0.04, 0.04, 3.6), P_METAL, metal(DOOR_DARK))  # cable
-        box_at(g, (px + 7.5, py, pz - 3.3), (0.3, 0.3, 0.3), P_METAL, metal(RED))  # hook block
+    mt = metal(tanks.METAL)
+    shapes.revolve(g, (px, py, pz), UP, [(0.4, 0.0), (0.4, 0.14), (0.34, 0.2)], 10 if far else 16, P_METAL, mt)
+    jib = [(0.2, 0.2, 0.24, 0.52), (9.0, 0.12, 0.14, 0.58)]
+    shapes.loft(g, x_rings(jib, 8, 4.0, (px, py, pz)), P_METAL, yel)
+    (box_at if far else shapes.bevel_box)(g, (px - 1.1, py, pz + 0.55), (1.8, 0.34, 0.26), P_METAL, yel)
+    (box_at if far else shapes.bevel_box)(g, (px - 1.75, py, pz + 0.3), (0.7, 0.7, 0.8), P_METAL, metal(CONCRETE_DARK))  # counterweight
+    if far:
+        return g
+    shapes.bevel_box(g, (px - 0.1, py, pz + 0.55), (0.9, 0.8, 0.7), P_METAL, yel, bevel=0.07)  # the machinery house
+    shapes.bevel_box(g, (px, py, pz + 1.3), (0.24, 0.24, ARM_PEAK - 0.75), P_METAL, yel, bevel=0.04)  # the peak
+    for end in ((px + 6.0, py, pz + 0.72), (px - 1.95, py, pz + 0.72)):
+        shapes.tube(g, (px, py, pz + ARM_PEAK - 0.08), end, 0.03, 6, P_METAL, mt)
+    shapes.revolve(g, (px + 9.0, py - 0.16, pz + 0.55), (0, 1, 0), [(0.18, 0.0), (0.18, 0.32)], 12, P_METAL, mt, cap_bottom=True)
+    shapes.bevel_box(g, (px + 7.5, py, pz + 0.3), (0.5, 0.4, 0.2), P_METAL, mt, bevel=0.04)  # trolley
+    shapes.tube(g, (px + 7.5, py, pz + 0.22), (px + 7.5, py, pz - 3.1), 0.025, 6, P_METAL, metal(DOOR_DARK))  # cable
+    shapes.bevel_box(g, (px + 7.5, py, pz - 3.3), (0.3, 0.26, 0.38), P_METAL, metal(RED), bevel=0.05)  # hook block
     return g
 
 
@@ -271,7 +412,7 @@ def build(far):
         geos += [arm] + [dg for _, dg, _ in doors]
     kit.finalize(geos, FLOOR, 2.0)
     for x in geos:
-        tanks.unjitter(x)
+        tanks.unjitter(x, every=True)
     return {"base": g, "lvl2": l2, "arm": arm, "doors": doors}
 
 
@@ -594,7 +735,7 @@ def render_turret_checks(cam):
 
 
 MODELS = ["workshop"] + list(TURRETS)  # what `--only` picks from (each with its far model)
-TURN = math.radians(212)  # the models' turn in the step renders (save_blend)
+TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in kit.ARGS else 212.0)  # the models' turn in the step renders (save_blend; -- --turn <degrees>)
 
 
 def model_objects(model, far, colours=None):
