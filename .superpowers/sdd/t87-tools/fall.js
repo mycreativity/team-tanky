@@ -13,12 +13,12 @@
     v.set(p.x, p.y + 6, p.z);
     const d = Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z);
     if (d < lo || d > hi || avoid.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 30)) return false;
-    if (pines.some((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 14)) return false; // a pine on its own, to see it
+    if (pines.some((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 9)) return false; // a pine on its own, to see it
     v.project(cam);
-    return Math.abs(v.x) < 0.85 && Math.abs(v.y) < 0.85;
+    return Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.9;
   });
   const chosen = [];
-  for (const [lo, hi] of [[imp + 3, imp + 17], [imp + BAND + 3, imp + BAND + 60], [imp + BAND + 3, imp + BAND + 300]]) {
+  for (const [lo, hi] of [[imp + 1, imp + 19], [imp + BAND + 3, imp + BAND + 60], [imp + BAND + 3, imp + BAND + 400]]) {
     const p = pick(lo, hi, chosen);
     if (p) chosen.push(p);
   }

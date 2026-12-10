@@ -15,5 +15,6 @@ print('width   impostors  models   (mean |frame - previous frame|)')
 for i in range(len(diffs['models'])):
     print(f"{w0 + (i + 1) * step:6.0f}  {diffs['impostors'][i]:8.2f}  {diffs['models'][i]:8.2f}")
 print('max', max(diffs['impostors']), max(diffs['models']), 'mean', np.mean(diffs['impostors']), np.mean(diffs['models']))
-for k, fr in seqs.items():
-    fr[0].save(f'{pre}_{k}.gif', save_all=True, append_images=fr[1:], duration=120, loop=0)
+# the impostors' sequence as a GIF at 50 %, every second step (the repository keeps it small), 150 ms a frame
+small = [f.resize((int(f.width * 0.5), int(f.height * 0.5)), Image.LANCZOS) for f in seqs['impostors'][::2]]
+small[0].save(f'{pre}_impostors.gif', save_all=True, append_images=small[1:], duration=150, loop=0)
