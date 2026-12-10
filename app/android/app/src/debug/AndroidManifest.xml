@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: allows plain http, so a debug APK can take live updates from a local
+     server (APP_SERVER pointed at the laptop for a test, see app/README.md). Release builds
+     keep Android's default (https only). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:usesCleartextTraffic="true" />
+</manifest>

@@ -377,8 +377,8 @@ button, input { font-family: inherit; }
   box-shadow: var(--hairline), var(--shadow-card);
   color: var(--on-glass);
 }
-/* A small line of words on glass: the lobby's banner, the quality note, the placement line. */
-:is(#play-overlay .play-banner, #note, #new-version, .kit-line) {
+/* A small line of words on glass: the lobby's banner, the quality note, the placement line, the app's update notice. */
+:is(#play-overlay .play-banner, #note, #new-version, #update-notice, .kit-line) {
   box-sizing: border-box;
   min-height: var(--line-h);
   padding: var(--space-1) var(--space-4);
@@ -1550,6 +1550,8 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 /* A server on a newer protocol and the page reloaded for it within the minute (net/outdated.js): over everything, with [Reload]. */
 #new-version { position: fixed; left: 50%; top: 50%; z-index: 60; transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--space-3); padding-right: var(--space-1); font-size: var(--text-body); pointer-events: auto; }
 #new-version button { min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); }
+/* The app's live-update line (platform/update_notice.js): the top centre, over the start screen, no button. */
+#update-notice { position: fixed; left: 50%; top: var(--top); z-index: 60; transform: translateX(-50%); display: flex; align-items: center; font-size: var(--text-body); pointer-events: none; }
 #note.note-on { pointer-events: auto; visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-top { bottom: auto; top: var(--under-line); } /* under the turn line (#match-moments) */

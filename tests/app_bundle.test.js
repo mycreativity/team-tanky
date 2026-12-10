@@ -38,6 +38,7 @@ test('listBundleFiles: the island_03 browser files, sorted, without version.txt,
   assert.deepEqual(list, ['assets/a.png', 'index.html', 'levels/island_03/level.json', 'src/main.js', 'style.css', 'vendor/three.js']);
   const real = await listBundleFiles(ROOT);
   for (const f of ['index.html', 'style.css', 'src/main.js', 'levels/island_03/level.json']) assert.ok(real.includes(f), f);
+  for (const f of ['src/platform/app.js', 'src/platform/live_update.js', 'src/platform/update_notice.js']) assert.ok(real.includes(f), `the app's live update ships in the bundle: ${f}`);
   assert.ok(!real.includes('version.txt'));
   assert.ok(!real.some((f) => f.startsWith('levels/island_01/') || f.startsWith('ai/') || f.split('/').some((p) => p.startsWith('.'))));
 });

@@ -121,7 +121,8 @@ export function islandCards({ levels = [], choice = null, island = null, off = f
  * asked]), result, endHud (Task 7's match HUD draws the end screen), levels ([{name, label,
  * title, blurb}] from src/net/levels.js), choice (the chosen level's name), locked (the match's
  * level is set already), matchLevel (that level's name, for the cards; the choice when not
- * given), loading (moving to another island)}.
+ * given), loading (moving to another island), held (the app's live update holds Play: a broken
+ * server bundle, or "Updating…" (platform/live_update.js); the buttons greyed)}.
  * @returns {{card: null | {title, text, button, choices?}, start: null | {view, status, live, wait,
  *   button, button2, pick, cards: [{name, title, size, blurb, length, picture, selected, disabled}],
  *   note, links}, banner: string|null}}
@@ -132,7 +133,7 @@ export function islandCards({ levels = [], choice = null, island = null, off = f
 export function overlayModel(s) {
   const {
     connected = false, state = null, joining = false, side = null, rematch = null, result = null, endHud = false,
-    levels = [], choice = null, locked = false, loading = false, endChoice = null, endLocked = false, matchLevel = null,
+    levels = [], choice = null, locked = false, loading = false, endChoice = null, endLocked = false, matchLevel = null, held = false,
   } = s;
   const lost = state !== null && !connected;
   const banner = (text) => ({ card: null, start: null, banner: lost ? RECONNECTING : text });
@@ -150,7 +151,7 @@ export function overlayModel(s) {
   }
   switch (state) {
     case 'idle': {
-      const off = joining || !connected;
+      const off = joining || !connected || held;
       return start({
         status: joining ? 'Taking your seat…' : lost ? RECONNECTING : '',
         button: { label: PLAY, action: 'play', disabled: off },

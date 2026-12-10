@@ -230,3 +230,12 @@ test('the start screen: brand B\'s voice, the level line, and a key art picture 
   assert.equal(overlayModel({ connected: true, state: 'waiting', side: 0 }).start.view, 'waiting', 'the island shows behind the waiting card');
   assert.equal(overlayModel({ connected: true, state: 'full' }).start.view, 'watch', 'a third visitor looks around the island');
 });
+
+test('held (the app\'s live update: a broken server bundle, or "Updating…"): Enter the arena and Play the computer greyed while idle', () => {
+  const held = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03', held: true }).start;
+  assert.equal(held.button.disabled, true);
+  assert.equal(held.button2.disabled, true);
+  assert.equal(held.status, '');
+  const free = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+  assert.equal(free.button.disabled, false, 'held defaults to false: the browser game is as before');
+});

@@ -1,0 +1,19 @@
+{
+  "name": "team-tanky-app",
+  "private": true,
+  "type": "module",
+  "description": "The Android app: a Capacitor shell around the game's browser files, updated live from the server.",
+  "scripts": {
+    "copy": "node scripts/copy-web.mjs",
+    "sync": "npm run copy && cap sync android",
+    "apk": "npm run sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capawesome/capacitor-live-update": "8.10.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

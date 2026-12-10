@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUALITY_LAYERS, parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, AUTO_EXPIRY_MS, PIXEL_RATIO_CAP,
-  PRESETS, PRESET_NAMES, choosePreset, isPhone, isPreset, zoomLimits, ZOOM_LIMITS,
+  PRESETS, PRESET_NAMES, choosePreset, isPhone, isWeakGpu, isPreset, zoomLimits, ZOOM_LIMITS,
 } from '../src/render/quality.js';
 
 test('quality defaults are the highest levels', () => {
@@ -84,6 +84,31 @@ test('preset choice: URL, then stored, then by device', () => {
   } finally { console.warn = warn; }
 });
 
+test('weak GPUs by their WebGL renderer name (#89)', () => {
+  for (const weak of ['ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)', 'Adreno (TM) 530', 'Adreno (TM) 610',
+    'Mali-G57 MC2', 'ANGLE (ARM, Mali-G52 MC2, OpenGL ES 3.2)', 'Mali-T880', 'Mali-G78 MP14', 'PowerVR Rogue GE8320']) {
+    assert.equal(isWeakGpu(weak), true, weak);
+  }
+  for (const fine of ['Apple GPU', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Pro, Unspecified Version)', 'Adreno (TM) 740',
+    'ANGLE (Qualcomm, Adreno (TM) 750, OpenGL ES 3.2)', 'Mali-G710 MC10', 'Mali-G715-Immortalis MC11',
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', '', null, undefined]) {
+    assert.equal(isWeakGpu(fine), false, String(fine));
+  }
+});
+
+test('a weak GPU starts at low, on a phone or a tablet, unless the URL or a stored choice says otherwise', () => {
+  assert.deepEqual(choosePreset({ url: null, stored: null, phone: true, weakGpu: true }), { name: 'low', source: 'auto' });
+  assert.deepEqual(choosePreset({ url: null, stored: null, phone: false, weakGpu: true }), { name: 'low', source: 'auto' });
+  assert.deepEqual(choosePreset({ url: 'high', stored: null, phone: false, weakGpu: true }), { name: 'high', source: 'url' });
+  assert.deepEqual(choosePreset({ url: null, stored: 'medium', phone: true, weakGpu: true }), { name: 'medium', source: 'stored' });
+});
+
+test('low draws the light ground; medium and high the full one', () => {
+  assert.equal(PRESETS.low.ground, 'light');
+  assert.equal(PRESETS.medium.ground, 'full');
+  assert.equal(PRESETS.high.ground, 'full');
+});
+
 test('inherited object keys are not presets, from the URL or from storage', () => {
   const warn = console.warn; console.warn = () => {};
   try {
@@ -113,7 +138,7 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
   assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light' });
 });
 
 test('trees layer (issue #87): every preset keeps the far pine models; impostors only through ?q=', () => {

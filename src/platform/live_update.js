@@ -1,0 +1,206 @@
+// Live updates in the Android app (@capawesome/capacitor-live-update, "manifest" mode): the app
+// carries a built-in copy of the game and replaces its files with the server's (/app/*,
+// server/app_bundle.js). Outside the app (window.Capacitor absent) nothing here runs: the browser
+// game reloads as it always did.
+//
+//   start      main.js calls startLiveUpdates once the level has loaded: ready() first (a bundle that
+//              cannot load the island misses it and the plugin rolls back to the built-in bundle,
+//              readyTimeout 15 s, and blocks it), then one check against /app/latest.json.
+//   download   the new bundle is fetched and set as the next; outside a match (canSwitchNow) the
+//              socket is closed and the WebView reloads into it, else it applies at the next start.
+//   store      the server's bundle needs a newer app: a notice, nothing downloaded.
+//   broken     the server's bundle was rolled back here and blocked, and this bundle speaks another
+//              protocol: a notice, and the Play card stays disabled.
+//   appReload  a redeploy (onRestart) or a server on another protocol (onOutdated): a check, then
+//              the new bundle, or location.reload() for a redeploy; on a protocol mismatch with no
+//              new bundle a reload would bring the same old files back, so "Updating…" and Play held.
+//
+// The current bundle's id: getCurrentBundle() answers null for the built-in bundle, so the game
+// hashes its own manifest (capawesome-live-update-manifest.json is in every bundle) the way the
+// server does: the first 16 hex characters of the SHA-256 of its text. getCurrentBundle() is the
+// fallback when that file cannot be read; and the bundle counts as current when either id matches
+// latest (a stale or missing manifest in a downloaded bundle must not download it again and again).
+// The plugin and every DOM effect come in as arguments (Node tests).
+
+import { isApp, plugin, serverBase } from './app.js';
+import { PROTOCOL_VERSION } from '../net/protocol.js';
+
+export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
+export const STORE_TEXT = 'Update the app in the Play Store';
+export const BROKEN_TEXT = 'The server has a broken update; try again later';
+export const UPDATING_TEXT = 'Updating…';
+
+/**
+ * What to do with the server's latest bundle. Rules, in order: no latest → none; the app is
+ * older than the bundle needs → store; it is the current bundle → none; it was rolled back
+ * here → broken when this bundle speaks another protocol, else none; otherwise download.
+ * @returns {{action: 'none' | 'download' | 'store' | 'broken'}}
+ */
+export function decideUpdate({ current, latest, blocked, shell, protocol }) {
+  if (!latest) return { action: 'none' };
+  if (shell < latest.minShell) return { action: 'store' };
+  if (latest.bundleId === current) return { action: 'none' };
+  if (blocked.includes(latest.bundleId)) return { action: latest.protocol !== protocol ? 'broken' : 'none' };
+  return { action: 'download' };
+}
+
+/** The JSON of /app/latest.json when it has the expected shape, else null. */
+function latestOf(json) {
+  if (!json || typeof json !== 'object') return null;
+  const { bundleId, url, protocol, minShell } = json;
+  if (typeof bundleId !== 'string' || !bundleId || typeof url !== 'string' || !url) return null;
+  return { bundleId, url, protocol, minShell: Number(minShell) || 0 };
+}
+
+/** The id of the running bundle, from its own manifest file (as server/app_bundle.js computes it), or null. */
+export async function ownBundleId({ fetchText, digest }) {
+  try {
+    const text = await fetchText(`./${MANIFEST_FILE}`);
+    if (typeof text !== 'string') return null;
+    const hash = new Uint8Array(await digest('SHA-256', new TextEncoder().encode(text)));
+    return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the plugin's state, fetches `${base}/app/latest.json` and acts on decideUpdate: on
+ * download the bundle is downloaded and set as the next. A failed fetch counts as no latest; a
+ * rejected download leaves everything as it was.
+ * @param {{ownId?: () => Promise<string|null>}} opts  the running bundle's own id (ownBundleId), else getCurrentBundle's
+ * @returns {Promise<{action: string, bundleId?: string}>}
+ */
+export async function checkForUpdate({ LiveUpdate, fetchJson, protocol, base, ownId = async () => null }) {
+  const { bundleId: reported = null } = (await LiveUpdate.getCurrentBundle()) ?? {};
+  const { bundleIds: blocked = [] } = (await LiveUpdate.getBlockedBundles()) ?? {};
+  const { versionCode } = (await LiveUpdate.getVersionCode()) ?? {};
+  let latest = null;
+  try { latest = latestOf(await fetchJson(`${base}/app/latest.json`)); } catch { latest = null; }
+  // Current when either id matches: the plugin's is authoritative for a downloaded bundle (its own
+  // manifest file may be missing or not byte-identical); the own one covers the built-in bundle (null).
+  const own = await ownId();
+  const current = latest && (own === latest.bundleId || reported === latest.bundleId) ? latest.bundleId : own ?? reported;
+  const { action } = decideUpdate({ current, latest, blocked: blocked ?? [], shell: Number(versionCode), protocol });
+  if (action !== 'download') return { action };
+  try {
+    await LiveUpdate.downloadBundle({ artifactType: 'manifest', bundleId: latest.bundleId, url: latest.url });
+  } catch (err) {
+    console.warn('live update: the download failed:', err);
+    return { action: 'none' };
+  }
+  await LiveUpdate.setNextBundle({ bundleId: latest.bundleId });
+  return { action, bundleId: latest.bundleId };
+}
+
+/** Whether the WebView may reload now: not while this page is waiting for, in or at the end of a match. */
+export function canSwitchNow(lobbyState) {
+  return lobbyState === null || lobbyState === 'idle' || lobbyState === 'full';
+}
+
+// Per plugin object: ready() once, one check at a time (appReload waits for the start-up check
+// rather than downloading twice), and the bundle set as the next (a later re-download of the same
+// bundle may be refused, yet the switch is still due).
+const readyOf = new WeakMap();
+const checking = new WeakMap();
+const nextSet = new WeakMap();
+
+function ensureReady(LiveUpdate) {
+  if (!readyOf.has(LiveUpdate)) {
+    readyOf.set(LiveUpdate, Promise.resolve().then(() => LiveUpdate.ready()).then(() => true, (err) => {
+      console.warn('live update: ready() failed:', err);
+      return false;
+    }));
+  }
+  return readyOf.get(LiveUpdate);
+}
+
+function defaults(g) {
+  return {
+    fetchJson: async (url) => {
+      const res = await g.fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.json();
+    },
+    fetchText: async (url) => {
+      const res = await g.fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.text();
+    },
+    digest: (alg, data) => g.crypto.subtle.digest(alg, data),
+  };
+}
+
+/** ready(), then one check (shared with any caller while it runs); null when ready() or the check failed. */
+function check(LiveUpdate, g, opts) {
+  if (checking.has(LiveUpdate)) return checking.get(LiveUpdate);
+  const d = { ...defaults(g), ...opts };
+  const run = (async () => {
+    if (!(await ensureReady(LiveUpdate))) return null;
+    try {
+      const r = await checkForUpdate({
+        LiveUpdate, fetchJson: d.fetchJson, protocol: PROTOCOL_VERSION, base: serverBase(g),
+        ownId: () => ownBundleId({ fetchText: d.fetchText, digest: d.digest }),
+      });
+      if (r.action === 'download') nextSet.set(LiveUpdate, r.bundleId);
+      return r;
+    } catch (err) {
+      console.warn('live update: the check failed:', err);
+      return null;
+    }
+  })().finally(() => checking.delete(LiveUpdate));
+  checking.set(LiveUpdate, run);
+  return run;
+}
+
+async function switchTo(LiveUpdate, closeSocket) {
+  try { closeSocket(); } catch { /* already closed */ }
+  await LiveUpdate.reload();
+}
+
+/**
+ * In the app only: ready(), then a check. A new bundle reloads at once outside a match, else at
+ * the next start; `store` and `broken` show their notice (`broken` also holds the Play card).
+ * @param {{g?: object, getLobbyState: () => string|null, notice: (text: string) => void,
+ *   closeSocket?: () => void, holdPlay?: () => void, fetchJson?, fetchText?, digest?}} opts
+ */
+export async function startLiveUpdates({ g = globalThis, getLobbyState = () => null, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, ...opts } = {}) {
+  if (!isApp(g)) return;
+  const LiveUpdate = plugin('LiveUpdate', g);
+  if (!LiveUpdate) return;
+  const r = await check(LiveUpdate, g, opts);
+  if (!r) return;
+  if (r.action === 'download') {
+    if (canSwitchNow(getLobbyState())) await switchTo(LiveUpdate, closeSocket);
+  } else if (r.action === 'store') {
+    notice(STORE_TEXT);
+  } else if (r.action === 'broken') {
+    notice(BROKEN_TEXT);
+    holdPlay();
+  }
+}
+
+/**
+ * onRestart and onOutdated in the app: a check, then LiveUpdate.reload() when a bundle was set
+ * (now or earlier), else location.reload(). `outdated` (a server on another protocol) with no new
+ * bundle does not reload the same files: the store or broken text, else "Updating…", and Play held.
+ * The lobby state is not consulted: after a redeploy or a protocol change the match is gone.
+ * Outside the app: location.reload(), as before.
+ */
+export async function appReload({ g = globalThis, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, outdated = false, reload = () => g.location.reload(), ...opts } = {}) {
+  const LiveUpdate = isApp(g) ? plugin('LiveUpdate', g) : null;
+  if (!LiveUpdate) { reload(); return; }
+  delete opts.getLobbyState;
+  const r = await check(LiveUpdate, g, opts);
+  if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
+    try {
+      await switchTo(LiveUpdate, closeSocket);
+      return;
+    } catch (err) {
+      console.warn('live update: reload() failed:', err);
+    }
+  }
+  if (!outdated) { reload(); return; }
+  notice(r?.action === 'store' ? STORE_TEXT : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
+  holdPlay();
+}

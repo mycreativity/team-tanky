@@ -12,6 +12,7 @@ export const QUALITY_LAYERS = [
   { name: 'tracks', levels: ['low', 'high'], default: 'high' },
   { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
   { name: 'trees', levels: ['impostors', 'models'], default: 'models' },
+  { name: 'ground', levels: ['light', 'full'], default: 'full' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -45,6 +46,11 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   atlas of the near models, one draw call per 512 m sector). Phones zoom out to about 350 m, where
  *   they save little, and the atlas costs 3.1 MB to download and about 16 MB of GPU memory; the
  *   switch stays so a low-end phone can be measured. With trees:models the atlas is never loaded.
+ * - ground:light on low (#89): the ground shader with only its strongest channel painted (one
+ *   fetch, no _2 variant; the second channel blends in as its flat colour) and plain wear (soot,
+ *   crater colours, tracks pressed into the ground's colour; no tread painting, relief, crater
+ *   shadow, wet ruts or glints). The full shader was too large for Adreno 5xx/6xx: on a
+ *   OnePlus 7 (Adreno 640) a low frame took about 130 ms, 7 fps, and fewer pixels hardly helped.
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -53,7 +59,7 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light',
   }),
   medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen' }),
   high: Object.freeze({ ...DEFAULTS }),
@@ -124,17 +130,31 @@ export function isPreset(name) {
 }
 
 /**
- * Which preset to use: the URL's (?preset=), else the one stored on this device, else medium on
- * a phone and high on anything else. `url` "auto" skips the stored choice. Returns {name, source}
- * with source 'url', 'stored' or 'auto'.
+ * A GPU too weak for the medium and high ground (#89), by its WebGL renderer name
+ * (WEBGL_debug_renderer_info, also inside ANGLE's "ANGLE (Qualcomm, Adreno (TM) 640, ...)"):
+ * Qualcomm Adreno up to the 6xx series (OnePlus 7: Adreno 640 at 7 fps on medium; Galaxy Tab S3:
+ * Adreno 530), Arm Mali-T and Mali-G with a two-digit number (G52, G57, G76, G78; the G710 and
+ * later are newer), and PowerVR. Apple GPUs, Adreno 7xx and later, and desktop GPUs are not.
  */
-export function choosePreset({ url, stored, phone }) {
+export function isWeakGpu(name) {
+  if (typeof name !== 'string') return false;
+  const adreno = /Adreno\D*(\d{3})\b/i.exec(name);
+  if (adreno) return Number(adreno[1]) < 700;
+  return /Mali-T\d|Mali-G\d{2}\b|PowerVR/i.test(name);
+}
+
+/**
+ * Which preset to use: the URL's (?preset=), else the one stored on this device, else low on a
+ * weak GPU (isWeakGpu, any screen size: tablets too), medium on a phone and high on anything else.
+ * `url` "auto" skips the stored choice. Returns {name, source} with source 'url', 'stored' or 'auto'.
+ */
+export function choosePreset({ url, stored, phone, weakGpu = false }) {
   if (url && url !== 'auto') {
     if (isPreset(url)) return { name: url, source: 'url' };
     console.warn(`?preset=: unknown preset "${url}" ignored`);
   }
   if (url !== 'auto' && isPreset(stored)) return { name: stored, source: 'stored' };
-  return { name: phone ? 'medium' : 'high', source: 'auto' };
+  return { name: weakGpu ? 'low' : phone ? 'medium' : 'high', source: 'auto' };
 }
 
 const WINDOW = 60;

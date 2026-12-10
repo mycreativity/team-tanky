@@ -94,7 +94,9 @@ import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
 import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage } from './client.js';
-import { gameSocketUrl } from '../platform/app.js';
+import { gameSocketUrl, isApp } from '../platform/app.js';
+import { appReload } from '../platform/live_update.js';
+import { showUpdateNotice } from '../platform/update_notice.js';
 import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
@@ -139,12 +141,13 @@ const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before an
  *   unlocked by the tap on [Play] or [Rematch] and handed the same events as the combat view;
  *   hints: the first-match hints model (ui/hints.js), fed per frame and by taps; onHowToPlay: the Play card's [How to play]
  *   cues: the interface cues (src/audio/cues.js): a sound and a haptic for taps, orders, a refusal, point and
- *   tank events, the last minute and the end card
+ *   tank events, the last minute and the end card; held: the app's live update holds Play from the start (a broken
+ *   server bundle found before this ran; platform/live_update.js), see also play.holdPlay()
  */
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
-  onSettings = null, glide = null,
+  onSettings = null, glide = null, held = false,
 }) {
   const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
 
@@ -183,6 +186,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   let side = null;
   let state = null; // the lobby state of the last welcome
+  let playHeld = held; // the app's live update holds Play (a broken server bundle, or "Updating…"): [Play] greyed and refused
   let connected = false;
   let joining = false;
   let rematch = null;
@@ -213,6 +217,7 @@ export function createOnline(level, stage, terrain, models, wear, {
 
   /** [Enter the arena] ('play') or [Play the computer] ('playBot'). */
   function join(type) {
+    if (playHeld) return;
     audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
     if (client.send({ type, level: choice })) { joining = true; client.keepAwake(); showLobby(); }
   }
@@ -260,6 +265,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   let players = null; // the welcome's [side 0, side 1] {name, avatar} | null (issue #109), null before one
 
   function askRematch() {
+    if (playHeld) return;
     audio?.unlock(); // a user gesture, as [Play]
     cues?.fadePhrases(); // the end phrase fades out, it is not cut
     const level = nextLevel ?? endChoice;
@@ -277,7 +283,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     const shownEnd = endLocked ? nextLevel : endChoice;
     overlay.set({
       connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
-      endChoice: shownEnd, endLocked,
+      endChoice: shownEnd, endLocked, held: playHeld,
     });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
     for (const fn of lobbyListeners) fn();
@@ -300,6 +306,17 @@ export function createOnline(level, stage, terrain, models, wear, {
     else focus(p.x, p.z, START_VIEW_WIDTH);
   }
 
+  /** The Play card held (the app's live update): greyed and refused until the page reloads. */
+  function holdPlay() {
+    if (playHeld) return;
+    playHeld = true;
+    showLobby();
+  }
+  /** appReload's arguments (platform/live_update.js) for a redeploy or (`outdated`) a server on another protocol. */
+  const appUpdate = (outdated) => ({
+    getLobbyState: () => state, notice: (text) => showUpdateNotice(document, text), closeSocket: () => client.close(), holdPlay, outdated,
+  });
+
   const client = connectGame({
     url,
     level: levelName,
@@ -319,8 +336,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       return true;
     },
-    onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
+    onRestart() { // a redeploy: new files, and the old match is gone; in the app the new files are a live update
+      if (isApp()) appReload(appUpdate(false)); else location.reload();
+    },
     onOutdated() { // a server on another protocol (issue #32, net/outdated.js): reload at most once a minute, else a visible [Reload]
+      if (isApp()) { appReload(appUpdate(true)); return; } // the app: the server's new bundle, else "Updating…" (platform/live_update.js)
       let storage = null;
       try { storage = sessionStorage; } catch { /* private mode */ }
       outdatedAction({ storage, nowMs: Date.now(), doc: document, reload: () => location.reload() });
@@ -583,6 +603,12 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */
     get seated() { return seated(); },
     leave,
+    /** The lobby state of the last welcome, or null before one (the app's live update switches only outside a match). */
+    get lobbyState() { return state; },
+    /** The app's live update: hold the Play card (a broken server bundle). */
+    holdPlay,
+    /** Closes the game's socket for good (the app's live update, before the WebView reloads into a new bundle). */
+    closeSocket() { client.close(); },
     /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
     onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
