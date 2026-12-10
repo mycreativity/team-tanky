@@ -1,0 +1,7 @@
+A cinematic 21:9 wide key-art image for a serious real-time strategy game about tanks. At dawn, a convoy drives along a dirt road on a coastal cliff: two heavy battle tanks and one eight-wheeled armoured car, seen from a low three-quarter angle, filling the right half of the frame and heading towards the viewer's left. The sea lies below in pale morning mist; low gold sun comes from behind the vehicles and rims them; dust hangs over the road; a burnt-out car lies in the verge.
+
+The heavy tanks have the exact shape of the tank in image 1 (long flat hull with side skirts, low wedge-faced turret, long gun); the armoured car has the exact shape of the vehicle in image 2. Take only their shapes from images 1 and 2, not the pale studio background. Their paint is a worn dark blue-green with dust and mud.
+
+Style: stylised realism like a high-end game cinematic: simplified clean forms, real proportions, real materials, painterly light; gritty and dramatic, desaturated olive and grey. The same painting style as the last reference image; take only its style and light from it, not its scene. Composition: the left 40 percent of the frame is calm: soft mist over the sea and a dim sky with no important detail, so a logo and menu can sit there.
+
+All armour and vehicles are blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

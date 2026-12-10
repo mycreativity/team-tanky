@@ -16,10 +16,22 @@ export function screensPage(doc, dir) {
   const board = doc.frame({ name: `${dir.name} · Screens`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 48 + (dir.id === 'b' ? 5 : 3) * (SH + 80) + 40, props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Screens at 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
   // owner, 10 December 2026: the start screen picks its key art at random, each time it opens
-  if (dir.id === 'b') doc.text(dir, 'text', 'Start screen: its key art is drawn at random from the pool (now: art B, top left, and art A, bottom right) each time the screen opens. Every picture in the pool keeps its left 40 % calm and dark, so the logo and menu sit the same on all of them. Loading uses the same pick.', { parent: board, x: 48 + SW + 40, y: 18, width: SW, size: 12, color: c['text-dim'] });
+  if (dir.id === 'b') {
+    const pool = doc.frame({ name: 'Start key art pool', x: 0, y: 48 + 5 * (SH + 80) + 80, width: 48 * 2 + SW * 2 + 40, height: 300, props: { fill: c.ground } });
+    doc.text(dir, 'label', 'Start key art pool · one at random each time the start screen opens; every picture keeps its left 40 % calm', { parent: pool, x: 48, y: 24, color: c.accent });
+    ['b-keyart', 'a-keyart', 'keyart-convoy', 'keyart-scorpion', 'keyart-salvage'].forEach((n, i) => {
+      const f = doc.frame({ parent: pool, name: n, x: 48 + i * 348, y: 56, width: 332, height: 141, props: { fill: '#000000', clip: true } });
+      doc.image(img(`${n}.jpg`), { parent: f, x: 0, y: 0, width: 332, height: 141, name: 'Key art' });
+      doc.rect({ parent: f, x: 0, y: 0, width: 332, height: 141, props: { fills: [{ type: 'linearGradient', stops: ['#000000f0', '#00000000'], from: [0, 0.5], to: [0.65, 0.5] }] } });
+      mark(doc, dir, f, 14, 14, 24);
+      wordmark(doc, dir, f, 13, 42, { size: 0.4 });
+      doc.text(dir, 'label', n.replace('keyart-', '').replace('-keyart', ' (art ' + n[0].toUpperCase() + ')'), { parent: pool, x: 48 + i * 348, y: 206, size: 10, color: c['text-dim'] });
+    });
+  }
+  if (dir.id === 'b') doc.text(dir, 'text', 'Start screen: its key art is drawn at random from the pool of five (the strip below this page) each time the screen opens. Every picture keeps its left 40 % calm and dark, so the logo and menu sit the same on all of them. Loading shows the real level you are about to fight on.', { parent: board, x: 48 + SW + 40, y: 18, width: SW, size: 12, color: c['text-dim'] });
   const T = (role, s, o) => doc.text(dir, role, s, o);
   const slots = [[48, 80], [48 + SW + 40, 80], [48, 80 + SH + 80], [48 + SW + 40, 80 + SH + 80], [48, 80 + 2 * (SH + 80)], [48 + SW + 40, 80 + 2 * (SH + 80)],
-    [48, 80 + 3 * (SH + 80)], [48 + SW + 40, 80 + 3 * (SH + 80)], [48, 80 + 4 * (SH + 80)]];
+    [48, 80 + 3 * (SH + 80)], [48 + SW + 40, 80 + 3 * (SH + 80)], [48, 80 + 4 * (SH + 80)], [48 + SW + 40, 80 + 4 * (SH + 80)]];
   let k = 0;
   const screen = (title, bg, { dim = 0, slot } = {}) => {
     const [x, y] = slots[slot ?? k++];
@@ -92,9 +104,9 @@ export function screensPage(doc, dir) {
 
   // ---------------------------------------------------------------- 2 Loading
   {
-    const s = screen('Loading', dir.id === 'a' ? img('tex-contour.jpg') : dir.id === 'b' ? keyart : img('tex-paper.jpg'));
+    const s = screen('Loading', dir.id === 'a' ? img('tex-contour.jpg') : dir.id === 'b' ? doc.asset('../../assets/levels/island_03.jpg') : img('tex-paper.jpg')); // B: the real level you are about to fight on
     if (dir.id === 'a') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#0a0d0ed9' } });
-    if (dir.id === 'b') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#000000c7' } });
+    if (dir.id === 'b') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#000000b3' } });
     if (dir.id === 'b') {
       // who you are about to fight
       mark(doc, dir, s, SW / 2 - 20, 14, 40);
@@ -146,7 +158,7 @@ export function screensPage(doc, dir) {
 
   // ---------------------------------------------------------------- 5 End card
   {
-    const s = screen('End card', img('bg-after.jpg'), { dim: 0.35 });
+    const s = screen('End card', dir.id === 'b' ? img('end-victory.jpg') : img('bg-after.jpg'), { dim: dir.id === 'b' ? 0.2 : 0.35 });
     const card = panel(doc, dir, s, (SW - 420) / 2, dir.id === 'b' ? 14 : 24, 420, dir.id === 'b' ? 362 : 342, { name: 'End card', solid: true });
     T('label', 'Match result · 14:59', { parent: card, x: 28, y: 22, color: c['text-dim'] });
     T('display', dir.voice.win, { parent: card, x: 28, y: 40, size: dir.id === 'b' ? 56 : dir.id === 'c' ? 38 : 34, color: dir.id === 'a' ? c.accent : c.text });
@@ -157,6 +169,18 @@ export function screensPage(doc, dir) {
       ...(dir.id === 'b' ? (i === 0 ? { 12: '12.4K', 7: '7.9K' } : i === 2 ? { 12: '4', 7: '12' } : {}) : i === 1 ? { 12: '4', 7: '12' } : i === 2 ? { 12: '310K', 7: '95K' } : {}) } }));
     doc.use(lib.button, card, 28, dir.id === 'b' ? 294 : 274, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.rematch }, size: { width: 170, sizingH: 'fixed' } });
     doc.use(lib.button, card, 210, dir.id === 'b' ? 294 : 274, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Main menu' }, size: { width: 170, sizingH: 'fixed' } });
+  }
+  if (dir.id === 'b') { // Defeat: the same card on the burning-HQ art, the clock's verdict
+    const s = screen('End card · Defeat', img('end-defeat.jpg'), { dim: 0.2, slot: 9 });
+    const card = panel(doc, dir, s, (SW - 420) / 2, 14, 420, 362, { name: 'End card', solid: true });
+    T('label', 'Match result · 15:00', { parent: card, x: 28, y: 22, color: c['text-dim'] });
+    T('display', dir.voice.lose, { parent: card, x: 28, y: 40, size: 56, color: c.alert });
+    T('text', 'Time is up: they did more damage.', { parent: card, x: 28, y: 104, color: c['text-dim'] });
+    doc.use(lib.avatar, card, 28 + 236, 136, { props: { Side: 'You', Size: 'S' } });
+    doc.use(lib.avatar, card, 28 + 300, 136, { props: { Side: 'Enemy', Size: 'S' } });
+    ['Damage done', 'Tanks destroyed', 'Tanks lost'].forEach((name, i) => doc.use(lib.statRow, card, 28, 172 + i * 34, { texts: { 'Tanks destroyed': name, ...(i === 0 ? { 12: '6.1K', 7: '8.3K' } : i === 1 ? { 12: '5', 7: '9' } : { 12: '9', 7: '5' }) } }));
+    doc.use(lib.button, card, 28, 294, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.rematch }, size: { width: 170, sizingH: 'fixed' } });
+    doc.use(lib.button, card, 210, 294, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Main menu' }, size: { width: 170, sizingH: 'fixed' } });
   }
   if (dir.id === 'b') {
     howToPlay(doc, dir, screen('How to play · Controls', img('bg-base.jpg'), { dim: 0.72, slot: 6 }), 'controls');

@@ -30,7 +30,7 @@ export function atomsPage(doc, dir) {
   const v = (name) => `${dir.id.toUpperCase()} ${dir.name}/color/${name}`;
 
   const W = 1600;
-  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: dir.id === 'b' ? 1880 : 1500, props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: dir.id === 'b' ? 1990 : 1500, props: { fill: c.ground } });
   const ink = dark ? c.text : c.text;
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Atoms`, { parent: board, x: 48, y: 40, color: c.accent });
   doc.text(dir, 'display', dir.name, { parent: board, x: 48, y: 60, size: 56, color: ink });
@@ -126,7 +126,7 @@ export function atomsPage(doc, dir) {
       mark(doc, dir, small, 5, 5, 38);
       doc.text(dir, 'label', '5 · Emblem (chosen, vector)', { parent: board, x, y: 1610, size: 10, color: c.accent });
     }
-    section('Avatars · round 2 (in use, img/raw/avatars-sheet-2.png) and round 1 (too alike), at 56 and 28 px', 1650);
+    section('Avatars · rounds 2 and 3 (in use, 18 characters) and round 1 (too alike), at 56 and 28 px', 1650);
     const row = (prefix, count, y) => { for (let n = 1; n <= count; n++) {
       for (const [px, dx, dy] of [[56, 0, 0], [28, 0, 64]]) {
         const f = doc.frame({ parent: board, name: `${prefix}-${n}/${px}`, x: 48 + (n - 1) * 76 + dx, y: y + dy, width: px, height: px, props: { clip: true, cornerRadius: px / 9, cornerStyle: 'chamfer', fill: '#000000' } });
@@ -134,6 +134,7 @@ export function atomsPage(doc, dir) {
       }
     } };
     row('avatar2', 9, 1686);
-    row('avatar', 6, 1786);
+    row('avatar3', 9, 1786);
+    row('avatar', 6, 1886);
   }
 }

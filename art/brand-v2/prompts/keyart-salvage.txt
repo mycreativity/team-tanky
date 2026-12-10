@@ -1,0 +1,7 @@
+A cinematic 21:9 wide key-art image for a serious real-time strategy game about tanks. In heavy rain, a tracked salvage tank with a short crane boom tows a burnt-out enemy tank wreck through deep mud, seen from a low three-quarter angle in the right half of the frame, moving towards the viewer's left. Its tracks throw up mud; the wreck behind it is scorched, rust-red where paint survives, and still smoking a little. Puddles reflect a cold grey sky; a few bare trees in the background.
+
+The salvage tank has the shape of the vehicle in image 1: a tracked hull with a raised cab and a crane on the back. The wreck has the shape of the tank in image 2. Take only their shapes from images 1 and 2, not their backgrounds. The salvage tank's paint is a worn dark blue-green.
+
+Style: stylised realism like a high-end game cinematic: simplified clean forms, real proportions, real materials, painterly light; gritty and dramatic, desaturated olive and grey. The same painting style as the last reference image; take only its style and light from it, not its scene. Light: cold blue-grey rain light with one warm glow from the wreck's embers. Composition: the left 40 percent of the frame is calm: rain, mist and dark ground with no important detail, so a logo and menu can sit there.
+
+All armour and vehicles are blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

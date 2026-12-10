@@ -1,0 +1,7 @@
+A cinematic 21:9 wide background image for the defeat screen of a serious real-time strategy game about tanks. At dusk, the player's headquarters burns: the low, flat-roofed dark teal building of image 1 stands in the right third of the frame with its roof caved in, flames in its windows and thick black smoke rolling across the sky. In the left distance, rust-red enemy tanks are dark silhouettes in the haze. Ash drifts; the light is cold and dim, with the fire as the only warm light.
+
+The building has the shape and colour of the dark teal headquarters in image 1, the screenshot of the player's base seen from above; take only that building's shape and colour from image 1, not the camera angle. The enemy tanks have the shape of the tank in image 2, painted rust-red.
+
+Style: stylised realism like a high-end game cinematic: simplified clean forms, real proportions, real materials, painterly light; gritty and dramatic, desaturated olive and grey. The same painting style as the last reference image; take only its style and light from it, not its scene. Composition: the middle half of the frame is calm and soft (smoke and dark sky), because a results card will cover it.
+
+All armour and vehicles are blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

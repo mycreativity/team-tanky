@@ -1,0 +1,7 @@
+A cinematic 21:9 wide background image for the victory screen of a serious real-time strategy game about tanks. At sunrise, a single heavy battle tank stands on a grassy hilltop in the right quarter of the frame, its gun level, its hatch open, seen from a low angle against a warm golden sky. Below and to the left, a valley with the smoking wrecks of rust-red enemy tanks, small and soft in the haze. Light is warm and hopeful; long shadows.
+
+The tank has the exact shape of the tank in image 1; take only its shape from image 1, not the pale studio background. Its paint is a worn dark blue-green.
+
+Style: stylised realism like a high-end game cinematic: simplified clean forms, real proportions, real materials, painterly light; gritty and dramatic, desaturated olive and grey. The same painting style as the last reference image; take only its style and light from it, not its scene. Composition: the middle half of the frame is calm and soft (sky and distant haze), because a results card will cover it.
+
+All armour and vehicles are blank and unmarked. No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

@@ -28,3 +28,14 @@ Risks: the model may round corners or add a frame (asked for full-bleed, sharp c
 Owner on round 1: the avatars look too alike; wants tougher and more extreme characters, maybe colour, so players stand apart.
 Predicted: nine bold portraits, each on its own flat colour (red, mustard, teal, orange, cobalt, violet, green, hazard yellow, slate), about 320 px a cell. The colour field is what separates players at 28 px; the silhouette (mask, mohawk, beard, dog) separates them at 48 px.
 Risks: a coloured ground near magenta could confuse the gutter cut (no pink or magenta grounds; violet is deep); the skull balaclava or the war paint may tip towards gore (described as a printed pattern and a paint stripe); image 2 may pull every face back to the same uniform (asked to take only the painting style).
+
+## Round 4 (10 December 2026): key art pool, victory and defeat, avatars 3
+
+Owner: "ja alles 3". Six calls at 1K, about $0.25.
+
+- **keyart-convoy** (21:9; refs heavy_tracked_sheet, light_wheeled_sheet, b-keyart). Predicted: three vehicles on a cliff road in gold dawn, right half; misty sea left. Risks: the car may lose its eight wheels (named, and image 2); the sea may brighten the left side too much for white text (asked for mist and a dim sky).
+- **keyart-scorpion** (21:9; refs assets/ui/tank_artillery.png, b-keyart). Predicted: a launcher truck at night, pod up, rocket trails to the upper left. Risks: the 160 px sprite is a weak shape reference, so the truck may drift towards a generic launcher (described in words too); the trails may cross the calm left side (asked for thin fading trails only).
+- **keyart-salvage** (21:9; refs assets/ui/tank_salvage.png, heavy_tracked_sheet, b-keyart). Predicted: a crane tank towing a scorched wreck through rain. Risks: the tow link may be missing or odd; rain may wash out contrast.
+- **end-victory** (21:9; refs heavy_tracked_sheet, b-keyart). Predicted: a lone tank on a hilltop at sunrise, right quarter; wrecks in the valley left. Risk: the tank may land in the middle, under the card (asked for the right quarter and a calm middle).
+- **end-defeat** (21:9; refs img/bg-base.jpg, heavy_tracked_sheet, b-keyart). Predicted: the teal HQ burning at dusk, enemy silhouettes left. Risks: the screenshot's top-down view may pull the camera overhead (asked for its shape and colour only); the building may come out as a generic house.
+- **avatars-sheet-3** (1:1; ref avatars-sheet-2). Predicted: nine new characters on nine new colours, no repeats of sheet 2's grounds. Risks: the cat may come out cartoonish (style from image 1); "fur hat" may turn into a uniform cap with a badge (asked for plain gear, no insignia, no steel helmets).
