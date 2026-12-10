@@ -93,7 +93,8 @@ import { buyStateInto, liveOf, pendingOf } from '../ui/buy_panel.js';
 import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
 import { createRulesSync } from './rules_sync.js';
-import { connectGame, defaultStorage, socketUrl } from './client.js';
+import { connectGame, defaultStorage } from './client.js';
+import { gameSocketUrl } from '../platform/app.js';
 import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
@@ -140,7 +141,7 @@ const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before an
  *   tank events, the last minute and the end card
  */
 export function createOnline(level, stage, terrain, models, wear, {
-  focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
+  focus, requestRender, keepView = false, playBot = false, url = gameSocketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
   onSettings = null, glide = null,
 }) {

@@ -44,6 +44,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { serveStatic } from './static.js';
+import { handleAppRequest, lazyManifest } from './app_bundle.js';
 import { createLobby } from './lobby.js';
 import { createGameLog, gameLogPath, handleGamesRequest } from './game_log.js';
 import { loadLevelFromDisk } from './level_fs.js';
@@ -55,7 +56,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { SIM_DT, createClock } from '../src/sim/drive.js';
-import { MAX_MESSAGE_BYTES, parseClientMessage } from '../src/net/protocol.js';
+import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION, parseClientMessage } from '../src/net/protocol.js';
 import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -208,9 +209,11 @@ export async function startServer({
   };
 
   const rulesApi = { store: store ?? createRulesStore(), token: store ? token : null };
+  const appCtx = { manifest: lazyManifest(root), root, protocol: PROTOCOL_VERSION }; // the Android app's live-update files (app_bundle.js)
   const server = http.createServer((req, res) => {
     try { if (handleRulesRequest(req, res, rulesApi)) return; } catch (err) { log(`rules request failed: ${err.message}`); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
     if (handleGamesRequest(req, res, { file: gameLogFile, token: store ? token : null })) return;
+    if (handleAppRequest(req, res, appCtx)) return;
     serveStatic(req, res, root);
   });
   server.keepAliveTimeout = KEEP_ALIVE_MS;

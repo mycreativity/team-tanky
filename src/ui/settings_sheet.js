@@ -10,6 +10,7 @@
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from './fullscreen.js';
 import { QUALITY_CHOICES, qualityPressed } from './settings.js';
 import { icon } from './icons.js';
+import { isApp } from '../platform/app.js';
 
 const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
 
@@ -106,7 +107,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   if (typeof navigator !== 'undefined' && navigator.vibrate) toggle('Haptics', 'haptics');
   toggle('Show frame rate', 'showFps');
 
-  if (fullscreenSupported(document)) {
+  if (!isApp() && fullscreenSupported(document)) {
     const row = el('button', 'sheet-row sheet-switch');
     row.type = 'button';
     row.setAttribute('role', 'switch');
