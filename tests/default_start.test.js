@@ -1,4 +1,4 @@
-// The real default start (no test helper): 200 money a side and no tanks. The computer buys at once,
+// The real default start (no test helper): 200K money a side and no tanks. The computer buys at once,
 // the bought tank drives out of its base, and a lobby match starts in that state without errors.
 
 import { test } from 'node:test';
@@ -14,9 +14,9 @@ import { fixtureLevel } from './helpers/level_fixture.js';
 const level = fixtureLevel();
 const newMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });
 
-test('a duel starts with 200 money a side and no tanks', () => {
+test('a duel starts with 200K money a side and no tanks', () => {
   const m = newMatch();
-  assert.deepEqual(m.money, [200, 200]);
+  assert.deepEqual(m.money, [200000, 200000]);
   assert.deepEqual(m.tanks, []);
   assert.equal(m.result, null);
 });
@@ -33,7 +33,7 @@ test('bot against bot: the first think (1-3 s in) buys a light, it is built and 
   assert.equal(m.result, null, 'no side loses for lacking tanks');
 });
 
-test('a lobby match starts with 200 money and no tanks and steps without errors', () => {
+test('a lobby match starts with 200K money and no tanks and steps without errors', () => {
   const t = { now: 0 };
   const lobby = createLobby({
     createMatch: newMatch, random: () => 0, now: () => t.now, send: () => true, botWait: 15,
@@ -45,9 +45,9 @@ test('a lobby match starts with 200 money and no tanks and steps without errors'
   lobby.message(c, { type: 'play' });
   t.now = 15; lobby.tick();
   assert.equal(lobby.state, 'playing');
-  assert.deepEqual(lobby.match.money.map((x) => Math.round(x)), [200, 200]);
+  assert.deepEqual(lobby.match.money.map((x) => Math.round(x)), [200000, 200000]);
   assert.deepEqual(lobby.match.tanks, []);
   for (let i = 0; i < 30; i++) lobby.step();
   assert.equal(lobby.match.result, null);
-  assert.ok(RULES.startMoney === 200);
+  assert.ok(RULES.startMoney === 200000);
 });

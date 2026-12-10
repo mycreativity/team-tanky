@@ -19,7 +19,7 @@ export const THREAT_FOR = 20; // seconds an enemy seen near the HQ counts as a t
 export const RECENT = 60; // seconds of the 'recent' windows (HQ hit, Bison seen)
 export const SAVE_HOLD = 120; // seconds after losing its Workshop that count as 'lost lately'
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend_base)
-export const SPARE = 50; // money the `spare_*` inputs keep back
+export const SPARE = 50000; // money the `spare_*` inputs keep back (50K; issue #32: money x1000)
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
 export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
@@ -39,7 +39,7 @@ export const TURRET_OF = { place_gun_turret: 'gunTurret', place_rocket_turret: '
  * player sees: own units, enemies in sight or remembered, both HQs' health, its own money and buildings). Times are match seconds.
  */
 const FEATURES = [
-  ['money', 'own money / 1000', (f) => f.money / 1000],
+  ['money', 'own money / 1000000 (1M; issue #32: money x1000, so the input is what /1000 was on the old scale)', (f) => f.money / 1_000_000],
   ['time', 'match time / RULES.matchTime', (f) => f.now / RULES.matchTime],
   ...PHASES.map((s) => [`phase_${s}s`, `1 once the match is ${s} s old`, (f) => +(f.now >= s)]),
   ['own_hq_hp', 'own HQ health share', (f) => f.hqHp],

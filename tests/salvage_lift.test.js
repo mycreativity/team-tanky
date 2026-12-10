@@ -130,12 +130,12 @@ test('delivery goes through the salvage door: the door opens first, the pay come
       doorWanted(m.tanks, flags);
       if (flags[side * DOOR_COUNT + 1]) opened = true;
       if (drainEvents(m).some((e) => e.type === 'salvaged')) { paidAt = i; moneyBefore = income; assert.ok(-((tow.x - door.x) * door.nx + (tow.z - door.z) * door.nz) >= RULES.light.bodyRadius, `${name}: paid with the wreck wholly inside`); }
-      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= RULES.income * SIM_DT + 1e-9, 'no pay on the way');
+      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= Math.ceil(RULES.income * SIM_DT), 'no pay on the way (a step of income is 83 or 84)');
     }
     assert.ok(paidAt !== null, `${name} side ${side}: delivered`);
     assert.ok(opened, 'the salvage door was asked open');
     assert.equal(s.tow, null, 'the wreck is gone');
-    assert.ok(m.money[side] - moneyBefore >= 25);
+    assert.ok(m.money[side] - moneyBefore >= 25000);
     assert.equal(s.exit.door, 1);
     assert.equal(s.exit.hid & 1, 1, 'the tank is hidden inside');
     assert.ok(door);
