@@ -25,7 +25,8 @@ Node test runner (`node --test`).
   meanings. No normal maps, no full-colour textures; the side colour never goes in a texture.
 - Triangles near / far: heavy 4500 / 800, light 4000 / 800, salvage 4000 / 800, buggy 2500 / 500.
 - Mask: one 512 × 512 PNG per kind; R camo zone (3 levels), G markings (0.5 = none), B wear,
-  A number-plate mask. Near islands in the top 384 rows, far islands in the bottom 128.
+  opaque RGB (final review: no alpha; the number plates come from TEXCOORD_1 alone, since a
+  premultiplying decoder (WebKit) would wipe RGB under alpha 0). Near islands in the top 384 rows, far islands in the bottom 128.
 - Shape: the reference sheet wins for shape (heavy, light); for colour roles the side paint wins.
 - Deterministic build: two runs give byte-identical GLBs and PNGs.
 - Docs, code, names in English.
@@ -209,7 +210,7 @@ Node test runner (`node --test`).
 - [ ] **Step 1: Failing tests** in `tests/tanks_kit.test.js`:
   - `tank_heavy` near and far now have `TEXCOORD_0` and `TEXCOORD_1` (ATTRIBUTES per kind:
     heavy with, others without until Task 10).
-  - `tank_heavy_mask.png` exists, 512 × 512, RGBA; R uses exactly the values {0, 128, 255}
+  - `tank_heavy_mask.png` exists, 512 × 512, RGB (was RGBA; opaque since the final review); R uses exactly the values {0, 128, 255}
     (± 2 for edge filtering), at least 15 % of texels in each of the three zones on the
     painted parts.
   - Near/far match: for 50 deterministic points on the hull, the R value sampled through the

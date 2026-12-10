@@ -137,8 +137,9 @@ test("the shader: the plates' coordinate only where the geometry has uv1, the di
   const digits = at('textureGrad(uDigits');
   assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0') < digits);
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
-  assert.ok(at('texture2D(uMask') < digits, 'after the mask (A cuts the plate edge)');
-  assert.match(f, /mix\(tankPaint, uFlag, 0\.9 \* ink \* mask\.a\)/);
+  assert.ok(at('texture2D(uMask') < digits, 'after the mask');
+  assert.match(f, /mix\(tankPaint, uFlag, 0\.9 \* ink\)/);
+  assert.doesNotMatch(f, /mask\.a\b/, 'the plates come from TEXCOORD_1 alone: the mask is opaque, its alpha means nothing');
   for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) assert.ok(digits < at(later), `the digits before ${later}`);
 });
 

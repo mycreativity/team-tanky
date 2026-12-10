@@ -351,8 +351,9 @@ const GRILLES = {
   artillery: [{ name: 'cab nose', min: [3.5, 1.15, -0.45], max: [3.65, 1.35, 0.45], facing: [1, 0, 0] }],
 };
 
-// The paint mask (tools/blender/kit/paint_mask.py): one 512 x 512 RGBA PNG per masked kind next to
-// its GLBs. R the camo zone (0, 128, 255), G markings (128 = none), B wear, A the number plates.
+// The paint mask (tools/blender/kit/paint_mask.py): one 512 x 512 opaque RGB PNG per masked kind next to
+// its GLBs. R the camo zone (0, 128, 255), G markings (128 = none), B wear; no alpha (a decoder that
+// premultiplies, WebKit, would wipe RGB under A 0): the number plates come from TEXCOORD_1 alone.
 // TEXCOORD_0 is glTF's (v = 0 at the image's top row): the near model's islands in the top 384
 // rows, the far model's in the bottom 128.
 const PAINTED_PARTS = new Set([0, 2, 3]);
@@ -392,11 +393,12 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   const base = `tank_${kind}`;
 
   const camo = CAMO_KINDS.has(kind);
-  test(`paint: ${base}_mask.png is 512 x 512 RGBA, ${camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels' : 'R 0 everywhere (no camo)'}, near and far`, async () => {
+  test(`paint: ${base}_mask.png is 512 x 512 opaque RGB (no alpha), ${camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels' : 'R 0 everywhere (no camo)'}, near and far`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     assert.equal(mask.width, 512);
     assert.equal(mask.height, 512);
-    assert.equal(mask.colourType, 6, 'RGBA');
+    assert.equal(mask.colourType, 2, 'RGB without alpha (premultiplying decoders keep every texel)');
+    for (let i = 0; i < 512 * 512; i++) if (mask.data[4 * i + 3] !== 255) assert.fail(`${base}: A ${mask.data[4 * i + 3]} at texel ${i}`);
     if (!camo) for (let i = 0; i < 512 * 512; i++) if (mask.data[4 * i] !== 0) assert.fail(`${base}: R ${mask.data[4 * i]} at texel ${i}, but the kind has no camo`);
     let between = 0;
     for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
@@ -518,7 +520,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   });
 
   const where = Object.entries(spec.plates).map(([node, sides]) => `${node} ${sides.join('/')}`).join(', ');
-  test(`paint: ${base} carries number plates (${where}; at least ${spec.plate.join(' x ')} m; TEXCOORD_1 u 0..3, v 0..1, read left to right, upright; A = 255 on plain paint, R = 0), (-1, -1) elsewhere`, async () => {
+  test(`paint: ${base} carries number plates (${where}; at least ${spec.plate.join(' x ')} m; TEXCOORD_1 u 0..3, v 0..1, read left to right, upright; on plain paint: R 0, G 128, B 0), (-1, -1) elsewhere`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     for (const name of [base, `${base}_far`]) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
@@ -545,7 +547,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
           assert.ok(gu[0] * right[0] + gu[1] * right[1] + gu[2] * right[2] > 0, `${name} ${node}: plate digits read left to right`);
           assert.ok(gv[1] > 0, `${name} ${node}: plate v runs up`);
           const texel = sampleMask(mask, ...mix(t.uv0, [1 / 3, 1 / 3, 1 / 3]));
-          assert.equal(texel[3], 255, `${name} ${node}: A on a plate`);
+          assert.equal(texel[2], 0, `${name} ${node}: no wear under a plate`);
           assert.equal(texel[0], 0, `${name} ${node}: the base paint under a plate (R 0), so the digits sit on plain paint`);
           assert.equal(texel[1], 128, `${name} ${node}: no markings under a plate`);
           const side = n[2] > 0.9 ? 'left' : n[2] < -0.9 ? 'right' : n[0] < -0.9 ? 'back' : null;

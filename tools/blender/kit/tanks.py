@@ -23,8 +23,8 @@ Output (assets/models/, only these files are written):
     near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
-    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone (0 everywhere outside CAMO_KINDS), G markings, B wear, A number
-    plates), next to its GLBs; the kinds in MASKED (every kind)
+    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (0 everywhere outside CAMO_KINDS), G markings, B wear; the
+    number plates come from TEXCOORD_1), next to its GLBs; the kinds in MASKED (every kind)
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's serial with it on the number plates, TEXCOORD_1), written with every build
     assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_artillery.png: 160 px wide pictures for
@@ -2083,7 +2083,7 @@ MASK_TINTS = {"bluegrey": (hexc("#6f7f8c"), hexc("#4c5863"), hexc("#9aa3a6")),
 
 def mask_material(kind, tint, plates=True):
     """A check material (never exported): the vertex colour, times the camo tone R picks on the
-    painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (A)
+    painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (TEXCOORD_1 u >= 0)
     a light grey unless not `plates` (the buy pictures: no number). Roughly what
     src/render/tank_view.js draws (Task 8)."""
     name = "mask_%s_%s%s" % (kind, tint, "" if plates else "_noplate")
@@ -2091,7 +2091,7 @@ def mask_material(kind, tint, plates=True):
         return bpy.data.materials[name]
     img = bpy.data.images.load(mask_path(kind), check_existing=True)
     img.colorspace_settings.name = "Non-Color"
-    img.alpha_mode = "CHANNEL_PACKED"
+    img.alpha_mode = "NONE"  # an opaque RGB mask (paint_mask.py)
     mat = bpy.data.materials.new(name)
     if getattr(mat, "node_tree", None) is None:
         mat.use_nodes = True
@@ -2142,7 +2142,14 @@ def mask_material(kind, tint, plates=True):
     link(tone, marked.inputs[0])
     link(gk, marked.inputs["Scale"])
     worn = mix(math_node("MULTIPLY", sep.outputs["Blue"], 0.8), marked.outputs[0], hexc("#b4b2aa"))
-    plated = mix(tex.outputs["Alpha"], worn, hexc("#d8d8d0")) if plates else worn
+    if plates:  # the plates by TEXCOORD_1 alone (u >= 0 on a plate, -1 elsewhere), as the game's shader: the mask is opaque
+        uv2 = nodes.new("ShaderNodeUVMap")
+        uv2.uv_map = "UVMap2"
+        sep2 = nodes.new("ShaderNodeSeparateXYZ")
+        link(uv2.outputs["UV"], sep2.inputs["Vector"])
+        plated = mix(math_node("GREATER_THAN", sep2.outputs["X"], -0.5), worn, hexc("#d8d8d0"))
+    else:
+        plated = worn
     painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
                         math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
     lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")

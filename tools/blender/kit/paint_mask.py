@@ -1,6 +1,8 @@
 """The paint mask of a unit kind: UVs for its near and far model and one greyscale-per-channel
-RGBA PNG (512 x 512) that the game's tank shader colours at runtime with the side's paint. The
-side colour never goes in here: every channel is a role, not a colour.
+RGB PNG (512 x 512, no alpha channel) that the game's tank shader colours at runtime with the side's
+paint. The side colour never goes in here: every channel is a role, not a colour. The mask is opaque
+on purpose: a decoder that premultiplies alpha (WebKit, so every iPhone) would wipe the colour of
+every texel under alpha 0, and with it the camo, markings and wear.
 
     R  camo zone: 0 base paint, 128 the second tone, 255 the third (src/ui/sides.js `camo`);
        texels a zone border crosses hold the mean of 4 x 4 samples (anti-aliased), so the shader
@@ -11,24 +13,24 @@ side colour never goes in here: every channel is a role, not a colour.
        (a tactical sign)
     B  wear: 0 none, up to 255 bare metal: chips (up to 7.5 cm from sharp edges, anti-aliased
        rims) and faint streaks down the sides
-    A  number plates: 255 on faces with nmode "plate" (the shader draws the unit number there
-       through TEXCOORD_1), 0 elsewhere; a plate's texels are the plain base paint (R 0, G 128,
-       B 0), so the digits never sit on a camo patch, a marking or a chip
+    The number plates are not in the mask: the shader finds them through TEXCOORD_1 alone (u >= 0
+    on a plate, (-1, -1) elsewhere). A plate's texels (faces with nmode "plate") are the plain base
+    paint (R 0, G 128, B 0), so the digits never sit on a camo patch, a marking or a chip.
 
 Texture coordinates (glTF's convention: u right, v = 0 at the image's top row; the loader must
-not flip Y and must not premultiply alpha):
+not flip Y):
     TEXCOORD_0 (Blender layer "UVMap", Geo.uv)  into the mask. The near model's islands fill the
         top 384 rows (NEAR_REGION), the far model's the bottom 128 (FAR_REGION). Every island is
         a box projection in metres at one scale per model, so texel density is even. Tracks,
         wheels, fittings, bare metal and the accent (_PART 1, 4, 5 and 6: the shader paints only 0,
         2 and 3) all point at one small neutral block (R 0, G 128,
-        B 0, A 0) of their own in the region.
+        B 0) of their own in the region.
     TEXCOORD_1 (Blender layer "UVMap2", Geo.uv2)  the number plates: on each plate u runs 0..3
         across its three digit slots, left to right as seen from in front of the plate, and v
         0..1 from its bottom edge up; every other corner is (-1, -1).
 
 The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
-entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (A 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
+entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (no TEXCOORD_1 >= 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
 `mask_skip` (seen by no one) on the neutral block, and MARKED_PART (7), metal in its own colour that takes G and B but no
 camo. No tank has either, so the tanks' masks do not change.
 
@@ -58,7 +60,7 @@ PAD = 2  # empty pixels round every island (filled by dilation)
 DILATE = 4  # passes of one pixel each
 
 NONE_G = 128
-EMPTY = (0, NONE_G, 0, 0)
+EMPTY = (0, NONE_G, 0)
 
 # ---------------------------------------------------------------------------
 # Unwrap: box projections, packed by shelves
@@ -816,7 +818,7 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     n = _face_normal(geo, i)
     part = int(round(geo.part[geo.f[i][0]]))
     if geo.nmode[i] == "plate":  # the number plate: plain base paint, no markings or wear under the digits
-        return (0, NONE_G, 0, 255), p
+        return (0, NONE_G, 0), p
     r = 0 if part == MARKED_PART or kind in NO_CAMO else _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
     if kind in WEAR:  # the buildings: their own chip reach, B scaled
@@ -824,7 +826,7 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
         bl = int(round(scale * _wear(p, n, sharp[i], part, geo.nmode[i], step, reach)))
     else:
         bl = _wear(p, n, sharp[i], part, geo.nmode[i], step)
-    return (r, g, bl, 0), p
+    return (r, g, bl), p
 
 
 def _raster(geos, kind, size, img, owner):
@@ -883,8 +885,8 @@ def _dilate(img, owner, size, passes):
 
 def bake_mask(near, far, kind, path, size=SIZE):
     """Rasterise every UV triangle of `near` and `far` (lists of Geo, already unwrapped into
-    NEAR_REGION and FAR_REGION) and write the mask PNG to `path`. Returns the image as a list of
-    (r, g, b, a) per texel, rows from the top."""
+    NEAR_REGION and FAR_REGION) and write the mask PNG (RGB, opaque) to `path`. Returns the image
+    as a list of (r, g, b) per texel, rows from the top."""
     img = [EMPTY] * (size * size)
     owner = [None] * (size * size)
     nowhere = Vector((1e6, 1e6, 1e6))
@@ -902,7 +904,7 @@ def bake_mask(near, far, kind, path, size=SIZE):
     if clashes:
         raise SystemExit("paint_mask: %d texels claimed by two faces (%s): islands overlap" % (clashes, kind))
     _dilate(img, owner, size, DILATE)
-    write_png(path, size, size, img)
+    write_png(path, size, size, img, channels=3)
     return img
 
 
@@ -935,13 +937,13 @@ def write_png(path, width, height, pixels, channels=4):
 
 
 def write_preview(path, img, size=SIZE):
-    """The mask's four channels side by side for a look (RGB, 2 x 2: R camo, G markings, B wear,
-    A plates), each as grey."""
+    """The mask's three channels side by side for a look (RGB, 2 x 2: R camo, G markings, B wear,
+    the fourth quarter black), each as grey."""
     out = [(0, 0, 0)] * (4 * size * size)
     for y in range(size):
         for x in range(size):
-            r, g, b, a = img[y * size + x]
-            for k, v in enumerate((r, g, b, a)):
+            r, g, b = img[y * size + x][:3]
+            for k, v in enumerate((r, g, b)):
                 ox, oy = (k % 2) * size, (k // 2) * size
                 out[(oy + y) * 2 * size + ox + x] = (v, v, v)
     write_png(path, 2 * size, 2 * size, out, channels=3)

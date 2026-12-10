@@ -196,7 +196,7 @@ export function plateNumber(unit, burnt = false) {
 /**
  * Loads the masks `names` (tankMaskNames): Map(name -> THREE.Texture|null). Data, not colour:
  * linear (NoColorSpace), not flipped (glTF's UVs: v = 0 is the top row), alpha not
- * premultiplied (A is the plates' channel), mipmapped. A mask that cannot be loaded warns and is
+ * premultiplied (the mask is opaque RGB; this only keeps a stray alpha from touching RGB), mipmapped. A mask that cannot be loaded warns and is
  * null: its kind is drawn in the plain paint. `load(url)` is for the tests.
  */
 export async function loadTankMasks(names = tankMaskNames(), load = (url) => maskLoader.loadAsync(url)) {
@@ -363,7 +363,7 @@ uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
-uniform sampler2D uMask; // the kind's mask (paint_mask.py): R camo zone, G markings, B wear, A plates
+uniform sampler2D uMask; // the kind's mask (paint_mask.py, opaque RGB): R camo zone, G markings, B wear
 uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
 uniform vec3 uCamo1, uCamo2; // the side's second and third camo tone (linear)
 varying vec2 vTankUv;
@@ -419,11 +419,13 @@ const TANK_LIGHT = /* glsl */ `
     markedWear = mask.b * ${WEAR_SHARE};
     if (uNumber >= 0.0 && vTankPlate.x >= 0.0) {
       // The unit number: slot 0 the hundreds (left as seen from in front), 2 the ones; the accent
-      // colour at 90 % over the paint, times A for a clean plate edge.
+      // colour at 90 % over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
+      // opaque RGB and its alpha means nothing (a premultiplying decoder, WebKit, would otherwise
+      // wipe the colour under alpha 0).
       float slot = min(floor(vTankPlate.x), 2.0);
       float digit = mod(floor((uNumber + 0.5) / (slot < 0.5 ? 100.0 : slot < 1.5 ? 10.0 : 1.0)), 10.0);
       float ink = textureGrad(uDigits, vec2((digit + clamp(vTankPlate.x - slot, 0.0, 1.0)) / 10.0, vTankPlate.y), plateDx, plateDy).r;
-      tankPaint = mix(tankPaint, uFlag, 0.9 * ink * mask.a);
+      tankPaint = mix(tankPaint, uFlag, 0.9 * ink);
     }
   }
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);

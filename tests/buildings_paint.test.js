@@ -1,9 +1,9 @@
 // The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and base_hq.py through paint_mask.py): one
-// square RGBA PNG per model, assets/models/<model>_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
+// square opaque RGB PNG per model (no alpha: a premultiplying decoder would wipe RGB under A 0), assets/models/<model>_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
 // so their texels are not four times coarser), covering its near model (the top three quarters of the rows) and its far
 // one (the bottom quarter). R 0 everywhere (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal;
 // the buildings show the plain side paint), G markings (128 none: painted grilles, door slats, seams,
-// lattices), B wear, A 0 everywhere (buildings carry no number plates). Every mesh of a model carries TEXCOORD_0 (into the
+// lattices), B wear (buildings carry no number plates: TEXCOORD_1 is (-1, -1)). Every mesh of a model carries TEXCOORD_0 (into the
 // mask) and TEXCOORD_1 ((-1, -1) everywhere), so all meshes of one model have the same attributes.
 // _PART 7 (buildings only) is metal in its own colour that takes the mask's markings and wear (the crane's lattice, the
 // HQ's vent grille); concrete, earth, sandbags, glass, lamps and other metal (1, 4, 5, 6) keep their vertex colours.
@@ -83,15 +83,15 @@ for (const model of BUILDINGS) {
   });
 
   const size = SIZE[model];
-  test(`paint: ${model}_mask.png is ${size} x ${size} RGBA, R 0 and A 0 everywhere (no camo, no plates); the painted parts in their rows (near, far), subtle markings, some wear`, async () => {
+  test(`paint: ${model}_mask.png is ${size} x ${size} opaque RGB, R 0 everywhere (no camo); the painted parts in their rows (near, far), subtle markings, some wear`, async () => {
     assert.ok(existsSync(`${MODELS}${model}_mask.png`), `assets/models/${model}_mask.png is missing`);
     const mask = await readMask(`${model}_mask.png`);
     assert.equal(mask.width, size);
     assert.equal(mask.height, size);
-    assert.equal(mask.colourType, 6, 'RGBA');
+    assert.equal(mask.colourType, 2, 'RGB without alpha (premultiplying decoders keep every texel)');
     for (let i = 0; i < size * size; i++) {
       if (mask.data[4 * i] !== 0) assert.fail(`R ${mask.data[4 * i]} at texel ${i}: no camo on a building`);
-      if (mask.data[4 * i + 3] !== 0) assert.fail(`A ${mask.data[4 * i + 3]} at texel ${i}`);
+      if (mask.data[4 * i + 3] !== 255) assert.fail(`A ${mask.data[4 * i + 3]} at texel ${i}: the mask is opaque`);
     }
     for (const [name, rows] of [[model, [0, size * 3 / 4]], [`${model}_far`, [size * 3 / 4, size]]]) {
       const texels = texelsOf(name, PAINTED, size);
@@ -122,7 +122,7 @@ for (const model of BUILDINGS) {
           if (PAINTED.has(t.part)) continue;
           const [r, g, bl, a] = sampleMask(mask, ...mix(t.uv0, [1 / 3, 1 / 3, 1 / 3]));
           assert.equal(r, 0, `${name} ${node}: R ${r} on _PART ${t.part}`);
-          assert.equal(a, 0, `${name} ${node}: A on _PART ${t.part}`);
+          assert.equal(a, 255, `${name} ${node}: A on _PART ${t.part} (opaque)`);
           if (t.part !== MARKED_METAL) assert.ok(g === 128 && bl === 0, `${name} ${node}: _PART ${t.part} samples G ${g}, B ${bl}`);
         }
       }

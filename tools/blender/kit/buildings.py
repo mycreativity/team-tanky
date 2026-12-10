@@ -27,7 +27,7 @@ Output (assets/models/, only these files are written):
     in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one material, no textures,
     POSITION, NORMAL, COLOR_0, _PART, and TEXCOORD_0 into the paint mask and TEXCOORD_1 ((-1, -1): no number plates) on
     every mesh).
-    workshop_mask.png  the paint mask (paint_mask.py; 1024 x 1024 RGBA: R 0 (no camo on the buildings), G markings, B wear, A 0), the near
+    workshop_mask.png  the paint mask (paint_mask.py; 1024 x 1024 opaque RGB: R 0 (no camo on the buildings), G markings, B wear), the near
                       model's islands in the top three quarters, the far one's in the bottom quarter; the faces no one sees
                       (undersides overhead, the doors' and the annex wall's backs inside) and the pennant point at its
                       neutral block (plain paint).

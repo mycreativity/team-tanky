@@ -131,7 +131,10 @@ Paint:
      painted markings (e.g. a tactical sign). Stays subtle: it must not compete with the side
      colour.
    - **B: wear**, edge wear and streaks; the shader lightens towards bare metal there.
-   - **A: number plates**, marks the faces where the unit number is drawn (below).
+   - **A: number plates**, marks the faces where the unit number is drawn (below). *Superseded
+     (final review, 2026-12-10): the mask is opaque RGB, with no alpha; the plates come from
+     TEXCOORD_1 alone (u >= 0 on a plate), because a decoder that premultiplies alpha (WebKit)
+     would wipe RGB under alpha 0 and with it the camo, markings and wear on iPhone.*
 7. **Camo tones from the side colour:** SIDES gains a `camo` entry per side, two extra tones
    derived from `paint` (e.g. a darker and a muted variant), checked by `tests/sides.test.js` so
    the two sides stay apart in hue and lightness (colour-blind players) at overview zoom. The
