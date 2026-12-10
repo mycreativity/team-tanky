@@ -1,5 +1,6 @@
 // Water (navgrid.js): ground below WATER_LEVEL is water, but only the sea blocks. A body of
-// water (cells below WATER_LEVEL joined side to side) that reaches the sea is blocked; any
+// water (cells below WATER_LEVEL joined side to side) that reaches the sea is blocked below
+// MAX_SHORE_DEPTH (its shore above drives since issue #34); any
 // other body is inland water and drivable (polish task 18; before it, a body with ground below
 // -0.25 m somewhere blocked whole). Where water shows (a body in mud, or ground below the sea
 // surface) a cell drives at no more than waterSpeed: STANDING_WATER_SPEED on ground at or
@@ -15,7 +16,7 @@ import assert from 'node:assert/strict';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { sampleHeight } from '../src/world/level.js';
 import {
-  DEEP_WATER_SPEED, STANDING_WATER_SPEED, WATER_LEVEL, buildNavGrid, cellIndex, mudAt, regionAt, relabelRegions, speedAt, waterSpeed,
+  DEEP_WATER_SPEED, MAX_SHORE_DEPTH, STANDING_WATER_SPEED, WATER_LEVEL, buildNavGrid, cellIndex, mudAt, regionAt, relabelRegions, speedAt, waterSpeed,
 } from '../src/world/navgrid.js';
 import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
 import { findNavPath } from '../src/sim/navpath.js';
@@ -203,16 +204,18 @@ test('standing water: a tank is ordered through the pool, crosses it slowly, get
   assert.ok(wetStamps >= 10, `${wetStamps} wet track stamps in the water`);
 });
 
-test('standing water: the sea and the wet beach joined to it stay blocked', () => {
+test('standing water: the sea blocks below MAX_SHORE_DEPTH; the wet beach joined to it drives (issue #34)', () => {
   const { level, nav } = world();
   assert.equal(speedAt(nav, 10, 10), 0, 'the open sea');
-  // The beach just above the sea surface (the fixture's shore map calls it land): still blocked.
-  let beach = 0;
-  for (let x = 40; x > 20; x -= nav.cell) { // grid nodes (minX 0, even x)
+  // The beach just above the sea surface (the fixture's shore map calls it land): drives since #34 (blocked before).
+  let beach = 0, deep = 0;
+  for (let x = 40; x > 0; x -= nav.cell) { // grid nodes (minX 0, even x)
     const h = sampleHeight(level, x, 141);
-    if (h >= 0 && h < WATER_LEVEL && cellIndex(nav, x, 141) >= 0) { beach++; assert.equal(speedAt(nav, x, 141), 0, `beach at x ${x}, ${h.toFixed(2)} m`); }
+    if (cellIndex(nav, x, 141) < 0) continue;
+    if (h >= 0 && h < WATER_LEVEL) { beach++; assert.ok(speedAt(nav, x, 141) > 0, `beach at x ${x}, ${h.toFixed(2)} m`); }
+    if (h < -MAX_SHORE_DEPTH) { deep++; assert.equal(speedAt(nav, x, 141), 0, `sea at x ${x}, ${h.toFixed(2)} m`); }
   }
-  assert.ok(beach > 0, 'the coast has a strip between the sea surface and WATER_LEVEL');
+  assert.ok(beach > 0 && deep > 0, 'the coast has a strip between the sea surface and WATER_LEVEL, and deep sea beyond');
 });
 
 test('standing water: the inland stream is waded at the deep water\'s speed and crossed quicker at its ford', () => {
