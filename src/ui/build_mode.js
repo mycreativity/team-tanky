@@ -1,7 +1,8 @@
 // The build sheet and the placement controls (story 09; style.css #build-*). Plain DOM, driven by
 // plain data each frame (online_game.js), as the buy panel:
-//   - The sheet (story 15): the buildings row of the HQ menu (buy_panel.js #build-menu, under its units row), shown while that menu
-//     is open, one card per kind, cheap to expensive: name, price and a state (cardStateInto): 'ready',
+//   - The sheet (story 15): the buildings of the HQ menu (buy_panel.js #build-menu, after its unit tiles in the bottom right dock,
+//     issue #106), shown while that menu is open, one 52 px tile per kind, cheap to expensive: its picture on light steel, its
+//     price on the dark foot (or the reason in its place), the name in its aria-label, and a state (cardStateInto): 'ready',
 //     'short' (dimmed, still tappable: the caller gives the refused cue), 'full' (greyed, "Max N") or 'locked' ("Needs
 //     Workshop"). A tap on a card picks the kind (onPick), which starts placement and closes the menu.
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
@@ -69,7 +70,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
       b.className = 'build-card';
       b.dataset.ownCue = '';
       b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${formatPrice(RULES.structure?.[kind]?.cost)}`);
-      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${formatPrice(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span>`;
+      b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"></span><span class="build-name" aria-hidden="true">${structureName(kind)}</span><span class="tile-foot"><span class="build-price">${formatPrice(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span></span>`;
       b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)

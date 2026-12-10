@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus } from '../src/ui/options_bar.js';
+import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus, optionTile } from '../src/ui/options_bar.js';
 import { RULES } from '../src/sim/rules.js';
 import { formatPrice } from '../src/ui/money_format.js';
 
@@ -75,4 +75,18 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed and then 
   assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`]]);
   assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
   assert.deepEqual(optionButtons([ws(3)]), []);
+});
+
+test('issue #106: an action tile shows an icon and a short word, or the price of an option that costs money; [Deploy] reads [Fold] when on', () => {
+  const hurt = { id: 1, kind: 'heavy', hp: RULES.heavy.hp - 55 };
+  const [repair] = optionButtons([hurt]);
+  assert.deepEqual(optionTile(repair), { icon: 'repair', text: formatPrice(repair.price) });
+  assert.deepEqual(optionTile(optionButtons([{ id: 2, kind: 'salvage', hp: RULES.salvage.hp, auto: true }])[0]), { icon: 'auto', text: 'Auto' });
+  const arty = (deploy) => ({ id: 3, kind: 'artillery', hp: RULES.artillery.hp, deploy });
+  const tiles = (u, ctx) => optionButtons([u], OPTION_DEFS, ctx).map(optionTile);
+  assert.deepEqual(tiles(arty(0)), [{ icon: 'deploy', text: 'Deploy' }, { icon: 'target', text: 'Fire' }]);
+  assert.deepEqual(tiles(arty(2), { aiming: true }), [{ icon: 'fold', text: 'Fold' }, { icon: 'target', text: 'Fire' }]);
+  const ws = { id: 9, building: true, kind: 'workshop', level: 1, built: 1, upgrade: 0, hp: 100 };
+  assert.deepEqual(optionTile(optionButtons([ws])[0]), { icon: 'upgrade', text: formatPrice(RULES.structure.workshop.upgradeCost) });
+  assert.deepEqual(optionTile({ id: 'hold', label: 'Hold', on: false }), { icon: null, text: 'Hold' }, 'an option without a look: its label');
 });

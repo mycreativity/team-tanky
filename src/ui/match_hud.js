@@ -1,20 +1,21 @@
 // The match HUD over the canvas (style.css #match-hud, #match-end), driven by plain data so
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
-//   - top centre: the clock (a small stopwatch drawn as SVG, never the emoji, then "m:ss")
-//     counting down from RULES.matchTime (15:00), with the two HQ health meters beside it (yours
-//     on the left, the enemy's on the right, RULES.hq.hp full; the filling shrinks as damage
-//     comes; update's `hq` is [hp0, hp1]; story 11: with a side's HQ down and a Workshop still standing the meter shows that
-//     Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy Workshop"): update's `ws` [share | null per
-//     side], from workshopLeftInto); and the side row under it: your label on the
-//     left in your side's colour, the enemy's on the right. Each label always carries a line in
-//     its side's colour, so you can tell which colour is yours (fixed widths: nothing shifts).
-//     The top corners stay free (debug gear left, frame-rate line right).
-//   - the force count (ui/force_count.js) between each label and the middle: a pip per tank,
-//     dimmed when lost; fed by update's `units` (the live tanks), skipped without them.
+//   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
+//     right: your side (a slot `.match-player` for the avatar and name issue #109 brings; until then the label "You" in your
+//     side's colour, with the force count under it), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
+//     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
+//     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
+//     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
+//     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
+//     (ui/buy_panel.js #money) and the menu button (#menu-button, the settings sheet's): those keep their own modules and are
+//     pinned by CSS over the plate's reserved right end, so this element's box (an edge-marker keep-out) never changes width.
+//   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
+//     (the live tanks), skipped without them.
 //   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the
-//     HUD's box, an edge-marker keep-out, never changes): the opening banner in the upper
-//     middle (your team and side in your colour, the goal under it) and the turn line under
-//     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
+//     HUD's box never changes): the opening banner in the upper
+//     middle (your team and side in your colour, the goal under it) and the alert line centred under the dock, no panel:
+//     the display face between two alert marks for a loss or an attack (also "Your base is under attack", update's `hqHit`),
+//     which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
 //   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
 //     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
@@ -40,7 +41,6 @@ const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall th
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
 export const REMATCH_ARM_MS = 700; // [Rematch] ignores taps this long after the end card appears
 export const END_DELAY_MS = 1200; // the end card appears this long after the result (a destroyed tank's fireball lasts up to 0.8 s)
-const CLOCK_ICON = icon('clock', 16);
 
 export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a reconnect or a frozen tab, not a match seen running
 
@@ -141,15 +141,11 @@ export function createMatchHud({ onRematch } = {}) {
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-top">
-      <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-      <div class="match-clock" role="timer" aria-label="Time left">${CLOCK_ICON}<span class="match-time">15:00</span></div>
-      <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-    </div>
-    <div class="match-sides" aria-label="Sides">
-      <span class="side-label side-you">You</span>
-      <span class="side-label side-enemy">Enemy</span>
-    </div>`;
+    <div class="match-player player-you" data-player="you"><span class="side-label side-you">You</span></div>
+    <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+    <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">15:00</span></div>
+    <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
+    <div class="match-player player-enemy" data-player="enemy"><span class="side-label side-enemy">Enemy</span></div>`;
   const end = document.createElement('div');
   end.id = 'match-end';
   end.hidden = true;
@@ -179,14 +175,14 @@ export function createMatchHud({ onRematch } = {}) {
   moments.id = 'match-moments';
   moments.innerHTML = `
     <div class="match-banner" role="status"><div class="match-banner-name"></div><div class="match-banner-goal"></div></div>
-    <div class="match-line" role="status">${icon('alert', 16)}<span class="match-line-text"></span></div>`;
+    <div class="match-line" role="status">${icon('alert', 22)}<span class="match-line-text"></span>${icon('alert', 22)}</div>`;
   const banner = $(moments, '.match-banner'), bannerName = $(moments, '.match-banner-name'), bannerGoal = $(moments, '.match-banner-goal');
   const line = $(moments, '.match-line'), lineText = $(moments, '.match-line-text');
   const model = createMoments();
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
-  labelYou.after(force.you);
-  labelEnemy.before(force.enemy);
+  labelYou.after(force.you); // under the label (style.css: the player slot is a column)
+  labelEnemy.after(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
   let lastLiveAt = null; // performance.now() of the last frame drawn with a side and no result (see endCardDelay)
   $(end, '.match-end-rematch').addEventListener('click', () => {
