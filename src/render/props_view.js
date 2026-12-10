@@ -1040,7 +1040,7 @@ export async function createPropsView(level, quality = {}, opts = {}) {
             opts.staticCaster?.(mesh);
             // Far models cast only once the sector casts far (casterFar), near ones until then.
             if (isFar) { mesh.userData.shadowCount = 0; sector.farCasters.push(mesh); }
-            if (side > 0) sector.nearCasters.push(mesh);
+            else if (side > 0) sector.nearCasters.push(mesh); // farT (side 2) casts as a far model only
           }
           lod.meshes.push(mesh);
           group.add(mesh);
@@ -1358,6 +1358,11 @@ export async function createPropsView(level, quality = {}, opts = {}) {
   const last = new THREE.Vector3(Infinity, Infinity, Infinity);
   let lastProj = '';
   let scratchOrder = new Int32Array(0), scratchSlot = new Int32Array(0), scratchKeep = new Uint8Array(0);
+  // refill's keep predicates, made once; they read the current batch and LOD range from these
+  let keepB = null, keepFrom = 0, keepTo = 0, keepBand = 0, keepMargin = 0;
+  const keptInRange = (i) => keepB.inView[i] === 1 && lodKeepRange(keepB.dist[i], keepFrom, keepTo, keepBand, keepMargin);
+  // a broken pine (pinned) stays its far model beyond the impostor switch
+  const keptPinned = (i) => keptInRange(i) || (keepB.inView[i] === 1 && keepB.pinned[i] === 1 && keepB.dist[i] >= keepFrom - keepMargin);
 
   /** Makes every mesh draw just its instances in LOD range and in view (props_cull.js). */
   function refill(camera, margin) {
@@ -1389,9 +1394,8 @@ export async function createPropsView(level, quality = {}, opts = {}) {
           // a broken pine (pinned) stays its far model beyond the impostor switch
           const pins = lod.role === 'farT' && b.pinnedCount > 0;
           const out = !seen || (lodRangeOut(from, to, band, margin, s.nearest, s.furthest) && !(pins && s.furthest >= from - margin));
-          const kept = pins
-            ? (i) => b.inView[i] === 1 && (lodKeepRange(b.dist[i], from, to, band, margin) || (b.pinned[i] === 1 && b.dist[i] >= from - margin))
-            : (i) => b.inView[i] === 1 && lodKeepRange(b.dist[i], from, to, band, margin);
+          keepB = b; keepFrom = from; keepTo = to; keepBand = band; keepMargin = margin;
+          const kept = pins ? keptPinned : keptInRange;
           let count = 0;
           if (!out && (screen || s.impostors)) {
             // geometry:screen and the impostors: swap only what changed (512 m sectors hold many instances)

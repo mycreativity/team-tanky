@@ -91,7 +91,7 @@ Branch `feat/t87-far-tree-impostors`, built on main 0bfe947. It merges cleanly w
   - Inside the 20 m band the screen-door dither is visible at 1:1 on DPR 2, the same as the existing 300 m near-to-far band.
   - **The owner must check it live.**
 - **Trees falling or breaking at the switch distance show no gap or doubled tree: done.**
-  - `fall-laptop.png` (switch 500 m; pines at 517, 559 and 547 m) and `fall-phone.png` (switch 320 m; pines at 326, 364 and 351 m) show standing, five moments of the fall and rest.
+  - `fall-laptop.png` (switch 500 m; pines at 517, 559 and 547 m) and `fall-phone.png` (switch 320 m; pines at 326, 364 and 351 m) show standing, five moments of the fall and rest. The phone sheet uses larger crops (16 % of the screen height, scaled up) so the 364 m pine is readable.
   - The third pine in each sheet is broken with `setPartMask` down to its trunk parts: the trunk stays drawn as the far model.
   - Note: in the phone sheet the middle crop (363 m) is so small and blurred that the tree is hard to see.
 - **The atlas script rebuilds identical files: done** (`node tools/impostor_atlas.mjs --check`: all three "same").

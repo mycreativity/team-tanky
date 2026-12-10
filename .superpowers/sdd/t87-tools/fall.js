@@ -22,7 +22,7 @@
     const p = pick(lo, hi, chosen);
     if (p) chosen.push(p);
   }
-  const W = canvas.width, H = canvas.height, S = Math.round(H * 0.07);
+  const W = canvas.width, H = canvas.height, S = Math.round(H * (window.FALL_CROP || 0.07));
   const c2 = document.createElement('canvas'); c2.width = S; c2.height = S;
   const g = c2.getContext('2d');
   const crop = (p) => {
