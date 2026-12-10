@@ -338,7 +338,8 @@ test('the same seed and orders give exactly the same match', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Unit numbers (Task 9): tank.serial, 1-based per side, never reused in a match
+// Unit numbers (Task 9): tank.serial, the shown plate number 1..999 (offset per match by unitNumber), never reused
+// within a side in a match
 
 test('serials: a new match numbers its start block 1..n per side (offset per match: unitNumber), unique within the side', () => {
   const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });

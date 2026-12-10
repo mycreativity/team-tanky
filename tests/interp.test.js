@@ -163,3 +163,29 @@ test('a sampled unit keeps its serial (Task 9: the number on its plates)', () =>
   assert.equal(byId(buf.sample(1.15), 1).serial, 5);
   assert.equal(byId(buf.sample(5), 1).serial, 5);
 });
+
+test('a sampled Scorpion keeps its deploy state and interpolates unfold (online legs and pod)', () => {
+  const buf = createSnapshotBuffer({ delay: 0.1 });
+  buf.push(snap(1.0, [tank(1, { kind: 'artillery', deploy: 1, unfold: 0.2 })]), 1.0);
+  buf.push(snap(1.1, [tank(1, { kind: 'artillery', deploy: 1, unfold: 0.4 })]), 1.1);
+  const u = byId(buf.sample(1.15), 1); // half way
+  assert.equal(u.deploy, 1);
+  near(u.unfold, 0.3);
+  // only one snapshot / held: the newest values
+  const one = createSnapshotBuffer({ delay: 0.1 });
+  one.push(snap(1.0, [tank(1, { kind: 'artillery', deploy: 2, unfold: 1 })]), 1.0);
+  const h = byId(one.sample(5), 1);
+  assert.equal(h.deploy, 2);
+  assert.equal(h.unfold, 1);
+  // extrapolation never pushes unfold past 0..1
+  const ex = createSnapshotBuffer({ delay: 0.1 });
+  ex.push(snap(1.0, [tank(1, { kind: 'artillery', deploy: 1, unfold: 0.9 })]), 1.0);
+  ex.push(snap(1.1, [tank(1, { kind: 'artillery', deploy: 1, unfold: 1 })]), 1.1);
+  assert.ok(byId(ex.sample(1.4), 1).unfold <= 1);
+  // other kinds: 0 and 0
+  const t = createSnapshotBuffer({ delay: 0.1 });
+  t.push(snap(1.0, [tank(2)]), 1.0);
+  const v = byId(t.sample(1.0), 2);
+  assert.equal(v.deploy, 0);
+  assert.equal(v.unfold, 0);
+});

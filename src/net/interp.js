@@ -20,6 +20,7 @@
 //   - past the newest snapshot: extrapolated along the last two snapshots' motion for at most
 //     `maxExtrapolate` (0.25 s), then held where that leaves it.
 //   - before the oldest snapshot: the oldest is held.
+// deploy (the Scorpion's 0..3 state) comes from the newer snapshot; unfold (0..1) is interpolated like hp.
 // Every unit also gets `speed` (m/s along its heading, signed, from the bracketing snapshots;
 // 0 once held) and prev* equal to its current pose, so tank_view.js update(units, 1) draws it.
 
@@ -78,7 +79,8 @@ export function createSnapshotBuffer({
     const tow = b.tow && a.tow && a.tow.id === b.tow.id ? b.tow : null; // the same load in both: interpolate its pose
     const x = lerp(a.x, b.x, f), z = lerp(a.z, b.z, f), heading = lerpAngle(a.heading, b.heading, f);
     const speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
-    const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed);
+    const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed,
+      Math.min(1, Math.max(0, lerp(a.unfold ?? 0, b.unfold ?? 0, Math.min(f, 1))))); // the Scorpion's legs and pod (story 01)
     if (tow) {
       const tx = lerp(a.tow.x, tow.x, f), tz = lerp(a.tow.z, tow.z, f), th = lerpAngle(a.tow.heading, tow.heading, f);
       u.tow = { ...tow, x: tx, z: tz, heading: th, turret: lerpAngle(a.tow.turret ?? a.tow.heading, tow.turret ?? tow.heading, f), lift: lerp(a.tow.lift ?? 1, tow.lift ?? 1, f), prevX: tx, prevZ: tz, prevHeading: th };
@@ -155,9 +157,9 @@ export function createSnapshotBuffer({
   };
 }
 
-function unit(t, x, z, heading, turret, hp, mud, speed) {
+function unit(t, x, z, heading, turret, hp, mud, speed, unfold = t.unfold ?? 0) {
   return {
-    id: t.id, side: t.side, kind: t.kind, serial: t.serial ?? 0, x, z, heading, turret, hp, mud, speed,
+    id: t.id, side: t.side, kind: t.kind, serial: t.serial ?? 0, deploy: t.deploy ?? 0, unfold, x, z, heading, turret, hp, mud, speed,
     tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, repair: t.repair ?? null, exit: t.exit ?? null, // from the newer snapshot, not interpolated
     prevX: x, prevZ: z, prevHeading: heading, prevTurret: turret,
   };

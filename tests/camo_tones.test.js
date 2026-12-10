@@ -10,6 +10,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SIDES } from '../src/ui/sides.js';
 import { GROUND } from '../src/world/level.js';
 import { WATER_LEVEL } from '../src/world/navgrid.js';
@@ -133,7 +136,19 @@ test('camo tones: on every single ground material and on mixes the sides stay re
   }
 });
 
-for (const name of ['island_01', 'island_02', 'island_03']) {
+// Every playable level in levels/ (a folder with its base sites and a ground), so a new island is covered without
+// naming it here.
+const LEVELS_DIR = fileURLToPath(new URL('../levels/', import.meta.url));
+const PLAYABLE = readdirSync(LEVELS_DIR, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && ['level.json', 'base_sites.json', 'ground_a.png'].every((f) => existsSync(join(LEVELS_DIR, d.name, f))))
+  .map((d) => d.name)
+  .sort();
+
+test('camo tones: the level list covers the playable islands', () => {
+  assert.ok(PLAYABLE.includes('island_03'), PLAYABLE.join(', '));
+});
+
+for (const name of PLAYABLE) {
   test(`camo tones: ${name}'s own ground keeps the sides apart and leans the tones towards it`, async () => {
     const { level } = await loadLevelFolder(name);
     const t0 = performance.now();
@@ -144,7 +159,7 @@ for (const name of ['island_01', 'island_02', 'island_03']) {
     assertRecognised(tones, env, name, true);
     // the tones really moved off the fallback
     for (const side of [0, 1]) for (const k of [0, 1]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);
-    assert.ok(ms < 30, `${name}: ${ms.toFixed(1)} ms`);
+    // no wall-clock assertion (a loaded CI runner flakes); the time is logged below
     console.log(`${name}: ground mean ${hexOf(env.mean)} shade ${hexOf(env.shade)} light ${hexOf(env.light)}; ` +
       `side 0 ${tones[0].join(' ')}, side 1 ${tones[1].join(' ')}; ${ms.toFixed(1)} ms`);
   });

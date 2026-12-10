@@ -90,7 +90,8 @@
 //            (k its place in the queue, 0 the next), 1 in the door (mending: hp is the progress), 2 driving out),
 //            then (story 01, appended) deploy 0 packed | 1 unfolding | 2 unfolded | 3 folding and unfold 0..1 (the Scorpion's legs
 //            and pod, src/sim/artillery.js; 0 and 0 for every other kind), then (Task 9, appended) serial: the unit number on its
-//            plates (tank.serial, 1-based per side, never reused in a match; 0 none)
+//            plates (tank.serial: the shown plate number 1..999, offset per match by unitNumber in src/sim/unit_numbers.js, never reused
+//            within a side in a match; 0 none)
 //   routes   {[id]: {dest: {x, z} | null, path: [{x, z}] | null, target: id | null, sight: bool | null}}
 //            for each of the receiving player's own live tanks (none for the enemy's): the
 //            route ahead, thinned to at most ROUTE_POINTS points, the destination, the attack
