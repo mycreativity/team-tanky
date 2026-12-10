@@ -1,6 +1,6 @@
 // Issue #32: the protocol version. Money went x1000 (protocol 2), so a page from before must never be seated or read a match:
-// the lobby refuses it a seat, closes the first hello of an old page with 1001 so it reloads (client.js onRestart), and welcomes
-// it as 'full' after that (no reload loop).
+// the lobby refuses it a seat, welcomes every old hello as 'full' with a token and then closes it with 1001 so it reloads
+// (client.js onRestart), at most OUTDATED_CLOSES times per token in ten minutes (no reload loop).
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,10 +13,10 @@ import { fixtureLevel } from './helpers/level_fixture.js';
 const level = fixtureLevel();
 
 function setup() {
-  const env = { sent: new Map(), closed: [] };
+  const env = { sent: new Map(), closed: [], t: 0 };
   env.lobby = createLobby({
     createMatch: () => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 }),
-    random: () => 0, now: () => 0, send: (conn, msg) => { env.sent.get(conn)?.push(msg); return true; }, defaultLevel: 'fixture',
+    random: () => 0, now: () => env.t, send: (conn, msg) => { env.sent.get(conn)?.push(msg); return true; }, defaultLevel: 'fixture',
     closeConn: (conn) => env.closed.push(conn),
   });
   env.join = (text) => {
@@ -47,15 +47,14 @@ test('a current page is welcomed with the protocol and seated', () => {
   assert.equal(env.closed.length, 0);
 });
 
-test('an old page is closed once with 1001 (it reloads), then welcomed as full: never seated, never sent a match', () => {
+test('an old page is welcomed as full with its token, then closed with 1001 (it reloads): never seated, never sent a match', () => {
   const env = setup();
   const old = JSON.stringify({ type: 'hello', token: 'old_page_token_1' }); // a page from before protocol 2 sends no v
   const a = env.join(old);
   assert.deepEqual(env.closed, [a], 'closed, so the old page is welcomed after a 1001 and reloads');
-  assert.equal(env.sent.get(a).length, 0, 'nothing sent before the close');
+  assert.deepEqual(env.sent.get(a).map((m) => [m.type, m.state, m.side, m.token]), [['welcome', 'full', null, 'old_page_token_1']]);
   env.lobby.close(a);
-  const b = env.join(old); // its reconnect (still old: a stale cache)
-  assert.equal(env.closed.length, 1, 'not closed a second time: no reload loop');
+  const b = env.join(old); // its reconnect: welcomed (the old client reloads on this welcome), and closed again
   assert.equal(env.last(b).state, 'full');
   assert.equal(env.last(b).side, null);
   env.lobby.message(b, parseClientMessage('{"type":"play"}'));
@@ -71,10 +70,33 @@ test('an old page is closed once with 1001 (it reloads), then welcomed as full: 
   assert.equal(env.last(b).state, 'full');
 });
 
-test('an old page with no token is welcomed as full at once (nothing to remember it by)', () => {
+test('an old page with no token gets a token in its welcome and is closed, so it comes back with it and reloads', () => {
   const env = setup();
   const a = env.join('{"type":"hello"}');
-  assert.equal(env.closed.length, 0);
-  assert.equal(env.last(a).state, 'full');
-  assert.equal(env.last(a).side, null);
+  const w = env.last(a);
+  assert.equal(w.state, 'full');
+  assert.equal(w.side, null);
+  assert.match(w.token, /\S/, 'a token to come back with');
+  assert.deepEqual(env.closed, [a]);
+  env.lobby.close(a);
+  const b = env.join(JSON.stringify({ type: 'hello', token: w.token })); // its reconnect: the welcome makes it reload
+  assert.equal(env.last(b).state, 'full');
+});
+
+test('a second tab on the same token also reloads; a page that stays old stops being closed (no loop) until ten minutes pass', () => {
+  const env = setup();
+  const old = JSON.stringify({ type: 'hello', token: 'old_page_token_2' });
+  const cycle = () => { const x = env.join(old); env.lobby.close(x); const y = env.join(old); env.lobby.close(y); return [x, y]; };
+  const tab1 = cycle();
+  const tab2 = cycle(); // a second tab, after the first tab used its close
+  assert.deepEqual(env.closed, [...tab1, ...tab2], 'both tabs closed, and both welcomed after the close: both reload');
+  cycle(); // a stale cache: the reloaded page is still old (third reload)
+  assert.equal(env.closed.length, 6);
+  const stuck = env.join(old);
+  assert.equal(env.closed.length, 6, 'not closed any more: no reload loop');
+  assert.equal(env.last(stuck).state, 'full');
+  env.lobby.close(stuck);
+  env.t = 601; // ten minutes later it may try again
+  env.join(old);
+  assert.equal(env.closed.length, 7);
 });

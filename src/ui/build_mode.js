@@ -7,7 +7,7 @@
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
-import { formatMoney } from './money_format.js';
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES, capOf } from '../sim/structures.js';
 
@@ -68,8 +68,8 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${formatMoney(RULES.structure?.[kind]?.cost)}`);
-      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${formatMoney(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span>`;
+      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${formatPrice(RULES.structure?.[kind]?.cost)}`);
+      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${formatPrice(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span>`;
       b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
@@ -94,7 +94,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
         if (_c.state !== c.state) {
           c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready'));
           describe(c.b, `structure:${c.kind}`, _c.note);
-          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${formatMoney(RULES.structure?.[c.kind]?.cost)}`}`);
+          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${formatPrice(RULES.structure?.[c.kind]?.cost)}`}`);
         }
       }
       const hint = placing ? placeHint(placing) : '';

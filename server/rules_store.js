@@ -7,7 +7,9 @@
 // after the highest one found in it. On load, paths a stored version no longer allows are stripped (logged), not the version.
 // Money scale (issue #32): every version is stored with `moneyScale` (RULES' MONEY_SCALE). A version without it was published before the
 // money went x1000: on load its money amounts are multiplied by 1000 (rules_diff.js migrateDiff, logged) and it gets the marker, so an
-// old published Jackal price of 150 plays as 150K, never as 150 (everything 1000 times cheaper). The file is rewritten at the next publish.
+// old published Jackal price of 150 plays as 150K, never as 150 (everything 1000 times cheaper). An old income override is dropped
+// instead (owner, D2): the new default applies. The file is rewritten at the next publish, so a rollback after that needs the backup
+// (README, Deploy). A POST must say `moneyScale` (an admin tab opened before the deploy would publish old prices): else 409.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +18,8 @@ import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { validateDiff, checkDiff, isObj, migrateDiff } from '../src/sim/rules_diff.js';
 
 export const MAX_VERSIONS = 500;
+/** The 409 answer to a publish without the current money scale (an admin page loaded before a money-scale change). */
+export const STALE_ADMIN = 'this admin page is out of date (the money scale changed): reload the admin page, check the numbers, then publish again';
 export const MAX_NOTE = 200;
 export const MAX_BODY_BYTES = 16 * 1024;
 export const MIN_TOKEN_LENGTH = 32;
@@ -40,7 +44,7 @@ export function createRulesStore({ dir = null, log = () => {} } = {}) {
             if (!isObj(v.diff)) { log(`rules history: version ${v.id} dropped (its diff is not an object)`); continue; }
             const scale = v.moneyScale ?? 1;
             const raw = scale === MONEY_SCALE ? v.diff : migrateDiff(v.diff, scale);
-            if (raw !== v.diff && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}`);
+            if (raw !== v.diff && JSON.stringify(raw) !== JSON.stringify(v.diff)) log(`rules history: version ${v.id}: money amounts scaled from ${scale} to ${MONEY_SCALE}${'income' in v.diff ? ' (its income override dropped: the default applies)' : ''}`);
             const { diff, problems } = checkDiff(raw, DEFAULTS);
             if (problems.length) log(`rules history: version ${v.id}: stripped ${problems.join('; ')}`);
             versions.push({ ...v, moneyScale: MONEY_SCALE, diff });
@@ -99,7 +103,8 @@ export const tokenOk = (header, token) => !!token && typeof header === 'string' 
 
 /**
  * The HTTP side of /admin/api/rules: handles `req` and returns true when the path is ours.
- * GET: {enabled, current, history} (no token). POST {diff, note} with `Authorization: Bearer <token>`.
+ * GET: {enabled, current, history} (no token). POST {diff, note, moneyScale} with `Authorization: Bearer <token>`; a missing or
+ * other moneyScale than MONEY_SCALE is refused with 409 (STALE_ADMIN), so an old admin tab never publishes old-scale prices.
  */
 export function handleRulesRequest(req, res, { store, token, onPublish = () => {} }) {
   let pathname;
@@ -133,7 +138,9 @@ export function handleRulesRequest(req, res, { store, token, onPublish = () => {
     if (over) return;
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return reply(400, { error: 'not JSON' }); }
-    if (!body || typeof body !== 'object') return reply(400, { error: 'expected {diff, note}' });
+    if (!body || typeof body !== 'object') return reply(400, { error: 'expected {diff, note, moneyScale}' });
+    // Issue #32: an admin tab opened before the money went x1000 sends no scale (or another one): its prices are 1000 times too low.
+    if (body.moneyScale !== MONEY_SCALE) return reply(409, { error: STALE_ADMIN });
     const out = store.publish(body.diff, body.note);
     if (out.error) return reply(out.error.startsWith('the server') ? 500 : 400, { error: out.error });
     onPublish(out.version);

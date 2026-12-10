@@ -11,7 +11,7 @@
 // Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
 // tappable: the caller gives the refused cue) while the money is short. A selected Workshop's line (structureStatus) says what it
 // builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
-import { formatMoney } from './money_format.js';
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
@@ -48,7 +48,7 @@ export function optionButtons(units, defs = OPTION_DEFS) {
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${formatMoney(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${formatPrice(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
   }
   return out;
 }

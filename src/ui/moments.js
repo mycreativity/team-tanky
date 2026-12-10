@@ -149,14 +149,14 @@ function pair(a, b, whole, tenth, unit = '') {
   return [`${whole(a)}${unit}`, `${whole(b)}${unit}`];
 }
 /**
- * Two money amounts with K (money_format.js; issue #32). When both read the same but differ (a win by a hair), they get one more
- * decimal of the thousands, rounded down: 120.7K and 120.3K rather than 120K and 120K.
+ * Two money amounts as money_format.js shows them (issue #32). When both read the same but differ (a win by a hair) and are 100K or
+ * more, they get one more decimal, rounded down: 120.7K and 120.3K rather than 120K and 120K, 1.23M and 1.27M rather than 1.2M twice.
  */
 function moneyPair(a, b) {
   const fa = formatMoney(a), fb = formatMoney(b);
-  if (fa !== fb || Math.floor(a) === Math.floor(b) || Math.min(a, b) < 1000) return [fa, fb];
-  const tenth = (x) => `${(Math.floor(x / 100) / 10).toFixed(1)}K`;
-  return tenth(a) === tenth(b) ? [fa, fb] : [tenth(a), tenth(b)]; // no tenth tells them apart: as they are, not a fake margin
+  if (fa !== fb || Math.floor(a) === Math.floor(b) || Math.min(a, b) < 100000) return [fa, fb];
+  const ga = formatMoney(a, 'down', 1), gb = formatMoney(b, 'down', 1);
+  return ga === gb ? [fa, fb] : [ga, gb]; // no decimal tells them apart: as they are, not a fake margin
 }
 const roundTenth = (x) => Math.round(x * 10) / 10; // the decimal of Math.round
 

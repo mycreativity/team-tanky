@@ -13,7 +13,7 @@
 // listed in style.css beside the real elements that share its rule. State classes stand in for what cannot be held
 // still: .is-pressed (:active), .is-focus (:focus-visible), .is-disabled, .is-selected.
 
-import { formatMoney } from './money_format.js';
+import { formatPrice } from './money_format.js';
 import { ICON_NAMES, icon } from './icons.js';
 import { SIDE_COLOR, SELECT_COLOR, TARGET_COLOR } from './sides.js';
 import { createMatchHud } from './match_hud.js';
@@ -280,11 +280,11 @@ function menus(root) {
     { open: true, money: 900000, live: (k) => (k === 'workshop' ? 99 : 0), missing: () => null });
   box = stage(grid, 'Workshop menu: [Upgrade] within reach, a unit being built', 'light');
   menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
-    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatMoney(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+    buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
   menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
-    options: [{ id: 'upgrade', label: `Upgrade · ${formatMoney(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
+    options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   for (const ground of ['light', 'dark']) {
     box = stage(grid, `Placement: the line, [build here] and [cancel] beside the ghost, the hexes and the selection marks (${ground} ground)`, ground);
     const { mode } = menuIn(box, { money: 300000, rate: 2500, units: units(2, 0), menu: null }, { open: false, placing: 'gunTurret' });

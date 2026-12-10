@@ -11,7 +11,7 @@ test('no Automatic for a selection without a salvage tank; Repair (with its pric
   const hurt = { id: 3, kind: 'light', hp: 55 };
   const b = optionButtons([light(1), hurt]);
   assert.deepEqual(b.map((x) => [x.id, x.ids]), [['repair', [3]]]);
-  assert.equal(b[0].label, 'Repair · 32.4K'); // 55 hp x 590 per hp = 32450, shown rounded down (issue #32)
+  assert.equal(b[0].label, 'Repair · 32.5K'); // 55 hp x 590 per hp = 32450: a price, shown rounded up (issue #32 R7)
   assert.equal(b[0].toggle, false);
   for (const busy of [{ repair: { phase: 'go' } }, { tow: {} }, { exit: { arrived: false } }]) assert.deepEqual(optionButtons([{ ...hurt, ...busy }]), []);
 });

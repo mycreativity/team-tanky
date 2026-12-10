@@ -7,8 +7,8 @@
 //   node tools/balance.mjs [seeds]           default 40 seeds per case (at 20 a win share swings by about 10 points)
 //   node tools/balance.mjs --bots [seeds]    bot against bot duels on the three islands, default 8
 //
-// Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500
-// against 500, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
+// Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500K
+// against 500K, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
 // of kinds at 50 m, and 3 light + 1 heavy against the same mix at 50 m. The groups stand in
 // lines across the axis between them, facing each other. Each case runs on the open fixture
 // (flat grass, no trees: tests/helpers/level_fixture.js) and on island_01's open ground round

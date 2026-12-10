@@ -6,7 +6,7 @@
 // localStorage 'tanky.admin.token', asked once); the history of versions comes from GET /admin/api/rules.
 import { RULES } from '../sim/rules.js';
 import { LEVELS, DEFAULT_LEVEL } from '../net/levels.js';
-import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff } from './overrides.js';
+import { snapshot, numberPaths, applyDiff, diffOf, loadDiff, saveDiff, publishBody } from './overrides.js';
 import { setRules, cleanOldDiff } from '../sim/rules_diff.js';
 import { describeLimit, limitError, isMoneyPath } from '../sim/rules_limits.js';
 import { formatMoney } from '../ui/money_format.js';
@@ -245,7 +245,7 @@ export function openAdminPage({ storage, section = 'rules', fetchFn = (...a) => 
     }
     note('Publishing…');
     try {
-      const r = await fetchFn('/admin/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ diff, note: text }) });
+      const r = await fetchFn('/admin/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: publishBody(diff, text) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) { try { storage.removeItem(TOKEN_KEY); } catch { /* ignore */ } note('Wrong token: forgotten, press Publish again'); }
       else if (!r.ok) note(`Not published: ${j.error ?? r.status}`);

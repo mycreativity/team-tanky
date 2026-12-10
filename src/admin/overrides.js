@@ -30,6 +30,10 @@ export function diffOf(rules, defaults) {
   return diff;
 }
 
+/** The body of a publish POST (server/rules_store.js): the diff with the money scale it is on, so the server refuses a page from
+ * before a money-scale change. Every publish of the admin page (Publish, Revert to this, Revert to defaults) sends this. */
+export const publishBody = (diff, note) => JSON.stringify({ diff, note, moneyScale: MONEY_SCALE });
+
 /** The stored diff, or {} when there is none or it is not an object (storage may be null or throw). */
 export function loadDiff(storage) {
   try {

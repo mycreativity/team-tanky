@@ -147,11 +147,15 @@ export function createLobby({
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
-  // but it reloads when it is welcomed after a 1001 close (client.js onRestart): the first outdated hello of a token is closed with
-  // 1001 (`closeConn`), its reconnect is welcomed, and the page reloads for the new files. The token is remembered (at most
-  // OUTDATED_MAX), so a page that comes back still old is welcomed as 'full', never closed again: no reload loop.
-  const outdatedClosed = new Set();
+  // but it reloads when it is welcomed after a 1001 close (client.js onRestart). So every outdated hello is welcomed (with a token: a
+  // page that had none stores it and comes back with it) and then closed with 1001 (`closeConn`); its reconnect is welcomed and the
+  // page reloads for the new files. No loop: a token is closed at most OUTDATED_CLOSES times per OUTDATED_WINDOW seconds (one page
+  // uses two per reload: the close and its reconnect's), so a second tab on the same token still reloads, and a page that stays old
+  // (a stale cache) reloads at most three times and then stays on 'full'. At most OUTDATED_MAX tokens are remembered.
+  const outdatedCloses = new Map(); // token -> now() of its recent closes
   const OUTDATED_MAX = 1000;
+  const OUTDATED_CLOSES = 6;
+  const OUTDATED_WINDOW = 600;
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
@@ -296,17 +300,18 @@ export function createLobby({
   function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
     if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
-      if (token && closeConn && !outdatedClosed.has(token)) {
-        if (outdatedClosed.size >= OUTDATED_MAX) outdatedClosed.clear();
-        outdatedClosed.add(token);
-        log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): closed with 1001 so it reloads`);
-        closeConn(conn);
-        return;
-      }
       c.outdated = true;
       c.token = token ?? newToken();
       c.level = pageLevel ?? null;
       welcome(conn);
+      if (!closeConn) return;
+      const t = now();
+      const recent = (outdatedCloses.get(c.token) ?? []).filter((x) => t - x < OUTDATED_WINDOW);
+      if (recent.length >= OUTDATED_CLOSES) return; // it stays old after three reloads: left on 'full'
+      if (!outdatedCloses.has(c.token) && outdatedCloses.size >= OUTDATED_MAX) outdatedCloses.clear();
+      outdatedCloses.set(c.token, [...recent, t]);
+      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`);
+      closeConn(conn);
       return;
     }
     c.level = pageLevel ?? null;

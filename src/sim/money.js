@@ -28,7 +28,7 @@ export function canAfford(money, kind) {
 
 /** One step of income for both sides; match.rate is the rate credited. */
 export function stepMoney(match) {
-  const carry = (match.moneyCarry ??= [0, 0]);
+  const carry = match.moneyCarry;
   for (let side = 0; side < 2; side++) {
     const rate = incomeRate();
     match.rate[side] = rate;
