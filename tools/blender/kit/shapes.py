@@ -256,3 +256,40 @@ def tube(geo, a, b, r, sides, part, shader):
     count += _fan(geo, [geo.vert(p, part) for p in _circle(a, u, w, r, sides)], a, part, shader, -ax)
     count += _fan(geo, [geo.vert(p, part) for p in _circle(b, u, w, r, sides)], b, part, shader, ax)
     return count
+
+
+def revolve(geo, base, axis, profile, sides, part, shader, cap_bottom=False, cap_top=True, phase=0.0):
+    """A turned shape (a drum, a dome, a lamp, a hatch) about the line through `base` along `axis`:
+    `profile` is the outline as (r, h) points, h along the axis from `base`, from the bottom up
+    (and from the outside in across a top); a third element True makes the outline sharp there
+    (a ring of its own each side, so a wall meets a roof at an edge). The bands are "smooth" round
+    the axis and between points that are not sharp. `cap_bottom` / `cap_top` close the first / last
+    ring with a flat fan (skip a cap that sits on something or on the axis, r = 0)."""
+    ax, u, w = _basis(axis)
+    b = Vector(base)
+    if phase:
+        u, w = u * math.cos(phase) + w * math.sin(phase), w * math.cos(phase) - u * math.sin(phase)
+    pts = [(p[0], p[1], len(p) > 2 and p[2]) for p in profile]
+    count = 0
+    prev = None
+    for k in range(len(pts) - 1):
+        (r0, h0, sharp0), (r1, h1, _) = pts[k], pts[k + 1]
+        if prev is None or sharp0:
+            prev = [geo.vert(p, part) for p in _circle(b + ax * h0, u, w, r0, sides)]
+        nxt = [geo.vert(p, part) for p in _circle(b + ax * h1, u, w, r1, sides)]
+        dr, dh = r1 - r0, h1 - h0
+        ln = math.hypot(dr, dh) or 1.0
+        nr, nh = dh / ln, -dr / ln  # the outline's outward normal (r, h)
+        out = []
+        for i in range(sides):
+            a = math.tau * (i + 0.5) / sides
+            out.append((u * math.cos(a) + w * math.sin(a)) * nr + ax * nh)
+        count += _strip(geo, prev, nxt, shader, ["smooth"] * sides, out)
+        prev = nxt
+    if cap_bottom and pts[0][0] > 0.0:
+        c = b + ax * pts[0][1]
+        count += _fan(geo, [geo.vert(p, part) for p in _circle(c, u, w, pts[0][0], sides)], c, part, shader, -ax)
+    if cap_top and pts[-1][0] > 0.0:
+        c = b + ax * pts[-1][1]
+        count += _fan(geo, [geo.vert(p, part) for p in _circle(c, u, w, pts[-1][0], sides)], c, part, shader, ax)
+    return count

@@ -43,11 +43,12 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402
 import tanks  # noqa: E402  (the shaders and the side paint)
+import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
 
 Geo, add_hull, box_at, board = kit.Geo, kit.add_hull, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
@@ -60,7 +61,7 @@ SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 TURRETS = {"turret_gun": "gunTurret", "turret_rocket": "rocketTurret"}  # model -> structure kind (the card picture is building_<kind>.png)
 NAMES = ["workshop", "workshop_far"] + [n + sfx for n in TURRETS for sfx in ("", "_far")]
-LIMITS = {"near": 4000, "lvl2": 1200, "far": 1000, "turret": 1800, "turret_far": 400}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far
+LIMITS = {"near": 6000, "lvl2": 1800, "far": 1000, "turret": 2700, "turret_far": 400}  # triangles: level 1 near (base, doors, arm), lvl2 near, the whole far
 LENGTH, WIDTH, HEIGHT = 14.0, 12.0, 5.0  # structures.js STRUCTURES.workshop
 L = LENGTH / 2
 FOOT_DROP = 1.2  # as base_hq.py: the plinth reaches this far below the floor (structures.js MAX_TILT 1 m)
@@ -305,72 +306,138 @@ SANDBAG = hexc("#b19f78")
 STEEL = hexc("#7b7f82")
 
 
-def octagon(r, z, phase=math.pi / 8):
-    k = r / math.cos(math.pi / 8)
-    return [Vector((k * math.cos(phase + i * math.pi / 4), k * math.sin(phase + i * math.pi / 4), z)) for i in range(8)]
+TURRET_SIDES = 24  # the drum's, the skirt's and the turntable's sides (near; far 12)
+DRUM_R = 1.7  # the drum's foot radius: the sandbag ring round it stays inside the 4 x 4 m footprint
+BAG_R = 1.86  # the sandbag ring's radius (the bags' centres, lower course)
+
+
+def superellipse(a, b, n, p=3.0, phase=0.0, cy=0.0, cz=0.0):
+    """n points (y, z) counter-clockwise round the rounded rectangle |y/a|^p + |z/b|^p = 1 about (cy, cz)."""
+    out = []
+    for i in range(n):
+        t = phase + math.tau * i / n
+        c, s = math.cos(t), math.sin(t)
+        out.append((cy + a * math.copysign(abs(c) ** (2.0 / p), c), cz + b * math.copysign(abs(s) ** (2.0 / p), s)))
+    return out
+
+
+def x_rings(rows, n, p, origin=(0.0, 0.0, 0.0)):
+    """Loft sections across x: per row (x, half width, half height, centre z) a rounded rectangle of n points."""
+    ox, oy, oz = origin
+    return [[Vector((ox + x, oy + y, oz + z)) for y, z in superellipse(a, b, n, p, math.pi / n, 0.0, zc)] for x, a, b, zc in rows]
+
+
+def sandbag(g, c, d, length, width, height, part, shader, ring=6):
+    """A filled bag lying along the horizontal unit vector `d`, centred on `c`: a loft of four rounded sections, pinched at the
+    ends (48 triangles with the default ring)."""
+    d = Vector(d).normalized()
+    s = Vector((-d.y, d.x, 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    secs = []
+    for t, k in ((-0.5, 0.6), (-0.36, 1.0), (0.36, 1.0), (0.5, 0.6)):
+        secs.append([c + d * (t * length) + s * (y * k) + up * (z * (0.5 + 0.5 * k)) for y, z in superellipse(width / 2, height / 2, ring, 2.4, math.pi / 2)])
+    return shapes.loft(g, secs, part, shader, crease=set())
 
 
 def turret_base(g, far, rocket):
-    """The octagonal drum (flat to flat 4 m with the earth skirt below), a ring of sandbags, the turntable, and for the rocket turret the pedestal."""
-    add_hull(g, octagon(T_R - 0.3, T_TOP, math.pi / 8) + octagon(T_R - 0.15, FLOOR, math.pi / 8), P_GROUND, concrete())
-    add_hull(g, octagon(T_R - 0.15, FLOOR, math.pi / 8) + octagon(T_R + 0.0, -0.1, math.pi / 8), P_GROUND, concrete())
-    add_hull(g, octagon(T_R, -0.1, math.pi / 8) + [v * 1.0 + Vector((0, 0, -FOOT_DROP - 0.1)) for v in octagon(T_R + 0.7, 0, math.pi / 8)], P_GROUND, concrete(EARTH, 0.6))
-    cyl(g, (0, 0, T_TOP - 0.02), (0, 0, T_TOP + 0.12), 1.15, 1.1, 8 if far else 12, P_METAL, metal(tanks.METAL_LIGHT))
-    if rocket:  # the Hornet's pedestal (base_view.js hornetGeometry), a little lower
-        cyl(g, (0, 0, T_TOP + 0.1), (0, 0, T_TOP + 0.35), 0.95, 0.95, 8 if far else 14, P_METAL, metal(tanks.METAL_LIGHT))
-        cyl(g, (0, 0, T_TOP + 0.35), (0, 0, 1.9), 0.5, 0.5, 8 if far else 12, P_METAL, metal(DOOR_DARK, 0.9))
-        cyl(g, (0, 0, 1.9), (0, 0, 2.05), 0.85, 0.85, 8 if far else 14, P_METAL, metal(tanks.METAL_LIGHT))
+    """The round concrete drum on its earth skirt, a ring of sandbags round its foot (open at the back, -x, where the crew steps
+    in), the turntable, and for the rocket turret the Hornet's pedestal."""
+    n = 12 if far else TURRET_SIDES
+    o = Vector((0.0, 0.0, 0.0))
+    shapes.revolve(g, o, UP, [(T_R + 0.72, -FOOT_DROP - 0.1), (DRUM_R + 0.06, -0.04)], n, P_GROUND, concrete(EARTH, 0.6), cap_top=False)
+    if far:
+        drum = [(DRUM_R + 0.04, -0.06), (DRUM_R + 0.04, FLOOR + 0.12, True), (DRUM_R - 0.12, T_TOP - 0.06), (DRUM_R - 0.2, T_TOP)]
+    else:  # a battered wall (its foot behind the sandbags), a rounded lip
+        drum = [(DRUM_R + 0.04, -0.06), (DRUM_R - 0.09, T_TOP - 0.08), (DRUM_R - 0.14, T_TOP - 0.01), (DRUM_R - 0.22, T_TOP)]
+    shapes.revolve(g, o, UP, drum, n, P_GROUND, concrete())
+    lite = metal(tanks.METAL_LIGHT)
+    shapes.revolve(g, (0, 0, T_TOP - 0.02), UP, [(1.15, 0.0), (1.15, 0.1), (1.1, 0.14)], n, P_METAL, lite)
+    if rocket:  # the Hornet's pedestal (base_view.js hornetGeometry): a foot, a column, a bearing plate
+        if far:
+            shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.25)], 10, P_METAL, lite)
+            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.44, 1.6)], 8, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
+            shapes.revolve(g, (0, 0, 1.9), UP, [(0.85, 0.0), (0.85, 0.15)], 10, P_METAL, lite)
+        else:
+            shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.2), (0.88, 0.25, True), (0.52, 0.27)], 16, P_METAL, lite, cap_top=False)
+            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.44, 1.6)], 12, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
+            shapes.revolve(g, (0, 0, 1.9), UP, [(0.78, 0.0), (0.85, 0.05), (0.85, 0.12), (0.8, 0.15)], 16, P_METAL, lite)
     if far:
         return
-    # two courses of sandbags round the drum's foot, open at the back (-x) where the crew would step in
     sb = concrete(SANDBAG, 0.45)
     for row in range(2):
-        n = 15 - row
-        for i in range(n):
-            a = math.radians(-150 + 300 * (i + 0.5 * row + 0.5) / n)
-            c = Vector((math.cos(a) * (T_R - 0.28), math.sin(a) * (T_R - 0.28), FLOOR + 0.16 + row * 0.3))
-            d, sn = Vector((-math.sin(a), math.cos(a), 0)), Vector((math.cos(a), math.sin(a), 0))
-            add_hull(g, [c + d * dx + sn * dy + Vector((0, 0, dz)) for dx in (-0.3, 0.3) for dy in (-0.17, 0.17) for dz in (-0.14, 0.14)], P_GROUND, sb)
+        k = 14 - row
+        r = BAG_R - 0.05 * row
+        for i in range(k):
+            a = math.radians(-150 + 300 * (i + 0.5 * row + 0.5) / 14)
+            c = Vector((math.cos(a) * r, math.sin(a) * r, FLOOR + 0.13 + row * 0.24))
+            sandbag(g, c, (-math.sin(a), math.cos(a), 0.0), 0.68, 0.32, 0.27, P_GROUND, sb)
 
 
 def gun_head(far):
-    """The Badger's armoured head (in base coordinates, pivot GUN_PIVOT): a low skirt, a sloped turret, a mantlet and one barrel with a brake, a hatch and a sight."""
+    """The Badger's head (in base coordinates, pivot GUN_PIVOT): a collar on the turntable, a rounded cast turret lofted along x,
+    a round mantlet and one barrel with a thickened root and a muzzle brake; a hatch, a sight and a stowage box at the back."""
     g = Geo()
-    px, py, pz = GUN_PIVOT
-    pt = paint(grime=0.2, ao_lo=0.5)
-    mt = metal(tanks.METAL)
-    add_hull(g, [Vector((px + x, py + y, pz + z)) for x in (-1.15, 1.0) for y in (-1.0, 1.0) for z in (0.0, 0.55)], P_PAINT, pt)
-    add_hull(g, [Vector((px - 0.95, py + y, pz + 0.55)) for y in (-0.85, 0.85)] + [Vector((px + 0.85, py + y, pz + 0.55)) for y in (-0.85, 0.85)]
-             + [Vector((px - 0.6, py + y, pz + 1.55)) for y in (-0.6, 0.6)] + [Vector((px + 0.3, py + y, pz + 1.55)) for y in (-0.6, 0.6)]
-             + [Vector((px + 1.0, py + y, pz + 1.15)) for y in (-0.55, 0.55)], P_PAINT, pt)
-    box_at(g, (px + 1.0, py, pz + 1.3), (0.5, 0.8, 0.6), P_METAL, mt)  # the mantlet
-    cyl(g, (px + 1.1, py, pz + 1.3), (px + 3.2, py, pz + 1.3), 0.16, 0.14, 6 if far else 8, P_METAL, metal(STEEL, 0.9))
-    box_at(g, (px + 3.3, py, pz + 1.3), (0.35, 0.3, 0.3), P_METAL, metal(DOOR_DARK, 0.9))  # the muzzle brake
-    if not far:
-        cyl(g, (px - 0.3, py + 0.3, pz + 1.55), (px - 0.3, py + 0.3, pz + 1.7), 0.3, 0.28, 8, P_METAL, mt)  # the hatch
-        box_at(g, (px - 0.1, py - 0.35, pz + 1.7), (0.4, 0.25, 0.22), P_METAL, metal(STEEL))  # the sight
-        box_at(g, (px - 1.25, py, pz + 0.3), (0.3, 1.2, 0.5), P_METAL, mt)  # the rear counterweight box
+    p = Vector(GUN_PIVOT)
+    pt = paint(grime=0.0, ao_lo=0.5)
+    steel = metal(STEEL, 0.9)
+    shapes.revolve(g, p, UP, [(1.06, 0.0), (1.06, 0.18), (1.0, 0.26)], 12 if far else 24, P_PAINT, pt)
+    rows = [(-1.32, 0.5, 0.3, 0.8), (-1.2, 0.86, 0.5, 0.82), (-0.75, 1.0, 0.62, 0.86), (0.15, 1.02, 0.64, 0.86),
+            (0.75, 0.88, 0.56, 0.93), (1.0, 0.62, 0.42, 1.0)]
+    if far:
+        rows = [rows[k] for k in (0, 2, 4, 5)]
+    shapes.loft(g, x_rings(rows, 8 if far else 20, 2.6, p), P_PAINT, pt, crease=set())
+    gz = p.z + 1.3  # the barrel's axis (sim muzzle height 2.4 above the floor)
+    ax = Vector((1.0, 0.0, 0.0))
+    if far:
+        shapes.revolve(g, (p.x + 0.92, 0, gz), ax, [(0.3, 0.0), (0.3, 0.3)], 8, P_PAINT, pt)
+        shapes.tube(g, (p.x + 1.2, 0, gz), (p.x + 3.16, 0, gz), 0.13, 6, P_METAL, steel)
+        shapes.tube(g, (p.x + 3.15, 0, gz), (p.x + 3.5, 0, gz), 0.18, 6, P_METAL, metal(DOOR_DARK, 0.9))
+        return g
+    shapes.revolve(g, (p.x + 0.9, 0, gz), ax, [(0.3, 0.0), (0.34, 0.1), (0.33, 0.26), (0.24, 0.38)], 16, P_PAINT, pt)
+    n = 16
+    shapes.loft(g, [[Vector((p.x + x, math.cos(math.tau * i / n) * r, gz + math.sin(math.tau * i / n) * r)) for i in range(n)]
+                    for x, r in ((1.24, 0.17), (1.62, 0.155), (1.78, 0.12))], P_METAL, steel, crease=set())
+    shapes.tube(g, (p.x + 1.76, 0, gz), (p.x + 3.12, 0, gz), 0.115, n, P_METAL, steel)
+    shapes.revolve(g, (p.x + 3.1, 0, gz), ax, [(0.13, 0.0), (0.19, 0.05), (0.19, 0.33), (0.15, 0.4, True), (0.085, 0.4)], n, P_METAL,
+                   metal(DOOR_DARK, 0.9), cap_top=False)
+    shapes.revolve(g, (p.x + 3.1, 0, gz), ax, [(0.085, 0.4)], n, P_METAL, metal(hexc("#0c0c0d"), 1.0))  # the bore
+    # the commander's hatch, the gunner's sight, a stowage box across the back
+    shapes.revolve(g, (p.x - 0.35, 0.34, p.z + 1.42), UP, [(0.3, 0.0), (0.3, 0.07), (0.26, 0.11)], 16, P_PAINT, pt)
+    shapes.bevel_box(g, (p.x + 0.05, -0.42, p.z + 1.55), (0.42, 0.26, 0.24), P_PAINT, pt, bevel=0.05)
+    box_at(g, (p.x + 0.265, -0.42, p.z + 1.58), (0.02, 0.2, 0.1), P_METAL, glow(tanks.GLASS))
+    shapes.bevel_box(g, (p.x - 1.3, 0.0, p.z + 0.74), (0.34, 1.3, 0.42), P_FIT, paint(grime=0.0, ao_lo=0.5), bevel=0.05)
     return g
 
 
 def rocket_head(far):
-    """The Hornet head (base_view.js hornetGeometry, pivot ROCKET_PIVOT = the trunnion): cradle, pod, six tubes with dark mouths, sight, hatches."""
+    """The Hornet head (base_view.js hornetGeometry, pivot ROCKET_PIVOT = the trunnion): a cradle with yoke arms and trunnion caps,
+    the rounded pod, six tubes standing out of its front with dark mouths, a sight."""
     g = Geo()
-    px, py, pz = ROCKET_PIVOT
-    pt = paint(grime=0.2, ao_lo=0.5)
-    mt = metal(tanks.METAL)
-    box_at(g, (px - 0.1, py, pz - 0.1), (1.3, 2.3, 0.5), P_METAL, metal(DOOR_DARK, 0.9))  # the cradle
-    box_at(g, (px + 0.55, py, pz + 0.45), (2.5, 1.95, 1.45), P_PAINT, pt)  # the pod
-    if far:
+    p = Vector(ROCKET_PIVOT)
+    pt = paint(grime=0.0, ao_lo=0.5)
+    dark = metal(DOOR_DARK, 0.9)
+    steel = metal(STEEL, 0.9)
+    pod = [(-0.72, 0.86, 0.62, 0.45), (-0.6, 0.98, 0.72, 0.45), (1.56, 0.98, 0.72, 0.45), (1.68, 0.9, 0.66, 0.45)]
+    tubes = [(y, z) for z in (0.1, 0.8) for y in (-0.62, 0.0, 0.62)]
+    mouth = metal(hexc("#0c0c0d"), 1.0)
+    ax = Vector((1.0, 0.0, 0.0))
+    if far:  # the pod reaches the tubes' mouths, dark discs on its front
+        box_at(g, (p.x - 0.1, p.y, p.z - 0.12), (1.2, 1.6, 0.36), P_METAL, metal(tanks.METAL))
+        shapes.loft(g, x_rings([pod[1], (2.26, 0.98, 0.72, 0.45)], 8, 3.0, p), P_PAINT, pt)
+        for y, z in tubes:
+            shapes.revolve(g, (p.x + 2.27, y, p.z + z), ax, [(0.2, 0.0)], 6, P_METAL, mouth)
         return g
-    box_at(g, (px + 0.55, py, pz + 1.19), (2.0, 0.28, 0.06), P_METAL, metal(tanks.METAL_LIGHT))
-    box_at(g, (px - 0.3, py + 0.55, pz + 1.35), (0.5, 0.5, 0.35), P_METAL, metal(STEEL))  # the sight
-    for s in (-1, 1):
-        box_at(g, (px - 0.65, py + s * 1.06, pz + 0.45), (0.5, 0.18, 0.2), P_METAL, metal(STEEL))  # the side hatches
-    for z in (0.1, 0.8):
-        for y in (-0.62, 0.0, 0.62):
-            cyl(g, (px + 0.8 - 1.45, py + y, pz + z), (px + 0.8 + 1.45, py + y, pz + z), 0.26, 0.26, 8, P_METAL, metal(STEEL, 0.9))
-            box_at(g, (px + 2.27, py + y, pz + z), (0.06, 0.34, 0.34), P_METAL, metal(DOOR_DARK, 0.9))
+    shapes.bevel_box(g, (p.x - 0.1, p.y, p.z - 0.12), (1.2, 1.6, 0.36), P_METAL, metal(tanks.METAL), bevel=0.06)  # the cradle
+    for s in (-1, 1):  # yoke arms up the pod's sides, round trunnion caps
+        shapes.bevel_box(g, (p.x - 0.1, s * 1.06, p.z + 0.02), (0.6, 0.14, 0.62), P_METAL, metal(tanks.METAL), bevel=0.04)
+        shapes.revolve(g, (p.x - 0.1, s * 1.12, p.z + 0.1), (0, s, 0), [(0.22, 0.0), (0.22, 0.06), (0.17, 0.1)], 12, P_METAL, steel)
+    shapes.loft(g, x_rings(pod, 16, 3.0, p), P_PAINT, pt, crease=set())
+    for y, z in tubes:
+        c = (p.x + 1.5, y, p.z + z)
+        shapes.revolve(g, c, ax, [(0.26, 0.0), (0.26, 0.72), (0.19, 0.77, True)], 12, P_METAL, steel, cap_top=False)
+        shapes.revolve(g, c, ax, [(0.19, 0.77)], 12, P_METAL, mouth)
+    shapes.bevel_box(g, (p.x - 0.3, 0.55, p.z + 1.28), (0.5, 0.44, 0.32), P_PAINT, pt, bevel=0.06)  # the sight
+    box_at(g, (p.x - 0.04, 0.55, p.z + 1.3), (0.02, 0.34, 0.14), P_METAL, glow(tanks.GLASS))
     return g
 
 
@@ -387,7 +454,7 @@ def turret_built(name):
         head = (rocket_head if rocket else gun_head)(far)
         kit.finalize([base, head], FLOOR, 2.0)
         for x in (base, head):
-            tanks.unjitter(x)
+            tanks.unjitter(x, every=True)
         _TBUILT[name] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
     return _TBUILT[name]
 
@@ -398,10 +465,10 @@ def turret_objects(name, colours=None):
     return [mk("base", base), mk("head", head, pivot)]
 
 
-def verify():
+def verify(names=None):
     ok = True
     print("\n%-16s %6s  %s" % ("file", "tris", "meshes"))
-    for name in NAMES:
+    for name in NAMES if names is None else names:
         info = kit.inspect_glb(os.path.join(OUT_DIR, name + ".glb"))
         far = name.endswith("_far")
         turret = name.startswith("turret_")
@@ -526,31 +593,92 @@ def render_turret_checks(cam):
         kit.remove_objects(near + far)
 
 
-def run(cam=None, render=None):
-    render = kit.RENDER if render is None else render
-    os.makedirs(OUT_DIR, exist_ok=True)
-    for far in (False, True):
-        objs = objects(far)
-        kit.export(objs, os.path.join(OUT_DIR, "workshop%s.glb" % ("_far" if far else "")))
+MODELS = ["workshop"] + list(TURRETS)  # what `--only` picks from (each with its far model)
+TURN = math.radians(212)  # the models' turn in the step renders (save_blend)
+
+
+def model_objects(model, far, colours=None):
+    """The objects of `model` (workshop with every node, or a turret), near or far."""
+    if model == "workshop":
+        return objects(far, colours)
+    return turret_objects(model + ("_far" if far else ""), colours)
+
+
+def save_blend(path, models, cam=None):
+    """A .blend of `models` for a look in Blender: per model the near model (left) and the far one (right) in the side 0 paint,
+    a row per model, the 3D views in solid shading with the vertex colours shown. With `cam`, a render of the step next to it
+    (the same name, .png) from the three-quarter front."""
+    sides = tanks.side_colours()
+
+    def place(prefix, turn):
+        objs, y = [], 0.0
+        for model in models:
+            gap = 11.0 if model == "workshop" else 3.5
+            for far, dx in ((False, -gap), (True, gap)):
+                row = model_objects(model, far, sides[0])
+                for o in row:  # turned to show the front three-quarter (as the tanks' renders)
+                    o.name = "%s%s_%s_%s" % (prefix, model, "far" if far else "near", o.name)
+                    if turn:
+                        o.location = Matrix.Rotation(TURN, 3, "Z") @ o.location
+                        o.rotation_euler = (0.0, 0.0, TURN)
+                    o.location.x += dx
+                    o.location.y += y
+                objs += row
+            y += 20.0 if model == "workshop" else 8.0
+        return objs
+
+    if cam is not None:
+        objs = place("r_", True)
+        bpy.context.view_layer.update()
+        kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900 * max(1, len(models))), margin=1.06)
+        kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
         kit.remove_objects(objs)
+    place("", False)
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "VIEW_3D":
+                    space.shading.type = "SOLID"
+                    space.shading.color_type = "VERTEX"
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
+
+
+def run(cam=None, render=None, models=None):
+    render = kit.RENDER if render is None else render
+    models = MODELS if models is None else models
+    os.makedirs(OUT_DIR, exist_ok=True)
+    if "workshop" in models:
+        for far in (False, True):
+            objs = objects(far)
+            kit.export(objs, os.path.join(OUT_DIR, "workshop%s.glb" % ("_far" if far else "")))
+            kit.remove_objects(objs)
     for name in NAMES:
-        if name.startswith("turret_"):
+        if name.startswith("turret_") and name.replace("_far", "") in models:
             objs = turret_objects(name)
             kit.export(objs, os.path.join(OUT_DIR, name + ".glb"))
             kit.remove_objects(objs)
-    ok = verify()
+    ok = verify([n for n in NAMES if n.replace("_far", "") in models])
     if render:
         cam = cam if cam is not None else kit.setup_scene()
-        render_ui(cam)
-        render_turret_ui(cam)
-        render_checks(cam)
-        render_turret_checks(cam)
+        if "workshop" in models:
+            render_ui(cam)
+            render_checks(cam)
+        if any(m in TURRETS for m in models):
+            render_turret_ui(cam)
+            render_turret_checks(cam)
     return ok
 
 
 def main():
+    models = [m for m in MODELS if not kit.ONLY or m in kit.ONLY]
+    if not models:
+        raise SystemExit("buildings.py: --only names none of %s" % ", ".join(MODELS))
     cam = kit.setup_scene()
-    if not run(cam):
+    ok = run(cam, models=models)
+    if "--save-blend" in kit.ARGS:  # -- --save-blend <path>: the built models in a .blend, a render next to it
+        save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], models, cam)
+    if not ok:
         raise SystemExit(1)
 
 

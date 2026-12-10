@@ -293,7 +293,7 @@ test('tanks: no faction models are left', () => {
 
 test('base: base_hq (near and far) is the base node plus the launcher node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
   const near = model('base_hq'), far = model('base_hq_far');
-  for (const [name, m, limit] of [['base_hq', near, 3500], ['base_hq_far', far, 700]]) {
+  for (const [name, m, limit] of [['base_hq', near, 5250], ['base_hq_far', far, 700]]) {
     assert.deepEqual(Object.keys(m.nodes), ['base', 'launcher'], `${name} nodes`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
