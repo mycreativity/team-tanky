@@ -127,6 +127,8 @@
   --space-6: 24px;
   --edge: 12px;
   --edge-s: 8px;
+  --face-hud: 28px;               /* a player's avatar in the top dock and the profile chip (issue #109) */
+  --name-hud: 7.5em;              /* the longest name the dock shows whole */
   --tap: 44px;                    /* the smallest thumb target */
   --control: 48px;                /* a button over the island ([Box], the options) */
   --control-l: 52px;              /* the primary button */
@@ -896,8 +898,14 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 /* An ended online match hides the money (above): the plate stops at the menu button. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
 /* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count under it. */
-#match-hud .match-player { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 3px; box-sizing: border-box; width: 60px; height: var(--hud-h); overflow: hidden; }
-#match-hud .player-enemy { align-items: flex-end; margin-right: var(--space-3); } /* clear of the money's groove */
+#match-hud .match-player { flex: none; display: grid; grid-template-columns: auto auto; grid-auto-flow: column; grid-template-rows: auto auto; align-content: center; justify-content: start; column-gap: var(--space-2); row-gap: 3px; box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; }
+#match-hud .match-player > :not(.player-face) { grid-column: 2; min-width: 0; }
+/* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
+#match-hud .player-face { grid-column: 1; grid-row: 1 / span 2; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }
+#match-hud .player-face[hidden] { display: none; }
+#match-hud .side-label { max-width: var(--name-hud); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#match-hud .player-enemy { justify-content: end; justify-items: end; margin-right: var(--space-3); direction: rtl; } /* the avatar on its outer end */
+#match-hud .player-enemy > * { direction: ltr; } /* clear of the money's groove */
 #match-hud .side-label { line-height: 1; color: var(--you); }
 #match-hud .side-enemy { color: var(--enemy); }
 /* The HQ health meters beside the clock (yours left, the enemy's right): each filling hugs its side's end and shrinks towards it. */
@@ -1289,7 +1297,14 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #play-overlay .wait-seats { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: var(--space-5) var(--space-6) 0; }
 #play-overlay .wait-seat { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 #play-overlay .seat-face { box-sizing: border-box; width: var(--seat); height: var(--seat); border-radius: var(--radius-tile); }
-#play-overlay .seat-you .seat-face { background: var(--mark-url) center / 70% no-repeat, rgba(var(--on-glass-rgb), 0.08); box-shadow: inset 0 0 0 3px var(--you); }
+#play-overlay .seat-you .seat-face { position: relative; isolation: isolate; overflow: hidden; background: var(--mark-url) center / 70% no-repeat, rgba(var(--on-glass-rgb), 0.08); box-shadow: inset 0 0 0 3px var(--you); }
+#play-overlay .seat-you .seat-face.has-picture { background: none; outline: 3px solid var(--you); outline-offset: -3px; } /* the ring over the picture */
+#play-overlay .seat-picture { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+#play-overlay .seat-picture[hidden] { display: none; }
+/* The profile chip (issue #109): top right, left of the menu button, the avatar and the name; it takes no taps. */
+#play-overlay .start-profile { position: absolute; top: var(--safe-t); right: calc(var(--menu-w) + var(--safe-r) + var(--space-3)); display: flex; align-items: center; gap: var(--space-2); height: var(--hud-h); color: var(--on-glass); font: var(--weight-label) var(--text-m)/1 var(--font-body); text-shadow: var(--text-shadow-hud); pointer-events: none; }
+#play-overlay .start-profile[hidden] { display: none; }
+#play-overlay .start-profile-picture { width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; box-shadow: 0 0 0 1.5px var(--you); }
 #play-overlay .seat-empty {
   display: flex;
   align-items: center;

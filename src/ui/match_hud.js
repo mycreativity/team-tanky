@@ -1,8 +1,8 @@
 // The match HUD over the canvas (style.css #match-hud, #match-end), driven by plain data so
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
-//     right: your side (a slot `.match-player` for the avatar and name issue #109 brings; until then the label "You" in your
-//     side's colour, with the force count under it), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
+//     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
+//     label "You" in your side's colour; the force count under the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
 //     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
 //     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
@@ -36,6 +36,7 @@ import { SIDE_COLOR } from './sides.js';
 import { createForceCount } from './force_count.js';
 import { createMoments, openingText, endStats, TEXTS } from './moments.js';
 import { icon } from './icons.js';
+import { cleanProfile, avatarUrl } from '../net/profile.js';
 
 const TIME_SLACK = 1e-6; // as result.js: the float sum of the steps may fall this short of matchTime
 const LAST_MINUTE = 60; // seconds left from which the clock is drawn warm
@@ -49,6 +50,19 @@ export const LIVE_GAP_MS = 1500; // a longer gap since the last live frame is a 
  * (no result) at most LIVE_GAP_MS before `now`, else 0: a result there on arrival, after a dropped
  * connection or after a tab that was frozen has no blast to wait for. `lastLiveAt` null: never seen live.
  */
+/**
+ * The two slots' {name, avatar} (avatar a picture's URL or null) for the welcome's `players` ([side 0, side 1] {name, avatar}, issue
+ * #109) seen by `side`: "You" and "Enemy" without them (the sandbox, before a welcome) or for a seat without a valid profile.
+ */
+export function playerLabels(players, side) {
+  const mine = side === 1 ? 1 : 0;
+  const slot = (p, fallback) => {
+    const clean = cleanProfile(p);
+    return clean ? { name: clean.name, avatar: avatarUrl(clean.avatar) } : { name: fallback, avatar: null };
+  };
+  return { you: slot(players?.[mine], TEXTS.stats.you), enemy: slot(players?.[1 - mine], TEXTS.stats.enemy) };
+}
+
 export function endCardDelay(lastLiveAt, now) {
   return lastLiveAt !== null && Number.isFinite(lastLiveAt) && now - lastLiveAt < LIVE_GAP_MS ? END_DELAY_MS : 0;
 }
@@ -144,11 +158,11 @@ export function createMatchHud({ onRematch } = {}) {
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
   element.innerHTML = `
-    <div class="match-player player-you" data-player="you"><span class="side-label side-you">You</span></div>
+    <div class="match-player player-you" data-player="you"><img class="player-face" alt="" hidden><span class="side-label side-you">You</span></div>
     <div class="hq-meter hq-you" role="meter" aria-label="Your base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
     <div class="match-clock" role="timer" aria-label="Time left"><span class="match-time">15:00</span></div>
     <div class="hq-meter hq-enemy" role="meter" aria-label="Enemy base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="hq-fill"></div></div>
-    <div class="match-player player-enemy" data-player="enemy"><span class="side-label side-enemy">Enemy</span></div>`;
+    <div class="match-player player-enemy" data-player="enemy"><img class="player-face" alt="" hidden><span class="side-label side-enemy">Enemy</span></div>`;
   const end = document.createElement('div');
   end.id = 'match-end';
   end.hidden = true;
@@ -170,6 +184,7 @@ export function createMatchHud({ onRematch } = {}) {
   const meterYou = $(element, '.hq-you'), meterEnemy = $(element, '.hq-enemy');
   const fillYou = $(meterYou, '.hq-fill'), fillEnemy = $(meterEnemy, '.hq-fill');
   const labelYou = $(element, '.side-you'), labelEnemy = $(element, '.side-enemy');
+  const faceYou = $(element, '.player-you .player-face'), faceEnemy = $(element, '.player-enemy .player-face');
   const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason'), kicker = $(end, '.match-end-kicker');
   const table = $(end, '.match-end-stats'), tableBody = $(table, 'tbody');
   $(table, '.stats-you').textContent = TEXTS.stats.you;
@@ -196,6 +211,15 @@ export function createMatchHud({ onRematch } = {}) {
   document.body.appendChild(moments);
   document.body.appendChild(end);
 
+  /** A side's slot: its name (also the end card's stats column), its avatar when it has one. */
+  function showPlayer(label, face, column, p) {
+    label.textContent = p.name;
+    column.textContent = p.name;
+    face.hidden = !p.avatar;
+    if (p.avatar) face.src = p.avatar;
+    else face.removeAttribute('src');
+  }
+
   const shown = { hasResult: false, winner: null, reason: null, resultSide: -1, stats: null, lineSeq: 0 }; // the values on screen, so only changes touch the DOM
     const set = (key, value, write) => { if (shown[key] !== value) { shown[key] = value; write(value); } };
 
@@ -205,8 +229,11 @@ export function createMatchHud({ onRematch } = {}) {
     momentsElement: moments,
     /** The moments model's last state (for checks: tanky.moments). */
     get moments() { return model.state; },
-    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, ws = null } = {}) {
+    update({ time = 0, side = 0, result = null, units = null, stats = null, hq = null, hqHit = false, buildingHit = null, news = null, ws = null, players = null } = {}) {
       if (units) force.update(units, side);
+      const who = playerLabels(players, side); // issue #109: names and avatars online, "You" / "Enemy" in the sandbox
+      set('playerYou', `${who.you.name}|${who.you.avatar}`, () => showPlayer(labelYou, faceYou, $(table, '.stats-you'), who.you));
+      set('playerEnemy', `${who.enemy.name}|${who.enemy.avatar}`, () => showPlayer(labelEnemy, faceEnemy, $(table, '.stats-enemy'), who.enemy));
       const mine = side === 1 ? 1 : 0; // the meters, in whole percent so nothing is written for a smaller change
       const wYou = ws?.[mine] ?? null, wEnemy = ws?.[1 - mine] ?? null; // story 11: the Workshop left once the HQ fell
       const pYou = wYou !== null ? Math.round(100 * wYou) : hqPercent(hq?.[mine]), pEnemy = wEnemy !== null ? Math.round(100 * wEnemy) : hqPercent(hq?.[1 - mine]);

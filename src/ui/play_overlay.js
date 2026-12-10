@@ -42,6 +42,7 @@
 
 import { RULES } from '../sim/rules.js';
 import { levelPicture } from '../net/levels.js';
+import { cleanProfile, avatarUrl } from '../net/profile.js';
 
 // Brand B's voice (art/brand-v2/directions.mjs 'b') for the buttons and the result; the status lines keep the Host's words.
 const PLAY = 'Into battle';
@@ -52,7 +53,7 @@ const WAITING_REMATCH = 'Waiting for the other team…';
 export const ON_AIR = 'On air';
 export const TAGLINE = 'Steel, smoke and one island.';
 export const WAITING = 'Finding you an opponent… the crowd is restless.';
-/** The player's own seat on the waiting card. #109 brings names and avatars: they replace this. */
+/** The player's own seat on the waiting card without a profile (set's `profile`, issue #109: the name and avatar replace it). */
 export const YOU = 'You';
 
 /**
@@ -413,7 +414,13 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   const seats = make('div', 'wait-seats');
   // #109: the player's name and avatar go into .seat-you (its face in .seat-face, the name in .seat-name)
   const seatYou = make('div', 'wait-seat seat-you');
-  seatYou.append(make('div', 'seat-face'), make('span', 'seat-name', YOU));
+  const seatFace = make('div', 'seat-face');
+  const seatPicture = make('img', 'seat-picture');
+  seatPicture.alt = '';
+  seatPicture.hidden = true;
+  seatFace.append(seatPicture);
+  const seatName = make('span', 'seat-name', YOU);
+  seatYou.append(seatFace, seatName);
   const vs = make('div', 'wait-vs', 'VS');
   vs.setAttribute('aria-hidden', 'true');
   const seatOpen = make('div', 'wait-seat seat-open');
@@ -427,7 +434,15 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
   waitStatus.setAttribute('role', 'status');
   const waitNote = make('p', 'start-note wait-note');
   waitCard.append(strip, seats, wait, waitStatus, waitNote);
-  startEl.append(panel, waitCard);
+  // ---- The profile chip (issue #109): top right, left of the menu button, on the menu: this player's avatar and name.
+  const chip = make('div', 'start-profile');
+  chip.hidden = true;
+  const chipPicture = make('img', 'start-profile-picture');
+  chipPicture.alt = '';
+  const chipName = make('span', 'start-profile-name');
+  chip.append(chipPicture, chipName);
+  startEl.append(panel, waitCard, chip);
+  let profileKey = '';
 
   // ---- The end card in the middle (the overlay's own, without Task 7's HUD).
   const card = make('div', 'play-card');
@@ -464,6 +479,17 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
       // for style.css ([Box] and the building menu only while playing), screenshots and checks; before the
       // early return: 'playing' and 'ended' under Task 7's HUD can give the same model
       document.documentElement.dataset.lobby = s.state ?? 'connecting';
+      const me = cleanProfile(s.profile);
+      const pk = me ? `${me.name}|${me.avatar}` : '';
+      if (pk !== profileKey) { // the chip and the own seat: their own key, the model does not carry them
+        profileKey = pk;
+        chipName.textContent = me?.name ?? '';
+        seatName.textContent = me?.name ?? YOU;
+        for (const img of [chipPicture, seatPicture]) { if (me) img.src = avatarUrl(me.avatar); else img.removeAttribute('src'); }
+        seatPicture.hidden = !me;
+        seatFace.classList.toggle('has-picture', !!me);
+      }
+      chip.hidden = !me || model.start?.view !== 'menu';
       const k = JSON.stringify(model);
       if (k === key) return;
       key = k;

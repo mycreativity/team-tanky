@@ -137,3 +137,14 @@ test('the end card waits for the last blast only right after live frames (#45)',
   live = 90000; // frames of the new match
   assert.equal(endCardDelay(live, 90016), END_DELAY_MS);
 });
+
+test('playerLabels (issue #109): the welcome\'s names and avatars from this side\'s view; "You" / "Enemy" without them', async () => {
+  const { playerLabels } = await import('../src/ui/match_hud.js');
+  const players = [{ name: 'Rook_12', avatar: 3 }, { name: 'Iron Gull', avatar: 18 }];
+  assert.deepEqual(playerLabels(players, 0), {
+    you: { name: 'Rook_12', avatar: './assets/ui/avatars/03.jpg' }, enemy: { name: 'Iron Gull', avatar: './assets/ui/avatars/18.jpg' },
+  });
+  assert.equal(playerLabels(players, 1).you.name, 'Iron Gull');
+  assert.deepEqual(playerLabels(null, 0), { you: { name: 'You', avatar: null }, enemy: { name: 'Enemy', avatar: null } });
+  assert.deepEqual(playerLabels([{ name: '<b>', avatar: 99 }, null], 0).you, { name: 'You', avatar: null }, 'an invalid profile is never shown');
+});
