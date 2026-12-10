@@ -105,7 +105,7 @@ export const RULES = {
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
   income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
   startMoney: 200, // money per side at the start (owner, 7 December 2026: 200 instead of two tanks; 300 made the start too easy)
-  cost: { light: 100, heavy: 250, salvage: 150, buggy: 60, artillery: 300 }, // the price of a tank
+  cost: { light: 100, heavy: 250, salvage: 150, buggy: 60, artillery: 450 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450 from 300, see tools/ai/teacher.mjs)
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, artillery: 20 }, // seconds to build one unit of a kind

@@ -283,7 +283,7 @@ test('the wire: protocol 2, the fire and deploy orders parse; bad ones do not', 
   }
 });
 
-test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 4 with a Hare, buys a Scorpion at level 2, fires it at the enemy HQ; the Rocket rack only with one', () => {
+test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 with a Hare, buys a Scorpion at level 2, fires it at the enemy HQ; the Rocket rack only with one', () => {
   const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
   m.tanks = [];
   const ws = giveWorkshop(m, 0);
@@ -297,11 +297,15 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 4 wi
   m.money[0] = 2000;
   assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not before minute 4 (the mask)');
   m.time = 300;
+  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
+  assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not before minute 7 (UPGRADE_AT: earlier cost base kills)');
+  m.tanks = m.tanks.filter((t) => t.id !== 70);
+  m.time = 430;
+  assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without a Hare to spot for it (it fires only at what its side sees)');
+  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
   m.money[0] = RULES.structure.workshop.upgradeCost - 1;
   assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without the money');
   m.money[0] = 2000;
-  assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without a Hare to spot for it (it fires only at what its side sees)');
-  m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
   const up = orders(10).find((o) => o.type === 'upgrade');
   assert.ok(up && up.why === 'upgrade', 'upgrades for the Scorpion');
   ws.level = 2;
