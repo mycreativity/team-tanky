@@ -1,0 +1,112 @@
+{
+  "A Command Net": {
+    "color": {
+      "$type": "color",
+      "ground": {
+        "$value": "#0a0d0e"
+      },
+      "panel": {
+        "$value": "#0b0f10e0"
+      },
+      "panel-solid": {
+        "$value": "#111618"
+      },
+      "raised": {
+        "$value": "#1a2124"
+      },
+      "line": {
+        "$value": "#e9e6dc40"
+      },
+      "text": {
+        "$value": "#e9e6dc"
+      },
+      "text-dim": {
+        "$value": "#97a09b"
+      },
+      "accent": {
+        "$value": "#f0b43c"
+      },
+      "on-accent": {
+        "$value": "#15110a"
+      },
+      "alert": {
+        "$value": "#ff5a4f"
+      },
+      "you": {
+        "$value": "#7fb3bd"
+      },
+      "enemy": {
+        "$value": "#c0612f"
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "panel": {
+        "$value": "0px"
+      },
+      "button": {
+        "$value": "0px"
+      },
+      "chip": {
+        "$value": "0px"
+      }
+    },
+    "space": {
+      "1": {
+        "$value": "4px"
+      },
+      "2": {
+        "$value": "8px"
+      },
+      "3": {
+        "$value": "12px"
+      },
+      "4": {
+        "$value": "16px"
+      },
+      "5": {
+        "$value": "24px"
+      },
+      "6": {
+        "$value": "32px"
+      },
+      "$type": "dimension"
+    },
+    "size": {
+      "$type": "dimension",
+      "display": {
+        "$value": "40px"
+      },
+      "title": {
+        "$value": "20px"
+      },
+      "body": {
+        "$value": "14px"
+      },
+      "label": {
+        "$value": "11px"
+      },
+      "number": {
+        "$value": "22px"
+      },
+      "touch": {
+        "$value": "44px"
+      }
+    },
+    "font": {
+      "$type": "fontFamily",
+      "display": {
+        "$value": "IBM Plex Sans Condensed"
+      },
+      "text": {
+        "$value": "IBM Plex Sans Condensed"
+      },
+      "label": {
+        "$value": "IBM Plex Mono"
+      },
+      "number": {
+        "$value": "IBM Plex Mono"
+      }
+    }
+  }
+}

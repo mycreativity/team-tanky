@@ -1,0 +1,112 @@
+{
+  "C Dispatch": {
+    "color": {
+      "$type": "color",
+      "ground": {
+        "$value": "#e9e4d8"
+      },
+      "panel": {
+        "$value": "#ece7dcf5"
+      },
+      "panel-solid": {
+        "$value": "#ece7dc"
+      },
+      "raised": {
+        "$value": "#f7f4ec"
+      },
+      "line": {
+        "$value": "#161616"
+      },
+      "text": {
+        "$value": "#161616"
+      },
+      "text-dim": {
+        "$value": "#5d5950"
+      },
+      "accent": {
+        "$value": "#c4261c"
+      },
+      "on-accent": {
+        "$value": "#ffffff"
+      },
+      "alert": {
+        "$value": "#c4261c"
+      },
+      "you": {
+        "$value": "#7fb3bd"
+      },
+      "enemy": {
+        "$value": "#c0612f"
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "panel": {
+        "$value": "0px"
+      },
+      "button": {
+        "$value": "0px"
+      },
+      "chip": {
+        "$value": "0px"
+      }
+    },
+    "space": {
+      "1": {
+        "$value": "4px"
+      },
+      "2": {
+        "$value": "8px"
+      },
+      "3": {
+        "$value": "12px"
+      },
+      "4": {
+        "$value": "16px"
+      },
+      "5": {
+        "$value": "24px"
+      },
+      "6": {
+        "$value": "32px"
+      },
+      "$type": "dimension"
+    },
+    "size": {
+      "$type": "dimension",
+      "display": {
+        "$value": "46px"
+      },
+      "title": {
+        "$value": "22px"
+      },
+      "body": {
+        "$value": "14px"
+      },
+      "label": {
+        "$value": "10px"
+      },
+      "number": {
+        "$value": "22px"
+      },
+      "touch": {
+        "$value": "44px"
+      }
+    },
+    "font": {
+      "$type": "fontFamily",
+      "display": {
+        "$value": "Source Serif 4"
+      },
+      "text": {
+        "$value": "Inter"
+      },
+      "label": {
+        "$value": "Inter"
+      },
+      "number": {
+        "$value": "Inter"
+      }
+    }
+  }
+}

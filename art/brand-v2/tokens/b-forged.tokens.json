@@ -1,0 +1,112 @@
+{
+  "B Forged": {
+    "color": {
+      "$type": "color",
+      "ground": {
+        "$value": "#101112"
+      },
+      "panel": {
+        "$value": "#1c1f22f2"
+      },
+      "panel-solid": {
+        "$value": "#1c1f22"
+      },
+      "raised": {
+        "$value": "#2c3035"
+      },
+      "line": {
+        "$value": "#00000099"
+      },
+      "text": {
+        "$value": "#f1ece2"
+      },
+      "text-dim": {
+        "$value": "#a8a296"
+      },
+      "accent": {
+        "$value": "#f5c400"
+      },
+      "on-accent": {
+        "$value": "#121212"
+      },
+      "alert": {
+        "$value": "#e8402a"
+      },
+      "you": {
+        "$value": "#7fb3bd"
+      },
+      "enemy": {
+        "$value": "#c0612f"
+      }
+    },
+    "radius": {
+      "$type": "dimension",
+      "panel": {
+        "$value": "10px"
+      },
+      "button": {
+        "$value": "6px"
+      },
+      "chip": {
+        "$value": "4px"
+      }
+    },
+    "space": {
+      "1": {
+        "$value": "4px"
+      },
+      "2": {
+        "$value": "8px"
+      },
+      "3": {
+        "$value": "12px"
+      },
+      "4": {
+        "$value": "16px"
+      },
+      "5": {
+        "$value": "24px"
+      },
+      "6": {
+        "$value": "32px"
+      },
+      "$type": "dimension"
+    },
+    "size": {
+      "$type": "dimension",
+      "display": {
+        "$value": "52px"
+      },
+      "title": {
+        "$value": "24px"
+      },
+      "body": {
+        "$value": "14px"
+      },
+      "label": {
+        "$value": "11px"
+      },
+      "number": {
+        "$value": "22px"
+      },
+      "touch": {
+        "$value": "44px"
+      }
+    },
+    "font": {
+      "$type": "fontFamily",
+      "display": {
+        "$value": "Big Shoulders Display"
+      },
+      "text": {
+        "$value": "Chivo"
+      },
+      "label": {
+        "$value": "Chivo"
+      },
+      "number": {
+        "$value": "Chivo Mono"
+      }
+    }
+  }
+}

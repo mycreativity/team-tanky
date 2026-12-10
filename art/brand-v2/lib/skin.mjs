@@ -1,0 +1,155 @@
+// The shape language of each direction: how a panel, a button and an icon are drawn. Every helper
+// creates layers inside `parent` with the doc writer and returns the main layer's step name.
+
+export const ICONS = {
+  menu: ['M4 7H20', 'M4 12H20', 'M4 17H20'],
+  close: ['M6 6L18 18', 'M18 6L6 18'],
+  settings: ['M12 2.5V5.5', 'M12 18.5V21.5', 'M2.5 12H5.5', 'M18.5 12H21.5', 'M5.3 5.3L7.4 7.4', 'M16.6 16.6L18.7 18.7', 'M5.3 18.7L7.4 16.6', 'M16.6 7.4L18.7 5.3', 'circle:12,12,5'],
+  fullscreen: ['M4 9V4H9', 'M15 4H20V9', 'M20 15V20H15', 'M9 20H4V15'],
+  clock: ['circle:12,12,8.5', 'M12 7V12L15.5 14'],
+  supply: ['M4 9H20V19H4Z', 'M4 9L7 5H17L20 9', 'M10 13H14'],
+  unit: ['M3 15H21L18.5 19H5.5Z', 'M6.5 15V11.5H15V15', 'M15 12.5H21.5'],
+  sound: ['M4 10H8L13 6V18L8 14H4Z', 'M16.5 9.5C17.8 10.9 17.8 13.1 16.5 14.5', 'M19 7C21.3 9.6 21.3 14.4 19 17'],
+  target: ['circle:12,12,6.5', 'M12 2.5V7', 'M12 17V21.5', 'M2.5 12H7', 'M17 12H21.5'],
+  alert: ['M12 3.5L21.5 20H2.5Z', 'M12 9.5V14', 'M12 16.8V17.4'],
+  repair: ['M14.5 4.5A4.5 4.5 0 0 0 19.5 9.5L10 19L5 14Z', 'M5 14L3 21L10 19'],
+  wreck: ['M4 18H20', 'M6 18L8 13H16L18 18', 'M9 13L10 10', 'M14 10C15 8 13 7 14 5', 'M11 9C11.5 8 10.5 7.5 11 6.5'],
+};
+
+/** An icon from ICONS at `size`, stroked in `color` with the direction's icon weight. */
+export function icon(doc, dir, name, parent, x, y, { size = 24, color } = {}) {
+  const f = doc.frame({ parent, name: `icon/${name}`, x, y, width: size, height: size, props: { fill: 'none', clip: false } });
+  const k = size / 24;
+  const weight = dir.stroke.icon * Math.max(0.75, k);
+  const cap = dir.id === 'c' ? 'round' : 'square';
+  const join = dir.id === 'c' ? 'round' : 'miter';
+  for (const p of ICONS[name]) {
+    if (p.startsWith('circle:')) {
+      const [cx, cy, r] = p.slice(7).split(',').map(Number);
+      doc.ellipse({ parent: f, x: (cx - r) * k, y: (cy - r) * k, width: 2 * r * k, height: 2 * r * k, props: { fill: 'none', stroke: color ?? dir.color.text, strokeWeight: weight } });
+    } else {
+      const scaled = p.replace(/-?\d+(\.\d+)?/g, (v) => String(+(Number(v) * k).toFixed(2)));
+      // vector.create places the path's own box at x/y: shift by its min corner so coordinates stay absolute.
+      doc.vector(scaled, { parent: f, x: 0, y: 0, props: { stroke: color ?? dir.color.text, strokeWeight: weight, strokeCap: cap, strokeJoin: join } });
+    }
+  }
+  return f;
+}
+
+/** A panel of the direction's material at (x, y) w x h. */
+export function panel(doc, dir, parent, x, y, w, h, { name = 'Panel', solid = false, tone = 'panel', layout } = {}) {
+  const c = dir.color;
+  const fill = solid ? c['panel-solid'] : c[tone] ?? c.panel;
+  if (dir.shape === 'bracket') {
+    const p = doc.frame({ parent, name, x, y, width: w, height: h, props: { fill, stroke: c.line, strokeWeight: 1, clip: false, ...(layout ?? {}) } });
+    brackets(doc, dir, p, w, h);
+    return p;
+  }
+  if (dir.shape === 'chamfer') {
+    const p = doc.frame({ parent, name, x, y, width: w, height: h, props: {
+      fills: [{ type: 'linearGradient', stops: ['#30353a', '#1a1c1f'] }],
+      cornerRadius: dir.radius.panel, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1.5, strokeAlign: 'outside', clip: false, ...(layout ?? {}),
+    } });
+    doc.effect(p, { type: 'innerShadow', color: '#ffffff26', offset: [0, 1.5], radius: 0, spread: 0, visible: true, blend: 'normal' });
+    doc.noise(p, { opacity: 0.05, size: 0.3, density: 0.35 });
+    doc.shadow(p, { y: 8, blur: 22, color: '#00000088' });
+    return p;
+  }
+  // rule: paper card, heavy top rule, hairline frame
+  const p = doc.frame({ parent, name, x, y, width: w, height: h, props: { fill, stroke: c.line, strokeWeight: 1, clip: false, ...(layout ?? {}) } });
+  doc.effect(p, { type: 'innerShadow', color: '#161616', offset: [0, 4], radius: 0, spread: 0, visible: true, blend: 'normal' });
+  doc.shadow(p, { y: 4, blur: 14, color: '#00000055' });
+  return p;
+}
+
+/** The four corner brackets of Command Net, 10 px arms, drawn over the frame's corners. */
+export function brackets(doc, dir, parent, w, h, { arm = 10, color } = {}) {
+  const s = { stroke: color ?? dir.color.accent, strokeWeight: 2, strokeCap: 'square' };
+  doc.vector(`M0 ${arm}V0H${arm}`, { parent, x: -1, y: -1, props: s });
+  doc.vector(`M0 0H${arm}V${arm}`, { parent, x: w - arm + 1, y: -1, props: s });
+  doc.vector(`M0 0V${arm}H${arm}`, { parent, x: -1, y: h - arm + 1, props: s });
+  doc.vector(`M${arm} 0V${arm}H0`, { parent, x: w - arm + 1, y: h - arm + 1, props: s });
+}
+
+/** Button look per direction, kind primary | secondary | ghost | danger, state default | pressed | disabled. */
+export function buttonProps(dir, kind, state) {
+  const c = dir.color;
+  const dis = state === 'disabled';
+  const press = state === 'pressed';
+  const base = { cornerRadius: dir.radius.button, layout: 'horizontal', mainAlign: 'center', crossAlign: 'center', gap: 8, sizingH: 'hug', sizingV: 'fixed', height: 44, padding: [0, 22, 0, 22] };
+  if (dir.shape === 'chamfer') base.cornerStyle = 'chamfer';
+  let fill, stroke = 'none', text = c.text;
+  if (kind === 'primary') { fill = dis ? c.raised : press ? shade(c.accent, -0.18) : c.accent; text = dis ? c['text-dim'] : c['on-accent']; }
+  else if (kind === 'danger') { fill = 'none'; stroke = c.alert; text = c.alert; }
+  else if (kind === 'secondary') {
+    fill = dir.id === 'c' ? (press ? '#d8d1c2' : c['panel-solid']) : press ? c.raised : dir.id === 'b' ? '#2c3035' : '#0b0f10b3';
+    stroke = dir.id === 'b' ? '#000000' : c.text; text = dis ? c['text-dim'] : c.text;
+    if (dir.id === 'c' && !press) fill = '#ffffff00';
+  } else { fill = press ? '#ffffff14' : 'none'; text = dis ? c['text-dim'] : c.text; }
+  if (dir.id === 'c' && kind === 'secondary') stroke = c.text;
+  return { props: { ...base, fill, stroke, strokeWeight: kind === 'primary' ? 0 : dir.id === 'b' ? 1.5 : 1, opacity: dis ? 0.55 : 1 }, text };
+}
+
+/** #rrggbb lightened (+) or darkened (-) by a fraction. */
+export function shade(hex, f) {
+  const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const out = v.map((x) => Math.round(f < 0 ? x * (1 + f) : x + (255 - x) * f));
+  return '#' + out.map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/** The direction's mark (a vector emblem) at `size`, and its wordmark. */
+export function mark(doc, dir, parent, x, y, size, { onLight = false } = {}) {
+  const c = dir.color;
+  const k = size / 64;
+  const f = doc.frame({ parent, name: 'Mark', x, y, width: size, height: size, props: { fill: 'none', clip: false } });
+  const P = (d) => d.replace(/-?\d+(\.\d+)?/g, (v) => String(+(Number(v) * k).toFixed(2)));
+  const vec = (d, props) => doc.vector(P(d), { parent: f, x: 0, y: 0, props });
+  if (dir.id === 'a') {
+    const col = onLight ? '#15110a' : c.accent;
+    doc.rect({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: onLight ? '#f0b43c' : '#0b0f10', stroke: onLight ? 'none' : '#e9e6dc40', strokeWeight: 1 } });
+    for (const d of ['M6 18V6H18', 'M46 6H58V18', 'M58 46V58H46', 'M18 58H6V46']) vec(d, { stroke: col, strokeWeight: Math.max(1.5, 3 * k), strokeCap: 'square' });
+    // tank seen from above: tracks, hull, turret, gun
+    vec('M22 20H27V46H22Z', { fill: col });
+    vec('M37 20H42V46H37Z', { fill: col });
+    vec('M27 23H37V44H27Z', { fill: col, opacity: 0.55 });
+    doc.ellipse({ parent: f, x: 26 * k, y: 28 * k, width: 12 * k, height: 12 * k, props: { fill: col } });
+    vec('M31 10H33V30H31Z', { fill: col });
+  } else if (dir.id === 'b') {
+    doc.rect({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: c.accent, cornerRadius: 12 * k, cornerStyle: 'chamfer' } });
+    const ink = '#121212';
+    // heavy tank in side view: tracks, hull, wedge turret, long gun
+    vec('M10 40H54L50 49H14Z', { fill: ink });
+    vec('M13 40L16 33H48L52 40Z', { fill: ink });
+    vec('M21 33L25 25H41L44 33Z', { fill: ink });
+    vec('M40 27H58V30H40Z', { fill: ink });
+    for (const cx of [18, 26, 34, 42, 49]) doc.ellipse({ parent: f, x: (cx - 2.2) * k, y: 42.5 * k, width: 4.4 * k, height: 4.4 * k, props: { fill: c.accent } });
+  } else {
+    const ink = onLight ? '#161616' : '#ece7dc';
+    doc.ellipse({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: onLight ? '#ece7dc' : '#161616', stroke: ink, strokeWeight: Math.max(1, 2.5 * k) } });
+    doc.ellipse({ parent: f, x: 5 * k, y: 5 * k, width: 54 * k, height: 54 * k, props: { fill: 'none', stroke: ink, strokeWeight: Math.max(0.75, 1 * k) } });
+    vec('M20 37H46L43 43H23Z', { fill: ink });
+    vec('M23 37L25 32H41L44 37Z', { fill: ink });
+    vec('M28 32L30 27H38L40 32Z', { fill: ink });
+    vec('M37 28.5H50V30.5H37Z', { fill: ink });
+    doc.rect({ parent: f, x: 14 * k, y: 46 * k, width: 36 * k, height: Math.max(1, 1.5 * k), props: { fill: c.accent } });
+  }
+  return f;
+}
+
+export function wordmark(doc, dir, parent, x, y, { size = 1, onLight = false } = {}) {
+  const c = dir.color;
+  const ink = onLight ? (dir.id === 'c' ? '#161616' : '#161616') : (dir.id === 'c' ? '#ece7dc' : c.text);
+  const f = doc.frame({ parent, name: 'Wordmark', x, y, props: { fill: 'none', layout: 'vertical', gap: 2 * size, sizingH: 'hug', sizingV: 'hug', clip: false } });
+  if (dir.id === 'a') {
+    doc.text(dir, 'display', 'Team Tanky', { parent: f, size: 34 * size, tracking: '22%', color: ink });
+    doc.text(dir, 'label', '// Armoured command', { parent: f, size: 10 * size, color: c.accent, tracking: '18%' });
+  } else if (dir.id === 'b') {
+    const row = doc.frame({ parent: f, name: 'Row', props: { fill: 'none', layout: 'horizontal', gap: 10 * size, sizingH: 'hug', sizingV: 'hug' } });
+    doc.text(dir, 'display', 'Team', { parent: row, size: 54 * size, weight: 900, color: ink, props: { lineHeight: '92%' } });
+    doc.text(dir, 'display', 'Tanky', { parent: row, size: 54 * size, weight: 900, color: c.accent, props: { lineHeight: '92%' } });
+  } else {
+    doc.text(dir, 'display', 'Team Tanky', { parent: f, size: 46 * size, color: ink, props: { lineHeight: '100%' } });
+    doc.text(dir, 'label', 'Dispatches from one island', { parent: f, size: 10 * size, color: onLight ? c['text-dim'] : '#bdb7aa' });
+  }
+  return f;
+}

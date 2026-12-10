@@ -1,0 +1,101 @@
+// The three serious brand directions of issue #94, as data. Every direction has the same token names,
+// so the chosen one can grow into the full system without renaming anything. Side colours come from
+// src/ui/sides.js on main (SIDE_COLOR): they are the game's, not a direction's.
+
+export const SIDES = { you: '#7fb3bd', enemy: '#c0612f' };
+
+export const DIRECTIONS = [
+  {
+    id: 'a',
+    name: 'Command Net',
+    idea: 'A tactical command display. The interface is the commander\'s screen: black glass, hairlines, bracket corners, every number in mono, one amber signal colour.',
+    color: {
+      ground: '#0a0d0e',
+      panel: '#0b0f10e0',
+      'panel-solid': '#111618',
+      raised: '#1a2124',
+      line: '#e9e6dc40',
+      text: '#e9e6dc',
+      'text-dim': '#97a09b',
+      accent: '#f0b43c',
+      'on-accent': '#15110a',
+      alert: '#ff5a4f',
+      ...SIDES,
+    },
+    font: {
+      display: { family: 'IBM Plex Sans Condensed', weight: 600, case: 'upper', tracking: '14%' },
+      text: { family: 'IBM Plex Sans Condensed', weight: 400, case: 'original', tracking: '0%' },
+      label: { family: 'IBM Plex Mono', weight: 500, case: 'upper', tracking: '8%' },
+      number: { family: 'IBM Plex Mono', weight: 500, case: 'original', tracking: '0%' },
+    },
+    scale: { display: 40, title: 20, body: 14, label: 11, number: 22 },
+    radius: { panel: 0, button: 0, chip: 0 },
+    stroke: { hair: 1, icon: 1.5 },
+    shape: 'bracket', // panels: hairline box with heavier corner brackets
+    motion: 'Snaps in within 90 ms, a 2-frame scan line on panels. No easing, no bounce.',
+    icon: 'Thin 1.5 px strokes, square caps, drawn on a 24 grid like a plotter.',
+    voice: { play: 'Deploy', bot: 'Skirmish vs AI', waiting: 'Searching for opponent', win: 'Mission complete', lose: 'Command lost', draw: 'Stalemate', rematch: 'Redeploy', loading: 'Establishing link', tagline: 'Armoured command. One island.' },
+  },
+  {
+    id: 'b',
+    name: 'Forged',
+    idea: 'Heavy and cinematic. Panels are plates of scarred gunmetal with chamfered corners; titles are tall condensed capitals; hazard yellow is the only colour that shouts.',
+    color: {
+      ground: '#101112',
+      panel: '#1c1f22f2',
+      'panel-solid': '#1c1f22',
+      raised: '#2c3035',
+      line: '#00000099',
+      text: '#f1ece2',
+      'text-dim': '#a8a296',
+      accent: '#f5c400',
+      'on-accent': '#121212',
+      alert: '#e8402a',
+      ...SIDES,
+    },
+    font: {
+      display: { family: 'Big Shoulders Display', weight: 800, case: 'upper', tracking: '3%' },
+      text: { family: 'Chivo', weight: 400, case: 'original', tracking: '0%' },
+      label: { family: 'Chivo', weight: 700, case: 'upper', tracking: '10%' },
+      number: { family: 'Chivo Mono', weight: 600, case: 'original', tracking: '0%' },
+    },
+    scale: { display: 52, title: 24, body: 14, label: 11, number: 22 },
+    radius: { panel: 10, button: 6, chip: 4 },
+    stroke: { hair: 1, icon: 2.5 },
+    shape: 'chamfer', // panels: solid steel plates, chamfered corners, a light top edge
+    motion: 'Plates slam in from 12 px with a 160 ms ease-out and a 1 px settle. Buttons press down 2 px.',
+    icon: 'Bold 2.5 px strokes, mitred joins, chunky like stamped metal.',
+    voice: { play: 'Into battle', bot: 'Fight the AI', waiting: 'Waiting for an enemy', win: 'Victory', lose: 'Defeat', draw: 'Stalemate', rematch: 'Fight again', loading: 'Loading the battlefield', tagline: 'Steel, smoke and one island.' },
+  },
+  {
+    id: 'c',
+    name: 'Dispatch',
+    idea: 'A war correspondent\'s report. Bone paper and black ink, a serif for headlines, thin rules and photo captions, one red signal. The island is the photograph.',
+    color: {
+      ground: '#e9e4d8',
+      panel: '#ece7dcf5',
+      'panel-solid': '#ece7dc',
+      raised: '#f7f4ec',
+      line: '#161616',
+      text: '#161616',
+      'text-dim': '#5d5950',
+      accent: '#c4261c',
+      'on-accent': '#ffffff',
+      alert: '#c4261c',
+      ...SIDES,
+    },
+    font: {
+      display: { family: 'Source Serif 4', weight: 600, case: 'original', tracking: '-1%' },
+      text: { family: 'Inter', weight: 450, case: 'original', tracking: '0%' },
+      label: { family: 'Inter', weight: 600, case: 'upper', tracking: '9%' },
+      number: { family: 'Inter', weight: 600, case: 'original', tracking: '0%' },
+    },
+    scale: { display: 46, title: 22, body: 14, label: 10, number: 22 },
+    radius: { panel: 0, button: 0, chip: 0 },
+    stroke: { hair: 1, icon: 1.75 },
+    shape: 'rule', // panels: paper cards with a heavy top rule and a hairline frame
+    motion: 'Cards fade in over 220 ms like a print laid down; numbers tick up. Nothing slides.',
+    icon: 'Even 1.75 px strokes with round caps, like a technical pen.',
+    voice: { play: 'Join the front', bot: 'Train against the AI', waiting: 'Waiting for the other side to arrive', win: 'The island is yours', lose: 'The island has fallen', draw: 'Neither side holds the island', rematch: 'Fight again', loading: 'Filing the report', tagline: 'Dispatches from a war on one island.' },
+  },
+];
