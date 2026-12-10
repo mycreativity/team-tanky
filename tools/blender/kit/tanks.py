@@ -2143,7 +2143,14 @@ def mask_material(kind, tint, plates=True):
     painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
                         math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
     lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")
-    link(mix(painted, vc.outputs["Color"], lit), bsdf.inputs["Base Color"])
+    out = mix(painted, vc.outputs["Color"], lit)
+    # the buildings' marked metal (_PART 7, paint_mask.MARKED_PART): its own colour darker or lighter by G, worn by B
+    own = nodes.new("ShaderNodeVectorMath")
+    own.operation = "SCALE"
+    link(vc.outputs["Color"], own.inputs[0])
+    link(gk, own.inputs["Scale"])
+    metal_worn = mix(math_node("MULTIPLY", sep.outputs["Blue"], 0.8), own.outputs[0], hexc("#b4b2aa"))
+    link(mix(math_node("GREATER_THAN", part.outputs["Fac"], 6.5), out, metal_worn), bsdf.inputs["Base Color"])
     return mat
 
 

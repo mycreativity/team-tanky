@@ -59,6 +59,17 @@ EMPTY = (0, NONE_G, 0, 0)
 # ---------------------------------------------------------------------------
 
 
+def regions(size=SIZE):
+    """NEAR_REGION and FAR_REGION for a mask of `size` x `size` pixels (the top three quarters, the bottom quarter)."""
+    return (0, 0, size, size * 3 // 4), (0, size * 3 // 4, size, size)
+
+
+def _dead(geo, i):
+    """True for a face that gets no texels of its own (it points at the neutral block): a part in DEAD_PARTS, or a face in
+    the geo's `mask_skip` (faces no one sees: the buildings' undersides and backs inside them; the tanks have none)."""
+    return int(round(geo.part[geo.f[i][0]])) in DEAD_PARTS or i in getattr(geo, "mask_skip", ())
+
+
 def _key(p):
     return (round(p.x, 5), round(p.y, 5), round(p.z, 5))
 
@@ -112,7 +123,7 @@ def _islands(geos):
     for gi, geo in enumerate(geos):
         groups = {}
         for i, f in enumerate(geo.f):
-            if int(round(geo.part[f[0]])) in DEAD_PARTS:
+            if _dead(geo, i):
                 continue
             groups.setdefault(_axis(_face_normal(geo, i)), []).append(i)
         for axis in sorted(groups):
@@ -238,7 +249,7 @@ def _place(geos, islands, extents, pos, s, region, size):
     dead_uv = ((dead[0] + DEAD_BLOCK / 2) / size, 1.0 - (dead[1] + DEAD_BLOCK / 2) / size)
     for geo in geos:
         for i, f in enumerate(geo.f):
-            if int(round(geo.part[f[0]])) in DEAD_PARTS:
+            if _dead(geo, i):
                 for k in range(3):
                     geo.uv[3 * i + k] = dead_uv
     for (gi, axis, faces), e, (px, py) in zip(islands, extents, pos):
@@ -823,7 +834,7 @@ def _raster(geos, kind, size, img, owner):
     for gi, geo in enumerate(geos):
         sharp = _sharp_edges(geo)
         for i, f in enumerate(geo.f):
-            if int(round(geo.part[f[0]])) in DEAD_PARTS:
+            if _dead(geo, i):
                 continue
             q = _pixels(geo, i, size)
             hits = _texels(q, size)
@@ -874,7 +885,7 @@ def bake_mask(near, far, kind, path, size=SIZE):
     for geos in (near, far):  # the tracks' and metal's block: neutral, kept out of the dilation
         for geo in geos:
             for i, f in enumerate(geo.f):
-                if int(round(geo.part[f[0]])) in DEAD_PARTS:
+                if _dead(geo, i):
                     u, v = geo.uv[3 * i]
                     cx, cy = int(round(u * size)), int(round((1.0 - v) * size))
                     for y in range(cy - DEAD_BLOCK // 2, cy + DEAD_BLOCK // 2):

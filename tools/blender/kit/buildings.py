@@ -429,6 +429,26 @@ def build(far):
 _BUILT = {}
 
 
+MASK_SIZE = {"workshop": 1024, "turret_gun": 512, "turret_rocket": 512}  # pixels: the Workshop is big, its mask twice the tanks' size
+
+
+def skip_unseen(geo, unseen):
+    """Mark the painted faces `unseen(centre, normal)` picks (no one sees them: undersides above the floor, backs inside
+    the building) as getting no texels of their own (paint_mask `mask_skip`), so the visible paint gets them."""
+    skip = set(getattr(geo, "mask_skip", ()))
+    for i, f in enumerate(geo.f):
+        if int(round(geo.part[f[0]])) in (P_PAINT, 2, 3):
+            c = sum((geo.v[k] for k in f), Vector((0.0, 0.0, 0.0))) / 3.0
+            if unseen(c, paint_mask._face_normal(geo, i)):
+                skip.add(i)
+    geo.mask_skip = skip
+
+
+def underside(c, n):
+    """A face turned down above 1 m (a roof's or a slab's underside, inside or overhead): no one sees it."""
+    return n.z < -0.9 and c.z > 1.0
+
+
 def workshop_geos(b):
     """The Workshop's geometries (one model's near or far), in a fixed order: base, lvl2, the arm, the doors."""
     return [b["base"], b["lvl2"]] + ([b["arm"]] if b["arm"] is not None else []) + [dg for _, dg, _ in b["doors"]]
@@ -437,9 +457,16 @@ def workshop_geos(b):
 def built(far):
     """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
-        for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
-            _BUILT[f] = build(f)
-            paint_mask.unwrap(workshop_geos(_BUILT[f]), region)
+        size = MASK_SIZE["workshop"]
+        for f, region in zip((False, True), paint_mask.regions(size)):
+            b = _BUILT[f] = build(f)
+            skip_unseen(b["base"], underside)
+            # the annex roof's underside, its wall against the hangar's (inside both); the pennant in plain paint (no camo on a flag)
+            skip_unseen(b["lvl2"], lambda c, n: underside(c, n) or (n.y > 0.9 and c.y > YY1 - 0.1 and c.z < ANNEX_TOP - 0.3)
+                        or (c.z > ROOF_TOP + 1.0 and c.x > 4.5))
+            for name, dg, _ in b["doors"]:  # a roller door's back, inside the hangar
+                skip_unseen(dg, (lambda c, n: n.x < -0.9) if name == "door_build" else (lambda c, n: n.y < -0.9))
+            paint_mask.unwrap(workshop_geos(b), region, size)
     return _BUILT[far]
 
 
@@ -655,14 +682,109 @@ def _rocket_marks(p, n, part, texel):
     return NONE_G
 
 
+EDGE_G = paint_mask.EDGE_G
+GAP_G = 40  # the dark gaps of a painted lattice (you see through it): the members stay plain
+SLAT_DOOR = 60  # a roller door's ribs
+
+
+def _line(d, texel, half=0.015):
+    """True within a line's half width of `d` = 0 (at least half a texel and a bit, so a line never falls between texel centres)."""
+    return abs(d) < max(half, 0.55 * texel)
+
+
+def lattice_g(u, z, hw, z0, z1, pitch, texel, member=0.05, cross=True):
+    """G of a lattice face painted in place of modelled members: `u` across the face (its edges at +-hw), `z` along it
+    (from z0 to z1): edge legs, struts every `pitch`, diagonal braces (an X in each panel with `cross`, a zigzag without), all
+    plain, the gaps between them dark (GAP_G). Too coarse a texel (under four a panel: the far model): their mean tone."""
+    if pitch < 4.0 * texel:
+        return int(round(NONE_G + (GAP_G - NONE_G) * 0.45))
+    m = max(member, 0.55 * texel)
+    if abs(u) > hw - m or z < z0 + m or z > z1 - m:
+        return NONE_G
+    t = (z - z0) / pitch
+    k, f = math.floor(t), t - math.floor(t)
+    if min(f, 1.0 - f) * pitch < m * 0.5:
+        return NONE_G
+    a = (u + hw) / (2.0 * hw)  # 0..1 across
+    rise = f if (k % 2 == 0 or cross) else 1.0 - f
+    slope = math.hypot(2.0 * hw, pitch)
+    if abs(a - rise) * 2.0 * hw * pitch / slope < m * 0.5 or (cross and abs(a - (1.0 - f)) * 2.0 * hw * pitch / slope < m * 0.5):
+        return NONE_G
+    return GAP_G
+
+
+def _workshop_marks(p, n, part, texel):
+    """The Workshop's G: the crane mast's and jib's lattices (marked metal); the roller doors' ribs (the build and repair doors,
+    the annex's small door); panel seams down the hangar's and the annex's walls and a seam along them; standing seams up
+    the roof slopes; a tool board on the outer side wall by the repair door (its outline, the board lighter, the tools
+    dark); a chevron pointing up on the front wall beside the big door."""
+    x, y, z = p.x, p.y, p.z
+    mx, my = MAST
+    if part == P_MARKED:
+        if abs(n.z) > 0.5:
+            return NONE_G
+        if abs(x - mx) < 0.45 and abs(y - my) < 0.45 and ANNEX_TOP < z < MAST_TOP:  # the mast: a tapered square column
+            hw = 0.32 + (0.2 - 0.32) * (z - (ANNEX_TOP - 0.1)) / (MAST_TOP - ANNEX_TOP + 0.1)
+            u = (y - my) if abs(n.x) > abs(n.y) else (x - mx)
+            return lattice_g(u, z, hw, ANNEX_TOP + 0.05, MAST_TOP - 0.05, 0.6, texel)
+        px, py, pz = ARM_PIVOT
+        if x > px + 0.6 and abs(y - py) < 0.3 and abs(n.y) > 0.7:  # the jib's sides: a Warren truss along x
+            t = (x - px - 0.2) / 8.8
+            zc, hh = pz + 0.52 + 0.06 * t, 0.24 + (0.14 - 0.24) * t
+            return lattice_g(z - zc, x, hh, px + 0.62, px + 8.95, 0.55, texel, cross=False)
+        return NONE_G
+    if part != P_PAINT:
+        return NONE_G
+    d, r = BUILD_DOOR, REPAIR_DOOR
+    # the roller doors' ribs: dark lines across every 20 cm
+    door = ((n.x > 0.9 and x > L + 0.12 and abs(y - d["y"]) < d["w"] / 2 and z < FLOOR + d["h"] - 0.02)
+            or (n.y > 0.9 and y > HY1 + 0.12 and abs(x - r["x"]) < r["w"] / 2 and z < FLOOR + r["h"] - 0.02)
+            or (n.x > 0.9 and x > L + 0.08 and -5.4 < y < -2.6 and z < FLOOR + 2.58))
+    if door:
+        if 0.2 < 2.5 * texel:
+            return int(round(NONE_G + (SLAT_DOOR - NONE_G) * 0.3))
+        t = (z - FLOOR) / 0.2
+        return SLAT_DOOR if t - math.floor(t) < 0.3 else NONE_G
+    if abs(n.z) < 0.3 and z < WALL - 0.12:  # the walls
+        along = x if abs(n.y) > abs(n.x) else y
+        if abs(n.y) > 0.9 and y > HY1 - 0.01 and 2.45 < x < 4.35 and FLOOR + 0.9 < z < FLOOR + 2.2:  # the tool board
+            lx, lz = x - 3.4, z - FLOOR - 1.55
+            dd = max(abs(lx) - 0.9, abs(lz) - 0.6)
+            if dd > -0.035:
+                return RIM_G
+            tools = [(-0.6, 0.05, 0.45), (-0.35, 0.05, 0.35), (-0.1, 0.06, 0.5), (0.5, 0.05, 0.4)]  # spanners, a file: (u, half width, half length)
+            for tu, tw, tl in tools:
+                if abs(lx - tu) < max(tw, 0.55 * texel) and abs(lz) < tl:
+                    return SLAT_G
+            if abs(lx - 0.2) < max(0.05, 0.55 * texel) and -0.35 < lz < 0.35 or (abs(lz - 0.3) < max(0.05, 0.55 * texel) and abs(lx - 0.2) < 0.17):
+                return SLAT_G  # a hammer: handle and head
+            return EDGE_G
+        if n.x > 0.9 and x > L - 0.01 and -1.95 < y < -0.85:  # the chevron (pointing up) beside the big door
+            g = _chevron_g(z - FLOOR - 3.3, y + 1.4, half=0.42, depth=0.26, arm=0.07)
+            if g is not None:
+                return g
+        if _line(z - FLOOR - 2.45, texel):
+            return LINE_G
+        t = (along + 7.0) / 1.5
+        if _line((t - round(t)) * 1.5, texel) and abs(along) < 6.85:
+            return LINE_G
+        return NONE_G
+    if n.z > 0.3 and z > WALL - 0.05:  # the roof slopes: standing seams up them every metre
+        t = y - HY0
+        if _line(t - round(t), texel):
+            return LINE_G
+    return NONE_G
+
+
 # camo: the tanks' blotches at a turret's scale (patches about a metre), thresholds calibrated once on the near model's
 # painted area for about 37 / 37 / 26 % (as tanks: paint_mask.CAMO)
 paint_mask.CAMO.update({
+    "workshop": {"style": "blotch", "freq": 0.36, "warp": 0.9, "t2": 0.413, "t3": 0.533, "ring": 0.03, "seed": 173},  # patches 2-3 m
     "turret_gun": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.329, "t3": 0.426, "ring": 0.03, "seed": 151},
     "turret_rocket": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.453, "t3": 0.520, "ring": 0.03, "seed": 163},
 })
-paint_mask.MARKS.update({"turret_gun": _gun_marks, "turret_rocket": _rocket_marks})
-paint_mask.WEAR.update({"turret_gun": (0.06, 0.75), "turret_rocket": (0.06, 0.75)})  # chips up to 6 cm, B at 3/4: subtler than a tank's
+paint_mask.MARKS.update({"workshop": _workshop_marks, "turret_gun": _gun_marks, "turret_rocket": _rocket_marks})
+paint_mask.WEAR.update({"workshop": (0.09, 0.6), "turret_gun": (0.06, 0.75), "turret_rocket": (0.06, 0.75)})  # chips up to 6 cm, B at 3/4: subtler than a tank's
 
 
 _TBUILT = {}
@@ -673,14 +795,15 @@ def turret_built(name):
     if name not in _TBUILT:  # near and far together, unwrapped into the mask's two regions
         model = name.replace("_far", "")
         rocket = model == "turret_rocket"
-        for far, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
+        size = MASK_SIZE[model]
+        for far, region in zip((False, True), paint_mask.regions(size)):
             base = Geo()
             turret_base(base, far, rocket)
             head = (rocket_head if rocket else gun_head)(far)
             kit.finalize([base, head], FLOOR, 2.0)
             for x in (base, head):
                 tanks.unjitter(x, every=True)
-            paint_mask.unwrap([base, head], region)
+            paint_mask.unwrap([base, head], region, size)
             _TBUILT[model + ("_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
     return _TBUILT[name]
 
@@ -911,8 +1034,9 @@ def bake_masks(models):
     (shots/buildings/<model>_mask_channels.png)."""
     os.makedirs(SHOT_DIR, exist_ok=True)
     for model in models:
-        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model))
-        paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img)
+        size = MASK_SIZE[model]
+        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model), size)
+        paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img, size)
 
 
 def run(cam=None, render=None, models=None):

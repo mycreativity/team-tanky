@@ -1,6 +1,7 @@
 // The paint masks of the buildings (Task 12; tools/blender/kit/buildings.py and base_hq.py through paint_mask.py): one
-// 512 x 512 RGBA PNG per model, assets/models/<model>_mask.png, covering its near model (top 384 rows) and its far one
-// (bottom 128). R the camo zone (0, 128, 255) on the painted parts, G markings (128 none: painted grilles, door slats, seams,
+// square RGBA PNG per model, assets/models/<model>_mask.png (512 px a side as the tanks'; 1024 for the big Workshop and HQ,
+// so their texels are not four times coarser), covering its near model (the top three quarters of the rows) and its far
+// one (the bottom quarter). R the camo zone (0, 128, 255) on the painted parts, G markings (128 none: painted grilles, door slats, seams,
 // lattices), B wear, A 0 everywhere (buildings carry no number plates). Every mesh of a model carries TEXCOORD_0 (into the
 // mask) and TEXCOORD_1 ((-1, -1) everywhere), so all meshes of one model have the same attributes.
 // _PART 7 (buildings only) is metal in its own colour that takes the mask's markings and wear (the crane's lattice, the
@@ -15,6 +16,7 @@ const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
 // per model: the node whose painted faces near and far are compared (the turrets' bases are concrete: their heads)
 const BUILDINGS = { workshop: 'base', turret_gun: 'head', turret_rocket: 'head', base_hq: 'base' };
+const SIZE = { workshop: 1024, turret_gun: 512, turret_rocket: 512, base_hq: 1024 };
 const PAINTED = new Set([0, 2, 3]);
 const MARKED_METAL = 7;
 const ZONES = [0, 128, 255];
@@ -27,8 +29,8 @@ const normalOf = (t) => {
   return { n: len > 1e-12 ? c.map((v) => v / len) : [0, 0, 0], area: len / 2 };
 };
 
-/** Every texel (index y * 512 + x) under a triangle of `name` whose part is in `parts`, rasterised through TEXCOORD_0. */
-function texelsOf(name, parts, size = 512) {
+/** Every texel (index y * size + x) under a triangle of `name` whose part is in `parts`, rasterised through TEXCOORD_0. */
+function texelsOf(name, parts, size) {
   const out = new Set();
   for (const node of meshNodes(name)) {
     for (const t of nodeTriangles(name, node)) {
@@ -82,19 +84,20 @@ for (const [model, compare] of Object.entries(BUILDINGS)) {
     }
   });
 
-  test(`paint: ${model}_mask.png is 512 x 512 RGBA, A 0; R in three camo zones on the painted parts (near and far in their rows), subtle markings, some wear`, async () => {
+  const size = SIZE[model];
+  test(`paint: ${model}_mask.png is ${size} x ${size} RGBA, A 0; R in three camo zones on the painted parts (near and far in their rows), subtle markings, some wear`, async () => {
     assert.ok(existsSync(`${MODELS}${model}_mask.png`), `assets/models/${model}_mask.png is missing`);
     const mask = await readMask(`${model}_mask.png`);
-    assert.equal(mask.width, 512);
-    assert.equal(mask.height, 512);
+    assert.equal(mask.width, size);
+    assert.equal(mask.height, size);
     assert.equal(mask.colourType, 6, 'RGBA');
-    for (let i = 0; i < 512 * 512; i++) assert.equal(mask.data[4 * i + 3], 0, `A at texel ${i}`);
-    for (const [name, rows] of [[model, [0, 384]], [`${model}_far`, [384, 512]]]) {
-      const texels = texelsOf(name, PAINTED);
+    for (let i = 0; i < size * size; i++) if (mask.data[4 * i + 3] !== 0) assert.fail(`A ${mask.data[4 * i + 3]} at texel ${i}`);
+    for (const [name, rows] of [[model, [0, size * 3 / 4]], [`${model}_far`, [size * 3 / 4, size]]]) {
+      const texels = texelsOf(name, PAINTED, size);
       const counts = [0, 0, 0];
       let g = 0, gDark = 0, b = 0;
       for (const i of texels) {
-        const y = Math.floor(i / 512);
+        const y = Math.floor(i / size);
         assert.ok(y >= rows[0] && y < rows[1], `${name}: texel row ${y} outside rows ${rows[0]}..${rows[1] - 1}`);
         counts[zoneOf(mask.data[4 * i])]++;
         const gv = mask.data[4 * i + 1];
@@ -105,7 +108,7 @@ for (const [model, compare] of Object.entries(BUILDINGS)) {
       let touching = 0;
       for (const i of texels) {
         if (zoneOf(mask.data[4 * i]) !== 0) continue;
-        for (const j of [i + 1, i - 1, i + 512, i - 512]) if (texels.has(j) && zoneOf(mask.data[4 * j]) === 2) touching++;
+        for (const j of [i + 1, i - 1, i + size, i - size]) if (texels.has(j) && zoneOf(mask.data[4 * j]) === 2) touching++;
       }
       const share = counts.map((c) => c / n);
       console.log(`# ${name}: ${n} painted texels, camo zones ${share.map((v) => (100 * v).toFixed(1)).join(' / ')} %, `
