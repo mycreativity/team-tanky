@@ -1,0 +1,18 @@
+{
+  "appId": "nl.mycreativity.teamtanky",
+  "appName": "Team Tanky",
+  "webDir": "www",
+  "plugins": {
+    "LiveUpdate": {
+      "readyTimeout": 15000,
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true,
+      "autoUpdateStrategy": "none"
+    },
+    "SystemBars": {
+      "hidden": true,
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

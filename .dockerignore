@@ -14,3 +14,5 @@ node_modules/
 ai/*
 !ai/rts_bot.onnx
 !ai/ai_schema.json
+# The Android app shell is built on a laptop, never in the server image
+app/
