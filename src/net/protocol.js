@@ -38,6 +38,9 @@
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
+//   {type: 'leave'}                Leave match (polish task 13): the sender gives up its seat
+//                                  (server/lobby.js leave: against a person the computer takes the
+//                                  side over; otherwise the lobby is cleared)
 // `ids` is an array of 1 to MAX_IDS tank ids (safe integers). The side always comes from the
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
@@ -190,6 +193,8 @@ export function parseClientMessage(text) {
     case 'playBot':
     case 'rematch':
       return isLevel(m.level) ? { type: m.type, level: m.level } : { type: m.type }; // an unknown level: the default (rematch: the same)
+    case 'leave':
+      return { type: 'leave' };
     case 'move':
       return validIds(m.ids) && coord(m.x) && coord(m.z) ? { type: 'move', ids: [...m.ids], x: m.x, z: m.z } : null;
     case 'attack':

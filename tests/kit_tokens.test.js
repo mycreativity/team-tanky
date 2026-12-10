@@ -153,7 +153,7 @@ test('every icon is inline SVG in one stroke weight, drawn in currentColor', () 
 
 test('the kit\'s stages repeat the short-screen rules, so a stage shows what a phone shows', () => {
   const blocks = [...css.matchAll(/@media \(max-height: 430px\)(?: and \(min-width: 700px\))? \{\n([\s\S]*?)\n\}\n/g)];
-  assert.equal(blocks.length, 3);
+  assert.equal(blocks.length, 4); // task 13 added the start screen's block
   for (const [, body] of blocks) {
     for (const line of body.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter(Boolean)) {
       assert.ok(css.includes(`#kit .kit-stage ${line}\n`), line);
