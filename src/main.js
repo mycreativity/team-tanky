@@ -115,7 +115,7 @@ import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
-  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, zoomLimits,
+  parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
 import { msaaSamples } from './render/effects_maps.js';
@@ -901,9 +901,25 @@ async function main() {
 function resolvePreset(params, phone) {
   const url = params.get('preset');
   if (url === 'auto') { storePreset(null); storeAutoTextures(null); }
-  const choice = choosePreset({ url, stored: readStoredPreset(), phone });
+  let choice = choosePreset({ url, stored: readStoredPreset(), phone });
+  // Only an automatic choice asks for the GPU's name (a throwaway context, so not on every load).
+  if (choice.source === 'auto' && isWeakGpu(gpuName())) choice = { name: 'low', source: 'auto' };
   if (choice.source === 'url') storePreset(choice.name);
   return choice;
+}
+
+/** The WebGL renderer's name (e.g. "ANGLE (Qualcomm, Adreno (TM) 640, OpenGL ES 3.2)"), or null. */
+function gpuName() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    if (!gl) return null;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    gl.getExtension('WEBGL_lose_context')?.loseContext(); // give the context back at once
+    return typeof name === 'string' ? name : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The remembered preset name, or null (none, or no storage: private mode, blocked). */

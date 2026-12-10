@@ -231,6 +231,11 @@ vec4 tileFetch(float layer, vec2 uv, vec2 gx, vec2 gy, float k) {
 // A channel's texture and its _2 variant (mixed by vm), at uv with gradients gx, gy.
 vec4 layerFetch(int i, vec2 uv, vec2 gx, vec2 gy, float k, float vm) {
   float fl = float(i);
+#ifdef GROUND_LIGHT
+  // ground:light: the channel's own texture, one fetch (GROUND_LITE), no _2 variant
+  vec4 m1 = tileFetch(fl, uv, gx, gy, k);
+  return vec4(m1.rgb * uBalance[i], m1.a);
+#endif
   int v = int(uVariant[i] + 0.5);
   vec4 c = vec4(0.0);
   if (vm < 0.999) {
@@ -250,6 +255,11 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
   float k = tNoise(wxz / 23.0 + fl * 7.13);
   float vm = smoothstep(0.4, 0.6, tNoise(wxz / 37.0 + vec2(fl * 13.7, 5.3)));
   vec4 c;
+#ifdef GROUND_LIGHT
+  if (i == 3) c = layerFetch(i, pathTurn(pw, gPath.z < 0.5 ? gPath.x : gPath.y) * s, pathTurn(gx, gPath.z < 0.5 ? gPath.x : gPath.y) * s,
+                             pathTurn(gy, gPath.z < 0.5 ? gPath.x : gPath.y) * s, k, vm); // the nearer of the two turns
+  else c = layerFetch(i, pw * s, gx * s, gy * s, k, vm); // rock without its side projection
+#else
   if (i == 3) {
     // Path: the streaks along the path. Each fixed turn is a rigid rotation of the texture
     // (gradients turned with it); the blend leans on the painted height like tileFetch, and
@@ -278,6 +288,7 @@ vec4 layerColour(int i, vec2 pw, vec2 gx, vec2 gy, vec2 wxz, vec3 grassTint) {
   } else {
     c = layerFetch(i, pw * s, gx * s, gy * s, k, vm);
   }
+#endif
   gx *= s; gy *= s;
   // Less of the texture's own contrast where a pixel covers more ground (zoomed out), so the
   // tiles do not form a fine lattice in the overview.
@@ -378,7 +389,14 @@ const ALBEDO_PAINTED = /* glsl */ `
     vec3 grassTint = mix(uGrassLush, uGrassDry, smoothstep(0.25, 0.55, macro));
     gPath = (ia == 3 || ib == 3) ? pathTurns(wxz) : vec3(1.5707963, 1.5707963, 0.0);
     vec4 ca = layerColour(ia, pw, gx, gy, wxz, grassTint);
+#ifdef GROUND_LIGHT
+    // ground:light: only the strongest channel is painted; the second blends in as its flat
+    // colour (tinted like its texture), so channel edges stay soft at a third of the cost (#89).
+    vec3 flatB = uGroundColors[ib] * (ib == 0 ? grassTint : ib == 1 ? mix(vec3(1.0), grassTint, 0.4) : vec3(1.0));
+    vec4 cb = vec4(flatB, 0.5);
+#else
     vec4 cb = wb > 0.0 ? layerColour(ib, pw, gx, gy, wxz, grassTint) : vec4(0.0);
+#endif
     // Height blend.
     // The height term fades in with the weight, so a channel that is just entering the top
     // two (or swapping with the third) starts from nothing instead of popping in.
@@ -796,6 +814,50 @@ function wearAlbedo(painted) {
 `;
 }
 
+/**
+ * ground:light's wear (#89): soot, a crater's colours and a track pressed into the ground's own
+ * colour, without the tread painting, relief, crater shadow, wet ruts or glints. The full
+ * wearAlbedo made the ground shader too large for Adreno 5xx/6xx GPUs (OnePlus 7: 7 fps).
+ */
+const WEAR_ALBEDO_LIGHT = /* glsl */ `
+  gTrackWater = 0.0; gTrackGlint = 0.0; gTrackSheen = 0.0; gCraterShadow = 0.0;
+  {
+    vec2 wp = vTerrain.xz;
+    float mpp = max(length(dFdx(wp)), length(dFdy(wp))); // outside the branches
+    gWearMpp = mpp;
+    vec4 w = wearAt(wp);
+    float soot = texture2D(uSoot, (wp - uSootGrid.xy) / (uSootGrid.z * uSootSize)).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.06, soot * 0.65);
+    gWet *= 1.0 - soot;
+    if (w.g > 0.004) {
+      float cd = ${CRATER_PROFILE.outer.toFixed(2)} - w.g * ${(CRATER_PROFILE.outer - CRATER_PROFILE.core).toFixed(2)};
+      float lump = tNoise(wp * 1.7 + 17.0);
+      vec3 ground = diffuseColor.rgb;
+      vec3 thrown = mix(ground, uCraterEarth * (0.86 + 0.28 * lump), 0.6 * (1.0 - smoothstep(1.0, 1.5, cd)));
+      vec3 churned = mix(ground, uChurnEarth, 0.5) * mix(0.9, 0.62, 1.0 - smoothstep(0.2, 0.9, cd)) * (0.88 + 0.24 * lump);
+      float scorch = 1.0 - smoothstep(0.15, 0.8, cd + (lump - 0.5) * 0.35);
+      vec3 burnt = mix(uScorchEdge, uScorchCore, 1.0 - smoothstep(0.15, 0.6, cd));
+      vec3 col = mix(mix(churned, burnt, scorch), thrown, smoothstep(0.76, 0.98, cd));
+      float cover = 1.0 - smoothstep(${CRATER_COVER[0].toFixed(2)}, ${CRATER_COVER[1].toFixed(2)}, cd + (lump - 0.5) * ${(2 * CRATER_COVER_JITTER).toFixed(2)});
+      diffuseColor.rgb = mix(ground, col, cover) * mix(1.0, 0.82, (1.0 - smoothstep(0.3, 1.0, cd)) * cover); // the bowl a little darker
+    }
+    if (w.r > 0.02) {
+      float wet = clamp(w.a / max(w.r, 1e-3), 0.0, 1.0) * (1.0 - soot);
+      const vec4 SOFT_A = vec4(${TRACK_SOFTNESS.slice(0, 4).map((x) => x.toFixed(2)).join(', ')});
+      const vec4 SOFT_B = vec4(${TRACK_SOFTNESS.slice(4).map((x) => x.toFixed(2)).join(', ')});
+      float soft = (dot(ga, SOFT_A) + dot(gb, SOFT_B)) / max(dot(ga, vec4(1.0)) + dot(gb, vec4(1.0)), 1e-3);
+      float depth = clamp(max(soft, 0.9 * wet), 0.0, 1.0);
+      float softEdge = clamp(0.5 * mpp / uWearGrid.z, 0.04, 0.45);
+      float band = smoothstep(0.5 - softEdge, 0.5 + softEdge, w.r);
+      float strength = band * mix(1.0, mix(${TRACK_FAR.toFixed(2)}, 1.0, wet), smoothstep(${TRACK_FADE[0].toFixed(2)}, ${TRACK_FADE[1].toFixed(2)}, mpp));
+      vec3 ground = diffuseColor.rgb;
+      vec3 track = ground * mix(0.86, 0.62, depth) * mix(1.0, 0.8, wet);
+      float rim = smoothstep(0.06, 0.3, w.r) * (1.0 - band) * mix(${RIM_LIFT[0].toFixed(2)}, ${RIM_LIFT[1].toFixed(2)}, wet) * (0.3 + depth);
+      diffuseColor.rgb = mix(ground * (1.0 + rim), track, strength);
+    }
+  }
+`;
+
 const WEAR_LIGHT = /* glsl */ `
   reflectedLight.directDiffuse *= 1.0 - ${CRATER_SHADE.toFixed(2)} * gCraterShadow;
   if (gTrackWater + gTrackGlint + gTrackSheen > 0.01) {
@@ -978,14 +1040,15 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     shader.vertexShader = VERTEX_PARS + shader.vertexShader
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', VERTEX_MAIN);
-    shader.fragmentShader = (ground && quality.textures === 'lite' ? '#define GROUND_LITE\n' : '') + GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
-      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT) + (wear ? wearAlbedo(!!ground) : ''))
-      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear ? WEAR_LIGHT : ''))
+    const light = quality.ground === 'light';
+    shader.fragmentShader = (ground && (quality.textures === 'lite' || light) ? '#define GROUND_LITE\n' : '') + (ground && light ? '#define GROUND_LIGHT\n' : '') + GRID_PARS + FRAGMENT_PARS + FLAT_PARS + (ground ? TEXTURE_PARS : '') + (wear ? WEAR_PARS : '') + shader.fragmentShader
+      .replace('#include <color_fragment>', ALBEDO_BEGIN + (ground ? ALBEDO_PAINTED : ALBEDO_FLAT) + (wear ? (light ? WEAR_ALBEDO_LIGHT : wearAlbedo(!!ground)) : ''))
+      .replace('#include <lights_fragment_begin>', LIGHT + (ground ? WATER : '') + (wear && !light ? WEAR_LIGHT : ''))
       .replace('#include <lights_fragment_maps>', '')
       .replace('#include <lights_fragment_end>', '')
       .replace('#include <opaque_fragment>', GRID_MAIN + '#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' ? ' lite' : '') + (wear ? ' wear' : '');
+  material.customProgramCacheKey = () => (ground ? 'terrain grid painted' : 'terrain grid flat') + (quality.textures === 'lite' ? ' lite' : '') + (quality.ground === 'light' ? ' light' : '') + (wear ? ' wear' : '');
   applyHaze(material);
 
   const detail = TERRAIN_DETAIL[quality.detail] ?? TERRAIN_DETAIL.high;
