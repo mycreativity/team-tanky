@@ -43,8 +43,8 @@ test('a repair takes money per hp: heavy from 100 to 200 hp costs 81.2K (812 a h
   giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
   const t = m.tanks[0];
   m.money[0] = 500000; m.rate[0] = 0;
-  const income = RULES.income;
-  RULES.income = 0; // only the repair moves the money
+  const { income, incomeEnd } = RULES;
+  RULES.income = 0; RULES.incomeEnd = 0; // only the repair moves the money
   try {
     orderRepair(m, 0, [t.id]);
     const from = m.money[0];
@@ -54,7 +54,7 @@ test('a repair takes money per hp: heavy from 100 to 200 hp costs 81.2K (812 a h
     assert.equal(repairCostPerHp('heavy'), 812); // 250000 x 0.65 / 200 = 812.5, rounded down
     assert.equal(from - m.money[0], 81200, 'paid');
     assert.equal(m.stats[0].repairSpent, 81200, 'repairSpent');
-  } finally { RULES.income = income; }
+  } finally { Object.assign(RULES, { income, incomeEnd }); }
   assert.equal(repairCostPerHp('light'), 590); // issue #32: 100000 x 0.65 / 110 = 590.9, rounded down
   for (const kind of ['light', 'heavy', 'salvage']) {
     assert.ok(Number.isInteger(repairCostPerHp(kind)));

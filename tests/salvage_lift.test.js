@@ -10,6 +10,7 @@ import { baseDistance } from '../src/world/level.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { incomeAt } from '../src/sim/money.js';
 import { DOORS, DOOR_COUNT, doorPlane, doorWanted, newDoorFlags } from '../src/sim/doors.js';
 import { orderAuto, orderSalvage, salvageDoor } from '../src/sim/salvage.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
@@ -130,7 +131,7 @@ test('delivery goes through the salvage door: the door opens first, the pay come
       doorWanted(m.tanks, flags);
       if (flags[side * DOOR_COUNT + 1]) opened = true;
       if (drainEvents(m).some((e) => e.type === 'salvaged')) { paidAt = i; moneyBefore = income; assert.ok(-((tow.x - door.x) * door.nx + (tow.z - door.z) * door.nz) >= RULES.light.bodyRadius, `${name}: paid with the wreck wholly inside`); }
-      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= Math.ceil(RULES.income * SIM_DT), 'no pay on the way (a step of income is 83 or 84)');
+      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= Math.ceil(incomeAt(m.time) * SIM_DT), 'no pay on the way (a step of income is the rate / 30: 83 or 84 at 2.5K/s)');
     }
     assert.ok(paidAt !== null, `${name} side ${side}: delivered`);
     assert.ok(opened, 'the salvage door was asked open');

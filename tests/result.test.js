@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderMove, stepMatch, drainEvents } from '../src/sim/match.js';
-import { incomeRate } from '../src/sim/money.js';
+import { incomeAt, incomeRate } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 
@@ -23,10 +23,11 @@ test('a match has no points, capture, score or scoring', () => {
   for (const k of ['points', 'capture', 'score', 'scoring']) assert.equal(k in m, false, k);
 });
 
-test('income is RULES.income for both sides, always', () => {
+test('income is the same for both sides, always: RULES.income at the start, rising with the clock (issue #90)', () => {
   const m = duel();
   for (let i = 0; i < 30; i++) stepMatch(m);
-  assert.deepEqual(m.rate, [2500, 2500]);
+  assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
+  assert.equal(m.rate[0], 2501, 'one second in: 2500 + 1500 / 900, rounded down');
   assert.equal(incomeRate(), 2500);
 });
 

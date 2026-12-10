@@ -138,7 +138,10 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // On the old level the model won 36 / 12 here, which fails it.
   // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
   const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
-  const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
+  // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
+  // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
+  // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
+  const TEACHER_BASE = 13; // the teacher on seeds 1-48 (old opening, the story 17 level, issue #90's rising income): wins 19 / 29, 13 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
