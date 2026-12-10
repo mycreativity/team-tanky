@@ -23,3 +23,7 @@ data/
 # Python venv for the bot policy training (tools/ai, story 12) and its recorded data
 tools/ai/.venv/
 tools/ai/data*/
+
+# brand-v2: the renders and exports are rebuilt by art/brand-v2/build.mjs (FigCraft); the .figcraft file and img/ are the sources
+art/brand-v2/renders/
+art/brand-v2/out/

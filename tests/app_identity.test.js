@@ -35,8 +35,8 @@ test('the manifest names the game and opens it as a landscape app', () => {
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.orientation, 'landscape');
-  assert.equal(manifest.theme_color, '#0d0e11'); // --glass-solid in wiki Art-Brand
-  assert.equal(manifest.background_color, '#0d0e11');
+  assert.equal(manifest.theme_color, '#101112'); // --glass-solid in wiki Art-Brand
+  assert.equal(manifest.background_color, '#101112');
 });
 
 test('every manifest icon exists at its declared size and type; 192, 512 and a maskable one are there', () => {
@@ -63,7 +63,7 @@ test('the other icons have their sizes: favicon 32, apple-touch-icon 180 (opaque
 test('index.html links the icons and the manifest and carries the brand name', () => {
   assert.match(html, /<title>Team Tanky<\/title>/);
   assert.match(html, /apple-mobile-web-app-title" content="Team Tanky"/);
-  assert.match(html, /<meta name="theme-color" content="#0d0e11"/);
+  assert.match(html, /<meta name="theme-color" content="#101112"/);
   assert.match(html, /<meta name="description" content="[^"]{20,}"/);
   assert.match(html, /rel="manifest" href="\.\/assets\/manifest\.webmanifest"/);
   assert.match(html, /rel="apple-touch-icon" href="\.\/assets\/icons\/apple-touch-icon\.png"/);

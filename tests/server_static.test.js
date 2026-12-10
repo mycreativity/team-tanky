@@ -49,7 +49,7 @@ test('MIME types for .js, .json, .glb, .u16, .m4a', async () => {
     ['/levels/island_01/bake.png', 'image/png'],
     [`/assets/audio/${SHIPPED_SOUND}`, 'audio/mp4'],
     ['/assets/audio/manifest.json', 'application/json'],
-    ['/assets/fonts/Nunito-VF.woff2', 'font/woff2'], // the interface's fonts (polish 11)
+    ['/assets/fonts/Chivo-VF.woff2', 'font/woff2'], // the interface's fonts (polish 11)
     ['/assets/ui/host.svg', 'image/svg+xml'],
     ['/', 'text/html'],
     ['/index.html', 'text/html'],

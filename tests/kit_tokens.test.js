@@ -52,12 +52,14 @@ test('no literal colour, radius or font outside the token block of style.css', (
 });
 
 test('the block carries the brand\'s tokens with the brand\'s values (wiki Art-Brand)', () => {
-  const brand = { '--glass-solid': '#0d0e11', '--on-glass': '#f2f2ec', '--lime': '#c8f03c', '--lime-on-light': '#56700a', '--alert': '#ff5c8a',
+  // brand B "Forged" (issue #105): gunmetal, bone text, hazard yellow, cut corners
+  const brand = { '--glass-solid': '#101112', '--on-glass': '#f1ece2', '--accent': '#f5c400', '--accent-on-light': '#6b5500', '--alert': '#f05a44',
     '--team-blue': '#8aa4bd', '--team-brood': '#ff7a3d', '--team-strays': '#bf7cff',
-    '--radius-panel': '16px', '--radius-bubble': '24px', '--radius-tile': '14px', '--radius-pill': '999px', '--enter': '200ms ease-out', '--glow-settle': '400ms ease-out', '--tap': '44px' };
+    '--radius-panel': '10px', '--radius-bubble': '10px', '--radius-tile': '6px', '--radius-pill': '6px', '--enter': '200ms ease-out', '--glow-settle': '400ms ease-out', '--tap': '44px' };
   for (const [name, value] of Object.entries(brand)) assert.equal(token(name), value, name);
-  assert.deepEqual(colour('--glass'), [13, 14, 17, 0.92]);
-  for (const [name, family] of [['--font-display', 'Rubik Dirt'], ['--font-hand', 'Caveat Brush'], ['--font-body', 'Nunito'], ['--font-mono', 'Space Mono']]) {
+  assert.deepEqual(colour('--glass'), [22, 24, 27, 0.96]);
+  assert.match(css, /\*, \*::before, \*::after \{ corner-shape: bevel; \}/, 'corners are cut');
+  for (const [name, family] of [['--font-display', 'Big Shoulders Display'], ['--font-hand', 'Big Shoulders Display'], ['--font-body', 'Chivo'], ['--font-mono', 'Chivo Mono']]) {
     assert.ok(token(name).startsWith(`"${family}"`), name);
     assert.match(css, new RegExp(`@font-face \\{ font-family: "${family}"; src: url\\("\\./assets/fonts/[A-Za-z-]+\\.woff2"\\) format\\("woff2"\\);[^}]*font-display: swap;`), `${family} is self-hosted with font-display: swap`);
   }
@@ -85,10 +87,10 @@ test('text contrast is at least 4.5:1 on its own ground, over the lightest and t
     };
     check('text on glass', on, panel);
     check('second-rank text on glass', over(dim, panel), panel);
-    check('lime on glass (notes, the money rate, icons)', colour('--lime'), panel);
+    check('lime on glass (notes, the money rate, icons)', colour('--accent'), panel);
     check('alert on glass (the lost title, the last minute, notes)', colour('--alert'), panel);
-    check('the primary button\'s words', solid, colour('--lime'));
-    check('the pressed primary button\'s words', solid, colour('--lime-press'));
+    check('the primary button\'s words', solid, colour('--accent'));
+    check('the pressed primary button\'s words', solid, colour('--accent-press'));
     check('a chosen pill\'s words', solid, on);
     check('a sticker\'s words', solid, colour('--paper'));
     const tile = over([...on, 0.1], panel), tileOff = over([...on, 0.04], panel); // a buy tile, a secondary pill; dimmed
@@ -107,7 +109,7 @@ test('text contrast is at least 4.5:1 on its own ground, over the lightest and t
     for (const name of ['--you', '--enemy', '--warn', '--select', '--target']) check(`${name} as a mark on glass`, colour(name), panel, 3);
     check('a secondary pill\'s edge', over([...on, 0.4], tile), panel, 3);
   }
-  assert.equal(token('--outline'), 'inset 0 0 0 1.5px rgba(242, 242, 236, 0.4)');
+  assert.equal(token('--outline'), 'inset 0 0 0 1.5px rgba(241, 236, 226, 0.4)');
 });
 
 // Machado, Oliveira and Fernandes (2009), severity 1.0, on linear RGB.
@@ -130,7 +132,7 @@ test('the two side colours stay apart for colour-blind players, and clear of the
   for (const [name, m] of [['full colour vision', null], ...Object.entries(CVD)]) {
     const d = deltaE(you, enemy, m);
     assert.ok(d >= 40, `--you against --enemy with ${name}: ${d.toFixed(1)}`);
-    for (const other of ['--lime', '--select']) {
+    for (const other of ['--accent', '--select']) {
       for (const [sideName, side] of [['--you', you], ['--enemy', enemy]]) {
         const e = deltaE(side, colour(other), m);
         assert.ok(e >= 25, `${sideName} against ${other} with ${name}: ${e.toFixed(1)}`);
@@ -141,12 +143,12 @@ test('the two side colours stay apart for colour-blind players, and clear of the
   assert.ok(Math.abs(lab(seen(you))[0] - lab(seen(enemy))[0]) >= 15, 'lightness apart');
 });
 
-test('every icon is inline SVG in one stroke weight, drawn in currentColor', () => {
-  for (const name of ['menu', 'close', 'fullscreen', 'sound', 'clock', 'tankLight', 'tankHeavy', 'plateau', 'alert']) assert.ok(ICON_NAMES.includes(name), name);
+test('every icon is inline SVG, one filled shape drawn in currentColor (brand B: no outlines)', () => {
+  for (const name of ['menu', 'close', 'fullscreen', 'sound', 'clock', 'tankLight', 'tankHeavy', 'plateau', 'alert', 'money', 'repair', 'auto', 'deploy', 'fold', 'target', 'upgrade', 'rack']) assert.ok(ICON_NAMES.includes(name), name);
   for (const name of ICON_NAMES) {
     const svg = icon(name, 20);
-    assert.match(svg, /^<svg class="icon icon-[A-Za-z]+" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">/);
-    assert.ok(!/stroke-width="(?!2")/.test(svg) && !/#[0-9a-f]{3,6}/i.test(svg), `${name}: one weight, no colour of its own`);
+    assert.match(svg, /^<svg class="icon icon-[A-Za-z]+" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path( fill-rule="evenodd")? d="M[-0-9. MLCZ]+"\/><\/svg>$/, name);
+    assert.ok(!/stroke/.test(svg) && !/#[0-9a-f]{3,6}/i.test(svg), `${name}: no outline, no colour of its own`);
   }
   assert.equal(icon('nothing'), '');
 });

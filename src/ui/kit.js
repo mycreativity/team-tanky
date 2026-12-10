@@ -37,15 +37,15 @@ const el = (tag, className = '', html = '') => {
   return e;
 };
 
-const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--lime', '--lime-press', '--alert', '--warn', '--you', '--enemy',
+const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--accent', '--accent-press', '--alert', '--warn', '--you', '--enemy',
   '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
-  ['kit-title', '--text-wordmark', 'Team Tanky', 'Rubik Dirt: wordmark, titles, the primary button. Capitals, 20 px and up.'],
+  ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
   ['kit-title', '--text-banner', 'A winner! Knocked out', ''],
-  ['kit-note', '--text-note', 'The island is the arena. Stay tuned.', 'Caveat Brush: notes and stickers. 18 px and up, a few words.'],
-  ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Nunito 700: all other text. 12 px and up.'],
-  ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Nunito 800: small capitals labels, 12 px.'],
-  ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Space Mono Bold: the clock and every number.'],
+  ['kit-note', '--text-note', 'The island is the arena. Stay tuned.', 'Big Shoulders Display: notes and stickers. A few words.'],
+  ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Chivo 500: all other text. 12 px and up.'],
+  ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Chivo 700: small capitals labels, 12 px.'],
+  ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Chivo Mono 600: the clock and every number.'],
 ];
 const STATES = [['', 'rest'], ['is-pressed', 'pressed'], ['is-selected', 'selected'], ['is-disabled', 'disabled'], ['is-focus', 'focus']];
 
@@ -148,7 +148,7 @@ function icons(root) {
 
 function buttons(root) {
   const s = section(root, 'Buttons', 'Each in rest, pressed, selected, disabled and focus. A press answers within the frame: no transition on it.');
-  pair(s, 'Primary (Enter the arena, Rematch, Try again): lime, one per screen', (row) => {
+  pair(s, 'Primary (Enter the arena, Rematch, Try again): hazard yellow, one per screen', (row) => {
     for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Rematch', st), name);
   }, true);
   pair(s, 'Secondary (Play the computer, the arena choice, the quality choice)', (row) => {
@@ -335,7 +335,7 @@ function lobby(root) {
 }
 
 function endCards(root) {
-  const s = section(root, 'The end card', 'Win (the lime glow), lose and draw, with the base-kill reasons and the statistics; the arena choice under [Rematch] online.');
+  const s = section(root, 'The end card', 'Win (the yellow edge), lose and draw, with the base-kill reasons and the statistics; the arena choice under [Rematch] online.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const cases = [

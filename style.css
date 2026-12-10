@@ -1,12 +1,12 @@
 /* Team Tanky: one full-screen canvas with a few fixed layers on top, styled as one kit.
-   The brand is wiki Art-Brand: studio black glass, show lime, rounded shapes, worn titles. ?kit shows
+   The brand is wiki Art-Brand, direction B "Forged" (issue #105): gunmetal plates with chamfered corners, tall condensed
+   capitals, hazard yellow as the only loud colour. ?kit shows
    every component of this file in every state (src/ui/kit.js). */
 
-/* The four families, self-hosted as WOFF2 subsets (art/sources/README.md; SIL OFL 1.1). */
-@font-face { font-family: "Rubik Dirt"; src: url("./assets/fonts/RubikDirt-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Nunito"; src: url("./assets/fonts/Nunito-VF.woff2") format("woff2"); font-weight: 200 1000; font-style: normal; font-display: swap; }
-@font-face { font-family: "Space Mono"; src: url("./assets/fonts/SpaceMono-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
-@font-face { font-family: "Caveat Brush"; src: url("./assets/fonts/CaveatBrush-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+/* The three families, self-hosted as WOFF2 subsets of variable fonts (art/sources/README.md; SIL OFL 1.1). */
+@font-face { font-family: "Big Shoulders Display"; src: url("./assets/fonts/BigShouldersDisplay-VF.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Chivo"; src: url("./assets/fonts/Chivo-VF.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Chivo Mono"; src: url("./assets/fonts/ChivoMono-VF.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 /* Style tokens: every colour, font, radius, space, type size, shadow and duration of the interface
    lives here, so a restyle is this one block. Rules below use these only, never a literal colour,
@@ -15,24 +15,30 @@
    rgba(var(--glass-rgb), 0.5). */
 :root {
   /* colour: surfaces (wiki Art-Brand "Colour") */
-  --glass-rgb: 13, 14, 17;
-  --glass: rgba(13, 14, 17, 0.92);          /* panels, bubbles, the HUD: text sits on glass, never on the island */
-  --glass-solid: #0d0e11;                   /* the loading and rotate screens; text on lime and on white */
-  --on-glass: #f2f2ec;                      /* all text on glass */
-  --on-glass-rgb: 242, 242, 236;
-  --on-glass-dim: rgba(242, 242, 236, 0.7); /* second-rank text: 9.3:1 on glass */
-  --scrim: rgba(13, 14, 17, 0.6);           /* the dimmed island behind a sheet */
-  --scrim-light: rgba(13, 14, 17, 0.35);    /* behind the end card: the field stays readable */
+  --glass-rgb: 22, 24, 27;
+  --glass: rgba(22, 24, 27, 0.96);          /* gunmetal: panels, the HUD's docks, cards: text sits on steel, never on the island */
+  --glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
+  --steel-top: #33373c;                     /* a plate's gradient, top to foot (the HUD's docks, the tiles) */
+  --steel-foot: #25282c;
+  --steel-light: #c9c6bf;                   /* the light steel behind a unit's picture on a build tile */
+  --steel-light-foot: #8e8b84;
+  --plate-edge: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.55);  /* a plate's lit top edge and dark rim */
+  --on-glass: #f1ece2;                      /* all text on steel: bone */
+  --on-glass-rgb: 241, 236, 226;
+  --on-glass-dim: rgba(241, 236, 226, 0.72); /* second-rank text */
+  --scrim: rgba(10, 11, 12, 0.62);          /* the dimmed island behind a sheet */
+  --scrim-light: rgba(10, 11, 12, 0.35);    /* behind the end card: the field stays readable */
   --shadow-rgb: 0, 0, 0;
   /* colour: the show */
-  --lime: #c8f03c;                          /* the primary action, live values, glows, scribbles; never a team */
-  --lime-rgb: 200, 240, 60;
-  --lime-press: #a9cf24;                    /* the primary button while pressed */
-  --lime-on-light: #56700a;
-  --alert: #ff5c8a;                         /* losses, the last minute and the live dot, always with words */
-  --alert-rgb: 255, 92, 138;
+  --accent: #f5c400;                        /* hazard yellow: the primary action, live values, the chosen; never a team */
+  --accent-rgb: 245, 196, 0;
+  --accent-press: #d6aa00;                  /* the primary button while pressed */
+  --accent-on-light: #6b5500;
+  --money: #e9b949;                         /* the coin icon */
+  --alert: #f05a44;                         /* losses, the last minute and the live dot, always with words */
+  --alert-rgb: 240, 90, 68;
   --warn: #f0a23a;                          /* a health bar under half */
-  --paper: #f2f2ec;                         /* a sticker's ground */
+  --paper: #f1ece2;                         /* a sticker's ground: bone */
   /* colour: the two sides. SIDE_COLOR in src/ui/sides.js (tests/sides.test.js); the factions are paused, so the
      team colours below are not wired to anything yet */
   --you: #7fb3bd;
@@ -47,23 +53,25 @@
   --place-ok: #5fd36a;
   --place-no: #e0503c;
   /* shadows and glows: a glow appears once and settles, it never pulses */
-  --lime-glow: 0 0 0 1.5px rgba(200, 240, 60, 0.75), 0 0 18px rgba(200, 240, 60, 0.35);
-  --hairline: inset 0 0 0 1px rgba(200, 240, 60, 0.35);
-  --outline: inset 0 0 0 1.5px rgba(242, 242, 236, 0.4);  /* a secondary button's edge */
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --accent-glow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 2px 0 rgba(0, 0, 0, 0.55);  /* a yellow plate: lit top, heavy foot */
+  --hairline: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+  --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
   /* type: self-hosted families first, then system fallbacks */
-  --font-display: "Rubik Dirt", "Arial Black", system-ui, sans-serif;   /* titles and the primary button: capitals, 20 px and up */
-  --font-hand: "Caveat Brush", "Comic Sans MS", cursive;                /* notes and stickers: 18 px and up, a few words */
-  --font-body: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Space Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;  /* the clock and every number */
+  --font-display: "Big Shoulders Display", "Arial Narrow", system-ui, sans-serif;   /* titles and the primary button: tall capitals */
+  --font-hand: var(--font-display);                                                  /* notes and stickers: the display face too (B has no hand) */
+  --font-body: "Chivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Chivo Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;  /* the clock and every number */
   --font-dev: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;                 /* developer readouts: not branded */
   --font-ui: var(--font-body);
-  --weight-body: 700;
-  --weight-label: 800;
-  --track-label: 0.08em;          /* small capitals labels */
-  --track-display: 0.02em;
+  --weight-body: 500;
+  --weight-label: 700;
+  --weight-display: 800;
+  --weight-number: 600;
+  --track-label: 0.1em;           /* small capitals labels */
+  --track-display: 0.03em;
   --text-xs: 12px;                /* the smallest: labels in capitals */
   --text-s: 13px;
   --text-m: 14px;                 /* body */
@@ -80,11 +88,12 @@
   --text-wordmark: 54px;
   --text-wordmark-s: 40px;
   /* radius */
-  --radius-panel: 16px;
-  --radius-bubble: 24px;          /* bubbles and the end card */
-  --radius-tile: 14px;            /* icon tiles, buy tiles */
-  --radius-pill: 999px;           /* buttons, bars, the island choice */
-  --radius-sticker: 6px;
+  --radius-panel: 10px;           /* corners are cut, not rounded (corner-shape: bevel; a rounded corner where unsupported) */
+  --radius-bubble: 10px;          /* bubbles and the end card */
+  --radius-tile: 6px;             /* icon tiles, buy tiles */
+  --radius-pill: 6px;             /* buttons, the island choice */
+  --radius-bar: 1px;              /* bars and meters */
+  --radius-sticker: 4px;
   --radius-round: 50%;
   --radius-xs: 3px;
   --radius-s: 6px;                /* developer tools */
@@ -125,11 +134,13 @@
   --dur-banner: 0.4s;             /* the opening banner fading in and out */
   --dur-line: 4s;                 /* a turn line under the clock: in, held, out */
   --dur-wait: 1.6s;               /* one sweep of the waiting card's progress mark */
-  /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --lime) and the Host's eye */
+  /* hand-made touches: the marker circle round the chosen island (a mask, coloured by --accent) and the Host's eye */
   --scribble-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cpath d='M58 5C30 3 6 12 5 30c-1 16 22 25 54 25 34 0 57-9 56-26C114 13 90 4 52 6' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   --host: url("./assets/ui/host.svg");
   --still-light: url("./assets/ui/kit-light.jpg");   /* ?kit: the island's brightest sand and its darkest forest */
   --still-dark: url("./assets/ui/kit-dark.jpg");
+  --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
+  --scrim-loading: rgba(10, 11, 12, 0.72);
   /* names from before the brand, still used by the developer pages (src/admin) */
   --ink: var(--on-glass);
   --ink-rgb: var(--on-glass-rgb);
@@ -180,6 +191,10 @@ button, input { font-family: inherit; }
 /* ---- The kit's shared parts. Each real element is listed beside its .kit-* twin, so ?kit shows the very rule the game uses.
    States: :active / .is-pressed, :disabled / .is-disabled, [aria-pressed="true"] / .is-selected, :focus-visible / .is-focus. ---- */
 
+/* Brand B: corners are cut, not rounded (a browser without corner-shape rounds them a little). A round thing, a dot or a
+   knob, says so with --radius-round and corner-shape: round. */
+*, *::before, *::after { corner-shape: bevel; }
+
 /* The focus ring: keyboard only (a tap or a click never shows it). */
 :is(button, input, a):focus { outline: none; }
 :is(button, input, a):focus-visible, .is-focus { outline: 2px solid var(--on-glass); outline-offset: 2px; }
@@ -197,10 +212,10 @@ button, input { font-family: inherit; }
   padding: 2px var(--space-6) 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--lime);
-  box-shadow: var(--lime-glow);
+  background: var(--accent);
+  box-shadow: var(--accent-glow);
   color: var(--glass-solid);
-  font: 400 var(--text-cta)/1 var(--font-display);
+  font: var(--weight-display) var(--text-cta)/1 var(--font-display);
   letter-spacing: var(--track-display);
   text-transform: uppercase;
   white-space: nowrap;
@@ -208,8 +223,8 @@ button, input { font-family: inherit; }
   touch-action: manipulation;
 }
 :is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:active, .is-pressed) {
-  background: var(--lime-press);
-  box-shadow: 0 0 0 1.5px var(--lime-press);
+  background: var(--accent-press);
+  box-shadow: 0 0 0 1.5px var(--accent-press);
   translate: 0 1px;
 }
 :is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:disabled, .is-disabled) {
@@ -285,11 +300,11 @@ button, input { font-family: inherit; }
   border-radius: var(--radius-tile);
   background: var(--glass);
   box-shadow: var(--hairline);
-  color: var(--lime);
+  color: var(--accent);
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--lime) 22%, var(--glass-solid)); }
+:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, var(--glass-solid)); }
 .icon { display: block; flex: none; }
 
 /* A panel (the settings sheet, How to play, the building menu, the HUD) and a bubble (cards, the Host's lines). */
@@ -336,14 +351,14 @@ button, input { font-family: inherit; }
   flex: none;
   width: var(--avatar);
   height: var(--avatar);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-round); corner-shape: round;
   background: var(--host) center / 135% no-repeat;
 }
 /* A title in the worn display face: capitals only. */
 :is(#play-overlay h1, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, #build-menu .menu-title, .match-banner-name, .kit-title) {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: var(--weight-display);
   letter-spacing: var(--track-display);
   text-transform: uppercase;
 }
@@ -356,36 +371,38 @@ button, input { font-family: inherit; }
 /* A number: monospaced, so nothing shifts as it counts. */
 :is(#match-hud .match-time, #money, .buy-price, .build-price, .buy-queued, #match-end td.stats-you, #match-end td.stats-enemy, .edge-count, .kit-number) {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: var(--weight-number);
   font-variant-numeric: tabular-nums;
 }
-/* A handwritten note in lime, and a paper sticker: one or two a screen, never on anything read in a hurry. */
-:is(.play-tagline, #loading-aside, .kit-note) { margin: 0; color: var(--lime); font: 400 var(--text-note)/1.1 var(--font-hand); }
+/* A note in hazard yellow (small capitals, brand B), and a stencilled tag: one or two a screen, never on anything read in a hurry. */
+:is(.play-tagline, #loading-aside, .kit-note) { margin: 0; color: var(--accent); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
 :is(.sticker, .kit-sticker) {
   display: inline-block;
   padding: 3px var(--space-4) 4px;
   border-radius: var(--radius-sticker);
-  background: var(--paper);
+  background: var(--accent);
   box-shadow: var(--shadow-sticker);
   color: var(--glass-solid);
-  font: 400 var(--text-note)/1 var(--font-hand);
+  font: var(--weight-label) var(--text-xs)/1.2 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
   white-space: nowrap;
-  rotate: -4deg;
+  rotate: none;
   pointer-events: none;
 }
 /* A progress bar: a pale track, a lime filling (scaleX on the filling). */
 :is(#loading-bar, #play-overlay .play-wait, .kit-bar) {
   position: relative;
   height: var(--bar);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-bar);
   background: rgba(var(--on-glass-rgb), 0.16);
   overflow: hidden;
 }
 #loading-fill, #play-overlay .play-wait::after, .kit-bar-fill {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-pill);
-  background: var(--lime);
+  border-radius: var(--radius-bar);
+  background: var(--accent);
   transform-origin: left center;
 }
 
@@ -423,7 +440,7 @@ button, input { font-family: inherit; }
   text-align: center;
 }
 #rotate p { margin: 0; max-width: 16em; }
-#rotate .icon { color: var(--lime); }
+#rotate .icon { color: var(--accent); }
 @media (orientation: portrait) {
   #rotate { display: flex; }
 }
@@ -535,7 +552,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   gap: 2px;
 }
 #side-switch button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; width: var(--side-switch-w); min-width: 0; padding: 0 var(--space-4); border-radius: 0; }
-#side-switch button::before { content: ""; width: 9px; height: 9px; border-radius: var(--radius-round); background: var(--side, transparent); }
+#side-switch button::before { content: ""; width: 9px; height: 9px; border-radius: var(--radius-round); corner-shape: round; background: var(--side, transparent); }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
@@ -554,7 +571,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   line-height: 1;
 }
 #money .money-sep { color: var(--on-glass-dim); }
-#money .money-rate { font-size: var(--text-s); color: var(--lime); }
+#money .money-rate { font-size: var(--text-s); color: var(--accent); }
 #money .money-count { display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-left: 1px solid rgba(var(--on-glass-rgb), 0.3); }
 #money .money-count .icon { color: var(--on-glass-dim); }
 /* Narrow screens (667 x 375, issue #32 R6): the match HUD's strip starts about 130 px right of the pill, so the rate goes under the
@@ -640,14 +657,14 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
   overflow: hidden;
 }
 #controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--on-glass-dim); transform: scaleX(0); transform-origin: left center; }
-#controls .buy-button[data-state="ready"] .buy-fill { background: var(--lime); }
+#controls .buy-button[data-state="ready"] .buy-fill { background: var(--accent); }
 #controls .buy-button:is([data-state="full"], [data-state="queue"], [data-state="locked"]) .buy-bar { visibility: hidden; }
 /* The build queue: the count of queued units of the kind at the top right, and a thin bar along the top
    that fills while this kind's unit is being built. */
 #controls .buy-button .buy-name { position: absolute; top: var(--space-2); left: var(--space-3); color: var(--on-glass-dim); line-height: 1; pointer-events: none; }
-#controls .buy-button .buy-queued { position: absolute; top: var(--space-1); right: var(--space-3); font-size: var(--text-xs); color: var(--lime); pointer-events: none; }
+#controls .buy-button .buy-queued { position: absolute; top: var(--space-1); right: var(--space-3); font-size: var(--text-xs); color: var(--accent); pointer-events: none; }
 #controls .buy-button .buy-build { top: 0; bottom: auto; visibility: hidden; }
-#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--lime); transform: scaleX(0); transform-origin: left center; }
+#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
 /* The Workshop (story 06): a locked kind shows a lock and the building it needs in place of its picture and price. */
 #controls .buy-button .buy-lock { display: none; align-items: center; gap: var(--space-1); max-width: 100%; margin-bottom: 2px; white-space: normal; font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); text-align: left; color: var(--on-glass); pointer-events: none; }
 #controls .buy-button .buy-lock .icon { flex: none; color: var(--on-glass-dim); }
@@ -685,9 +702,9 @@ html[data-lobby]:not([data-lobby="playing"]) #build-menu { display: none; }
 }
 #build-hint.hint-top { bottom: auto; top: var(--under-line); } /* the ghost and its two buttons are in the lower half */
 #build-confirm { position: absolute; left: 0; top: 0; display: flex; gap: var(--space-3); margin: calc(var(--control) / -2) 0 0 32px; }
-#controls #build-confirm button { display: flex; align-items: center; justify-content: center; width: var(--control); min-width: 0; padding: 0; border-radius: var(--radius-round); }
-#controls #build-confirm .build-ok { background: var(--lime); box-shadow: var(--lime-glow); color: var(--glass-solid); }
-#controls #build-confirm .build-ok:active { background: var(--lime-press); }
+#controls #build-confirm button { display: flex; align-items: center; justify-content: center; width: var(--control); min-width: 0; padding: 0; border-radius: var(--radius-round); corner-shape: round; }
+#controls #build-confirm .build-ok { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
+#controls #build-confirm .build-ok:active { background: var(--accent-press); }
 #controls #build-confirm .build-cancel { box-shadow: var(--outline); }
 html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
 html[data-lobby]:not([data-lobby="playing"]) #build-hint,
@@ -715,8 +732,8 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 }
 #match-hud .match-top { display: flex; align-items: center; gap: var(--space-3); }
 /* The HQ health meters beside the clock (yours left, the enemy's right): the filling drains from its outer end. */
-#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 72px; height: 7px; border-radius: var(--radius-pill); background: rgba(var(--on-glass-rgb), 0.16); overflow: hidden; }
-#match-hud .hq-fill { width: 100%; height: 100%; border-radius: var(--radius-pill); background: var(--you); transform-origin: right center; }
+#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 72px; height: 7px; border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.16); overflow: hidden; }
+#match-hud .hq-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--you); transform-origin: right center; }
 #match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: left center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
 #match-hud .hq-ws { box-shadow: 0 0 0 1.5px var(--alert); } /* story 11: the HQ is down, the meter shows the Workshop left */
@@ -728,13 +745,13 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 /* Each label always carries its side's pip (which colour is yours), never colour alone: yours is on the left. */
 #match-hud .side-label { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; min-width: 4.8em; }
 #match-hud .side-enemy { flex-direction: row-reverse; }
-#match-hud .side-label::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--you); box-shadow: 0 0 6px var(--you); }
+#match-hud .side-label::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
 #match-hud .side-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
 /* The force count (ui/force_count.js) between each label and the middle of the row: a pip per tank, a heavy's larger;
    a lost tank's pip dims. */
 #match-hud .force { display: flex; align-items: center; gap: 3px; min-width: 44px; min-height: 9px; } /* room for a few pips: the force starts empty (buy first) and must not make the bar jump */
 #match-hud .force-enemy { flex-direction: row-reverse; }
-#match-hud .pip { flex: none; border-radius: var(--radius-round); background: var(--you); transition: opacity var(--dur-loss) ease-out; }
+#match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
 #match-hud .force-enemy .pip { background: var(--enemy); }
 #match-hud .pip-light { width: 6px; height: 6px; }
 #match-hud .pip-heavy { width: 9px; height: 9px; }
@@ -763,16 +780,16 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   animation: kit-enter var(--enter) both;
 }
 /* The winner's card glows in lime: it appears once and settles. */
-#match-end[data-outcome="win"] .match-end-card { box-shadow: var(--lime-glow), var(--shadow-card); }
+#match-end[data-outcome="win"] .match-end-card { box-shadow: var(--accent-glow), var(--shadow-card); }
 #match-end .match-end-title { margin: 0 0 var(--space-2); font-size: var(--text-result); line-height: 1; }
-#match-end[data-outcome="win"] .match-end-title { color: var(--lime); }
+#match-end[data-outcome="win"] .match-end-title { color: var(--accent); }
 #match-end[data-outcome="lose"] .match-end-title { color: var(--alert); }
 #match-end .match-end-reason { margin: 0 0 var(--space-4); font-size: var(--text-l); line-height: 1.35; color: var(--on-glass-dim); }
 /* The statistics (ui/moments.js endStats): you on the left, the enemy on the right, as in the HUD. */
 #match-end .match-end-stats { margin: 0 auto var(--space-5); border-collapse: collapse; font-size: var(--text-m); line-height: 1.2; }
 #match-end .match-end-stats[hidden] { display: none; }
 #match-end .match-end-stats th { padding: 0 var(--space-4) var(--space-1); }
-#match-end .match-end-stats th:is(.stats-you, .stats-enemy)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1); border-radius: var(--radius-round); background: var(--you); box-shadow: 0 0 6px var(--you); }
+#match-end .match-end-stats th:is(.stats-you, .stats-enemy)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1); border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
 #match-end .match-end-stats th.stats-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
 #match-end .match-end-stats td { padding: 3px var(--space-4) 0; }
 #match-end .match-end-stats .stats-label { color: var(--on-glass-dim); font-size: var(--text-s); }
@@ -820,7 +837,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 }
 #match-moments .match-banner.on { opacity: 1; visibility: visible; translate: 0 0; transition: opacity var(--dur-banner) ease-out, translate var(--dur-banner) ease-out; }
 #match-moments .match-banner-name { display: flex; align-items: center; justify-content: center; gap: var(--space-3); font-size: var(--text-banner); line-height: 1.1; }
-#match-moments .match-banner-name::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: var(--radius-round); background: var(--you); box-shadow: 0 0 8px var(--you); }
+#match-moments .match-banner-name::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 8px var(--you); }
 #match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass-dim); }
 #match-moments .match-line {
   position: absolute;
@@ -857,10 +874,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 }
 #health-bars .health-bar.hq-bar { left: -37.5px; width: 75px; }
 #health-bars .health-bar[hidden] { display: none; }
-#health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-pill); background: var(--on-glass); transform-origin: left center; }
+#health-bars .health-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--on-glass); transform-origin: left center; }
 #health-bars .health-bar[data-tone="low"] .health-fill { background: var(--warn); }
 #health-bars .health-bar[data-tone="critical"] .health-fill { background: var(--alert); }
-#health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--lime); }
+#health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 
 /* ---- The online lobby (ui/play_overlay.js): a card in the middle with the primary button, and a
@@ -894,7 +911,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 }
 #play-overlay [hidden] { display: none !important; } /* over every display rule of the card's parts */
 #play-overlay h1 { font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
-.wordmark-accent { color: var(--lime); }
+.wordmark-accent { color: var(--accent); }
 #play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; } /* "Nobody wins tonight" takes two lines on a laptop */
 #play-overlay .play-tagline { margin-top: var(--space-1); }
 #play-overlay .sticker { position: absolute; top: calc(var(--space-5) * -1); right: calc(var(--space-6) * -1); }
@@ -923,7 +940,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   content: "";
   position: absolute;
   inset: -5px -7px;
-  background: var(--lime);
+  background: var(--accent);
   -webkit-mask: var(--scribble-ring) center / 100% 100% no-repeat;
   mask: var(--scribble-ring) center / 100% 100% no-repeat;
   pointer-events: none;
@@ -967,7 +984,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   animation: kit-fade var(--enter) both;
 }
 /* "On air": the live dot (alert, beside its words). */
-#play-overlay .play-banner[data-live]::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--alert); }
+#play-overlay .play-banner[data-live]::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
 
 /* ---- The start screen (ui/play_overlay.js `start`, polish task 13): the drifting island is the picture.
    The wordmark sits at the top left beside the menu button, straight on the island with the dark text
@@ -1042,7 +1059,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #play-overlay button.island-card:active { translate: 0 1px; }
 #play-overlay button.island-card:disabled { opacity: 0.55; translate: none; cursor: default; }
 /* The chosen island: a lime edge and the lime glow (the marker circle of a pill would cross the card's words). */
-#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--lime), 0 0 18px rgba(var(--lime-rgb), 0.35); }
+#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.35); }
 #play-overlay .island-picture {
   display: block;
   width: 100%;
@@ -1052,11 +1069,11 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   border-radius: var(--radius-tile) var(--radius-tile) var(--radius-xs) var(--radius-xs);
   background: var(--glass-solid);
 }
-#play-overlay .island-name { margin: var(--space-1) var(--space-3) 0; font: 400 var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
+#play-overlay .island-name { margin: var(--space-1) var(--space-3) 0; font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
 #play-overlay .island-size {
   margin-left: var(--space-1);
-  color: var(--lime);
-  font: 400 var(--text-note)/1 var(--font-hand);
+  color: var(--accent);
+  font: var(--weight-display) var(--text-note)/1 var(--font-hand);
   letter-spacing: 0;
 }
 #play-overlay .island-blurb { margin: 0 var(--space-3); color: var(--on-glass-dim); }
@@ -1081,7 +1098,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   text-align: center;
 }
 #play-overlay .start-status[data-live] { color: var(--on-glass); font-weight: var(--weight-label); }
-#play-overlay .start-status[data-live]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--alert); }
+#play-overlay .start-status[data-live]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
 #play-overlay .start-actions .play-wait { margin: 0 auto var(--space-3); }
 #play-overlay .start-actions #play-button { min-width: 240px; }
 #play-overlay .start-actions .play-bot { min-width: 240px; margin-top: var(--space-3); }
@@ -1185,7 +1202,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #settings-sheet button.sheet-row:active { background: rgba(var(--on-glass-rgb), 0.1); }
 #settings-sheet .sheet-wide { grid-column: 1 / -1; }
 #settings-sheet .sheet-label { flex: none; display: flex; align-items: center; gap: var(--space-3); }
-#settings-sheet .sheet-label .icon { color: var(--lime); }
+#settings-sheet .sheet-label .icon { color: var(--accent); }
 #settings-sheet .sheet-value { color: var(--on-glass-dim); font-size: var(--text-m); }
 /* A slider: a pale track and a lime thumb; the row is the 44 px target. */
 #settings-sheet input[type="range"] {
@@ -1198,10 +1215,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   background: transparent;
   cursor: pointer;
 }
-#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-pill); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-pill); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: var(--radius-round); background: var(--lime); box-shadow: 0 0 0 3px var(--glass-solid); }
-#settings-sheet input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: var(--radius-round); background: var(--lime); box-shadow: 0 0 0 3px var(--glass-solid); }
+#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
+#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
+#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
+#settings-sheet input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
 #settings-sheet input[type="range"]:active::-webkit-slider-thumb { background: var(--on-glass); }
 /* A switch: off is pale, on is lime with a dark knob. */
 :is(#settings-sheet .sheet-track, .kit-switch) {
@@ -1219,10 +1236,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   left: 3px;
   width: calc(var(--switch-h) - 6px);
   height: calc(var(--switch-h) - 6px);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-round); corner-shape: round;
   background: var(--on-glass);
 }
-:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected) { background: var(--lime); }
+:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected) { background: var(--accent); }
 :is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected)::after { left: calc(var(--switch-w) - var(--switch-h) + 3px); background: var(--glass-solid); }
 #settings-sheet .sheet-choices { display: flex; gap: var(--space-3); }
 #settings-sheet .sheet-choices button[aria-pressed="true"] { cursor: default; }
@@ -1361,7 +1378,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   font-size: var(--text-xs);
   line-height: 1;
 }
-:is(#edge-markers, .kit-edge) .edge-dot { flex: none; width: 10px; height: 10px; border-radius: var(--radius-round); background: var(--alert); }
+:is(#edge-markers, .kit-edge) .edge-dot { flex: none; width: 10px; height: 10px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
 :is(#edge-markers, .kit-edge) .edge-count:empty { display: none; }
 #edge-markers .edge-marker:active .edge-pill { background: color-mix(in srgb, var(--on-glass) 26%, var(--glass-solid)); }
 :is(#edge-markers [data-kind="hit"] .edge-pill, .kit-edge[data-kind="hit"]) { box-shadow: 0 0 0 1.5px var(--alert), 0 0 10px rgba(var(--alert-rgb), 0.45); }
@@ -1378,7 +1395,8 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 @keyframes edge-pulse-b { from { transform: scale(1.3); background: var(--alert); } to { transform: scale(1); } }
 
 /* ---- The loading screen (index.html #loading, src/ui/loading_screen.js): the mark, the wordmark, the bar, a line
-   and a handwritten aside, on solid glass. Plain markup and tokens only, so it shows before any script runs.
+   and an aside, over the real island dimmed (brand B: the level you are about to fight on). Plain markup and tokens
+   only, so it shows before any script runs.
    It appears after a short delay, so a warm-cache load that is over in a blink never flashes it. ---- */
 #loading {
   position: fixed;
@@ -1390,7 +1408,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   justify-content: center;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--glass-solid);
+  background: linear-gradient(var(--scrim-loading), var(--scrim-loading)), var(--level-still) center / cover, var(--glass-solid);
   color: var(--on-glass);
   text-align: center;
   animation: kit-fade var(--dur-fade) 0.3s backwards; /* backwards: hidden during the delay only, so .is-done can fade it */
@@ -1401,7 +1419,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #loading-mark { width: 72px; height: 72px; }
 #loading-title { font-size: var(--text-wordmark-s); line-height: 1; }
 #loading-bar { width: min(320px, 70vw); }
-#loading-fill { transform: scaleX(0); box-shadow: 0 0 10px rgba(var(--lime-rgb), 0.6); }
+#loading-fill { transform: scaleX(0); }
 #loading-line {
   margin: 0;
   max-width: min(80vw, 640px);
@@ -1411,7 +1429,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   color: var(--on-glass-dim);
   white-space: pre-wrap;
 }
-#loading-aside { rotate: -3deg; }
+#loading-aside { font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--accent); }
 #loading-retry[hidden] { display: none; }
 #loading.is-error #loading-bar, #loading.is-error #loading-aside { display: none; }
 #loading.is-error #loading-line { color: var(--on-glass); }
@@ -1554,6 +1572,6 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-marks-note { position: absolute; left: var(--space-4); right: 220px; bottom: 70px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-s); background: var(--glass); color: var(--on-glass); }
 #kit .kit-hex { width: 62px; height: 54px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: color-mix(in srgb, var(--place-ok) 45%, transparent); }
 #kit .kit-hex-no { background: color-mix(in srgb, var(--place-no) 45%, transparent); }
-#kit .kit-ring { width: 62px; height: 40px; border-radius: var(--radius-round); border: 2px solid var(--select); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--select) 50%, transparent) 0 2px, transparent 2px 7px); }
+#kit .kit-ring { width: 62px; height: 40px; border-radius: var(--radius-round); corner-shape: round; border: 2px solid var(--select); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--select) 50%, transparent) 0 2px, transparent 2px 7px); }
 #kit .kit-ring-target { border-color: var(--target); background: none; }
 #kit .kit-box-select { width: 80px; height: 46px; box-sizing: border-box; border: 1.5px solid var(--you); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--you) 14%, transparent); }

@@ -107,20 +107,18 @@ Round 3 also uses Nunito and Space Mono from round 2. Only these four families s
 
 ## Fonts in the game (polish task 11)
 
-The game loads the four families above from `assets/fonts/`, as WOFF2 subsets made from the files in `art/brand/fonts/` (same source, authors and licence: SIL Open Font License 1.1, which allows redistribution without attribution on screen; none of the four declares a Reserved Font Name, so the subsets keep the family names). Each licence text is beside its font.
+The game loads brand B's three families (issue #105) from `assets/fonts/`, as WOFF2 subsets of the variable fonts in `art/brand-v2/fonts/` (SIL Open Font License 1.1; no Reserved Font Name, so the subsets keep the family names). Each licence text is beside its font.
 
 | File | From | Glyphs kept | Size | Licence text |
 |---|---|---|---|---|
-| `RubikDirt-Regular.woff2` | `RubikDirt-Regular.ttf` | U+0020 to U+005F (capitals, digits, punctuation), `{ \| } ~`, `· – ’ …` | 150 KB | `OFL-rubikdirt.txt` |
-| `Nunito-VF.woff2` (variable weight) | `Nunito-VF.ttf` | Basic Latin, Latin-1 letters, `· × – — ‘ ’ “ ” … •` | 26 KB | `OFL-nunito.txt` |
-| `SpaceMono-Bold.woff2` | `SpaceMono-Bold.ttf` | Basic Latin, `· × – — ‘ ’ “ ” … •` | 11 KB | `OFL-spacemono.txt` |
-| `CaveatBrush-Regular.woff2` | `CaveatBrush-Regular.ttf` | the same | 56 KB | `OFL-caveatbrush.txt` |
+| `BigShouldersDisplay-VF.woff2` (weight 100 to 900) | `BigShouldersDisplay-VF.ttf` | Basic Latin, Latin-1 letters, `· × – — ‘ ’ “ ” … • ↑ ↓` | 24 KB | `OFL-bigshouldersdisplay.txt` |
+| `Chivo-VF.woff2` (weight 100 to 900) | `Chivo-VF.ttf` | the same | 22 KB | `OFL-chivo.txt` |
+| `ChivoMono-VF.woff2` (weight 100 to 900) | `ChivoMono-VF.ttf` | Basic Latin, `· × – — …` | 16 KB | `OFL-chivomono.txt` |
 
 Made with fontTools 4 (`pip install fonttools brotli`), for example:
 
 ```sh
-pyftsubset art/brand/fonts/RubikDirt-Regular.ttf --unicodes="U+0020-005F,U+007B-007E,U+00B7,U+2013,U+2019,U+2026" --flavor=woff2 --layout-features=kern --output-file=assets/fonts/RubikDirt-Regular.woff2
-pyftsubset art/brand/fonts/Nunito-VF.ttf --unicodes="U+0020-007E,U+00A0,U+00A9,U+00B7,U+00C0-00FF,U+00D7,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2022,U+2026" --flavor=woff2 --layout-features=kern,liga,tnum,lnum --output-file=assets/fonts/Nunito-VF.woff2
+pyftsubset art/brand-v2/fonts/Chivo-VF.ttf --unicodes="U+0020-007E,U+00A0,U+00A9,U+00B7,U+00C0-00FF,U+00D7,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2022,U+2026,U+2191,U+2193" --flavor=woff2 --layout-features=kern,liga,tnum,lnum --output-file=assets/fonts/Chivo-VF.woff2
 ```
 
-Space Mono and Caveat Brush use the Nunito list without U+00C0-00FF and with the default features. `assets/ui/mark.svg` and `assets/ui/host.svg` are copies of `art/brand/mark.svg` and `host.svg` (made by `art/brand/make_svgs.py`); `assets/ui/kit-light.jpg` and `kit-dark.jpg` are the game's own screenshots of island_03 (the `?kit` page's grounds).
+The mark (`assets/ui/mark.svg`) and the app icons (`assets/icons/`) are written by `python3 art/brand-v2/make_game_marks.py`; the icons in `src/ui/icons.js` by `python3 art/brand-v2/solid_icons.py` (run in `art/brand-v2`) and then `node art/brand-v2/make_game_icons.mjs`. `assets/ui/host.svg` is a copy of `art/brand/host.svg` (made by `art/brand/make_svgs.py`); `assets/ui/kit-light.jpg` and `kit-dark.jpg` are the game's own screenshots of island_03 (the `?kit` page's grounds).
