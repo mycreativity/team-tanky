@@ -19,6 +19,7 @@ export const SECTOR_SIZE = 128; // metres; one InstancedMesh per kind and part p
 // shadow casters switch to far models per sector, props_cull.js casterFar).
 export const SECTOR_SIZES = Object.freeze({ screen: 512, full: SECTOR_SIZE });
 export const LOD_DISTANCE = 300; // metres from the camera to a prop: near model inside, far model beyond
+export const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE (props_view.js)
 
 // The screen distance (geometry:screen): where a prop on this canvas is as small as on the
 // MacBook at LOD_DISTANCE. The camera's vertical field of view is fixed (30 degrees), so a prop

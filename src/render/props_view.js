@@ -80,7 +80,7 @@ import { CROWN_AT, fallAngle, fallSettled, restAngle } from './tree_fall.js';
 import { RULES } from '../sim/rules.js';
 import { radialProfile } from './camera_ground.js';
 import {
-  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_DISTANCE, PART_MASK_ALL, propFamily,
+  bakeAt, CLEAR_SOFT, groupBySector, hasFarModel, hasMidModel, isDetail, kitModelNames, LOD_BAND, LOD_DISTANCE, PART_MASK_ALL, propFamily,
   SECTOR_SIZE, SECTOR_SIZES,
 } from './props_layout.js';
 export { kitModelNames }; // moved to props_layout.js (Node can read it); kept here for callers
@@ -90,7 +90,6 @@ import {
 } from './props_cull.js';
 
 const MODEL_DIR = './assets/models/';
-const LOD_BAND = 20; // metres of dithered cross-fade beyond LOD_DISTANCE
 // Metres of cross-fade from a tree's near to its mid model (geometry:screen). Short: the two
 // share every visible vertex (only the clumps' undersides differ), and in a 20 m band both are
 // drawn, which at the opening view (most trees 100-200 m away) cost more than the mid saved.
