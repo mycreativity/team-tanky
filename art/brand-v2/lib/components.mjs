@@ -65,7 +65,7 @@ export function componentsPage(doc, dir) {
   const barY = 14;
   const bar = (x, side, w) => {
     doc.rect({ parent: mb, name: `bar/${side}/track`, x, y: barY, width: 120, height: 6, props: { fill: dark ? '#ffffff1a' : '#16161622', cornerRadius: dir.id === 'b' ? 1 : 0 } });
-    doc.rect({ parent: mb, name: `bar/${side}`, x: side === 'you' ? x : x + 120 - w, y: barY, width: w, height: 6, props: { fill: c[side] } });
+    doc.rect({ parent: mb, name: `bar/${side}`, x: side === 'you' ? x : x + 120 - w, y: barY, width: w, height: 6, props: { fill: c[`${side}-ink`] } });
   };
   bar(16, 'you', 96); bar(224, 'enemy', 70);
   icon(doc, dir, 'clock', mb, 148, 8, { size: 16, color: c['text-dim'] });

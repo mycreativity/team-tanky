@@ -21,6 +21,7 @@ export const DIRECTIONS = [
       'on-accent': '#15110a',
       alert: '#ff5a4f',
       ...SIDES,
+      'enemy-ink': '#de8250',
     },
     font: {
       display: { family: 'IBM Plex Sans Condensed', weight: 600, case: 'upper', tracking: '14%' },
@@ -50,8 +51,9 @@ export const DIRECTIONS = [
       'text-dim': '#a8a296',
       accent: '#f5c400',
       'on-accent': '#121212',
-      alert: '#e8402a',
+      alert: '#f05a44',
       ...SIDES,
+      'enemy-ink': '#e48a58',
     },
     font: {
       display: { family: 'Big Shoulders Display', weight: 800, case: 'upper', tracking: '3%' },

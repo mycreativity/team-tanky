@@ -45,11 +45,11 @@ export function atomsPage(doc, dir) {
   };
   section('Colour · contrast against the panel and the island\'s light / dark ground', 240);
   const ground = c['panel-solid'];
-  const names = ['ground', 'panel-solid', 'raised', 'text', 'text-dim', 'accent', 'on-accent', 'alert', 'you', 'enemy'];
+  const names = ['ground', 'panel-solid', 'raised', 'text', 'text-dim', 'accent', 'on-accent', 'alert', 'you', 'enemy', 'you-ink', 'enemy-ink'];
   names.forEach((k, i) => {
-    const x = 48 + i * 150;
+    const x = 48 + i * 125;
     const hex = c[k].slice(0, 7);
-    const sw = doc.rect({ parent: board, name: `color/${k}`, x, y: 270, width: 136, height: 84, props: { fill: hex, stroke: dark ? '#ffffff26' : '#16161633', strokeWeight: 1, cornerRadius: dir.radius.chip } });
+    const sw = doc.rect({ parent: board, name: `color/${k}`, x, y: 270, width: 112, height: 84, props: { fill: hex, stroke: dark ? '#ffffff26' : '#16161633', strokeWeight: 1, cornerRadius: dir.radius.chip } });
     doc.step('variable.bind', { ids: [doc.ref(sw)], field: 'fill', variable: v(k) });
     doc.text(dir, 'label', k, { parent: board, x, y: 362, color: ink });
     doc.text(dir, 'number', hex.toUpperCase(), { parent: board, x, y: 380, size: 12, color: c['text-dim'] });

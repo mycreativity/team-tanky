@@ -30,7 +30,7 @@
         "$value": "#121212"
       },
       "alert": {
-        "$value": "#e8402a"
+        "$value": "#f05a44"
       },
       "you": {
         "$value": "#7fb3bd"
@@ -42,7 +42,7 @@
         "$value": "#7fb3bd"
       },
       "enemy-ink": {
-        "$value": "#c0612f"
+        "$value": "#e48a58"
       }
     },
     "radius": {
