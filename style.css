@@ -932,6 +932,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   justify-content: center;
   background: var(--scrim);
   pointer-events: none;
+  touch-action: none; /* the picture behind a win or loss catches taps: no double-tap zoom */
 }
 #match-end[data-outcome="win"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-victory) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
 #match-end[data-outcome="lose"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-defeat) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
@@ -1178,8 +1179,11 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
   background: var(--glass-solid);
   pointer-events: auto; /* nothing of the island shows: a tap on the picture moves nothing behind it */
   animation: kit-fade var(--enter) both;
+  touch-action: none; /* no double-tap zoom on the picture (iOS ignores user-scalable=no) */
 }
 #start-art[hidden] { display: none; }
+#start-art[data-kind="island"] { pointer-events: none; } /* the island behind it pans and zooms; only the scrim stays */
+#start-art .start-art-picture[hidden] { display: none; }
 #start-art .start-art-picture { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
 #start-art::after { content: ""; position: absolute; inset: 0; background: var(--scrim-art); }
 #play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }

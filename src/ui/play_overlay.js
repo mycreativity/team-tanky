@@ -474,7 +474,9 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
         art.src = artSrc;
       }
       menuShown = menu;
-      backdrop.hidden = !withArt;
+      backdrop.hidden = !menu; // with the live island behind (START_BACKDROP 'island') it keeps only its scrim, so the menu still reads
+      backdrop.dataset.kind = backdropKind;
+      art.hidden = !withArt;
       startEl.hidden = !st;
       if (st) document.documentElement.dataset.start = withArt ? 'art' : 'on'; else delete document.documentElement.dataset.start;
       if (st) {

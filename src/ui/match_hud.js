@@ -137,6 +137,9 @@ export function reasonText(result, side, time, matchTime = RULES.matchTime) {
  *   update({time, side, result, units, stats, hq, hqHit}): void}}
  */
 export function createMatchHud({ onRematch } = {}) {
+  // the end card's two pictures (style.css --art-victory, --art-defeat), fetched a little after the HUD is made, so a win or a
+  // loss never shows its card on bare steel first and the picture after (#108 review)
+  setTimeout(() => { for (const f of ['victory', 'defeat']) { const img = new Image(); img.decoding = 'async'; img.src = `./assets/ui/end/${f}.jpg`; } }, 8000);
   const element = document.createElement('div');
   element.id = 'match-hud';
   element.setAttribute('aria-live', 'off');
