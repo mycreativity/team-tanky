@@ -5,11 +5,12 @@ side colour never goes in here: every channel is a role, not a colour.
     R  camo zone: 0 base paint, 128 the second tone, 255 the third (src/ui/sides.js `camo`);
        texels a zone border crosses hold the mean of 4 x 4 samples (anti-aliased), so the shader
        picks the zone by thresholds at 0.25 and 0.75 of a linearly filtered sample and gets a
-       clean curve (where the third tone meets the base directly a half-texel seam of R near
-       0.5 lies between them: the shader may widen its thresholds' smoothstep there)
+       clean curve. The third tone lies only inside the second (camo_zone), so base and third
+       never share a texel and no border reads as a false second tone
     G  markings: 128 none; darker panel lines, hatch rims and stencils; lighter painted markings
        (a tactical sign)
-    B  wear: 0 none, up to 255 bare metal (chipped edges, faint streaks down the sides)
+    B  wear: 0 none, up to 255 bare metal: chips (up to 7.5 cm from sharp edges, anti-aliased
+       rims) and faint streaks down the sides
     A  number plates: 255 on faces with nmode "plate" (the shader draws the unit number there
        through TEXCOORD_1), 0 elsewhere
 
@@ -188,13 +189,30 @@ def _pack(sizes, width, height):
     return pos
 
 
+MIN_SPAN = 6  # pixels: a thinner island (a chamfer band) is stretched across to this many
+
+
+def _scales(e, s):
+    """An island's pixels per metre (along its first, its second coordinate) at scale `s`: `s`,
+    but at least MIN_SPAN pixels across each way (the mask is a function of 3D position, so a
+    stretched island still shows the right values, only finer)."""
+    out = []
+    for lo, hi in ((e[0], e[1]), (e[2], e[3])):
+        span = hi - lo
+        out.append(MIN_SPAN / span if 1e-6 < span and span * s < MIN_SPAN else s)
+    return out
+
+
 def _fit(extents, region):
     """The largest scale (pixels per metre) at which islands of these extents and the dead block
     fit `region`, and the packed positions (the dead block's last)."""
     x0, y0, x1, y1 = region
 
     def fits(s):
-        boxes = [(int(math.ceil((e[1] - e[0]) * s)) + 2 * PAD, int(math.ceil((e[3] - e[2]) * s)) + 2 * PAD) for e in extents]
+        boxes = []
+        for e in extents:
+            sa, sb = _scales(e, s)
+            boxes.append((int(math.ceil((e[1] - e[0]) * sa)) + 2 * PAD, int(math.ceil((e[3] - e[2]) * sb)) + 2 * PAD))
         return _pack(boxes + [(DEAD_BLOCK + 2 * PAD, DEAD_BLOCK + 2 * PAD)], x1 - x0, y1 - y0)
 
     lo, hi = 1.0, 512.0
@@ -208,7 +226,8 @@ def _fit(extents, region):
 
 
 def _place(geos, islands, extents, pos, s, region, size):
-    """Every face's uv: its island's projection at scale `s`, at its packed position; the dead
+    """Every face's uv: its island's projection at scale `s` (thin islands stretched to
+    MIN_SPAN), at its packed position; the dead
     parts' corners on their block (the last packed position)."""
     x0, y0 = region[0], region[1]
     dead = (x0 + pos[-1][0] + PAD, y0 + pos[-1][1] + PAD)
@@ -222,11 +241,12 @@ def _place(geos, islands, extents, pos, s, region, size):
         geo = geos[gi]
         ia, ib = _PLANE[axis[0]]
         ox, oy = x0 + px + PAD, y0 + py + PAD
+        sa, sb = _scales(e, s)
         for i in faces:
             for k, vi in enumerate(geo.f[i]):
                 p = geo.v[vi]
-                x = ox + (p[ia] - e[0]) * s
-                y = oy + (e[3] - p[ib]) * s  # up in the world is up in the image
+                x = ox + (p[ia] - e[0]) * sa
+                y = oy + (e[3] - p[ib]) * sb  # up in the world is up in the image
                 geo.uv[3 * i + k] = (x / size, 1.0 - y / size)
 
 
@@ -254,6 +274,8 @@ def unwrap(geos, region, size=SIZE):
     else:
         raise SystemExit("paint_mask: islands still fold after 12 splits")
     _plates(geos)
+    for geo in geos:
+        geo.mask_texel = 1.0 / s  # metres a texel on the islands at the common scale (bake_mask reads it)
     return s
 
 
@@ -293,12 +315,12 @@ def _plates(geos):
 # ---------------------------------------------------------------------------
 
 # Per kind: the style and its numbers. "blotch": two warped low-frequency fields, each thresholded
-# into hard-edged patches (the third tone over the second over the base); "angular": a jittered
+# into hard-edged patches (the second tone over the base, the third only inside the second); "angular": a jittered
 # cell pattern in a turned frame, each cell one tone (straight-edged patches). `freq` in cycles
 # per metre, `warp` in metres; `t2`, `t3` are the thresholds of the second and third tone,
 # calibrated once (not per model) so near and far match.
 CAMO = {
-    "tank_heavy": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.53, "t3": 0.44, "seed": 61},
+    "tank_heavy": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.5, "t3": 0.36, "ring": 0.03, "seed": 61},
 }
 CAMO_DEFAULT = {"style": "angular", "cell": 1.3, "seed": 17, "share": (0.45, 0.3)}  # kinds not tuned yet
 _TURN = Matrix.Rotation(0.53, 3, "Z") @ Matrix.Rotation(0.31, 3, "X") @ Matrix.Rotation(-0.22, 3, "Y")  # off the hull's axes
@@ -322,9 +344,12 @@ def camo_zone(p, kind):
     q = _TURN @ Vector(p)
     if c["style"] == "blotch":
         q = _warped(q, c)
-        if _field(q, c, c["seed"] + 20) > c["t3"]:
-            return 2
-        return 1 if _field(q, c, c["seed"] + 40) > c["t2"] else 0
+        f2 = _field(q, c, c["seed"] + 40)
+        if f2 <= c["t2"]:
+            return 0
+        # the third tone only well inside the second (f2 past t2 by `ring`), so it never meets
+        # the base: an anti-aliased texel between 0 and 255 would read as the second tone
+        return 2 if f2 > c["t2"] + c["ring"] and _field(q, c, c["seed"] + 20) > c["t3"] else 1
     # angular: the nearest of jittered points on a grid of `cell` metres; the cell's hash picks the tone
     cell = c["cell"]
     gx, gy, gz = (math.floor(q[k] / cell) for k in range(3))
@@ -471,22 +496,39 @@ def _seg_dist(p, a, b):
     return (p - (a + ab * t)).length
 
 
-def _wear(p, n, segs, part):
-    """B: chipped paint along sharp edges (a hash-noise radius up to 3.5 cm) and faint streaks down
-    the vertical faces."""
+CHIP_R = 0.075  # metres: the largest chip's reach from an edge (two texels near)
+CHIP_B, STREAK_B = 210, 70
+
+
+def _chip(p, segs):
+    """1 where paint is chipped off at `p`: within a hash-noise radius (0 to CHIP_R) of a sharp edge."""
+    d = min((_seg_dist(p, a, b) for a, b in segs), default=1e9)
+    if d >= CHIP_R:
+        return 0.0
+    return 1.0 if d < CHIP_R * kit.smooth(0.45, 0.85, kit.vnoise(p, 6.0, 301)) else 0.0
+
+
+def _wear(p, n, segs, part, nmode, step):
+    """B: chipped paint along sharp edges and faint streaks down the vertical faces. The chips'
+    coverage is supersampled 4 x 4 where a chip's edge crosses the texel (`step`: the 3D steps of
+    one pixel), so they come out as soft round flakes, not texel squares. Bevel bands (nmode
+    "soft": 4-9 cm, a few texels) take no chips of their own; the faces beside them do."""
     if part in DEAD_PARTS:
         return 0
-    d = min((_seg_dist(p, a, b) for a, b in segs), default=1e9)
-    if d < 0.045:
-        r = 0.035 * kit.smooth(0.35, 0.8, kit.vnoise(p, 9.0, 301))
-        if d < r:
-            return 210
+    chip = 0.0
+    if segs and nmode != "soft":
+        chip = _chip(p, segs)
+        if step is not None:
+            dx, dy = step
+            corners = [_chip(p + dx * sx + dy * sy, segs) for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))]
+            if any(c != chip for c in corners):
+                offs = [(k + 0.5) / 4.0 - 0.5 for k in range(4)]
+                chip = sum(_chip(p + dx * sx + dy * sy, segs) for sx in offs for sy in offs) / 16.0
+    streak = 0.0
     if abs(n.z) < 0.35:
         q = Vector((p.x * 5.0, p.y * 5.0, p.z * 0.7))
-        s = kit.smooth(0.66, 0.82, kit.vnoise(q, 1.0, 307)) * kit.smooth(0.5, 1.5, p.z)
-        if s > 0.05:
-            return int(round(70 * s))
-    return 0
+        streak = kit.smooth(0.66, 0.82, kit.vnoise(q, 1.0, 307)) * kit.smooth(0.5, 1.5, p.z)
+    return int(round(max(CHIP_B * chip, STREAK_B * streak)))
 
 
 # ---------------------------------------------------------------------------
@@ -494,20 +536,9 @@ def _wear(p, n, segs, part):
 # ---------------------------------------------------------------------------
 
 
-def _texel_size(geos, size):
-    """Metres per texel of unwrapped `geos`: from the largest face that lies square to an axis
-    (its projection is undistorted)."""
-    best = None
-    for geo in geos:
-        for i, f in enumerate(geo.f):
-            if int(round(geo.part[f[0]])) in DEAD_PARTS or max(abs(c) for c in _face_normal(geo, i)) < 0.999:
-                continue
-            a, b, c = (geo.v[k] for k in f)
-            area = (b - a).cross(c - a).length
-            if best is None or area > best[0]:
-                q = _pixels(geo, i, size)
-                best = (area, (b - a).length / max(1e-9, math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1])))
-    return best[1]
+def _texel_size(geos):
+    """Metres per texel of unwrapped `geos`: 1 / the common scale unwrap chose."""
+    return geos[0].mask_texel
 
 
 LEVELS = (0, 128, 255)  # R of the three camo zones
@@ -547,7 +578,7 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     part = int(round(geo.part[geo.f[i][0]]))
     r = _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
-    bl = _wear(p, n, sharp[i], part)
+    bl = _wear(p, n, sharp[i], part, geo.nmode[i], step)
     al = 255 if geo.nmode[i] == "plate" else 0
     return (r, g, bl, al), p
 
@@ -558,7 +589,7 @@ def _raster(geos, kind, size, img, owner):
     Returns the number of texels two faces claim at points more than 2 cm apart (an overlap:
     unwrap splits folds, so 0)."""
     marks = MARKS.get(kind)
-    texel = _texel_size(geos, size)
+    texel = _texel_size(geos)
     print("paint_mask: %s, %.1f mm a texel" % (kind, 1000.0 * texel))
     clashes = 0
     small = []

@@ -380,6 +380,14 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         if (mask.data[4 * i + 2] > 0) b++;
       }
       const n = texels.size;
+      // the third tone lies inside the second: no painted texel of the base touches one of the third
+      // (an anti-aliased texel between 0 and 255 would read as the second tone)
+      let touching = 0;
+      for (const i of texels) {
+        if (zoneOf(mask.data[4 * i]) !== 0) continue;
+        for (const j of [i + 1, i - 1, i + 512, i - 512]) if (texels.has(j) && zoneOf(mask.data[4 * j]) === 2) touching++;
+      }
+      assert.ok(touching <= 0.001 * n, `${name}: ${touching} base texels next to third-tone texels`);
       const share = counts.map((c) => c / n);
       console.log(`# ${name}: ${n} painted texels, camo zones ${share.map((v) => (100 * v).toFixed(1)).join(' / ')} %, `
         + `markings dark ${(100 * gDark / n).toFixed(1)} % light ${(100 * gLight / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
@@ -389,6 +397,17 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
         assert.ok(g / n >= 0.75, `${name}: markings stay subtle, G 128 on ${(100 * g / n).toFixed(1)} %`);
         assert.ok(gDark > 0 && gLight > 0, `${name}: panel lines (darker) and a painted marking (lighter)`);
         assert.ok(b / n >= 0.02 && b / n <= 0.4, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
+        // chips are flakes a few texels across with soft (anti-aliased) rims, not lone texel squares
+        let chips = 0, lone = 0, soft = 0;
+        for (const i of texels) {
+          const v = mask.data[4 * i + 2];
+          if (v > 70 && v < 205) soft++;
+          if (v < 205) continue;
+          chips++;
+          if (![i + 1, i - 1, i + 512, i - 512].some((j) => texels.has(j) && mask.data[4 * j + 2] > 70)) lone++;
+        }
+        assert.ok(chips > 0 && lone <= 0.05 * chips, `${name}: ${lone} of ${chips} chip texels stand alone`);
+        assert.ok(soft >= 0.2 * chips, `${name}: ${soft} soft rim texels for ${chips} chip texels`);
       }
     }
   });
