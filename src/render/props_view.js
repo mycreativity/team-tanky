@@ -546,6 +546,8 @@ export async function loadImpostorAtlas() {
   }
 }
 
+const IMPOSTOR_LOD_BIAS = -0.6; // mipmap bias of the atlas fetches
+
 const IMPOSTOR_VERTEX_PARS = /* glsl */ `
 attribute vec4 aImpPos;   // where the model's origin goes (x, y, z), scale
 attribute vec3 aImpRot;   // cos rot, sin rot, kind (atlas index)
@@ -627,6 +629,8 @@ vec3 impSurface;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
   uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
 #endif
+// a little sharper than trilinear: four views are blended, which softens on its own
+vec4 impTex(sampler2D t, vec2 uv) { return texture2D(t, uv, ${IMPOSTOR_LOD_BIAS.toFixed(2)}); }
 vec3 impOct(vec2 e) {
   vec2 u = e * 2.0 - 1.0;
   vec3 n = vec3(u.x, 1.0 - abs(u.x) - abs(u.y), u.y);
@@ -638,8 +642,8 @@ vec3 impOct(vec2 e) {
 const IMPOSTOR_SAMPLE = /* glsl */ `
   {
     vec2 uv = vImpUv * uImpCell;
-    vec4 c0 = texture2D(uImpColor, vImpCellA.xy + uv), c1 = texture2D(uImpColor, vImpCellA.zw + uv);
-    vec4 c2 = texture2D(uImpColor, vImpCellB.xy + uv), c3 = texture2D(uImpColor, vImpCellB.zw + uv);
+    vec4 c0 = impTex(uImpColor, vImpCellA.xy + uv), c1 = impTex(uImpColor, vImpCellA.zw + uv);
+    vec4 c2 = impTex(uImpColor, vImpCellB.xy + uv), c3 = impTex(uImpColor, vImpCellB.zw + uv);
     vec4 wa = vImpW * vec4(c0.a, c1.a, c2.a, c3.a);
     float alpha = wa.x + wa.y + wa.z + wa.w;
     // coverage kept in the smaller mipmaps (the alpha test would thin the crowns out with distance)
@@ -647,8 +651,8 @@ const IMPOSTOR_SAMPLE = /* glsl */ `
     float mip = max(0.0, 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px)))));
     if (alpha * (1.0 + 0.25 * mip) < 0.5) discard;
     wa /= max(alpha, 1e-4);
-    vec4 n0 = texture2D(uImpNormal, vImpCellA.xy + uv), n1 = texture2D(uImpNormal, vImpCellA.zw + uv);
-    vec4 n2 = texture2D(uImpNormal, vImpCellB.xy + uv), n3 = texture2D(uImpNormal, vImpCellB.zw + uv);
+    vec4 n0 = impTex(uImpNormal, vImpCellA.xy + uv), n1 = impTex(uImpNormal, vImpCellA.zw + uv);
+    vec4 n2 = impTex(uImpNormal, vImpCellB.xy + uv), n3 = impTex(uImpNormal, vImpCellB.zw + uv);
     vec3 albedo = c0.rgb * wa.x + c1.rgb * wa.y + c2.rgb * wa.z + c3.rgb * wa.w;
     vec3 nl = normalize(impOct(n0.xy) * wa.x + impOct(n1.xy) * wa.y + impOct(n2.xy) * wa.z + impOct(n3.xy) * wa.w);
     float depth = (n0.z * wa.x + n1.z * wa.y + n2.z * wa.z + n3.z * wa.w) * 2.0 - 1.0;

@@ -9,10 +9,11 @@
   const t = window.tanky, gl = t.renderer.getContext(), px = new Uint8Array(4);
   document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; });
   const frames = (n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
-  const imp = t.props.impostorDistance;
+  const ab = typeof t.props.setImpostorDistance === 'function'; // the build before #87 has only its models
+  const imp = ab ? t.props.impostorDistance : Infinity;
   const impMeshes = t.props.group.children.filter((m) => m.name.startsWith('pine impostors'));
   const set = async (cfg) => {
-    t.props.setImpostorDistance(cfg === 'models' ? Infinity : imp);
+    if (ab) t.props.setImpostorDistance(cfg === 'models' ? Infinity : imp);
     for (const m of impMeshes) m.material.visible = cfg !== 'none';
     t.render(); await frames(4);
   };
@@ -31,7 +32,7 @@
     const r = { view: v === 'overview' ? 'overview' : v[2], width: Math.round(t.rig.viewWidth) };
     const acc = {};
     for (let k = 0; k < ROUNDS; k++) {
-      const order = k % 2 ? ['none', 'impostors', 'models'] : ['models', 'impostors', 'none'];
+      const order = !ab ? ['models'] : k % 2 ? ['none', 'impostors', 'models'] : ['models', 'impostors', 'none'];
       for (const cfg of order) {
         await set(cfg);
         acc[cfg] ??= { cached: [], redraw: [] };
@@ -46,6 +47,6 @@
     for (const [cfg, a] of Object.entries(acc)) r[cfg] = { calls: a.calls, tris: a.tris, cached: +median(a.cached).toFixed(2), redraw: +median(a.redraw).toFixed(2) };
     out.push(r);
   }
-  await set('impostors');
+  if (ab) await set('impostors');
   return { buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight], impostorDistance: imp, views: out };
 })()
