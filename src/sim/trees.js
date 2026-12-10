@@ -19,6 +19,9 @@
 // held (tank.felling = the id of the covering pine that is down last) until it is down. A pine already falling (a
 // chain) is just waited for.
 //
+// One tree model (issue #77, src/sim/destruction.js): every fall below is also written there as the tree's state
+// 'fallen' (with its plan), and a pine that is not standing there (blast-felled or shattered) is not felled again.
+//
 // A fall: match.felled gets {id, t, dx, dz} (start time, unit direction), match.fallen its id, and the event
 // {type: 'felled', id, t, dx, dz, x, z}. From then on it gives no cover (combat.js amongTrees) and blocks no sight
 // (it never did: sight.js TREES_BLOCK). Its cells reopen RULES.trees.fallTime seconds later (stepTrees, at the start of
@@ -38,6 +41,7 @@ import { RULES } from './rules.js';
 import { TANK_RADIUS, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
 import { circlesNear, fellTrees } from './structures.js';
+import { initDestruction, recordFall, treeStanding } from './destruction.js';
 
 const TREE_PREFIX = 'pine_';
 export const CHAIN_WIDTH = 1.5; // metres across the fall line (plus the next trunk's radius) a chain reaches
@@ -112,20 +116,32 @@ export function initTrees(match) {
   match.felled = []; // [{id, t, dx, dz}] every pine felled by a tank, a chain or a shell, in the order they began to fall
   match.fallen = new Set(); // their ids
   match.falls = []; // the ones not down yet: {id, p, down} (down: the match time its cells reopen)
+  initDestruction(match); // the one state of every tree (destruction.js): a fall below is recorded there too
   markFellable(match.nav, match.level, match.structures);
 }
 
 /** Pine `p` starts to fall at match time `t` along (dx, dz) (a unit vector); see the header. */
-function startFall(match, p, t, dx, dz) {
+export function startFall(match, p, t, dx, dz) {
+  recordFall(match, p, t, dx, dz); // the tree's state: fallen (destruction.js)
   match.felled.push({ id: p.id, t, dx, dz });
   match.fallen.add(p.id);
   match.falls.push({ id: p.id, p, down: t + RULES.trees.fallTime });
   match.events.push({ type: 'felled', id: p.id, t, dx, dz, x: p.x, z: p.z });
 }
 
-/** Whether pine `p` may still be felled: fellable, standing, not already falling, not cleared by a building. */
+/**
+ * A pine a blast shattered (destruction.js) is down at `t`: no cover, its cells reopen then (stepTrees). No fall to
+ * show, so no 'felled' entry; the destruction state tells the view.
+ */
+export function shatterDown(match, p, t) {
+  if (!match.fallen || match.fallen.has(p.id)) return;
+  match.fallen.add(p.id);
+  match.falls.push({ id: p.id, p, down: t });
+}
+
+/** Whether pine `p` may still be felled: fellable, standing (not broken by a blast), not already falling, not cleared by a building. */
 function standing(match, p) {
-  return isFellable(match.level, p) && !match.fallen.has(p.id) && !match.nav.felled?.has(p.id);
+  return isFellable(match.level, p) && treeStanding(match, p.id) && !match.fallen.has(p.id) && !match.nav.felled?.has(p.id);
 }
 
 /** Pine `p` falls at `t` along (dx, dz), and the pines in its fall line after it (the chain, see the header). */

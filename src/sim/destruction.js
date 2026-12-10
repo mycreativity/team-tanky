@@ -1,0 +1,262 @@
+// Destruction rules (issue #77; design: wiki "Spec-Destruction"): what a blast or a collision breaks, and what it leaves
+// behind. Pure JavaScript (no DOM, no Three.js), part of the match: `match.destruction`, made by trees.js initTrees.
+//
+// One model of the trees. Issue #33's felling (trees.js: a Bison pushing a pine over, a chain, a missed shell) writes
+// its falls here too (trees.js startFall -> recordFall), so a tree has exactly one state, in `match.destruction.things`;
+// match.felled / match.fallen / match.falls stay what they were: the event record, the "no cover" set and the timer that
+// reopens a down tree's navigation cells (stepTrees). A blast that fells or shatters a tree goes through the same timer.
+//
+// State ladders (a state only ever moves down its list; `advance` refuses any other move):
+//   tree  TREE_STATES   standing, stripped, bare, fallen, crushed, shattered
+//   bush  BUSH_STATES   standing, burnt, gone                 (stored here; the blast rules for them come with issue #82)
+//   rock  ROCK_STATES   intact, cracked, rubble               (a formation; the hit counting comes with issue #82)
+// A thing with no entry is in the first state of its ladder, so an untouched island holds nothing.
+//
+// A tree's record: {kind: 'tree', i (index in level.props), state, off (bitmask of the CLUMPS crown clumps that are
+// gone), scorch (bearing of the last blast it stood facing, or null), fall (null, or the plan of its fall, see below)}.
+// Clump k of tree i sits at the bearing clumpBearing(game, i, k) round the crown, so "the side facing the blast" is
+// the clumps within a quarter turn of the bearing to it.
+//
+// Decide at once, show over time. detonate(game, x, z, size) settles everything in the call: the crater, every tree's
+// new state, the clumps that come off, the fall plan {t, delay, dx, dz, yaw, lieX, lieZ, dur} (it starts `delay` seconds
+// after the blast, nearest tree first, over about a second; the trunk will lie centred on (lieX, lieZ) along `yaw`) and
+// where each piece of debris lands (`debris`: {tree, clump (-1 for a splinter), kind, x, z, y, yaw, t, delay}, which
+// stays for the whole game). The view only plays it out. All of it can be rebuilt from the state alone.
+//
+// Blast zones, in crater radii R from the centre of the blast to the tree's centre (R = DESTRUCTION[size].r):
+//   up to 1.2   shattered: a splintered stump and splinters;
+//   up to 2.5   snapped: falls away from the blast (within 25 degrees, DESTRUCTION.snapSpread is the draw's half range),
+//               the crown loses nearly all its clumps; a fallen or shattered tree is not touched again, a stripped or
+//               bare one falls the same way;
+//   up to 4     stripped: clumps on the side facing the blast come off, the more of them the closer the tree stands, and
+//               that side is scorched. Stripped again it loses more, and becomes bare when only BARE_AT clumps are left.
+// A tree that is already further down the ladder than its zone prescribes stays where it is: nothing is ever restored.
+//
+// Seeded: every random choice is drawn from a stream of (match.seed, the number of this blast, the tree's index), so
+// the same blasts on the same seed give the same state, whatever else happened, and replay() of a list of blasts
+// rebuilds it. match.rng is never touched. A blast costs time in proportion to the trees near it only; there is no cap.
+//
+// The blast also adds a crater {x, z, r, depth, size} to match.craters (the list combat.js keeps) and a 'crater' event.
+// Digging the ground, the 3 m limit and the navigation are issue #78's; fall events are trees.js's 'felled' events.
+
+import { circlesNear } from './structures.js';
+import { hash2, mulberry32, DEFAULT_SEED } from './rng.js';
+import { sampleHeight } from '../world/level.js';
+import { shatterDown, startFall } from './trees.js';
+import { RULES } from './rules.js';
+
+export const TREE_STATES = ['standing', 'stripped', 'bare', 'fallen', 'crushed', 'shattered'];
+export const BUSH_STATES = ['standing', 'burnt', 'gone'];
+export const ROCK_STATES = ['intact', 'cracked', 'rubble'];
+const LADDERS = { tree: TREE_STATES, bush: BUSH_STATES, rock: ROCK_STATES };
+
+export const CLUMPS = 12; // numbered foliage clumps of every tree model
+export const BARE_AT = 3; // a stripped tree with this many clumps or fewer left becomes bare
+export const TREE_HEIGHT = 8; // metres at scale 1: how far a fallen tree reaches (half of it to the centre of the trunk)
+export const DESTRUCTION = {
+  small: { r: 2.5, depth: 0.8 }, // crater about 5 m across, 0.8 m deep
+  large: { r: 5, depth: 1.8 }, // about 10 m across, 1.8 m deep
+  zones: { shatter: 1.2, snap: 2.5, strip: 4 }, // multiples of the crater radius
+  snapSpread: 20 * Math.PI / 180, // a snapped tree falls within this of straight away (the limit is 25 degrees)
+  fallSpan: 1, // seconds over which the trees of one blast start to fall, nearest first
+};
+
+const ALL = (1 << CLUMPS) - 1;
+const isTree = (p) => p.kind.startsWith('pine_');
+const popcount = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
+const TAU = Math.PI * 2;
+
+/** The destruction state of a new match (called by trees.js initTrees). */
+export function initDestruction(match) {
+  match.destruction = { n: 0, log: [], things: new Map(), debris: [] }; // n blasts so far; log: [{x, z, size}] for replay
+  match.craters ??= [];
+}
+
+const dOf = (game) => game.destruction ?? (initDestruction(game), game.destruction);
+const seedOf = (game) => game.seed ?? DEFAULT_SEED;
+const stream = (seed, a, b) => mulberry32((hash2(seed, a, b) * 4294967296) >>> 0);
+
+const indexCache = new WeakMap(); // level.props -> Map id -> index
+const indexOf = (game, id) => {
+  let m = indexCache.get(game.level.props);
+  if (!m) { m = new Map(); game.level.props.forEach((p, i) => m.set(p.id, i)); indexCache.set(game.level.props, m); }
+  return m.get(id);
+};
+
+/** The record of tree/bush/rock `id`, or null while it is untouched. */
+export const thingOf = (game, id) => game.destruction?.things.get(id) ?? null;
+
+/** The state name of thing `id` of `kind` ('tree', 'bush' or 'rock'). */
+export const stateOf = (game, kind, id) => thingOf(game, id)?.state ?? LADDERS[kind][0];
+
+/** The state name of tree `id`. */
+export const treeState = (game, id) => stateOf(game, 'tree', id);
+
+/** True while tree `id` stands (standing, stripped or bare): it can still be felled, and gives cover. */
+export const treeStanding = (game, id) => LADDERS.tree.indexOf(treeState(game, id)) <= 2;
+
+/**
+ * Moves thing `id` down its ladder to `state`. Returns true when it moved; a move to the same or an earlier state does
+ * nothing (false): the one place that guarantees nothing is ever restored. `kind` is 'tree', 'bush' or 'rock'.
+ */
+export function advance(game, kind, id, state) {
+  const ladder = LADDERS[kind], to = ladder.indexOf(state);
+  if (to < 0) throw new Error(`destruction: ${state} is not a ${kind} state`);
+  const d = dOf(game);
+  let rec = d.things.get(id);
+  if (!rec) {
+    if (to === 0) return false;
+    rec = kind === 'tree' ? { kind, i: indexOf(game, id), state: ladder[0], off: 0, scorch: null, fall: null } : { kind, state: ladder[0] };
+    d.things.set(id, rec);
+  }
+  if (to <= ladder.indexOf(rec.state)) return false;
+  rec.state = state;
+  return true;
+}
+
+/** The record of tree `p` (index `i`), made now (standing, nothing off) when it has none; the caller then advances it. */
+function treeRec(game, p, i) {
+  const d = dOf(game);
+  let rec = d.things.get(p.id);
+  if (!rec) { rec = { kind: 'tree', i, state: 'standing', off: 0, scorch: null, fall: null }; d.things.set(p.id, rec); }
+  return rec;
+}
+
+/** The bearing (radians) of foliage clump `k` of the tree with level index `i`, round its crown (fixed for the seed). */
+export const clumpBearing = (game, i, k) =>
+  hash2(seedOf(game), i, -1) * TAU / CLUMPS + k * TAU / CLUMPS + (hash2(seedOf(game) ^ 0x51ed, i, k) - 0.5) * 0.4;
+
+const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/** A fall plan: tree at (px, pz) falls along unit (dx, dz) from time t; `delay` seconds after the blast. */
+function planFall(game, p, t, delay, dx, dz) {
+  const reach = TREE_HEIGHT * (p.scale ?? 1) / 2;
+  return { t, delay, dx, dz, yaw: Math.atan2(dz, dx), lieX: p.x + dx * reach, lieZ: p.z + dz * reach, dur: RULES.trees.fallTime };
+}
+
+/**
+ * Records that pine `p` of the match falls from `t` along (dx, dz): trees.js startFall calls it for every fall of issue
+ * #33 (a tank, a chain, a missed shell). The tree moves to 'fallen' unless it already is (or lower); its crown stays.
+ */
+export function recordFall(game, p, t, dx, dz) {
+  if (!advance(game, 'tree', p.id, 'fallen')) return false;
+  thingOf(game, p.id).fall = planFall(game, p, t, 0, dx, dz);
+  return true;
+}
+
+/** Tree `id` was driven over while it lay: fallen -> crushed (issue #80). Returns true when it moved. */
+export const crushTree = (game, id) => thingOf(game, id)?.state === 'fallen' && advance(game, 'tree', id, 'crushed');
+
+/** Throws piece `kind` of tree `p` (clump `k`, -1 for a splinter) away from the blast: it lands, and stays. */
+function throwPiece(game, p, k, kind, bearing, rng, spread, delay, rec) {
+  const a = bearing + (rng() - 0.5) * spread, dist = (1.5 + rng() * 3.5) * (rec.sizeScale ?? 1);
+  const x = p.x + Math.cos(a) * dist, z = p.z + Math.sin(a) * dist;
+  dOf(game).debris.push({ tree: p.id, clump: k, kind, x, z, y: sampleHeight(game.level, x, z), yaw: rng() * TAU, t: game.time ?? 0, delay });
+}
+
+/** Drops every clump of `mask` that is still on tree `p` as debris and marks it gone. */
+function tearOff(game, p, rec, mask, away, rng, delay, scale) {
+  mask &= ~rec.off;
+  rec.sizeScale = scale;
+  for (let k = 0; k < CLUMPS; k++) if (mask & (1 << k)) throwPiece(game, p, k, 'clump', away, rng, 1.2, delay, rec);
+  delete rec.sizeScale;
+  rec.off |= mask;
+}
+
+function shatter(game, p, rec, away, rng, delay, scale) {
+  const lieing = rec.state === 'fallen' || rec.state === 'crushed';
+  tearOff(game, p, rec, ALL, away, rng, delay, scale);
+  rec.sizeScale = scale;
+  const n = 5 + Math.floor(rng() * 4);
+  for (let s = 0; s < n; s++) throwPiece(game, p, -1, 'splinter', away, rng, lieing ? TAU : 1.6, delay, rec);
+  delete rec.sizeScale;
+  advance(game, 'tree', p.id, 'shattered');
+  rec.fall = null;
+  shatterDown(game, p, (game.time ?? 0) + delay);
+}
+
+function snap(game, p, rec, away, rng, delay, scale) {
+  const a = away + (rng() * 2 - 1) * DESTRUCTION.snapSpread, dx = Math.cos(a), dz = Math.sin(a);
+  let left = ALL & ~rec.off, kept = 0;
+  for (let k = 0; k < CLUMPS; k++) if ((left & (1 << k)) && kept < 2 && rng() < 0.1) { left &= ~(1 << k); kept++; } // it may keep a clump or two
+  tearOff(game, p, rec, left, away, rng, delay, scale);
+  advance(game, 'tree', p.id, 'fallen');
+  rec.fall = planFall(game, p, (game.time ?? 0) + delay, delay, dx, dz);
+  startFall(game, p, rec.fall.t, dx, dz);
+}
+
+function strip(game, p, rec, bearing, f, rng, delay, scale) {
+  const facing = [];
+  for (let k = 0; k < CLUMPS; k++) if (!(rec.off & (1 << k)) && angDiff(clumpBearing(game, rec.i, k), bearing) <= Math.PI / 2) facing.push(k);
+  let mask = 0;
+  for (const k of facing) if (rng() < 0.15 + 0.7 * f) mask |= 1 << k;
+  if (!mask) { // something always comes off: the facing clump nearest the blast, else the nearest left at all
+    let best = -1, bd = Infinity;
+    for (let k = 0; k < CLUMPS; k++) {
+      if (rec.off & (1 << k)) continue;
+      const dd = angDiff(clumpBearing(game, rec.i, k), bearing);
+      if (dd < bd) { bd = dd; best = k; }
+    }
+    mask = 1 << best;
+  }
+  tearOff(game, p, rec, mask, bearing + Math.PI, rng, delay, scale);
+  rec.scorch = bearing;
+  const left = CLUMPS - popcount(rec.off);
+  if (left <= BARE_AT) { tearOff(game, p, rec, ALL, bearing + Math.PI, rng, delay, scale); advance(game, 'tree', p.id, 'bare'); }
+  else advance(game, 'tree', p.id, 'stripped');
+}
+
+/**
+ * A shell of `size` ('small' or 'large') lands at (x, z): the crater, and what the blast does to every tree within
+ * 4 crater radii, all decided now (see the header). `game` is a match. Returns {n, crater, trees: [{id, from, to}]}
+ * (the trees whose state changed, nearest first), so a caller can announce them.
+ */
+export function detonate(game, x, z, size) {
+  const spec = DESTRUCTION[size];
+  if (!spec || !spec.r) throw new Error(`detonate: size must be 'small' or 'large', got ${size}`);
+  const d = dOf(game), n = d.n++, R = spec.r, scale = size === 'large' ? 1.25 : 0.85;
+  d.log.push({ x, z, size });
+  const crater = { x, z, r: R, depth: spec.depth, size };
+  game.craters.push(crater);
+  game.events?.push({ type: 'crater', x, z, r: R });
+  const near = new Map();
+  for (const c of circlesNear(game.level, x, z, R * DESTRUCTION.zones.strip + 3)) if (isTree(c.p)) near.set(c.p, c.i);
+  const list = [];
+  for (const [p, i] of near) {
+    const dist = Math.hypot(p.x - x, p.z - z);
+    if (dist <= R * DESTRUCTION.zones.strip) list.push({ p, i, dist });
+  }
+  list.sort((a, b) => a.dist - b.dist || a.i - b.i);
+  const changed = [], seed = seedOf(game);
+  for (const { p, i, dist } of list) {
+    const before = treeState(game, p.id);
+    const rng = stream(seed, n, i);
+    const z0 = dist / R, away = dist > 1e-6 ? Math.atan2(p.z - z, p.x - x) : rng() * TAU;
+    const zones = DESTRUCTION.zones;
+    const delay = (z0 <= zones.shatter ? z0 / zones.shatter * 0.3 : 0.15 + Math.min(1, (z0 - zones.shatter) / (zones.snap - zones.shatter)) * (DESTRUCTION.fallSpan - 0.15));
+    const cur = LADDERS.tree.indexOf(before);
+    if (z0 <= zones.shatter) {
+      if (cur < 5) shatter(game, p, treeRec(game, p, i), away, rng, delay, scale);
+    } else if (z0 <= zones.snap) {
+      if (cur < 3) snap(game, p, treeRec(game, p, i), away, rng, delay, scale);
+    } else if (cur < 2) {
+      strip(game, p, treeRec(game, p, i), away + Math.PI, 1 - (z0 - zones.snap) / (zones.strip - zones.snap), rng, delay, scale);
+    }
+    const after = treeState(game, p.id);
+    if (after !== before) changed.push({ id: p.id, from: before, to: after });
+  }
+  return { n, crater, trees: changed };
+}
+
+/** Replays a list of blasts [{x, z, size}] on `game` (a fresh match of the same seed): the same state as the original. */
+export function replay(game, blasts) {
+  for (const b of blasts) detonate(game, b.x, b.z, b.size);
+  return game;
+}
+
+/** The whole destruction state as plain data (sorted by id), for saving or comparing. */
+export function snapshot(game) {
+  const d = dOf(game);
+  const things = [...d.things.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([id, r]) => ({ id, ...r }));
+  return JSON.parse(JSON.stringify({ n: d.n, things, craters: game.craters, debris: d.debris }));
+}
