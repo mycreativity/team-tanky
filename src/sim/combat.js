@@ -740,16 +740,29 @@ export function matchBusy(match) {
   const live = match.tanks.filter((t) => t.hp > 0);
   const combat = match.combat !== false;
   const wreckLeft = match.wrecks.some(salvageable);
-  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || t.turret !== t.heading) return true;
+  for (const t of live) if ((t.auto && wreckLeft) || t.fetch !== null || t.tow || t.repair || t.path || t.speed !== 0 || (combat && t.target !== null) || (isManual(t.kind) ? manualBusy(t) : t.turret !== t.heading)) return true;
   if (!combat) return false;
   if (hqEnemyInRange(match)) return true;
+  const fires = (k) => hasGun(k) && !isManual(k); // a Scorpion never fires by itself: an enemy in its range changes nothing
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
-    if (a.side === b.side || !hasGun(a.kind) && !hasGun(b.kind)) continue;
+    if (a.side === b.side || !fires(a.kind) && !fires(b.kind)) continue;
     const d = Math.hypot(a.x - b.x, a.z - b.z);
     if ((d <= effectiveRange(match, a, b) && seesNow(match, a, b)) || (d <= effectiveRange(match, b, a) && seesNow(match, b, a))) return true;
   }
   return false;
+}
+
+/**
+ * Whether a Scorpion (story 01, artillery.js) still changes by itself: a fire order or a volley, an unfold or fold under way (or one
+ * wanted), a reload counting down, or its pod not yet at rest (heading + PI while packed or folding; deployed it holds where it is).
+ * At rest, loaded and deployed or packed, it is still.
+ */
+function manualBusy(t) {
+  if (t.fire || t.volley || t.deploy === 1 || t.deploy === 3 || t.wantDeploy || t.reload > 0) return true;
+  if (t.deploy !== 0) return false;
+  const off = t.turret - (t.heading + Math.PI);
+  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 1e-6;
 }
 
 /** The live tank with this id, or null. */

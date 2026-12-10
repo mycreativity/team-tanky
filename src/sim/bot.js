@@ -66,25 +66,23 @@
 // its HQ or Workshop is a fact the policy sees; defend_base sends the fighting tanks at the raider nearest the building that was hit.
 // Repair (t40): a retreated tank below REPAIR_BELOW of its hp with no enemy within its range + REPAIR_SAFE metres (as last seen), and only when the money pays a full repair plus REPAIR_RESERVE, gets
 // {type: 'repair'} (the player's Repair button); it is then left alone until it is back, and is not asked again for REPAIR_RETRY s.
-// The Scorpion (story 01; kinds.js `manual`): not in the macro model (bot_brain.js MODEL_KINDS: the committed model was not retrained
-// for it), so a rule overlay plays it, on its own rng stream (artyRng), so the micro draws above are not shifted by it:
-//   - The upgrade: the model never sees a kind that needs level 2 (needsLevel2 counts MODEL_KINDS only), so the overlay upgrades its
-//     finished level-1 Workshop from ARTY_FROM s on, when money minus repair owed pays upgradeCost and the Scorpion's price (plus
-//     ARTY_RESERVE): an upgrade with no money left for the Scorpion buys nothing (island_03 tuning: base kills fell from 16 to 7 of 48).
-//   - Buying: with its Workshop at level 2 or more, no Scorpion alive or queued (ARTY_MAX), its build queue free and money minus repair
-//     owed at least its price plus ARTY_RESERVE, on a think whose macro tick ordered nothing: {type: 'buy', kind: 'artillery'}. It
-//     never saves for it (it buys from money the model left; island_03 tuning: dropping the model's buys to save for it, whenever
-//     2 units fought and no threat was near, cut base kills from 16 to 8 of 48), so against an equal bot it rarely affords one. The Rocket rack (Workshop level 3)
-//     once it has one and money for rackCost plus RACK_RESERVE.
-//   - Firing (manual only, as a player): loaded, no order pending and no volley flying, it is ordered to fire ({type: 'fire'}) at the
-//     best of what its side has seen: the middle of the largest group of enemy units in sight now (at least ARTY_GROUP within
-//     ARTY_GROUP_R of one another; seen by any unit, the scouts too), else, with no group, the enemy's last seen vital building: its
-//     HQ while it stands, else its seen standing Workshop (lastBuilding). Only points between minRange + ARTY_SPARE and range -
-//     ARTY_SPARE from it, so the order is never refused. A packed one unfolds first (artillery.js) and stays where it was built.
+// The Scorpion (story 01; kinds.js `manual`): the macro model plays it (schema version 2, bot_brain.js): upgrade_workshop (level 2
+// unlocks it; at level 2 with a Scorpion the Rocket rack), buy_scorpion, and fire_volley, which orders every own Scorpion that is ready
+// (artyReady: loaded, no order pending, no volley flying, not on the move, no enemy gun within ARTY_FLEE) to fire ({type: 'fire'}, manual
+// only, as a player) at the best of what its side has seen (artyTarget): the middle of the largest group of enemy units in sight now (at
+// least ARTY_GROUP within ARTY_GROUP_R of one another; seen by any unit, the scouts too), else the enemy's last seen vital building: its HQ
+// while it stands, else its seen standing Workshop (lastBuilding), with a little aim noise (artyRng, its own stream). Only points its side
+// sees right now (vision.js visibleTo, the same rule as a player's: owner, 9 December 2026) between minRange + ARTY_SPARE and range -
+// ARTY_SPARE from it, so the order is never refused. A packed one unfolds first (artillery.js).
+// Its spotter (story 04 scout): while it has a Scorpion, its first scout leaves the tour and holds SCOUT_FRONT m in front of the enemy HQ,
+// over the enemy's muster where a volley lands (falling back as a scout does when hit or threatened); the other scouts tour.
+// Rules the model has no action for (artyGuard, each think):
 //   - Safety: an enemy gun unit seen within ARTY_FLEE m sends it back towards its own HQ (it folds and drives).
 //   - Counter: an enemy Scorpion it sees (a volley reveals one for RULES.artillery.revealTime s) gets an attack order from its
 //     ARTY_HUNT nearest fighting units within ARTY_HUNT_R m that have no enemy in range.
-// `artillery: false` (createBot option) leaves the overlay out (tools/balance.mjs compares with and without).
+// `artillery: false` (createBot option; tools/balance.mjs --bots --no-artillery) masks buy_scorpion and fire_volley and the level-2
+// upgrade (nothing else needs level 2) and leaves artyGuard and the spotter out. Not the bot of before story 01: the retrained model
+// never saw this mode (island_03, 48 seeds: 3 base kills and 155 gun turrets, against the version-1 model's 8 base kills).
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -96,13 +94,13 @@ import { RULES } from './rules.js';
 import { mulberry32 } from './rng.js';
 import { baseOf, liveCount, orderMove, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy } from './match.js';
 import { KINDS } from './kinds.js';
-import { ACTION, ACTIONS, MODEL_KINDS, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
+import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
 import { orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
-export { BUGGY_MAX, SALVAGE_MAX, DEFEND_FOR };
+export { ARTY_MAX, BUGGY_MAX, SALVAGE_MAX, DEFEND_FOR };
 const BUGGY_RETRY = 60; // seconds before a dead scout is replaced
 const SCOUT_HOLD = 15; // seconds a scout holds a watch point
 const SCOUT_FLEE = 40; // metres: an enemy gun unit this close sends a scout back
@@ -115,8 +113,8 @@ import { effectiveRange, hasGun, isSoft, orderAttack } from './combat.js';
 import { hqId } from './hq.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
-import { STRUCTURES, isStructureId, liveStructure, sightBoxes, workshopLevel } from './structures.js';
-import { seesTank } from './vision.js';
+import { STRUCTURES, isStructureId, liveStructure, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
+import { seesTank, visibleTo } from './vision.js';
 
 export const THINK_EVERY = 1; // seconds between two thinks, about (THINK_JITTER on top)
 const THINK_JITTER = 0.4; // seconds drawn on top of THINK_EVERY each time, at most
@@ -148,10 +146,6 @@ const UPGRADE_RETRY = 30; // seconds between two upgrade tries
 export const STRIKE_WORKSHOP_SHARE = 1; // share of strikes that go for the enemy Workshop when it is known and on the way (story 06 tuned it to 0; story 11, the Workshop must fall too and the clock counts all building damage, island_03 bot duels seeds 1-24 ending by destruction: 0 gave 8, 0.3 5, 0.5 8, 0.7 8, 1 gave 9, every HQ kill then also taking the Workshop)
 const WS_ON_PATH = 60; // metres from the muster-to-enemy-HQ line within which the enemy Workshop counts as on the way
 const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a move point
-export const ARTY_MAX = 1; // Scorpions alive or queued at most
-export const ARTY_FROM = 240; // seconds into the match before the overlay upgrades its Workshop for a Scorpion (story 06: from minute 4)
-const ARTY_RESERVE = 0; // money left after the upgrade or the Scorpion
-const RACK_RESERVE = 150000; // money left after buying the Rocket rack (150K)
 const ARTY_GROUP = 2; // enemy units close together that make a group worth a volley
 const ARTY_GROUP_R = 12; // metres between the units of a group
 const ARTY_SPARE = 5; // metres inside minRange and range a fire point keeps (never refused)
@@ -171,7 +165,7 @@ const ARTY_HUNT_R = 150; // metres from it within which they are sent
  */
 export function createBot(side, { seed = 1, difficulty = 'normal', model = botModel(), policy = null, artillery = true } = {}) {
   const rng = mulberry32(seed);
-  const artyRng = mulberry32((seed ^ 0x5c0f1e5d) >>> 0); // the Scorpion overlay's draws (story 01): its own stream
+  const artyRng = mulberry32((seed ^ 0x5c0f1e5d) >>> 0); // the Scorpion's aim noise (story 01, fire_volley): its own stream
   const macroRng = mulberry32((seed ^ 0x9e3779b9) >>> 0); // the macro draws: their own stream, so micro draws never shift them
   let macroAt = null, lastMacroAt = -Infinity, wsHurtAt = -Infinity; // the next macro tick, the previous one, the last hit on its Workshop
   const toured = new Set(); // scouts sent on their tour (scout)
@@ -296,7 +290,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     prev = seenNow;
     // The memory: the enemies in sight, and the others where last seen, until SEEN_FOR, their wreck
     // (public, it keeps the tank's id) or a sight of them back in their bay.
-    for (const e of seenNow) { lastSeen.set(e.id, e); if (KINDS[e.kind]?.buyAt === 'workshop') heavySeenAt = now; }
+    for (const e of seenNow) { lastSeen.set(e.id, e); if (KINDS[e.kind]?.buyAt === 'workshop' && !KINDS[e.kind].manual) heavySeenAt = now; } // a Bison (not a Scorpion: no turret answers it)
     for (const [id, e] of lastSeen) if (now - e.at > SEEN_FOR) lastSeen.delete(id);
     for (const w of match.wrecks) lastSeen.delete(w.id);
     for (const t of match.tanks) if (t.side === foe && t.exit && !t.exit.arrived && seesTank(match, side, t)) lastSeen.delete(t.id);
@@ -317,7 +311,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const manual = salvage.filter((t) => !t.auto).map((t) => t.id);
     if (manual.length) orders.push({ type: 'auto', ids: manual, on: true, why: 'auto' });
 
-    for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id)) scoutStep(match, t, seenNow, now); }
+    // The spotter (story 01): with a Scorpion of its own, its first scout watches where the volleys land.
+    const spotter = artillery && mine.some((t) => t.kind === 'artillery') ? scouts[0] ?? null : null;
+    for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id) || t === spotter) scoutStep(match, t, seenNow, now, t === spotter); }
 
     const used = new Set(); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -342,17 +338,18 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
     // The macro tick (story 12): after the retreat step, so `fighting` counts only the tanks that still fight.
     if (now + 1e-9 >= macroAt) {
-      const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now });
+      const ready = artillery ? readyScorpions(match, mine, seenNow, foeHq) : [];
+      const f = macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready, spotter });
       const mask = maskOf(f), obs = observe(f, mask);
       let a = policy ? policy({ obs, mask, facts: f }) : model ? sample(runOnnx(model, obs), mask, RULES.bot[difficulty] ?? RULES.bot.normal, macroRng) : fallbackPolicy(mask);
       if (!mask[a]) a = ACTION.wait;
       lastMacroAt = now; macroAt = Math.max(macroAt + MACRO_EVERY, now); macros++;
       lastAction = ACTIONS[a];
-      const o = act(match, ACTIONS[a], now, scouts, foeHq);
+      const o = act(match, ACTIONS[a], now, scouts, foeHq, ready, ws);
       if (o) orders.unshift(o); // first, as a player's buy comes before his moves
-      spent = o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? RULES.structure.workshop.upgradeCost : 0;
+      spent = o?.type === 'buy' ? RULES.cost[o.kind] : o?.type === 'place' ? RULES.structure[o.kind].cost : o?.type === 'upgrade' ? upgradeCostAt(ws?.level ?? 1) : 0;
     }
-    if (artillery) spent += artyThink(match, { mine, seenNow, fighting, used, home, foeHq, now, spent }); // story 01: the Scorpion overlay
+    if (artillery) artyGuard(match, { mine, seenNow, fighting, used }); // story 01: the Scorpion's safety and the hunt for the enemy's
     // Repair: a retreated tank below REPAIR_BELOW of its hp, with no enemy near (as last seen), goes through the repair door (when it can pay).
     const unsafe = (t) => known.some((e) => Math.hypot(e.x - t.x, e.z - t.z) <= (RULES[t.kind].range || RULES.light.range) + REPAIR_SAFE);
     const hurt = combat.filter((t) => mem.get(t.id).role === 'retreat' && !used.has(t.id) && (KINDS[t.kind].buyAt === 'workshop' ? workshopLevel(match, side) > 0 : match.hqs[side].hp > 0) && t.hp < REPAIR_BELOW * RULES[t.kind].hp && !(repairRetryAt.get(t.id) > now) && !unsafe(t));
@@ -473,45 +470,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return orders.splice(0, MAX_ORDERS);
   }
 
-  /**
-   * The Scorpion overlay (see the header): its buy, the Rocket rack, its fire orders, its flight and the hunt for the enemy's. Pushes its
-   * orders (a buy or the rack first, as a player's buy) and returns what they cost.
-   */
-  function artyThink(match, { mine, seenNow, fighting, used, home, foeHq, now, spent }) {
-    const rule = RULES.artillery, own = mine.filter((t) => t.kind === 'artillery');
-    let cost = 0;
-    // Buying, and the Rocket rack.
-    const ws = (match.structures ?? []).find((k) => k.side === side && k.kind === 'workshop' && k.built >= 1 && !k.ruin) ?? null;
-    const alive = match.tanks.filter((t) => t.side === side && t.hp > 0 && t.kind === 'artillery').length;
-    const queued = [...(ws?.build?.queue ?? []), ...(ws?.build?.ready ?? [])].filter((k) => k === 'artillery').length;
-    const free = (match.money?.[side] ?? 0) - owed(match) - spent;
-    if (!spent && ws && ws.level === 1 && !(ws.upgrade > 0) && now >= ARTY_FROM && now >= upgradeAt && alive + queued < ARTY_MAX
-      && free >= RULES.structure.workshop.upgradeCost + RULES.cost.artillery + ARTY_RESERVE && now - threatAt >= THREAT_FOR) { // the Scorpion's price too: an upgrade alone buys nothing
-      upgradeAt = now + UPGRADE_RETRY;
-      orders.unshift({ type: 'upgrade', why: 'upgrade' });
-      cost += RULES.structure.workshop.upgradeCost;
-    } else if (!spent && ws && workshopLevel(match, side) >= 2 && alive + queued < ARTY_MAX && pendingCount(match, side) === 0
-      && liveCount(match, side) < RULES.unitCap && free >= RULES.cost.artillery + ARTY_RESERVE) {
-      orders.unshift({ type: 'buy', kind: 'artillery', why: 'buy' });
-      cost += RULES.cost.artillery;
-    } else if (!spent && ws && ws.level === 2 && !(ws.upgrade > 0) && alive > 0 && now >= upgradeAt && free >= RULES.structure.workshop.rackCost + RACK_RESERVE) {
-      upgradeAt = now + UPGRADE_RETRY;
-      orders.unshift({ type: 'upgrade', why: 'rack' });
-      cost += RULES.structure.workshop.rackCost;
-    }
-    for (const t of own) {
-      if (orders.length >= MAX_ORDERS) break;
-      // Safety first: an enemy gun unit close by sends it home (it folds and drives).
-      const threat = seenNow.some((e) => (hasGun(e.kind) || e.kind === 'artillery') && distTo(e, t) <= ARTY_FLEE);
-      if (threat) {
-        if (t.path) continue; // on its way already
-        const q = usable(match, t, jitter(retreatPoint(), 3), 14);
-        if (q && distTo(q, t) > ARTY_FLEE / 2) orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'arty-flee', kind: 'arty' });
-        continue;
-      }
-      if (t.reload > 0 || t.fire || t.volley || t.path || t.deploy === 3) continue; // reloading, an order pending, or on the move
-      const p = artyTarget(match, t, seenNow, foeHq);
-      if (p) orders.push({ type: 'fire', ids: [t.id], x: round(p.x), z: round(p.z), why: 'volley' });
+  /** The Scorpion rules the model has no action for (see the header): its flight from enemy guns and the hunt for the enemy's Scorpion. */
+  function artyGuard(match, { mine, seenNow, fighting, used }) {
+    for (const t of mine) {
+      if (t.kind !== 'artillery' || orders.length >= MAX_ORDERS || t.path || !artyThreat(t, seenNow)) continue; // on its way already, or safe
+      // An enemy gun unit close by sends it home (it folds and drives).
+      const q = usable(match, t, jitter(retreatPoint(), 3), 14);
+      if (q && distTo(q, t) > ARTY_FLEE / 2) orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'arty-flee', kind: 'arty' });
     }
     // The counter: an enemy Scorpion in sight (a volley reveals it) is hunted by the nearest fighting units with nothing in range.
     for (const e of seenNow) {
@@ -523,13 +488,26 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       orders.push({ type: 'attack', ids: hunters.map((t) => t.id), target: e.id, why: 'hunt' });
       for (const t of hunters) used.add(t.id);
     }
-    return cost;
   }
 
-  /** Where Scorpion `t` fires (see the header): a group of enemies in sight, else the enemy's HQ or its last seen vital building; null when none is in its range. */
+  /** An enemy gun unit (or Scorpion) seen within ARTY_FLEE m of Scorpion `t`. */
+  const artyThreat = (t, seenNow) => seenNow.some((e) => (hasGun(e.kind) || e.kind === 'artillery') && distTo(e, t) <= ARTY_FLEE);
+
+  /** The own Scorpions fire_volley would order now (see the header), each with its target (no aim noise yet) and whether that is a group. */
+  function readyScorpions(match, mine, seenNow, foeHq) {
+    const out = [];
+    for (const t of mine) {
+      if (t.kind !== 'artillery' || t.reload > 0 || t.fire || t.volley || t.path || t.deploy === 3 || artyThreat(t, seenNow)) continue;
+      const aim = artyTarget(match, t, seenNow, foeHq);
+      if (aim) out.push({ t, ...aim });
+    }
+    return out;
+  }
+
+  /** Where Scorpion `t` fires (see the header): {p, group}: a group of enemies in sight, else the enemy's HQ or its last seen vital building; null when none is in its range. */
   function artyTarget(match, t, seenNow, foeHq) {
     const rule = RULES[t.kind];
-    const ok = (p) => { const d = distTo(p, t); return d >= rule.minRange + ARTY_SPARE && d <= rule.range - ARTY_SPARE; };
+    const ok = (p) => { const d = distTo(p, t); return d >= rule.minRange + ARTY_SPARE && d <= rule.range - ARTY_SPARE && visibleTo(match, side, p.x, p.z); }; // as a player: only where its side sees now
     let best = null, bestN = ARTY_GROUP - 1;
     for (const e of seenNow) {
       const near = seenNow.filter((o) => distTo(o, e) <= ARTY_GROUP_R);
@@ -537,11 +515,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       const c = { x: near.reduce((a, o) => a + o.x, 0) / near.length, z: near.reduce((a, o) => a + o.z, 0) / near.length };
       if (ok(c)) { best = c; bestN = near.length; }
     }
-    if (best) return best;
+    if (best) return { p: best, group: true, ok };
     const b = foeHq.hp > 0 ? foeHq : lastBuilding(match, foeHq);
-    if (!b) return null;
-    const p = { x: b.x + (artyRng() * 2 - 1) * 2, z: b.z + (artyRng() * 2 - 1) * 2 }; // a little aim noise, as a player's tap
-    return ok(p) ? p : null;
+    return b && ok(b) ? { p: { x: b.x, z: b.z }, group: false, ok } : null;
   }
 
   /** The enemy's seen, standing vital structure nearest the muster (story 11: what is left to destroy once its HQ fell), or null. */
@@ -564,7 +540,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** The facts of this macro tick (bot_brain.js turns them into the observation and the mask): only what a player sees. */
-  function macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now }) {
+  function macroFacts(match, { ws, combat, fighting, scouts, known, foes, foeGuns, home, foeHq, now, ready, spotter }) {
     const own = {}, foeKinds = {};
     for (const t of match.tanks) if (t.side === side && t.hp > 0) own[t.kind] = (own[t.kind] ?? 0) + 1; // also those in a door
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
@@ -584,15 +560,22 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       ws: ws ? { built: ws.built, level: ws.level, upgrade: ws.upgrade } : null, wsLevel: workshopLevel(match, side), wsHadAt, siteless, turrets,
       foeWsSeen, foeBuildingsSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
-      buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id)).length, placeAt, upgradeAt,
+      buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id) && t !== spotter).length, placeAt, upgradeAt,
       placing: placingAt !== null && now - placingAt < PLACE_DROPPED, // an unsent order is dropped at the next think (createBotDriver)
-      needsLevel2: MODEL_KINDS.some((k) => KINDS[k].needLevel >= 2), // the upgrade unlocks something the model buys (story 01: the Scorpion is the overlay's, which upgrades for it)
+      needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
+      noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
     };
   }
 
   /** Carries out macro action `a` (ACTIONS): returns its order, or null (a posture or a scout send needs none; no site found). */
-  function act(match, a, now, scouts, foeHq) {
-    if (a.startsWith('buy_')) return { type: 'buy', kind: a.slice(4), why: 'buy' };
+  function act(match, a, now, scouts, foeHq, ready, ws) {
+    if (BUY_KIND[a]) return { type: 'buy', kind: BUY_KIND[a], why: 'buy' };
+    if (a === 'fire_volley') { // the first ready Scorpion (ARTY_MAX: one), a little aim noise as a player's tap
+      const { t, p, ok } = ready[0];
+      const q = { x: p.x + (artyRng() * 2 - 1) * 2, z: p.z + (artyRng() * 2 - 1) * 2 };
+      const at = ok(q) ? q : p;
+      return { type: 'fire', ids: [t.id], x: round(at.x), z: round(at.z), why: 'volley' };
+    }
     if (a === 'place_workshop' || TURRET_OF[a]) {
       placeAt = now + PLACE_RETRY;
       const o = pickSite(match, side, TURRET_OF[a] ?? 'workshop', TURRET_OF[a] ? 'front' : 'behind'); // the Workshop away from the enemy, turrets towards it
@@ -600,7 +583,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       if (o) placingAt = now; // ordered, not yet carried out (report clears it)
       return o ? { ...o, why: 'build' } : null;
     }
-    if (a === 'upgrade_workshop') { upgradeAt = now + UPGRADE_RETRY; return { type: 'upgrade', why: 'upgrade' }; }
+    if (a === 'upgrade_workshop') { upgradeAt = now + UPGRADE_RETRY; return { type: 'upgrade', why: ws?.level >= 2 ? 'rack' : 'upgrade' }; }
     if (a === 'defend_base') defendUntil = lastHit({ hqHurtAt, wsHurtAt }) + DEFEND_FOR; // DEFEND_FOR from the last hit (each further hit extends it)
     if (a === 'attack_enemy') { striking = true; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
@@ -621,12 +604,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   }
 
   /** One think of one scout: hold, move on, or fall back. Only ever a move order: a scout is never sent to attack. */
-  function scoutStep(match, t, seenNow, now) {
-    const s = scout.get(t.id) ?? scout.set(t.id, { i: -1, going: false, sentAt: -Infinity, holdUntil: -Infinity, hp: t.hp, cool: -Infinity }).get(t.id);
+  function scoutStep(match, t, seenNow, now, spot = false) {
+    const s = scout.get(t.id) ?? scout.set(t.id, { i: -1, going: false, sentAt: -Infinity, holdUntil: -Infinity, hp: t.hp, cool: -Infinity, spot }).get(t.id);
+    if (s.spot !== spot) { s.spot = spot; s.i = -1; s.going = false; s.holdUntil = -Infinity; } // off its tour to spot, or back on it
     const hit = t.hp < s.hp, threat = seenNow.some((e) => hasGun(e.kind) && distTo(e, t) <= SCOUT_FLEE);
     s.hp = t.hp;
     if (s.going && !t.path && now - s.sentAt > 3) { s.going = false; s.holdUntil = now + SCOUT_HOLD; } // arrived (or the move ended)
-    const pts = watchPoints(match);
+    const pts = spot ? [watchPoints(match).at(-1)] : watchPoints(match); // spotting: only the point in front of the enemy HQ
     let send = false;
     if ((hit || threat) && now >= s.cool) { s.i = Math.max(-1, Math.min(s.i, pts.length - 1) - 1); s.cool = now + 5; send = true; }
     else if (!s.going && now >= s.holdUntil) { s.i = (s.i + 1) % pts.length; send = true; }

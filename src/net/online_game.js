@@ -109,7 +109,8 @@ import { ownBuildingHit, workshopNews } from '../ui/moments.js';
 import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
-import { isLocked } from '../ui/buy_panel.js';
+import { isLocked, ownedOf } from '../ui/buy_panel.js';
+import { AIM_NOTES, AIM_NOTE_S, aimRefusal, aimRings, createAimHexes } from '../ui/aim.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -166,7 +167,14 @@ export function createOnline(level, stage, terrain, models, wear, {
   let structures = [];
   let placing = null, ghost = null, badUntil = 0, selStructure = null;
   let aim = null, lastAim = null; // story 01 (lastAim: the ids of the last fire order sent, for aim mode again on a refusal): the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
-  const optCtx = { aiming: false }; // the options bar's context, reused every frame
+  const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
+  let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
+  const rings = [], aimed = [], noRings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings), the aimed Scorpions
+  const aimHexes = createAimHexes(level), snapAt = { x: 0, z: 0 }; // story 01: the targetable hexes while aiming (grid_overlay.js aim mode)
+  const aimSource = { level, tanks: null, hqs: null, structures: null }; // what the page knows, for vision.js (reused)
+  let aimHexesShown = false;
+  /** Story 01: the line says why an aimed tap was refused (ui/aim.js AIM_NOTES). */
+  const aimNote = (reason) => { if (AIM_NOTES[reason]) { optCtx.aimNote = AIM_NOTES[reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; } };
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
@@ -314,6 +322,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onConnection(open) {
       connected = open;
+      if (!open) aim = null; // story 01: no aim mode without a connection (the camera glides back, a phone's zoom limit returns)
       showLobby();
     },
     onWelcome(msg) {
@@ -321,6 +330,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       side = msg.side ?? null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
+      if (state !== 'playing') aim = null; // story 01: the match over, a move to another island, a lobby: no aim mode
       nextLevel = state === 'ended' && isLevel(msg.nextLevel) ? msg.nextLevel : null;
       rematch = msg.rematch ?? null;
       matchLevel = msg.level ?? null;
@@ -360,7 +370,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         return;
       }
       if (msg.buy || msg.upgrade) { cues?.fire('refused'); requestRender(); return; } // a buy or upgrade the server refused: no point to mark
-      if (msg.fire && lastAim?.some((id) => selection.has(id))) aim = lastAim; // story 01: a refused fire point (off the island, out of range): aim again
+      if (msg.fire && lastAim?.some((id) => selection.has(id))) { aim = lastAim; aimNote(msg.reason); } // story 01: a refused fire point (off the island, in the fog, too close): aim again, the line says why
       cues?.fire('refused'); // the move cue played at the tap; the server's answer comes later
       hints?.event('refused');
       tanks.showOrder({ x: msg.x, z: msg.z, ok: false });
@@ -503,6 +513,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     fire(ids, on) { aim = on && seated() && state === 'playing' && !result ? ids.slice() : null; cues?.fire(aim || !on ? 'button' : 'refused'); },
     /** Leaves aim mode (Escape). */
     aimCancel() { aim = null; },
+    /** True while [Fire] waits for the fire point (the hint line hides). */
+    get aiming() { return aim !== null && connected && state === 'playing'; }, // story 01: main.js zooms out while this holds
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
     deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */
@@ -613,8 +625,16 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
-        if (aim && (f.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
+        if (aim && (f.result || !connected || state !== 'playing' || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection, the match or the connection: no aim mode
         optCtx.aiming = !!aim;
+        if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
+        aimed.length = 0;
+        if (aim) for (const u of units) if (u.side === side && u.hp > 0 && aim.includes(u.id)) aimed.push(u);
+        tanks.setAimRings(aim ? aimRings(aimed, rings) : noRings);
+        if (aim) {
+          aimSource.tanks = units; aimSource.hqs = hqs; aimSource.structures = structures;
+          if (aimHexes.fill(aimSource, side, aimed, performance.now() / 1000)) { if (aimHexesShown) terrain?.refreshAimHexes?.(); else { terrain?.setAimHexes?.(aimHexes); aimHexesShown = true; } }
+        } else if (aimHexesShown) { terrain?.setAimHexes?.(null); aimHexes.clear(); aimHexesShown = false; }
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
         if (play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '', optCtx)) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
@@ -645,8 +665,12 @@ export function createOnline(level, stage, terrain, models, wear, {
         else { cues?.fire('refused'); if (ghost) badUntil = nowS() + REFUSED_FOR; }
         return;
       }
-      if (aim) { // story 01: aim mode, the tap on the ground is the fire point (also under the fog; the server checks the island and the range)
+      if (aim) { // story 01: aim mode, the tap on the ground is the fire point: only ground its side sees now, minRange out (checked here from what the page knows, again by the server)
         if (!ground) return;
+        const source = { level, tanks: units, hqs, structures }, own = units.filter((u) => u.side === side && aim.includes(u.id));
+        let why = aimRefusal(source, side, own, ground.x, ground.z);
+        if (why === 'fog' && aimHexes.snap(ground.x, ground.z, snapAt)) { ground = snapAt; why = aimRefusal(source, side, own, ground.x, ground.z); } // the fogged rim of a lit hex: its centre
+        if (why) { cues?.fire('refused'); tanks.showOrder({ x: ground.x, z: ground.z, ok: false }); aimNote(why); return; } // aim mode stays on
         const sent = client.send({ type: 'fire', ids: aim, x: ground.x, z: ground.z });
         cues?.fire(sent ? 'attack' : 'refused');
         tanks.showOrder({ x: ground.x, z: ground.z, ok: sent });
@@ -715,7 +739,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     buy(kind) {
       if (!seated() || state !== 'playing' || result) return;
       const lv = wsLevel();
-      if (isLocked(kind, lv)) { cues?.fire('refused'); return; } // story 06: the reason is on the button
+      if (isLocked(kind, lv, hqs[side].hp > 0, ownedOf(kind, units, side, build, buildWs))) { cues?.fire('refused'); return; } // story 06, 01 (one Scorpion): the reason is on the button
       const queued = (isWs(kind) ? buildWs : build)?.queue.length ?? 0;
       const ok = buyStateInto(money[side], liveOf(units, side) + pendingOf(build, buildWs), kind, _buy, queued, lv, hqs[side].hp > 0).state === 'ready' && client.send({ type: 'buy', kind });
       cues?.fire(ok ? 'buy' : 'refused');

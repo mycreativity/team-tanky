@@ -12,7 +12,7 @@
 // goes backwards (it waits instead) until the next reset.
 //
 // Sampling at render time `rt`:
-//   - between two snapshots a and b (a.t <= rt < b.t): positions, hp and mud linearly, heading
+//   - between two snapshots a and b (a.t <= rt < b.t): positions, hp, mud and a Scorpion's unfold linearly, heading
 //     and turret along the shortest angle (across +-pi). A tank only in b is drawn as in b; a
 //     tank only in a (destroyed) is held as in a until b's time, then gone.
 //   - two snapshots more than `gap` apart in match time (the server or the tab stalled) are not

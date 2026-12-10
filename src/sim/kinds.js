@@ -6,6 +6,7 @@
 // code:  track stamp code (1..15), never reused
 // engine / shot: which engine loop pair / shot sound the kind uses (salvage has no loop: see soundscape.js)
 // manual: true = fires only on a fire order at a ground point (the Scorpion), never on its own
+// max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 export const KINDS = {
@@ -15,7 +16,7 @@ export const KINDS = {
   buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
   // The Scorpion (story 01, src/sim/artillery.js): manual rocket artillery. `manual`: it never aims or fires by itself and takes no
   // attack order (combat.js hasGun is false for it); it fires a volley only at a ground point the player orders (orderFire).
-  artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true },
+  artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
 };
 // The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.
 export const STRUCTURE_SHOTS = { gunTurret: { shot: 'heavy', rate: 1.1 }, rocketTurret: { shot: 'rocket', rate: 1 } };

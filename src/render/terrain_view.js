@@ -1058,6 +1058,14 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     setDefine('TERRAIN_PLACE', !!list?.length);
   }
 
+  /** Aim mode (story 01): the targetable hexes table (ui/aim.js createAimHexes) or null (off); grid_overlay.js setAim. */
+  function setAimHexes(table) {
+    gridOverlay.setAim(table);
+    setDefine('TERRAIN_AIM', !!table);
+  }
+  /** The aim table was refilled: upload it again. */
+  function refreshAimHexes() { gridOverlay.refreshAim(); }
+
   /** The ghost's x, z (null: none), where the placement hexes show strongest (grid_overlay.js). */
   function setPlacementFocus(x, z) { gridOverlay.setPlacementFocus(x, z); }
 
@@ -1079,5 +1087,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, heightRange: range, wear };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear };
 }

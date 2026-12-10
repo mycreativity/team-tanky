@@ -154,6 +154,12 @@ export function createSelection({ hitRadiusPx = 28, doubleTapMs = 350 } = {}) {
       lastTap = null; lastGround = null;
     },
 
+    /** Sets the selection to `ids` (the sandbox's debug hook, for screenshots). */
+    set(ids) {
+      selected = [...ids];
+      lastTap = null; lastGround = null;
+    },
+
     /** Drops selected ids that are no longer live tanks of `side`. */
     prune,
   };

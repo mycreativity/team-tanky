@@ -1,12 +1,20 @@
 // The teacher (story 12): the scripted macro rules the computer player had before its learned policy, kept only to record
 // imitation data (tools/ai/record.mjs). Never used in the game: src/sim/bot.js asks ai/rts_bot.onnx. teacher(facts, mask)
 // returns an action index (bot_brain.js ACTIONS) from the facts bot.js gathers each macro tick; a choice the mask forbids is wait.
-// One action per tick, by priority: defend a hit base, start the strike, build (Workshop, upgrade, turret), buy, send the scouts.
+// One action per tick, by priority: defend a hit base, start the strike, fire a Scorpion volley, build (Workshop, upgrade, Rocket rack,
+// turret), buy, send the scouts.
+// The Scorpion (story 01, schema version 2; owner decision on #35, 9 December 2026: dearer, one a side, fires only at ground its side
+// sees): from UPGRADE_AT, with a Hare to spot for it, it upgrades a level-1 Workshop once it has upgradeCost, then lets the Scorpion
+// take the place of its next Bison: it holds that Bison buy until it has the Scorpion's price, buys the Scorpion (again after it is
+// lost), fires every volley it may, and buys the Rocket rack once it has a Scorpion and rackCost plus RACK_RESERVE. It never saves
+// otherwise. Measured on island_03 (seeds 1-48, old opening, the teacher itself): saving for it from minute 4 with any army bought
+// 98-109 Scorpions and ended 0-2 duels by a base kill (8 without the Scorpion); buying only from spare money bought none above a
+// price of 300; this rule at 450 from minute 7 bought 33 with 8 base kills (seeds 49-96: 28 and 3, 6 without the Scorpion).
 
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
 import { canAfford } from '../../src/sim/money.js';
-import { ACTION, BUGGY_MAX, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
+import { ACTION, ARTY_MAX, BUGGY_MAX, RECENT, SALVAGE_MAX, SAVE_HOLD, THREAT_FOR } from '../../src/sim/bot_brain.js';
 
 export const SALVAGE_AFTER = 20; // seconds into the match: the earliest first salvage buy
 const SALVAGE_WRECKS = 3; // wrecks that must lie on the map for a second salvage tank
@@ -16,10 +24,11 @@ const MIX = 2; // lights bought for each heavy
 const LOSING = 0.8; // own live health below this share of the enemy's: a heavy for each light
 const RESERVE = 50000; // money (50K; issue #32: money x1000) kept back after RESERVE_AFTER (and for the upgrade and turrets)
 const RESERVE_AFTER = 60; // seconds into the match from which RESERVE is kept back
-export const UPGRADE_AT = 240; // seconds into the match: the earliest Workshop upgrade
+export const UPGRADE_AT = 420; // seconds into the match: the earliest Workshop upgrade (the mask allows it from 240; earlier cost base kills)
 const TURRET_AT = 300; // seconds into the match: turrets even without a Workshop
-const TURRET_HURT = 60; // seconds after a hit on its HQ in which it builds turrets
+const TURRET_HURT = RECENT; // seconds after a hit on its HQ (and after an enemy seen near it: bot_brain.js threat_recent) in which it builds turrets
 const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the rocket turret
+const RACK_RESERVE = 150000; // money left after buying the Rocket rack (150K)
 
 /** The rule bot's macro choice for facts `f` (see the header). */
 export function teacher(f, mask) {
@@ -28,11 +37,16 @@ export function teacher(f, mask) {
   // Defend whenever it may (bot.js keeps it going while the base is hit).
   if (ok('defend_base')) return ACTION.defend_base; // the mask: hit in the last DEFEND_FOR s, a raider seen, not defending yet
   if ((f.fighting >= STRIKE_MIN || (now >= STRIKE_AT && f.fighting >= 2)) && ok('attack_enemy')) return ACTION.attack_enemy;
-  // Build: the Workshop once it has had a salvage tank, the upgrade from minute 4, turrets only while its HQ is being hit.
-  const ws = RULES.structure.workshop;
+  if (ok('fire_volley')) return ACTION.fire_volley; // story 01: every volley it may
+  // Build: the Workshop once it has had a salvage tank, the upgrade from UPGRADE_AT, the Scorpion once it has the price, the Rocket rack once it has one,
+  // turrets only while its HQ is being hit and an enemy was seen near it lately (story 01: not against a Scorpion's volleys, which no
+  // turret reaches; without this the teacher built 235 gun turrets in 48 duels instead of 29).
+  const ws = RULES.structure.workshop, scorpions = f.own.artillery ?? 0;
   if (f.everSalvage && calm && money >= ws.cost && ok('place_workshop')) return ACTION.place_workshop;
-  if (calm && now >= UPGRADE_AT && money >= ws.upgradeCost + RESERVE + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
-  if (hqUp && calm && (f.ws?.built >= 1 || now >= TURRET_AT) && now - f.hqHurtAt <= TURRET_HURT && f.turrets < RULES.turretCap) {
+  if (f.ws?.level === 1 && (f.own.buggy ?? 0) > 0 && calm && now >= UPGRADE_AT && money >= ws.upgradeCost + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
+  if ((f.own.buggy ?? 0) > 0 && ok('buy_scorpion')) return ACTION.buy_scorpion; // with a Hare to spot for it (it fires only at what its side sees)
+  if (f.ws?.level === 2 && scorpions > 0 && calm && money >= ws.rackCost + RACK_RESERVE + f.owed && ok('upgrade_workshop')) return ACTION.upgrade_workshop;
+  if (hqUp && calm && (f.ws?.built >= 1 || now >= TURRET_AT) && now - f.hqHurtAt <= TURRET_HURT && now - f.threatAt <= TURRET_HURT && f.turrets < RULES.turretCap) {
     const a = now - f.heavySeenAt <= TURRET_SEEN ? 'place_rocket_turret' : 'place_gun_turret';
     const kind = a === 'place_rocket_turret' ? 'rocketTurret' : 'gunTurret';
     if (money >= RULES.structure[kind].cost + RESERVE + f.owed && ok(a)) return ACTION[a];
@@ -65,6 +79,14 @@ function buyChoice(f, calm, hqUp) {
   if (KINDS[kind].buyAt === 'workshop' && f.wsLevel < KINDS[kind].needLevel) kind = 'light';
   if (rush || (!f.combat && !canAfford(money, kind))) kind = 'light';
   if (saving && !rush && f.combat) return null;
+  if (kind === 'heavy' && !rush && holdForScorpion(f, calm)) return null;
   const reserve = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
   return canAfford(money - reserve, kind) ? kind : null;
+}
+
+/** The Scorpion takes the place of the next Bison (see the header): a level-2 Workshop, a Hare, no Scorpion, from UPGRADE_AT, calm,
+ * and less than its price in hand. */
+export function holdForScorpion(f, calm) {
+  return calm && f.ws?.level >= 2 && (f.own.buggy ?? 0) > 0 && (f.own.artillery ?? 0) < ARTY_MAX && !f.noArtillery && f.now >= UPGRADE_AT
+    && f.money - f.owed < RULES.cost.artillery;
 }

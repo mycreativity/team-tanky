@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "macroEvery": 1.5,
   "model": {
     "file": "rts_bot.onnx",
@@ -281,58 +281,113 @@
     },
     {
       "index": 53,
+      "name": "own_artillery",
+      "doc": "own live Scorpions (also in a door) / ARTY_MAX"
+    },
+    {
+      "index": 54,
+      "name": "enemy_artillery",
+      "doc": "enemy Scorpions in sight or seen lately / 2"
+    },
+    {
+      "index": 55,
+      "name": "artillery_ready",
+      "doc": "1 when an own Scorpion is loaded, idle, safe and has a target in its range"
+    },
+    {
+      "index": 56,
+      "name": "afford_scorpion",
+      "doc": "1 when money minus repair owed pays a Scorpion"
+    },
+    {
+      "index": 57,
+      "name": "spare_upgrade_scorpion",
+      "doc": "1 when money minus owed pays the upgrade and a Scorpion"
+    },
+    {
+      "index": 58,
+      "name": "spare_rack",
+      "doc": "1 when money minus owed minus SPARE pays the Rocket rack"
+    },
+    {
+      "index": 59,
+      "name": "ws_rack",
+      "doc": "1 when the own Workshop has the Rocket rack (level 3)"
+    },
+    {
+      "index": 60,
+      "name": "threat_recent",
+      "doc": "enemy seen near the own HQ: 1 just now, 0 after RECENT s (story 01: a hit with no raider lately is a volley)"
+    },
+    {
+      "index": 61,
+      "name": "artillery_group",
+      "doc": "1 when the target of a ready Scorpion is a seen group of enemy units (else their HQ or last building)"
+    },
+    {
+      "index": 62,
       "name": "valid_buy_light",
       "doc": "1 when buy_light is valid now (the mask)"
     },
     {
-      "index": 54,
+      "index": 63,
       "name": "valid_buy_heavy",
       "doc": "1 when buy_heavy is valid now (the mask)"
     },
     {
-      "index": 55,
+      "index": 64,
       "name": "valid_buy_salvage",
       "doc": "1 when buy_salvage is valid now (the mask)"
     },
     {
-      "index": 56,
+      "index": 65,
       "name": "valid_buy_buggy",
       "doc": "1 when buy_buggy is valid now (the mask)"
     },
     {
-      "index": 57,
+      "index": 66,
       "name": "valid_place_workshop",
       "doc": "1 when place_workshop is valid now (the mask)"
     },
     {
-      "index": 58,
+      "index": 67,
       "name": "valid_upgrade_workshop",
       "doc": "1 when upgrade_workshop is valid now (the mask)"
     },
     {
-      "index": 59,
+      "index": 68,
       "name": "valid_place_gun_turret",
       "doc": "1 when place_gun_turret is valid now (the mask)"
     },
     {
-      "index": 60,
+      "index": 69,
       "name": "valid_place_rocket_turret",
       "doc": "1 when place_rocket_turret is valid now (the mask)"
     },
     {
-      "index": 61,
+      "index": 70,
       "name": "valid_defend_base",
       "doc": "1 when defend_base is valid now (the mask)"
     },
     {
-      "index": 62,
+      "index": 71,
       "name": "valid_attack_enemy",
       "doc": "1 when attack_enemy is valid now (the mask)"
     },
     {
-      "index": 63,
+      "index": 72,
       "name": "valid_scout",
       "doc": "1 when scout is valid now (the mask)"
+    },
+    {
+      "index": 73,
+      "name": "valid_buy_scorpion",
+      "doc": "1 when buy_scorpion is valid now (the mask)"
+    },
+    {
+      "index": 74,
+      "name": "valid_fire_volley",
+      "doc": "1 when fire_volley is valid now (the mask)"
     }
   ],
   "actions": [
@@ -383,6 +438,14 @@
     {
       "index": 11,
       "name": "scout"
+    },
+    {
+      "index": 12,
+      "name": "buy_scorpion"
+    },
+    {
+      "index": 13,
+      "name": "fire_volley"
     }
   ]
 }

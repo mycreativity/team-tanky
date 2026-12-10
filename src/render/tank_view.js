@@ -97,6 +97,7 @@ import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
+import { spreadAt } from '../sim/artillery.js';
 import { rectGrid, rectLoop } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
 import { levelCamoTones } from './camo_tones.js';
@@ -140,6 +141,7 @@ const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
+const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RING_SEGMENTS = 40;
 const HATCH_METRES = 1.1; // the spacing of a selection fill's diagonal lines
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
@@ -919,6 +921,9 @@ function createOccluders(level, buildings) {
   };
 }
 
+/** +1 or -1 from bit `k` of a hash of the wreck's id: which way its lying tilt leans. */
+function wreckSign(id, k) { return (Math.imul(id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1; }
+
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
@@ -967,12 +972,15 @@ export function createTankView(stage, level, models, opts = {}) {
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
   const both = [tanks, wrecks, towed];
-  const towSeen = new Set();
+  const towSeen = new Set(), _seen = new Set();
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
   const attacks = []; // {id, target, sight} of the selected tanks with an attack order (showRoutes)
   let attackCount = 0;
+  const fires = []; // {id, x, z, r} of the selected Scorpions with a pending fire order (story 01: the point and its scatter disc)
+  let aimRings = []; // story 01: [{x, z, r}] the min-range rings of the Scorpions being aimed (ui/aim.js aimRings)
+  let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
@@ -1066,6 +1074,8 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
+  // Scratch for the frame loop (update, poseWreck): the tank's pose, the tow's pose, the wreck record handed to poseWreck, the wreck's input and pose. No objects are allocated per frame; only V8's boxing of doubles remains.
+  const _pose = {}, _bk = {}, _bw = {}, _tp = {}, _tw = { id: 0, side: 0, kind: '', x: 0, z: 0, heading: 0, turret: 0 }, _wu = { x: 0, z: 0, heading: 0, turret: 0 }, _wp = {};
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
   /**
@@ -1076,21 +1086,22 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
-    const seen = new Set();
+    const seen = _seen; // reused
+    seen.clear();
     for (const u of units) {
       if (!(u.hp > 0)) continue;
       seen.add(u.id);
       let t = tanks.get(u.id);
       if (t && (t.side !== u.side || t.kind !== u.kind)) { disposeTank(t); t = null; }
       if (!t) { t = buildTank(u); tanks.set(u.id, t); }
-      const pose = tankPose(u, alpha, heightAt, t.size);
+      const pose = tankPose(u, alpha, heightAt, t.size, _pose);
       t.lod.position.set(pose.x, pose.y, pose.z);
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
       t.lod.updateMatrixWorld(true);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
-      const tp = towedPose(u, alpha);
+      const tp = towedPose(u, alpha, _tp);
       // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
       // is still turning (turretRate), so the jib lowers and the cable shows only as it comes round.
       const lifting = tp !== null && tp.lift < 1;
@@ -1110,14 +1121,15 @@ export function createTankView(stage, level, models, opts = {}) {
         for (const o of t.sils) o.visible = occ > 0;
       }
       if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
-      const b = bakeAt(level, pose.x, pose.z);
+      const b = bakeAt(level, pose.x, pose.z, _bk);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.material.userData.own.uFade.value = fadeOf ? fadeOf(u.id) : 1;
       t.material.userData.own.uMemory.value = u.memory ? 1 : 0;
       t.sky = b.sky;
       if (tp) {
-        const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
+        const w = _tw; // reused; buildTank and poseWreck keep nothing of it
+        w.id = u.tow.id; w.side = u.tow.side; w.kind = u.tow.kind; w.x = tp.x; w.z = tp.z; w.heading = tp.heading; w.turret = tp.turret;
         if (t.hook) { // the load hangs from the hook: it follows the crane's slew (the sim's pose is for a crane straight behind), eased in as the lift starts
           t.lod.updateMatrixWorld(true);
           t.hook.getWorldPosition(_hook);
@@ -1137,9 +1149,9 @@ export function createTankView(stage, level, models, opts = {}) {
         else if (tw.cable) tw.cable.visible = false;
       }
     }
-    for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); }
+    if (towed.size !== towSeen.size) for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); } // (every seen id is in towed: equal sizes, nothing to drop; no iterator per frame)
     towSeen.clear();
-    for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
+    if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
     updateMovers();
@@ -1254,20 +1266,20 @@ export function createTankView(stage, level, models, opts = {}) {
 
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
   function poseWreck(t, w, lift, blend = 1, rise = 0) {
-    const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
-    const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
+    _wu.x = w.x; _wu.z = w.z; _wu.heading = w.heading ?? 0; _wu.turret = w.turret ?? w.heading ?? 0;
+    const pose = tankPose(_wu, 1, heightAt, t.size, _wp);
     const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
     t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
     _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
     _qy.setFromAxisAngle(_up, -pose.heading);
-    const lr = sign(3) * WRECK.roll, lp = sign(7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
+    const lr = wreckSign(w.id, 3) * WRECK.roll, lp = wreckSign(w.id, 7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
     _qt.setFromEuler(lift ? _e.set(lr * (1 - blend), 0, lp + (lift - lp) * blend) : _e.set(lr, 0, lp));
     t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
-    for (const p of t.pivots) { p.rotation.set(sign(11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
+    for (const p of t.pivots) { p.rotation.set(wreckSign(w.id, 11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
     t.lod.updateMatrixWorld(true);
     t.drawn.set(pose.x, pose.y, pose.z);
     t.heading = pose.heading;
-    const b = bakeAt(level, pose.x, pose.z);
+    const b = bakeAt(level, pose.x, pose.z, _bw);
     t.material.userData.own.uBake.value.set(pose.y - sink, b.clear, b.sun, b.sky);
     t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
     t.sky = b.sky;
@@ -1343,6 +1355,16 @@ export function createTankView(stage, level, models, opts = {}) {
         for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(t.drawn.x, t.drawn.z, r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
       }
     }
+    for (const a of aimRings) { // story 01: no fire point inside: a dashed red ring at minRange round each Scorpion being aimed
+      const step = (Math.PI * 2) / AIM_RING.dashes;
+      for (let k = 0; k < AIM_RING.dashes; k++) m.arc(a.x, a.z, a.r, AIM_RING.minPx, AIM_RING.halfPx, REFUSED, AIM_RING.alpha, k * step, (k + 1 - AIM_RING.gap) * step);
+    }
+    for (let i = 0; i < fireCount; i++) {
+      const f = fires[i];
+      if (!selection.has(f.id)) continue;
+      const step = (Math.PI * 2) / ATTACK_RING.dashes;
+      for (let k = 0; k < ATTACK_RING.dashes; k++) m.arc(f.x, f.z, f.r, ATTACK_RING.minPx, ATTACK_RING.halfPx, TARGET, ATTACK_RING.alpha, k * step, (k + 1 - ATTACK_RING.gap) * step);
+    }
     for (const o of orders) {
       const spec = orderSpec(o);
       const k = (now - o.t0) / spec.seconds;
@@ -1378,6 +1400,13 @@ export function createTankView(stage, level, models, opts = {}) {
       selection = new Set(ids);
       drawGround();
     },
+    /** Story 01: the min-range rings while aiming ([{x, z, r}], ui/aim.js aimRings; [] none). Redraws only when they change. */
+    setAimRings(rings) {
+      const same = rings.length === aimRings.length && rings.every((a, i) => a.x === aimRings[i].x && a.z === aimRings[i].z && a.r === aimRings[i].r);
+      if (same) return;
+      aimRings = rings.map((a) => ({ ...a }));
+      drawGround();
+    },
     /** Feedback at a tapped point: a quick pale ring (ok) or a short red one (refused). */
     showOrder({ x, z, ok }) {
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
@@ -1388,11 +1417,17 @@ export function createTankView(stage, level, models, opts = {}) {
      * The routes to draw for the next update: units with `path` ([{x, z}], the points still to
      * drive) and `dest`; one with no path (arrived, or gave up: 'halted') shows none. Only
      * selected tanks show their route and destination ring. A unit with a `target` also puts
-     * the attack ring on that tank, dashed while its `sight` is false.
+     * the attack ring on that tank, dashed while its `sight` is false. A Scorpion with a pending `fire` ({x, z}, story 01)
+     * puts a dashed amber ring on that point, as wide as its scatter there (artillery.js spreadAt).
      */
     showRoutes(units) {
-      routeCount = 0; attackCount = 0;
+      routeCount = 0; attackCount = 0; fireCount = 0;
       for (const u of units) {
+        if (u.fire) { // a Scorpion's pending fire order: a dashed amber ring as wide as its scatter there
+          const f = fires[fireCount] ?? (fires[fireCount] = { id: 0, x: 0, z: 0, r: 0 });
+          f.id = u.id; f.x = u.fire.x; f.z = u.fire.z; f.r = spreadAt(Math.hypot(u.fire.x - u.x, u.fire.z - u.z));
+          fireCount++;
+        }
         if (u.target !== null && u.target !== undefined) {
           const a = attacks[attackCount] ?? (attacks[attackCount] = { id: 0, target: 0, sight: null });
           a.id = u.id; a.target = u.target; a.sight = u.sight ?? null;

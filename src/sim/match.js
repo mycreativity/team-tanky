@@ -296,7 +296,8 @@ export function orderMove(match, side, ids, x, z) {
 
 /**
  * The side buys a tank of `kind` (see the header): {ok: true, id} for the new tank, or
- * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'cap' | 'queue' | 'money'} (nothing changes). 'locked' (story 06): a kind bought at
+ * {ok: false, reason: 'ended' | 'kind' | 'locked' | 'max' | 'cap' | 'queue' | 'money'} (nothing changes). 'max' (story 01): the side already
+ * has KINDS[kind].max of the kind alive, queued or waiting to drive out (ownedCount). 'locked' (story 06): a kind bought at
  * the Workshop (KINDS[kind].buyAt) while the side has no finished, live Workshop of at least KINDS[kind].needLevel (an upgrade still
  * under way counts as level 1); also a kind bought at the HQ once the side's HQ fell (story 11). 'queue' counts the queue of the kind's own building only.
  */
@@ -305,6 +306,7 @@ export function orderBuy(match, side, kind) {
   if (!isKind(kind) || (side !== 0 && side !== 1)) return { ok: false, reason: 'kind' };
   if (KINDS[kind].buyAt === 'workshop' && workshopLevel(match, side) < KINDS[kind].needLevel) return { ok: false, reason: 'locked' };
   if (KINDS[kind].buyAt !== 'workshop' && match.hqs[side].hp <= 0) return { ok: false, reason: 'locked' }; // story 11: no HQ, no HQ kinds
+  if (KINDS[kind].max && ownedCount(match, side, kind) >= KINDS[kind].max) return { ok: false, reason: 'max' }; // story 01: one Scorpion a side
   if (liveCount(match, side) + pendingCount(match, side) >= RULES.unitCap) return { ok: false, reason: 'cap' };
   if (recordFor(match, side, kind).queue.length >= RULES.buildQueueMax) return { ok: false, reason: 'queue' };
   if (!canAfford(match.money[side], kind)) return { ok: false, reason: 'money' };
@@ -313,6 +315,17 @@ export function orderBuy(match, side, kind) {
   if (match.stats) { const st = match.stats[side]; st.bought++; st.boughtBy[kind]++; st.spent += RULES.cost[kind]; } // here, not from the event: a buy between steps lands before the step's events
   match.events.push({ type: 'queued', side, kind });
   return { ok: true, queued: recordFor(match, side, kind).queue.length };
+}
+
+/** Units of `kind` the side has: alive (also driving out or in a repair bay), queued, or built and waiting to drive out, at any building. */
+export function ownedCount(match, side, kind) {
+  let n = 0;
+  for (const t of match.tanks) if (t.side === side && t.hp > 0 && t.kind === kind) n++;
+  for (const s of [match.build[side], ...(match.structures ?? []).filter((k) => k.side === side && !k.ruin && k.build).map((k) => k.build)]) {
+    for (const q of s.queue) if (q === kind) n++;
+    for (const q of s.ready) if (q === kind) n++;
+  }
+  return n;
 }
 
 /** Live tanks of `side`. */

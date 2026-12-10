@@ -141,16 +141,21 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
   // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
   // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
-  const TEACHER_BASE = 13; // the teacher on seeds 1-48 (old opening, the story 17 level, issue #90's rising income): wins 19 / 29, 13 by destruction
+  // Story 01 (the Scorpion, merged with #90): the teacher with the Scorpion 17 / 31 with 7 base wins, without it 19 / 29 with 14; the
+  // retrained schema-2 model 21 / 27 with 10. Owner (10 December 2026): two values, the bar unchanged. TEACHER_BASE is what the
+  // teacher measures now (BOT_TEACHER=1 checks it); MODEL_BASE_BAR keeps #90's bar (its teacher 13, minus SLACK) so the bar is not
+  // lowered by the teacher's drop.
+  const TEACHER_BASE = 7; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion): wins 17 / 31, 7 by destruction
+  const MODEL_BASE_BAR = 13 - SLACK; // #90's teacher (13 base wins, without the Scorpion) minus SLACK: the bar the model must keep
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
-  assert.ok(base(model) >= TEACHER_BASE - SLACK, `the model no worse than its teacher: ${base(model)} vs ${TEACHER_BASE}`);
+  assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
   assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 and only with a Scorpion\'s money too (story 01), the model never', async () => {
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison (or a Scorpion) only after it; it upgrades only from minute 4 (the mask); without the Scorpion (`artillery: false`) never', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const { match, events, logs } = duel(level, 3, { maxTime: 800 });
   for (const side of [0, 1]) {
@@ -161,15 +166,18 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
     const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
     assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
-    assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
+    // Owner decision on #35 (10 December 2026): after the Workshop upgrade a Scorpion counts as well as a Bison (the teacher buys the
+    // Scorpion instead of its next Bison; on this seed side 1, losing, upgrades at about 420 s and buys a Scorpion, no Bison).
+    const heavyBuys = logs[side].filter((l) => l.order.type === 'buy' && (l.order.kind === 'heavy' || l.order.kind === 'artillery'));
+    assert.ok(heavyBuys.length > 0, `side ${side} buys a Bison (or, after the upgrade, a Scorpion) after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
   // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
   const { logs: plain } = duel(level, 3, { maxTime: 800, botOpts: { artillery: false } });
-  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'the model alone never upgrades');
+  assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
 });
 
-test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
+test('turrets (story 05): only once its HQ was hit (story 01: with an enemy seen near it lately, not by a far Scorpion\'s volleys), a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
   const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000K-money state)
@@ -188,7 +196,20 @@ test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-fa
     }
     return null;
   };
+  /** An enemy light seen 30 m from its HQ for one think, then gone; 21 s later all is calm again (THREAT_FOR). */
+  const raid = () => {
+    const hq = m.hqs[0], foe = m.hqs[1], d = Math.hypot(foe.x - hq.x, foe.z - hq.z);
+    const e = createTank({ id: m.nextId++, side: 1, kind: 'light', x: hq.x + (foe.x - hq.x) / d * 30, z: hq.z + (foe.z - hq.z) / d * 30 });
+    m.tanks.push(e);
+    const before = bot.decisions;
+    for (let i = 0; i < 400 && bot.decisions === before; i++) { bot.think(m); m.time += SIM_DT; }
+    m.tanks.splice(m.tanks.indexOf(e), 1);
+    m.time += 21;
+  };
   assert.equal(place(), null, 'no turret while its HQ is not hit');
+  damageHq(m, m.hqs[0], 10, hqId(1));
+  assert.equal(place(), null, 'hit with no enemy seen near (a Scorpion\'s volley from afar): no turret');
+  raid();
   damageHq(m, m.hqs[0], 10, hqId(1));
   const gun = place();
   assert.equal(gun?.kind, 'gunTurret');
@@ -197,13 +218,14 @@ test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-fa
   assert.ok(orderPlace(m, 0, gun.kind, gun.x, gun.z).ok, 'a site the match accepts');
   // a Bison in sight, outside the 60 m threat radius: the next one is a rocket turret
   const dx = (foe.x - hq.x) / Math.hypot(foe.x - hq.x, foe.z - hq.z), dz = (foe.z - hq.z) / Math.hypot(foe.x - hq.x, foe.z - hq.z);
+  raid();
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'heavy', x: hq.x + dx * 72, z: hq.z + dz * 72 }));
   damageHq(m, m.hqs[0], 10, hqId(1));
   m.time += 25;
   const rocket = place(6);
   assert.equal(rocket?.kind, 'rocketTurret');
   m.money[0] = 5000000;
-  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 25; }
+  for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); raid(); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 25; }
   assert.ok((m.structures ?? []).filter((k) => /Turret$/.test(k.kind) && !k.ruin).length <= RULES.turretCap);
 });
 
