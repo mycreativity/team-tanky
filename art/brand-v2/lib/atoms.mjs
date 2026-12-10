@@ -117,14 +117,14 @@ export function atomsPage(doc, dir) {
       doc.image(doc.asset(`img/appicon-${i + 1}.jpg`), { parent: small, x: 0, y: 0, width: 48, height: 48, mode: 'fill', name: 'Picture' });
       doc.text(dir, 'label', `${i + 1} · ${name}`, { parent: board, x, y: 1610, size: 10, color: c['text-dim'] });
     });
-    // 5: the chosen one, drawn as vectors: the emblem on dark steel (owner: concepts 2 and 4 together)
+    // 5: the chosen one, drawn as vectors: the traced silhouette of concept 2 on a hazard block (owner: no octagon)
     {
       const x = 48 + 4 * 220;
-      const big = doc.frame({ parent: board, name: 'App icon/Emblem', x, y: 1476, width: 120, height: 120, props: { clip: true, cornerRadius: 27, fills: [{ type: 'linearGradient', stops: ['#33373c', '#1b1d20'], from: [0.5, 0], to: [0.5, 1] }] } });
+      const big = doc.frame({ parent: board, name: 'App icon/Mark', x, y: 1476, width: 120, height: 120, props: { clip: true, cornerRadius: 27, fills: [{ type: 'linearGradient', stops: ['#33373c', '#1b1d20'], from: [0.5, 0], to: [0.5, 1] }] } });
       mark(doc, dir, big, 14, 14, 92);
-      const small = doc.frame({ parent: board, name: 'App icon/Emblem/48', x: x + 136, y: 1548, width: 48, height: 48, props: { clip: true, cornerRadius: 11, fills: [{ type: 'linearGradient', stops: ['#33373c', '#1b1d20'], from: [0.5, 0], to: [0.5, 1] }] } });
+      const small = doc.frame({ parent: board, name: 'App icon/Mark/48', x: x + 136, y: 1548, width: 48, height: 48, props: { clip: true, cornerRadius: 11, fills: [{ type: 'linearGradient', stops: ['#33373c', '#1b1d20'], from: [0.5, 0], to: [0.5, 1] }] } });
       mark(doc, dir, small, 5, 5, 38);
-      doc.text(dir, 'label', '5 · Emblem (chosen, vector)', { parent: board, x, y: 1610, size: 10, color: c.accent });
+      doc.text(dir, 'label', '5 · Silhouette mark (chosen, vector)', { parent: board, x, y: 1610, size: 10, color: c.accent });
     }
     section('Avatars · rounds 2 and 3 (in use, 18 characters) and round 1 (too alike), at 56 and 28 px', 1650);
     const row = (prefix, count, y) => { for (let n = 1; n <= count; n++) {

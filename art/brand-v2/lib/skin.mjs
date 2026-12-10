@@ -128,16 +128,24 @@ export function mark(doc, dir, parent, x, y, size, { onLight = false } = {}) {
     doc.ellipse({ parent: f, x: 26 * k, y: 28 * k, width: 12 * k, height: 12 * k, props: { fill: col } });
     vec('M31 10H33V30H31Z', { fill: col });
   } else if (dir.id === 'b') {
-    // the emblem (owner, 10 December 2026: app icon concepts 4 and 2 together): a hazard-yellow octagon in a black rim,
-    // with the heavy tank in flat side view, gun to the left
-    const oct = (inset) => (size - 2 * inset) / (2 + Math.SQRT2); // the chamfer that makes a regular octagon
-    doc.rect({ parent: f, name: 'Rim', x: 0, y: 0, width: size, height: size, props: { fill: '#121212', cornerRadius: oct(0), cornerStyle: 'chamfer' } });
-    const i = Math.max(1.5, 3.2 * k);
-    doc.rect({ parent: f, name: 'Field', x: i, y: i, width: size - 2 * i, height: size - 2 * i, props: { fill: onLight ? c.accent : c.accent, cornerRadius: oct(i), cornerStyle: 'chamfer' } });
+    // the mark (owner, 10 December 2026: no octagon; reuse the silhouette of app icon concept 2 in an arty way).
+    // The traced silhouette of that concept, gun to the left, over a hazard-yellow block. Where the tank leaves the
+    // block it flips colour: black on yellow inside, yellow on the background outside. Hazard stripes along the foot.
     const ink = '#121212';
-    const hull = vec('M12 40L16 34H52L56 37V42L52 46H16Z' + (size >= 40 ? 'M18 40.2H51V41.6H18Z' : ''), { fill: ink, name: 'Hull' });
-    if (size >= 40) doc.step('vector.fillRule', { ids: [doc.ref(hull)], rule: 'evenOdd' }); // the skirt groove
-    vec('M22 34L25 27L30 25H47L51 28V34Z' + 'M6 27.8H25V30.2H6Z' + 'M4.5 26.8H9.5V31.2H4.5Z' + 'M39.5 22.3H46V25.2H39.5Z' + (size >= 40 ? 'M49 25L51.6 14L52.6 14.2L50.2 25Z' : ''), { fill: ink, name: 'Turret and gun' });
+    const SIL = 'M63.86 33.92L63.86 2.14L60.58 2.14L60.29 0.00L57.16 0.00L56.87 3.99L51.74 3.71L51.31 4.42L41.19 4.70L36.78 8.41L27.37 8.98L26.65 8.27L21.10 8.27L18.96 9.12L3.85 9.27L3.28 8.41L1.57 8.41L1.14 9.41L0.00 9.41L0.00 11.26L18.96 11.40L20.95 11.97L31.36 11.69L38.20 14.11L38.49 14.68L38.06 15.11L31.07 15.25L25.51 17.53L21.10 16.82L19.96 17.67L19.53 19.24L16.68 19.96L14.97 22.95L15.11 23.52L17.39 24.09L17.53 25.94L18.96 27.80L30.08 33.92Z';
+    const SS = 0.8, SX = 6, SY = 18; // silhouette scale and top left, on the 64 grid: only the gun leaves the block
+    const BX = 17, BY = 12, BW = 47, BH = 40; // the block
+    const Ps = (d) => d.replace(/-?\d+(\.\d+)?/g, (v) => String(+(Number(v) * k * SS).toFixed(2)));
+    const out = doc.frame({ parent: f, name: 'Outside', x: 0, y: 0, width: BX * k, height: size, props: { fill: 'none', clip: true } });
+    doc.vector(Ps(SIL), { parent: out, x: SX * k, y: SY * k, props: { fill: c.accent, name: 'Gun (outside)' } });
+    const blk = doc.frame({ parent: f, name: 'Block', x: BX * k, y: BY * k, width: BW * k, height: BH * k,
+      props: { fill: c.accent, clip: true, cornerRadius: [Math.max(2, 6 * k), 0, Math.max(2, 6 * k), 0], cornerStyle: 'chamfer' } });
+    doc.vector(Ps(SIL), { parent: blk, x: (SX - BX) * k, y: (SY - BY) * k, props: { fill: ink, name: 'Tank' } });
+    if (size >= 40) {
+      let d = '';
+      for (let sx = 0; sx < 54; sx += 6) d += `M${sx + 4} 0L${sx + 7} 0L${sx + 3} 5L${sx} 5Z`;
+      doc.vector(P(d), { parent: blk, x: -2 * k, y: 34 * k, props: { fill: ink, name: 'Hazard' } });
+    }
   } else {
     const ink = onLight ? '#161616' : '#ece7dc';
     doc.ellipse({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: onLight ? '#ece7dc' : '#161616', stroke: ink, strokeWeight: Math.max(1, 2.5 * k) } });
