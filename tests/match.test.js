@@ -5,6 +5,7 @@ import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { unitNumber } from '../src/sim/unit_numbers.js';
 import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
@@ -339,12 +340,12 @@ test('the same seed and orders give exactly the same match', () => {
 // ---------------------------------------------------------------------------
 // Unit numbers (Task 9): tank.serial, 1-based per side, never reused in a match
 
-test('serials: a new match numbers its start block 1..n per side, unique within the side', () => {
+test('serials: a new match numbers its start block 1..n per side (offset per match: unitNumber), unique within the side', () => {
   const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
   for (const side of [0, 1]) {
     const serials = m.tanks.filter((t) => t.side === side).map((t) => t.serial);
     assert.ok(serials.length > 0);
-    assert.deepEqual([...serials].sort((a, b) => a - b), serials.map((_, i) => i + 1));
+    assert.deepEqual([...serials].sort((a, b) => a - b), serials.map((_, i) => unitNumber(1, side, i + 1)).sort((a, b) => a - b));
   }
   assert.deepEqual(m.serials, [0, 1].map((s) => m.tanks.filter((t) => t.side === s).length));
 });

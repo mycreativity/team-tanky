@@ -181,7 +181,7 @@ export async function loadTankDigits(load = (url) => maskLoader.loadAsync(url)) 
   }
 }
 
-/** The number on a unit's plates: its serial as 1..999 (wrapping after 999, never 000); -1 for none (no serial, a wreck). */
+/** The number on a unit's plates: its serial (already the shown number, src/sim/unit_numbers.js: 1..999, offset per match) kept to 1..999 (never 000); -1 for none (no serial, a wreck). */
 export function plateNumber(unit, burnt = false) {
   const n = unit?.serial;
   return burnt || !(n >= 1) ? -1 : ((Math.floor(n) - 1) % 999) + 1;
