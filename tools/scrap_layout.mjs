@@ -7,7 +7,7 @@
 // WARNING: generating writes over the level's scrap.json, and an existing file is kept unless --force is given (the run
 // refuses and says why). island_03's file is set by hand (story 17, t68): on the same terrain three scrap layouts gave the
 // bay side 36.9 %, 45.1 % and 50.2 % of bot duels, and this generator writes the 36.9 % one. See
-// docs/stories/2026-12-07-units-buildings/17-island-fairness.md before re-laying it, and re-measure the side shares after.
+// wiki Stories-Units-Buildings-17-Island-Fairness before re-laying it, and re-measure the side shares after.
 //
 // The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260K money in all) and extra
 // small cars in mirrored pairs: PAIRS_ROUTE pairs beside the route between the bases, PAIRS_SCOUT pairs
@@ -341,7 +341,7 @@ function report(name, items, res) {
 export function refuseOverwrite(name, exists, force) {
   if (!exists || force) return null;
   return `${name}: ${SCRAP_FILE} exists and is kept (it may be set by hand: island_03's is, story 17 t68, see `
-    + `docs/stories/2026-12-07-units-buildings/17-island-fairness.md; this generator lays a layout that favours one side there). `
+    + `wiki Stories-Units-Buildings-17-Island-Fairness; this generator lays a layout that favours one side there). `
     + `--check checks it; --force writes over it.`;
 }
 

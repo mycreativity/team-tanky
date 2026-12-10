@@ -1,4 +1,4 @@
-// The interface's icons, in one place (art/BRAND.md "Icons": 2 px strokes with round ends, drawn in
+// The interface's icons, in one place (wiki Art-Brand "Icons": 2 px strokes with round ends, drawn in
 // currentColor, so a tile or a line gives them its colour). Each is inline SVG on a 24 x 24 grid; no
 // emoji and no text glyph stands in for an icon anywhere. icon(name, size) returns the markup;
 // ?kit shows them all (src/ui/kit.js).

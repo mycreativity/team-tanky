@@ -26,7 +26,6 @@ GitHub (`github.com/mycreativity/team-tanky`) is a read-only mirror. Its issues 
 6. **Several agents work at the same time.** Work in your own worktree (`.worktrees/tNN`, branch `feat/tNN-<name>`). Never remove another worktree, reset someone else's branch or force-push.
 7. **Every push to `main` deploys.** Run `npm test` first; after the push, check that `https://team-tanky.home.mycreativity.nl/version.txt` shows the new hash.
 8. **Docs go in the wiki**, not in this repository. Specs, plans, task files, research, reviews and measurements are wiki pages. Name a page by its kind: `Spec-`, `Plan-`, `Stories-<group>-`, `Polish-`, `Art-`, `Research-`, `Review-`. A page that is no longer true gets a banner at the top that says what replaced it.
-    - Until #86 is done, `docs/` and some design files still exist in this repository. Do not add new docs there. If you change one that is already there, make the same change in its wiki page (the first line of each wiki page names its file).
 9. **Language:** the owner talks with Claude in Dutch. Everything written down is in English: code, names, commits, issues, wiki pages.
 10. **Standing decisions** (detail in Way of working):
     - build at high detail on the laptop first, then optimise for phones without visible loss;

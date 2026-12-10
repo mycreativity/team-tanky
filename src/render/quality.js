@@ -19,7 +19,7 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 
 /**
  * The presets, lowest first (the order of the debug panel's buttons). Reasons and measurements
- * are in the phone-performance report and docs/cost-log.md; in short:
+ * are in the phone-performance report and wiki Cost-Log; in short:
  * - high (a MacBook or laptop): exactly the layer defaults, the look as designed.
  * - medium (a recent phone, the iPhone 16): the painted ground at half size (textures:medium;
  *   at a phone's pixels per metre no visible change, a quarter of the texture memory, which is

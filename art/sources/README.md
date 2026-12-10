@@ -96,7 +96,7 @@ Added for round 2 of task 10 (the alien directions D, E and F). These were downl
 | Nunito | `Nunito-VF.ttf` (variable weight) | The Nunito Project Authors | D: text |
 | Space Mono | `SpaceMono-Bold.ttf` | The Space Mono Project Authors (Colophon) | E: clock and numbers |
 
-Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `art/BRAND.md`). Downloaded on 4 December 2026 from the same repository and under the same licence:
+Added for round 3 of task 10 (Arena Island, the chosen mix; draft in `wiki Art-Brand`). Downloaded on 4 December 2026 from the same repository and under the same licence:
 
 | Family | Files | Authors | Used in |
 |---|---|---|---|

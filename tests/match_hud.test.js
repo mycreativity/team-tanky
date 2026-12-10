@@ -18,7 +18,7 @@ test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
 
 test('the end screen\'s title and reason', () => {
   const won = { winner: 0, reason: 'base' };
-  assert.equal(resultTitle(won, 0), 'A winner!'); // the Host's words (art/BRAND.md's string table, polish 11)
+  assert.equal(resultTitle(won, 0), 'A winner!'); // the Host's words (wiki Art-Brand's string table, polish 11)
   assert.equal(resultTitle(won, 1), 'Knocked out');
   assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Nobody wins tonight');
   assert.equal(resultTitle(null, 0), '');

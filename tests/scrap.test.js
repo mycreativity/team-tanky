@@ -177,7 +177,7 @@ function fsRead(rel) { return fs.readFileSync(`${ROOT}${rel}`, 'utf8'); }
 
 test('scrap_layout.mjs keeps an existing scrap.json unless --force (island_03\'s is set by hand, story 17 t68)', () => {
   const why = refuseOverwrite('island_03', true, false);
-  assert.ok(why && why.includes('--force') && why.includes('17-island-fairness.md'), 'refuses and says why');
+  assert.ok(why && why.includes('--force') && why.includes('Stories-Units-Buildings-17-Island-Fairness'), 'refuses and says why');
   assert.equal(refuseOverwrite('island_03', true, true), null, '--force writes');
   assert.equal(refuseOverwrite('island_09', false, false), null, 'a new file is written');
 });

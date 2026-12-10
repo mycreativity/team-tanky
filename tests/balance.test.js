@@ -2,7 +2,7 @@
 // tools/balance.mjs on the open fixture (fixed seeds, so the numbers are the same every run).
 // The equal-money cases run MANY seeds (issue #57): at 20 a win share swings by about 10 points
 // (blocks of 20 seeds at 50 m went from 25 to 70 %), at 100 by about 5, so the 50 m check can hold
-// the goal of docs/polish/19-tank-balance.md (40-60 %). The full table is `node tools/balance.mjs`.
+// the goal of wiki Polish-19-Tank-Balance (40-60 %). The full table is `node tools/balance.mjs`.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

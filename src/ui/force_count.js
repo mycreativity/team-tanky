@@ -1,6 +1,6 @@
 // The force count in the match HUD (task 07; style.css .force): next to each side's end of the
 // score meter, one pip per tank a side starts a duel with (RULES.duelStart), a light tank's pip
-// small and a heavy's larger (the kind by size: pip shape is the team's, art/BRAND.md). A tank
+// small and a heavy's larger (the kind by size: pip shape is the team's, wiki Art-Brand). A tank
 // lost dims its pip over a moment (a CSS transition), so the loss is seen and nothing shifts.
 // The count comes from the live tanks every frame, never from events, so it is right at the
 // start, after every loss and after a reconnect alike. A side with more live tanks of a kind than

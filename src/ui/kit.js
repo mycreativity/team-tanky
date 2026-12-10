@@ -412,7 +412,7 @@ export async function openKitPage() {
   const root = el('main');
   root.id = 'kit';
   root.append(el('h1', 'kit-title', 'Team <span class="wordmark-accent">Tanky</span> interface kit'));
-  root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. art/BRAND.md is the source.'));
+  root.append(el('p', 'kit-text', 'Every component of style.css in every state, over the island’s brightest sand and darkest forest. A stage is a phone in landscape: 844 x 390 px. wiki Art-Brand is the source.'));
   document.body.append(root);
   tokens(root);
   icons(root);

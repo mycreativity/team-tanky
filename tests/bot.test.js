@@ -133,7 +133,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // level now gives both bases a twin Workshop room (levels/island_03/build.py BAY_ROOM, BAY_TOR). Measured on the new level, seeds
   // 1-48, old opening: the old rule bot (12c2501) 20 / 28 with 7 base wins (18 on the old level, 17 of them side 0's: most of
   // the old bar came from the bias), the teacher 21 / 27 with 9, the model 22 / 26 with 9. Bot against bot on 1000 seeds each way
-  // round (live opening, docs/stories/2026-12-07-units-buildings/17-island-fairness.md): side 0 50.2 %, bases swapped 53.9 %.
+  // round (live opening, wiki Stories-Units-Buildings-17-Island-Fairness): side 0 50.2 %, bases swapped 53.9 %.
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
   // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.

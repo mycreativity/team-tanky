@@ -1,5 +1,5 @@
 """island_02: the small island, island 01's design at about a quarter of the area, for faster
-matches and older phones (docs/superpowers/specs/2026-12-03-island-02-small-level-design.md).
+matches and older phones (wiki Spec-2026-12-03-island-02-small-level-design).
 
 About 550 m of land from west to east and 290 m from north to south, in a 640 x 380 m level.
 The fleet's bay base lies at the west end beside the bay; the mountain faction's massif base

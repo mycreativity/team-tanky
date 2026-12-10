@@ -6,7 +6,7 @@
 // the massif base's room (BAY_ROOM) and a tor where the massif's twin lay (BAY_TOR). Twin Workshop sites are needed for a fair
 // level but not enough on their own: the same twin rooms with another scrap layout gave the massif base 62 % (story doc).
 // The fairness is measured by bot duels, too slow here (about 2 s each, 1000 a side to tell 50 % from 45 %): the numbers are in
-// docs/stories/2026-12-07-units-buildings/17-island-fairness.md, and tests/bot.test.js checks each side wins at least a third
+// wiki Stories-Units-Buildings-17-Island-Fairness, and tests/bot.test.js checks each side wins at least a third
 // of its 48 duels.
 
 import { test } from 'node:test';
