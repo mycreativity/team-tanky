@@ -142,13 +142,15 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
   // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
   // Story 01 (the Scorpion, merged with #90): the teacher with the Scorpion 17 / 31 with 7 base wins, without it 19 / 29 with 14; the
-  // retrained schema-2 model 21 / 27 with 10. TEACHER_BASE stays #90's 13 (coordinator: report a lower teacher, do not lower the bar),
-  // so BOT_TEACHER=1 reports 7 against it.
-  const TEACHER_BASE = 13; // the teacher on seeds 1-48 (old opening, the story 17 level, issue #90's rising income): wins 19 / 29, 13 by destruction
+  // retrained schema-2 model 21 / 27 with 10. Owner (10 December 2026): two values, the bar unchanged. TEACHER_BASE is what the
+  // teacher measures now (BOT_TEACHER=1 checks it); MODEL_BASE_BAR keeps #90's bar (its teacher 13, minus SLACK) so the bar is not
+  // lowered by the teacher's drop.
+  const TEACHER_BASE = 7; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion): wins 17 / 31, 7 by destruction
+  const MODEL_BASE_BAR = 13 - SLACK; // #90's teacher (13 base wins, without the Scorpion) minus SLACK: the bar the model must keep
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
-  assert.ok(base(model) >= TEACHER_BASE - SLACK, `the model no worse than its teacher: ${base(model)} vs ${TEACHER_BASE}`);
+  assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
   assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
