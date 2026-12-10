@@ -3,7 +3,8 @@
 // and the tests share it.
 //
 // Client -> server (parseClientMessage checks them; anything else is null and is ignored):
-//   {type: 'hello', token?, level?, v?} first message on every connection; `v` the page's PROTOCOL_VERSION (absent: a page from
+//   {type: 'hello', token?, level?, v?, profile?} first message on every connection; `profile` {name, avatar} the player's
+//                                  name and avatar (src/net/profile.js; an invalid one is dropped, the hello stands); `v` the page's PROTOCOL_VERSION (absent: a page from
 //                                  before issue #32, version 1); `token` (8-64 letters,
 //                                  digits, '_' or '-') is the player's own from localStorage,
 //                                  absent on a first visit (the server then makes one); `level`
@@ -38,6 +39,7 @@
 //   {type: 'rematch', level?}      on the end screen; a new match starts when both players ask.
 //                                  The first to ask names the next match's level (absent or
 //                                  unknown: the same level again); the other's is ignored
+//   {type: 'profile', profile}     the player changed its name or avatar (issue #109; invalid: the message is ignored)
 //   {type: 'leave'}                Leave match (polish task 13): the sender gives up its seat
 //                                  (server/lobby.js leave: against a person the computer takes the
 //                                  side over; otherwise the lobby is cleared)
@@ -45,7 +47,9 @@
 // connection, never from the message. A message is at most MAX_MESSAGE_BYTES long.
 //
 // Server -> client:
-//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//   {type: 'welcome', token, side, state, level, protocol, rematch?, nextLevel?, rules?, players?}   rules: {version, diff}, the published balance diff of the match (t39; welcome and full both carry it)
+//       `players` [side 0, side 1]: each seat's {name, avatar} (src/net/profile.js; a player who sent none gets a random one, as
+//       the computer does) or null for an empty seat; absent while both seats are empty (issue #109)
 //       `protocol` the server's PROTOCOL_VERSION: a page whose own differs reloads for the new files (client.js onOutdated). A hello
 //       with another `v` is never seated (server/lobby.js): it gets state 'full' and no match, so an old page never reads new money.
 //       The client's standing, sent after hello and again whenever it changes. `token` is the
@@ -151,6 +155,7 @@ import { STAMP_FLOATS } from '../sim/drive.js';
 import { RULES } from '../sim/rules.js';
 import { isKind } from '../sim/kinds.js';
 import { isLevel } from './levels.js';
+import { cleanProfile } from './profile.js';
 import { STRUCTURES } from '../sim/structures.js';
 import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js';
 
@@ -191,7 +196,14 @@ export function parseClientMessage(text) {
       else if (typeof m.token === 'string' && TOKEN.test(m.token)) token = m.token;
       else return null;
       const v = Number.isSafeInteger(m.v) && m.v > 0 ? m.v : 1; // no v: a page from before protocol 2
-      return isLevel(m.level) ? { type: 'hello', token, level: m.level, v } : { type: 'hello', token, v };
+      const out = isLevel(m.level) ? { type: 'hello', token, level: m.level, v } : { type: 'hello', token, v };
+      const profile = cleanProfile(m.profile);
+      if (profile) out.profile = profile;
+      return out;
+    }
+    case 'profile': {
+      const profile = cleanProfile(m.profile);
+      return profile ? { type: 'profile', profile } : null;
     }
     case 'play':
     case 'playBot':

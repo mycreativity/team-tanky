@@ -111,6 +111,7 @@ import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, ownedOf } from '../ui/buy_panel.js';
+import { createProfileStore } from '../ui/profile_store.js';
 import { AIM_NOTES, AIM_NOTE_S, aimRefusal, aimRings, createAimHexes } from '../ui/aim.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
@@ -255,6 +256,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     return 'sent';
   }
   const lobbyListeners = []; // main.js: the settings sheet's Leave row follows the lobby (seated or not)
+  const profileStore = createProfileStore(); // issue #109: this player's name and avatar, sent in every hello
+  let players = null; // the welcome's [side 0, side 1] {name, avatar} | null (issue #109), null before one
 
   function askRematch() {
     audio?.unlock(); // a user gesture, as [Play]
@@ -301,6 +304,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     url,
     level: levelName,
     token: arrived.token,
+    profile: () => profileStore.get(),
     onLevel(name, { token, stored } = {}) { // the match is on another island: open the page there (see the header)
       if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return false; }
       loading = true;
@@ -329,6 +333,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     onWelcome(msg) {
       syncRules(msg);
       side = msg.side ?? null;
+      players = Array.isArray(msg.players) ? msg.players : null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
       if (state !== 'playing') aim = null; // story 01: the match over, a move to another island, a lobby: no aim mode
@@ -521,6 +526,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** The options bar's Repair: sends {type: 'repair', ids}. */
     repair(ids) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'repair', ids }) ? 'move' : 'refused'); },
     get side() { return side; },
+    /** issue #109: [side 0, side 1] each seat's {name, avatar} or null (the latest welcome's), null before one. */
+    get players() { return players; },
+    /** issue #109: this player's own {name, avatar} (stored on the device). */
+    get profile() { return profileStore.get(); },
+    /** issue #109: a new name or avatar: stored, and sent when connected; null when invalid. */
+    setProfile(p) {
+      const clean = profileStore.set(p);
+      if (clean) client.send({ type: 'profile', profile: clean });
+      return clean;
+    },
     get state() { return state; },
     /** The live tanks for the engine sounds (main.js soundscape): null outside a running match. */
     get engineUnits() { return state === 'playing' && !result && seated() ? units : null; },
