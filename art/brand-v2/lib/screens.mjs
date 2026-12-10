@@ -163,7 +163,7 @@ const UNITS = [['tank_light.png', '60K'], ['tank_heavy.png', '120K'], ['tank_sal
 /** The match HUD on screen s. Docks touch the screen edge. context: none | building | units.
  *  build: per unit tile its State (Default, Selected, Short, Locked). */
 export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Selected', 'Default', 'Locked'], money = '201K', income = '+2.5K/s', units = '3/8', capped = false,
-  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, selected = '3', autoOn = true } = {}) {
+  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, selected = '3', pick = 'tank_heavy.png', actions = [['repair', 'Default']], status = '', statusAlert = false } = {}) {
   const c = dir.color, lib = LIB[dir.id];
   // a screen-wide row that pushes the dock against the right edge, whatever its width
   const row = doc.frame({ parent: s, name: 'Top row', x: 0, y: 0, width: SW, height: HUD_H, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', sizingH: 'fixed', sizingV: 'fixed' } });
@@ -176,18 +176,19 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
   ] });
   if (toast) doc.use(lib.toast, s, 282, HUD_H + 10, { texts: { 'Your HQ is under attack': toast } });
   if (context === 'none') return;
-  const n = context === 'building' ? 4 : 3;
-  const TS = 52, P = 6, G = 4;
-  const w = n * TS + (n - 1) * G + 2 * P, h = TS + 2 * P;
+  // bottom right: build tiles for a building, or for units the selection tile and the actions that apply to them
+  const TS = 52, P = 6, G = 4, SL = status ? 22 : 0;
+  const n = context === 'building' ? 4 : 1 + actions.length;
+  const w = n * TS + (n - 1) * G + 2 * P, h = TS + 2 * P + SL;
   const dock = doc.frame({ parent: s, name: context === 'building' ? 'Dock/Build' : 'Dock/Actions', x: SW - w, y: SH - h, width: w, height: h,
     props: dockProps(dir, 'br', { height: h, width: w, sizingH: 'fixed' }) });
   hudSurface(doc, dir, dock);
+  if (status) doc.text(dir, 'label', status, { parent: dock, x: P + 2, y: P + 2, size: 10, color: statusAlert ? c.alert : c['text-dim'] });
   if (context === 'building') {
-    UNITS.forEach(([pic, price], i) => doc.use(lib.buyTile, dock, P + i * (TS + G), P, { props: { State: build[i] }, texts: build[i] === 'Locked' ? {} : { '120K': price }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
+    UNITS.forEach(([pic, price], i) => doc.use(lib.buyTile, dock, P + i * (TS + G), P + SL, { props: { State: build[i] }, texts: build[i] === 'Locked' ? {} : { '120K': price }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
   } else {
-    doc.use(lib.selection, dock, P, P, { texts: { 3: selected } });
-    doc.use(lib.repair, dock, P + TS + G, P, { props: { State: 'Default' } });
-    doc.use(lib.auto, dock, P + 2 * (TS + G), P, { props: { State: autoOn ? 'Active' : 'Default' } });
+    doc.use(lib.selection, dock, P, P + SL, { texts: { '×3': `×${selected}` }, images: { Picture: doc.asset(`../../assets/ui/${pick}`) } });
+    actions.forEach(([key, state], i) => doc.use(lib[key], dock, P + (i + 1) * (TS + G), P + SL, { props: { State: state } }));
   }
 }
 
@@ -195,16 +196,18 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
 export function hudStatesPage(doc, dir) {
   const c = dir.color, lib = LIB[dir.id];
   const img = (f) => doc.asset(`img/${f}`);
-  const board = doc.frame({ name: `${dir.name} · HUD states`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 120 + 3 * (SH + 100), props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · HUD states`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 120 + 4 * (SH + 100), props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · HUD states through a match, 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
   doc.text(dir, 'text', 'One dock top right: the match, then money and units, then the menu in the corner; it sits flush with the screen edge. Bottom right shows build tiles when an HQ or Workshop is selected and actions when units are selected; never both.', { parent: board, x: 48, y: 46, width: 1600, color: c['text-dim'] });
   const states = [
     ['1 · Nothing selected', 'bg-fight.jpg', { context: 'none' }, true],
     ['2 · HQ selected: build', 'bg-base.jpg', { context: 'building' }, false],
-    ['3 · Units selected: actions', 'bg-fight.jpg', { context: 'units' }, true],
+    ['3 · Three Bisons selected, hurt: repair', 'bg-fight.jpg', { context: 'units', selected: '3', pick: 'tank_heavy.png', actions: [['repair', 'Default']] }, true],
     ['4 · HQ selected, short of money and at the unit cap', 'bg-base.jpg', { context: 'building', money: '40K', income: '+1.2K/s', units: '8/8', capped: true, build: ['Default', 'Short', 'Short', 'Locked'] }, false],
     ['5 · Under attack', 'bg-base.jpg', { context: 'none', toast: 'Your HQ is under attack', you: 0.34, enemy: 0.62 }, false],
-    ['6 · Last minute', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '5', autoOn: false }, true],
+    ['6 · Last minute, two Mules selected: repair and Automatic', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '2', pick: 'tank_salvage.png', actions: [['repair', 'Default'], ['auto', 'Active']] }, true],
+    ['7 · Scorpion selected, deploying', 'bg-fight.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Default']], status: 'Deploying 40 %' }, true],
+    ['8 · Scorpion aiming: the view zooms out, tap ground you see', 'bg-wide.jpg', { context: 'units', selected: '1', pick: 'tank_artillery.png', actions: [['deploy', 'Active'], ['fire', 'Active']], status: 'Aim: tap ground you see', aim: true }, false],
   ];
   states.forEach(([title, bg, opts, fight], i) => {
     const x = 48 + (i % 2) * (SW + 40), y = 110 + Math.floor(i / 2) * (SH + 100);
@@ -212,6 +215,11 @@ export function hudStatesPage(doc, dir) {
     const s = doc.frame({ parent: board, name: `${dir.id.toUpperCase()} / HUD ${i + 1}`, x, y, width: SW, height: SH, props: { fill: '#000000', clip: true } });
     doc.image(img(bg), { parent: s, x: 0, y: 0, width: SW, height: SH, name: 'Background (layer)' });
     if (fight) fightHealth(doc, lib, s);
+    if (opts.aim) { // the Scorpion's minimum range, a red ring around it, and a hint where it may fire
+      doc.rect({ parent: s, name: 'Aim dim', x: 0, y: 0, width: SW, height: SH, props: { fill: '#0000004d' } });
+      doc.ellipse({ parent: s, name: 'Min range', x: 300, y: 150, width: 220, height: 130, props: { fill: '#f05a4414', stroke: c.alert, strokeWeight: 2, dashes: [8, 6] } });
+      doc.ellipse({ parent: s, name: 'Scorpion', x: 404, y: 210, width: 12, height: 12, props: { fill: c['you-ink'], stroke: '#000000', strokeWeight: 1 } });
+    }
     hud(doc, dir, s, opts);
     doc.exportNode(`${dir.id.toUpperCase()} / HUD ${i + 1}`, `${dir.id}-hud-${i + 1}.png`, 2);
   });
