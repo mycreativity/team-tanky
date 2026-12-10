@@ -41,8 +41,8 @@ const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--
   '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
   ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
-  ['kit-title', '--text-banner', 'A winner! Knocked out', ''],
-  ['kit-note', '--text-note', 'The island is the arena. Stay tuned.', 'Big Shoulders Display: notes and stickers. A few words.'],
+  ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
+  ['kit-note', '--text-note', 'Steel, smoke and one island.', 'Big Shoulders Display: notes and stickers. A few words.'],
   ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Chivo 500: all other text. 12 px and up.'],
   ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Chivo 700: small capitals labels, 12 px.'],
   ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Chivo Mono 600: the clock and every number.'],
@@ -148,10 +148,10 @@ function icons(root) {
 
 function buttons(root) {
   const s = section(root, 'Buttons', 'Each in rest, pressed, selected, disabled and focus. A press answers within the frame: no transition on it.');
-  pair(s, 'Primary (Enter the arena, Rematch, Try again): hazard yellow, one per screen', (row) => {
-    for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Rematch', st), name);
+  pair(s, 'Primary (Into battle, Fight again, Try again): hazard yellow, one per screen', (row) => {
+    for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Fight again', st), name);
   }, true);
-  pair(s, 'Secondary (Play the computer, the arena choice, the quality choice)', (row) => {
+  pair(s, 'Secondary (the arena choice, the quality choice)', (row) => {
     for (const [st, name] of STATES) specimen(row, button('kit-secondary', 'Small', st), name);
   }, true);
   pair(s, 'A control over the island ([Box], the side switch, an option)', (row) => {
@@ -308,21 +308,23 @@ function lobby(root) {
   const s = section(root, 'The lobby', 'Every state listed in src/ui/play_overlay.js.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
+  let n = 0; // each menu stage shows the next key art of the pool
   const overlayIn = (box, state) => {
-    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {} });
+    const k = n++;
+    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {}, rand: () => ((k % 5) + 0.5) / 5 });
     o.set(state);
-    into(box, o.element);
+    into(box, o.backdrop, o.element);
     return o;
   };
   const base = { connected: true, levels: LEVELS, choice: 'b' };
-  overlayIn(stage(grid, 'connecting: the buttons and cards greyed', 'light'), { ...base, connected: false, state: null });
-  overlayIn(stage(grid, 'idle: three island cards (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
-  overlayIn(stage(grid, 'idle with one island (the game today): its card, not a choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
-  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: its card and which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
+  overlayIn(stage(grid, 'connecting: the menu over the key art, the buttons greyed', 'light'), { ...base, connected: false, state: null });
+  overlayIn(stage(grid, 'idle with three islands: the choice under the level line (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
+  overlayIn(stage(grid, 'idle with one island (the game today): the level line names it, no choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
+  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
   overlayIn(stage(grid, 'Play tapped: joining', 'dark'), { ...base, state: 'idle', joining: true });
-  overlayIn(stage(grid, 'waiting: the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
+  overlayIn(stage(grid, 'waiting: the island strip, You VS the empty seat, the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
   overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark'), { ...base, state: 'idle', loading: true });
-  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island)', 'light');
+  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island) at the bottom', 'light');
   overlayIn(box, { ...base, state: 'full', matchLevel: 'b' });
   box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
   hudIn(box, {});
@@ -335,7 +337,7 @@ function lobby(root) {
 }
 
 function endCards(root) {
-  const s = section(root, 'The end card', 'Win (the yellow edge), lose and draw, with the base-kill reasons and the statistics; the arena choice under [Rematch] online.');
+  const s = section(root, 'The end card', 'Win over the victory picture, lose over the defeat picture, draw over the dimmed island, with the reasons and the statistics; the arena choice under [Fight again] online.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const cases = [

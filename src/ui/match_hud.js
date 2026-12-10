@@ -16,9 +16,10 @@
 //     middle (your team and side in your colour, the goal under it) and the turn line under
 //     the HUD (also "Your base is under attack", update's `hqHit`), which fades by CSS alone (a restart swaps two identical keyframes, data-run a/b).
 //     Neither catches a tap. syncMatchHud (play_overlay.js) hides the layer with the HUD.
-//   - the end screen once there is a result: "A winner!" / "Knocked out" / "Nobody wins tonight", the reason in
-//     plain words, the statistics (you against the enemy: tanks destroyed, tanks bought,
-//     hit rate, salvage earned; left out without them), and [Rematch] (calls onRematch). The card appears
+//   - the end screen once there is a result (brand B, #108): "Match result · m:ss", "Victory" / "Defeat" /
+//     "Stalemate", the reason in plain words, the statistics (a row per figure, you then the enemy: tanks
+//     destroyed, tanks bought, hit rate, salvage earned; left out without them), and [Fight again] (calls
+//     onRematch); behind it the victory or the defeat picture (style.css #match-end[data-outcome]). The card appears
 //     END_DELAY_MS after the result when this page saw the match run, at once on a reconnect into an ended match (a timer, since frames stop once the smoke is gone), so it
 //     follows the last blast instead of covering it; [Rematch] is armed REMATCH_ARM_MS after
 //     the card appears (it fades in meanwhile), so a thumb still tapping orders when the
@@ -99,11 +100,16 @@ export function formatClock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The end card's title for match.result {winner, reason} seen by `side`, in the Host's words (wiki Art-Brand): "A winner!", "Knocked out" or "Nobody wins tonight". */
+/** The end card's title for match.result {winner, reason} seen by `side`, in brand B's voice: "Victory", "Defeat" or "Stalemate". */
 export function resultTitle(result, side) {
   if (!result) return '';
-  if (result.winner !== 0 && result.winner !== 1) return 'Nobody wins tonight';
-  return result.winner === side ? 'A winner!' : 'Knocked out';
+  if (result.winner !== 0 && result.winner !== 1) return 'Stalemate';
+  return result.winner === side ? 'Victory' : 'Defeat';
+}
+
+/** "Match result · 14:59": the end card's kicker, with the match time played at `time` (s). */
+export function resultKicker(time, matchTime = RULES.matchTime) {
+  return `Match result · ${formatClock(Math.min(matchTime, Math.max(0, Number.isFinite(time) ? time : 0)))}`;
 }
 
 /** The reason of a result in plain words, from `side`'s view (the reason tells the two draws apart: 'draw' the wipe, 'damage' with no winner the clock; `time` is unused since story 11). */
@@ -151,20 +157,21 @@ export function createMatchHud({ onRematch } = {}) {
   end.setAttribute('aria-label', 'Match result');
   end.innerHTML = `
     <div class="match-end-card">
+      <p class="match-end-kicker"></p>
       <h2 class="match-end-title"></h2>
       <p class="match-end-reason"></p>
       <table class="match-end-stats" hidden>
-        <thead><tr><th class="stats-you" scope="col"></th><th></th><th class="stats-enemy" scope="col"></th></tr></thead>
+        <thead><tr><th></th><th class="stats-you" scope="col"></th><th class="stats-enemy" scope="col"></th></tr></thead>
         <tbody></tbody>
       </table>
-      <button type="button" class="match-end-rematch">Rematch</button>
+      <button type="button" class="match-end-rematch">Fight again</button>
     </div>`;
   const $ = (root, c) => root.querySelector(c);
   const clock = $(element, '.match-clock'), clockText = $(element, '.match-time');
   const meterYou = $(element, '.hq-you'), meterEnemy = $(element, '.hq-enemy');
   const fillYou = $(meterYou, '.hq-fill'), fillEnemy = $(meterEnemy, '.hq-fill');
   const labelYou = $(element, '.side-you'), labelEnemy = $(element, '.side-enemy');
-  const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason');
+  const title = $(end, '.match-end-title'), reason = $(end, '.match-end-reason'), kicker = $(end, '.match-end-kicker');
   const table = $(end, '.match-end-stats'), tableBody = $(table, 'tbody');
   $(table, '.stats-you').textContent = TEXTS.stats.you;
   $(table, '.stats-enemy').textContent = TEXTS.stats.enemy;
@@ -251,6 +258,7 @@ export function createMatchHud({ onRematch } = {}) {
           else endTimer = setTimeout(() => { endTimer = 0; end.hidden = false; shownAt = performance.now(); }, delay);
         }
         if (result) {
+          kicker.textContent = resultKicker(time);
           title.textContent = resultTitle(result, side);
           reason.textContent = reasonText(result, side, time);
           end.dataset.outcome = result.winner === side ? 'win' : result.winner === 0 || result.winner === 1 ? 'lose' : 'draw';
@@ -258,7 +266,7 @@ export function createMatchHud({ onRematch } = {}) {
           table.hidden = !rows;
           tableBody.replaceChildren(...(rows ?? []).map((r) => {
             const tr = document.createElement('tr');
-            for (const [cls, text] of [['stats-you', r.you], ['stats-label', r.label], ['stats-enemy', r.enemy]]) {
+            for (const [cls, text] of [['stats-label', r.label], ['stats-you', r.you], ['stats-enemy', r.enemy]]) {
               const td = document.createElement('td');
               td.className = cls;
               td.textContent = text;

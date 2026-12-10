@@ -511,6 +511,9 @@ async function main() {
   let driftAt = 0; // rAF time of the last drift frame (0: none yet)
   const driftPose = { x: 0, z: 0, w: 0 };
   const stopDrift = () => { if (play?.startScreen) driftTouched = true; drift.stop(); };
+  // The start screen's key art (ui/play_overlay.js START_BACKDROP, #108) covers the whole island: while it is up
+  // (<html data-start="art">) the camera does not drift and the sea asks for no frames; a frame on request still draws.
+  const artCovers = () => document.documentElement.dataset.start === 'art';
   const continuous = () => panelOpen || drift.on || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
@@ -590,7 +593,7 @@ async function main() {
     }
     endAimReturn(); // story 01: before rig.update() clamps the width
     if (driftAllowed) {
-      const wanted = !!play?.startScreen && !driftTouched && !glide.on;
+      const wanted = !!play?.startScreen && !artCovers() && !driftTouched && !glide.on;
       if (!play?.startScreen) driftTouched = false; // a later start screen drifts again
       if (wanted && !drift.on) { drift.start({ x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth }); driftAt = 0; }
       else if (!wanted && drift.on) drift.stop();
@@ -632,7 +635,7 @@ async function main() {
     }
     if (drawnContinuously) {
       requestRender(); // keep drawing every frame while rendering continuously
-    } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
+    } else if (!seaTimer && !artCovers() && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
       seaTimer = setTimeout(() => { seaTimer = 0; requestRender(); }, 1000 / ANIM_FPS);
