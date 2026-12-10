@@ -189,9 +189,10 @@ function hudIn(box, args) {
   return hud;
 }
 
-/** [Box], the side switch and the money in `box`; returns the #controls layer. */
-function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }) {
-  const controls = createHud({ onSide() {} });
+/** [Box], the side switch (`sandbox`), the money and the menu button in `box`; returns the #controls layer. Call after hudIn:
+ *  the menu button joins the top dock when it follows a shown #match-hud. */
+function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }, sandbox = true) {
+  const controls = createHud(sandbox ? { onSide() {} } : {});
   controls.setSide(side);
   into(box, controls.element);
   const menu = button('', icon('menu'), ''); // the settings sheet makes the real one
@@ -231,25 +232,34 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening banner (3 s), your side’s glow', 'light');
+  let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
   hudIn(box, { time: 1 });
-  box = stage(grid, 'The last minute: the clock and the turn line; your base meter low', 'dark');
+  controlsIn(box, 0, undefined, false);
+  box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.hq.hp * 0.2, RULES.hq.hp], then: { time: RULES.matchTime - 59 } });
+  controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
-  box = stage(grid, 'A turn line about an attack; the HQ down, the meter shows the Workshop', 'light');
+  box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows the Workshop', 'light');
   hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
-  box = stage(grid, 'Options for the selected tanks, a status line, the hint; no side switch (online)', 'dark');
-  hudIn(box, {});
-  {
-    const controls = createHud({});
-    into(box, controls.element);
-    const buy = createBuyPanel(controls.element, { onBuy() {} });
-    buy.update({ money: 96000, rate: 2500, side: 0, units: units(8, 0) });
-    const bar = createOptionsBar(controls.element, { onToggle() {} });
-    bar.update([{ id: 1, kind: 'salvage', auto: true, hp: 20 }, { id: 2, kind: 'light', hp: 12 }], 500, 'Repairing 40 %');
-    controls.element.querySelector('#select-box').dataset.held = '';
-  }
+  // The bottom dock with units selected (issue #106): the action tiles, the selection's line left of it.
+  const actionsIn = (caption, ground, selected, money, note = '', ctx = null, sandbox = false) => {
+    const b = stage(grid, caption, ground);
+    hudIn(b, { time: ctx?.time ?? 49 });
+    const { layer } = controlsIn(b, 0, { money: money ?? 96000, rate: 2500, units: units(8, 0) }, sandbox);
+    const bar = createOptionsBar(layer, { onToggle() {} });
+    bar.update(selected, money ?? 96000, note, ctx);
+    return { box: b, layer };
+  };
+  const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
+  ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
+  box.querySelector('#select-box').dataset.held = '';
+  actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
+    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
+  actionsIn('A Scorpion deploying: [Fold] on, [Fire]; its line', 'dark', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 1, unfold: 0.4 }], 500000);
+  actionsIn('A Scorpion aiming: [Fire] on; a refused tap\'s reason', 'light', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 2 }], 500000, '', { aiming: true, aimNote: 'Too close: 100 m at least' });
+  actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 
 function menus(root) {
@@ -257,7 +267,8 @@ function menus(root) {
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const menuIn = (box, args, build = null) => {
-    const { layer, buy } = controlsIn(box, 0, args);
+    hudIn(box, { time: 200 });
+    const { layer, buy } = controlsIn(box, 0, args, false);
     const mode = createBuildMode(buy.menu, layer, { onPick() {}, onConfirm() {}, onCancel() {} });
     buy.update({ side: 0, ...args });
     if (build) mode.update(build);
@@ -282,6 +293,9 @@ function menus(root) {
   menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
     buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
+  box = stage(grid, 'Workshop level 2: the Scorpion locked at its maximum, [Rocket rack] short of money', 'light');
+  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', wsLevel: 2, status: '',
+    options: [{ id: 'rack', label: `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`, price: RULES.structure.workshop.rackCost, short: true }] });
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
   menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
     options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });

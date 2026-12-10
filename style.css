@@ -35,6 +35,7 @@
   --accent-press: #d6aa00;                  /* the primary button while pressed */
   --accent-on-light: #6b5500;
   --money: #e9b949;                         /* the coin icon */
+  --income: #9fd36a;                        /* the income rate beside the money in the top dock */
   --alert: #f05a44;                         /* losses, the last minute and the live dot, always with words */
   --alert-rgb: 240, 90, 68;
   --warn: #f0a23a;                          /* a health bar under half */
@@ -59,6 +60,20 @@
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
+  --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the alert line */
+  --icon-shadow-hud: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
+  /* the HUD's docks (issue #106): flush with the screen edge, the plate's gradient, a dark rim on the inner sides */
+  --dock-rim: rgba(0, 0, 0, 0.9);
+  --dock-lit: inset 0 1px 0 rgba(255, 255, 255, 0.18);    /* a dock's lit top edge */
+  --shadow-dock: 0 4px 8px -2px rgba(0, 0, 0, 0.6);       /* under a dock; no sideways spread, so two docks side by side show no seam */
+  --shadow-dock-up: 0 -3px 8px -2px rgba(0, 0, 0, 0.5);   /* over a dock at the bottom */
+  --groove-dark: rgba(0, 0, 0, 0.7);                       /* a groove cut into the steel: a dark line with a light edge */
+  --groove-light: rgba(255, 255, 255, 0.12);
+  --meter-track: rgba(0, 0, 0, 0.5);                       /* the empty part of a side's bar in the top dock */
+  --tile-ground: rgba(0, 0, 0, 0.35);                      /* an action tile on the dock */
+  --tile-rim: rgba(0, 0, 0, 0.6);
+  --tile-foot: rgba(0, 0, 0, 0.65);                        /* the dark foot under a build tile's picture: its price */
+  --tile-picture: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)) contrast(1.15);
   /* type: self-hosted families first, then system fallbacks */
   --font-display: "Big Shoulders Display", "Arial Narrow", system-ui, sans-serif;   /* titles and the primary button: tall capitals */
   --font-hand: var(--font-display);                                                  /* notes and stickers: the display face too (B has no hand) */
@@ -70,6 +85,7 @@
   --weight-label: 700;
   --weight-display: 800;
   --weight-number: 600;
+  --weight-strong: 600;           /* the selection's line beside the bottom dock */
   --track-label: 0.1em;           /* small capitals labels */
   --track-display: 0.03em;
   --text-xs: 12px;                /* the smallest: labels in capitals */
@@ -81,6 +97,10 @@
   --text-button: 16px;            /* a control over the island */
   --text-cta: 21px;               /* the primary button */
   --text-clock: 21px;
+  --text-dock-clock: 18px;        /* the clock in the top dock */
+  --text-alert: 22px;             /* the alert line under the top dock */
+  --text-tile: 11px;              /* a price on a 52 px tile */
+  --text-tile-label: 10px;        /* a word on a 52 px tile, a lock reason */
   --text-banner: 24px;
   --text-title: 26px;             /* a sheet's title */
   --text-result: 44px;            /* the end card's title */
@@ -113,7 +133,17 @@
   --box-w: 64px;                  /* [Box]'s least width: the side switch starts right of it */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
-  --hud-h: 58px;                  /* the match HUD's height: the lines under it are placed from this */
+  --hud-h: 36px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
+  --tile: 52px;                   /* a tile in the bottom dock (build or action) */
+  --tile-foot-h: 18px;
+  --dock-pad: 6px;                /* round the tiles in the bottom dock */
+  --dock-gap: 4px;                /* between two tiles */
+  --radius-dock: 6px;                /* the one cut corner of a dock, inside the screen */
+  --menu-w: 44px;                 /* the menu button at the top dock's corner: a thumb wide */
+  --money-w: 220px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
   --line-h: 30px;                 /* a turn line or small banner under the HUD */
   --bubble-h: 40px;               /* the hint bubble */
   --avatar: 28px;                 /* the Host's eye in a bubble */
@@ -285,7 +315,7 @@ button, input { font-family: inherit; }
 :is(#controls .option-button[data-state="short"], .kit-control.is-disabled) { background: rgba(var(--glass-rgb), 0.78); color: var(--on-glass-dim); }
 
 /* An icon tile: a 44 px glass square with a lime icon (src/ui/icons.js: 2 px strokes, round ends). */
-:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon) {
+:is(.sheet-close, .htp-close, .kit-icon) {
   box-sizing: border-box;
   flex: none;
   display: flex;
@@ -304,11 +334,11 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, var(--glass-solid)); }
+:is(.sheet-close, .htp-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, var(--glass-solid)); }
 .icon { display: block; flex: none; }
 
-/* A panel (the settings sheet, How to play, the building menu, the HUD) and a bubble (cards, the Host's lines). */
-:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #build-menu, #match-hud, #message, .kit-panel) {
+/* A panel (the settings sheet, How to play) and a bubble (cards, the Host's lines). The HUD's docks have their own plate (below). */
+:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #message, .kit-panel) {
   background: var(--glass);
   border-radius: var(--radius-panel);
   box-shadow: var(--hairline);
@@ -320,8 +350,8 @@ button, input { font-family: inherit; }
   box-shadow: var(--hairline), var(--shadow-card);
   color: var(--on-glass);
 }
-/* A small line of words on glass: the turn line, the lobby's banner, the quality note, the placement line. */
-:is(#match-moments .match-line, #play-overlay .play-banner, #note, #money, #new-version, .kit-line) {
+/* A small line of words on glass: the lobby's banner, the quality note, the placement line. */
+:is(#play-overlay .play-banner, #note, #new-version, .kit-line) {
   box-sizing: border-box;
   min-height: var(--line-h);
   padding: var(--space-1) var(--space-4);
@@ -355,7 +385,7 @@ button, input { font-family: inherit; }
   background: var(--host) center / 135% no-repeat;
 }
 /* A title in the worn display face: capitals only. */
-:is(#play-overlay h1, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, #build-menu .menu-title, .match-banner-name, .kit-title) {
+:is(#play-overlay h1, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, .match-banner-name, .kit-title) {
   margin: 0;
   font-family: var(--font-display);
   font-weight: var(--weight-display);
@@ -448,12 +478,48 @@ button, input { font-family: inherit; }
 /* The ?admin test values banner (main.js): a sticker at the top centre. */
 #test-flag { position: fixed; top: var(--space-2); left: 50%; z-index: 50; translate: -50% 0; rotate: none; pointer-events: auto; text-decoration: none; }
 
+/* ---- The top dock (issue #106; ui/match_hud.js): one steel plate flush with the top right corner, --hud-h high, its one cut
+   corner at the bottom left; the corners at the screen edge are square and carry no rim. The safe area is padding inside it.
+   Three modules share it and keep their own elements: #match-hud is the plate (the match: sides, bars, clock) and runs on under
+   #money (ui/buy_panel.js, pinned over its reserved end, --money-w) to the menu button (the settings sheet's) in the corner.
+   So #match-hud's box (an edge-marker keep-out) never changes width. ---- */
 #menu-button {
   position: fixed;
-  top: max(var(--edge), env(safe-area-inset-top));
-  left: max(var(--edge), env(safe-area-inset-left));
+  top: 0;
+  right: 0;
   z-index: 21;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--menu-w);
+  height: var(--hud-h);
+  margin: 0;
+  padding: var(--safe-t) var(--safe-r) 0 0;
+  border: 0;
+  border-left: 1px solid var(--dock-rim);
+  border-bottom: 1px solid var(--dock-rim);
+  border-radius: 0 0 0 var(--radius-dock); /* alone (the start screen, the lobby): a small dock of its own */
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock);
+  color: var(--on-glass);
+  cursor: pointer;
+  touch-action: manipulation;
 }
+#menu-button::after { content: ""; position: absolute; inset: 0 0 calc(var(--hud-h) - var(--tap)) 0; } /* the hit area: a thumb high */
+#menu-button:is(:active, [aria-expanded="true"]) { color: var(--accent); }
+/* Beside the match the two read as one plate: no rim, no cut, a groove between them. */
+#match-hud:not([hidden]) ~ #menu-button { border-left: 0; border-radius: 0; }
+:is(#match-hud:not([hidden]) ~ #menu-button, #money)::before, #money .money-count::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(var(--safe-t) + (var(--hud-h) - 20px) / 2);
+  width: 2px;
+  height: 20px;
+  background: linear-gradient(to right, var(--groove-dark) 50%, var(--groove-light) 50%);
+}
+#money .money-count::before { top: calc(50% - 10px); }
 
 /* Below the menu button. Developer tools: not branded, but in the kit's colours. */
 #debug-panel {
@@ -494,11 +560,11 @@ button, input { font-family: inherit; }
 #debug-panel .debug-preset { padding-bottom: var(--space-1); margin-bottom: var(--space-2); border-bottom: 1px solid rgba(var(--on-glass-rgb), 0.25); }
 
 /* Hidden unless ?debug or the "Show frame rate" setting: frame rate, frame time, pixel ratio and preset (main.js createHud). Top
-   right; never catches a tap. */
+   right, under the top dock; never catches a tap. */
 #hud[hidden] { display: none; }
 #hud {
   position: fixed;
-  top: max(var(--edge), env(safe-area-inset-top));
+  top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); /* under the top dock */
   right: max(var(--edge), env(safe-area-inset-right));
   z-index: 19;
   padding: 3px var(--space-3);
@@ -511,7 +577,7 @@ button, input { font-family: inherit; }
 }
 
 /* ---- The game's buttons (ui/hud.js): [Box] at the bottom left, the sandbox's West / East switch beside
-   it, the building menu at the bottom right and the money at the top left (ui/buy_panel.js).
+   it, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
    Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
    buttons do. ---- */
 #controls {
@@ -556,143 +622,175 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
-/* Money (ui/buy_panel.js): top left, beside the menu button, as tall as it; catches no taps.
-   "340 · +14/s"; then the one tank counter with its icon. */
+/* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; catches no taps. The coin, the
+   money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
 #money {
   position: absolute;
-  top: max(var(--edge), env(safe-area-inset-top));
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-3));
-  height: var(--tap);
+  top: 0;
+  right: calc(var(--menu-w) + var(--safe-r));
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--money-w);
+  height: calc(var(--hud-h) + var(--safe-t));
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  font-size: var(--text-body);
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--safe-t) var(--space-3) 0 var(--space-4);
+  color: var(--on-glass);
+  font-size: var(--text-l);
   line-height: 1;
+  white-space: nowrap;
 }
-#money .money-sep { color: var(--on-glass-dim); }
-#money .money-rate { font-size: var(--text-s); color: var(--accent); }
-#money .money-count { display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-left: 1px solid rgba(var(--on-glass-rgb), 0.3); }
+#money .money-cash { display: flex; align-items: center; gap: var(--space-2); }
+#money .money-cash .icon { color: var(--money); }
+#money .money-amount { min-width: 5ch; }
+#money .money-rate { min-width: 7ch; font-size: var(--text-xs); color: var(--income); }
+#money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
+#money .money-count-n { min-width: 4ch; }
 #money .money-count .icon { color: var(--on-glass-dim); }
-/* Narrow screens (667 x 375, issue #32 R6): the match HUD's strip starts about 130 px right of the pill, so the rate goes under the
-   amount and the separator goes; the tank counter keeps its place on the right. */
-@media (max-width: 760px) {
-  :root #money { display: grid; grid-template-columns: auto auto; column-gap: var(--space-2); row-gap: 2px; align-content: center; padding: 0 var(--space-2) 0 var(--space-3); } /* :root: over the small-line :is() rule's padding */
-  #money .money-sep { display: none; }
-  #money .money-amount { grid-column: 1; grid-row: 1; }
-  #money .money-rate { grid-column: 1; grid-row: 2; font-size: var(--text-xs); }
-  #money .money-count { grid-column: 2; grid-row: 1 / 3; align-self: stretch; gap: 2px; padding-left: var(--space-1); }
-}
+#money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
-/* The building menu (ui/buy_panel.js, story 15): bottom right, open while the own HQ or Workshop is selected. A header (name,
-   line, [Upgrade], [x]), the units row (#buy) and, for the HQ, the buildings row (#build-sheet), each cheap to expensive.
-   A buy tile: the unit's name, a picture, its price and a bar along the foot that fills with the money. 'short': dimmed
-   until the money covers the price; 'full': at the cap, the bar hidden. */
-#build-menu {
+/* ---- The context row (ui/hud.js .context-row): bottom right, right of [Box] (and the side switch). One dock flush with the bottom
+   right corner (its one cut corner at the top left, the safe area padding inside it) holds EITHER the building menu (own HQ or
+   Workshop selected: unit tiles, the HQ's building tiles, the Workshop's [Upgrade] / [Rocket rack]) OR the action tiles (units
+   selected), never both. The selection's line sits left of the dock with no panel, right-aligned and vertically centred on it;
+   where it has too little room it goes above the dock (the row wraps upwards). ---- */
+#controls .context-row {
   position: absolute;
-  right: max(var(--edge), env(safe-area-inset-right));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  max-width: calc(100vw - 2 * var(--edge) - 200px); /* clear of [Box] and the side switch at the bottom left */
+  right: 0;
+  bottom: 0;
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-4));
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  pointer-events: none;
+}
+/* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
+#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-4)); }
+#controls .context-status {
+  order: 1; /* left of the dock: the row runs from the right */
+  flex: 0 1 auto;
+  min-width: min(11em, 100%);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  pointer-events: auto; /* a tap between two tiles never orders the tanks behind the menu */
-  animation: kit-enter var(--enter) both;
+  gap: 2px;
+  padding: 0 var(--space-2) var(--safe-b) 0;
+  color: var(--on-glass);
+  font: var(--weight-strong) var(--text-m)/1.2 var(--font-body);
+  text-align: right;
+  text-shadow: var(--text-shadow-hud);
+  pointer-events: none;
 }
-#build-menu[hidden] { display: none; }
-#build-menu .menu-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); align-self: stretch; min-height: var(--tap); }
-#build-menu .menu-title { flex: 1; padding-left: var(--space-2); font-size: var(--text-note); line-height: 1; }
-#build-menu .menu-status { order: 5; flex-basis: 100%; contain: inline-size; /* no width of its own: the rows set the menu's width */ padding-left: var(--space-2); font: var(--weight-body) var(--text-s)/1.2 var(--font-body); color: var(--on-glass-dim); }
-#build-menu .menu-status:empty { display: none; }
+#controls .context-status[hidden], #controls .context-status :empty { display: none; }
+#controls .context-status.is-alert, #buy-note { color: var(--alert); }
+/* The dock: #build-menu or #options. */
+:is(#build-menu, #options) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--dock-gap);
+  box-sizing: content-box;
+  height: var(--tile);
+  padding: var(--dock-pad) calc(var(--dock-pad) + var(--safe-r)) calc(var(--dock-pad) + var(--safe-b)) var(--dock-pad);
+  border-top: 1px solid var(--dock-rim);
+  border-left: 1px solid var(--dock-rim);
+  border-radius: var(--radius-dock) 0 0 0;
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock-up);
+  color: var(--on-glass);
+  pointer-events: auto; /* a tap between two tiles never orders the tanks behind the dock */
+  animation: kit-fade var(--enter) both;
+}
+:is(#build-menu, #options)[hidden] { display: none; }
+/* Never both: a building's menu wins (opening one drops the unit selection anyway). */
+#controls:has(#build-menu:not([hidden])) :is(#options, .option-status) { display: none; }
 /* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
 html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line); }
-#build-menu .menu-options { display: flex; gap: var(--space-2); }
-#controls #build-menu .menu-options .option-button { height: var(--tap); background: rgba(var(--on-glass-rgb), 0.1); box-shadow: var(--outline); }
-#controls #build-menu .menu-options .option-button:active { background: rgba(var(--on-glass-rgb), 0.28); }
-#controls #build-menu .menu-options .option-button[data-state="short"] { box-shadow: none; color: var(--on-glass-dim); }
-#controls #build-menu .menu-close { background: transparent; box-shadow: none; font-size: 0; }
-#controls #build-menu .menu-close:active { background: rgba(var(--on-glass-rgb), 0.16); }
-#buy, #build-sheet {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
+/* The menu's name is for a screen reader only; the units first, then the buildings and the building's options, a little apart. */
+#build-menu .menu-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#buy, #build-sheet, #build-menu .menu-options { display: flex; gap: var(--dock-gap); }
+#buy { order: 1; }
+#build-sheet { order: 2; margin-left: var(--dock-gap); }
+#build-menu .menu-options { order: 3; }
+#build-menu .menu-options:not(:empty) { margin-left: var(--dock-gap); }
+/* A build tile, 52 px: the picture on light steel (the dark units stand out), the price on a dark foot. States: 'ready';
+   'short' (the picture dimmed, the price in alert; a bar along the foot fills with the money); 'full' and 'queue' (greyed);
+   'locked' (a lock, the reason on the foot in place of the price). The kind being built is ringed in yellow, with its progress
+   along the top; a count of the queued ones at the top right. */
 :is(#controls .buy-button, #controls .build-card, .kit-tile) {
   position: relative;
   box-sizing: border-box;
-  width: var(--tile-w);
-  height: var(--tile-h);
+  width: var(--tile);
+  height: var(--tile);
   min-width: 0;
-  padding: var(--space-1) var(--space-2) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 1px;
+  margin: 0;
+  padding: 0;
+  display: block;
   overflow: hidden;
   border: 0;
-  border-radius: var(--radius-tile);
-  background: rgba(var(--on-glass-rgb), 0.1);
+  border-radius: var(--radius-xs);
+  background: linear-gradient(var(--steel-light), var(--steel-light-foot));
+  box-shadow: inset 0 0 0 1px var(--tile-rim);
   color: var(--on-glass);
-  font: var(--weight-label) var(--text-m)/1 var(--font-body);
+  font: var(--weight-number) var(--text-tile)/1 var(--font-mono);
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); }
-:is(#controls .buy-button, #controls .build-card, .kit-tile):is([data-state="short"], [data-state="full"], [data-state="queue"], [data-state="locked"]) { background: rgba(var(--on-glass-rgb), 0.04); color: var(--on-glass-dim); }
-#controls .buy-button .buy-picture { width: 62px; height: 26px; object-fit: contain; pointer-events: none; }
-#controls :is(.buy-button, .build-card):is([data-state="short"], [data-state="full"], [data-state="queue"], [data-state="locked"]) :is(.buy-picture, .build-picture) { opacity: 0.45; }
-#controls .buy-button .buy-bar,
-#controls .buy-button .buy-build {
+:is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: linear-gradient(var(--steel-light), var(--steel-light)); }
+:is(#controls .buy-button, #controls .build-card, .kit-tile):is(.is-building, .is-selected) { box-shadow: inset 0 0 0 2px var(--accent); }
+#controls :is(.buy-button, .build-card) .tile-picture { position: absolute; inset: 0 0 var(--tile-foot-h) 0; pointer-events: none; }
+#controls :is(.buy-picture, .build-picture) { position: absolute; left: -6px; top: -4px; width: 64px; height: 40px; object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
+#controls .build-card .build-picture[hidden] { display: none; }
+#controls :is(.buy-button, .build-card) .tile-foot {
   position: absolute;
-  left: var(--space-3);
-  right: var(--space-3);
-  bottom: var(--space-1);
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.16);
-  overflow: hidden;
-}
-#controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--on-glass-dim); transform: scaleX(0); transform-origin: left center; }
-#controls .buy-button[data-state="ready"] .buy-fill { background: var(--accent); }
-#controls .buy-button:is([data-state="full"], [data-state="queue"], [data-state="locked"]) .buy-bar { visibility: hidden; }
-/* The build queue: the count of queued units of the kind at the top right, and a thin bar along the top
-   that fills while this kind's unit is being built. */
-#controls .buy-button .buy-name { position: absolute; top: var(--space-2); left: var(--space-3); color: var(--on-glass-dim); line-height: 1; pointer-events: none; }
-#controls .buy-button .buy-queued { position: absolute; top: var(--space-1); right: var(--space-3); font-size: var(--text-xs); color: var(--accent); pointer-events: none; }
-#controls .buy-button .buy-build { top: 0; bottom: auto; visibility: hidden; }
-#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
-/* The Workshop (story 06): a locked kind shows a lock and the building it needs in place of its picture and price. */
-#controls .buy-button .buy-lock { display: none; align-items: center; gap: var(--space-1); max-width: 100%; margin-bottom: 2px; white-space: normal; font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); text-align: left; color: var(--on-glass); pointer-events: none; }
-#controls .buy-button .buy-lock .icon { flex: none; color: var(--on-glass-dim); }
-#controls .buy-button[data-state="locked"] :is(.buy-picture, .buy-price) { display: none; }
-#controls .buy-button[data-state="locked"] .buy-lock { display: flex; }
-#controls .buy-button[hidden] { display: none; }
-#buy-note {
-  white-space: nowrap;
-  font: var(--weight-body) var(--text-s)/1 var(--font-body);
-  color: var(--alert);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-height: var(--tile-foot-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: var(--tile-foot);
   pointer-events: none;
 }
-#buy-note:empty { display: none; }
+#controls :is(.buy-price, .build-price) { color: var(--accent); }
+#controls :is(.buy-name, .build-name) { display: none; } /* the name is in the aria-label and the long-press tooltip */
+#controls :is(.buy-button, .build-card)[data-state="short"] :is(.buy-price, .build-price) { color: var(--alert); }
+#controls :is(.buy-button, .build-card)[data-state="short"] .tile-picture { opacity: 0.4; }
+#controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"], [data-state="locked"]) .tile-picture { opacity: 0.25; filter: grayscale(1); }
+#controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"]) :is(.buy-price, .build-price) { color: var(--on-glass-dim); }
+/* The money bar along the very foot, while the money is short of the price. */
+#controls .buy-button .buy-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--meter-track); visibility: hidden; }
+#controls .buy-button[data-state="short"] .buy-bar { visibility: visible; }
+#controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--on-glass-dim); transform: scaleX(0); transform-origin: left center; }
+/* The build queue: the count at the top right, the progress of the one being built along the top. */
+#controls .buy-button .buy-queued { position: absolute; top: 2px; right: 2px; padding: 1px 3px; border-radius: var(--radius-xs); background: var(--tile-foot); color: var(--accent); pointer-events: none; }
+#controls .buy-button .buy-queued:empty { display: none; }
+#controls .buy-button .buy-build { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--meter-track); visibility: hidden; }
+#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+/* Locked (story 06, story 01, story 11) and a building's reason ("Max 2", "Needs Workshop"): the lock over the faded picture, the
+   reason on the foot in place of the price (it grows a line upwards when it needs one). */
+#controls .buy-button .buy-lock { display: none; }
+#controls .buy-button[data-state="locked"] .buy-price { display: none; }
+#controls .buy-button[data-state="locked"] .buy-lock { display: block; }
+#controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
+#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-display) var(--text-tile-label)/1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
+#controls .build-card .build-note:empty { display: none; }
+#controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
+#controls .buy-button[hidden] { display: none; }
+#buy-note { font-size: var(--text-s); }
 /* Online: money and the building menu only while this player's match is playing, as [Box]. */
-html[data-lobby]:not([data-lobby="playing"]) #money,
-html[data-lobby]:not([data-lobby="playing"]) #build-menu { display: none; }
-/* Placed buildings (story 09; ui/build_mode.js): the sheet of cards is the HQ menu's buildings row (story 15), the
+html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
+/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15), the
    placement line above the buttons, and the two round buttons beside the ghost. */
 #build-sheet[hidden], #build-hint[hidden], #build-confirm[hidden] { display: none; }
-#controls .build-card { padding-bottom: var(--space-2); }
-#controls .build-card .build-picture { height: 24px; width: auto; pointer-events: none; }
-#controls .build-card .build-picture[hidden] { display: none; }
-#controls .build-card .build-name { font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--on-glass-dim); }
-#controls .build-card .build-note { font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); color: var(--alert); white-space: normal; text-align: center; }
-#controls .build-card .build-note:empty { display: none; }
-/* A card with a reason ("Max 2", "Needs Workshop") shows it in place of the picture and the price. */
-#controls .build-card:has(.build-note:not(:empty)) :is(.build-price, .build-picture) { display: none; }
-#controls .build-card:has(.build-note:not(:empty)) { justify-content: center; gap: var(--space-1); }
 #build-hint {
   position: absolute;
   left: 50%;
@@ -710,46 +808,47 @@ html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
 html[data-lobby]:not([data-lobby="playing"]) #build-hint,
 html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 
-/* ---- The match HUD (ui/match_hud.js): one glass strip at the top centre, between the menu button (left) and the
-   frame-rate line (right); catches no taps. The clock between the two base meters, over the side row: your end on the
-   left with your side's pip (--you), the enemy's on the right (--enemy), the force count between. ---- */
+/* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
+   the avatar and name of issue #109; now "You" in your colour, the force count under it), your bar, the clock, the enemy's bar
+   and side; then the plate's reserved end under the money and the menu button. Catches no taps. ---- */
 #match-hud {
   position: fixed;
-  top: var(--top);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  right: calc(var(--menu-w) + var(--safe-r));
   z-index: 17;
-  box-sizing: border-box;
+  box-sizing: content-box;
   height: var(--hud-h);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-4);
+  gap: var(--space-3);
+  padding: var(--safe-t) var(--money-w) 0 var(--space-3);
+  border-left: 1px solid var(--dock-rim);
+  border-bottom: 1px solid var(--dock-rim);
+  border-radius: 0 0 0 var(--radius-dock);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock);
+  color: var(--on-glass);
   font: var(--weight-body) var(--text-l)/1.2 var(--font-body);
   pointer-events: none;
 }
-#match-hud .match-top { display: flex; align-items: center; gap: var(--space-3); }
-/* The HQ health meters beside the clock (yours left, the enemy's right): the filling drains from its outer end. */
-#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 72px; height: 7px; border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.16); overflow: hidden; }
-#match-hud .hq-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--you); transform-origin: right center; }
-#match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: left center; }
+/* An ended online match hides the money (above): the plate stops at the menu button. */
+html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
+/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count under it. */
+#match-hud .match-player { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 3px; box-sizing: border-box; width: 60px; height: var(--hud-h); overflow: hidden; }
+#match-hud .player-enemy { align-items: flex-end; margin-right: var(--space-3); } /* clear of the money's groove */
+#match-hud .side-label { line-height: 1; color: var(--you); }
+#match-hud .side-enemy { color: var(--enemy); }
+/* The HQ health meters beside the clock (yours left, the enemy's right): each filling hugs its side's end and shrinks towards it. */
+#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 48px; height: 5px; border-radius: var(--radius-bar); background: var(--meter-track); overflow: hidden; }
+#match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: left center; }
+#match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: right center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
 #match-hud .hq-ws { box-shadow: 0 0 0 1.5px var(--alert); } /* story 11: the HQ is down, the meter shows the Workshop left */
-#match-hud .match-clock { display: flex; align-items: center; gap: var(--space-1); }
-#match-hud .match-time { font-size: var(--text-clock); line-height: 1; }
-#match-hud .match-clock .icon { flex: none; color: var(--on-glass-dim); }
-#match-hud .match-clock-late, #match-hud .match-clock-late .icon { color: var(--alert); }
-#match-hud .match-sides { display: flex; align-items: center; gap: var(--space-2); }
-/* Each label always carries its side's pip (which colour is yours), never colour alone: yours is on the left. */
-#match-hud .side-label { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; min-width: 4.8em; }
-#match-hud .side-enemy { flex-direction: row-reverse; }
-#match-hud .side-label::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
-#match-hud .side-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
-/* The force count (ui/force_count.js) between each label and the middle of the row: a pip per tank, a heavy's larger;
-   a lost tank's pip dims. */
-#match-hud .force { display: flex; align-items: center; gap: 3px; min-width: 44px; min-height: 9px; } /* room for a few pips: the force starts empty (buy first) and must not make the bar jump */
+#match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
+#match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
+#match-hud .match-clock-late { color: var(--alert); }
+/* The force count (ui/force_count.js) under each label: a pip per tank, a heavy's larger; a lost tank's pip dims. */
+#match-hud .force { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; max-height: 20px; overflow: hidden; }
 #match-hud .force-enemy { flex-direction: row-reverse; }
 #match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
 #match-hud .force-enemy .pip { background: var(--enemy); }
@@ -822,12 +921,13 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   left: 50%;
   top: max(34%, calc(var(--under-line) + 44px)); /* never up under the turn line on a short screen */
   transform: translate(-50%, -50%);
-  max-width: 90vw;
+  max-width: 90%;
   box-sizing: border-box;
   padding: var(--space-4) var(--space-6);
-  border-radius: var(--radius-bubble);
-  background: var(--glass);
-  box-shadow: 0 0 0 1.5px var(--you), 0 0 18px color-mix(in srgb, var(--you) 45%, transparent);
+  border: 1px solid var(--dock-rim);
+  border-radius: var(--radius-panel);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: inset 4px 0 0 var(--you), var(--dock-lit), var(--shadow-card); /* a plate with your side's stripe */
   text-align: center;
   white-space: nowrap;
   opacity: 0;
@@ -839,18 +939,26 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-moments .match-banner-name { display: flex; align-items: center; justify-content: center; gap: var(--space-3); font-size: var(--text-banner); line-height: 1.1; }
 #match-moments .match-banner-name::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 8px var(--you); }
 #match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass-dim); }
+/* The alert line: no panel, the display face held readable on the island by its shadow, centred under the top dock; a line
+   about a loss or an attack stands between two alert marks. */
 #match-moments .match-line {
   position: absolute;
   left: 50%;
   top: var(--under-hud);
   transform: translateX(-50%);
+  max-width: 94%;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  color: var(--on-glass);
+  font: var(--weight-display) var(--text-alert)/1.1 var(--font-display);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  text-shadow: var(--text-shadow-hud);
+  white-space: nowrap;
   opacity: 0;
 }
-/* A line about a loss or an attack carries the alert mark beside its words. */
-#match-moments .match-line .icon { display: none; color: var(--alert); }
+#match-moments .match-line .icon { display: none; color: var(--alert); filter: var(--icon-shadow-hud); }
 #match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="hqLostOwn"], [data-line="lastMinute"]) .icon { display: block; }
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
 #match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
@@ -1445,28 +1553,36 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   #play-overlay .sticker { top: calc(var(--space-6) * -1); }
 }
 
-/* ---- The options bar (ui/options_bar.js): bottom centre, clear of the building menu (right) and [Box] (left).
-   A toggle is pressed (aria-pressed) when it is on for every selected tank it applies to. ---- */
-#options {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+/* ---- The action tiles (ui/options_bar.js #options, and a building's options in #build-menu): 52 px, an icon and a short word
+   (or the price of an option that costs money). On (a toggle on for every selected unit it applies to): a yellow plate with a
+   dark icon. Greyed while it cannot be had (short of money, an upgrade under way). The dock itself is in the context row above. ---- */
+:is(#controls .option-button, .kit-action) {
+  box-sizing: border-box;
+  width: var(--tile);
+  min-width: 0;
+  height: var(--tile);
+  margin: 0;
+  padding: var(--space-2) 0 0;
   display: flex;
-  gap: var(--space-3);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--tile-ground);
+  box-shadow: inset 0 0 0 1px var(--tile-rim);
+  color: var(--on-glass);
+  font: var(--weight-label) var(--text-tile-label)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
 }
-#options[hidden] { display: none; }
-/* The sandbox (its West / East switch beside [Box]): the bar starts right of the switch instead of the centre, so a long line never
-   runs over it (story 01). Two halves of --side-switch-w and the 2px gap between them. */
-#controls:has(#side-switch) #options {
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-3));
-  transform: none;
-}
-#controls .option-button { min-width: var(--tap); padding: 0 var(--space-5); font-size: var(--text-l); }
-/* The repair or building line beside the buttons: on its own glass, as every text. */
-#controls .option-status { align-self: center; display: flex; align-items: center; box-sizing: border-box; min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1 var(--font-body); white-space: nowrap; }
-#controls .option-status[hidden] { display: none; }
-html[data-lobby]:not([data-lobby="playing"]) #options { display: none; }
+:is(#controls .option-button, .kit-action) .option-label { color: var(--on-glass-dim); white-space: nowrap; }
+:is(#controls .option-button, .kit-action)[data-priced] .option-label { font: var(--weight-number) var(--text-tile)/1 var(--font-mono); letter-spacing: 0; color: var(--accent); }
+#controls :is(#options, #build-menu) .option-button:is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.16); }
+#controls :is(#options, #build-menu) .option-button[aria-pressed="true"], .kit-action.is-selected { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
+:is(#controls .option-button[aria-pressed="true"], .kit-action.is-selected) .option-label { color: var(--glass-solid); }
+#controls :is(#options, #build-menu) .option-button[data-state="short"], .kit-action.is-disabled { background: var(--tile-ground); opacity: 0.5; }
+html[data-lobby]:not([data-lobby="playing"]) :is(#options, .option-status) { display: none; }
 
 /* ---- The long-press tooltip (ui/help.js, story 15): what a menu or options button is and does; above the button, catches no taps. ---- */
 #tooltip {
