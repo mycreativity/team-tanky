@@ -359,8 +359,8 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
   const dock = doc.frame({ parent: s, name: context === 'building' ? 'Dock/Build' : 'Dock/Actions', x: SW - w, y: SH - h, width: w, height: h,
     props: dockProps(dir, 'br', { height: h, width: w, sizingH: 'fixed' }) });
   hudSurface(doc, dir, dock);
-  if (status) { // the selection's line floats above the dock, right-aligned, no panel: it fits whatever its length
-    const row = doc.frame({ parent: s, name: 'Status row', x: 0, y: SH - h - 26, width: SW, height: 22, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', crossAlign: 'center', padding: [0, 10, 0, 0], sizingH: 'fixed', sizingV: 'fixed' } });
+  if (status) { // the selection's line sits left of the dock, at the bottom, right-aligned against it, no panel (owner, 10 December 2026)
+    const row = doc.frame({ parent: s, name: 'Status row', x: 0, y: SH - h, width: SW - w, height: h, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', crossAlign: 'center', padding: [0, 12, 0, 0], sizingH: 'fixed', sizingV: 'fixed' } });
     const st = doc.text(dir, 'text', status, { parent: row, size: 14, color: statusAlert ? c.alert : c.text, props: { fontWeight: 600 } });
     doc.shadow(st, { y: 1, blur: 2, color: '#000000e6' });
     doc.shadow(st, { y: 0, blur: 6, color: '#000000b3' });
