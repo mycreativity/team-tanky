@@ -1,10 +1,18 @@
-"""Cut a generated sheet into its cells along the flat magenta gutters.
-Usage: python3 cut_sheet.py img/raw/<sheet>.png <out-prefix> [inset]
-Writes img/<out-prefix>-<n>.jpg, row by row, as centred squares."""
-import sys
+"""Cut a generated sheet into its cells along the flat magenta (#FF00FF) gutters.
+
+    python3 tools/images/cut_sheet.py --dir art/<folder> img/raw/<sheet>.png <out-prefix> [--inset 8]
+
+Paths are inside the art folder. Writes img/<out-prefix>-<n>.jpg there, row by row, each the centred
+square of its cell (inset by --inset px so no magenta fringe is left). Needs Pillow."""
+import argparse, os
 from PIL import Image
-src, prefix = sys.argv[1], sys.argv[2]
-inset = int(sys.argv[3]) if len(sys.argv) > 3 else 8
+ap = argparse.ArgumentParser()
+ap.add_argument('--dir', required=True)
+ap.add_argument('sheet'); ap.add_argument('prefix')
+ap.add_argument('--inset', type=int, default=8)
+a = ap.parse_args()
+os.chdir(a.dir)
+src, prefix, inset = a.sheet, a.prefix, a.inset
 im = Image.open(src).convert('RGB'); W, H = im.size; px = im.load()
 mag = lambda p: p[0] > 200 and p[1] < 80 and p[2] > 200
 def runs(n, line):

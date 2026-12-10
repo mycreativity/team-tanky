@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Generate one image with Nano Banana 2.1 through OpenRouter, and log its cost.
 
-    python3 art/brand-v2/gen_image.py <name> <prompt.txt> [--aspect 21:9] [--size 1K] [--ref img.png]...
+    python3 tools/images/gen_image.py --dir art/<folder> <name> <prompt.txt> [--aspect 21:9] [--size 1K] [--ref img.png]...
 
-Writes art/brand-v2/img/raw/<name>.png and appends a line to art/brand-v2/img/cost-log.jsonl
-(name, model, aspect, size, cost in USD, credit left). The key is read from
-~/.config/openrouter/key and never printed. Standard library only.
+Writes <folder>/img/raw/<name>.png and appends a line to <folder>/img/cost-log.jsonl
+(name, model, aspect, size, cost in USD, credit left). Refuses a name that exists: generated
+images are never overwritten. Paths of the prompt and the references are taken as given (from
+the current directory). The key is read from ~/.config/openrouter/key and never printed.
+Standard library only. The skill .claude/skills/generate-images says how to use it well.
 """
 import argparse, base64, json, pathlib, sys, time, urllib.error, urllib.request
 
 MODEL = "google/gemini-nano-banana-2.1"
-HERE = pathlib.Path(__file__).resolve().parent
-RAW = HERE / "img" / "raw"
-LOG = HERE / "img" / "cost-log.jsonl"
+HERE = RAW = LOG = None  # set from --dir in main()
 KEY = (pathlib.Path.home() / ".config/openrouter/key").read_text().strip()
 
 
@@ -38,12 +38,16 @@ def data_url(path):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", required=True, help="the art folder, e.g. art/brand-v2")
     ap.add_argument("name")
     ap.add_argument("prompt")
     ap.add_argument("--aspect", default="1:1")
     ap.add_argument("--size", default="1K")
     ap.add_argument("--ref", action="append", default=[])
     a = ap.parse_args()
+    global HERE, RAW, LOG
+    HERE = pathlib.Path(a.dir).resolve()
+    RAW, LOG = HERE / "img" / "raw", HERE / "img" / "cost-log.jsonl"
     RAW.mkdir(parents=True, exist_ok=True)
     if (RAW / f"{a.name}.png").exists():
         sys.exit(f"{a.name}.png exists: generated images are never overwritten, pick a new name")
