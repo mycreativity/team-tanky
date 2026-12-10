@@ -8,12 +8,28 @@
 //
 // A welcome naming another level than the page shows moves the page there (client.js onLevel;
 // online_game.js reloads with ?level=).
+//
+// The start screen (ui/play_overlay.js, polish task 13) shows one card per level, made from
+// these entries: `title` the island's proper name, `label` its size as a note, `blurb` what it
+// means for a match in plain words, and the picture from above at levelPicture(name) (made by
+// tools/level_pictures.mjs, never by the Blender build). A new level is one more entry here,
+// one more picture, and the server's level list (server/main.js loads LEVELS).
 
 export const LEVELS = [
-  { name: 'island_03', label: 'Tiny' },
+  { name: 'island_03', label: 'Tiny', title: 'Tableland', blurb: 'Short drives. Three roads meet at the plateau.' },
 ];
 export const DEFAULT_LEVEL = 'island_03'; // Tiny
 export const LEVEL_KEY = 'tanky.level';
+
+/** The level's picture from above (tools/level_pictures.mjs), as a page-relative address. */
+export function levelPicture(name) {
+  return `assets/levels/${name}.jpg`;
+}
+
+/** The LEVELS entry of `name`, or null. */
+export function levelOf(name) {
+  return LEVELS.find((l) => l.name === name) ?? null;
+}
 
 /** Whether `name` is one of LEVELS. */
 export function isLevel(name) {

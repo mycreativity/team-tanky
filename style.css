@@ -968,6 +968,169 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 /* "On air": the live dot (alert, beside its words). */
 #play-overlay .play-banner[data-live]::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--alert); }
 
+/* ---- The start screen (ui/play_overlay.js `start`, polish task 13): the drifting island is the picture.
+   The wordmark sits at the top left beside the menu button, straight on the island with the dark text
+   shadow (art/BRAND.md: the one exception to "text sits on glass"); one glass panel at the bottom holds
+   the island cards on the left and the actions on the right, so the middle of the picture stays clear.
+   The layer catches no taps, only the panel: the island pans and zooms around it. Fits 844 x 390 with
+   three cards (the max-height block below). ---- */
+#play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }
+#play-overlay .start-brand {
+  position: absolute;
+  top: var(--top);
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-shadow: var(--text-shadow);
+  animation: kit-fade var(--enter) both;
+}
+#play-overlay .start-wordmark { margin: 0; font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
+#play-overlay .start-brand .play-tagline { margin-top: var(--space-1); }
+#play-overlay .start-brand .sticker { position: absolute; top: var(--space-1); left: calc(100% + var(--space-3)); right: auto; }
+#play-overlay .start-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  width: fit-content;
+  margin: 0 auto; /* centred without a transform: kit-enter animates `translate` */
+  box-sizing: border-box;
+  max-width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left), env(safe-area-inset-right)));
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  background: var(--glass);
+  border-radius: var(--radius-bubble);
+  box-shadow: var(--hairline), var(--shadow-card);
+  color: var(--on-glass);
+  pointer-events: auto;
+  animation: kit-enter var(--enter) both;
+}
+#play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; }
+#play-overlay .start-label {
+  margin-bottom: var(--space-2);
+  color: var(--on-glass-dim);
+  font: var(--weight-label) var(--text-xs)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+}
+#play-overlay .island-cards { display: flex; gap: var(--space-3); }
+#play-overlay .island-card {
+  position: relative;
+  box-sizing: border-box;
+  width: 200px;
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: rgba(var(--on-glass-rgb), 0.06);
+  box-shadow: var(--outline);
+  color: var(--on-glass);
+  font: var(--weight-body) var(--text-s)/1.25 var(--font-body);
+  text-align: left;
+  touch-action: manipulation;
+}
+#play-overlay .island-cards[data-count="1"] .island-card { width: 260px; }
+#play-overlay button.island-card { cursor: pointer; }
+#play-overlay button.island-card:active { translate: 0 1px; }
+#play-overlay button.island-card:disabled { opacity: 0.55; translate: none; cursor: default; }
+/* The chosen island: a lime edge and the lime glow (the marker circle of a pill would cross the card's words). */
+#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--lime), 0 0 18px rgba(var(--lime-rgb), 0.35); }
+#play-overlay .island-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-xs) var(--radius-xs);
+  background: var(--glass-solid);
+}
+#play-overlay .island-name { margin: var(--space-1) var(--space-3) 0; font: 400 var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
+#play-overlay .island-size {
+  margin-left: var(--space-1);
+  color: var(--lime);
+  font: 400 var(--text-note)/1 var(--font-hand);
+  letter-spacing: 0;
+}
+#play-overlay .island-blurb { margin: 0 var(--space-3); color: var(--on-glass-dim); }
+#play-overlay .island-length { margin: 0 var(--space-3); color: var(--on-glass-dim); font: 700 var(--text-xs)/1.2 var(--font-mono); }
+#play-overlay .start-note { margin: var(--space-2) 0 0; max-width: 260px; font-size: var(--text-m); line-height: 1.3; color: var(--on-glass); }
+#play-overlay .start-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 240px;
+}
+#play-overlay .start-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  max-width: 260px;
+  font-size: var(--text-l);
+  line-height: 1.3;
+  color: var(--on-glass-dim);
+  text-align: center;
+}
+#play-overlay .start-status[data-live] { color: var(--on-glass); font-weight: var(--weight-label); }
+#play-overlay .start-status[data-live]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); background: var(--alert); }
+#play-overlay .start-actions .play-wait { margin: 0 auto var(--space-3); }
+#play-overlay .start-actions #play-button { min-width: 240px; }
+#play-overlay .start-actions .play-bot { min-width: 240px; margin-top: var(--space-3); }
+#play-overlay .start-links { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+#play-overlay .start-links .play-how { margin-top: 0; color: var(--on-glass-dim); }
+/* Without buttons (waiting, a third visitor, moving to another island) the actions are only words. */
+#play-overlay .start-panel[data-mode="status"] .start-actions { min-width: 200px; }
+/* A phone in landscape: smaller cards and a smaller wordmark, so three cards and the actions fit 844 x 390. */
+@media (max-height: 430px) {
+  #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
+  #play-overlay .start-brand .play-tagline { font-size: 18px; }
+  #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+  #play-overlay .island-cards { gap: var(--space-2); }
+  #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
+  #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
+  #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
+  #play-overlay .island-size { font-size: 18px; }
+  #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
+  #play-overlay .start-note { font-size: var(--text-s); }
+  #play-overlay .start-actions { min-width: 210px; }
+  #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
+  #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
+  #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
+  #play-overlay .start-links { margin-top: 0; }
+}
+
+/* ---- Leave match in the settings sheet (ui/leave_match.js, task 13): a wide row that asks first. ---- */
+#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; }
+#settings-sheet .sheet-leave[hidden] { display: none; }
+#settings-sheet .sheet-leave-buttons { display: flex; gap: var(--space-2); }
+#settings-sheet .sheet-leave-buttons button {
+  box-sizing: border-box;
+  height: var(--tap);
+  min-width: var(--box-w);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--on-glass-rgb), 0.1);
+  box-shadow: var(--outline);
+  color: var(--on-glass);
+  font: var(--weight-label) var(--text-l)/1 var(--font-body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#settings-sheet .sheet-leave-buttons button[hidden] { display: none; }
+#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.28); }
+#settings-sheet .sheet-leave-confirm { background: var(--alert) !important; box-shadow: none !important; color: var(--glass-solid) !important; }
+#settings-sheet .sheet-leave-note { flex-basis: 100%; color: var(--alert); font-size: var(--text-m); }
+#settings-sheet .sheet-leave-note[hidden] { display: none; }
+
 /* ---- The settings sheet (ui/settings_sheet.js): the menu button's dialog. A dimmed backdrop over
    everything but the rotate notice (40) and a panel in the middle; the backdrop catches every tap,
    so none reaches the map, and a tap on it closes the sheet. Two columns where there is room;
@@ -1333,7 +1496,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage { position: relative; width: 844px; height: 390px; overflow: hidden; transform: translateZ(0); background-size: cover; background-position: center; border-radius: var(--radius-s); }
 /* On a phone the page's own margin goes, so a stage is the screen edge to edge. */
 @media (max-width: 880px) { #kit .kit-stage { margin-left: calc(-1 * var(--space-5)); } }
-#kit .kit-stage :is(#loading, #play-overlay .play-card, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
+#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .start-brand, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
 /* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules
    (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
@@ -1361,6 +1524,22 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
+/* The start screen's short-screen rules (task 13), on the kit's phone-sized stages. */
+#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
+#kit .kit-stage #play-overlay .start-brand .play-tagline { font-size: 18px; }
+#kit .kit-stage #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+#kit .kit-stage #play-overlay .island-cards { gap: var(--space-2); }
+#kit .kit-stage #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
+#kit .kit-stage #play-overlay .island-size { font-size: 18px; }
+#kit .kit-stage #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
+#kit .kit-stage #play-overlay .start-note { font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .start-actions { min-width: 210px; }
+#kit .kit-stage #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
+#kit .kit-stage #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
+#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }

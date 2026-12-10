@@ -21,7 +21,8 @@
 //                runs (default: a fresh temporary profile, removed afterwards)
 // Needs Node 22 or later (global fetch and WebSocket) and the web server on port 8080 (PORT=<n> for another)
 // (python3 -m http.server 8080 --bind 127.0.0.1).
-// Writes to shots/<out.png> (git-ignored) unless <out.png> is an absolute path.
+// Writes to shots/<out.png> (git-ignored) unless <out.png> is an absolute path. A name ending in
+// .jpg or .jpeg is written as a JPEG (quality 82), anything else as a PNG.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -155,7 +156,8 @@ async function run() {
     const h = await evaluate('Math.ceil(document.documentElement.scrollHeight)');
     clip = { x: 0, y: 0, width, height: h, scale: 1 };
   }
-  const shot = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip, captureBeyondViewport: true } : {}) });
+  const jpeg = /\.jpe?g$/i.test(file); // a .jpg name: a JPEG at quality 82 (the island cards' pictures, report shots)
+  const shot = await send('Page.captureScreenshot', { format: jpeg ? 'jpeg' : 'png', ...(jpeg ? { quality: 82 } : {}), ...(clip ? { clip, captureBeyondViewport: true } : {}) });
   if (!shot?.data) throw new Error('no screenshot data');
   fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
   if (!state) { console.error(`${file} (warning: the page never reported ready)`); return 1; }
