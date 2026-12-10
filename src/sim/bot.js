@@ -25,6 +25,7 @@
 //     all but the GUARD tanks nearest the HQ get an attack order on the enemy HQ (re-sent only to
 //     a tank that has nothing to do: never to one still on its way, or one that already has the
 //     HQ as its target). Once started it goes on while at least 2 combat tanks are left.
+//     One target for all: there is no split into groups. Every striker gets the same target (the enemy HQ, or the Workshop when STRIKE_WORKSHOP_SHARE picks it, then the next vital building), so the whole force goes to the same enemy structure; focus fire only pulls a tank aside for an enemy in range. (Forgejo #53: the old "both groups to the same enemy point" is gone with the capture points, commit eb19581.)
 //   - Defence: when the policy chose defend_base (its HQ or Workshop was hit), for DEFEND_FOR seconds every
 //     combat tank attacks the enemy tank nearest to its HQ within HQ_DEFEND_R (none left: the
 //     tanks that hold go back to a slot), then the strike goes on.
@@ -136,7 +137,7 @@ const STUCK_TIME = 10; // seconds with a route but less than STUCK_MOVE metres d
 const STUCK_MOVE = 2; // metres
 const MAX_FAILS = 3; // failures at one goal before it is marked bad
 const BAD_TIME = 30; // seconds a bad goal is avoided
-const REPAIR_RESERVE = 50; // money a repair trip leaves in hand
+const REPAIR_RESERVE = 50000; // money a repair trip leaves in hand (50K)
 export const GUARD = 0; // combat tanks that stay home during the strike (story 06 tuning: 1 kept the bot-vs-bot base kills at 2 of 12; the HQ's turret and the defence rule guard home)
 export const HQ_DEFEND_R = 90; // metres from the own HQ within which an enemy tank is a raider
 export const SEEN_FOR = 30; // seconds an enemy tank out of sight is still counted where it was last seen
@@ -150,7 +151,7 @@ const JITTER = { hold: 1.5, strike: 3, retreat: 6 }; // metres of noise on a mov
 export const ARTY_MAX = 1; // Scorpions alive or queued at most
 export const ARTY_FROM = 240; // seconds into the match before the overlay upgrades its Workshop for a Scorpion (story 06: from minute 4)
 const ARTY_RESERVE = 0; // money left after the upgrade or the Scorpion
-const RACK_RESERVE = 150; // money left after buying the Rocket rack
+const RACK_RESERVE = 150000; // money left after buying the Rocket rack (150K)
 const ARTY_GROUP = 2; // enemy units close together that make a group worth a volley
 const ARTY_GROUP_R = 12; // metres between the units of a group
 const ARTY_SPARE = 5; // metres inside minRange and range a fire point keeps (never refused)

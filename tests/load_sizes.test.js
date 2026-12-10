@@ -16,3 +16,19 @@ test('every model a level names has a file in the asset list', () => {
     for (const m of read(`levels/${name}/sizes.json`).models) assert.ok(assets[`assets/models/${m}.glb`] > 0, `${name}: ${m}`);
   }
 });
+
+// The loading bar waits for the paint masks and the digit atlas too (main.js progress.only): each has a size in the
+// asset list, and expectSizes registers them (the masks of every model; main.js keeps the ones the level loads).
+test('the paint masks and the digit atlas are in the asset list and registered for the loading bar', async () => {
+  const { register } = await import('node:module');
+  register('./helpers/three_loader.mjs', import.meta.url);
+  const { tankMaskNames, maskFiles, DIGITS_FILE } = await import('../src/render/tank_view.js');
+  const { expectSizes } = await import('../src/level/loading.js');
+  const assets = read('assets/sizes.json').files;
+  const files = [...maskFiles([...tankMaskNames(), 'base_hq_mask', 'workshop_mask', 'turret_gun_mask', 'turret_rocket_mask']), DIGITS_FILE];
+  for (const f of files) assert.ok(assets[f] > 0, `${f} in assets/sizes.json`);
+  const seen = new Map();
+  const fetchFn = async (url) => ({ ok: true, json: async () => read(url) });
+  await expectSizes('island_03', { textures: false, fetchFn, into: { expect: (p, n) => seen.set(p, n) } });
+  for (const f of files) assert.equal(seen.get(f), assets[f], `${f} registered with its size`);
+});

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus } from '../src/ui/options_bar.js';
 import { RULES } from '../src/sim/rules.js';
+import { formatPrice } from '../src/ui/money_format.js';
 
 const salvage = (id, auto = false) => ({ id, kind: 'salvage', auto });
 const light = (id) => ({ id, kind: 'light' });
@@ -12,7 +13,7 @@ test('no Automatic for a selection without a salvage tank; Repair (with its pric
   const hurt = { id: 3, kind: 'light', hp: 55 };
   const b = optionButtons([light(1), hurt]);
   assert.deepEqual(b.map((x) => [x.id, x.ids]), [['repair', [3]]]);
-  assert.equal(b[0].label, 'Repair · 33'); // 55 hp x 0.59 per hp
+  assert.equal(b[0].label, 'Repair · 32.5K'); // 55 hp x 590 per hp = 32450: a price, shown rounded up (issue #32 R7)
   assert.equal(b[0].toggle, false);
   for (const busy of [{ repair: { phase: 'go' } }, { tow: {} }, { exit: { arrived: false } }]) assert.deepEqual(optionButtons([{ ...hurt, ...busy }]), []);
 });
@@ -65,8 +66,8 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed, [Fire] o
   assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap the ground');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
-  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${RULES.structure.workshop.upgradeCost}`]]);
-  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${RULES.structure.workshop.rackCost}`]]);
+  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`]]);
+  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`]]);
   assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
   assert.deepEqual(optionButtons([ws(3)]), []);
 });

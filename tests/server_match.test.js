@@ -6,7 +6,6 @@
 // assert.equal prints and diffs the whole match (its navigation grid too), which takes minutes.
 
 // The helper sets RULES before rules_store clones DEFAULTS; no override test here depends on the duelStart/startMoney defaults.
-import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import './helpers/old_opening.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +22,7 @@ import { buyOut } from './helpers/queue.js';
 import { ORDER_EVERY, createLobby } from '../server/lobby.js';
 import { speedAt } from '../src/world/navgrid.js';
 import { sampleHeight } from '../src/world/level.js';
-import { MAX_MESSAGE_BYTES } from '../src/net/protocol.js';
+import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 
 const START_TANKS = 2 * (RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
@@ -90,7 +89,7 @@ class Client {
     return c;
   }
 
-  send(msg) { this.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg)); }
+  send(msg) { this.ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg?.type === 'hello' && msg.v === undefined ? { ...msg, v: PROTOCOL_VERSION } : msg)); } // the page's hello carries its protocol (issue #32)
 
   /** The next message (after the ones already read) that passes `pred`; those before it count as read. */
   next(pred = () => true, what = 'a message', ms = 5000) {
@@ -431,6 +430,61 @@ test('a client joining mid-match receives the soot of earlier explosions in its 
     assert.equal(f.soot.length, 1);
     assert.ok(Math.abs(f.soot[0][2] - RULES.soot.factor * RULES.light.bodyRadius) < 0.01);
     a2.close(); b.close();
+  });
+});
+
+test('a felled pine (issue #33): the side that sees it gets the event and its full state has it; the side in fog learns of it only once it sees the spot', async () => {
+  await withServer({}, async (server) => {
+    const { a, b, tokenA, tokenB } = await twoPlayers(server);
+    const match = server.lobby.match;
+    const { fellableIds, fellNear } = await import('../src/sim/trees.js');
+    const { visibleTo } = await import('../src/sim/vision.js');
+    const ids = fellableIds(match.level);
+    const pines = match.level.props.filter((p) => ids.has(p.id) && !visibleTo(match, 1, p.x, p.z));
+    const drivableNear = (p) => {
+      for (let r = 5; r < 12; r += 1) for (let k = 0; k < 16; k++) {
+        const x = p.x + r * Math.cos(k * Math.PI / 8), z = p.z + r * Math.sin(k * Math.PI / 8);
+        if (speedAt(match.nav, x, z) > 0) return { x, z };
+      }
+      return null;
+    };
+    const pine = pines.find((p) => drivableNear(p) && !visibleTo(match, 1, p.x, p.z));
+    assert.ok(pine, 'a fellable pine in side 1\'s fog');
+    // A side-0 tank (a Bison's view) beside it: side 0 sees it fall, side 1 does not.
+    const own = match.tanks.find((t) => t.side === 0 && t.hp > 0);
+    Object.assign(own, drivableNear(pine), { path: null, dest: null });
+    assert.ok(visibleTo(match, 0, pine.x, pine.z) && !visibleTo(match, 1, pine.x, pine.z));
+    assert.ok(fellNear(match, pine.x - 1, pine.z, 1, 0, true) >= 1, 'a Bison shell lands 1 m west of it');
+    const has = (m) => m.events.some((e) => e.type === 'felled' && e.id === pine.id);
+    const ea = await a.snap(has, 'a: the felled event');
+    assert.equal(ea.events.find((k) => k.type === 'felled' && k.id === pine.id).dx, 1, 'away from the impact');
+    for (let i = 0; i < 6; i++) assert.ok(!has(await b.snap()), 'b, in the fog, is not told');
+    assert.ok(match.fallen.has(pine.id) && match.nav.fellTree, 'the sim felled it for both (fog is view only)');
+    // Reconnects: a's full has it, b's does not.
+    a.drop(); b.drop();
+    await sleep(300);
+    const a2 = await Client.open(server.port), b2 = await Client.open(server.port);
+    a2.send({ type: 'hello', token: tokenA }); b2.send({ type: 'hello', token: tokenB });
+    await a2.welcome(); await b2.welcome();
+    const [fa2, fb2] = await Promise.all([a2.full(), b2.full()]);
+    const row = fa2.felled.find((k) => k[0] === pine.id);
+    assert.ok(row, 'in a\'s full state');
+    assert.deepEqual(row.slice(2), [1, 0]);
+    const t = match.felled.find((k) => k.id === pine.id).t;
+    assert.ok(Math.abs(row[1] - t) < 0.001, 'its start time');
+    assert.ok(!fb2.felled.some((k) => k[0] === pine.id), 'not in b\'s full state: it still stands there');
+    // A side-1 tank comes to see the spot: b is told, with the real start time (drawn down, not falling again).
+    const foe = match.tanks.find((t) => t.side === 1 && t.hp > 0);
+    Object.assign(foe, drivableNear(pine), { path: null, dest: null });
+    const eb = await b2.snap(has, 'b: the felled event once it sees the spot');
+    assert.ok(Math.abs(eb.events.find((k) => k.type === 'felled' && k.id === pine.id).t - t) < 0.001);
+    b2.drop();
+    await sleep(300);
+    const b3 = await Client.open(server.port);
+    b3.send({ type: 'hello', token: tokenB });
+    await b3.welcome();
+    assert.ok((await b3.full()).felled.some((k) => k[0] === pine.id), 'now in b\'s full state');
+    a2.close(); b3.close();
   });
 });
 
@@ -837,7 +891,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(fb.money, [null, RULES.startMoney]);
       assert.deepEqual(fa.rate, [RULES.income, null]);
       assert.deepEqual(fa.build, { queue: [], left: 0, ready: 0 }, 'an empty queue in the full state');
-      match.money = [200, 200]; // the start holds no money: give both sides enough for a salvage tank
+      match.money = [200000, 200000]; // the start holds no money: give both sides enough for a salvage tank
       // a buys a heavy: it is queued (not spawned); a sees its money drop and the queue, b neither.
       a.send({ type: 'buy', kind: 'salvage' });
       const sa = await a.snap((m) => m.build?.queue.length === 1, 'the queue on a');
@@ -845,7 +899,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
       assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
-      assert.ok(sa.money[0] < 200 - RULES.cost.salvage + 10, `side 0 paid (${sa.money[0]})`);
+      assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
       a.send({ type: 'buy', kind: 'salvage' });
@@ -886,7 +940,7 @@ test('a seated client salvage order and auto toggle reach the match; a refused s
   const { lobby } = env;
   const { a, b } = env.match();
   const m = lobby.match;
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   const s = buyOut(m, 0, 'salvage');
   const spot = { x: s.x + 40, z: s.z };
   m.wrecks.push({ id: 900, side: 1, kind: 'light', x: spot.x, z: spot.z, heading: 0, turret: 0 });

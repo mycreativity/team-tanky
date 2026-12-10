@@ -18,7 +18,7 @@ import { createBot, createBotDriver } from '../src/sim/bot.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MODEL = path.join(ROOT, 'ai/rts_bot.onnx');
-const AGREE_ALL = 0.98, AGREE_ACTS = 0.9; // measured: 1595/1595 ticks, 72/72 non-wait choices (seeds 11, 12)
+const AGREE_ALL = 0.98, AGREE_ACTS = 0.9; // measured: 1595/1595 ticks, 72/72 non-wait choices (seeds 11, 12); issue #32 retrain: 1595/1595, 91/91
 
 test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mjs writes it)', () => {
   const file = fs.readFileSync(path.join(ROOT, 'ai/ai_schema.json'), 'utf8');
@@ -99,9 +99,9 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.deepEqual(valid(facts()), ['wait', 'attack_enemy'], 'two fighters: the strike can start');
   assert.ok(!valid(facts({ striking: true })).includes('attack_enemy'), 'not while it is on');
   assert.ok(!valid(facts({ strikeable: false })).includes('attack_enemy'), 'nothing to strike');
-  const rich = facts({ money: 5000 });
+  const rich = facts({ money: 5e6 });
   assert.deepEqual(valid(rich), ['wait', 'buy_light', 'buy_salvage', 'buy_buggy', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy']);
-  assert.ok(!valid(facts({ money: 5000, owed: 4990 })).includes('buy_light'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid(facts({ money: 5e6, owed: 4990000 })).includes('buy_light'), 'what the repair bay owes is not spendable');
   assert.ok(!valid({ ...rich, pending: 1 }).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
   assert.ok(!valid({ ...rich, live: RULES.unitCap }).some((a) => a.startsWith('buy_')), 'the unit cap');
   const ws = { ...rich, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 };
@@ -134,7 +134,7 @@ test('sampling: masked actions never come, temperature sharpens (deterministic p
 });
 
 test('observe: one value per schema entry, all within 0..1', () => {
-  const v = observe(facts({ money: 99999, now: 5000, foeHp: 0, hp: 0 }));
+  const v = observe(facts({ money: 99999000, now: 5000, foeHp: 0, hp: 0 }));
   assert.equal(v.length, OBSERVATION.length);
   assert.ok(v.every((x) => x >= 0 && x <= 1));
 });

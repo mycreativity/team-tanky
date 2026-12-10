@@ -13,6 +13,12 @@
 //   - The match ends with its result (match.result set by the rules): 'ended'. Rematch on the
 //     end screen: when both players have asked, a new match starts (createMatch gives it a
 //     navigation grid of its own).
+//   - Leave match ({type: 'leave'}, polish task 13; `leave` below): a seated player gives up its
+//     seat at once. Against a person (playing or on the end screen) the computer takes that side
+//     over, as an open bot match (the other player is told nothing and plays on; on the end
+//     screen the computer is ready for the rematch); otherwise (waiting, against the computer)
+//     the lobby is cleared as below. The leaver cannot return to that match: it watches ('full')
+//     until the match ends, and its Play never takes the seat back; another visitor may.
 //   - Both seated players gone (no open connection) for RULES.abandonTime seconds by `now()`:
 //     the seats and the match are cleared and the lobby is open again ('idle'). This also
 //     frees a seat whose player left while waiting. One player gone keeps everything.
@@ -76,11 +82,11 @@
 //     gets a match against the bot, which takes the free side. A second player tapping Play
 //     before then gets the normal two-player match. Nobody is told: the welcome, the full
 //     state and the snapshots of a bot match are those of any match (the owner's wish), and
-//     the waiting screen says only "Waiting for the other player…".
+//     the waiting screen says only "Finding you an opponent… the crowd is restless.".
 //   - {type: 'playBot'} (the player's choice [Play the computer]; also ?bot=now) is Play
 //     followed by the bot match at once. That match is CLOSED (below); the match the wait
 //     starts is open.
-//   - Two modes, so: "Play online" (play: waits for a person; after botWait the computer
+//   - Two modes, so: "Enter the arena" (play: waits for a person; after botWait the computer
 //     takes the free side, and a visitor may still take over its seat) and "Play the
 //     computer" (playBot: a closed match, the player chose to be alone).
 //   - Closed match (playBot): no takeover. A visitor during it, on its end screen and across
@@ -109,12 +115,12 @@
 //   - Leaving: only the human counts; gone RULES.abandonTime, the lobby is cleared as for
 //     two players.
 
-import { RULES } from '../src/sim/rules.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { PROTOCOL_VERSION, encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { encodeFull, encodeSnap, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -146,8 +152,19 @@ function randomToken() {
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null,
 }) {
+  // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
+  // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
+  // but it reloads when it is welcomed after a 1001 close (client.js onRestart). So every outdated hello is welcomed (with a token: a
+  // page that had none stores it and comes back with it) and then closed with 1001 (`closeConn`); its reconnect is welcomed and the
+  // page reloads for the new files. No loop: a token is closed at most OUTDATED_CLOSES times per OUTDATED_WINDOW seconds (one page
+  // uses two per reload: the close and its reconnect's), so a second tab on the same token still reloads, and a page that stays old
+  // (a stale cache) reloads at most three times and then stays on 'full'. At most OUTDATED_MAX tokens are remembered.
+  const outdatedCloses = new Map(); // token -> now() of its recent closes
+  const OUTDATED_MAX = 1000;
+  const OUTDATED_CLOSES = 6;
+  const OUTDATED_WINDOW = 600;
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
@@ -165,13 +182,18 @@ export function createLobby({
   let botSide = null; // the bot's side while its seat is taken
   let closed = false; // the bot match came from playBot: no takeover, visitors are told 'full'
   let driver = null; // the bot of the current match (createBotDriver)
+  let left = new Set(); // tokens that left this match (Leave match): never seated in it again; cleared when it ends, a new one starts or the lobby clears
+  let leftAt = [null, null]; // per side: match seconds when its player left (the game log)
+  let startMode = null; // the match's mode when it started (the game log; a leave turns it into a bot match later)
 
   const human = (side) => !!seats[side] && !seats[side].bot;
   const sideOf = (token) => (human(0) && seats[0].token === token ? 0 : human(1) && seats[1].token === token ? 1 : null);
   const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
 
   function standing(c) {
+    if (c.outdated) return 'full'; // an old page: no seat, no match (see above)
     if (c.side !== null) return state;
+    if (left.has(c.token)) return 'full'; // the leaver watches this match until it ends (it cannot take its seat back)
     return (human(0) && human(1)) || closed ? 'full' : 'idle'; // the bot's seat is open to a player, unless closed
   }
 
@@ -217,6 +239,8 @@ export function createLobby({
   }
 
   function startMatch() {
+    left.clear(); // a new match: whoever left the last one may play this one
+    leftAt = [null, null];
     if (nextLevel !== null) level = nextLevel;
     nextLevel = null;
     match = createMatch(level);
@@ -231,6 +255,7 @@ export function createLobby({
     credit = [FULL_CREDIT, FULL_CREDIT];
     waitingSince = null;
     driver = botSide === null ? null : createBotDriver(createBot(botSide), { every: ORDER_EVERY, burst: ORDER_BURST });
+    startMode = botSide === null ? 'online' : closed ? 'computer' : 'auto-bot';
     for (const c of conns.values()) c.queue.length = 0;
     if (!onLevel()) holdUntil = now() + LEVEL_GRACE; // decided before the broadcast that moves the pages
     broadcast(true);
@@ -241,14 +266,15 @@ export function createLobby({
     try {
       const r = match.result, st = match.stats;
       gameLog({
-        ended: new Date().toISOString(), level, mode: botSide === null ? 'online' : closed ? 'computer' : 'auto-bot',
-        seed: match.seed, duration: Math.round(match.time * 10) / 10,
+        ended: new Date().toISOString(), level, mode: startMode ?? (botSide === null ? 'online' : closed ? 'computer' : 'auto-bot'), // as it started
+        seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
           salvaged: st[s].salvaged, spent: st[s].spent, repairSpent: Math.round(st[s].repairSpent), buildSpent: st[s].buildSpent ?? 0,
           built: { ...st[s].builtBy }, structuresLost: st[s].structuresLost ?? 0, turretKills: st[s].turretKills ?? 0,
           workshopAt: st[s].workshopAt ?? null, workshopL2At: st[s].workshopL2At ?? null, hqLostAt: st[s].hqLostAt ?? null,
+          leftAt: leftAt[s], // match seconds when this side's player left (Leave match; the computer played it from then), or null
         })),
       });
     } catch (err) {
@@ -288,8 +314,23 @@ export function createLobby({
     clearEvents();
   }
 
-  function hello(conn, c, token, pageLevel) {
+  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
+    if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
+      c.outdated = true;
+      c.token = token ?? newToken();
+      c.level = pageLevel ?? null;
+      welcome(conn);
+      if (!closeConn) return;
+      const t = now();
+      const recent = (outdatedCloses.get(c.token) ?? []).filter((x) => t - x < OUTDATED_WINDOW);
+      if (recent.length >= OUTDATED_CLOSES) return; // it stays old after three reloads: left on 'full'
+      if (!outdatedCloses.has(c.token) && outdatedCloses.size >= OUTDATED_MAX) outdatedCloses.clear();
+      outdatedCloses.set(c.token, [...recent, t]);
+      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`);
+      closeConn(conn);
+      return;
+    }
     c.level = pageLevel ?? null;
     c.token = token ?? newToken();
     c.side = sideOf(c.token);
@@ -308,8 +349,8 @@ export function createLobby({
       waitingSince = now();
     } else if (state === 'waiting' && !(seats[0] && seats[1])) {
       seats[seats[0] ? 1 : 0] = { token: c.token, goneSince: null };
-    } else if (botSide !== null && !closed) return takeOver(conn, c);
-    else return welcome(conn); // full
+    } else if (botSide !== null && !closed && !left.has(c.token)) return takeOver(conn, c);
+    else return welcome(conn); // full (or the leaver of this match)
     for (const k of conns.values()) k.side = k.token === null ? null : sideOf(k.token);
     if (seats[0] && seats[1]) startMatch();
     else broadcast();
@@ -375,6 +416,58 @@ export function createLobby({
     }
   }
 
+  /** Clears the seats and the match: the lobby is open again ('idle'). `reason` goes to the game log when a match was running. */
+  function clearLobby(reason) {
+    if (state === 'playing' && match) logMatch(reason);
+    left.clear();
+    leftAt = [null, null];
+    seats = [null, null];
+    level = null; // the next first Play chooses again
+    nextLevel = null;
+    holdUntil = null;
+    match = null;
+    botSide = null;
+    closed = false;
+    driver = null;
+    waitingSince = null;
+    state = 'idle';
+    clearEvents();
+    rematch = [false, false];
+    for (const c of conns.values()) { c.side = null; c.queue.length = 0; }
+    broadcast();
+  }
+
+  /**
+   * Leave match (the settings sheet, polish task 13; owner decision on issue #13): the player of
+   * `c` gives up its seat now, on every connection of its token. Against a person, while playing
+   * or on the end screen, the computer takes that side over (an open bot match: the other player
+   * is told nothing and plays on; on the end screen the bot is ready for the rematch at once, and
+   * the other player's own ask names the rematch's level). The leaver cannot return to that
+   * match: its token is kept in `left` until the match ends, a new one starts or the lobby
+   * clears; until then it is told 'full' (it watches) and its Play, playBot or rematch never
+   * takes the seat back. Another visitor may still take the seat over (the takeover rule).
+   * Alone (waiting), against the computer, or with the other player's seat empty, the lobby is
+   * cleared as when both players are gone RULES.abandonTime. The game log keeps the match's mode
+   * as it started and each side's `leftAt`.
+   */
+  function leave(conn, c) {
+    if (c.side === null) return welcome(conn);
+    const side = c.side;
+    for (const k of conns.values()) if (k.token === c.token) { k.side = null; k.queue.length = 0; }
+    if (match) leftAt[side] = Math.round(match.time * 10) / 10;
+    if (!human(1 - side) || (state !== 'playing' && state !== 'ended')) { clearLobby('left'); return; }
+    left.add(c.token);
+    seats[side] = { token: null, bot: true, goneSince: null };
+    botSide = side;
+    closed = false;
+    if (state === 'playing') driver = createBotDriver(createBot(side), { every: ORDER_EVERY, burst: ORDER_BURST });
+    else {
+      rematch[side] = true; // the bot is always ready
+      if (rematch[0] && rematch[1]) { startMatch(); return; }
+    }
+    broadcast();
+  }
+
   return {
     /** A new connection; nothing is sent until its hello. */
     open(conn) {
@@ -385,14 +478,16 @@ export function createLobby({
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level);
-      if (c.token === null) return; // nothing before hello
+      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v);
+      if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
+      if (msg.type === 'leave') return leave(conn, c);
       if (msg.type === 'rematch') {
-        if (state === 'ended' && c.side === null && botSide !== null && !closed) return takeOver(conn, c);
+        if (state === 'ended' && c.side === null && botSide !== null && !closed && !left.has(c.token)) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
-        if (!rematch[0] && !rematch[1] && nextLevel === null) { // the first to ask names the level
+        const askedBy = (side) => rematch[side] && !seats[side]?.bot; // the bot is always ready: its flag names nothing
+        if (!askedBy(0) && !askedBy(1) && nextLevel === null) { // the first person to ask names the level
           nextLevel = msg.level !== undefined && msg.level !== null && hasLevel(msg.level) ? msg.level : level;
         }
         rematch[c.side] = true;
@@ -451,6 +546,7 @@ export function createLobby({
         snaps(); // the last steps' events, the 'ended' among them
         logMatch();
         state = 'ended';
+        left.clear(); // the match is over: its leavers get the normal start screen (a visitor's takeover rule again)
         for (const c of conns.values()) c.queue.length = 0;
         broadcast();
         retryStale(); // a connection whose last snap was refused still needs the result
@@ -471,21 +567,7 @@ export function createLobby({
       const taken = seats.filter((s) => s && !s.bot); // only the players count for leaving
       if (taken.some((s) => s.goneSince === null)) return;
       if (now() - Math.max(...taken.map((s) => s.goneSince)) < RULES.abandonTime) return;
-      if (state === 'playing' && match) logMatch('abandoned');
-      seats = [null, null];
-      level = null; // the next first Play chooses again
-      nextLevel = null;
-      holdUntil = null;
-      match = null;
-      botSide = null;
-      closed = false;
-      driver = null;
-      waitingSince = null;
-      state = 'idle';
-      clearEvents();
-      rematch = [false, false];
-      for (const c of conns.values()) { c.side = null; c.queue.length = 0; }
-      broadcast();
+      clearLobby('abandoned');
     },
 
     get state() { return state; },

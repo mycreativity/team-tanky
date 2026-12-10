@@ -48,7 +48,7 @@ export const RULES = {
   salvage: { hp: 110, speedFactor: 1.0, range: 0, damage: 0, reload: 0, shellSpeed: 0, bodyRadius: 3.1, turretRate: 1.2, crater: 0, uphillK: 1.8, waterFactor: 1, towSpeedFactor: 0.6, deliverRadius: 12, ownShare: 0.35, enemyShare: 0.25, dangerRange: 60, pickupSlack: 2, skipTime: 10, hookReach: 1.7, pushSpeed: 1.5, pushSlow: 0.5, liftTime: 3 },
   // Neutral scrap (t38; levels/<name>/scrap.json, src/sim/match.js createMatch): wrecks with side null that lie on the island from the start.
   // `scrap` is the money a delivery pays whichever side tows it (a fixed value, not a share), `scrapRadius` metres the body radius of the kind (blocks the grid and sets the pick-up distance like a hull's bodyRadius).
-  scrap: { heap: 30, car: 20, bars: 15 },
+  scrap: { heap: 30000, car: 20000, bars: 15000 },
   scrapRadius: { heap: 2.4, car: 2.2, bars: 1.7 },
   // Damage slows a tank (t36): its speed is times 1 - damageSlow * (1 - hp / maxHp), its reload times
   // 1 + damageReload * (1 - hp / maxHp). The view smokes a tank below damageSmoke.wisp of its hp (light
@@ -74,6 +74,13 @@ export const RULES = {
   // clear of other buildings and blocked ground, on ground at most `maxTilt` metres out of level (the view levels a pad), felling the at most `fellMax` pines within `fellMargin` metres of the footprint (a wood refuses), starting at `startShare` of their health and growing to full while they are built.
   // Per kind (stories 06, 05): structure.<kind>.{hp, cost, buildTime} and vision.<kind>.
   build: { radius: 100, minGap: 2, startShare: 0.1, maxTilt: 3, fellMax: 4, fellMargin: 4 },
+  // Destructible trees (issue #33; src/sim/trees.js): a pine is fellable when fewer than `denseCount` other pines of the level stand within
+  // `denseRadius` metres of it (a wood stays blocked for everyone). The Bison (kinds.js `fells`) routes through fellable pines at `fellCost`
+  // extra seconds a tree (plus `fallTime`), so it only fells for a real shortcut; it pushes the tree over along its heading and waits
+  // `fallTime` seconds until it is down. A falling pine knocks over at most `chainMax` more fellable pines in its fall line within
+  // `chainLength` metres. A missed shell landing within `shellFell` metres of a fellable pine fells it (`heavyOnly` 1: only the Bison's
+  // shells, 0: every shell). A fallen pine gives no cover and blocks nothing: its cells reopen once it is down.
+  trees: { denseCount: 4, denseRadius: 6, fellCost: 6, fallTime: 1.5, chainLength: 6, chainMax: 2, shellFell: 1.5, heavyOnly: 1 },
   // The Workshop (story 06): the extra tank building. Level 1 unlocks the Bison (built and repaired there); a paid upgrade (upgradeCost,
   // upgradeTime seconds, the Workshop keeps working) makes it level 2 (unlocks the Scorpion, story 01) and adds upgradeHp to its health.
   // A second upgrade at level 2, the Rocket rack (rackCost, rackTime seconds; story 01), makes it level 3: Scorpion volleys of artillery.rackVolley.
@@ -81,9 +88,9 @@ export const RULES = {
   // a minimum range, splash). They fire by themselves at the nearest enemy unit they see within `range` metres of the footprint (height bonus as for tanks), turn the head at
   // `turretRate` rad/s, `muzzleHeight` metres above the floor. `turretCap` of them per side in all (both kinds).
   structure: {
-    workshop: { hp: 900, cost: 300, buildTime: 30, upgradeCost: 200, upgradeTime: 20, upgradeHp: 200, rackCost: 200, rackTime: 20 },
-    gunTurret: { hp: 350, cost: 150, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
-    rocketTurret: { hp: 300, cost: 200, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
+    workshop: { hp: 900, cost: 300000, buildTime: 30, upgradeCost: 200000, upgradeTime: 20, upgradeHp: 200, rackCost: 200000, rackTime: 20 },
+    gunTurret: { hp: 350, cost: 150000, buildTime: 15, range: 45, damage: 14, reload: 1.4, shellSpeed: 100, turretRate: 1.5, muzzleHeight: 2.4, crater: 0.8 },
+    rocketTurret: { hp: 300, cost: 200000, buildTime: 18, range: 60, minRange: 8, damage: 30, reload: 3.0, shellSpeed: 60, arc: 0.3, splash: 2, splashShare: 0.5, turretRate: 1.2, muzzleHeight: 2.8, crater: 0.8 },
   },
   turretCap: 4, // turrets per side in all (owner, 7 December 2026: max 4)
   hq: {
@@ -93,10 +100,11 @@ export const RULES = {
     // above the floor; `damage` per hit, `reload` seconds, rockets fly an arc `arc` * the distance high at its apex, at `shellSpeed` m/s along it, and leave `crater` m craters.
     defence: { range: 35, damage: 20, reload: 2.5, muzzleHeight: 6, shellSpeed: 60, crater: 0.8, arc: 0.3 },
   },
-  // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js):
-  income: 2, // money a second every side earns, always (owner: 5 rose too fast on its own)
-  startMoney: 200, // money per side at the start (owner, 7 December 2026: 200 instead of two tanks; 300 made the start too easy)
-  cost: { light: 100, heavy: 250, salvage: 150, buggy: 60, artillery: 300 }, // the price of a tank
+  // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js). Every money amount is a whole number (issue #32:
+  // all amounts x1000 of the old scale, shown with K: src/ui/money_format.js; MONEY_SCALE below marks the scale for stored diffs and the game log):
+  income: 2500, // money a second every side earns, always (owner, 8 December 2026: 2500, was 2000 on the new scale; 5000 rose too fast on its own)
+  startMoney: 200000, // money per side at the start (owner, 7 December 2026: 200K instead of two tanks; 300K made the start too easy)
+  cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 300000 }, // the price of a tank
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, artillery: 20 }, // seconds to build one unit of a kind
@@ -113,6 +121,12 @@ export const RULES = {
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },
 };
+
+/**
+ * The scale of every money amount in RULES (issue #32): 1000 since the money went x1000 (100K for a Jackal). A published diff and a
+ * game-log record carry it, so a diff stored on the old scale (no marker: 1) is migrated (rules_diff.js migrateDiff) and charts never mix scales.
+ */
+export const MONEY_SCALE = 1000;
 
 /** The body radius of a tank kind or a scrap kind (heap, car, bars), metres: what a wreck of that kind blocks and is picked up by. */
 export const bodyRadiusOf = (kind) => RULES.scrapRadius[kind] ?? RULES[kind].bodyRadius;

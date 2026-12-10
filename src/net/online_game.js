@@ -6,16 +6,16 @@
 // - Connection: client.js connectGame to ws(s)://<host>/ws, reconnecting on its own; after a
 //   server redeploy (close 1001) the page reloads once the server answers again.
 // - Lobby: ui/play_overlay.js over the island ([Play], waiting, match in progress, the end
-//   screen and [Rematch], which sends {type: 'rematch'}). [Play online] sends {type: 'play'},
+//   screen and [Rematch], which sends {type: 'rematch'}). [Enter the arena] sends {type: 'play'},
 //   [Play the computer] {type: 'playBot'} (a closed match, server/lobby.js; the README). ?bot=now
-//   makes [Play online] send playBot too (a test hook).
+//   makes [Enter the arena] send playBot too (a test hook).
 // - Level (src/net/levels.js): under [Play] the level choice (Large / Small / Tiny), while
 //   the welcome's `level` is null (nobody has tapped Play). It starts on the island this page
 //   shows (`levelName`) when that is one of them, else on the device's last choice; a tap
 //   remembers it (localStorage) and [Play] sends it ({type: 'play', level}). When a welcome or
 //   full state names another level than this page shows (the first player chose it, or this
 //   player chose another island than the one behind the card), client.js calls onLevel: the
-//   card says "Loading the island…" and the page reloads on that level (?level=, the rest of
+//   card says "Building the arena…" and the page reloads on that level (?level=, the rest of
 //   the address kept but ?view; the token stays in localStorage, so a seated player is seated
 //   again). Loading the island in place would mean rebuilding every view main.js makes from the
 //   level; the reload is a few seconds on a phone and keeps main.js as it is.
@@ -94,6 +94,7 @@ import { RULES } from '../sim/rules.js';
 import { KINDS } from '../sim/kinds.js';
 import { createRulesSync } from './rules_sync.js';
 import { connectGame, defaultStorage, socketUrl } from './client.js';
+import { onOutdated as outdatedAction } from './outdated.js';
 import { createOnlineView, createSceneSync } from './online_view.js';
 import { createUnitFade } from '../render/unit_fade.js';
 import { createPlayOverlay, endChoices, syncEndChoice, syncMatchHud } from '../ui/play_overlay.js';
@@ -140,6 +141,7 @@ const CLIENT_DEFAULTS = structuredClone(RULES); // taken once at load, before an
 export function createOnline(level, stage, terrain, models, wear, {
   focus, requestRender, keepView = false, playBot = false, url = socketUrl(location), preset,
   bases = null, levelName = null, storage = defaultStorage(), moveTo = (href) => location.replace(href), audio = null, cues = null, hints = null, onHowToPlay = null,
+  onSettings = null, glide = null,
 }) {
   const syncRules = createRulesSync(RULES, CLIENT_DEFAULTS); // the server's published values, applied before the match's first message is used
 
@@ -191,27 +193,59 @@ export function createOnline(level, stage, terrain, models, wear, {
   let nextLevel = null; // the 'ended' welcome's nextLevel: decided by the first rematch ask
 
   const overlay = createPlayOverlay({
-    onPlay: () => join(playBot ? 'playBot' : 'play'), // ?bot=now: [Play online] asks for the computer too
+    onPlay: () => join(playBot ? 'playBot' : 'play'), // ?bot=now: [Enter the arena] asks for the computer too
     onPlayBot: () => join('playBot'),
     onRematch: askRematch,
     onChoose: chooseLevel,
     onHowToPlay,
+    onSettings,
   });
 
-  /** [Play online] ('play') or [Play the computer] ('playBot'). */
+  /** [Enter the arena] ('play') or [Play the computer] ('playBot'). */
   function join(type) {
     audio?.unlock(); // the tap is a user gesture: phones allow audio from here on
     if (client.send({ type, level: choice })) { joining = true; client.keepAwake(); showLobby(); }
   }
 
-  /** A level button: on the Play card (idle) or the end screen (ended). */
+  /**
+   * An island card on the start screen, or a level button on the end screen. On the start
+   * screen the background island follows the card: the page moves there (the loading screen
+   * of task 09, then the start screen over the new island); remembered on this device.
+   */
   function chooseLevel(name) {
     if (!isLevel(name)) return;
-    if (state === 'ended') endChoice = name;
-    else choice = name;
     writeLevelChoice(storage, name);
+    if (state === 'ended') { endChoice = name; showLobby(); return; }
+    choice = name;
+    if (name !== levelName && matchLevel === null && !joining) {
+      loading = true;
+      showLobby();
+      try { moveTo(levelHref(location.href, name)); } catch (err) {
+        console.warn('could not open the page on the chosen island:', err);
+        loading = false;
+      }
+    }
     showLobby();
   }
+
+  /**
+   * The settings sheet's [Leave match] (polish task 13): {type: 'leave'} gives up this player's
+   * seat (server/lobby.js `leave`: against a person the computer takes the side over and the
+   * match goes on and this player cannot return to it; alone, or against the computer, the
+   * lobby is cleared). The welcome that answers brings the start screen back.
+   * @returns {'sent' | 'not-seated' | 'offline'} 'not-seated': the seat was gone already (the
+   *   lobby reset meanwhile); 'offline': the message could not be sent
+   */
+  function leave() {
+    if (!seated()) return 'not-seated';
+    if (!client.send({ type: 'leave' })) return 'offline';
+    cues?.fadePhrases();
+    joining = false;
+    rematch = null;
+    showLobby();
+    return 'sent';
+  }
+  const lobbyListeners = []; // main.js: the settings sheet's Leave row follows the lobby (seated or not)
 
   function askRematch() {
     audio?.unlock(); // a user gesture, as [Play]
@@ -224,15 +258,17 @@ export function createOnline(level, stage, terrain, models, wear, {
   }
 
   const seated = () => side === 0 || side === 1;
+  let fromStart = false; // the start screen was up when the match began: the camera glides to the base (task 13), it does not jump
   const inMatch = () => seated() && (state === 'playing' || state === 'ended');
   function showLobby() {
     const endLocked = nextLevel !== null;
     const shownEnd = endLocked ? nextLevel : endChoice;
     overlay.set({
-      connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, loading,
+      connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading,
       endChoice: shownEnd, endLocked,
     });
     syncMatchHud(hud, { seated: seated(), state, side, rematch, connected }); // also puts an old end card away
+    for (const fn of lobbyListeners) fn();
     const asked = seated() && !!rematch?.[side];
     syncEndChoice(hud, state === 'ended' && seated() ? endChoices({ levels: LEVELS, endChoice: shownEnd, endLocked, asked, connected }) : null, chooseLevel);
     requestRender();
@@ -247,7 +283,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     const p = mine.length
       ? { x: mine.reduce((a, t) => a + t.x, 0) / mine.length, z: mine.reduce((a, t) => a + t.z, 0) / mine.length }
       : baseOf(level, side);
-    if (p) focus(p.x, p.z, START_VIEW_WIDTH);
+    if (!p) return;
+    if (glide && fromStart) glide(p.x, p.z, START_VIEW_WIDTH); // from the start screen: the camera glides to the base (task 13)
+    else focus(p.x, p.z, START_VIEW_WIDTH);
   }
 
   const client = connectGame({
@@ -269,6 +307,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       return true;
     },
     onRestart() { location.reload(); }, // a redeploy: new files, and the old match is gone
+    onOutdated() { // a server on another protocol (issue #32, net/outdated.js): reload at most once a minute, else a visible [Reload]
+      let storage = null;
+      try { storage = sessionStorage; } catch { /* private mode */ }
+      outdatedAction({ storage, nowMs: Date.now(), doc: document, reload: () => location.reload() });
+    },
     onConnection(open) {
       connected = open;
       showLobby();
@@ -282,7 +325,12 @@ export function createOnline(level, stage, terrain, models, wear, {
       rematch = msg.rematch ?? null;
       matchLevel = msg.level ?? null;
       joining = false;
-      if (!inMatch() && view.hasMatch) { view.clear(); result = null; } // the match is gone (the lobby reset, or no seat)
+      if (!inMatch() && view.hasMatch) { // the match is gone (the lobby reset, no seat, or Leave match): nothing of it stays on the start screen
+        view.clear(); result = null;
+        leavePlacement(); structView.reset(); selStructure = null; gridKey = null;
+        selection.clear(); tanks.setSelection([]);
+      }
+      if (overlay.model?.start && seated() && (state === 'playing' || state === 'ended')) fromStart = true; // the start screen leaves now
       if (seated() && side !== focusedSide) focusOwn(null);
       showLobby();
     },
@@ -295,6 +343,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         tanks.setSelection([]);
         if (holdView) holdView = false; // ?view kept until now; later matches start at the base again
         else focusOwn(msg.tanks.map((a) => ({ side: a[1], x: a[3], z: a[4] })));
+        fromStart = false;
       }
       requestRender();
     },
@@ -356,12 +405,16 @@ export function createOnline(level, stage, terrain, models, wear, {
     terrain.setPlacement?.(null); structView.setGhost(null);
   }
 
+  /** The ids of the felled pines that are down at the view's time `f.t` (their fall of RULES.trees.fallTime is over). */
+  const fallenIds = (f) => (f.felled ?? []).filter((e) => e.t + RULES.trees.fallTime <= f.t).map((e) => e.id);
+
   /** While placing: the page's grid in step with the known buildings and wrecks, the hexes coloured every HEX_EVERY s. */
   function placementFrame(f) {
     if (!placeMatch.nav) { placeMatch.nav = buildNavGrid(level); pristine = Float32Array.from(placeMatch.nav.baseSpeed); }
     placeMatch.hqs = hqs; placeMatch.structures = structures; placeMatch.tanks = units; placeMatch.wrecks = f.wrecks;
-    const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join();
-    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level); hexesAt = -Infinity; }
+    const down = fallenIds(f); // the pines felled by tanks and shells that are down (issue #33): their ground is open
+    const key = structures.map((k) => k.id).join() + '|' + f.wrecks.map((w) => `${w.id}@${w.x},${w.z}`).join() + '|' + down.join();
+    if (key !== gridKey) { gridKey = key; syncPlacementGrid(placeMatch.nav, pristine, structures, f.wrecks, level, down); hexesAt = -Infinity; }
     if (nowS() - hexesAt < HEX_EVERY) return;
     hexesAt = nowS();
     terrain.setPlacement?.(candidateHexes(placeMatch, side, placing).map((c) => ({ q: c.q, r: c.r, ok: canPlace(placeMatch, side, placing, c.x, c.z, { connect: false }) })));
@@ -495,10 +548,21 @@ export function createOnline(level, stage, terrain, models, wear, {
     get events() { return events; },
     /** True when the last frame began a new match (tank ids repeat: the markers start over). */
     get newMatch() { return newMatch; },
+    /** Whether the start screen is up (main.js drifts the camera behind it). */
+    get startScreen() { return !!overlay.model?.start; },
+    /** Resolves once the start screen's island pictures are decoded (main.js waits for it before the first frame). */
+    pictures: () => overlay.pictures(),
+    /** Whether this page holds a seat (the settings sheet shows [Leave match] only then). */
+    get seated() { return seated(); },
+    leave,
+    /** `fn` runs after every lobby change (a welcome, the connection, a tap). */
+    onLobbyChange(fn) { lobbyListeners.push(fn); },
+    /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
+    showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, ...over }); },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
-    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading; },
+    busy() { return state === 'playing' || nowS() < settleUntil || tanks.animating || structView.animating || !!bases?.animating || fade.fading || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /** One drawn frame: `view` {x, z, radius}; `size` {width, height} CSS px (for the health bars). */
@@ -507,6 +571,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       tracks = f.tracks;
       const dt = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0; lastFrame = time;
       sync.apply(f, dt); // wear map, effects, craters, wrecks (online_view.js createSceneSync)
+      stage.setTreeFalls?.(f.felled, f.t); // the felled pines fall at the view's time (issue #33); a new match stands them up again
       if (f.result !== result) { result = f.result; showLobby(); }
       units = f.units;
       wrecks = f.wrecks;
@@ -552,7 +617,7 @@ export function createOnline(level, stage, terrain, models, wear, {
         optCtx.aiming = !!aim;
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
-        play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '', optCtx);
+        if (play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '', optCtx)) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
       }
       if (play.buyPanel && seated()) {
         buyArgs.money = f.money[side]; buyArgs.rate = f.rate[side]; buyArgs.side = side; buyArgs.units = units; buyArgs.build = build; buyArgs.buildWs = buildWs; buyArgs.wsLevel = wsLevel(); buyArgs.hqUp = hqs[side].hp > 0;
@@ -662,6 +727,6 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (res) { selStructure = null; showSelection(); cues?.select(res.select); hintSelect(res.select); } // a box closes the building menu (story 15)
     },
   };
-  overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, loading }); // no frame request yet: main.js is still setting up
+  overlay.set({ connected, state, joining, side, rematch, result, endHud: false, levels: LEVELS, choice, locked: false, matchLevel, loading }); // no frame request yet: main.js is still setting up
   return play;
 }

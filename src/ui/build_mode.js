@@ -7,6 +7,7 @@
 //   - Placement: the line "Tap a green hex to place the <name>" above the buttons, and [✓] [✗] beside the ghost
 //     (setConfirmAt, CSS px; null hides them): onConfirm, onCancel.
 
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES, capOf } from '../sim/structures.js';
 
@@ -14,6 +15,7 @@ import { STRUCTURES, capOf } from '../sim/structures.js';
 export const BUILD_IMAGE = (kind) => `assets/ui/building_${kind}.png`;
 import { structureName } from './names.js';
 import { describe } from './help.js';
+import { icon } from './icons.js';
 
 
 /**
@@ -47,7 +49,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   const confirm = document.createElement('div');
   confirm.id = 'build-confirm';
   confirm.hidden = true;
-  confirm.innerHTML = '<button type="button" class="build-ok" aria-label="Build here" data-own-cue>✓</button><button type="button" class="build-cancel" aria-label="Cancel">✗</button>';
+  confirm.innerHTML = `<button type="button" class="build-ok" aria-label="Build here" data-own-cue>${icon('check')}</button><button type="button" class="build-cancel" aria-label="Cancel">${icon('close')}</button>`;
   confirm.querySelector('.build-ok').addEventListener('click', () => onConfirm());
   confirm.querySelector('.build-cancel').addEventListener('click', () => onCancel());
   menu.appendChild(sheet);
@@ -56,6 +58,7 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
   let cards = [], kindsKey = null;
   const _c = { state: 'ready', note: '' };
   const shown = { sheet: false, hint: '' };
+  let lineTop = false;
 
   function buildCards() {
     sheet.textContent = '';
@@ -65,8 +68,8 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
       b.type = 'button';
       b.className = 'build-card';
       b.dataset.ownCue = '';
-      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${RULES.structure?.[kind]?.cost ?? ''}`);
-      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${RULES.structure?.[kind]?.cost ?? ''}</span><span class="build-note"></span>`;
+      b.setAttribute('aria-label', `Place a ${structureName(kind)} for ${formatPrice(RULES.structure?.[kind]?.cost)}`);
+      b.innerHTML = `<img class="build-picture" src="${BUILD_IMAGE(kind)}" alt="" draggable="false"><span class="build-name">${structureName(kind)}</span><span class="build-price">${formatPrice(RULES.structure?.[kind]?.cost)}</span><span class="build-note"></span>`;
       b.querySelector('.build-picture').addEventListener('error', (e) => { e.target.hidden = true; });
       b.addEventListener('click', () => onPick(kind));
       describe(b, `structure:${kind}`); // the long-press tooltip (help.js)
@@ -91,16 +94,18 @@ export function createBuildMode(menu, layer, { onPick, onConfirm, onCancel }) {
         if (_c.state !== c.state) {
           c.state = _c.state; c.b.dataset.state = _c.state; c.note.textContent = _c.note; c.b.setAttribute('aria-disabled', String(_c.state !== 'ready'));
           describe(c.b, `structure:${c.kind}`, _c.note);
-          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${RULES.structure?.[c.kind]?.cost ?? ''}`}`);
+          c.b.setAttribute('aria-label', `${structureName(c.kind)}: ${_c.note ? _c.note.toLowerCase() : `place one for ${formatPrice(RULES.structure?.[c.kind]?.cost)}`}`);
         }
       }
       const hint = placing ? placeHint(placing) : '';
       if (hint !== shown.hint) { shown.hint = hint; line.textContent = hint; line.hidden = !hint; }
     },
-    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. */
+    /** [✓] [✗] centred at (x, y) CSS px beside the ghost; null hides them. With the ghost in the lower half of the screen the line moves to the top (.hint-top), so the buttons never sit on its words. */
     setConfirmAt(p) {
       confirm.hidden = !p;
       if (p) confirm.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
+      const top = !!p && p.y > (globalThis.innerHeight ?? 0) / 2; // the line keeps to the half of the screen the two buttons are not in
+      if (top !== lineTop) { lineTop = top; line.classList.toggle('hint-top', top); }
     },
   };
 }

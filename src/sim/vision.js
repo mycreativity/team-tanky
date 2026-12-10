@@ -154,7 +154,7 @@ export function buildVisionGrid(match, side, out, edge = 0) {
  * Whether `side` may be told of event `e` (match.events, see protocol.js): events that show where
  * an enemy tank is (shots, hits, misses, tank-bound events) only when that spot is in vision, either
  * end of a shot counting (the muzzle flash, or the shell that lands on something the side sees).
- * Craters, soot, wrecks and destructions only where the side sees (story 14; an own loss always). Side null: everything.
+ * Craters, soot, felled pines, wrecks and destructions only where the side sees (story 14; an own loss always). Side null: everything.
  */
 export function eventVisibleTo(match, side, e) {
   if (side !== 0 && side !== 1) return true;
@@ -192,6 +192,7 @@ export function eventVisibleTo(match, side, e) {
       return !!t && visibleTo(match, side, t.x, t.z);
     }
     case 'dropped': case 'crater': case 'soot': return visibleTo(match, side, e.x, e.z); // made in the fog: the fog memory tells of it once seen
+    case 'felled': return visibleTo(match, side, e.x, e.z); // a pine felled in the fog (issue #33) would show where a Bison or its shell is: told once its spot is seen (fog memory)
     default: return true; // queued, ended. A new event type must get its own case above (story 01's 'deploy' has one)
   }
 }

@@ -15,7 +15,7 @@ import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderPlace, stepMatch } from '../src/sim/match.js';
 import { RETREAT_SHARE, SEEN_FOR, GUARD, DEFEND_FOR, HQ_DEFEND_R, createBot, createBotDriver } from '../src/sim/bot.js';
 import { SALVAGE_AFTER, STRIKE_MIN, teacher } from '../tools/ai/teacher.mjs'; // story 12: the rules the model learned from
-// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000 money,
+// Story 12: the scripted macro rules live on as the teacher. Tests of rules in states no duel reaches (no units with 5000K money,
 // a raised unitCap) play the teacher as the bot's policy: they test the rules, the mask and act(); bot_brain.test.js checks the model follows it.
 const TEACH = { policy: ({ mask, facts }) => teacher(facts, mask) };
 import { orderAttack } from '../src/sim/match.js';
@@ -122,20 +122,28 @@ function botMatches(level, n, name, botOpts = {}) {
   return { wins, reasons, length: length / n };
 }
 
-test('bot against bot on island_03 (the level played): duels end by a base kill often, the model no worse than its teacher, both salvage', async () => {
+test('bot against bot on island_03 (the level played): duels end by a base kill often, the model no worse than its teacher, no side favoured', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const N = 48;
   // Story 12 (coordinator, 8 December 2026): 48 seeds, the bar from the old rule bot (before the learned policy) on seeds 1-48:
-  // OLD_BASE destruction wins (wins 0 / 1: see OLD_WINS). The learned model then must reach OLD_BASE - SLACK, and not fall more than
-  // SLACK behind its teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. No per-side check here: island_03 favours
-  // side 0 for every version of the bot (old rule bot 43 / 7 on seeds 1001-1050); that is a level / rules fairness bug, its own task.
-  // Stored results (a live teacher run doubles the time: BOT_TEACHER=1 runs it and checks the stored number is still right).
-  const OLD_BASE = 18, SLACK = 3; // the old rule bot on seeds 1-48 (old opening): wins 38 / 10, 18 by destruction (measured at 12c2501)
-  const TEACHER_BASE = 19; // the teacher on seeds 1-48 (old opening): wins 42 / 6, 19 by destruction
+  // OLD_BASE destruction wins. The learned model then must reach OLD_BASE - SLACK, and not fall more than SLACK behind its
+  // teacher (tools/ai/teacher.mjs, the same rules) on the same seeds. Stored results (a live teacher run doubles the time:
+  // BOT_TEACHER=1 runs it and checks the stored number is still right).
+  // Story 17 (t68): island_03 favoured the bay base (side 0) since story 11, because the bot's Workshop sites were not twins; the
+  // level now gives both bases a twin Workshop room (levels/island_03/build.py BAY_ROOM, BAY_TOR). Measured on the new level, seeds
+  // 1-48, old opening: the old rule bot (12c2501) 20 / 28 with 7 base wins (18 on the old level, 17 of them side 0's: most of
+  // the old bar came from the bias), the teacher 21 / 27 with 9, the model 22 / 26 with 9. Bot against bot on 1000 seeds each way
+  // round (live opening, docs/stories/2026-12-07-units-buildings/17-island-fairness.md): side 0 50.2 %, bases swapped 53.9 %.
+  // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
+  // On the old level the model won 36 / 12 here, which fails it.
+  // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
+  const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
+  const TEACHER_BASE = 9; // the teacher on seeds 1-48 (old opening, the story 17 level): wins 21 / 27, 9 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
   assert.ok(base(model) >= TEACHER_BASE - SLACK, `the model no worse than its teacher: ${base(model)} vs ${TEACHER_BASE}`);
+  assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
@@ -153,7 +161,7 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
-  // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200 would buy nothing).
+  // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
   const { logs: plain } = duel(level, 3, { maxTime: 800, botOpts: { artillery: false } });
   assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'the model alone never upgrades');
 });
@@ -161,10 +169,10 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
 test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-facing side of its HQ, a rocket turret after it saw a Bison, never beyond turretCap', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 4, opening: false });
-  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000-money state)
+  const bot = createBot(0, { seed: 5, ...TEACH }); // story 12: the teacher's rule (the model places a gun turret ~30% of the time in this unit-less, 5000K-money state)
   m.tanks = [];
   giveWorkshop(m, 0);
-  m.money[0] = 5000; m.time = 100;
+  m.money[0] = 5000000; m.time = 100;
   /** The turret placement of the next decisions (up to `n` thinks), or null. */
   const place = (n = 4) => {
     for (let d = 0; d < n; d++) {
@@ -191,7 +199,7 @@ test('turrets (story 05): only once its HQ was hit, a gun turret on the enemy-fa
   m.time += 25;
   const rocket = place(6);
   assert.equal(rocket?.kind, 'rocketTurret');
-  m.money[0] = 5000;
+  m.money[0] = 5000000;
   for (let i = 0; i < 3; i++) { const o = place(6); if (!o) break; assert.ok(orderPlace(m, 0, o.kind, o.x, o.z).ok, 'accepted'); damageHq(m, m.hqs[0], 1, hqId(1)); m.time += 25; }
   assert.ok((m.structures ?? []).filter((k) => /Turret$/.test(k.kind) && !k.ruin).length <= RULES.turretCap);
 });
@@ -390,28 +398,28 @@ test('buying: about two lights for each heavy, saving for the heavy, a reserve a
   assert.equal(nextBuy()?.kind, 'light');
   add('light'); // 2 light + 1 heavy: a light again
   assert.equal(nextBuy()?.kind, 'light');
-  add('light'); m.money[0] = 200; // 3 light + 1 heavy: it wants a heavy and saves for it
+  add('light'); m.money[0] = 200000; // 3 light + 1 heavy: it wants a heavy and saves for it
   assert.equal(nextBuy(), null);
-  m.money[0] = 260;
+  m.money[0] = 260000;
   assert.equal(nextBuy()?.kind, 'heavy');
   add('heavy'); // 3 + 2: a light; after the first minute 50 stay back
-  m.time = 61; m.money[0] = 140;
+  m.time = 61; m.money[0] = 140000;
   assert.equal(nextBuy(), null);
-  m.money[0] = 151;
+  m.money[0] = 151000;
   assert.equal(nextBuy()?.kind, 'light');
   // Losing the fight (own health well below the enemy's): a heavy for each light.
   for (const t of m.tanks) if (t.side === 1) { t.x = 170; t.z = 141; } // the enemy in sight: its health counts only when seen (t44)
   for (const t of m.tanks) if (t.side === 0) t.hp = t.kind === 'heavy' ? 30 : 10;
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   assert.equal(nextBuy()?.kind, 'heavy');
   // No tank left: no reserve, and a light when the heavy is out of reach.
   for (const t of m.tanks) if (t.side === 0) t.hp = 0;
-  m.money[0] = 110;
+  m.money[0] = 110000;
   assert.equal(nextBuy()?.kind, 'light');
   // At the cap: nothing.
   m.tanks = m.tanks.filter((t) => t.hp > 0);
   for (let i = 0; i < RULES.unitCap; i++) add('light');
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   assert.equal(nextBuy(), null);
   RULES.unitCap -= 2;
 });
@@ -437,7 +445,7 @@ function carryOut(m, orders) {
 test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_AFTER, and it is set to auto at the next think', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   m.time = SALVAGE_AFTER - 5;
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy'), undefined, 'nothing is bought (not even a light) before SALVAGE_AFTER');
   m.time = SALVAGE_AFTER + 1;
@@ -454,7 +462,7 @@ test('salvage: the first purchase is a salvage tank, bought only after SALVAGE_A
 test('salvage: facing more enemy combat tanks, the bot buys a light before its salvage tank; with equal numbers it saves for salvage', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   m.time = SALVAGE_AFTER - 10;
   const mine = m.tanks.filter((t) => t.side === 0).length;
   assert.equal(nextThink(m, bot).find((o) => o.type === 'buy'), undefined, 'equal numbers: it saves for salvage');
@@ -468,7 +476,7 @@ test('salvage: facing more enemy combat tanks, the bot buys a light before its s
 test('saving for the Workshop never starves the defence: a threat at home, a missing site or a long-lost Workshop end it', () => {
   const setup = () => {
     const m = staged([{ side: 0, kind: 'light', x: 120, z: 141 }, { side: 0, kind: 'light', x: 120, z: 150 }, { side: 0, kind: 'salvage', x: 110, z: 160 }, { side: 1, kind: 'light', x: 385, z: 141 }], 4);
-    m.time = 61; m.money[0] = 200; // a light fits with the reserve, the Workshop (300) does not
+    m.time = 61; m.money[0] = 200000; // a light fits with the reserve, the Workshop (300K) does not
     return { m, bot: createBot(0, { seed: 4 }) };
   };
   const buy = (m, bot) => nextThink(m, bot).find((o) => o.type === 'buy' || o.type === 'place');
@@ -488,9 +496,9 @@ test('saving for the Workshop never starves the defence: a threat at home, a mis
     const radius = RULES.build.radius;
     RULES.build.radius = -1; // no hex qualifies
     try {
-      m.money[0] = 320;
+      m.money[0] = 320000;
       assert.equal(buy(m, bot), undefined, 'the placement try finds no site');
-      m.money[0] = 200;
+      m.money[0] = 200000;
       assert.equal(buy(m, bot)?.type, 'buy', 'no site: it buys again');
     } finally { RULES.build.radius = radius; }
   }
@@ -509,7 +517,7 @@ test('saving for the Workshop never starves the defence: a threat at home, a mis
 test('salvage: it never buys a second salvage tank with fewer than 3 wrecks lying', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
-  m.time = 100; m.money[0] = 1000;
+  m.time = 100; m.money[0] = 1000000;
   giveWorkshop(m, 0); // story 06: without a Workshop the second salvage tank waits for it
   m.tanks.push(createTank({ id: m.nextId++, side: 0, kind: 'salvage', x: 120, z: 141, auto: true }));
   for (let i = 0; i < 2; i++) m.wrecks.push({ id: m.nextId++, side: 1, kind: 'light', x: 200 + 10 * i, z: 141, heading: 0, turret: 0 });
@@ -561,7 +569,7 @@ test('story 11: with the enemy HQ down its Workshop is the strike goal; with its
   for (let i = 0; i < 5 && !strike; i++) strike = nextThink(m, bot).find((o) => o.type === 'attack' && o.why === 'strike');
   assert.equal(strike?.target, ws.id);
   const own = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
-  own.money[0] = 1000;
+  own.money[0] = 1000000;
   own.time = SALVAGE_AFTER + 1;
   damageHq(own, own.hqs[0], 1e9, null);
   const b0 = createBot(0, { seed: 3 });
@@ -611,7 +619,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
       { side: 1, kind: 'light', ...foe },
     ], 2);
     giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
-    m.money[0] = 500; // enough for a full repair plus the reserve
+    m.money[0] = 500000; // enough for a full repair plus the reserve
     return { m, bot: createBot(0, { seed: 2 }) };
   };
   const far = setupRepair({ x: 385, z: 141 });
@@ -621,7 +629,7 @@ test('repair: a retreated tank below the auto level goes through the repair door
   assert.deepEqual(o.ids, [far.m.tanks[0].id]);
   assert.equal(nextThink(far.m, far.bot).find((k) => k.type === 'repair'), undefined, 'not again at once');
   const poor = setupRepair({ x: 385, z: 141 });
-  poor.m.money[0] = 10; // a full repair of the hurt heavy costs ~122: it stays out
+  poor.m.money[0] = 10000; // a full repair of the hurt heavy costs ~122K: it stays out
   for (let i = 0; i < 6; i++) assert.equal(nextThink(poor.m, poor.bot).find((k) => k.type === 'repair'), undefined, 'cannot pay');
   const near = setupRepair({ x: 170, z: 141 });
   for (let i = 0; i < 6; i++) assert.equal(nextThink(near.m, near.bot).find((k) => k.type === 'repair'), undefined, 'an enemy is near');
@@ -660,7 +668,7 @@ test('fog of war: no attack on a tank that left sight since the previous think (
 test('fog of war: an enemy that left sight still counts for buying, until SEEN_FOR', () => {
   const m = createMatch(fixture, buildNavGrid(fixture), { mode: 'duel', opening: false, seed: 3 });
   const bot = createBot(0, { seed: 3 });
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   m.time = SALVAGE_AFTER - 10;
   m.tanks.push(createTank({ id: m.nextId++, side: 1, kind: 'light', x: 380, z: 141 }));
   for (const t of m.tanks) if (t.side === 1) t.x -= 200; // three enemy guns in sight of its two lights
@@ -691,7 +699,7 @@ test('repair money: what the tank in the repair bay still costs stays out of the
     const m = staged([{ side: 0, kind: 'light', x: 150, z: 141, hp: 10 }, { side: 0, kind: 'light', x: 150, z: 150 }, { side: 0, kind: 'heavy', x: 150, z: 130 },
       { side: 0, kind: 'salvage', x: 150, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 160 }, { side: 0, kind: 'buggy', x: 140, z: 170 }, { side: 1, kind: 'light', x: 385, z: 141 }], 2);
     giveWorkshop(m, 0); // story 06: not saving up for one
-    m.money[0] = 160; // a light is 100 and RESERVE 50: it fits; the repair of the hurt light (about 53) does not
+    m.money[0] = 160000; // a light is 100K and RESERVE 50K: it fits; the repair of the hurt light (about 53K) does not
     m.time = 61; // past RESERVE_AFTER (60)
     if (repairing) m.tanks[0].repair = { seq: 0, phase: 'in', back: { x: 150, z: 141 }, k: 0, at: 0 };
     return nextThink(m, createBot(0, { seed: 2, ...TEACH })).find((o) => o.type === 'buy'); // story 12: the teacher (the mask keeps the owed money out for the model too)

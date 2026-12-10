@@ -100,6 +100,7 @@ import { UNIT_KINDS } from '../sim/kinds.js';
 import { rectGrid, rectLoop } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
 import { levelCamoTones } from './camo_tones.js';
+import { progress, track } from '../level/loading.js';
 
 export { towedPose };
 export const KINDS = UNIT_KINDS;
@@ -165,13 +166,38 @@ export function tankMaskNames() {
 
 const maskLoader = new THREE.TextureLoader();
 
+/** The site paths of the PNGs loadTankMasks(`names`) fetches (the loading bar counts them, main.js progress.only). */
+export function maskFiles(names) {
+  return names.map((n) => `assets/models/${n}.png`);
+}
+export const DIGITS_FILE = 'assets/models/tank_digits.png';
+
+/**
+ * The default texture load: fetched through the loading bar's counter (loading.js track), so the bar
+ * sees the masks' and the atlas's bytes, then decoded from the blob as an image (flipY and the other
+ * upload settings work as with TextureLoader on the URL). A file that fails leaves the bar (it does
+ * not wait for it) and rejects, as loadAsync did.
+ */
+async function trackedLoad(url) {
+  const path = url.replace(/^\.\//, '');
+  try {
+    const res = track(await fetch(url), path);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blobUrl = URL.createObjectURL(await res.blob());
+    try { return await maskLoader.loadAsync(blobUrl); } finally { URL.revokeObjectURL(blobUrl); }
+  } catch (err) {
+    progress.drop(path);
+    throw err;
+  }
+}
+
 /**
  * Loads the digit atlas of the unit numbers (assets/models/tank_digits.png, Task 9): one texture for
  * every tank. Upright as an image and flipped on upload (flipY), so the plate's v = 0 (its bottom
  * edge) reads the image's bottom row; linear data, mipmapped. null (warned) when it cannot be
  * loaded: no numbers. `load(url)` is for the tests.
  */
-export async function loadTankDigits(load = (url) => maskLoader.loadAsync(url)) {
+export async function loadTankDigits(load = trackedLoad) {
   try {
     const t = await load('./assets/models/tank_digits.png');
     t.flipY = true;
@@ -199,7 +225,7 @@ export function plateNumber(unit, burnt = false) {
  * premultiplied (the mask is opaque RGB; this only keeps a stray alpha from touching RGB), mipmapped. A mask that cannot be loaded warns and is
  * null: its kind is drawn in the plain paint. `load(url)` is for the tests.
  */
-export async function loadTankMasks(names = tankMaskNames(), load = (url) => maskLoader.loadAsync(url)) {
+export async function loadTankMasks(names = tankMaskNames(), load = trackedLoad) {
   const textures = await Promise.all(names.map((n) => load(`./assets/models/${n}.png`).then((t) => {
     t.flipY = false;
     t.premultiplyAlpha = false;
@@ -1039,6 +1065,7 @@ export function createTankView(stage, level, models, opts = {}) {
     }
   }
 
+  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
   /**
@@ -1091,6 +1118,15 @@ export function createTankView(stage, level, models, opts = {}) {
       t.sky = b.sky;
       if (tp) {
         const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
+        if (t.hook) { // the load hangs from the hook: it follows the crane's slew (the sim's pose is for a crane straight behind), eased in as the lift starts
+          t.lod.updateMatrixWorld(true);
+          t.hook.getWorldPosition(_hook);
+          t.lod.worldToLocal(_hl.copy(_hook));
+          const top = t.pivots[0].position, reach = Math.hypot(_hl.x - top.x, _hl.z - top.z);
+          t.lod.localToWorld(_hr.set(top.x - reach, _hl.y, top.z));
+          const k = lifting ? tp.lift : 1;
+          w.x += (_hook.x - _hr.x) * k; w.z += (_hook.z - _hr.z) * k;
+        }
         const blend = lifting ? Math.min(1, tp.lift / (1 - LIFT_LAG)) : 1, rise = lifting ? LIFT_RISE * Math.sin(Math.PI * tp.lift) : 0;
         towSeen.add(w.id);
         let tw = towed.get(w.id);
@@ -1196,7 +1232,6 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const CABLE_ALIGN = 0.9; // the cable shows once the crane points within about 25 degrees of its load
   let cableGeo = null, cableMat = null;
-  const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3();
   /** The cable from the tank's hook to the front of the wreck `tw` in its tow (one shared mesh pair, reused vectors). */
   function drawCable(t, tw) {
     if (!tw.cable) {

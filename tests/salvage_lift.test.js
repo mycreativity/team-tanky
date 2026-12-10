@@ -35,10 +35,11 @@ test('liftTime is a rule, 3 s', () => {
   assert.equal(RULES.salvage.liftTime, 3);
 });
 
-test('the pickup takes liftTime: the tank stands, the wreck goes from where it lay to the tow point, and no step moves it far', () => {
+for (const front of [false, true]) test(`the pickup takes liftTime${front ? ' (front pick-up, backTried: the swing and its speed cap)' : ' (reverse)'}: the tank stands, the wreck goes from where it lay to the tow point, and no step moves it far`, () => {
   const m = setup();
   const s = m.tanks[0];
   orderSalvage(m, 0, [s.id], 900);
+  if (front) s.backTried = true; // the old way: it drives up to the wreck and the crane swings it round
   let towedAt = null, doneAt = null, prev = null, max = 0, maxTurn = 0, closest = Infinity;
   const lay = { x: 0, z: 0 };
   for (let i = 0; i < secs(30) && doneAt === null; i++) {
@@ -58,7 +59,7 @@ test('the pickup takes liftTime: the tank stands, the wreck goes from where it l
   assert.ok(max < 1, `largest step of the wreck ${max.toFixed(3)} m`);
   assert.ok(max / SIM_DT <= 8.5, `wreck peak speed ${(max / SIM_DT).toFixed(1)} m/s`);
   assert.ok(maxTurn < 0.2, `largest turn of the wreck ${maxTurn.toFixed(3)} rad`);
-  assert.ok(Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) > 8, 'it was carried behind the tank');
+  assert.ok(front ? Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) > 8 : Math.hypot(s.tow.x - lay.x, s.tow.z - lay.z) < 1.5, 'the Mule backed up to it (story 16): it is lifted almost straight up behind the tank');
 });
 
 test('the tank stands still during the lift and the wreck leaves the ground at once', () => {
@@ -129,12 +130,12 @@ test('delivery goes through the salvage door: the door opens first, the pay come
       doorWanted(m.tanks, flags);
       if (flags[side * DOOR_COUNT + 1]) opened = true;
       if (drainEvents(m).some((e) => e.type === 'salvaged')) { paidAt = i; moneyBefore = income; assert.ok(-((tow.x - door.x) * door.nx + (tow.z - door.z) * door.nz) >= RULES.light.bodyRadius, `${name}: paid with the wreck wholly inside`); }
-      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= RULES.income * SIM_DT + 1e-9, 'no pay on the way');
+      else if (s.tow && !s.exit?.hid) assert.ok(m.money[side] - income <= Math.ceil(RULES.income * SIM_DT), 'no pay on the way (a step of income is 83 or 84)');
     }
     assert.ok(paidAt !== null, `${name} side ${side}: delivered`);
     assert.ok(opened, 'the salvage door was asked open');
     assert.equal(s.tow, null, 'the wreck is gone');
-    assert.ok(m.money[side] - moneyBefore >= 25);
+    assert.ok(m.money[side] - moneyBefore >= 25000);
     assert.equal(s.exit.door, 1);
     assert.equal(s.exit.hid & 1, 1, 'the tank is hidden inside');
     assert.ok(door);

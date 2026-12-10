@@ -10,14 +10,13 @@
 // its label carries the price of mending the selected ones to full (src/sim/repair.js: money per hp; no automatic repair exists).
 // Upgrade (story 06) shows for a selected own level-1 Workshop that is finished and not upgrading: "Upgrade · 200", greyed (still
 // tappable: the caller gives the refused cue) while the money is short. Rocket rack (story 01) is the same for a level-2 Workshop:
-// "Rocket rack · 200" (the Workshop's third level: a Scorpion volley of rackVolley rockets); the caller sends the same upgrade. A selected Workshop's line (structureStatus) says what it
+// "Rocket rack · 200K" (the Workshop's third level: a Scorpion volley of rackVolley rockets); the caller sends the same upgrade. A selected Workshop's line (structureStatus) says what it
 // builds ("Building: Bison 60 % · Queue: 2") or "Upgrading 40 %". No structure ever gets Repair (buildings are never repaired).
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { UNIT_NAMES, structureName } from './names.js';
 import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
-import { repairCost, repairCostPerHp } from '../sim/repair.js';
-import { SIM_DT } from '../sim/drive.js';
-import { SLACK } from '../sim/money.js';
+import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
 import { isManual } from '../sim/kinds.js';
 
@@ -70,7 +69,7 @@ export function optionButtons(units, defs = OPTION_DEFS, ctx = null) {
       if (def.price) price += def.price(u);
       if (!(def.isOn ? def.isOn(u, ctx) : u[def.id])) on = false;
     }
-    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${Math.round(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
+    if (ids.length) out.push({ id: def.id, label: def.price ? `${def.label} · ${formatPrice(price)}` : def.label, toggle: def.toggle, on, ids, price, short: !!def.short, busy });
   }
   return out;
 }
@@ -80,7 +79,7 @@ const PHASE = { go: 1, in: 2, out: 3 };
 export function repairKey(u, money = Infinity) {
   const r = u.repair;
   if (!r) return 0;
-  if (r.phase === 'in' && money < RULES.repair.rate * SIM_DT * repairCostPerHp(u.kind) - SLACK) return 4e6; // the sim's own test: one step's cost
+  if (r.phase === 'in' && money < repairStepCost(u)) return 4e6; // the sim's own test: one step's cost
   return PHASE[r.phase] * 1e6 + Math.min(99, r.k | 0) * 1e3 + (r.phase === 'in' ? Math.round((100 * u.hp) / (RULES[u.kind]?.hp || 1)) : 0);
 }
 
@@ -112,7 +111,7 @@ export function createOptionsBar(parent, { onToggle }) {
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line; `ctx` ({aiming}) for the defs' isOn. Allocates and writes the DOM only when the buttons change. */
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line; `ctx` ({aiming}) for the defs' isOn. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the bar's box changed: it is an edge-marker keep-out). */
     update(selected, money = Infinity, note = '', ctx = null) {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
@@ -131,8 +130,9 @@ export function createOptionsBar(parent, { onToggle }) {
       for (let k = 0; k < selected.length && !key; k++) key = repairKey(selected[k], money);
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], !!ctx?.aiming); // the Scorpion's line (story 01)
       if (note) key = note;
-      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; }
-      if (!changed) return;
+      let wrote = false;
+      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; wrote = true; }
+      if (!changed) return wrote;
       sig = now.map((n) => n.slice());
       const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
       hideHelp();
@@ -154,6 +154,7 @@ export function createOptionsBar(parent, { onToggle }) {
       element.appendChild(status);
       element.hidden = !buttons && !statusKey;
       if (focused) element.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
+      return true;
     },
   };
 }

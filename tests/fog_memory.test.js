@@ -246,3 +246,33 @@ test('after the result a player gets everything live: no ghosts, live buildings,
   assert.deepEqual(snap.wrecks.map((w) => w.id), [66], 'the snap that ends the match carries the live wrecks');
   assert.equal(snap.stamps.from, mem.tracks.count, 'its stamps still follow on from the side\'s own log');
 });
+
+test('felled pines (issue #33): one seen falling is known at once, one felled in the fog only once its spot is seen, told once', () => {
+  const lv = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5), props: [{ kind: 'pine_dense_a', x: 112, z: 100 }, { kind: 'pine_dense_a', x: 400, z: 100 }] });
+  const m = createMatch(lv, buildNavGrid(lv), { mode: 'duel', opening: false, seed: 3, scrap: false });
+  m.tanks = [m.tanks.find((t) => t.side === 0), m.tanks.find((t) => t.side === 1)];
+  Object.assign(m.tanks[0], { kind: 'light', x: 100, z: 100 });
+  Object.assign(m.tanks[1], { kind: 'light', x: 900, z: 900 });
+  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  const mem = createFogMemory(0);
+  mem.update(m);
+  const [near, far] = lv.props;
+  m.felled.push({ id: near.id, t: 1, dx: 1, dz: 0 }, { id: far.id, t: 1, dx: 0, dz: 1 });
+  assert.equal(eventVisibleTo(m, 0, { type: 'felled', id: near.id, x: near.x, z: near.z }), true);
+  assert.equal(eventVisibleTo(m, 0, { type: 'felled', id: far.id, x: far.x, z: far.z }), false, 'a fall in the fog is not told');
+  m.time += RECHECK_S;
+  mem.update(m);
+  assert.deepEqual(mem.felled, [{ id: near.id, t: 1, dx: 1, dz: 0 }]);
+  assert.equal(mem.fresh.length, 0, 'the seen one came as its own event');
+  const before = mem.felled;
+  m.tanks[0].x = 390;
+  mem.settle(); m.time += RECHECK_S;
+  mem.update(m);
+  assert.notEqual(mem.felled, before, 'a new list: the view sees the change');
+  assert.deepEqual(mem.felled.map((f) => f.id), [near.id, far.id]);
+  assert.deepEqual(mem.fresh, [{ type: 'felled', id: far.id, t: 1, dx: 0, dz: 1, x: far.x, z: far.z }], 'with its real start time');
+  mem.settle(); m.time += RECHECK_S;
+  mem.update(m);
+  assert.equal(mem.fresh.length, 0, 'told once');
+  assert.deepEqual(wire(encodeFull(m, 0, null, null, mem)).felled.map((r) => r[0]), [near.id, far.id]);
+});

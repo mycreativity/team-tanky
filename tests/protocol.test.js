@@ -38,8 +38,8 @@ test('malformed or unknown messages parse to null', () => {
   for (const text of bad) assert.equal(parseClientMessage(text), null, String(text));
 
   // The good ones, with only the known fields kept.
-  assert.deepEqual(parseClientMessage('{"type":"hello"}'), { type: 'hello', token: null });
-  assert.deepEqual(parseClientMessage('{"type":"hello","token":"abcDEF12-_x"}'), { type: 'hello', token: 'abcDEF12-_x' });
+  assert.deepEqual(parseClientMessage('{"type":"hello"}'), { type: 'hello', token: null, v: 1 });
+  assert.deepEqual(parseClientMessage('{"type":"hello","token":"abcDEF12-_x"}'), { type: 'hello', token: 'abcDEF12-_x', v: 1 });
   assert.deepEqual(parseClientMessage('{"type":"play","extra":{"a":1}}'), { type: 'play' });
   assert.deepEqual(parseClientMessage('{"type":"rematch"}'), { type: 'rematch' });
   assert.deepEqual(parseClientMessage('{"type":"move","ids":[1,2],"x":10.5,"z":-3}'), { type: 'move', ids: [1, 2], x: 10.5, z: -3 });

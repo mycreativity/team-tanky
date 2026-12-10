@@ -466,6 +466,8 @@ export function createStage(canvas, opts = {}) {
   return {
     renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, dropCaster, addMover, updateMovers,
     setHazeDistance, resize,
+    /** Whether the cached sun map waits to be drawn again (invalidateShadow since the last setShadowFocus). */
+    get shadowDirty() { return dirty; },
     /** How often the sun's shadow map has been drawn (for ?debug and the cost log). */
     get shadowRedraws() { return shadowRedraws; },
     /** Number of the latest drawing of the sun's map (staticCaster: userData.shadowPass). */

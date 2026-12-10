@@ -23,7 +23,7 @@ const nav = buildNavGrid(level);
 /** A match with only a side-0 Scorpion at (100, 140) and whatever `extra` adds. */
 function setup({ seed = 1, extra = [] } = {}) {
   const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
-  m.money = [10000, 10000];
+  m.money = [10000000, 10000000]; // 10M (money x1000, issue #32)
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 })];
   for (const t of extra) m.tanks.push(createTank(t));
   m.nextId = 1000;
@@ -226,7 +226,7 @@ test('the rule bot: upgrades and buys a Scorpion only with the money for both, t
   m.time = 300;
   m.money[0] = RULES.structure.workshop.upgradeCost + RULES.cost.artillery - 1;
   assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not with money for the upgrade alone');
-  m.money[0] = 2000;
+  m.money[0] = 2000000;
   const up = orders(20).find((o) => o.type === 'upgrade');
   assert.ok(up, 'upgrades with the Scorpion\'s money too');
   ws.level = 2;

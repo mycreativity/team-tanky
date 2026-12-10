@@ -11,7 +11,7 @@ The earlier spec (2026-12-06) already had a "rocket tank: expensive, long range 
 
 ## Player-facing behaviour
 
-- **Buying:** a button in the buy panel, picture `assets/ui/tank_artillery.png`, price 300, locked with "Needs Workshop" until a Workshop stands and with "Needs Workshop upgrade" until it is level 2 (story 06: 200 money, 20 s). Built at the Workshop in 20 s, drives out of its door. The first Scorpion costs 800 in all and arrives about minute 5.
+- **Buying:** a button in the buy panel, picture `assets/ui/tank_artillery.png`, price 300K, locked with "Needs Workshop" until a Workshop stands and with "Needs Workshop upgrade" until it is level 2 (story 06: 200K money, 20 s). Built at the Workshop in 20 s, drives out of its door. The first Scorpion costs 800K in all and arrives about minute 5.
 - **Look:** a six-wheeled truck (about 7 x 3 m): an armoured cab in front, a box-shaped launcher pod with six tube openings on a turntable at the back, four stabiliser legs folded along the sides. The side paint on cab and pod. Driving, the pod lies flat facing back over the cab roof (toy-like silhouette, not a replica of the real vehicle).
 - **Deploying:** whenever it stands still (no route) for 0.5 s, it deploys by itself: the legs swing down to the ground, the pod turns and lifts. That takes 3 s (`deployTime`). It fires only when deployed. A move order packs it first (2 s, `packTime`: pod down, legs up) and then it drives. The options bar shows a state line: "Deploying", "Ready", "Reloading 12 s", "Packing". No extra button is needed (owner accepted: no [Hold fire] toggle).
 - **Firing:** a volley of 6 rockets, one every 0.3 s, high arcs (like the Hornet's, higher), smoke trails, a launch flash and dust thrown up behind the pod. Then a long reload (18 s). The rockets land with splash (story 10).
@@ -52,7 +52,7 @@ New kind key `artillery`. Compare: Bison range 55, damage 50, reload 2.6; Hornet
 | `artillery.crater` | 1.2 | 0 or more | Scorpion | Crater of a rocket, metres. Looks only. |
 | `artillery.uphillK` | 2.2 | 0 or more | Scorpion | A heavy truck on hills. |
 | `artillery.waterFactor` | 1 | more than 0 | Scorpion | (story 04's rule) no water bonus. |
-| `cost.artillery` | 300 | more than 0 | Money and buying | The most expensive unit. |
+| `cost.artillery` | 300000 (300K) | more than 0 | Money and buying | The most expensive unit. |
 | `buildTime.artillery` | 20 | at least 0.5 | Build queue | Seconds at the Workshop (level 2). |
 | `vision.artillery` | 40 | 0 or more | Vision | It sees little itself: it needs spotters. |
 
@@ -163,7 +163,7 @@ The standard smoke shares. When destroyed, the pod's rockets "cook off": two or 
 
 ## Acceptance criteria
 
-- [ ] The Scorpion is locked until the Workshop is upgraded to level 2, costs 300, builds there in 20 s.
+- [ ] The Scorpion is locked until the Workshop is upgraded to level 2, costs 300K, builds there in 20 s.
 - [ ] It only fires when deployed; it deploys by itself when it stops and packs when ordered to move.
 - [ ] A volley of 6 rockets in high arcs with trails, then an 18 s reload.
 - [ ] It hits what its side sees, behind hills, with a scout spotting; not inside 25 m.
@@ -200,7 +200,7 @@ Owner's words: "wbt HIMARS, ik zie een tactisch spel voor me waarbij er raketsal
 
 Built as:
 - **Manual fire only.** The Scorpion never auto-fires (no auto-target, no chase, no side-vision targeting: the old "fires at anything its side sees" decision is replaced). The player selects it, taps [Fire] (or a fire mode in its options bar) and taps a ground point; the volley lands there. Any point on the island may be targeted, also under fog (scouting with a Hare tells you where to aim). The bot does the same through the macro model: it picks a target point from what its side has seen.
-- **Volley of 2 rockets**, 3 after an upgrade bought at the Workshop (a Workshop upgrade beyond level 2, e.g. "Rocket rack", default 200 money / 20 s, shown on the building). Long reload (default 30 s). Rockets scatter a little around the aim point (default spread grows with distance, a few metres) and use splash (story 10 `blast()`). Default damage per rocket 60, splash 5 m; tune with a balance run.
+- **Volley of 2 rockets**, 3 after an upgrade bought at the Workshop (a Workshop upgrade beyond level 2, e.g. "Rocket rack", default 200K money / 20 s, shown on the building). Long reload (default 30 s). Rockets scatter a little around the aim point (default spread grows with distance, a few metres) and use splash (story 10 `blast()`). Default damage per rocket 60, splash 5 m; tune with a balance run.
 - **Deploy before firing.** It must stand still and unfold: stabiliser legs come out of the sides by the wheels, then the rocket pod on the back raises; only then it can fire (default 4 s). Moving folds it back (default 3 s, legs in, pod down) and cancels a pending fire order. All visible on the model (animated legs and pod).
 - **Range: the whole island.** No minimum range beyond a small safety distance (default 25 m).
 - **Small line of sight** (default 30 m vision).

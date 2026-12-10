@@ -1,5 +1,6 @@
 // The Dashboard's numbers (t43): pure aggregation of game-log records (server/game_log.js), no DOM.
 import { unitName } from '../ui/names.js';
+import { MONEY_SCALE } from '../sim/rules.js';
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -49,7 +50,8 @@ export function insights(games, { mode = null, level = null, now = Date.now() } 
       const who = wsTimes[s.player === 'bot' ? 'bot' : 'human'];
       if (Number.isFinite(s.workshopAt)) who.at.push(s.workshopAt);
       if (Number.isFinite(s.workshopL2At)) who.l2.push(s.workshopL2At);
-      sideTotals[i].n++; sideTotals[i].salvaged += num(s.salvaged); sideTotals[i].spent += num(s.spent); sideTotals[i].repairSpent += num(s.repairSpent); sideTotals[i].buildSpent += num(s.buildSpent);
+      const k = MONEY_SCALE / (Number.isFinite(g.moneyScale) && g.moneyScale > 0 ? g.moneyScale : 1); // issue #32: a record from before the money went x1000 has no moneyScale, so the charts never mix scales
+      sideTotals[i].n++; sideTotals[i].salvaged += k * num(s.salvaged); sideTotals[i].spent += k * num(s.spent); sideTotals[i].repairSpent += k * num(s.repairSpent); sideTotals[i].buildSpent += k * num(s.buildSpent);
     }
     if (g.mode === 'computer') {
       const h = sides.findIndex((s) => s?.player === 'human'), hv = out.humanVsBot;

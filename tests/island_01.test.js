@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { propColliders, raycastLevel, sampleHeight, sampleNormal } from '../src/world/level.js';
 import {
-  STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, waterSpeed, buildNavGrid, nearestDrivable, regionAt, speedAt,
+  MAX_SHORE_DEPTH, STANDING_WATER_SPEED, WATER_LEVEL, blockCircle, waterSpeed, buildNavGrid, nearestDrivable, regionAt, speedAt,
 } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
 import { STAMP_FLOATS, createTank, createTrackLog, planRoute, stepDrive } from '../src/sim/drive.js';
@@ -236,15 +236,19 @@ test('island_01: inland water keeps clear of the sea: the mire\'s pools shallow,
   assert.equal(report.length, 6, 'the gorge, the stream above the Ford and the four mire pools');
 });
 
-test('island_01: the sea and its beaches stay blocked; the stream and the gorge are waded slowly', async () => {
+test('island_01: the sea blocks, its shore down to MAX_SHORE_DEPTH drives (issue #34); the stream and the gorge are waded slowly', async () => {
   const { level, nav } = await island();
   assert.equal(speedAt(nav, 88, 296), 0, 'the bay');
-  let sea = 0, inland = 0;
+  let sea = 0, inland = 0, shallow = 0;
   for (let iz = 0; iz < nav.nz; iz++) for (let ix = 0; ix < nav.nx; ix++) {
     const x = nav.minX + ix * nav.cell, z = nav.minZ + iz * nav.cell;
     if (nodeHeight(level, x, z) >= WATER_LEVEL) continue;
     const v = nav.speed[iz * nav.nx + ix];
-    if (shoreByte(level, x, z) < 128) { sea++; assert.equal(v, 0, `sea at (${x}, ${z})`); }
+    if (shoreByte(level, x, z) < 128 && nodeHeight(level, x, z) < -MAX_SHORE_DEPTH) { sea++; assert.equal(v, 0, `sea at (${x}, ${z})`); }
+    else if (shoreByte(level, x, z) < 128) {
+      // The sea's shallow edge: drivable unless the slope, rock or a prop closes it, slow like inland water.
+      if (v > 0 && nodeHeight(level, x, z) < 0) { shallow++; assert.ok(v <= waterSpeed(nodeHeight(level, x, z)) + 1e-6, `shallow sea at (${x}, ${z}) drives at ${v} m/s`); }
+    }
     else if (v > 0 && !inBox(MIRE_VALLEY, x, z) && nodeHeight(level, x, z) < 0) {
       // Inland water outside the mire, under the sea surface: the stream and the gorge, slower with depth.
       inland++;
@@ -253,11 +257,12 @@ test('island_01: the sea and its beaches stay blocked; the stream and the gorge 
   }
   assert.ok(sea > 10000, `${sea} sea cells`);
   assert.ok(inland > 20, `${inland} cells of the stream and the gorge are waded`);
-  // The wet beach just above the sea surface (the shore map calls it land) is part of the sea.
+  assert.ok(shallow > 20, `${shallow} cells of the sea's shallow edge drive`);
+  // The wet beach just above the sea surface (the shore map calls it land) is part of the sea, and drives (before #34 it blocked).
   for (const [x, z] of [[550, 482], [470, 88], [558, 482]]) {
     const h = nodeHeight(level, x, z);
     assert.ok(h >= 0 && h < WATER_LEVEL && shoreByte(level, x, z) >= 128, `(${x}, ${z}) is beach (${h.toFixed(2)} m)`);
-    assert.equal(speedAt(nav, x, z), 0, `the beach at (${x}, ${z}) stays blocked`);
+    assert.ok(speedAt(nav, x, z) > 0, `the beach at (${x}, ${z}) drives`);
   }
 });
 
@@ -587,7 +592,8 @@ test('island_01: the duel starts with RULES.duelStart per side in front of their
  * A group of 8 (light and heavy, in a block of group slots around `from`, two heavy bodies
  * apart) ordered to `to`. Steps 120 s, checking every step that no two overlap, all stay on
  * drivable ground and none stands with a path for over 10 s; `passes(tank)` marks a tank
- * that went through the choke. Every tank must pass and arrive on its slot.
+ * that went through the choke. Every tank must pass and arrive on a slot of the group (its
+ * own or one swapped for on the way), within 2 m and without giving up its order.
  */
 async function groupThrough(from, to, passes) {
   const { level, nav } = await island();
@@ -613,24 +619,41 @@ async function groupThrough(from, to, passes) {
     }
   }
   assert.equal(through.size, 8, 'every tank went through the choke');
+  // Every tank arrived on a slot of the group: its own, or one it swapped for with a tank of
+  // the group parked in its way (match.js, issue #56: before, a slow heavy on the gully ramp
+  // stopped up to 15 m short). The slots are those dealt, each taken by one tank.
+  const dealt = Object.values(r.dests).map((p) => `${p.x},${p.z}`).sort();
+  const taken = m.tanks.map((t) => (t.dest ? `${t.dest.x},${t.dest.z}` : 'none')).sort();
+  assert.deepEqual(taken, dealt, 'the tanks hold the dealt slots, one each');
   for (const t of m.tanks) {
-    const d = Math.hypot(t.x - r.dests[t.id].x, t.z - r.dests[t.id].z);
-    // At its slot, or stopped close by with its way taken (drive.js gives up an order held
-    // GIVE_UP_NEAR seconds within NEAR, 15 m, of its destination). Since uphill slows the tanks
-    // (polish task 18) a slow heavy on a ramp may park in front of another's slot. Re-dealing
-    // slots on arrival would fix it: docs/polish/DEFERRED.md.
-    assert.ok(t.path === null && (d < 0.3 || (t.haltedAt !== null && d < 15)), `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+    const d = Math.hypot(t.x - t.dest.x, t.z - t.dest.z);
+    assert.ok(t.path === null && t.haltedAt === null && d < 2, `tank ${t.id} ${d.toFixed(1)} m from its slot`);
+    assert.ok(t.groupSlot.swaps <= 1, `tank ${t.id} swapped slots ${t.groupSlot.swaps} times`);
   }
+  return { m, r };
 }
 
 test('island_01: a group of 8 crosses the Old Bridge single file, without overlap or a long wait', async () => {
-  await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
+  const { m, r } = await groupThrough({ x: BRIDGE.x - 44, z: BRIDGE.z + 4 }, { x: BRIDGE.x + 46, z: BRIDGE.z },
     (t) => Math.abs(t.x - BRIDGE.x) < BRIDGE.half && Math.abs(t.z - BRIDGE.z) < BRIDGE.across);
+  // Single file over the bridge, every tank reaches the slot it was dealt: no swap.
+  for (const t of m.tanks) assert.deepEqual(t.dest, r.dests[t.id], `tank ${t.id} kept its slot`);
 });
 
 test('island_01: a group of 8 drives up the gully ramp of the Tableland, without overlap or a long wait', async () => {
   const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
-  await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+  const { m } = await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+  // The last heavy up the ramp finds a heavy of the group parked in front of its slot: they swap.
+  assert.ok(m.tanks.some((t) => t.kind === 'heavy' && t.groupSlot.swaps === 1), 'two heavies swapped slots');
+});
+
+test('island_01: the gully group run, slot swaps included, is the same twice (issue #56)', async () => {
+  const cut = RAMP_CUTS[2], foot = RAMP_FEET[2];
+  const once = async () => {
+    const { m } = await groupThrough(foot, { x: TABLELAND.x, z: TABLELAND.z + 22 }, (t) => Math.hypot(t.x - cut.x, t.z - cut.z) < RAMP_CUT);
+    return m.tanks.map((t) => [t.id, t.x, t.z, t.heading, t.dest, t.groupSlot]);
+  };
+  assert.deepEqual(await once(), await once());
 });
 
 test('island_01: no pine stands at the waterline, in mud, on a face or inside a rock or the hut', async () => {

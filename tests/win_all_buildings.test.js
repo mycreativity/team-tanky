@@ -26,7 +26,7 @@ afterEach(() => { delete STRUCTURES.testHut; });
 
 const fresh = () => {
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
-  m.money = [1000, 1000];
+  m.money = [1000000, 1000000];
   return m;
 };
 const killHq = (m, side) => damageHq(m, m.hqs[side], 1e9, null);
@@ -140,9 +140,9 @@ test('the page: an HQ falling raises the HQ lines (yours, the enemy\'s); HQ kind
   assert.equal(TEXTS.lines.hqLostFoe, 'Enemy HQ destroyed: destroy the Workshop to win');
   assert.equal(TEXTS.lines.hqLostOwn, 'Your HQ is destroyed: defend the Workshop');
   const out = {};
-  assert.equal(buyStateInto(5000, 0, 'light', out, 0, 1, false).state, 'locked');
+  assert.equal(buyStateInto(5e6, 0, 'light', out, 0, 1, false).state, 'locked');
   assert.equal(lockNote('light', 1, false), 'Needs HQ');
-  assert.equal(buyStateInto(5000, 0, 'heavy', out, 0, 1, false).state, 'ready', 'the Workshop still sells');
+  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 1, false).state, 'ready', 'the Workshop still sells');
   assert.equal(lockNote('light', 1, true), '');
 });
 

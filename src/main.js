@@ -5,7 +5,7 @@
 // [Play] card, the game server (server/main.js, WebSocket /ws on the page's own host) seats the
 // first two players and runs the match, and this page draws its snapshots and sends the orders.
 // The camera starts at the player's own base; there is no side switch. A third visitor sees
-// "Match in progress" and can look around the island.
+// "On air" and can look around the island.
 //
 // Zoom limits (render/quality.js ZOOM_LIMITS, owner decision): on a phone (the same test as for
 // the preset, quality.js isPhone) the view is 30 m wide at the closest and 350 m at the widest;
@@ -62,6 +62,8 @@
 //                           tanky.awareness.inject(kind, x, z, seconds?) puts an edge-marker source ('hit', 'lost',
 //                           'selected') at a world point, tanky.awareness.glideTo(x, z) glides the camera
 //                           tanky.moments.state the match moments' {banner, line, seq} (ui/moments.js)
+//   ?kit                    the interface kit in place of the game (src/ui/kit.js): every component of style.css in every
+//                           state over a light and a dark still of the island, for review and regressions
 //   ?sounds (or /admin#sounds) the admin app's Sounds section (admin/sounds_section.js): every sound we have, to listen to
 //   ?grid                   debug overlay: a honeycomb (10 m across the flats) draped on the ground
 //                           and a red tint on everything a tank cannot enter (water, steep slopes,
@@ -96,6 +98,7 @@ import { raycastLevel, sampleHeight } from './world/level.js';
 import { WATER_LEVEL } from './world/navgrid.js';
 import { createStage } from './render/stage.js';
 import { createCameraRig } from './render/camera_rig.js';
+import { createDrift, driftPath, driftStops } from './render/drift.js';
 import { createCameraGround, propShapes } from './render/camera_ground.js';
 import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
@@ -119,12 +122,13 @@ import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
 import { createSettingsSheet } from './ui/settings_sheet.js';
+import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
-import { createTankView, tankModelNames, loadTankMasks, loadTankDigits } from './render/tank_view.js';
+import { createTankView, tankModelNames, tankMaskNames, maskFiles, DIGITS_FILE, loadTankMasks, loadTankDigits } from './render/tank_view.js';
 import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
 import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
@@ -174,6 +178,8 @@ const AUTO_WARMUP_MS = 2000; // more after the adaptive warm-up before the autom
 const ADAPT_WARMUP_MS = 1000; // no adaptive-resolution samples this long after the first frame (shader compiles)
 const HIT_RADIUS_PX = 28; // a tap this close to a tank's projected centre hits it
 const DOUBLE_TAP_MS = 350;
+const START_GLIDE_S = 1.6; // seconds of the camera's glide from the start screen's drift to the own base (task 13)
+const PICTURES_WAIT_MS = 3000; // the first frame waits at most this long for the island cards' pictures
 const SANDBOX_VIEW_WIDTH = 130; // metres; the sandbox starts on the west side's tanks at this width
 
 const params = new URLSearchParams(location.search);
@@ -199,6 +205,13 @@ main().catch((err) => {
 });
 
 async function main() {
+  if (params.has('kit')) { // the interface kit in place of the game (src/ui/kit.js): every component in every state
+    const { openKitPage } = await import('./ui/kit.js');
+    loading.finish();
+    await openKitPage();
+    document.documentElement.dataset.state = 'ready'; // tools/screenshot.sh waits for a state
+    return;
+  }
   if (params.has('admin') || params.has('sounds') || /^\/admin\/?$/.test(location.pathname)) { // the balance page in place of the game (src/admin): nothing else loads
     const { openAdminPage } = await import('./admin/admin_page.js');
     loading.finish();
@@ -219,7 +232,10 @@ async function main() {
   await sizesKnown;
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
-  progress.only('models', [...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`));
+  progress.only('models', [
+    ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
+    ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, // the paint masks and the digit atlas load with the models (below)
+  ]);
   const models = loadKitModels(level, kitOpts);
   const { ground, atlas } = await art;
   await loading.step('Preparing the ground');
@@ -270,10 +286,12 @@ async function main() {
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {
     terrain, models: kitModels, onChange: stage.invalidateShadow, staticCaster: stage.staticCaster,
-    shadowPass: () => stage.shadowPass,
+    shadowPass: () => stage.shadowPass, addMover: stage.addMover, dropCaster: stage.dropCaster,
   });
   stage.scene.add(props.group);
   stage.setPropHidden = props.setHidden; // a placed building clears the trees under it (structure_view.js)
+  stage.setTreeFalls = props.setFalls; // the pines felled by tanks and shells (issue #33), sandbox and online
+  stage.treesFalling = () => props.falling;
   const detail = createDetailView(level, quality, { models: props.models, terrain, staticCaster: stage.staticCaster });
   stage.scene.add(detail.group);
   const bases = createBaseView(stage, level, await baseModels);
@@ -336,6 +354,7 @@ async function main() {
     markIn.side = side;
     markIn.ring = null;
     if (side === 0 || side === 1) {
+      if (play.barChanged) { play.barChanged = false; marks.measure(); } // the options bar is a keep-out
       const lay = marks.layout();
       viewProj.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse);
       markIn.now = performance.now() / 1000; markIn.units = play.units; markIn.structures = play.structures ?? []; markIn.events = play.events;
@@ -373,6 +392,8 @@ async function main() {
       cues,
       hints,
       onHowToPlay: () => howToPlay.open(),
+      onSettings: () => sheet.open(), // the start screen's quiet Settings link (the sheet is made further down)
+      glide: (x, z, width) => glideTo(x, z, width), // the match begins: from the start screen to the base (task 13)
       requestRender: () => requestRender(),
       focus(x, z, width) { rig.focus.x = x; rig.focus.z = z; rig.viewWidth = width; rig.update(); requestRender(); },
     });
@@ -380,7 +401,7 @@ async function main() {
   if (overridden) { // ?admin's values are in use: say so, with the way back
     const b = document.body.appendChild(document.createElement('a'));
     b.href = `${location.pathname}?admin`; b.textContent = 'Testwaarden actief';
-    b.style.cssText = 'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;padding:3px 12px;border-radius:12px;background:#f2c200;color:#222;font:600 13px system-ui,sans-serif;text-decoration:none';
+    b.id = 'test-flag'; b.className = 'sticker'; // style.css: a paper sticker at the top centre
   }
 
   let size = stage.resize();
@@ -429,13 +450,34 @@ async function main() {
   const pointersDown = new Set();
   let wheelUntil = 0;
   // A tap on an edge marker glides the camera there (ui/awareness.js glideAt); a pan or a zoom stops it.
-  const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
-  function glideTo(x, z) {
-    Object.assign(glide, { on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, t0: performance.now() / 1000 });
+  // With a `width` (the match beginning, task 13) the view width eases with it, along the same curve.
+  const glide = { on: false, x0: 0, z0: 0, x1: 0, z1: 0, w0: 0, w1: null, t0: 0, dur: GLIDE_S }, glideAtOut = { x: 0, z: 0 };
+  function glideTo(x, z, width = null) {
+    drift.stop();
+    Object.assign(glide, {
+      on: true, x0: rig.focus.x, z0: rig.focus.z, x1: x, z1: z, w0: rig.viewWidth, w1: width, t0: performance.now() / 1000,
+      dur: width === null ? GLIDE_S : START_GLIDE_S,
+    });
     requestRender();
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
-  const continuous = () => panelOpen || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
+  // The start screen's drift (render/drift.js, task 13): while the start screen is up the camera
+  // moves slowly along a loop over the island, every frame drawn (so the frame-rate line and the
+  // adaptive resolution see those frames and lower the cost when 30 fps is missed). It stops the
+  // moment the map is touched (a pointer or the wheel on the canvas, not a tap on the cards) and
+  // starts again only when the start screen comes back after a match. Not with ?view (the camera
+  // stays where it was put: screenshots, the debug panel's reloads) nor with reduced motion. A
+  // hidden page draws no frames, and the drift's clock moves at most MAX_DT a frame, so it comes
+  // back where it was.
+  const drift = createDrift(driftPath(driftStops(
+    { minX: level.minX, minZ: level.minZ, width: level.width, depth: level.depth, bases: level.bases }, zoom,
+  )));
+  const driftAllowed = !sandbox && !params.has('view') && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let driftTouched = false; // the map was touched while this start screen was up
+  let driftAt = 0; // rAF time of the last drift frame (0: none yet)
+  const driftPose = { x: 0, z: 0, w: 0 };
+  const stopDrift = () => { if (play?.startScreen) driftTouched = true; drift.stop(); };
+  const continuous = () => panelOpen || drift.on || glide.on || pointersDown.size > 0 || performance.now() < wheelUntil || (play?.busy() ?? false) || fog.animating;
   let lastFrameAt = 0; // rAF time of the previous frame, when it was drawn continuously; else 0
 
   // Weak GPU (preset 'auto' only): a sustained low rate steps the textures layer down. The layer is read when the
@@ -489,8 +531,9 @@ async function main() {
 
   let pending = false;
   let seaTimer = 0;
+  let firstFrameOk = false; // no frame (the loading screen fades out at the first) until the start screen's pictures and faces are ready (below)
   function requestRender() {
-    if (pending) return;
+    if (pending || !firstFrameOk) return;
     pending = true;
     requestAnimationFrame(render);
   }
@@ -503,8 +546,24 @@ async function main() {
     if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
     if (glide.on) {
-      if (glideAt(glide, performance.now() / 1000, glideAtOut)) glide.on = false;
+      const t = performance.now() / 1000;
+      if (glideAt(glide, t, glideAtOut)) glide.on = false;
       rig.focus.x = glideAtOut.x; rig.focus.z = glideAtOut.z;
+      if (glide.w1 !== null) { // the same ease-out as glideAt, for the width
+        const k = glide.dur > 0 ? Math.min(1, Math.max(0, (t - glide.t0) / glide.dur)) : 1;
+        rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
+      }
+    }
+    if (driftAllowed) {
+      const wanted = !!play?.startScreen && !driftTouched && !glide.on;
+      if (!play?.startScreen) driftTouched = false; // a later start screen drifts again
+      if (wanted && !drift.on) { drift.start({ x: rig.focus.x, z: rig.focus.z, w: rig.viewWidth }); driftAt = 0; }
+      else if (!wanted && drift.on) drift.stop();
+      if (drift.on) {
+        drift.advance(driftAt ? (time - driftAt) / 1000 : 0, driftPose);
+        driftAt = time;
+        rig.focus.x = driftPose.x; rig.focus.z = driftPose.z; rig.viewWidth = driftPose.w;
+      }
     }
     rig.update();
     terrain.update(rig.camera, rig.focus);
@@ -515,6 +574,7 @@ async function main() {
     stage.setShadowFocus(rig.focus, viewRadius);
     audio.setListener(rig.focus.x, rig.focus.z, rig.viewWidth); // before the frame's events are placed
     if (play) play.frame(time, { x: rig.focus.x, z: rig.focus.z, radius: viewRadius }, rig.camera, size);
+    if (stage.shadowDirty) stage.setShadowFocus(rig.focus, viewRadius); // the frame hid or laid down a prop (a felled pine): its shadow this frame, not the next
     if (play) fog.update(play.units, play.markSide, play.hqs, performance.now() / 1000, play.structures); // after the units moved: the island's materials read it when drawn
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
@@ -678,14 +738,14 @@ async function main() {
       },
     });
     play.bars = createHealthBars(document.body, { avoid: play.hud.element }); // no bar over the HUD's labels
-    marks = createEdgeMarkers({ onTap: glideTo });
+    marks = createEdgeMarkers({ onTap: (x, z) => glideTo(x, z) });
   }
   // Continuous rendering (above) while a pointer is down or the wheel turns.
-  canvas.addEventListener('pointerdown', (e) => { pointersDown.add(e.pointerId); requestRender(); });
+  canvas.addEventListener('pointerdown', (e) => { stopDrift(); pointersDown.add(e.pointerId); requestRender(); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(type, (e) => pointersDown.delete(e.pointerId));
   }
-  canvas.addEventListener('wheel', () => { wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
+  canvas.addEventListener('wheel', () => { stopDrift(); wheelUntil = performance.now() + WHEEL_HOLD_MS; requestRender(); }, { passive: true });
 
   // The debug panel's tank line: the first selected tank's speed, the grade along its heading
   // and the uphill factor that gives (drive.js, polish task 18), and whether it sees its target.
@@ -719,6 +779,13 @@ async function main() {
     settings: { getSetting, setSetting, onSettingChange }, preset,
     onPreset: reloadWithPreset, onDeveloper: () => setPanel(!panelOpen), developerOpen: () => panelOpen,
   });
+  // Online: [Leave match] (task 13) while this page holds a seat, with a confirmation; back to the start screen.
+  if (!sandbox && play?.leave) {
+    const leaveRow = createLeaveRow({ seated: () => play.seated, leave: () => play.leave(), closeSheet: () => sheet.close() });
+    sheet.addRow(leaveRow.element, { wide: true });
+    sheet.onOpen(leaveRow.refresh);
+    play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
+  }
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);
   sheet.onOpen(hintRows.refresh);
@@ -771,12 +838,24 @@ async function main() {
       // the match moments (ui/moments.js): moments.state the model's last {banner, line, seq}; the opening banner,
       // turn lines and end card come from the match itself (sandbox: tanky.sandbox.rematch / place / skip / setSide)
       moments: { get state() { return play.hud?.moments ?? null; } },
+      // the start screen (task 13): lobby.show({state: 'waiting', side: 0, ...}) sets the overlay to any lobby state;
+      // drift: the camera drift ({on}); lobby.stopDrift() as a touch would
+      lobby: { show: (over) => { play.showState?.(over); requestRender(); }, drift, stopDrift, get startScreen() { return !!play?.startScreen; } },
       audio, // audio.voices: one-shots playing now; audio.play(name, {x, z}?): any sound by name
       soundscape, // soundscape.levels (sea, wind, bed), soundscape.slots.slots (the engine voices)
       // Test hook: n synthetic frame times through the same path as real continuous frames.
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
+  // The start screen's island pictures are decoded before the first frame (the loading screen fades out
+  // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
+  // The start screen's two late faces (the size note and the tagline in Caveat Brush, the match length in Space Mono) too:
+  // without them the cards would show a fallback face first and then swap.
+  if (play?.pictures) {
+    const fonts = document.fonts ? ['400 20px "Caveat Brush"', '700 12px "Space Mono"'].map((f) => document.fonts.load(f).catch(() => {})) : [];
+    await Promise.race([Promise.all([play.pictures(), ...fonts]), new Promise((r) => setTimeout(r, PICTURES_WAIT_MS))]);
+  }
+  firstFrameOk = true;
   requestRender();
 }
 
@@ -1063,7 +1142,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       return c ? { ...c, width: SANDBOX_VIEW_WIDTH } : null;
     },
     /** True while the page must keep drawing: the match steps, an order's ring fades, spray or smoke is in the air. */
-    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating; },
+    busy() { return awake || tanks.animating || spray.active || bases.animating || fade.fading || structView.animating || !!stage.treesFalling?.(); },
     /** True while only ambient animation (smoke, fire) runs: drawn at ANIM_FPS, not every frame. */
     ambient() { return combat.active; },
     /**
@@ -1126,6 +1205,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       for (const t of match.tanks) if (seesTank(match, side, t)) tanksSeen.push(t); // no smoke from an enemy in the fog
       build.smokeInto(tanksSeen); // and from the damaged buildings the side knows of (as online)
       combat.update(match.result ? null : shellsSeen, match.time - (1 - alpha) * SIM_DT, dt, camera, match.result || !play.hud ? null : tanksSeen);
+      stage.setTreeFalls?.(match.result ? match.felled : memory.felled, match.time - (1 - alpha) * SIM_DT); // felled pines fall at the drawn time (issue #33), the ones this side has seen (fog memory)
       if (play.hud) {
         hudArgs.time = match.time; hudArgs.side = side; hudArgs.result = match.result; hudArgs.units = shown; hudArgs.stats = match.stats; hudArgs.hqHit = ownHqHit(play.events, side);
         hudArgs.buildingHit = ownBuildingHit(play.events, side, build.known); hudArgs.news = workshopNews(play.events, side);
@@ -1138,7 +1218,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
         if (aim && (match.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
         optCtx.aiming = !!aim;
         const note = build.optionsInto(selUnits); // a selected own building: [Upgrade] and its line (story 06)
-        play.optionsBar.update(selUnits, match.money[side], note, optCtx);
+        if (play.optionsBar.update(selUnits, match.money[side], note, optCtx)) play.barChanged = true; // its box changed: the edge markers measure it again (markFrame)
       }
       if (play.buyPanel) {
         buyArgs.money = match.money[side]; buyArgs.rate = match.rate[side]; buyArgs.side = side; buyArgs.units = match.tanks; buyArgs.build = match.build[side];

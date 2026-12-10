@@ -111,25 +111,25 @@ test('ownHqHit: only a damaging hit on your own HQ counts', () => {
 
 test('endStats rows are destroyed, bought, hit rate, salvage earned (no score, no points)', () => {
   const s = (x) => ({ destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3, ...x });
-  const rows = endStats([s({ salvaged: 120.7 }), s({ salvaged: 40 })], 0);
+  const rows = endStats([s({ salvaged: 120700 }), s({ salvaged: 40000 })], 0);
   assert.deepEqual(rows.map((r) => r.label), ['Tanks destroyed', 'Tanks bought', 'Hit rate', 'Salvage earned']);
-  assert.deepEqual(rows[3], { label: 'Salvage earned', you: '120', enemy: '40' });
+  assert.deepEqual(rows[3], { label: 'Salvage earned', you: '120K', enemy: '40K' });
   assert.ok(!JSON.stringify(rows).match(/score|point/i));
 });
 
 test('endStats: a margin under one whole unit shows as one decimal, not as equal numbers (#46)', () => {
   const s = (x) => ({ destroyed: 2, lost: 1, shots: 4, hits: 2, bought: 3, ...x });
   const salvage = (a, b, side = 0) => endStats([s({ salvaged: a }), s({ salvaged: b })], side).at(-1);
-  assert.deepEqual(salvage(120.7, 120.3), { label: 'Salvage earned', you: '120.7', enemy: '120.3' }, 'a win by 0.4: distinct');
-  assert.deepEqual(salvage(120.3, 120.7, 1), { label: 'Salvage earned', you: '120.7', enemy: '120.3' }, 'seen from side 1');
-  assert.deepEqual(salvage(120.7, 40), { label: 'Salvage earned', you: '120', enemy: '40' }, 'a clear gap stays whole');
-  assert.deepEqual(salvage(50, 50), { label: 'Salvage earned', you: '50', enemy: '50' }, 'equal stays equal');
+  assert.deepEqual(salvage(120700, 120300), { label: 'Salvage earned', you: '120.7K', enemy: '120.3K' }, 'a win by 0.4: distinct');
+  assert.deepEqual(salvage(120300, 120700, 1), { label: 'Salvage earned', you: '120.7K', enemy: '120.3K' }, 'seen from side 1');
+  assert.deepEqual(salvage(120700, 40000), { label: 'Salvage earned', you: '120K', enemy: '40K' }, 'a clear gap stays whole');
+  assert.deepEqual(salvage(50000, 50000), { label: 'Salvage earned', you: '50K', enemy: '50K' }, 'equal stays equal');
   const rate = (a, b) => endStats([s({ shots: 1000, hits: a }), s({ shots: 1000, hits: b })], 0)[2];
   assert.deepEqual(rate(501, 504), { label: 'Hit rate', you: '50.1%', enemy: '50.4%' });
   assert.deepEqual(rate(500, 600), { label: 'Hit rate', you: '50%', enemy: '60%' });
   // under a tenth apart: both would show 120.3, so they stay whole (equal) rather than pretend
-  assert.deepEqual(salvage(120.31, 120.39), { label: 'Salvage earned', you: '120', enemy: '120' }, 'no tenth tells them apart: whole, not a fake margin');
-  assert.deepEqual(salvage(120.39, 120.41), { label: 'Salvage earned', you: '120.3', enemy: '120.4' });
+  assert.deepEqual(salvage(120310, 120390), { label: 'Salvage earned', you: '120K', enemy: '120K' }, 'no tenth tells them apart: whole, not a fake margin');
+  assert.deepEqual(salvage(120390, 120410), { label: 'Salvage earned', you: '120.3K', enemy: '120.4K' });
   assert.deepEqual(rate(504, 496), { label: 'Hit rate', you: '50.4%', enemy: '49.6%' }, 'rounds to 50 and 50 whole; the decimals use the same rounding');
   assert.deepEqual(rate(505, 505), { label: 'Hit rate', you: '51%', enemy: '51%' }, 'equal stays equal');
 });

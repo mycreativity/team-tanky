@@ -25,6 +25,7 @@
 // its base.
 // The computer opponent is never named.
 
+import { formatMoney } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURE_ID } from '../sim/structures.js';
 import { structureName } from './names.js';
@@ -147,7 +148,16 @@ function pair(a, b, whole, tenth, unit = '') {
   }
   return [`${whole(a)}${unit}`, `${whole(b)}${unit}`];
 }
-const floorTenth = (x) => Math.floor(x * 10 + 1e-9) / 10; // the decimal of Math.floor
+/**
+ * Two money amounts as money_format.js shows them (issue #32). When both read the same but differ (a win by a hair) and are 100K or
+ * more, they get one more decimal, rounded down: 120.7K and 120.3K rather than 120K and 120K, 1.23M and 1.27M rather than 1.2M twice.
+ */
+function moneyPair(a, b) {
+  const fa = formatMoney(a), fb = formatMoney(b);
+  if (fa !== fb || Math.floor(a) === Math.floor(b) || Math.min(a, b) < 100000) return [fa, fb];
+  const ga = formatMoney(a, 'down', 1), gb = formatMoney(b, 'down', 1);
+  return ga === gb ? [fa, fb] : [ga, gb]; // no decimal tells them apart: as they are, not a fake margin
+}
 const roundTenth = (x) => Math.round(x * 10) / 10; // the decimal of Math.round
 
 /**
@@ -160,7 +170,7 @@ export function endStats(stats, side) {
   const you = stats[me], enemy = stats[1 - me];
   const L = TEXTS.stats;
   const [rateYou, rateEnemy] = pair(pct(you), pct(enemy), Math.round, roundTenth, '%');
-  const [salvYou, salvEnemy] = pair(you.salvaged ?? 0, enemy.salvaged ?? 0, Math.floor, floorTenth);
+  const [salvYou, salvEnemy] = moneyPair(you.salvaged ?? 0, enemy.salvaged ?? 0);
   const rows = [
     { label: L.destroyed, you: String(you.destroyed), enemy: String(enemy.destroyed) },
     ...(Number.isFinite(you.bought) ? [{ label: L.bought, you: String(you.bought), enemy: String(enemy.bought ?? 0) }] : []), // task 17; not from an older server

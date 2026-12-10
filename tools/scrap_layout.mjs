@@ -2,9 +2,14 @@
 // Lays out the neutral scrap of a level (polish task t38) and checks it: writes levels/<name>/scrap.json
 // (never the exported level files; the owner may edit the JSON, `--check` re-runs the checks on it).
 //
-//   node tools/scrap_layout.mjs [--check] [level ...]     default: island_03
+//   node tools/scrap_layout.mjs [--check] [--force] [level ...]     default: island_03
 //
-// The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260 money in all) and extra
+// WARNING: generating writes over the level's scrap.json, and an existing file is kept unless --force is given (the run
+// refuses and says why). island_03's file is set by hand (story 17, t68): on the same terrain three scrap layouts gave the
+// bay side 36.9 %, 45.1 % and 50.2 % of bot duels, and this generator writes the 36.9 % one. See
+// docs/stories/2026-12-07-units-buildings/17-island-fairness.md before re-laying it, and re-measure the side shares after.
+//
+// The layout (generate): a scrapyard of 12 items in two twin halves (each 2 heaps, 2 cars, 2 bars: 260K money in all) and extra
 // small cars in mirrored pairs: PAIRS_ROUTE pairs beside the route between the bases, PAIRS_SCOUT pairs
 // well off it. "Fair" means the route time of a salvage tank (RULES.salvage.uphillK, the grid without
 // wrecks: what salvageNav is) from the point in front of its base's salvage door to the item. The yard lies
@@ -56,7 +61,7 @@ const OPEN = 0.5; // metres of drivable ground beyond a tank's reach round an it
 const ROUTE_CLEAR = 5.5; // metres an item keeps from the fastest route between the doors (its footprint adds to this)
 const BASE_CLEAR = 25, DOOR_CLEAR = 22, BRIDGE_CLEAR = 10, GAP = 1.5; // metres
 const SALVAGE_DOOR = 1;
-const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // the generator lays the first half and its twins (260 money)
+const YARD = ['heap', 'car', 'bars', 'heap', 'bars', 'car', 'bars', 'heap', 'bars', 'car', 'heap', 'bars']; // the generator lays the first half and its twins (260K money)
 const PAIRS_ROUTE = 3, PAIRS_SCOUT = 2;
 const YARD_REACH = 18; // metres: the radius in which the yard's centre counts balanced cells
 
@@ -332,8 +337,16 @@ function report(name, items, res) {
   console.log(`  worst yard item ${(Math.max(...yf) * 100).toFixed(1)} % (limit ${(TWINNED.includes(name) ? YARD_TWIN : FAIR) * 100} %), worst pair ${(Math.max(...pf) * 100).toFixed(1)} % (limit ${FAIR * 100} %); base-to-base route ${res.route.before.toFixed(1)} s, ${res.route.after.toFixed(1)} s with the scrap`);
 }
 
+/** Why a generating run must not write `name`'s scrap.json (see the WARNING in the header), or null. Pure in (exists, force). */
+export function refuseOverwrite(name, exists, force) {
+  if (!exists || force) return null;
+  return `${name}: ${SCRAP_FILE} exists and is kept (it may be set by hand: island_03's is, story 17 t68, see `
+    + `docs/stories/2026-12-07-units-buildings/17-island-fairness.md; this generator lays a layout that favours one side there). `
+    + `--check checks it; --force writes over it.`;
+}
+
 async function main(argv) {
-  const check = argv.includes('--check');
+  const check = argv.includes('--check'), force = argv.includes('--force');
   const names = argv.filter((a) => !a.startsWith('--'));
   let failed = false;
   for (const name of names.length ? names : ['island_03']) {
@@ -344,6 +357,8 @@ async function main(argv) {
       if (!fs.existsSync(fileOf(name))) { console.log(`${name}: no ${SCRAP_FILE}`); failed = true; continue; }
       items = JSON.parse(fs.readFileSync(fileOf(name), 'utf8')).items;
     } else {
+      const why = refuseOverwrite(name, fs.existsSync(fileOf(name)), force);
+      if (why) { console.log(why); failed = true; continue; }
       items = generate(c);
     }
     const res = checkLayout(c, items);

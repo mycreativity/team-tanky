@@ -93,8 +93,8 @@ test('protocol: Play and playBot carry a level of the list (another is dropped);
   assert.deepEqual(parseClientMessage('{"type":"playBot","level":"island_03"}'), { type: 'playBot', level: 'island_03' });
   assert.deepEqual(parseClientMessage('{"type":"play"}'), { type: 'play' });
   assert.deepEqual(parseClientMessage('{"type":"play","level":"island_01"}'), { type: 'play' }, 'Large left the game: dropped, so Tiny');
-  assert.deepEqual(parseClientMessage('{"type":"hello","level":"island_03"}'), { type: 'hello', token: null, level: 'island_03' });
-  assert.deepEqual(parseClientMessage('{"type":"hello","token":"tok_abcdefgh12","level":"nope"}'), { type: 'hello', token: 'tok_abcdefgh12' });
+  assert.deepEqual(parseClientMessage('{"type":"hello","level":"island_03"}'), { type: 'hello', token: null, level: 'island_03', v: 1 });
+  assert.deepEqual(parseClientMessage('{"type":"hello","token":"tok_abcdefgh12","level":"nope"}'), { type: 'hello', token: 'tok_abcdefgh12', v: 1 });
   for (const bad of ['"test_patch"', '"../island_01"', '7', 'null', '{"x":1}', '"__proto__"']) {
     assert.deepEqual(parseClientMessage(`{"type":"play","level":${bad}}`), { type: 'play' }, `level ${bad}: Play without a level`);
   }
