@@ -12,14 +12,16 @@ side colour never goes in here: every channel is a role, not a colour.
     B  wear: 0 none, up to 255 bare metal: chips (up to 7.5 cm from sharp edges, anti-aliased
        rims) and faint streaks down the sides
     A  number plates: 255 on faces with nmode "plate" (the shader draws the unit number there
-       through TEXCOORD_1), 0 elsewhere
+       through TEXCOORD_1), 0 elsewhere; a plate's texels are the plain base paint (R 0, G 128,
+       B 0), so the digits never sit on a camo patch, a marking or a chip
 
 Texture coordinates (glTF's convention: u right, v = 0 at the image's top row; the loader must
 not flip Y and must not premultiply alpha):
     TEXCOORD_0 (Blender layer "UVMap", Geo.uv)  into the mask. The near model's islands fill the
         top 384 rows (NEAR_REGION), the far model's the bottom 128 (FAR_REGION). Every island is
         a box projection in metres at one scale per model, so texel density is even. Tracks,
-        wheels and bare metal (_PART 1 and 5) all point at one small neutral block (R 0, G 128,
+        wheels, fittings, bare metal and the accent (_PART 1, 4, 5 and 6: the shader paints only 0,
+        2 and 3) all point at one small neutral block (R 0, G 128,
         B 0, A 0) of their own in the region.
     TEXCOORD_1 (Blender layer "UVMap2", Geo.uv2)  the number plates: on each plate u runs 0..3
         across its three digit slots, left to right as seen from in front of the plate, and v
@@ -42,7 +44,8 @@ import props as kit
 SIZE = 512
 NEAR_REGION = (0, 0, 512, 384)  # x0, y0, x1, y1 in pixels, y down from the image's top
 FAR_REGION = (0, 384, 512, 512)
-DEAD_PARTS = {1, 5}  # tracks and wheels, bare metal: no paint, so no texels of their own
+DEAD_PARTS = {1, 4, 5, 6}  # tracks and wheels, fittings, bare metal, the accent: the shader reads the mask on the
+# painted parts (0, 2, 3) only, so these get no texels of their own
 DEAD_BLOCK = 4  # the side of their shared block in pixels
 PAD = 2  # empty pixels round every island (filled by dilation)
 DILATE = 4  # passes of one pixel each
@@ -258,7 +261,7 @@ def _pixels(geo, i, size):
 def unwrap(geos, region, size=SIZE):
     """Fill `geo.uv` of every geo with box projections in metres, one scale for every island (as
     large as fits), packed into `region` ((x0, y0, x1, y1) in pixels, y down from the image's top
-    row); _PART 1 and 5 (DEAD_PARTS) all on one small block of their own (DEAD_BLOCK pixels). The number
+    row); _PART 1, 4, 5 and 6 (DEAD_PARTS) all on one small block of their own (DEAD_BLOCK pixels). The number
     plates (nmode "plate") also get `geo.uv2`: u 0..3 across, left to right as seen from in front,
     v 0..1 up (glTF's convention, as make_object expects)."""
     x0, y0, x1, y1 = region
@@ -318,9 +321,14 @@ def _plates(geos):
 # into hard-edged patches (the second tone over the base, the third only inside the second); "angular": a jittered
 # cell pattern in a turned frame, each cell one tone (straight-edged patches). `freq` in cycles
 # per metre, `warp` in metres; `t2`, `t3` are the thresholds of the second and third tone,
-# calibrated once (not per model) so near and far match.
+# calibrated once per kind (on the near model's painted area: about 37 / 37 / 26 % of it), not per
+# model, so near and far match.
 CAMO = {
     "tank_heavy": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.5, "t3": 0.36, "ring": 0.03, "seed": 61},
+    "tank_light": {"style": "blotch", "freq": 0.7, "warp": 0.5, "t2": 0.432, "t3": 0.585, "ring": 0.03, "seed": 83},
+    "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
+    "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
+    "tank_artillery": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.397, "t3": 0.519, "ring": 0.03, "seed": 131},
 }
 CAMO_DEFAULT = {"style": "angular", "cell": 1.3, "seed": 17, "share": (0.45, 0.3)}  # kinds not tuned yet
 _TURN = Matrix.Rotation(0.53, 3, "Z") @ Matrix.Rotation(0.31, 3, "X") @ Matrix.Rotation(-0.22, 3, "Y")  # off the hull's axes
@@ -405,7 +413,7 @@ def grille(p, n, centre, size, pitch, axis, facing, texel=0.0, frame=0.04, slat=
 # model none): two on the engine deck, slats across the hull every 10 cm; two on the rear plate
 # either side of the number plate, slats level every 8 cm; the vent on the turret's roof, 8 cm
 HEAVY_GRILLES = ([((-2.75, s * 0.62, 1.42), (1.1, 0.9, 0.04), 0.1, 0, (0.0, 0.0, 1.0)) for s in (1, -1)]
-                 + [((-3.58, s * 0.72, 1.05), (0.04, 0.7, 0.32), 0.08, 2, (-1.0, 0.0, 0.0)) for s in (1, -1)]
+                 + [((-3.58, s * 0.8, 1.05), (0.04, 0.6, 0.32), 0.08, 2, (-1.0, 0.0, 0.0)) for s in (1, -1)]
                  + [((-1.6, 0.0, 2.22), (0.34, 0.34, 0.04), 0.08, 1, (0.0, 0.0, 1.0))])
 
 
@@ -462,7 +470,216 @@ def _heavy_marks(p, n, part, texel):
     return NONE_G
 
 
-MARKS = {"tank_heavy": _heavy_marks}
+def _hatch(lx, ly, hx, hy):
+    """G of a square hatch `hx` x `hy` (half sizes) at local (lx, ly): a dark outline just outside,
+    a lighter raised edge just inside; None off it."""
+    d = max(abs(lx) - hx, abs(ly) - hy)  # outside > 0
+    if 0.0 < d < 0.03:
+        return RIM_G
+    if -0.045 < d <= -0.015:
+        return EDGE_G
+    return None
+
+
+def _round_hatch(lx, ly, r):
+    d = math.hypot(lx, ly) - r
+    if 0.0 < d < 0.03:
+        return RIM_G
+    if -0.045 < d <= -0.015:
+        return EDGE_G
+    return None
+
+
+def _chevron(u, v, half=0.3, depth=0.17):
+    """True on a chevron pointing along +u, centred at (0, 0), arms `half` across."""
+    if abs(v) < half and -depth < u < depth:
+        return abs(u + abs(v) * 0.75 - 0.06) < 0.05
+    return False
+
+
+def _grilles(p, n, texel, grilles):
+    for centre, size, pitch, axis, facing in grilles:
+        g = grille(p, n, centre, size, pitch, axis, facing, texel)
+        if g is not None:
+            return g
+    return None
+
+
+# the light's grilles: the front grille on the nose plate (tanks.LIGHT_GRILLE, upright slats every 6
+# cm, a frame round it in the mesh); the engine grille on the deck's front right, slats across every 8 cm
+LIGHT_GRILLES = [((2.78, 0.0, 1.26), (0.04, 1.2, 0.18), 0.06, 1, (1.0, 0.0, 0.0)),
+                 ((0.84, -0.62, 1.95), (0.7, 0.55, 0.04), 0.08, 0, (0.0, 0.0, 1.0))]  # behind the deck's front edge (x 1.25)
+
+
+def _light_marks(p, n, part, texel):
+    """The light's G: the grilles (LIGHT_GRILLES); the driver's hatch (front left of the deck), the two
+    square and the round hatch on the rear deck; the rear door (two leaves, the handles); panel seams
+    across the deck and down the sides; a stencil on each side's front; a chevron on the glacis'
+    right."""
+    x, y, z = p.x, p.y, p.z
+    g = _grilles(p, n, texel, LIGHT_GRILLES)
+    if g is not None:
+        return g
+    w = 0.018
+    if part == 0 and n.z > 0.9 and z > 1.9:  # the deck
+        for cx, cy, hx, hy in ((0.95, 0.6, 0.3, 0.275), (-1.95, 0.52, 0.35, 0.31), (-1.95, -0.52, 0.35, 0.31)):
+            g = _hatch(x - cx, y - cy, hx, hy)
+            if g is not None:
+                return g
+        g = _round_hatch(x + 0.75, y + 0.62, 0.27)
+        if g is not None:
+            return g
+        if abs(x + 1.35) < w and abs(y) < 1.2:
+            return LINE_G
+    if part == 0 and n.x < -0.9 and x < -2.7:  # the rear door on the rear plate
+        g = _hatch(y, z - 1.4, 0.65, 0.36)
+        if g is not None:
+            return g
+        if abs(y) < w and abs(z - 1.4) < 0.36 and not 1.15 < z < 1.45:
+            return LINE_G
+        if abs(abs(y) - 0.3) < 0.03 and abs(z - 1.62) < 0.05:
+            return RIM_G
+    if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.3:  # the sides
+        if abs(x + 0.2) < w and 1.0 < z < 1.74:
+            return LINE_G
+        if 1.3 < x < 1.9 and 1.05 < z < 1.17:  # a stencil low on the front
+            k = int((x - 1.3) / 0.075)
+            if k % 2 == 0 or k == 7:
+                return STENCIL_G
+    if part == 0 and 0.2 < n.x < 0.6 and n.z > 0.7 and 1.4 < x < 2.7:  # the glacis
+        if _chevron(x - 2.05, y + 0.5):
+            return SIGN_G
+    return NONE_G
+
+
+# the salvage tank's engine-deck grilles between the cab and the crane, slats across the hull every 11 cm
+# (at least two and a half texels a pitch near: 40 mm a texel)
+SALVAGE_GRILLES = [((0.0, s * 0.42, 1.3), (0.5, 0.5, 0.04), 0.11, 0, (0.0, 0.0, 1.0)) for s in (1, -1)]
+SALV_TX = -1.25  # the crane's turret ring (tanks.SPECS)
+
+
+def _salvage_marks(p, n, part, texel):
+    """The salvage tank's G: the engine-deck grilles (SALVAGE_GRILLES); the cab's roof hatch and doors;
+    the crane housing's roof hatch; panel seams on the deck; bolt rows along the skirts; a stencil on
+    each front skirt; a chevron on each side of the cab's nose."""
+    x, y, z = p.x, p.y, p.z
+    g = _grilles(p, n, texel, SALVAGE_GRILLES)
+    if g is not None:
+        return g
+    w = 0.018
+    if part == 0 and n.z > 0.9 and z > 2.55:  # the cab's roof
+        g = _hatch(x - 0.95, y + 0.4, 0.3, 0.3)
+        if g is not None:
+            return g
+    if part == 0 and abs(n.y) > 0.9 and 1.0 < abs(y) < 1.2 and z > 1.15:  # the cab's sides: a door, the chevron
+        g = _hatch(x - 1.25, z - 1.82, 0.42, 0.56)
+        if g is not None and not (0.8 < x < 1.9 and 1.98 < z < 2.42):  # not round the window
+            return g
+        if abs(x - 1.25) < 0.03 and abs(z - 1.55) < 0.05:  # the handle
+            return RIM_G
+        if _chevron(x - 2.1, z - 1.5, half=0.22, depth=0.14):
+            return SIGN_G
+    if part == 2 and n.z > 0.9:  # the housing's roof: its hatch
+        g = _round_hatch(x - (SALV_TX + 0.05), y + 0.52, 0.16)
+        if g is not None:
+            return g
+    if part == 0 and n.z > 0.9 and 1.25 < z < 1.35:  # the deck
+        if abs(x + 0.3) < w or abs(x - 0.3) < w:
+            return LINE_G
+        if -2.0 < x < -0.3 and abs(abs(y) - 1.0) < w:
+            return LINE_G
+    if part == 0 and abs(n.y) > 0.9 and abs(y) > 1.55:  # the skirts' outer faces
+        if 1.17 < z < 1.21 and texel < 0.045:  # near only: a bolt row along each panel's top, 15 cm apart
+            t = (x + 2.95) / 0.15
+            if abs(t - round(t)) * 0.15 < 0.022:
+                return BOLT_G
+        if 2.05 < x < 2.6 and 0.82 < z < 0.94:  # a stencil on the front panel
+            k = int((x - 2.05) / 0.075)
+            if k % 2 == 0 or k == 5:
+                return STENCIL_G
+    return NONE_G
+
+
+# the buggy's front grille on its nose's top (the bonnet sloping down to the bumper), slats across
+# every 5 cm
+BUGGY_GRILLES = [((1.33, 0.0, 0.75), (0.4, 0.3, 0.3), 0.05, 0, (0.29, 0.0, 0.957))]
+
+
+def _buggy_marks(p, n, part, texel):
+    """The buggy's G: the front grille on the nose (BUGGY_GRILLES); a seam across the scuttle and the
+    rear deck; an access panel on the rear deck; a stencil on each side's front; a chevron on the
+    scuttle's left."""
+    x, y, z = p.x, p.y, p.z
+    g = _grilles(p, n, texel, BUGGY_GRILLES)
+    if g is not None:
+        return g
+    w = 0.014
+    if part == 0 and n.z > 0.8:  # the tub's top
+        if abs(x - 1.06) < w and abs(y) < 0.4:
+            return LINE_G
+        if -1.5 < x < -0.9:
+            g = _hatch(x + 1.2, y, 0.22, 0.3)
+            if g is not None:
+                return g
+        if 0.55 < x < 1.0 and _chevron(x - 0.78, y - 0.24, half=0.14, depth=0.1):
+            return SIGN_G
+    if part == 0 and abs(n.y) > 0.9 and 0.4 < z < 0.7:  # the sides
+        if 0.35 < x < 0.75 and 0.45 < z < 0.52:
+            k = int((x - 0.35) / 0.06)
+            if k % 2 == 0 or k == 5:
+                return STENCIL_G
+        if abs(x + 0.86) < w:
+            return LINE_G
+    return NONE_G
+
+
+# the Scorpion's front grille on the cab's nose (tanks.ARTY_GRILLE, a frame round it in the mesh): level
+# slats every 9 cm (33 mm a texel near)
+ARTY_GRILLES = [((3.57, 0.0, 1.25), (0.04, 1.1, 0.36), 0.09, 2, (1.0, 0.0, 0.0))]
+ARTY_POD_X0, ARTY_POD_TOP = -2.44, 2.49  # the pod's back and its top (tanks.arty_pod, at its build position)
+
+
+def _arty_marks(p, n, part, texel):
+    """The Scorpion's G: the front grille (ARTY_GRILLES); the roof hatch; the cab's doors (an outline
+    over the lower and the upper side, a handle); tread plates on the deck ahead of the turntable and at
+    the rear (a raised pattern); seams on the pod's sides; a chevron on the pod's top, pointing out of
+    the tubes."""
+    x, y, z = p.x, p.y, p.z
+    g = _grilles(p, n, texel, ARTY_GRILLES)
+    if g is not None:
+        return g
+    w = 0.018
+    if part == 0 and n.z > 0.9 and z > 2.5:  # the cab's roof
+        g = _hatch(x - 1.9, y + 0.62, 0.25, 0.25)
+        if g is not None:
+            return g
+    if part == 0 and abs(n.y) > 0.6 and 1.6 < x < 2.8 and z > 1.16:  # the cab's sides: the doors
+        g = _hatch(x - 2.2, z - 1.76, 0.5, 0.56)
+        if g is not None and not (1.9 < x < 2.6 and 1.86 < z < 2.27):  # not under the window
+            return g
+        if abs(x - 1.83) < 0.05 and abs(z - 1.68) < 0.025:  # the handle
+            return RIM_G
+    if part == 0 and n.z > 0.9 and abs(z - 1.35) < 0.02:  # the deck: two tread plates
+        for cx in (0.45, -2.98):
+            lx, ly = x - cx, y
+            d = max(abs(lx) - 0.4, abs(ly) - 0.9)
+            if 0.0 < d < 0.025:
+                return RIM_G
+            if d <= 0.0:
+                if texel > 0.045:
+                    return 136
+                a, b = (lx + ly) / 0.09, (lx - ly) / 0.09  # a diamond pattern of raised bars
+                return EDGE_G if abs(a - round(a)) < 0.18 and abs(b - math.floor(b) - 0.5) < 0.3 else NONE_G
+    if part == 3:  # the pod
+        if n.z > 0.9 and z > ARTY_POD_TOP - 0.02 and _chevron(x - (ARTY_POD_X0 + 2.35), y, half=0.32, depth=0.18):
+            return SIGN_G
+        if abs(n.y) > 0.9 and abs(x - (ARTY_POD_X0 + 1.35)) < 0.8 and abs(abs(x - (ARTY_POD_X0 + 1.35)) - 0.78) < w:
+            return LINE_G
+    return NONE_G
+
+
+MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
+         "tank_artillery": _arty_marks}
 
 
 def _sharp_edges(geo):
@@ -576,11 +793,12 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     p = a * w[0] + b * w[1] + c * w[2]
     n = _face_normal(geo, i)
     part = int(round(geo.part[geo.f[i][0]]))
+    if geo.nmode[i] == "plate":  # the number plate: plain base paint, no markings or wear under the digits
+        return (0, NONE_G, 0, 255), p
     r = _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
     bl = _wear(p, n, sharp[i], part, geo.nmode[i], step)
-    al = 255 if geo.nmode[i] == "plate" else 0
-    return (r, g, bl, al), p
+    return (r, g, bl, 0), p
 
 
 def _raster(geos, kind, size, img, owner):

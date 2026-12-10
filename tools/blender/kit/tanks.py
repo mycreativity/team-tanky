@@ -23,12 +23,13 @@ Output (assets/models/, only these files are written):
     near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
-    tank_heavy_mask.png: the heavy's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone, G markings, B wear, A number
-    plates), next to its GLBs; the kinds in MASKED only
+    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone, G markings, B wear, A number
+    plates), next to its GLBs; the kinds in MASKED (every kind)
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's serial with it on the number plates, TEXCOORD_1), written with every build
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png: 160 px wide pictures for the buy buttons
-    (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
+    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_artillery.png: 160 px wide pictures for
+    the buy buttons (transparent, a three-quarter view, in a neutral steel paint that suits both sides, with the mask's camo,
+    markings and wear in steel tones and no number; rendered, so not byte-for-byte the same from run to run)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
 side 0 paint; `<kind>_view1_side1.png` in the side 1 paint), near and far side by side, and the
 game camera on a skirmish of both sides; per kind in MASKED the mask on the models in two check
@@ -93,36 +94,41 @@ Shape language:
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
            8-sided gun, no hatches, sights, lamps or accent band; the same number plates.
-    light  tall on eight big tyres (18 sides, rubber round a steel disc), four a side evenly
+    light  tall on eight big tyres (26 sides, rubber round a steel disc), four a side evenly
            spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
            to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
            little, the top edges chamfered 13 cm (soft); ahead of the deck the rings are skewed, so
            the belly runs on into a lower nose plate while the top slopes down a long glacis to a
            narrower nose. A round sensor mast with a box head behind the turret (left), two whip
            antennas at the rear, a rack of pouches and three boxes on the rear half of each side,
-           bags on the rear corners, a two-leaf rear door, round headlamps, tow hooks, a driver's
-           hatch with vision blocks, an engine grille, two square and one round deck hatch. The
+           bags on the rear corners, round headlamps, the driver's vision blocks, a frame standing
+           proud round the front grille on the nose; number plates on the rear plate, the sides'
+           front halves and the weapon station's boxes. Painted in the mask, not modelled: the
+           front grille's slats, the engine grille, the two-leaf rear door, the driver's hatch, two
+           square and one round deck hatch, seams, a stencil and the chevron. The
            remote weapon station: a low drum on the ring (an accent collar round it), a small
            lofted body with a raked front and bevelled roof (turret paint), a bevelled box either
            side (fittings, their lids in the accent), a mantlet and a sight on the roof. The gun:
            a tapered sleeve, a thin 12-sided barrel, a muzzle brake.
            Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
-           door or collar.
+           door or collar; the same number plates.
     salvage  about 6.2 m long and 3.2 m wide: a tracked recovery chassis in the heavy's style. The
            hull is one loft along x with the heavy's T-shaped section (the top edges chamfered 8 cm,
            soft), a long flat deck, a short glacis and nose plate; two chamfered skirt panels a side
            and a thicker front panel raked up over the idler hang over five rubber-tyred road wheels
-           (10 sides), the idler (8) and the rear sprocket (8), the linked belt wrapping them. The
+           (11 sides), the idler (8) and the rear sprocket (8), the linked belt wrapping them. The
            cab at the front is a slab across y through its side profile (a sloped lower front plate,
            the sloped windscreen in two panes, rounded roof edges, side edges chamfered 7 cm), side
-           windows, a lamp bar and an amber beacon on the roof, a roof hatch, an exhaust stack behind
-           it. The rear winch drum is two wheels back to back (the cable coil their tread, the flanges
+           windows, a lamp bar and an amber beacon on the roof, an exhaust stack behind it. The rear winch drum is two wheels back to back (the cable coil their tread, the flanges
            their faces) between side frames, the cable led to a fairlead on the rear plate over the
            hitch; stowage boxes either side of the crane. The slewing crane: a slewing ring, a round
            housing (16 sides, a soft roof bevel) with the accent band and a round accent roof plate,
            a counterweight with a rounded back (above the stowage boxes, clear of them when it
-           slews), cheek plates either side of the jib's root, a hatch and a work lamp. The lattice
+           slews; number plates on its flat sides, a third on the rear plate), cheek plates either
+           side of the jib's root and a work lamp. Painted in the mask: the engine deck's two grilles,
+           the cab's roof hatch and doors, the housing's hatch, seams, bolt rows, a stencil and the
+           chevrons. The lattice
            jib: four tapering chord tubes laced on the sides and across the top, a luffing ram under
            it, side plates and the sheave at its head, the cable dropping from the sheave's front
            edge to the hook block (the muzzle) and a hook below it.
@@ -143,19 +149,22 @@ Shape language:
            spare tyre raked back behind it, a whip antenna with a pennant. The gun ring on the cage: a drum
            with an accent collar, a curved splash shield, an ammunition box (its lid in the accent), the
            pintle; the light machine gun: a receiver with spade grips and a feed, a cooling jacket, the barrel
-           and a flash hider at the muzzle.
+           and a flash hider at the muzzle. Number plates on the cockpit's sides and low on the tail; painted in
+           the mask: the front grille on the nose's top, an access panel, seams, a stencil and a chevron.
            Far: each tyre a plain 8-sided drum, the tub without chamfers or cockpit, the cage in 4-sided tubes
-           (one cross tube), a 6-sided spare drum and the whip; the drum in the accent colour, a box receiver
+           (one cross tube), a 5-sided spare drum and the whip; the drum in the accent colour, a box receiver
            and a 6-sided barrel; no suspension, seats, engine or light bar.
     artillery  the Scorpion (story 01), about 7.3 m long and 3.26 m wide over the legs' foot pads: a six-wheeled rocket
-           launcher truck (an original design, not a replica), its tyres (16 sides, rubber round a steel disc, their
+           launcher truck (an original design, not a replica), its tyres (17 sides, rubber round a steel disc, their
            backs closed) on a steered axle under the cab and a tandem under the bed, mudguards bent round them. The
            cab and the bed are two lofts along x with one section: the narrow chassis between the tyres, the wide
            part over them, sides leaning in above the belt line, the top edges chamfered (soft). The armoured cab:
            a long roof rounded into a sloped windscreen (two panes), a short cowl, a narrower nose (its corners
-           angled in plan) with round headlamps, a grille and a heavy bumper; side windows, steps, mirrors, a roof
-           hatch, a lamp bar, the accent roof plate, a whip antenna, an exhaust stack behind it. A rack of crates on
-           the bed behind the cab, fuel tanks and lockers under the deck plate, tread plates on the deck. The
+           angled in plan) with round headlamps, a frame standing proud round the front grille and a heavy bumper;
+           side windows, steps, mirrors, a lamp bar, the accent roof plate, a whip antenna, an exhaust stack behind
+           it. A rack of crates on the bed behind the cab, fuel tanks and lockers under the deck plate. Number plates
+           on the cab's doors, the bed's rear plate and the pod's sides; painted in the mask: the grille's slats, the
+           roof hatch, the doors, two tread plates on the deck, seams on the pod and a chevron on its top. The
            turntable: a low round base with the accent band (the packed pod lies on it) and two cradle cheeks
            rounded over the trunnions. The launcher pod (`gun`, its pitch pivot at its rear end): a bevelled box, a
            frame round its front with six tube mouths in two rows (the tube walls standing proud, dark bores, the
@@ -197,7 +206,7 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (4000, 800)}
-MASKED = {"tank_heavy"}  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
+MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
@@ -372,13 +381,16 @@ def wheel(geo, x, y, z, r, w, side, n, tone, hub=True):
 
 
 def number_plate(geo, centre, normal, w, h, part, shader):
-    """A number plate `w` x `h` on a vertical face, `normal` its outward direction: one quad 6 mm
-    proud of `centre` (a point on the face), 2 triangles, nmode "plate" (paint_mask gives it
-    A = 255 and the plate coordinates, TEXCOORD_1, the shader draws the unit number through)."""
+    """A number plate `w` x `h` on a face, `normal` its outward direction (level, or leaning a little
+    in or out: the plate leans with the face): one quad 6 mm proud of `centre` (a point on the face),
+    2 triangles, nmode "plate" (paint_mask gives it A = 255 on the base paint and the plate
+    coordinates, TEXCOORD_1, the shader draws the unit number through). `part` must be a painted
+    part (0, 2 or 3): the shader draws the number only there."""
     n = Vector(normal).normalized()
     right = (-n).cross(UP).normalized()
+    up = UP if abs(n.z) < 1e-9 else right.cross(-n).normalized()
     face = Vector(centre) + n * 0.006
-    ids = [geo.vert(face + right * (sx * w / 2) + UP * (sz * h / 2), part) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    ids = [geo.vert(face + right * (sx * w / 2) + up * (sz * h / 2), part) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     geo.tri(ids[0], ids[1], ids[2], shader, "plate", outward=n)
     geo.tri(ids[0], ids[2], ids[3], shader, "plate", outward=n)
     return 2
@@ -596,7 +608,7 @@ def heavy_hull(s, far):
     # the number plate on the rear plate; the engine deck's and the rear plate's grilles, the
     # driver's hatch, panel seams and bolt rows are painted in the mask (paint_mask.HEAVY_GRILLES,
     # _heavy_marks), not modelled
-    number_plate(g, (-3.58, 0.0, 1.04), (-1.0, 0.0, 0.0), 0.5, 0.18, P_HULL, pt)
+    number_plate(g, (-3.5 if far else -3.58, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.8, 0.3, P_HULL, pt)  # far: no rear chamfer ring
     if far:
         return g
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
@@ -663,15 +675,17 @@ def heavy_turret(s, far, ring_p):
     box_at(g, (tx - 0.25, 0.0, z1 + 0.012), (1.3, 1.5, 0.03), P_FLAG, ac)
     # the number plates on the sides, above the band, ahead of the side boxes: the side's face
     # there is the outline's long edge, leaning in 2 cm from the foot's ring to the roof's
-    xl, zc = 0.05, z0 + 0.575
+    xl, zc = 0.05, z0 + 0.5
     (ax, ay), (bx, by) = outline[3], outline[4]
     y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
     for side in (1, -1):
-        number_plate(g, (tx + xl, side * y_face, zc), (0.0, side, 0.0), 0.45, 0.17, P_TURRET, pt)
+        # the face's normal: off +-y by the outline edge's angle in plan, tilted up by the lean
+        lean = 0.02 / (z1 - z0 - 2 * b)
+        number_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), 0.8, 0.3, P_TURRET, pt)
     if far:
         return g
     band = []
-    for zb in (z0 + 0.3, z0 + 0.44):
+    for zb in (z0 + 0.17, z0 + 0.3):  # low on the sides, under the number plates
         f = (zb - z0 - b) / (h - 3 * b)
         band.append(ring(zb, [(lerp(p[0], q[0], f), lerp(p[1], q[1], f)) for p, q in zip(flat, offset2d(top, -0.02))], 0.015))
     shapes.loft(g, band, P_FLAG, ac, close_ends=False)
@@ -719,6 +733,8 @@ LIGHT_WHEEL_R, LIGHT_WHEEL_W = 0.5, 0.36
 LIGHT_WHEEL_Y = 1.24  # the wheels' centre line (|y|): outer faces at 1.42, flush with the hull side
 LIGHT_WHEELS_X = tuple(-1.74 + 1.16 * i for i in range(4))  # four axles evenly spaced, as on the sheet
 LIGHT_SIDE = 1.42  # the upper hull's half width at the ledge, covering the wheels (seen from above)
+LIGHT_TYRE_SIDES = 26  # the tyres' sides (near): the triangles freed by painting the small detail
+LIGHT_GRILLE = ((2.78, 0.0, 1.26), (0.04, 1.2, 0.18))  # the front grille on the nose plate: centre, size (paint_mask)
 
 
 def wheel_lift(r, n, side):
@@ -776,7 +792,7 @@ def light_hull(s, far):
     fit = paint(grime=0.0, ao_lo=0.5)
     # eight big tyres, four a side evenly spaced (far: each a plain 10-sided drum, its tread and
     # faces only: the budget has room, and a flat disc alone reads as a sticker beside the hull)
-    r, n = LIGHT_WHEEL_R, 10 if far else 18
+    r, n = LIGHT_WHEEL_R, 10 if far else LIGHT_TYRE_SIDES
     for side in (1, -1):
         z = wheel_lift(r, n, side)
         for x in LIGHT_WHEELS_X:
@@ -815,30 +831,30 @@ def light_hull(s, far):
     # whip antennas at the rear corners
     for side in (1, -1):
         whip(g, -2.4, side * 0.98, deck, s["antenna"])
+    # the number plates: on the rear door, and on each side's front half (the side leans in 5 cm
+    # from the ledge at z 0.95 to its top at 1.75: the plate leans with it)
+    number_plate(g, (-2.8, 0.0, 1.3), (-1.0, 0.0, 0.0), 0.8, 0.3, P_HULL, pt)
+    zp = 1.5
+    for side in (1, -1):
+        number_plate(g, (0.75, side * (w - 0.05 * (zp - 0.95) / 0.8), zp), (0.0, side * 0.8, 0.05), 0.8, 0.3, P_HULL, pt)
     if far:
         return g
-    # the rear door (two leaves), its handles, red lamps; tow hooks at the nose, round headlamps
-    # on the glacis' corners
-    box_at(g, (-2.815, 0.0, 1.4), (0.03, 1.3, 0.72), P_HULL, pt)
-    box_at(g, (-2.832, 0.0, 1.4), (0.02, 0.03, 0.7), P_METAL, metal(GRILLE))
+    # red lamps on the rear plate, round headlamps on the glacis' corners. Painted in the mask, not
+    # modelled (paint_mask._light_marks): the rear door (two leaves, handles), the driver's hatch, the
+    # engine grille on the deck, the rear deck's hatches, panel seams, the front grille on the nose
     for side in (1, -1):
-        box_at(g, (-2.845, side * 0.3, 1.42), (0.03, 0.06, 0.12), P_METAL, metal(METAL))
         box_at(g, (-2.82, side * 1.0, 1.66), (0.04, 0.12, 0.12), P_METAL, glow(REAR_LAMP))
-        box_at(g, (2.8, side * 0.42, 1.2), (0.08, 0.1, 0.12), P_METAL, metal(METAL))
         cyl(g, (2.5, side * 0.82, 1.6), (2.62, side * 0.82, 1.6), 0.085, 0.085, 8, P_METAL, glow(LAMP), "round")
-    # the driver's hatch with vision blocks at the deck's front left, the engine grille right
-    shapes.bevel_box(g, (0.95, 0.6, deck + 0.03), (0.6, 0.55, 0.07), P_HULL, pt, bevel=0.025)
+    # the vision blocks at the driver's hatch (front left of the deck)
     for y in (0.4, 0.6, 0.8):
         box_at(g, (1.27, y, deck + 0.05), (0.06, 0.14, 0.1), P_METAL, glow(GLASS))
-    box_at(g, (0.95, -0.62, deck + 0.012), (0.75, 0.55, 0.03), P_METAL, metal(GRILLE))
-    # the rear deck: two square hatches, a round one by the turret
-    for side in (1, -1):
-        shapes.bevel_box(g, (-1.95, side * 0.52, deck + 0.03), (0.7, 0.62, 0.06), P_HULL, pt, bevel=0.02)
-    shapes.wheel(g, (-0.75, -0.62, deck + 0.03), UP, 0.27, 0.06, 12, P_HULL, pt, rim=0.85, hub=0.4)
-    # along the front half of each side: a box and a rail
-    for side in (1, -1):
-        shapes.bevel_box(g, (0.55, side * (w - 0.02), 1.6), (0.42, 0.1, 0.22), P_HULL, pt, bevel=0.03)
-        board(g, (-0.1, side * (w + 0.02), 1.3), (1.9, side * (w + 0.02), 1.3), 0.04, 0.04, UP, P_METAL, metal(METAL))
+    # the front grille's surround: a frame standing 3 cm proud of the nose plate round the painted slats
+    # (LIGHT_GRILLE), so they read as a recessed panel
+    gx, (gy, gz), (sy, sz) = 2.78, (0.0, LIGHT_GRILLE[0][2]), (LIGHT_GRILLE[1][1], LIGHT_GRILLE[1][2])
+    for zz in (gz - sz / 2 - 0.02, gz + sz / 2 + 0.02):
+        box_at(g, (gx + 0.015, gy, zz), (0.03, sy + 0.08, 0.04), P_HULL, pt)
+    for yy in (gy - sy / 2 - 0.02, gy + sy / 2 + 0.02):
+        box_at(g, (gx + 0.015, yy, gz), (0.03, 0.04, sz), P_HULL, pt)
     return g
 
 
@@ -879,6 +895,8 @@ def light_turret(s, far, ring_p):
         else:
             shapes.bevel_box(g, (tx - 0.05, side * 0.53, zb), (0.92, 0.38, 0.44), P_FIT, fit, bevel=0.06)
         box_at(g, (tx - 0.08, side * 0.53, zb + 0.225), (0.68, 0.24, 0.02), P_FLAG, ac)
+        # the number plate on the box's outer face (a painted part: the shader draws the number there)
+        number_plate(g, (tx - 0.05, side * 0.72, zb), (0.0, side, 0.0), 0.7, 0.26, P_TURRET, pt)
     # the accent plate on the roof behind the sight (kept on the far model)
     box_at(g, (tx - 0.32, 0.0, z1 + 0.01), (0.34, 0.44, 0.02), P_FLAG, ac)
     # the mantlet round the gun's root
@@ -1072,9 +1090,16 @@ def buggy_hull(s, far):
             sweep(g, [(0.73, y, 1.0), (-0.905, side * 0.55, 1.0)], tr * 0.85, cn, P_FIT, fit, caps=(False, False))
     for x in ((0.22, -0.45, -0.82) if not far else (-0.45,)):
         sweep(g, [(x, 0.5, roof), (x, -0.5, roof)], tr, cn, P_FIT, fit, caps=(False, False))
+    # the number plates: on the cockpit's sides between the wheels (the side leans in 5 cm from the
+    # chine at z 0.42 to the top chamfer at 0.69: the plate leans with it), and low on the tail under
+    # the spare tyre
+    zp = 0.555
+    for side in (1, -1):
+        number_plate(g, (-0.25, side * (0.58 - 0.05 * (zp - 0.42) / 0.27), zp), (0.0, side * 0.27, 0.05), 0.6, 0.2, P_HULL, pt)
+    number_plate(g, (-1.66, 0.0, 0.64), (-1.0, 0.0, 0.0), 0.42, 0.12, P_HULL, pt)
     if far:
         # the tail's spare tyre and the whip with its pennant set the box: kept, plain
-        shapes.tube(g, (-1.72, 0.0, 1.06), (-1.87, 0.0, 1.0), 0.36, 6, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6, disc=WHEEL_DISC))
+        shapes.tube(g, (-1.72, 0.0, 1.06), (-1.87, 0.0, 1.0), 0.36, 5, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6, disc=WHEEL_DISC))
         whip(g, -1.5, -0.5, 0.82, s["antenna"])
         box_at(g, (-1.5 - 0.17, -0.5, 0.82 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, ac)
         return g
@@ -1121,7 +1146,7 @@ def buggy_hull(s, far):
     sweep(g, [(1.62, 0.3, 0.5), (1.9, 0.18, 0.5), (1.9, -0.18, 0.5), (1.62, -0.3, 0.5)], 0.03, 5, P_METAL, steel, bend=0.1,
           caps=(False, False))
     for side in (1, -1):
-        box_at(g, (-1.665, side * 0.3, 0.7), (0.02, 0.1, 0.06), P_METAL, glow(REAR_LAMP))
+        box_at(g, (-1.665, side * 0.33, 0.7), (0.02, 0.08, 0.06), P_METAL, glow(REAR_LAMP))
     return g
 
 
@@ -1209,7 +1234,9 @@ def deploy_pose(objs, yaw_back=True):
 
 
 ARTY_WHEEL_R, ARTY_WHEEL_W, ARTY_WHEEL_Y = 0.55, 0.46, 1.27  # the tyres: radius, width, centre line (|y|)
+ARTY_TYRE_SIDES = 17  # the tyres' sides (near): the triangles freed by painting the small detail
 ARTY_WHEELS_X = (2.3, -0.95, -2.25)  # the steered front axle under the cab, the rear tandem under the bed
+ARTY_GRILLE = ((3.57, 0.0, 1.25), (0.04, 1.1, 0.36))  # the front grille on the cab's nose: centre, size (paint_mask)
 ARTY_BED_W = 1.36  # the bed's and the cab's half width (the deck plates over the tyres)
 ARTY_LOW_W, ARTY_LOW_Z = 0.92, 1.14  # the narrow lower body between the tyres: half width, the wide part's underside
 
@@ -1263,7 +1290,7 @@ def arty_wheel(g, x, side, far):
     """One tyre (rubber round a steel disc, 16 sides) with its back closed (the far side's backs show under the chassis);
     far: a plain 8-sided drum."""
     r, w = ARTY_WHEEL_R, ARTY_WHEEL_W
-    n = 8 if far else 16
+    n = 8 if far else ARTY_TYRE_SIDES
     z = wheel_lift(r, n, side)
     y = side * ARTY_WHEEL_Y
     sh = tyre_shader(x, z, r, 0.62, disc=WHEEL_DISC)
@@ -1277,7 +1304,7 @@ def arty_wheel(g, x, side, far):
 def arty_fender(g, x, side, part, shader, a0=0.25, a1=math.pi - 0.25, segs=3):
     """A mudguard over a tyre: a thin plate bent round it (an arc from a0 to a1 about the axle, seen from the side), its top
     tucked under the deck plate."""
-    zc = wheel_lift(ARTY_WHEEL_R, 16, side)
+    zc = wheel_lift(ARTY_WHEEL_R, ARTY_TYRE_SIDES, side)
     r0, r1 = ARTY_WHEEL_R + 0.05, ARTY_WHEEL_R + 0.09
     y0, y1 = side * (ARTY_WHEEL_Y - ARTY_WHEEL_W / 2 - 0.03), side * (ARTY_WHEEL_Y + ARTY_WHEEL_W / 2 + 0.03)
     sections = []
@@ -1339,6 +1366,10 @@ def arty_hull(s, far):
     whip(g, 1.75, 0.95, 2.55, 1.3)
     # the leg mounts: an outrigger beam out under the deck to each hinge, a housing plate the folded leg stands against;
     # the rear ones stay clear of the pod's sweep (1.92 m round the turntable)
+    # the number plates: on the cab's doors (the lower side, under the windows) and the bed's rear plate
+    for side in (1, -1):
+        number_plate(g, (2.12, side * ARTY_BED_W, 1.45), (0.0, side, 0.0), 0.8, 0.3, P_HULL, pt)
+    number_plate(g, (-3.5 if far else -3.56, 0.0, 1.1), (-1.0, 0.0, 0.0), 0.8, 0.3, P_HULL, pt)
     for x, side in ARTY_LEGS.values():
         if far:
             box_at(g, (x, side * 1.31, 1.62), (0.5, 0.06, 0.72), P_HULL, pt)
@@ -1357,19 +1388,21 @@ def arty_hull(s, far):
         box_at(g, (1.64, side * 1.24, 0.7), (0.16, 0.3, 0.05), P_METAL, metal(METAL_LIGHT))
         shapes.tube(g, (3.55, side * 0.92, 1.3), (3.6, side * 0.92, 1.3), 0.11, 8, P_METAL, glow(LAMP))
         board(g, (3.0, side * 1.3, 2.3), (3.12, side * 1.54, 2.24), 0.04, 0.03, UP, P_METAL, steel)  # the mirror's arm
-    box_at(g, (3.58, 0.0, 1.22), (0.03, 1.2, 0.36), P_METAL, metal(GRILLE))
-    # on the roof: a hatch, a lamp bar at the front edge
-    box_at(g, (1.9, -0.62, 2.58), (0.5, 0.5, 0.07), P_HULL, pt)
+    # the front grille's surround: a frame standing 3 cm proud of the nose round the painted slats
+    # (ARTY_GRILLE), so they read as a recessed panel
+    (gx, gy, gz), (_, sy, sz) = ARTY_GRILLE
+    for zz in (gz - sz / 2 - 0.02, gz + sz / 2 + 0.02):
+        box_at(g, (gx + 0.015, gy, zz), (0.03, sy + 0.08, 0.04), P_HULL, pt)
+    for yy in (gy - sy / 2 - 0.02, gy + sy / 2 + 0.02):
+        box_at(g, (gx + 0.015, yy, gz), (0.03, 0.04, sz), P_HULL, pt)
+    # a lamp bar at the roof's front edge (the roof hatch, the doors, the grille and the deck's tread
+    # plates are painted in the mask: paint_mask._arty_marks)
     box_at(g, (2.58, 0.0, 2.59), (0.1, 1.1, 0.07), P_METAL, steel)
     for y in (-0.35, 0.35):
         box_at(g, (2.635, y, 2.59), (0.02, 0.26, 0.05), P_METAL, glow(LAMP))
     # behind the cab: an exhaust stack, a rack of crates on the bed
     shapes.tube(g, (1.45, -1.18, 1.2), (1.45, -1.18, 2.8), 0.08, 8, P_METAL, steel)
     shapes.bevel_box(g, (1.22, 0.0, deck + 0.26), (0.42, 1.9, 0.52), P_FIT, fit, bevel=0.04)
-    # tread plates on the deck, ahead of the turntable and at the rear (low: the pod sweeps over them; packed, at the
-    # turret's rest heading + PI, it lies over the rear one)
-    for x in (0.45, -2.98):
-        box_at(g, (x, 0.0, deck + 0.008), (0.8, 1.8, 0.02), P_METAL, metal(METAL_LIGHT))
     # under the deck plate: a fuel tank a side behind the cab, a locker ahead of the tandem
     for side in (1, -1):
         shapes.tube(g, (0.98, side * 1.12, 0.8), (1.52, side * 1.12, 0.8), 0.24, 10, P_METAL, metal(METAL_LIGHT))
@@ -1452,6 +1485,8 @@ def arty_pod(s, far, gun_p):
     bev(g, ((x0 + xf) / 2, 0.0, zc), (xf - x0, w, h1 - h0), P_GUN, pt, **kw)
     for side in (1, -1):
         box_at(g, (x0 + 1.35, side * (w / 2 + 0.01), gun_p.z + 0.33), (1.4, 0.03, 0.18), P_FLAG, ac)
+        # the number plate under the stripe, between the ribs
+        number_plate(g, (x0 + 1.35, side * w / 2, gun_p.z + 0.03), (0.0, side, 0.0), 0.8, 0.3, P_GUN, pt)
     box_at(g, (x0 + 1.35, 0.0, gun_p.z + h1 + 0.015), (1.4, 0.7, 0.03), P_FLAG, ac)  # a top plate for the camera
     if far:  # the tube face, a dark plate reaching the mouths' rims (the muzzle is at it)
         box_at(g, (tip.x - 0.05, 0.0, gun_p.z + s["rise"]), (0.1, 1.3, 0.7), P_METAL, glow(GRILLE))
@@ -1501,6 +1536,7 @@ def arty_leg(x, side, far):
 # drive sprocket; the belt's inner face wraps them, its pads touch the ground (z = 0)
 SALV_BELT_Z = shapes.TRACK_THICK + shapes.TRACK_PAD  # the inner face of the bottom run
 SALV_ROAD_R = 0.34
+SALV_ROAD_SIDES = 11  # the road wheels' sides (near)
 SALV_ROAD = [(1.9 - 3.8 * i / 4, SALV_BELT_Z + SALV_ROAD_R, SALV_ROAD_R) for i in range(5)]
 SALV_IDLER = (2.72, 0.55, 0.24)
 SALV_SPROCKET = (-2.7, 0.64, 0.29)
@@ -1602,7 +1638,7 @@ def salvage_hull(s, far):
         ax = Vector((0.0, side, 0.0))
         idler, sprocket, road = circles[0], circles[1], circles[2:]
         for x, z, r in road:  # far: each wheel just its outer face, an 8-sided disc
-            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else 10, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
+            shapes.wheel(g, (x, y, z), ax, r, 0.44, 8 if far else SALV_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, WHEEL_DISC), rim=0.78,
                          hub=0.32, face_only=far)
         x, z, r = idler
         shapes.wheel(g, (x, y, z), ax, r, 0.42, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
@@ -1655,6 +1691,8 @@ def salvage_hull(s, far):
             box_at(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit)
         else:
             shapes.bevel_box(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit, bevel=0.04)
+    # the number plate on the rear plate, between the hitch and the cable's fairlead
+    number_plate(g, (-3.0 if far else -3.06, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.8, 0.25, P_HULL, pt)  # far: no rear chamfer ring
     if far:
         return g
     for side in (1, -1):
@@ -1665,15 +1703,14 @@ def salvage_hull(s, far):
     # the cable led back from the drum to a fairlead on the rear plate
     box_at(g, (-3.03, 0.0, 1.22), (0.1, 0.4, 0.16), P_METAL, metal(METAL))
     board(g, (-2.42, 0.0, dz - 0.38), (-3.0, 0.0, 1.22), 0.05, 0.05, UP, P_METAL, metal(METAL))
-    # on the cab: a lamp bar and an amber beacon on the roof, a roof hatch, an exhaust stack behind it;
-    # an engine grille on the deck between the cab and the crane
+    # on the cab: a lamp bar and an amber beacon on the roof, an exhaust stack behind it. Painted in the
+    # mask, not modelled (paint_mask._salvage_marks): the roof hatch, the doors, the engine deck's two
+    # grilles between the cab and the crane, panel seams, a stencil and the chevron
     box_at(g, (1.75, 0.0, 2.64), (0.16, 1.0, 0.08), P_METAL, metal(METAL))
     for y in (-0.35, 0.35):
         box_at(g, (1.84, y, 2.64), (0.02, 0.22, 0.05), P_METAL, glow(LAMP))
     shapes.tube(g, (1.2, 0.75, 2.6), (1.2, 0.75, 2.72), 0.09, 8, P_METAL, glow(BEACON))
-    shapes.bevel_box(g, (0.95, -0.4, 2.63), (0.6, 0.6, 0.07), P_HULL, pt, bevel=0.025)
     shapes.tube(g, (0.18, 0.88, deck), (0.18, 0.88, 2.35), 0.08, 8, P_METAL, metal(METAL))
-    box_at(g, (-0.05, 0.0, deck + 0.012), (0.5, 1.2, 0.03), P_METAL, metal(GRILLE))
     return g
 
 
@@ -1698,12 +1735,15 @@ def salvage_crane(s, far, ring_p):
         loft_bands(g, [circle(0.86, deck + 0.12), circle(0.78, top - 0.08), circle(0.7, top)],
                    P_TURRET, pt, soft=(1,), crease=set())
     # the counterweight at the back, above the stowage boxes
-    f, b, lo, hi = tx - 0.66, tx - 1.24, deck + 0.5, deck + 1.0  # its back rounded, seen from the side
+    f, b, lo, hi = tx - 0.5, tx - 1.24, deck + 0.5, deck + 1.0  # its back rounded, seen from the side (its front in the housing)
     prof = [(f, lo), (f, hi), (b + 0.15, hi), (b + 0.03, hi - 0.09), (b, (lo + hi) / 2), (b + 0.03, lo + 0.09), (b + 0.15, lo)]
     if far:
         box_at(g, ((f + b) / 2, 0.0, (lo + hi) / 2), (f - b, 1.5, hi - lo), P_TURRET, pt)
     else:
         side_slab(g, prof, 0.75, 0.06, {0, 1}, P_TURRET, pt)
+    # the number plates on the counterweight's flat sides, behind the housing
+    for side in (1, -1):
+        number_plate(g, (tx - 0.88, side * 0.75, (lo + hi) / 2), (0.0, side, 0.0), 0.55, 0.26, P_TURRET, pt)
     # the side's accent: a round roof plate (kept on the far model)
     shapes.wheel(g, (tx - 0.4, 0.0, top + 0.005), UP, 0.3, 0.01, 8 if far else 16, P_FLAG, ac, face_only=True)
     if far:
@@ -1715,8 +1755,7 @@ def salvage_crane(s, far, ring_p):
     # the accent band round the housing
     band = [circle(0.835, z) for z in (deck + 0.38, deck + 0.56)]
     shapes.loft(g, band, P_FLAG, ac, close_ends=False, crease=set())
-    # a hatch on the roof, a work lamp on the front of the housing
-    shapes.tube(g, (tx + 0.05, -0.52, top - 0.06), (tx + 0.05, -0.52, top + 0.04), 0.15, 8, P_TURRET, pt)
+    # a work lamp on the front of the housing (its roof hatch is painted in the mask)
     box_at(g, (tx + 0.79, -0.42, deck + 0.62), (0.12, 0.2, 0.14), P_METAL, metal(METAL))
     box_at(g, (tx + 0.855, -0.42, deck + 0.62), (0.02, 0.14, 0.08), P_METAL, glow(LAMP))
     return g
@@ -2034,14 +2073,17 @@ def render_checks(cam, kinds):
 
 # check tints for the mask (not the game's sides): (paint, second tone, third tone)
 MASK_TINTS = {"bluegrey": (hexc("#6f7f8c"), hexc("#4c5863"), hexc("#9aa3a6")),
-              "redbrown": (hexc("#8a4a36"), hexc("#5a3024"), hexc("#a8826a"))}
+              "redbrown": (hexc("#8a4a36"), hexc("#5a3024"), hexc("#a8826a")),
+              # the buy pictures: the neutral steel paint (NEUTRAL_SIDE) and two steel tones that suit both sides
+              "steel": (NEUTRAL_SIDE[0], hexc("#565c60"), hexc("#8b9093"))}
 
 
-def mask_material(kind, tint):
+def mask_material(kind, tint, plates=True):
     """A check material (never exported): the vertex colour, times the camo tone R picks on the
     painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (A)
-    a light grey. Roughly what src/render/tank_view.js will draw (Task 8)."""
-    name = "mask_%s_%s" % (kind, tint)
+    a light grey unless not `plates` (the buy pictures: no number). Roughly what
+    src/render/tank_view.js draws (Task 8)."""
+    name = "mask_%s_%s%s" % (kind, tint, "" if plates else "_noplate")
     if name in bpy.data.materials:
         return bpy.data.materials[name]
     img = bpy.data.images.load(mask_path(kind), check_existing=True)
@@ -2097,7 +2139,7 @@ def mask_material(kind, tint):
     link(tone, marked.inputs[0])
     link(gk, marked.inputs["Scale"])
     worn = mix(math_node("MULTIPLY", sep.outputs["Blue"], 0.8), marked.outputs[0], hexc("#b4b2aa"))
-    plated = mix(tex.outputs["Alpha"], worn, hexc("#d8d8d0"))
+    plated = mix(tex.outputs["Alpha"], worn, hexc("#d8d8d0")) if plates else worn
     painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
                         math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
     lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")
@@ -2123,7 +2165,8 @@ def render_mask_check(cam, kind):
 
 def render_ui(cam, kinds=KINDS):
     """The buy buttons' pictures: assets/ui/<kind>.png, 160 x 100, transparent, the three-quarter
-    view, in the neutral steel paint."""
+    view, in the neutral steel paint; a kind in MASKED with its camo, markings and wear from the
+    mask in steel tones (MASK_TINTS "steel"), no number."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
     os.makedirs(UI_DIR, exist_ok=True)
@@ -2133,7 +2176,13 @@ def render_ui(cam, kinds=KINDS):
         ground.hide_render = True
     try:
         for kind in kinds:
-            objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=NEUTRAL_SIDE)
+            if kind in MASKED:  # the paint comes from the mask material: the painted parts stay neutral here
+                objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=((1.0, 1.0, 1.0),) + NEUTRAL_SIDE[1:])
+                for o in objs:
+                    if o.type == "MESH":
+                        o.data.materials[0] = mask_material(kind, "steel", plates=False)
+            else:
+                objs = place(kind, (0, 0, 0), math.radians(212), prefix="u_", colours=NEUTRAL_SIDE)
             kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
             kit.render(os.path.join(UI_DIR, kind + ".png"))
             remove_tank(objs)
@@ -2172,11 +2221,27 @@ def run(kinds, cam=None, render=None):
     return ok
 
 
-def save_blend(path, kinds):
+def save_blend(path, kinds, cam=None):
     """A .blend of `kinds` for a look in Blender: per kind the near model (left) and the far one
     (right) in the side 0 paint, a row per kind, the 3D views in solid shading with the vertex
-    colours shown."""
+    colours shown. With `cam`, a render of the step next to it (the same name, .png): the kinds
+    near (left) and far (right) with their mask applied (the bluegrey check tint) from the
+    three-quarter front, a row per kind."""
     sides = side_colours()
+    if cam is not None:
+        objs = []
+        for i, kind in enumerate(kinds):
+            tint = ((1.0, 1.0, 1.0),) + sides[0][1:] if kind in MASKED else sides[0]  # the mask paints the painted parts
+            row = (place(kind, (-5, i * 9, 0), math.radians(212), prefix="r%d_" % i, colours=tint)
+                   + place(kind, (5, i * 9, 0), math.radians(212), far=True, prefix="rf%d_" % i, colours=tint))
+            if kind in MASKED:
+                for o in row:
+                    if o.type == "MESH":
+                        o.data.materials[0] = mask_material(kind, "bluegrey")
+            objs += row
+        kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900 * max(1, len(kinds))), margin=1.06)
+        kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
+        remove_tank(objs)
     for i, kind in enumerate(kinds):
         place(kind, (-5, i * 9, 0), 0.0, prefix=kind + "_near_", colours=sides[0])
         place(kind, (5, i * 9, 0), 0.0, far=True, prefix=kind + "_far_", colours=sides[0])
@@ -2197,7 +2262,7 @@ def main():
     cam = kit.setup_scene()
     ok = run(kinds, cam)
     if "--save-blend" in kit.ARGS:  # -- --save-blend <path>: the built tanks in a .blend
-        save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], kinds)
+        save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], kinds, cam)
     if not ok:
         raise SystemExit(1)
 

@@ -56,9 +56,9 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
   for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) assert.ok(mask < at(later), `the mask before ${later}`);
 });
 
-test('tankMaskNames: the heavy, and exactly the mask files there are', () => {
+test('tankMaskNames: every kind, and exactly the mask files there are', () => {
   const names = tankMaskNames();
-  assert.ok(names.includes('tank_heavy_mask'));
+  for (const k of ['light', 'heavy', 'salvage', 'buggy', 'artillery']) assert.ok(names.includes(`tank_${k}_mask`), `tank_${k}_mask`);
   const files = fs.readdirSync(new URL('../assets/models/', import.meta.url)).filter((f) => /^tank_.*_mask\.png$/.test(f)).map((f) => f.slice(0, -4));
   assert.deepEqual([...names].sort(), files.sort());
 });

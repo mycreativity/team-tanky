@@ -151,7 +151,7 @@ export function tankModelNames() {
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `tank_<kind>_mask` for the kinds with one. */
-const MASKED_KINDS = ['heavy'];
+const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'artillery'];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => `tank_${k}_mask`);
 }
