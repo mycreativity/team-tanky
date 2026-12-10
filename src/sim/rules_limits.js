@@ -9,11 +9,11 @@ export const MAX_VALUE = 1e6; // a published number may not exceed this (a typo,
 export const MAX_MONEY = 1e9; // the same for a money amount (issue #32: money is x1000, a Workshop costs 300K)
 
 /**
- * Whether dotted `path` is a money amount (issue #32): income, startMoney, a price (cost.<kind>), a scrap value, and a building's
+ * Whether dotted `path` is a money amount (issue #32): income, incomeEnd, startMoney, a price (cost.<kind>), a scrap value, and a building's
  * or another rule's `cost` and `...Cost` (structure.workshop.upgradeCost, a later rackCost or mine.cost). Shares (repair.costShare)
  * and seconds (trees.fellCost) are not. Money amounts are whole numbers; a diff stored on the old scale is scaled by migrateDiff.
  */
-export const isMoneyPath = (path) => path === 'income' || path === 'startMoney' || /^(cost|scrap)\.\w+$/.test(path)
+export const isMoneyPath = (path) => path === 'income' || path === 'incomeEnd' || path === 'startMoney' || /^(cost|scrap)\.\w+$/.test(path)
   || /^structure\.\w+\.\w*(cost|Cost)$/.test(path) || /^\w+\.cost$/.test(path);
 
 const POS = { min: 0, exclusiveMin: true }; // > 0: speeds, sizes, times and hit points that something divides by
@@ -44,7 +44,7 @@ export const LIMITS = {
   'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.artillery': NONNEG, 'vision.base': NONNEG, 'vision.workshop': NONNEG,
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG, 'hq.defence.arc': { min: 0, max: 1 },
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
-  income: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS, 'cost.artillery': POS, // money: whole numbers (below)
+  income: NONNEG, incomeEnd: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS, 'cost.artillery': POS, // money: whole numbers (below)
   unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,

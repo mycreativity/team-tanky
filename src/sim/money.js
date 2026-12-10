@@ -3,7 +3,10 @@
 // duel's step (src/sim/match.js, before the result). No randomness. Buying (orderBuy) and the
 // spawn spot live in match.js, beside the other orders.
 //
-// The rule: every side earns RULES.income (2500) a second, always.
+// The rule (issue #90): every side earns a rate that grows with the match clock, always: RULES.income (2500) a second
+// at 0:00, rising in a straight line to RULES.incomeEnd (5000) at RULES.matchTime (15:00), and staying there after it
+// (incomeAt). It is a pure function of match.time, so the server, a replay and the bot all get the same money; the page
+// is sent the rate (match.rate, in every full state and snapshot) and does not compute it.
 // Money is a whole number (issue #32: every amount x1000, shown with K by src/ui/money_format.js). The income
 // of a second is spread over its STEPS_PER_SECOND steps with an integer carry per side (match.moneyCarry,
 // in 1/STEPS_PER_SECOND units of money): each step adds the rate to the carry and pays the whole units in
@@ -15,10 +18,18 @@ import { RULES } from './rules.js';
 
 export const STEPS_PER_SECOND = Math.round(1 / SIM_DT); // 30: the carry's unit is 1/30 of a unit of money
 
-/** Money a second for each side (see the header): a whole number (rules_limits.js keeps a published income whole). */
-export function incomeRate() {
-  return Math.max(0, Math.floor(RULES.income));
+/**
+ * Money a second for each side at match time `time` seconds (see the header): RULES.income at 0, RULES.incomeEnd at
+ * RULES.matchTime and after, linear between; a whole number (rounded down; rules_limits.js keeps both published values whole).
+ */
+export function incomeAt(time) {
+  const start = Math.max(0, RULES.income), end = Math.max(0, RULES.incomeEnd ?? RULES.income);
+  const share = RULES.matchTime > 0 && Number.isFinite(time) ? Math.min(1, Math.max(0, time / RULES.matchTime)) : 0;
+  return Math.max(0, Math.floor(start + (end - start) * share));
 }
+
+/** The rate at the start of a match: RULES.income. */
+export const incomeRate = () => incomeAt(0);
 
 /** Whether `money` buys a tank of `kind`. */
 export function canAfford(money, kind) {
@@ -26,11 +37,10 @@ export function canAfford(money, kind) {
   return Number.isFinite(cost) && Number.isFinite(money) && money >= cost;
 }
 
-/** One step of income for both sides; match.rate is the rate credited. */
+/** One step of income for both sides at the match's clock; match.rate is the rate credited. */
 export function stepMoney(match) {
-  const carry = match.moneyCarry;
+  const carry = match.moneyCarry, rate = incomeAt(match.time);
   for (let side = 0; side < 2; side++) {
-    const rate = incomeRate();
     match.rate[side] = rate;
     carry[side] += rate;
     const paid = Math.floor(carry[side] / STEPS_PER_SECOND);
