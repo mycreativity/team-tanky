@@ -5,9 +5,11 @@ Run headless from the repository root:
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/base_hq.py
 
-Options after `--` as for props.py: `--no-render` skips the check images. The helpers come from
-props.py and tanks.py (the shaders, the side paint), imported as modules. props.py keeps these
-files when it cleans assets/models (it does not build them).
+Options after `--` as for props.py: `--no-render` skips the check images; `--save-blend <path>`
+also saves the HQ (near left, far right, side 0 paint) in a .blend with a render next to it
+(<path>.png, turned `--turn <degrees>`, default 212). The helpers come from props.py and tanks.py
+(the shaders, the side paint), shapes.py and buildings.py (rounded blocks, sandbags, lamps),
+imported as modules. props.py keeps these files when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, two mesh
 nodes each, `base` and `launcher` (the HQ's rocket launcher, owner 6 December 2026; its node
@@ -15,12 +17,13 @@ translation is the pivot on the command block's roof, LAUNCHER, = src/sim/hq_def
 it about the vertical axis; its front is +x), in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one
 material, no textures, POSITION, NORMAL, COLOR_0, _PART). Check images go to shots/base/.
 
-The building (an original design): a low armoured command block with a sloped front and roof,
-slit windows and a door, a radio mast on its back corner; beside it a vehicle bay, open to the
-front, under a sloped roof; in front of both a concrete apron with markings, where task 17's
-bought tanks will roll out; concrete barriers along the apron's sides, sandbag walls at the
-corners, crates and drums by the bay, and a flag in the side colour on a pole at the apron's
-front corner. It all stands on a concrete plinth with sloped earth sides that reaches FOOT_DROP
+The building (an original design, in the smooth shape of buildings.py): a low armoured command
+block with a sloped front and a roof with rounded edges, slit windows under visors and a door
+under a canopy, a guyed radio mast on its back corner, a round hatch, a vent unit and two
+mushroom vents on its roof; beside it a vehicle bay, open to the front, under a sloped roof; in
+front of both a concrete apron with markings, where task 17's bought tanks will roll out; jersey
+barriers along the apron's sides, sandbag walls at the corners, crates and drums by the bay, a
+floodlight post, and a flag in the side colour on a pole at the apron's front corner. It all stands on a concrete plinth with sloped earth sides that reaches FOOT_DROP
 below the floor, so on uneven ground (tools/base_sites.mjs allows 1 m under the footprint) the
 view can stand it on the highest ground under it and no corner floats.
 
@@ -243,7 +246,7 @@ def vehicle_bay(g, far):
     for k in range(3):
         shapes.revolve(g, (-1.2 + k * 0.7, y1 - 0.7, 0.12), UP, [(0.29, 0.0), (0.3, 0.04), (0.3, 0.84), (0.28, 0.88)], 16, P_METAL,
                        metal(hexc("#4f5a3e")))
-    bk.lamp(g, (xf + 0.25, (y0 + y1) / 2, BAY_FRONT_TOP - 0.02))
+    bk.lamp(g, (xf + 0.73, (y0 + y1) / 2, BAY_FRONT_TOP + 0.2))  # on the roof slab's front, clear of the tallest unit
 
 
 JERSEY = [(0.32, 0.0), (0.3, 0.08), (0.14, 0.3), (0.12, 0.8), (-0.12, 0.8), (-0.14, 0.3), (-0.3, 0.08), (-0.32, 0.0)]  # (y, z)
@@ -272,8 +275,8 @@ def barriers(g, far):
             for i in range(n - (row % 2)):
                 t = (i + 0.5 * (row % 2) + 0.5) / n
                 bk.sandbag(g, Vector((lerp(x0, x1, t), lerp(y0, y1, t), 0.23 + row * 0.21)), d, 0.6, 0.4, 0.23, P_GROUND, sb)
-    # a floodlight on a post at the apron's other front corner, looking back over it
-    fx, fy = L - 0.5, W - 1.0
+    # a floodlight on a post at the apron's other front corner, on the barriers' line (clear of the bay's lane), looking back over it
+    fx, fy = L - 0.15, W - 0.35
     shapes.revolve(g, (fx, fy, 0.12), UP, [(0.1, 0.0), (0.07, 5.2)], 8, P_METAL, metal(tanks.METAL_LIGHT))
     lamp_at = Vector((fx - 0.15, fy, 5.3))
     shapes.revolve(g, lamp_at, Vector((-1.0, 0.0, -0.6)), [(0.14, -0.2), (0.26, 0.0), (0.28, 0.06, True), (0.22, 0.06)], 12, P_METAL,

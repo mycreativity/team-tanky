@@ -5,8 +5,16 @@ Run headless from the repository root:
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/buildings.py
 
-Options after `--` as for props.py: `--no-render` skips the check images and the build-card picture.
-The helpers come from props.py and tanks.py (the shaders, the side paint), imported as modules.
+Options after `--` as for props.py: `--no-render` skips the check images and the build-card picture, `--only turret_gun`
+(or a comma list of workshop, turret_gun, turret_rocket) builds just those models (near and far); `--save-blend <path>` also
+saves them (near left, far right, side 0 paint) in a .blend with a render next to it (<path>.png, turned `--turn <degrees>`,
+default 212). The helpers come from props.py and tanks.py (the shaders, the side paint), imported as modules; the shapes
+from shapes.py.
+
+The shape (the house style of tanks.py's PLAIN_KINDS): round-cornered walls with chamfered eaves, curved northlight roofs,
+bevelled frames, plates and boxes, turned drums, vents, drums and lamps, lofted turret heads and pods, smooth barrels and
+tubes, sandbags as rounded bags; no per-face colour jitter. Small surface detail (door slats, grilles, panel seams, the
+mast's and jib's lattice, ladders) is left for the paint mask.
 props.py keeps these files when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
@@ -19,7 +27,7 @@ Output (assets/models/, only these files are written):
     in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one material, no textures,
     POSITION, NORMAL, COLOR_0, _PART).
     assets/ui/building_workshop.png: the build card's picture, 160 x 100, the level-1 Workshop in the neutral steel paint.
-    turret_gun.glb / turret_rocket.glb  (story 05; the Badger and the Hornet turret) mesh nodes `base` (the octagonal concrete drum, its
+    turret_gun.glb / turret_rocket.glb  (story 05; the Badger and the Hornet turret) mesh nodes `base` (the round concrete drum, its
                       sandbag ring and, for the rocket turret, the Hornet's pedestal) and `head` (what yaws: the gun turret's armoured head
                       with its barrel, the rocket turret's pod of six tubes on its cradle; the node translation is the yaw pivot: for the
                       rocket turret also the trunnion the view tips it about)
@@ -69,7 +77,7 @@ FLOOR = 0.12
 HY0, HY1 = -2.0, 6.0  # the hangar across (Blender y; v -6..+2)
 YY0, YY1 = -6.0, -2.0  # the yard strip / annex (v +2..+6)
 WALL, ROOF_TOP = 4.9, 5.6  # eaves clear the tallest unit (the Mule's jib 4.4 m, story 13)  # the hangar's eaves and the sawtooth's ridges
-ANNEX_WALL, ANNEX_TOP = 3.0, 4.0
+ANNEX_TOP = 4.0  # the annex's flat roof (structure_view.js RACK stands on it at level 3)
 BUILD_DOOR = {"y": 2.0, "w": 5.0, "h": 4.6}  # doors.js: u +7, v -2
 REPAIR_DOOR = {"x": -2.0, "w": 5.0, "h": 4.6}  # doors.js: u -2, v -6 (Blender y +6)
 MAST = (-6.3, -5.5)  # the tall crane mast (lvl2), in the yard's back corner
@@ -185,7 +193,7 @@ def door_frame(g, axis, centre_y, w, h, x_face, mt, housing):
 
 
 def lamp(g, at, n=12):
-    """A wall lamp: a bracket out of the wall and a round shade looking down, its glass glowing; `at` the shade's top."""
+    """A lamp: a round shade looking down, its glass glowing; `at` the shade's top."""
     x, y, z = at
     shapes.revolve(g, (x, y, z), (0, 0, -1), [(0.07, 0.0), (0.2, 0.13), (0.22, 0.17, True), (0.15, 0.17)], n, P_METAL, metal(tanks.METAL), cap_top=False)
     shapes.revolve(g, (x, y, z), (0, 0, -1), [(0.15, 0.17)], n, P_METAL, glow(tanks.LAMP))
@@ -227,8 +235,8 @@ def hangar(g, far):
     lamp(g, (r["x"] + r["w"] / 2 + 0.75, HY1 + 0.32, 3.9))
     shapes.bevel_box(g, (L + 0.04, 5.2, FLOOR + 1.05), (0.08, 0.95, 2.1), P_METAL, metal(DOOR_DARK), bevel=0.03)
     # the gantry crane over the front apron: two struts from the eaves, a beam across, its trolley
-    for y in (0.2, 3.8):
-        a, b = Vector((L - 0.1, y, WALL - 0.6)), Vector((L + 1.3, y, WALL + 0.62))
+    for y in (0.2, 3.8):  # from the glazed face above the door's housing
+        a, b = Vector((L - 0.1, y, WALL + 0.06)), Vector((L + 1.3, y, WALL + 0.62))
         mid, dv = (a + b) / 2, b - a
         rot = Matrix.Rotation(-math.atan2(dv.z, dv.x), 3, "Y")
         shapes.bevel_box(g, mid, (dv.length, 0.2, 0.2), P_METAL, mt, bevel=0.04, rot=rot)
@@ -440,7 +448,7 @@ def objects(far, colours=None, lvl2=True, arm=True):
 
 # ---- the turrets (story 05): structures.js STRUCTURES.gunTurret / rocketTurret, 4 x 4 m, 3 m high ----
 T_TOP = 1.0  # the concrete drum's top (the sim's muzzle heights are 2.4 gun, 2.8 rocket above the floor at z 0.12)
-T_R = 2.0  # the octagon's flat-to-flat half width: the footprint is 4 x 4
+T_R = 2.0  # the footprint's half width (4 x 4 m); the earth skirt reaches T_R + 0.72
 GUN_PIVOT = (0.0, 0.0, 1.1)  # the gun head's yaw pivot (the node's translation)
 ROCKET_PIVOT = (0.0, 0.0, 2.25)  # the Hornet's trunnion, on the yaw axis: the view yaws and tips the head about it
 SANDBAG = hexc("#b19f78")
