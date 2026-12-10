@@ -46,7 +46,9 @@ export function screensPage(doc, dir) {
 
     } else if (dir.id === 'b') {
       scrim(s, 'left', 'f0');
-      wordmark(doc, dir, s, 32, 96, { size: 1.15 });
+      mark(doc, dir, s, 34, 30, 58);
+      mark(doc, dir, s, 34, 30, 58);
+    wordmark(doc, dir, s, 32, 96, { size: 1.15 });
       T('label', dir.voice.tagline, { parent: s, x: 36, y: 164, color: c['text-dim'] });
       T('label', 'Tableland · 1 v 1 · up to 15 min', { parent: s, x: 36, y: 184, color: c.accent, size: 10 });
       doc.use(lib.button, s, 32, 214, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.play }, size: { height: 52, width: 232, sizingH: 'fixed' } });
@@ -74,6 +76,7 @@ export function screensPage(doc, dir) {
   if (dir.id === 'b') {
     const s = screen('Start (art A)', img('a-keyart.jpg'), { slot: 5 });
     scrim(s, 'left', 'f0');
+    mark(doc, dir, s, 34, 30, 58);
     wordmark(doc, dir, s, 32, 96, { size: 1.15 });
     T('label', dir.voice.tagline, { parent: s, x: 36, y: 164, color: c['text-dim'] });
     T('label', 'Tableland · 1 v 1 · up to 15 min', { parent: s, x: 36, y: 184, color: c.accent, size: 10 });
@@ -91,6 +94,7 @@ export function screensPage(doc, dir) {
     if (dir.id === 'b') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#000000c7' } });
     if (dir.id === 'b') {
       // who you are about to fight
+      mark(doc, dir, s, SW / 2 - 20, 14, 40);
       T('label', 'Tableland · 1 v 1', { parent: s, x: 0, y: 64, width: SW, color: c.accent, props: { textAlignHorizontal: 'center' } });
       doc.use(lib.avatar, s, SW / 2 - 72 - 70, 104, { props: { Side: 'You', Size: 'L' } });
       doc.use(lib.avatar, s, SW / 2 + 70, 104, { props: { Side: 'Enemy', Size: 'L' } });

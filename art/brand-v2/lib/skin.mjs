@@ -10,6 +10,7 @@ export const ICONS = {
   fullscreen: ['M4 9V4H9', 'M15 4H20V9', 'M20 15V20H15', 'M9 20H4V15'],
   clock: ['circle:12,12,8.5', 'M12 7V12L15.5 14'],
   supply: ['M4 9H20V19H4Z', 'M4 9L7 5H17L20 9', 'M10 13H14'],
+  money: ['M3 7H21V18H3Z', 'circle:12,12.5,2.8'],
   unit: ['M3 15H21L18.5 19H5.5Z', 'M6.5 15V11.5H15V15', 'M15 12.5H21.5'],
   sound: ['M4 10H8L13 6V18L8 14H4Z', 'M16.5 9.5C17.8 10.9 17.8 13.1 16.5 14.5', 'M19 7C21.3 9.6 21.3 14.4 19 17'],
   target: ['circle:12,12,6.5', 'M12 2.5V7', 'M12 17V21.5', 'M2.5 12H7', 'M17 12H21.5'],
@@ -127,14 +128,16 @@ export function mark(doc, dir, parent, x, y, size, { onLight = false } = {}) {
     doc.ellipse({ parent: f, x: 26 * k, y: 28 * k, width: 12 * k, height: 12 * k, props: { fill: col } });
     vec('M31 10H33V30H31Z', { fill: col });
   } else if (dir.id === 'b') {
-    doc.rect({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: c.accent, cornerRadius: 12 * k, cornerStyle: 'chamfer' } });
+    // the emblem (owner, 10 December 2026: app icon concepts 4 and 2 together): a hazard-yellow octagon in a black rim,
+    // with the heavy tank in flat side view, gun to the left
+    const oct = (inset) => (size - 2 * inset) / (2 + Math.SQRT2); // the chamfer that makes a regular octagon
+    doc.rect({ parent: f, name: 'Rim', x: 0, y: 0, width: size, height: size, props: { fill: '#121212', cornerRadius: oct(0), cornerStyle: 'chamfer' } });
+    const i = Math.max(1.5, 3.2 * k);
+    doc.rect({ parent: f, name: 'Field', x: i, y: i, width: size - 2 * i, height: size - 2 * i, props: { fill: onLight ? c.accent : c.accent, cornerRadius: oct(i), cornerStyle: 'chamfer' } });
     const ink = '#121212';
-    // heavy tank in side view: tracks, hull, wedge turret, long gun
-    vec('M10 40H54L50 49H14Z', { fill: ink });
-    vec('M13 40L16 33H48L52 40Z', { fill: ink });
-    vec('M21 33L25 25H41L44 33Z', { fill: ink });
-    vec('M40 27H58V30H40Z', { fill: ink });
-    for (const cx of [18, 26, 34, 42, 49]) doc.ellipse({ parent: f, x: (cx - 2.2) * k, y: 42.5 * k, width: 4.4 * k, height: 4.4 * k, props: { fill: c.accent } });
+    const hull = vec('M12 40L16 34H52L56 37V42L52 46H16Z' + (size >= 40 ? 'M18 40.2H51V41.6H18Z' : ''), { fill: ink, name: 'Hull' });
+    if (size >= 40) doc.step('vector.fillRule', { ids: [doc.ref(hull)], rule: 'evenOdd' }); // the skirt groove
+    vec('M22 34L25 27L30 25H47L51 28V34Z' + 'M6 27.8H25V30.2H6Z' + 'M4.5 26.8H9.5V31.2H4.5Z' + 'M39.5 22.3H46V25.2H39.5Z' + (size >= 40 ? 'M49 25L51.6 14L52.6 14.2L50.2 25Z' : ''), { fill: ink, name: 'Turret and gun' });
   } else {
     const ink = onLight ? '#161616' : '#ece7dc';
     doc.ellipse({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: onLight ? '#ece7dc' : '#161616', stroke: ink, strokeWeight: Math.max(1, 2.5 * k) } });

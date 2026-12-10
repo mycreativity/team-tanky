@@ -76,7 +76,7 @@ export function componentsPage(doc, dir) {
   T('label', 'Kestrel_77', { parent: mb, name: 'Name/enemy', x: MW - 38 - 66, y: 11, width: 66, size: 12, case: 'original', tracking: '0%', color: c.text, props: { textAlignHorizontal: 'right' } });
   av('enemy', MW - 4 - 28);
   divider(top);
-  icon(doc, dir, 'supply', top, 0, 0, { size: 16, color: c['text-dim'] });
+  icon(doc, dir, 'money', top, 0, 0, { size: 18, color: dir.id === 'c' ? '#8a6414' : '#e9b949' }); // coins, in gold
   T('number', '201K', { parent: top, size: 15 });
   T('number', '+2.5K/s', { parent: top, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
   divider(top);
