@@ -176,10 +176,10 @@ test('divisors stay above 0, counts whole, shares within 0 and 1, reload and bui
     { light: { reload: 0.05 } }, { heavy: { reload: 0 } }, { hq: { defence: { reload: 0 } } }, { salvage: { reload: 0.5 } }, { salvage: { range: 1 } },
     { buildTime: { light: 0.4 } }, { buildTime: { heavy: 0 } }, { unitCap: 0 }, { unitCap: 2.5 }, { buildQueueMax: 0 }, { duelStart: { light: 1.5 } },
     { treeCover: 1.1 }, { movingDodge: -0.1 }, { reloadJitter: 2 }, { salvage: { ownShare: 1.5 } }, { salvage: { enemyShare: -0.1 } }, { uphillMin: 3 },
-    { startMoney: -1 }, { income: -1 }, { light: { damage: -1 } },
+    { startMoney: -1 }, { income: -1 }, { incomeEnd: -1 }, { incomeEnd: 4000.5 }, { incomeEnd: 2e9 }, { light: { damage: -1 } },
   ];
   for (const b of bad) assert.ok(validateDiff(b, DEFAULTS).error, JSON.stringify(b));
-  for (const good of [{ salvage: { reload: 0 } }, { light: { reload: 0.1 } }, { buildTime: { light: 0.5 } }, { unitCap: 1 }, { treeCover: 1 }, { startMoney: 0 }, { duelStart: { light: 0 } }])
+  for (const good of [{ salvage: { reload: 0 } }, { light: { reload: 0.1 } }, { buildTime: { light: 0.5 } }, { unitCap: 1 }, { treeCover: 1 }, { startMoney: 0 }, { duelStart: { light: 0 } }, { incomeEnd: 0 }, { incomeEnd: 6000 }])
     assert.equal(validateDiff(good, DEFAULTS).error, undefined, JSON.stringify(good));
   assert.match(describeLimit('light.hp'), /more than 0/);
   assert.match(describeLimit('treeCover'), /0 to 1/);
@@ -279,7 +279,7 @@ test('issue #32: a version published on the old money scale is scaled x1000 on l
 });
 
 test('issue #32: money amounts are whole numbers with a higher cap; shares and seconds are not money', () => {
-  for (const p of ['income', 'startMoney', 'cost.light', 'cost.buggy', 'scrap.heap', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
+  for (const p of ['income', 'incomeEnd', 'startMoney', 'cost.light', 'cost.buggy', 'scrap.heap', 'structure.workshop.cost', 'structure.workshop.upgradeCost', 'structure.gunTurret.cost']) {
     assert.ok(isMoneyPath(p), p);
     assert.equal(LIMITS[p].integer, true, p);
   }
