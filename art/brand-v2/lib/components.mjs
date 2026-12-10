@@ -130,7 +130,7 @@ export function componentsPage(doc, dir) {
     const f = tileFrame(`State=${s}`, 48 + i * 64, 526, { sel: s === 'Selected' });
     // the unit sprites are dark grey on wide transparent margins: a lit spot behind them, and the picture
     // larger than the tile so the margins fall outside it
-    if (dir.id === 'b') doc.set(f, { fills: [{ type: 'radialGradient', stops: [s === 'Selected' ? '#615c47' : '#575c62', '#25292d'], from: [0.5, 0.42], to: [0.5, 1.05] }] });
+    if (dir.id === 'b') doc.set(f, { fills: [{ type: 'radialGradient', stops: [s === 'Selected' ? '#8a7a52' : '#7a6d52', '#2a2721'], from: [0.5, 0.42], to: [0.5, 1.05] }] });
     const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
     doc.step('image.adjust', { ids: [doc.ref(img)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
     doc.shadow(img, { y: 2, blur: 3, color: '#00000099' });
