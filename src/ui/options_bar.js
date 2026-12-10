@@ -143,7 +143,7 @@ export function createOptionsBar(parent, { onToggle }) {
   element.hidden = true;
   const status = document.createElement('div'); // the selection's line (first selected tank on a trip, the Scorpion, a turret), left of the dock
   status.className = 'context-status option-status';
-  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
   status.hidden = true;
   const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js
   row.append(status, element);

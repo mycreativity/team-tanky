@@ -574,10 +574,10 @@ button, input { font-family: inherit; }
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) calc(var(--edge) + var(--tap) + var(--space-3));
+  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) max(var(--edge), env(safe-area-inset-left));
   box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
 }
-#debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; margin-left: calc(-1 * (var(--tap) + var(--space-3))); }
+#debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; }
 #debug-panel .debug-title { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
 #debug-panel .debug-close {
   display: flex; align-items: center; justify-content: center;
@@ -683,7 +683,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
-/* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; catches no taps. The coin, the
+/* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
    money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
 #money {
   position: absolute;
@@ -698,6 +698,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--safe-t) var(--space-3) 0 var(--space-4);
+  pointer-events: auto; /* part of the solid top plate */
   color: var(--on-glass);
   font-size: var(--text-l);
   line-height: 1;
@@ -740,7 +741,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  padding: 0 var(--space-2) var(--safe-b) 0;
+  padding: 0 max(var(--space-2), var(--safe-r)) var(--safe-b) var(--edge-s);
   color: var(--on-glass);
   font: var(--weight-strong) var(--text-m)/1.2 var(--font-body);
   text-align: right;
@@ -842,7 +843,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .buy-button[data-state="locked"] .buy-price { display: none; }
 #controls .buy-button[data-state="locked"] .buy-lock { display: block; }
 #controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
-#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-display) var(--text-tile-label)/1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
+#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
 #controls .build-card .build-note:empty { display: none; }
 #controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
 #controls .buy-button[hidden] { display: none; }
@@ -871,7 +872,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 
 /* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
    the avatar and name of issue #109; now "You" in your colour, the force count under it), your bar, the clock, the enemy's bar
-   and side; then the plate's reserved end under the money and the menu button. Catches no taps. ---- */
+   and side; then the plate's reserved end under the money and the menu button. Solid: it takes taps. ---- */
 #match-hud {
   position: fixed;
   top: 0;
@@ -890,7 +891,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   box-shadow: var(--dock-lit), var(--shadow-dock);
   color: var(--on-glass);
   font: var(--weight-body) var(--text-l)/1.2 var(--font-body);
-  pointer-events: none;
+  pointer-events: auto; /* the plate is solid: a tap on it never orders the field under it */
 }
 /* An ended online match hides the money (above): the plate stops at the menu button. */
 html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
@@ -909,14 +910,14 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
 #match-hud .match-clock-late { color: var(--alert); }
 /* The force count (ui/force_count.js) under each label: a pip per tank, a heavy's larger; a lost tank's pip dims. */
-#match-hud .force { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; max-height: 20px; overflow: hidden; }
+#match-hud .force { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 3px; max-height: 20px; overflow: hidden; }
 #match-hud .force-enemy { flex-direction: row-reverse; }
 #match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
 #match-hud .force-enemy .pip { background: var(--enemy); }
 #match-hud .pip-light { width: 6px; height: 6px; }
 #match-hud .pip-heavy { width: 9px; height: 9px; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
-#match-hud .pip-lost { opacity: 0.25; }
+#match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
