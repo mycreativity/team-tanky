@@ -146,7 +146,9 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // teacher measures now (BOT_TEACHER=1 checks it); MODEL_BASE_BAR keeps #90's bar (its teacher 13, minus SLACK) so the bar is not
   // lowered by the teacher's drop.
   const TEACHER_BASE = 7; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion): wins 17 / 31, 7 by destruction
-  const MODEL_BASE_BAR = 13 - SLACK; // #90's teacher (13 base wins, without the Scorpion) minus SLACK: the bar the model must keep
+  // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
+  // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
+  const MODEL_BASE_BAR = 13 - SLACK - 1; // #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 1 until #93
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
