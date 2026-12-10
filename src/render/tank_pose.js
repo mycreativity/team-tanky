@@ -21,8 +21,10 @@ export function lerpAngle(a, b, t) {
  * The pose of `unit` at `alpha` (0 the previous step, 1 the current one) on the ground
  * `heightAt(x, z)`, for a hull `length` x `width` metres:
  * {x, y, z, heading, turret, normal: {x, y, z}} with the normal of the hull's plane (y > 0).
+ * With `out` (an object from an earlier call) the result is written into it, its `normal` too, and returned:
+ * no allocation, for the per-frame callers (tank_view.js); the values are the same.
  */
-export function tankPose(unit, alpha, heightAt, { length, width }) {
+export function tankPose(unit, alpha, heightAt, { length, width }, out = null) {
   const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
   const px = unit.prevX ?? unit.x, pz = unit.prevZ ?? unit.z;
   const x = px + (unit.x - px) * a, z = pz + (unit.z - pz) * a;
@@ -46,7 +48,11 @@ export function tankPose(unit, alpha, heightAt, { length, width }) {
     nx += Math.sin(ph * 2.1) * k; nz += Math.cos(ph * 1.7) * k;
     l = Math.hypot(nx, ny, nz) || 1;
   }
-  return { x, y, z, heading, turret, normal: { x: nx / l, y: ny / l, z: nz / l } };
+  if (!out) return { x, y, z, heading, turret, normal: { x: nx / l, y: ny / l, z: nz / l } };
+  out.x = x; out.y = y; out.z = z; out.heading = heading; out.turret = turret;
+  const n = out.normal ?? (out.normal = { x: 0, y: 1, z: 0 });
+  n.x = nx / l; n.y = ny / l; n.z = nz / l;
+  return out;
 }
 
 /**
@@ -54,10 +60,13 @@ export function tankPose(unit, alpha, heightAt, { length, width }) {
  * trailer, interpolated like a tank when it carries prev*; the online page interpolates it in
  * interp.js and sets prev* equal). Null without a tow.
  */
-export function towedPose(unit, alpha) {
+export function towedPose(unit, alpha, out = null) {
   const w = unit.tow;
   if (!w) return null;
   const a = Math.min(1, Math.max(0, Number.isFinite(alpha) ? alpha : 1));
   const px = w.prevX ?? w.x, pz = w.prevZ ?? w.z;
-  return { x: px + (w.x - px) * a, z: pz + (w.z - pz) * a, heading: lerpAngle(w.prevHeading ?? w.heading, w.heading, a), turret: w.turret ?? w.heading, lift: w.lift ?? 1 };
+  const x = px + (w.x - px) * a, z = pz + (w.z - pz) * a, heading = lerpAngle(w.prevHeading ?? w.heading, w.heading, a);
+  if (!out) return { x, z, heading, turret: w.turret ?? w.heading, lift: w.lift ?? 1 };
+  out.x = x; out.z = z; out.heading = heading; out.turret = w.turret ?? w.heading; out.lift = w.lift ?? 1;
+  return out;
 }
