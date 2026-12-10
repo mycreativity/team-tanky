@@ -283,6 +283,9 @@ test('replay is faithful: blasts at different times mixed with #33 falls, a chai
   assert.deepEqual(snapshot(b), snap, 'the same state, fall and debris times included');
   assert.deepEqual(b.destruction.log, log, 'the same log');
   assert.deepEqual(b.felled, a.felled, "#33's record too");
+  assert.equal(b.time, log.at(-1).t, "replay leaves the clock at the last event's time");
+  assert.throws(() => replay(matchOn(level), [{ type: 'clear', t: 0, id: 'nope' }]), /unknown prop id nope/);
+  assert.throws(() => replay(matchOn(level), [{ type: 'quake', t: 0 }]), /unknown event quake/);
 });
 
 test('a pine a building cleared is gone: no blast breaks it, adds debris or a fall', () => {
@@ -397,17 +400,32 @@ test('a large blast in a fresh dense wood: the call (detonate) stays under 2 ms 
   assert.ok(call.median < 2, `median ${call.median} ms`);
 });
 
-// Not met on the laptop yet (see the log line above): reported as a todo, not loosened. The call's p99 is near 2 ms and
-// over it in some runs (pauses on the thread itself); the rule time is over 2 ms in most blasts: the step that reopens
-// the ground (structures.js fellTrees) costs about 1.3 ms here and one relabel of island_01's grid about 3 ms. The owner
-// decides whether 2 ms is the laptop's or the phone's budget (issue #77).
-test('a large blast in a fresh dense wood: the call, and its rule time (the call + the steps that bring its trees down), under 2 ms (p99, and max but for the allowance)', {
-  todo: 'over 2 ms on the laptop; see the comment above the test',
+// The two tests below are not met reliably on the laptop yet (see the log line above): reported as todos, not loosened.
+// The owner decides whether 2 ms is the laptop's or the phone's budget (issue #77).
+//
+// The call: its p99 is about 1.1 to 1.9 ms when this file runs alone and over 2 ms in some of those runs (pauses on the
+// thread itself, mostly collecting the garbage of the debris it makes); under the full parallel suite it is about 8 to
+// 10 ms.
+test('a large blast in a fresh dense wood: the call (detonate) under 2 ms (p99, and max but for the allowance)', {
+  todo: 'p99 about 1.1-1.9 ms alone, over 2 ms in some runs and about 8-10 ms under the full parallel suite',
 }, () => {
-  const { fewest, allowed, call, rule, N } = freshWoodBlasts();
+  const { fewest, allowed, call, N } = freshWoodBlasts();
   assert.ok(fewest >= 40, `${fewest} trees broken`);
-  assert.ok(call.over <= allowed && call.p99 < 2, `the call: ${call.over} of ${N} took 2 ms or more, p99 ${call.p99}, max ${call.max} ms`);
-  assert.ok(rule.over <= allowed && rule.p99 < 2, `rule time: ${rule.over} of ${N} took 2 ms or more, median ${rule.median}, p99 ${rule.p99}, max ${rule.max} ms`);
+  assert.ok(call.over <= allowed, `the call: ${call.over} of ${N} took 2 ms or more (max ${call.max} ms)`);
+  assert.ok(call.p99 < 2, `the call: p99 ${call.p99} ms`);
+});
+
+// The rule time: over 2 ms in a good share of the blasts (median about 1.7 to 2.1 ms, p99 about 3.5 to 4.5 ms alone):
+// the step that reopens the ground (structures.js fellTrees) costs about 1.3 ms on this fixture level (fixtureLevel,
+// 400 x 200 m of island, about 34,000 navigation cells), most of it one relabel of the whole grid. On island_01
+// (160,000 cells) that relabel alone is about 3 ms.
+test('a large blast in a fresh dense wood: rule time (the call + the steps that bring its trees down) under 2 ms (p99, and max but for the allowance)', {
+  todo: 'over 2 ms on the laptop: the whole-grid relabel in the step that reopens the ground',
+}, () => {
+  const { fewest, allowed, rule, N } = freshWoodBlasts();
+  assert.ok(fewest >= 40, `${fewest} trees broken`);
+  assert.ok(rule.over <= allowed, `rule time: ${rule.over} of ${N} took 2 ms or more (median ${rule.median}, max ${rule.max} ms)`);
+  assert.ok(rule.p99 < 2, `rule time: p99 ${rule.p99} ms`);
 });
 
 test('one tree model with #33: a pine a Bison pushes over is fallen here, and nothing fells it twice', () => {

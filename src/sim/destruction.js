@@ -43,7 +43,10 @@
 //   {type: 'crush', t, id}           crushTree
 //   {type: 'clear', t, id}           a building cleared the tree (structures.js fellTrees -> clearTree)
 // replay(game, log) on a fresh match of the same seed sets game.time to each event's t and applies it, which rebuilds
-// exactly the same state (fall and debris times included) and the same log. A blast's own falls are not logged: the
+// exactly the same destruction state (fall and debris times included) and the same log, plus trees.js's record of
+// #33 falls (match.felled, match.fallen, match.falls). Nothing else: a 'clear' does not clear the navigation (that is
+// the building's, structures.js), and the craters go into match.craters but the ground is not dug. It leaves
+// game.time at the last event's t (a chain fall's t may lie ahead of the events after it). A blast's own falls are not logged: the
 // blast decides them again. match.craters is not the log: it is the list of marks on the ground (combat.js's misses
 // add theirs to it too), and the blast's crater there carries its radius and depth.
 //
@@ -293,15 +296,22 @@ export function detonate(game, x, z, size) {
 
 /**
  * Replays the event log `events` (see the header) on `game`, a fresh match of the same seed: game.time is set to each
- * event's t before it is applied. Gives exactly the same destruction state, and the same log, as the original.
+ * event's t before it is applied, and stays at the last one's. Rebuilds the destruction state, the same log and
+ * trees.js's felled/fallen record, not the navigation of a clear (see the header). Throws on an unknown event type or
+ * prop id.
  */
 export function replay(game, events) {
+  const prop = (e) => {
+    const i = indexOf(game, e.id);
+    if (i === undefined) throw new Error(`replay: ${e.type} event of unknown prop id ${e.id}`);
+    return game.level.props[i];
+  };
   for (const e of events) {
     game.time = e.t;
     if (e.type === 'blast') detonate(game, e.x, e.z, e.size);
-    else if (e.type === 'fall') startFall(game, game.level.props[indexOf(game, e.id)], e.t, e.dx, e.dz);
-    else if (e.type === 'crush') crushTree(game, e.id);
-    else if (e.type === 'clear') clearTree(game, game.level.props[indexOf(game, e.id)]);
+    else if (e.type === 'fall') startFall(game, prop(e), e.t, e.dx, e.dz);
+    else if (e.type === 'crush') { prop(e); crushTree(game, e.id); }
+    else if (e.type === 'clear') clearTree(game, prop(e));
     else throw new Error(`replay: unknown event ${e.type}`);
   }
   return game;
