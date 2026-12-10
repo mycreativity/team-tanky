@@ -4,7 +4,9 @@
 //
 // Fellable: a blocking pine (kind 'pine_...') with fewer than RULES.trees.denseCount other pines of the level within
 // RULES.trees.denseRadius metres of it. Counted on the level as built (static, cached per level and the two numbers),
-// so a wood never thins into a shortcut: dense woods stay blocked for everyone, also after felling round their edge.
+// so Bison felling never thins a wood into a shortcut: a dense wood stays blocked to felling, also after felling round
+// its edge. That rule is for felling only: blasts (issue #77, destruction.js) may break through a dense wood and open it
+// (owner decision on #77); its broken trees reopen their cells like any other down tree.
 //
 // The router's layer (nav.fellTree, Int32Array per nav cell): a cell blocked only by fellable pines that are not down
 // yet (no other prop, no building, no base, ground drivable without the props, not water) holds the level index + 1 of
@@ -41,7 +43,7 @@ import { RULES } from './rules.js';
 import { TANK_RADIUS, forEachCellInCircle } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
 import { circlesNear, fellTrees } from './structures.js';
-import { initDestruction, recordFall, treeStanding } from './destruction.js';
+import { initDestruction, recordFall, treeStanding } from './destruction.js'; // it imports this module back: safe, both only use the other inside functions
 
 const TREE_PREFIX = 'pine_';
 export const CHAIN_WIDTH = 1.5; // metres across the fall line (plus the next trunk's radius) a chain reaches
@@ -106,8 +108,13 @@ export function markFellable(nav, level, structures = []) {
 export function refreshFellable(match, trees) {
   const { nav, level } = match;
   if (!nav.fellTree) return;
+  const seen = trees.length > 1 ? new Set() : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
   for (const t of trees) {
-    forEachCellInCircle(nav, t.x, t.z, (t.radius ?? 0) + TANK_RADIUS, (o) => { nav.fellTree[o] = cellKey(nav, level, o, match.structures); return true; });
+    forEachCellInCircle(nav, t.x, t.z, (t.radius ?? 0) + TANK_RADIUS, (o) => {
+      if (seen) { if (seen.has(o)) return true; seen.add(o); }
+      nav.fellTree[o] = cellKey(nav, level, o, match.structures);
+      return true;
+    });
   }
 }
 

@@ -8,9 +8,10 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { SIM_DT } from '../src/sim/drive.js';
-import { fellAt } from '../src/sim/trees.js';
+import { fellAt, fellNear, treesFalling } from '../src/sim/trees.js';
+import { fellTrees } from '../src/sim/structures.js';
 import {
-  BARE_AT, CLUMPS, DESTRUCTION, TREE_STATES, advance, clumpBearing, crushTree, detonate, replay, snapshot, stateOf, thingOf, treeState,
+  BARE_AT, CLUMPS, DESTRUCTION, TREE_STATES, advance, clumpBearing, crushTree, detonate, replay, snapshot, stateOf, thingOf, treeState, treeStanding,
 } from '../src/sim/destruction.js';
 
 const PINE = 'pine_dense_a';
@@ -36,6 +37,21 @@ function woodLevel(count = 300, seed = 5) {
   }
   return fixtureLevel({ props });
 }
+
+/**
+ * A wood of 150 pines (ids 'w<i>', too dense to fell) and, east of it, 30 lone pines ('s<i>', fellable: a Bison or a
+ * shell of #33 fells them) and a row of three 4 m apart ('row0'..'row2', a chain).
+ */
+function mixedLevel() {
+  const rnd = mulberry32(21), props = [];
+  for (let i = 0; i < 150; i++) props.push({ id: `w${i}`, kind: PINE, x: 160 + (i % 12) * 3.6 + rnd(), z: 70 + Math.floor(i / 12) * 3.6 + rnd() });
+  for (let i = 0; i < 30; i++) props.push({ id: `s${i}`, kind: PINE, x: 215 + (i % 6) * 9 + rnd() * 2, z: 70 + Math.floor(i / 6) * 9 + rnd() * 2 });
+  for (let i = 0; i < 3; i++) props.push({ id: `row${i}`, kind: PINE, x: 280 + i * 4, z: 140 });
+  return fixtureLevel({ props });
+}
+
+const popcount = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
+const fellableCells = (m) => m.nav.fellTree.reduce((a, v, o) => (v > 0 ? (a.push(o), a) : a), []);
 
 const angles = Array.from({ length: 24 }, (_, i) => (i / 24) * Math.PI * 2 + 0.1);
 const diff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -105,9 +121,15 @@ test('the pieces that come off land away from the blast and stay in the list', (
   assert.ok(debris.length > 40);
   for (const d of debris) {
     const p = level.props.find((q) => q.id === d.tree);
+    assert.ok(p, `debris of ${d.tree}`);
     assert.ok(Number.isFinite(d.x) && Number.isFinite(d.z) && Number.isFinite(d.y));
-    assert.equal(p.id, d.tree);
     assert.ok(d.kind === 'clump' ? d.clump >= 0 && d.clump < CLUMPS : d.clump === -1);
+    // Away from the blast: thrown outward from its tree (along the line from the blast centre to the tree), so it lies
+    // further from the centre than the tree, at least 1.5 m from the trunk.
+    const out = (d.x - p.x) * (p.x - CX) + (d.z - p.z) * (p.z - CZ);
+    assert.ok(out > 0, `${d.tree} ${d.kind} ${d.clump} thrown towards the blast`);
+    assert.ok(Math.hypot(d.x - CX, d.z - CZ) > Math.hypot(p.x - CX, p.z - CZ), 'further from the centre than its tree');
+    assert.ok(Math.hypot(d.x - p.x, d.z - p.z) >= 1.5 * 0.85 - 1e-9, 'off the trunk');
   }
   const before = debris.length;
   detonate(m, CX + 300, CZ, 'small');
@@ -115,12 +137,29 @@ test('the pieces that come off land away from the blast and stay in the list', (
 });
 
 test('a state never moves back up, whatever the order of the events', () => {
-  const level = woodLevel(200);
+  const level = mixedLevel(), lone = level.props.filter((p) => p.id.startsWith('s') || p.id.startsWith('row'));
+  const kinds = { blast: 0, fellAt: 0, fellNear: 0, crush: 0, clear: 0 };
   for (const seed of [1, 2, 3]) {
-    const m = matchOn(level, { seed }), rnd = mulberry32(seed * 77);
+    const m = matchOn(level, { seed }), rnd = mulberry32(seed * 77), tank = { heading: 0, felling: null };
     let prev = new Map();
-    for (let e = 0; e < 120; e++) {
-      detonate(m, 160 + rnd() * 80, 60 + rnd() * 80, rnd() < 0.5 ? 'small' : 'large');
+    for (let e = 0; e < 160; e++) {
+      const r = rnd();
+      if (r < 0.4) { detonate(m, 155 + rnd() * 150, 60 + rnd() * 90, rnd() < 0.5 ? 'small' : 'large'); kinds.blast++; } else if (r < 0.55) {
+        const cells = fellableCells(m);
+        tank.heading = rnd() * Math.PI * 2;
+        if (cells.length && fellAt(m, tank, cells[Math.floor(rnd() * cells.length)])) kinds.fellAt++;
+      } else if (r < 0.7) {
+        const p = lone[Math.floor(rnd() * lone.length)];
+        if (fellNear(m, p.x + rnd() - 0.5, p.z + rnd() - 0.5, 1, 0, true)) kinds.fellNear++;
+      } else if (r < 0.85) {
+        const down = level.props.filter((p) => treeState(m, p.id) === 'fallen');
+        if (down.length && crushTree(m, down[Math.floor(rnd() * down.length)].id)) kinds.crush++;
+      } else if (r < 0.9) {
+        const p = level.props[Math.floor(rnd() * level.props.length)];
+        if (treeStanding(m, p.id)) { fellTrees(m, [p]); kinds.clear++; } // as a building placed over it
+      } else {
+        for (let k = 0; k < 20; k++) stepMatch(m);
+      }
       const offs = new Map();
       for (const p of level.props) {
         const s = ord(treeState(m, p.id)), rec = thingOf(m, p.id);
@@ -133,6 +172,7 @@ test('a state never moves back up, whatever the order of the events', () => {
     }
     assert.ok([...prev.values()].some((v) => v.s >= 3), 'the blasts did break things');
   }
+  for (const [k, n] of Object.entries(kinds)) assert.ok(n >= 3, `${k} happened ${n} times`);
   const m = matchOn(level);
   assert.equal(advance(m, 'tree', 'w1', 'bare'), true);
   assert.equal(advance(m, 'tree', 'w1', 'standing'), false);
@@ -162,10 +202,18 @@ test('a second blast on a stripped tree strips it further or makes it bare, and 
     if (b.state === 'bare') { bare++; assert.equal(b.off, (1 << CLUMPS) - 1, 'bare: no foliage'); } else further++;
     assert.ok(ord(b.state) >= ord(a.state));
   }
-  for (let i = 0; i < 6; i++) detonate(m, CX, CZ, 'large');
-  for (const p of level.props) assert.ok(['bare', 'fallen', 'shattered'].includes(treeState(m, p.id)) || thingOf(m, p.id).state === 'bare', 'repeated blasts end bare');
-  assert.ok(bare + further === 24);
-  assert.ok(BARE_AT >= 1);
+  for (const p of level.props) { // the stripped/bare line is BARE_AT clumps left
+    const left = CLUMPS - popcount(thingOf(m, p.id).off);
+    if (treeState(m, p.id) === 'stripped') assert.ok(left > BARE_AT, `${p.id} stripped with ${left} clumps left`);
+  }
+  // At least one clump comes off every blast, so 9 more (12 clumps, bare at 3 left) leave every one bare: the strip
+  // zone (3 R) never fells or shatters, and a bare tree has no foliage at all.
+  for (let i = 0; i < 9; i++) detonate(m, CX, CZ, 'large');
+  for (const p of level.props) {
+    assert.equal(treeState(m, p.id), 'bare', `${p.id} after repeated blasts`);
+    assert.equal(thingOf(m, p.id).off, (1 << CLUMPS) - 1);
+  }
+  assert.equal(bare + further, 24);
 });
 
 test('a blast on a bare, fallen or shattered tree never restores or re-falls it', () => {
@@ -189,16 +237,99 @@ test('the same events on the same seed give exactly the same state, also replaye
   replay(c, a.destruction.log);
   assert.deepEqual(snapshot(b), snapshot(a));
   assert.deepEqual(snapshot(c), snapshot(a), 'replayed from the list');
-  assert.deepEqual(c.destruction.log, events);
+  assert.deepEqual(c.destruction.log, events.map((e) => ({ type: 'blast', t: 0, ...e })));
   const d = matchOn(level, { seed: 43 });
-  replay(d, events);
+  replay(d, a.destruction.log);
   assert.notDeepEqual(snapshot(d), snapshot(a), 'another seed: another outcome');
   assert.ok(snapshot(a).things.length > 50);
 });
 
+test('replay is faithful: blasts at different times mixed with #33 falls, a chain, crushes and a building clearing trees', () => {
+  const level = mixedLevel(), at = (m, id) => level.props.find((p) => p.id === id);
+  const steps = (m, n) => { for (let i = 0; i < n; i++) stepMatch(m); };
+  const a = matchOn(level, { seed: 7 }), tank = { heading: Math.PI / 2, felling: null };
+  steps(a, 10);
+  detonate(a, 180, 85, 'large'); // in the wood
+  steps(a, 17);
+  const s0 = at(a, 's0');
+  assert.ok(fellNear(a, s0.x, s0.z, 1, 0, true) > 0); // a shell of #33 fells s0
+  steps(a, 4);
+  const cells = fellableCells(a).filter((o) => a.nav.fellTree[o] - 1 === level.props.indexOf(at(a, 's7')));
+  assert.ok(cells.length && fellAt(a, tank, cells[0])); // a Bison pushes s7 over
+  steps(a, 1);
+  detonate(a, s0.x - 0.5, s0.z + 4.5, 'small'); // s0 (fallen, then snap zone): stays fallen, the same way
+  assert.ok(fellNear(a, 280, 140, 1, 0, true) > 0); // the row: row0 falls now, the chain fells row1 and row2 later
+  assert.ok(a.destruction.log.at(-1).t > a.time, 'a chain fall is logged with its future start');
+  steps(a, 2);
+  detonate(a, 288 + 3, 140, 'small'); // between the chain's trigger and row2's start: row2 is already fallen here
+  steps(a, 30);
+  assert.ok(crushTree(a, 's7'));
+  fellTrees(a, [at(a, 's12'), at(a, 'w40')]); // a building clears two pines
+  steps(a, 9);
+  detonate(a, at(a, 's12').x, at(a, 's12').z, 'large'); // over the cleared s12, the crushed s7 and more
+  detonate(a, at(a, 'w40').x + 1, at(a, 'w40').z, 'small');
+  steps(a, 90);
+  const log = a.destruction.log;
+  assert.deepEqual(new Set(log.map((e) => e.type)), new Set(['blast', 'fall', 'crush', 'clear']));
+  assert.ok(new Set(log.map((e) => e.t)).size >= 6, 'events at many times');
+  assert.equal(treeState(a, 's0'), 'fallen');
+  assert.deepEqual([thingOf(a, 's0').fall.dx, thingOf(a, 's0').fall.dz], [1, 0], "s0 keeps #33's fall");
+  assert.equal(treeState(a, 's12'), 'shattered');
+  assert.ok(!a.destruction.debris.some((d) => d.tree === 's12'), 'a cleared pine leaves nothing for a blast to break');
+  const snap = snapshot(a);
+  assert.ok(snap.things.some((t) => t.fall && t.fall.t > 0) && snap.debris.some((d) => d.t > 0), 'times are in the state');
+
+  const b = replay(matchOn(level, { seed: 7 }), log);
+  assert.deepEqual(snapshot(b), snap, 'the same state, fall and debris times included');
+  assert.deepEqual(b.destruction.log, log, 'the same log');
+  assert.deepEqual(b.felled, a.felled, "#33's record too");
+});
+
+test('a pine a building cleared is gone: no blast breaks it, adds debris or a fall', () => {
+  const level = mixedLevel(), p = level.props.find((q) => q.id === 's3');
+  const m = matchOn(level);
+  fellTrees(m, [p]); // as placing a building over it does (structures.js orderPlace)
+  assert.equal(treeState(m, 's3'), 'shattered');
+  assert.deepEqual({ off: thingOf(m, 's3').off, fall: thingOf(m, 's3').fall }, { off: (1 << CLUMPS) - 1, fall: null });
+  assert.deepEqual(m.destruction.log.at(-1), { type: 'clear', t: m.time, id: 's3' });
+  drainEvents(m);
+  for (const [dx, size] of [[0, 'large'], [4, 'small'], [8, 'large']]) {
+    const out = detonate(m, p.x + dx, p.z, size);
+    assert.ok(!out.trees.some((t) => t.id === 's3'));
+  }
+  assert.ok(!m.destruction.debris.some((d) => d.tree === 's3'), 'no debris');
+  assert.ok(!m.falls.some((f) => f.id === 's3') && !m.fallen.has('s3'), 'no fall');
+  assert.ok(!drainEvents(m).some((e) => e.id === 's3'));
+  // Trees that come down later (stepTrees -> fellTrees) keep their own state: a felled pine stays fallen.
+  const q = level.props.find((r) => r.id === 's29'); // far from the blasts above
+  assert.ok(fellNear(m, q.x, q.z, 1, 0, true) > 0);
+  for (let i = 0; i < 3 / SIM_DT; i++) stepMatch(m);
+  assert.ok(m.nav.felled.has('s29'));
+  assert.equal(treeState(m, 's29'), 'fallen');
+});
+
+test("a blast's broken trees reopen the ground together, in one step (one relabel of the navigation)", () => {
+  const level = woodLevel(900, 11), m = matchOn(level);
+  const out = detonate(m, 200, 100, 'large');
+  const broken = out.trees.filter((t) => t.to === 'fallen' || t.to === 'shattered').map((t) => t.id);
+  assert.ok(broken.length >= 40 && out.trees.some((t) => t.to === 'shattered') && out.trees.some((t) => t.to === 'fallen'));
+  assert.equal(new Set(m.falls.map((f) => f.down)).size, 1, 'one down time');
+  const downAt = new Map();
+  for (let s = 0; treesFalling(m); s++) {
+    stepMatch(m);
+    for (const id of broken) if (m.nav.felled?.has(id) && !downAt.has(id)) downAt.set(id, s);
+  }
+  assert.equal(downAt.size, broken.length);
+  assert.equal(new Set(downAt.values()).size, 1, 'all in the same step');
+  const last = Math.max(...broken.map((id) => thingOf(m, id).fall?.t + thingOf(m, id).fall?.dur || 0));
+  assert.ok(m.time >= last, 'not before the last of them has fallen');
+});
+
 test('no maximum: 5,000 detonations in a row, each under 2 ms of rule time', () => {
   const level = woodLevel(900, 11);
-  const rnd = mulberry32(123), times = [], walls = []; // times: CPU ms of each call (a busy machine, e.g. the whole suite in parallel, stretches wall time but not CPU time)
+  // times: the smaller of the CPU and the wall time of each call. A busy machine (the whole suite in parallel) stretches
+  // wall time but not CPU time; the engine's helper threads (sweeping garbage) add CPU time but no wall time.
+  const rnd = mulberry32(123), times = [], walls = [], cpus = [];
   for (let i = 0; i < 300; i++) detonate(matchOn(level, { seed: 1 }), 150 + rnd() * 100, 50 + rnd() * 100, 'small'); // warm up the engine, not counted
   const warm = matchOn(level, { seed: 3 });
   for (let i = 0; i < 5000; i++) {
@@ -206,13 +337,15 @@ test('no maximum: 5,000 detonations in a row, each under 2 ms of rule time', () 
     const c0 = process.cpuUsage(), t0 = performance.now();
     detonate(warm, x, z, size);
     const wall = performance.now() - t0, c = process.cpuUsage(c0);
-    times.push((c.user + c.system) / 1000);
+    cpus.push((c.user + c.system) / 1000);
     walls.push(wall);
+    times.push(Math.min(cpus.at(-1), wall));
   }
   walls.sort((a, b) => a - b);
+  cpus.sort((a, b) => a - b);
   times.sort((a, b) => a - b);
   const stat = { max: times.at(-1), p99: times[Math.floor(times.length * 0.99)], median: times[times.length >> 1] };
-  console.log(`5000 detonations, wall clock: median ${walls[2500].toFixed(4)} ms, p99 ${walls[4950].toFixed(4)} ms, max ${walls.at(-1).toFixed(4)} ms; CPU time: median ${stat.median.toFixed(4)} ms, p99 ${stat.p99.toFixed(4)} ms, max ${stat.max.toFixed(4)} ms`);
+  console.log(`5000 detonations, wall clock: median ${walls[2500].toFixed(4)} ms, p99 ${walls[4950].toFixed(4)} ms, max ${walls.at(-1).toFixed(4)} ms; CPU time: median ${cpus[2500].toFixed(4)} ms, p99 ${cpus[4950].toFixed(4)} ms, max ${cpus.at(-1).toFixed(4)} ms; the smaller of the two: median ${stat.median.toFixed(4)} ms, p99 ${stat.p99.toFixed(4)} ms, max ${stat.max.toFixed(4)} ms`);
   assert.equal(warm.craters.length, 5000, 'every crater is kept');
   assert.equal(warm.destruction.n, 5000);
   // A call over 2 ms is a pause of the machine (a garbage collection, another process), not rule work: the median is
@@ -223,20 +356,58 @@ test('no maximum: 5,000 detonations in a row, each under 2 ms of rule time', () 
   assert.ok(level.props.some((p) => treeState(warm, p.id) === 'shattered'));
 });
 
-test('a large blast in the middle of a dense wood (all its trees fresh) stays under 2 ms (median)', () => {
-  const level = woodLevel(900, 11), times = [];
-  let affected = 0;
-  for (let i = 0; i < 60; i++) {
-    const m = matchOn(level, { seed: i });
-    const t0 = performance.now();
-    const out = detonate(m, 200, 100, 'large');
-    times.push(performance.now() - t0);
-    affected = Math.max(affected, out.trees.length);
+// Large blasts that break 40 trees or more, each in a fresh dense wood (a new match): the call alone, and the rule time
+// of the blast, the call plus every step until its trees are down (stepMatch; the one that reopens the ground relabels
+// the navigation). Each sample is the smaller of its CPU time and its wall time: both are upper bounds of the work on
+// the thread (CPU time also counts the engine's helper threads, sweeping the garbage of making the matches; wall time
+// also counts waiting for the machine), so neither hides rule work. The matches are made 20 at a time before their
+// blasts, so making them (and its garbage) falls between the measured calls as little as it can. The allowance as above: a sample over 2 ms may be
+// a pause of the machine; at most 0.1% of them, but at least 1 (so 1 of these 200, 0.5%), may be over, and the p99 is
+// under 2 ms.
+let freshWood = null;
+function freshWoodBlasts() {
+  if (freshWood) return freshWood;
+  const level = woodLevel(900, 11), rnd = mulberry32(5), N = 200, cpu = (c) => (c.user + c.system) / 1000;
+  for (let i = 0; i < 10; i++) { const m = matchOn(level, { seed: 1000 + i }); detonate(m, 200, 100, 'large'); while (treesFalling(m)) stepMatch(m); } // warm up
+  const call = [], rule = [], raw = { cpuCall: [], wallCall: [], cpuRule: [], wallRule: [] };
+  let fewest = Infinity;
+  let batch = [];
+  for (let i = 0; i < N; i++) {
+    if (!batch.length) batch = Array.from({ length: 20 }, (_, k) => matchOn(level, { seed: i + k }));
+    const m = batch.shift(), x = 180 + rnd() * 40, z = 80 + rnd() * 40;
+    const c0 = process.cpuUsage(), t0 = performance.now();
+    const out = detonate(m, x, z, 'large');
+    const d = cpu(process.cpuUsage(c0)), t1 = performance.now();
+    while (treesFalling(m)) stepMatch(m);
+    const c = cpu(process.cpuUsage(c0)), t2 = performance.now();
+    raw.cpuCall.push(d); raw.wallCall.push(t1 - t0); raw.cpuRule.push(c); raw.wallRule.push(t2 - t0);
+    call.push(Math.min(d, t1 - t0)); rule.push(Math.min(c, t2 - t0));
+    fewest = Math.min(fewest, out.trees.filter((t) => t.to === 'fallen' || t.to === 'shattered').length);
   }
-  times.sort((a, b) => a - b);
-  console.log(`large blast, ${affected} trees affected: median ${times[30].toFixed(3)} ms, max ${times.at(-1).toFixed(3)} ms`);
-  assert.ok(affected >= 60, `${affected} trees affected`);
-  assert.ok(times[30] < 2);
+  const stat = (a) => { const b = [...a].sort((x, y) => x - y); return { median: b[N >> 1], p99: b[Math.floor(N * 0.99)], max: b.at(-1), over: a.filter((t) => t >= 2).length }; };
+  const f = (a) => { const s = stat(a); return `median ${s.median.toFixed(3)}, p99 ${s.p99.toFixed(3)}, max ${s.max.toFixed(3)} ms`; };
+  freshWood = { N, fewest, allowed: Math.max(1, Math.floor(N * 0.001)), call: stat(call), rule: stat(rule) };
+  console.log(`${N} large blasts in a fresh wood (${fewest}+ trees broken each). The call: ${f(call)} (CPU ${f(raw.cpuCall)}; wall ${f(raw.wallCall)}). Rule time, the call + the steps: ${f(rule)} (CPU ${f(raw.cpuRule)}; wall ${f(raw.wallRule)})`);
+  return freshWood;
+}
+
+test('a large blast in a fresh dense wood: the call (detonate) stays under 2 ms (median)', () => {
+  const { fewest, call } = freshWoodBlasts();
+  assert.ok(fewest >= 40, `${fewest} trees broken`);
+  assert.ok(call.median < 2, `median ${call.median} ms`);
+});
+
+// Not met on the laptop yet (see the log line above): reported as a todo, not loosened. The call's p99 is near 2 ms and
+// over it in some runs (pauses on the thread itself); the rule time is over 2 ms in most blasts: the step that reopens
+// the ground (structures.js fellTrees) costs about 1.3 ms here and one relabel of island_01's grid about 3 ms. The owner
+// decides whether 2 ms is the laptop's or the phone's budget (issue #77).
+test('a large blast in a fresh dense wood: the call, and its rule time (the call + the steps that bring its trees down), under 2 ms (p99, and max but for the allowance)', {
+  todo: 'over 2 ms on the laptop; see the comment above the test',
+}, () => {
+  const { fewest, allowed, call, rule, N } = freshWoodBlasts();
+  assert.ok(fewest >= 40, `${fewest} trees broken`);
+  assert.ok(call.over <= allowed && call.p99 < 2, `the call: ${call.over} of ${N} took 2 ms or more, p99 ${call.p99}, max ${call.max} ms`);
+  assert.ok(rule.over <= allowed && rule.p99 < 2, `rule time: ${rule.over} of ${N} took 2 ms or more, median ${rule.median}, p99 ${rule.p99}, max ${rule.max} ms`);
 });
 
 test('one tree model with #33: a pine a Bison pushes over is fallen here, and nothing fells it twice', () => {

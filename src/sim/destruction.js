@@ -33,11 +33,30 @@
 // A tree that is already further down the ladder than its zone prescribes stays where it is: nothing is ever restored.
 //
 // Seeded: every random choice is drawn from a stream of (match.seed, the number of this blast, the tree's index), so
-// the same blasts on the same seed give the same state, whatever else happened, and replay() of a list of blasts
-// rebuilds it. match.rng is never touched. A blast costs time in proportion to the trees near it only; there is no cap.
+// the same events on the same seed give the same state, whatever else happened. match.rng is never touched. A blast
+// costs time in proportion to the trees near it only; there is no cap.
 //
-// The blast also adds a crater {x, z, r, depth, size} to match.craters (the list combat.js keeps) and a 'crater' event.
-// Digging the ground, the 3 m limit and the navigation are issue #78's; fall events are trees.js's 'felled' events.
+// The event log (match.destruction.log, in the order they happened; issue #80 builds on it): every event that moves a
+// tree down its ladder, with the match time it happened at:
+//   {type: 'blast', t, x, z, size}   detonate
+//   {type: 'fall', t, id, dx, dz}    a fall of issue #33 (trees.js startFall -> recordFall; t is when it starts)
+//   {type: 'crush', t, id}           crushTree
+//   {type: 'clear', t, id}           a building cleared the tree (structures.js fellTrees -> clearTree)
+// replay(game, log) on a fresh match of the same seed sets game.time to each event's t and applies it, which rebuilds
+// exactly the same state (fall and debris times included) and the same log. A blast's own falls are not logged: the
+// blast decides them again. match.craters is not the log: it is the list of marks on the ground (combat.js's misses
+// add theirs to it too), and the blast's crater there carries its radius and depth.
+//
+// The blast also adds a crater {x, z, r, depth, size} to match.craters and a 'crater' event. Digging the ground, the
+// 3 m limit and the navigation are issue #78's; fall events are trees.js's 'felled' events.
+//
+// The ground under a blast's broken trees reopens once, for all of them together: every tree the blast fells or
+// shatters goes into match.falls (trees.js) with the same `down` time (the last of them to be down), so stepTrees
+// relabels the navigation (structures.js fellTrees) once per blast, not once per tree. Their fall plans keep their own
+// times; only the navigation waits for the last. A Bison's felling (trees.js) keeps its own times.
+//
+// Imports: destruction.js and trees.js import each other (trees.js writes its falls here, a blast starts trees.js
+// falls). That is safe because neither module uses the other's exports at load time, only inside functions.
 
 import { circlesNear } from './structures.js';
 import { hash2, mulberry32, DEFAULT_SEED } from './rng.js';
@@ -62,18 +81,19 @@ export const DESTRUCTION = {
 };
 
 const ALL = (1 << CLUMPS) - 1;
-const isTree = (p) => p.kind.startsWith('pine_');
+const isTree = (p) => p.blocks && p.kind.startsWith('pine_'); // as trees.js isPine
 const popcount = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 const TAU = Math.PI * 2;
 
 /** The destruction state of a new match (called by trees.js initTrees). */
 export function initDestruction(match) {
-  match.destruction = { n: 0, log: [], things: new Map(), debris: [] }; // n blasts so far; log: [{x, z, size}] for replay
+  match.destruction = { n: 0, log: [], things: new Map(), debris: [] }; // n blasts so far; log: the events (see the header)
   match.craters ??= [];
 }
 
 const dOf = (game) => game.destruction ?? (initDestruction(game), game.destruction);
 const seedOf = (game) => game.seed ?? DEFAULT_SEED;
+const now = (game) => game.time ?? 0;
 const stream = (seed, a, b) => mulberry32((hash2(seed, a, b) * 4294967296) >>> 0);
 
 const indexCache = new WeakMap(); // level.props -> Map id -> index
@@ -141,38 +161,55 @@ function planFall(game, p, t, delay, dx, dz) {
 export function recordFall(game, p, t, dx, dz) {
   if (!advance(game, 'tree', p.id, 'fallen')) return false;
   thingOf(game, p.id).fall = planFall(game, p, t, 0, dx, dz);
+  dOf(game).log.push({ type: 'fall', t, id: p.id, dx, dz });
   return true;
 }
 
 /** Tree `id` was driven over while it lay: fallen -> crushed (issue #80). Returns true when it moved. */
-export const crushTree = (game, id) => thingOf(game, id)?.state === 'fallen' && advance(game, 'tree', id, 'crushed');
+export function crushTree(game, id) {
+  if (thingOf(game, id)?.state !== 'fallen' || !advance(game, 'tree', id, 'crushed')) return false;
+  dOf(game).log.push({ type: 'crush', t: now(game), id });
+  return true;
+}
 
-/** Throws piece `kind` of tree `p` (clump `k`, -1 for a splinter) away from the blast: it lands, and stays. */
-function throwPiece(game, p, k, kind, bearing, rng, spread, delay, rec) {
-  const a = bearing + (rng() - 0.5) * spread, dist = (1.5 + rng() * 3.5) * (rec.sizeScale ?? 1);
+/**
+ * A building cleared pine `p` (structures.js fellTrees): it is gone, as a shattered tree with nothing to show (no
+ * crown, no fall, no debris), so no blast breaks it again. Only a tree still standing here; returns true when it moved.
+ */
+export function clearTree(game, p) {
+  if (!isTree(p) || !treeStanding(game, p.id)) return false;
+  const i = indexOf(game, p.id);
+  if (i === undefined) return false;
+  const rec = treeRec(game, p, i);
+  advance(game, 'tree', p.id, 'shattered');
+  rec.off = ALL;
+  rec.fall = null;
+  dOf(game).log.push({ type: 'clear', t: now(game), id: p.id });
+  return true;
+}
+
+/** Throws piece `kind` of tree `p` (clump `k`, -1 for a splinter) away from the blast, `scale` times as far: it lands, and stays. */
+function throwPiece(game, p, k, kind, bearing, rng, spread, delay, scale) {
+  const a = bearing + (rng() - 0.5) * spread, dist = (1.5 + rng() * 3.5) * scale;
   const x = p.x + Math.cos(a) * dist, z = p.z + Math.sin(a) * dist;
-  dOf(game).debris.push({ tree: p.id, clump: k, kind, x, z, y: sampleHeight(game.level, x, z), yaw: rng() * TAU, t: game.time ?? 0, delay });
+  dOf(game).debris.push({ tree: p.id, clump: k, kind, x, z, y: sampleHeight(game.level, x, z), yaw: rng() * TAU, t: now(game), delay });
 }
 
 /** Drops every clump of `mask` that is still on tree `p` as debris and marks it gone. */
 function tearOff(game, p, rec, mask, away, rng, delay, scale) {
   mask &= ~rec.off;
-  rec.sizeScale = scale;
-  for (let k = 0; k < CLUMPS; k++) if (mask & (1 << k)) throwPiece(game, p, k, 'clump', away, rng, 1.2, delay, rec);
-  delete rec.sizeScale;
+  for (let k = 0; k < CLUMPS; k++) if (mask & (1 << k)) throwPiece(game, p, k, 'clump', away, rng, 1.2, delay, scale);
   rec.off |= mask;
 }
 
 function shatter(game, p, rec, away, rng, delay, scale) {
   const lieing = rec.state === 'fallen' || rec.state === 'crushed';
   tearOff(game, p, rec, ALL, away, rng, delay, scale);
-  rec.sizeScale = scale;
   const n = 5 + Math.floor(rng() * 4);
-  for (let s = 0; s < n; s++) throwPiece(game, p, -1, 'splinter', away, rng, lieing ? TAU : 1.6, delay, rec);
-  delete rec.sizeScale;
+  for (let s = 0; s < n; s++) throwPiece(game, p, -1, 'splinter', away, rng, lieing ? TAU : 1.6, delay, scale);
   advance(game, 'tree', p.id, 'shattered');
   rec.fall = null;
-  shatterDown(game, p, (game.time ?? 0) + delay);
+  shatterDown(game, p, now(game) + delay);
 }
 
 function snap(game, p, rec, away, rng, delay, scale) {
@@ -181,7 +218,7 @@ function snap(game, p, rec, away, rng, delay, scale) {
   for (let k = 0; k < CLUMPS; k++) if ((left & (1 << k)) && kept < 2 && rng() < 0.1) { left &= ~(1 << k); kept++; } // it may keep a clump or two
   tearOff(game, p, rec, left, away, rng, delay, scale);
   advance(game, 'tree', p.id, 'fallen');
-  rec.fall = planFall(game, p, (game.time ?? 0) + delay, delay, dx, dz);
+  rec.fall = planFall(game, p, now(game) + delay, delay, dx, dz);
   startFall(game, p, rec.fall.t, dx, dz);
 }
 
@@ -215,7 +252,8 @@ export function detonate(game, x, z, size) {
   const spec = DESTRUCTION[size];
   if (!spec || !spec.r) throw new Error(`detonate: size must be 'small' or 'large', got ${size}`);
   const d = dOf(game), n = d.n++, R = spec.r, scale = size === 'large' ? 1.25 : 0.85;
-  d.log.push({ x, z, size });
+  d.log.push({ type: 'blast', t: now(game), x, z, size });
+  const falls0 = game.falls?.length ?? 0; // the trees this blast brings down go into match.falls from here
   const crater = { x, z, r: R, depth: spec.depth, size };
   game.craters.push(crater);
   game.events?.push({ type: 'crater', x, z, r: R });
@@ -245,12 +283,27 @@ export function detonate(game, x, z, size) {
     const after = treeState(game, p.id);
     if (after !== before) changed.push({ id: p.id, from: before, to: after });
   }
+  if (game.falls && game.falls.length > falls0 + 1) { // one shared down time: one relabel of the navigation (see the header)
+    let down = -Infinity;
+    for (let k = falls0; k < game.falls.length; k++) down = Math.max(down, game.falls[k].down);
+    for (let k = falls0; k < game.falls.length; k++) game.falls[k].down = down;
+  }
   return { n, crater, trees: changed };
 }
 
-/** Replays a list of blasts [{x, z, size}] on `game` (a fresh match of the same seed): the same state as the original. */
-export function replay(game, blasts) {
-  for (const b of blasts) detonate(game, b.x, b.z, b.size);
+/**
+ * Replays the event log `events` (see the header) on `game`, a fresh match of the same seed: game.time is set to each
+ * event's t before it is applied. Gives exactly the same destruction state, and the same log, as the original.
+ */
+export function replay(game, events) {
+  for (const e of events) {
+    game.time = e.t;
+    if (e.type === 'blast') detonate(game, e.x, e.z, e.size);
+    else if (e.type === 'fall') startFall(game, game.level.props[indexOf(game, e.id)], e.t, e.dx, e.dz);
+    else if (e.type === 'crush') crushTree(game, e.id);
+    else if (e.type === 'clear') clearTree(game, game.level.props[indexOf(game, e.id)]);
+    else throw new Error(`replay: unknown event ${e.type}`);
+  }
   return game;
 }
 

@@ -39,7 +39,8 @@
 //     count as blocked ground; more than RULES.build.fellMax of them (a wood) refuse the spot. Felled ids: nav.felled (a Set; the
 //     page derives the same from the structures, syncPlacementGrid and structure_view), their cells come back in nav.baseSpeed
 //     from nav.bare (the grid before the props). Small props under a footprint are hidden by the view only. Felled trees give
-//     no cover (combat.js amongTrees skips nav.felled; issue #33), and never blocked sight.
+//     no cover (combat.js amongTrees skips nav.felled; issue #33), and never blocked sight. A pine a building clears is gone in the
+//     one tree model too (destruction.js clearTree, issue #77: 'shattered', nothing to show), so no blast breaks it again.
 //   - no live unit or wreck within the footprint plus its body radius plus TANK_RADIUS;
 //   - the HQ's doors keep their apron: the footprint plus minGap stays APRON metres from the point
 //     DOOR_OUT in front of each door (doors.js), so no unit drives out into a wall;
@@ -62,6 +63,7 @@ import { baseOf, islandCentre } from './match.js';
 import { navOf, reblockWrecks } from './salvage.js';
 import { addSoot } from './hq.js';
 import { refreshFellable } from './trees.js';
+import { clearTree } from './destruction.js'; // destruction.js imports circlesNear from here: safe, both are only used inside functions
 import { DOOR_COUNT, WORKSHOP_DOORS, doorPlane } from './doors.js';
 import { createRecord } from './build.js';
 import { seesTank, visibleTo } from './vision.js';
@@ -202,6 +204,30 @@ const circleIndex = new WeakMap(); // level.props -> {bins: Map}: each circle si
 
 /** The circles {x, z, r, p, i} (collider circles of blocking props, a circle for the others) that touch the disc of radius `r` round (x, z) (by bin: a few more may come). */
 export function circlesNear(level, x, z, r) {
+  const g = circleBins(level), out = new Set();
+  for (let a = Math.floor((x - r) / BIN); a <= Math.floor((x + r) / BIN); a++) {
+    for (let b = Math.floor((z - r) / BIN); b <= Math.floor((z + r) / BIN); b++) for (const c of g.bins.get(a * 65536 + b) ?? []) out.add(c);
+  }
+  return out;
+}
+
+/**
+ * As circlesNear, without building a set: `fn(circle)` for each circle of the bins round (x, z), a circle in two bins
+ * twice, until `fn` returns true (then true). For checks that a repeat does not change, run per navigation cell.
+ */
+function someCircleNear(level, x, z, r, fn) {
+  const g = circleBins(level);
+  for (let a = Math.floor((x - r) / BIN); a <= Math.floor((x + r) / BIN); a++) {
+    for (let b = Math.floor((z - r) / BIN); b <= Math.floor((z + r) / BIN); b++) {
+      const bin = g.bins.get(a * 65536 + b);
+      if (bin) for (const c of bin) if (fn(c)) return true;
+    }
+  }
+  return false;
+}
+
+/** The prop circle index of the level (see circlesNear), built on first use. */
+function circleBins(level) {
   let g = circleIndex.get(level.props);
   if (!g) {
     g = { bins: new Map() };
@@ -219,11 +245,7 @@ export function circlesNear(level, x, z, r) {
     });
     circleIndex.set(level.props, g);
   }
-  const out = new Set();
-  for (let a = Math.floor((x - r) / BIN); a <= Math.floor((x + r) / BIN); a++) {
-    for (let b = Math.floor((z - r) / BIN); b <= Math.floor((z + r) / BIN); b++) for (const c of g.bins.get(a * 65536 + b) ?? []) out.add(c);
-  }
-  return out;
+  return g;
 }
 
 /**
@@ -248,12 +270,13 @@ function cellFreed(nav, level, o, felled, structures, wrecks) {
   if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.sea?.[o] > 0) return false;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   let cut = false;
-  for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
-    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) continue;
-    if (!felled(c.p.id)) return false;
+  const standing = someCircleNear(level, cx, cz, TANK_RADIUS, (c) => {
+    if (!c.p.blocks || Math.hypot(cx - c.x, cz - c.z) > c.r + TANK_RADIUS) return false;
+    if (!felled(c.p.id)) return true;
     cut = true;
-  }
-  if (!cut) return false;
+    return false;
+  });
+  if (standing || !cut) return false;
   for (const s of structures ?? []) if (baseDistance(s, cx, cz) <= TANK_RADIUS) return false;
   for (const w of wrecks ?? []) if (Math.hypot(cx - w.x, cz - w.z) <= bodyRadiusOf(w.kind) + TANK_RADIUS) return false;
   return true;
@@ -262,8 +285,10 @@ function cellFreed(nav, level, o, felled, structures, wrecks) {
 /** Gives back, in nav.baseSpeed, the cells the felled `trees` (already in nav.felled) blocked alone; `structures` are the ones standing. */
 function freeCells(nav, level, trees, structures) {
   const felled = (id) => nav.felled.has(id);
+  const seen = trees.length > 1 ? new Set() : null; // many trees at once (a blast in a wood): each cell once, not once per tree covering it
   for (const t of trees) for (const c of propColliders(t)) {
     forEachCellInCircle(nav, c.x, c.z, c.r + TANK_RADIUS, (o) => {
+      if (seen) { if (seen.has(o)) return true; seen.add(o); }
       if (nav.baseSpeed[o] <= 0 && cellFreed(nav, level, o, felled, structures, null)) nav.baseSpeed[o] = nav.bare[o];
       return true;
     });
@@ -383,7 +408,7 @@ export function orderPlace(match, side, kind, x, z) {
 export function fellTrees(match, trees) {
   const { nav } = match;
   nav.felled ??= new Set();
-  for (const t of trees) nav.felled.add(t.id);
+  for (const t of trees) { nav.felled.add(t.id); clearTree(match, t); } // a pine still standing in destruction.js was cleared by a building
   freeCells(nav, match.level, trees, match.structures);
   refreshFellable(match, trees); // the router's fellable cells (trees.js): a felled tree's cells are no longer a shortcut to cut
   reblockWrecks(match); // nav.speed from baseSpeed and the wrecks, regions
