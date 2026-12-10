@@ -13,8 +13,8 @@ from shapes.py.
 
 The shape (the house style of tanks.py's PLAIN_KINDS): round-cornered walls with chamfered eaves, curved northlight roofs,
 bevelled frames, plates and boxes, turned drums, vents, drums and lamps, lofted turret heads and pods, smooth barrels and
-tubes, sandbags as rounded bags; no per-face colour jitter. Small surface detail (door slats, grilles, panel seams, the
-mast's and jib's lattice, ladders) is left for the paint mask.
+tubes, sandbags as rounded bags; no per-face colour jitter. Small surface detail (door ribs, panel seams, the tool board,
+the mast's and jib's lattice, hatch outlines) is painted in the paint mask (G), not modelled.
 props.py keeps these files when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
@@ -25,14 +25,22 @@ Output (assets/models/, only these files are written):
                       door's top edge, so the view rolls a door up by scaling it along y)
     workshop_far.glb  `base` and `lvl2` (a lump), for beyond 300 m
     in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one material, no textures,
-    POSITION, NORMAL, COLOR_0, _PART).
-    assets/ui/building_workshop.png: the build card's picture, 160 x 100, the level-1 Workshop in the neutral steel paint.
+    POSITION, NORMAL, COLOR_0, _PART, and TEXCOORD_0 into the paint mask and TEXCOORD_1 ((-1, -1): no number plates) on
+    every mesh).
+    workshop_mask.png  the paint mask (paint_mask.py; 1024 x 1024 RGBA: R 0 (no camo on the buildings), G markings, B wear, A 0), the near
+                      model's islands in the top three quarters, the far one's in the bottom quarter; the faces no one sees
+                      (undersides overhead, the doors' and the annex wall's backs inside) and the pennant point at its
+                      neutral block (plain paint).
+    assets/ui/building_workshop.png: the build card's picture, 160 x 100, the level-1 Workshop in the neutral steel paint
+    with the mask's markings and wear.
     turret_gun.glb / turret_rocket.glb  (story 05; the Badger and the Hornet turret) mesh nodes `base` (the round concrete drum, its
                       sandbag ring and, for the rocket turret, the Hornet's pedestal) and `head` (what yaws: the gun turret's armoured head
                       with its barrel, the rocket turret's pod of six tubes on its cradle; the node translation is the yaw pivot: for the
                       rocket turret also the trunnion the view tips it about)
     turret_gun_far.glb / turret_rocket_far.glb  the same two nodes as lumps
-    assets/ui/building_gunTurret.png, building_rocketTurret.png: the build cards' pictures (160 x 100).
+    turret_gun_mask.png / turret_rocket_mask.png  their paint masks (512 x 512, as the tanks')
+    assets/ui/building_gunTurret.png, building_rocketTurret.png: the build cards' pictures (160 x 100), in the neutral steel
+    paint with the mask's markings and wear (no camo; as the tanks' buy pictures).
 Check images go to shots/buildings/.
 
 Frame: the floor (the plinth's top) at y = 0; the footprint is src/sim/structures.js STRUCTURES.workshop: 14 m along x
@@ -42,8 +50,9 @@ at its sawtooth roof; the yard strip v +2..+6 (Blender y -6..-2) is an empty fen
 level 2, so the footprint never changes. Doors (src/sim/doors.js WORKSHOP_DOORS): build in the front wall (u +7, v -2,
 5 m wide), repair in the hangar's outer side wall (u -2, v -6, 5 m wide, red-white stripes).
 
-_PART as tanks.py: 0 the walls, roofs, doors and pennant (the side's paint), 1 concrete and earth, 4 crates (the side's
-fittings colour), 5 metal, glass and markings (own colours).
+_PART as tanks.py: 0 the walls, roofs, doors and pennant (the side's paint; markings and wear from the mask, no camo), 1 concrete
+and earth, 4 crates (the side's fittings colour), 5 metal, glass and markings (own colours), 7 the yellow crane (own colour,
+with the mask's markings and wear: its lattice, chips; paint_mask.MARKED_PART).
 """
 
 import math
@@ -429,6 +438,7 @@ def build(far):
 _BUILT = {}
 
 
+MODELS = ["workshop", "turret_gun", "turret_rocket"]  # what `--only` picks from (each with its far model)
 MASK_SIZE = {"workshop": 1024, "turret_gun": 512, "turret_rocket": 512}  # pixels: the Workshop is big, its mask twice the tanks' size
 
 
@@ -627,7 +637,7 @@ def rocket_head(far):
     return g
 
 
-# ---- the paint masks (paint_mask.py): camo, markings (G) and wear (B) per model, in the model's frame (Blender axes) ----
+# ---- the paint masks (paint_mask.py): markings (G) and wear (B) per model, no camo (R 0), in the model's frame (Blender axes) ----
 
 LINE_G, RIM_G, SIGN_G, BOLT_G, STENCIL_G = paint_mask.LINE_G, paint_mask.RIM_G, paint_mask.SIGN_G, paint_mask.BOLT_G, paint_mask.STENCIL_G
 NONE_G, SLAT_G = paint_mask.NONE_G, paint_mask.SLAT_G
@@ -776,13 +786,9 @@ def _workshop_marks(p, n, part, texel):
     return NONE_G
 
 
-# camo: the tanks' blotches at a turret's scale (patches about a metre), thresholds calibrated once on the near model's
-# painted area for about 37 / 37 / 26 % (as tanks: paint_mask.CAMO)
-paint_mask.CAMO.update({
-    "workshop": {"style": "blotch", "freq": 0.36, "warp": 0.9, "t2": 0.413, "t3": 0.533, "ring": 0.03, "seed": 173},  # patches 2-3 m
-    "turret_gun": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.329, "t3": 0.426, "ring": 0.03, "seed": 151},
-    "turret_rocket": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.453, "t3": 0.520, "ring": 0.03, "seed": 163},
-})
+# no camo on the buildings (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal): R 0, the plain
+# side paint; the markings and the wear stay
+paint_mask.NO_CAMO.update(MODELS)
 paint_mask.MARKS.update({"workshop": _workshop_marks, "turret_gun": _gun_marks, "turret_rocket": _rocket_marks})
 paint_mask.WEAR.update({"workshop": (0.09, 0.6), "turret_gun": (0.06, 0.75), "turret_rocket": (0.06, 0.75)})  # chips up to 6 cm, B at 3/4: subtler than a tank's
 
@@ -899,7 +905,7 @@ def render_checks(cam):
 
 def render_ui(cam):
     """The build card's picture: assets/ui/building_workshop.png, 160 x 100, transparent, level 1, the neutral steel paint with
-    the mask's camo, markings and wear in steel tones (tanks.MASK_TINTS "steel", as the tanks' buy pictures)."""
+    the mask's markings and wear in steel tones (tanks.MASK_TINTS "steel", as the tanks' buy pictures)."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
     os.makedirs(UI_DIR, exist_ok=True)
@@ -963,7 +969,6 @@ def render_turret_checks(cam):
         kit.remove_objects(near + far)
 
 
-MODELS = ["workshop"] + list(TURRETS)  # what `--only` picks from (each with its far model)
 TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in kit.ARGS else 212.0)  # the models' turn in the step renders (save_blend; -- --turn <degrees>)
 PITCH = math.radians(float(kit.ARGS[kit.ARGS.index("--pitch") + 1]) if "--pitch" in kit.ARGS else 0.0)  # the turret heads' tip up in save_blend (-- --pitch <degrees>)
 

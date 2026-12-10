@@ -27,6 +27,11 @@ not flip Y and must not premultiply alpha):
         across its three digit slots, left to right as seen from in front of the plate, and v
         0..1 from its bottom edge up; every other corner is (-1, -1).
 
+The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
+entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (A 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
+`mask_skip` (seen by no one) on the neutral block, and MARKED_PART (7), metal in its own colour that takes G and B but no
+camo. No tank has either, so the tanks' masks do not change.
+
 Every value is a function of the texel's 3D position in the model's frame (Blender axes, the
 hull's origin; turret and gun at their build positions), so near and far show the same pattern
 and seams line up where they show. Deterministic: no randomness but hashes of fixed seeds, and

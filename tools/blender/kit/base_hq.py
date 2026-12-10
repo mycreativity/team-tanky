@@ -11,11 +11,14 @@ also saves the HQ (near left, far right, side 0 paint) in a .blend with a render
 (the shaders, the side paint), shapes.py and buildings.py (rounded blocks, sandbags, lamps),
 imported as modules. props.py keeps these files when it cleans assets/models (it does not build them).
 
-Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, two mesh
-nodes each, `base` and `launcher` (the HQ's rocket launcher, owner 6 December 2026; its node
+Output (assets/models/, only these files are written): base_hq.glb and base_hq_far.glb, three mesh
+nodes each, `base`, `launcher` (the HQ's rocket launcher, owner 6 December 2026: the turntable and yoke; its node
 translation is the pivot on the command block's roof, LAUNCHER, = src/sim/hq_defence.js MOUNT; the view turns
-it about the vertical axis; its front is +x), in the kit conventions (Blender Z-up exported as glTF Y-up, metres, one
-material, no textures, POSITION, NORMAL, COLOR_0, _PART). Check images go to shots/base/.
+it about the vertical axis; its front is +x) and its child `launcher_head` (the housing and two tubes, level at rest; its
+node translation is the trunnion, TRUNNION above the pivot; the view tips it and kicks it back), in the kit conventions
+(Blender Z-up exported as glTF Y-up, metres, one material, no textures, POSITION, NORMAL, COLOR_0, _PART, TEXCOORD_0 into
+the paint mask and TEXCOORD_1 ((-1, -1): no number plates)); base_hq_mask.png, the paint mask (paint_mask.py, 1024 x 1024:
+no camo (R 0), markings, wear). Check images go to shots/base/.
 
 The building (an original design, in the smooth shape of buildings.py): a low armoured command
 block with a sloped front and a roof with rounded edges, slit windows under visors and a door
@@ -35,7 +38,7 @@ and 16 m along z (WIDTH), centred on the origin. The command block's roof is at 
 _PART as tanks.py (the tank shader in src/render/tank_view.js paints it by side): 0 the walls
 and roofs (the side's paint), 1 concrete, earth and sandbags (own colours), 4 crates (the side's
 fittings colour), 5 metal, glass, doors and markings (own colours), 6 the flag (the side's mark
-colour).
+colour), 7 the roof's vent unit (own colour with the mask's louvres and wear).
 """
 
 import math
@@ -343,7 +346,7 @@ def build(far):
     return g, lg, hg
 
 
-# ---- the paint mask (paint_mask.py): camo, markings (G) and wear (B), in the model's frame (Blender axes) ----
+# ---- the paint mask (paint_mask.py): markings (G) and wear (B), no camo (R 0), in the model's frame (Blender axes) ----
 
 MASK_SIZE = 1024  # pixels: the HQ is big, its mask twice the tanks' size (as the Workshop's)
 LINE_G, RIM_G, SIGN_G, STENCIL_G, NONE_G = paint_mask.LINE_G, paint_mask.RIM_G, paint_mask.SIGN_G, paint_mask.STENCIL_G, paint_mask.NONE_G
@@ -395,9 +398,8 @@ def _hq_marks(p, n, part, texel):
     return NONE_G
 
 
-# camo: the tanks' blotches at a building's scale (patches 2-3 m), thresholds calibrated once on the near model's painted
-# area for about 37 / 37 / 26 % (as the tanks: paint_mask.CAMO)
-paint_mask.CAMO["base_hq"] = {"style": "blotch", "freq": 0.4, "warp": 0.8, "t2": 0.426, "t3": 0.545, "ring": 0.03, "seed": 181}
+# no camo (owner, 10 December 2026: camo only on the Bison, the Scorpion and the Jackal): R 0, the plain side paint
+paint_mask.NO_CAMO.add("base_hq")
 paint_mask.MARKS["base_hq"] = _hq_marks
 paint_mask.WEAR["base_hq"] = (0.08, 0.6)  # chips up to 8 cm, B at 60 %: subtler than a tank's
 

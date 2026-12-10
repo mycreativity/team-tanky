@@ -69,3 +69,19 @@ test('base view: the HQ draws its model\'s launcher (yaw) and launcher_head (pit
   assert.ok(Math.abs(head.parent.position.x - (trunnion.x - pivot.x)) < 1e-6, 'the kick settles at the trunnion');
   view.dispose();
 });
+
+test('the tank material draws marked metal (_part 7, the buildings): the mask\'s G and B on its own colour, only with a mask', async () => {
+  const { createTankMaterial } = await import('../src/render/tank_view.js');
+  const m = createTankMaterial({}, 0, new THREE.Texture());
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
+    fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n',
+  };
+  m.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /vTankMarked = part == 7\.0/);
+  const f = shader.fragmentShader;
+  const mask = f.indexOf('if (uHasMask > 0.5)'), g = f.indexOf('markedG = mix('), use = f.indexOf('if (vTankMarked > 0.5)');
+  assert.ok(mask >= 0 && g > mask && use > g, 'G and B read inside the mask branch, applied to marked metal after the paint');
+  assert.match(f, /float markedG = 1\.0, markedWear = 0\.0/, 'without a mask: no change');
+});
