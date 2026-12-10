@@ -108,7 +108,7 @@ export function screensPage(doc, dir) {
   // about when anyone joins), with the match's island. Behind it the island drifts, as on the start screen.
   if (dir.id === 'b') {
     const s = screen('Waiting for an opponent', img('bg-wide.jpg'), { dim: 0.55, slot: 10 });
-    const W = 460, H = 300, X = (SW - W) / 2, Y = (SH - H) / 2;
+    const W = 460, H = 262, X = (SW - W) / 2, Y = (SH - H) / 2;
     const card = panel(doc, dir, s, X, Y, W, H, { name: 'Waiting card', solid: true });
     // the island of this match: its picture as a strip along the top of the card
     const strip = doc.frame({ parent: card, name: 'Island', x: 0, y: 0, width: W, height: 64, props: { fill: '#000000', clip: true } });
@@ -127,7 +127,6 @@ export function screensPage(doc, dir) {
     const track = doc.frame({ parent: card, name: 'Searching mark', x: 40, y: 204, width: W - 80, height: 6, props: { fill: '#ffffff14', clip: true, cornerRadius: 1 } });
     doc.rect({ parent: track, name: 'Run (slides, loops)', x: 150, y: 0, width: 90, height: 6, props: { fills: [{ type: 'linearGradient', stops: [`${c.accent}00`, c.accent, `${c.accent}00`], from: [0, 0.5], to: [1, 0.5] }] } });
     T('text', 'Finding you an opponent… the crowd is restless.', { parent: card, x: 0, y: 222, width: W, size: 14, color: c.text, props: { textAlignHorizontal: 'center' } });
-    doc.use(lib.button, card, (W - 200) / 2, 248, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Play the computer instead' }, size: { width: 200, sizingH: 'fixed' } });
     doc.use(lib.profile, s, SW - 120, 0);
   }
 
