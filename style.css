@@ -157,7 +157,7 @@
   --seat: 68px;                             /* a seat on the waiting card */
   --strip-h: 64px;                          /* the island strip on the waiting card */
   --strip-h-s: 52px;
-  --start-w: 280px;                         /* the start screen's column */
+  --start-w: 340px;                         /* the start screen's column */
   --start-w-s: 244px;
   --start-w-watch: 380px;
   --wait-w: 460px;
@@ -778,14 +778,15 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { opacity: 0.25; }
 
-/* ---- The end screen (brand B, #108): over the game's buttons (#controls 18), under the rotate notice (40). A win
+/* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
+   menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
    puts the victory picture behind the card, a loss the defeat picture (each a little dimmed); a draw dims the
    island. With a picture behind it nothing of the field shows, so the layer takes the taps; on a draw the
    field stays live (pan, the side switch, a refused order's red ring). ---- */
 #match-end {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -828,6 +829,8 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
    [Fight again] and the island choice fit without scrolling. */
 @media (max-height: 430px) {
   #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+  /* a draw has no picture: the card sits under the match bar, so the clock and both health bars stay in view */
+  #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
   #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
   #match-end .match-end-title { font-size: var(--text-result); }
   #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
@@ -913,7 +916,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 /* ---- The online lobby (ui/play_overlay.js): the start screen, the waiting card, the overlay's own end card and a
    small banner under the HUD ("Lost the signal…", "Waiting for the other team…"), so it never covers the clock.
    The layer catches no taps, only its cards do, so the island can be panned and zoomed around them. Under the
-   rotate screen (40), over the game's controls and over the end screen (#match-end, 30). ---- */
+   rotate screen (40), over the game's controls and over the end screen (#match-end, 20). ---- */
 #play-overlay {
   position: fixed;
   inset: 0;
@@ -1053,7 +1056,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #play-overlay .start-brand p { margin: 0; }
 #play-overlay .start-tagline { margin-top: var(--space-4) !important; color: var(--on-glass-dim); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
 #play-overlay .start-level { margin-top: var(--space-2) !important; }
-#play-overlay :is(.start-level, .wait-level) { color: var(--accent); }
+#play-overlay :is(.start-level, .wait-level) { color: var(--accent); white-space: nowrap; }
 #play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; margin-top: var(--space-3); }
 #play-overlay .start-label {
   margin-bottom: var(--space-2);
@@ -1575,6 +1578,7 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
    (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
    the two in step. */
 #kit .kit-stage #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+#kit .kit-stage #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
 #kit .kit-stage #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
 #kit .kit-stage #match-end .match-end-title { font-size: var(--text-result); }
 #kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
