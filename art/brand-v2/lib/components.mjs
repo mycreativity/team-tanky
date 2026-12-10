@@ -249,6 +249,43 @@ export function componentsPage(doc, dir) {
     'Every touch target is at least 44 px. Pressed answers within a frame. Disabled keeps its label legible and says why next to it.',
   ].join('\n'), { parent: board, x: 48, y: 960, width: 900, color: c['text-dim'] });
 
+  if (dir.id === 'b') unitPictureOptions(doc, dir);
   LIB[dir.id] = lib;
   return lib;
+}
+
+/** Owner, 10 December 2026: blue units on a blue-grey ground, then on a warm one: neither works. Four ways, side by side. */
+function unitPictureOptions(doc, dir) {
+  const c = dir.color;
+  const board = doc.frame({ name: 'Unit picture · options', x: 0, y: 1120, width: 1600, height: 330, props: { fill: c.ground } });
+  doc.text(dir, 'label', 'Unit picture · four options for the ground behind the unit (build tile 52 px, Tanks card)', { parent: board, x: 48, y: 24, color: c.accent });
+  const opts = [
+    ['1 · Light steel', { fills: [{ type: 'linearGradient', stops: ['#c9c6bf', '#8e8b84'], from: [0.5, 0], to: [0.5, 1] }] }, 'The dark units stand out most; a light block in a dark HUD.'],
+    ['2 · Black, lit floor', { fills: [{ type: 'radialGradient', stops: ['#3a3d41', '#0c0d0e'], from: [0.5, 0.85], to: [0.5, 1.6] }] }, 'Near black with a pool of light under the unit; quiet, the unit reads by its lit top.'],
+    ['3 · Hazard yellow', { fill: c.accent }, 'The brand colour, as on app icon 2; loud, the selected state needs another sign.'],
+    ['4 · No ground', { fill: 'none' }, 'The unit straight on the panel with a soft shadow; lightest, least to read.'],
+  ];
+  opts.forEach(([name, bg, note], i) => {
+    const x = 48 + i * 385;
+    doc.text(dir, 'label', name, { parent: board, x, y: 56, size: 11, color: c.text });
+    // build tile
+    for (const [j, pic] of ['tank_light.png', 'tank_heavy.png', 'tank_artillery.png'].entries()) {
+      const f = doc.frame({ parent: board, name: `${name}/tile ${j}`, x: x + j * 58, y: 80, width: 52, height: 52, props: { clip: true, cornerRadius: 4, cornerStyle: 'chamfer', stroke: j === 1 ? c.accent : '#00000099', strokeWeight: j === 1 ? 2 : 1, fill: '#2a2d31' } });
+      if (bg.fill !== 'none') doc.set(f, bg);
+      const im = doc.image(doc.asset(`../../assets/ui/${pic}`), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
+      doc.step('image.adjust', { ids: [doc.ref(im)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
+      doc.shadow(im, { y: 2, blur: 3, color: '#00000099' });
+      doc.rect({ parent: f, x: 0, y: 34, width: 52, height: 18, props: { fill: '#000000b3' } });
+      doc.text(dir, 'number', ['60K', '120K', '200K'][j], { parent: f, x: 0, y: 36, width: 52, size: 11, color: c.accent, props: { textAlignHorizontal: 'center' } });
+    }
+    // Tanks card picture
+    const card = doc.frame({ parent: board, name: `${name}/card`, x, y: 150, width: 160, height: 120, props: { clip: true, cornerRadius: 6, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1, fills: [{ type: 'linearGradient', stops: ['#2b2f34', '#1e2124'], from: [0.5, 0], to: [0.5, 1] }] } });
+    const pa = doc.frame({ parent: card, name: 'Picture', x: 0, y: 0, width: 160, height: 84, props: { fill: 'none', clip: true } });
+    if (bg.fill !== 'none') doc.set(pa, bg);
+    const im = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: pa, x: -4, y: 2, width: 168, height: 82, mode: 'fit', name: 'Unit' });
+    doc.step('image.adjust', { ids: [doc.ref(im)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
+    doc.shadow(im, { y: 3, blur: 5, color: '#000000a6' });
+    doc.text(dir, 'display', 'Bison', { parent: card, x: 12, y: 88, size: 22 });
+    doc.text(dir, 'text', note, { parent: board, x: x + 176, y: 150, width: 190, size: 12, color: c['text-dim'] });
+  });
 }
