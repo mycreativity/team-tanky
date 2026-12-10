@@ -414,9 +414,12 @@ const ALBEDO_PAINTED = /* glsl */ `
 // the decals, so they are lit exactly like the ground under them.
 const LIGHT = /* glsl */ `
   // The sun's cached map and the movers' map (the tanks), faded out with the zoom (stage.js).
-  float liveShadow = 1.0;
-  ${LIVE_SHADOW_GLSL}
+  // Not looked up where the bake is already fully dark (#116): the minimum below is 0 either way.
   vec4 baked = texture2D(uBake, tuv);
+  float liveShadow = 1.0;
+  if (baked.r > 0.0) {
+  ${LIVE_SHADOW_GLSL}
+  }
   float sunVis = min(baked.r, liveShadow);
   vec3 sunTerm = uSunColor * max(dot(terrainN, uSunDir), 0.0) * sunVis;
   // The sky term: SKY_SHADE of the sky light (Task 14 fix 2: shadows on the ground read

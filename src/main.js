@@ -265,7 +265,7 @@ async function main() {
     samplesAt: quality.effects === 'on' ? msaaSamples : undefined,
   });
   const stage = createStage(canvas, {
-    sun: level.sun, shadows: quality.shadows, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
+    sun: level.sun, shadows: quality.shadows, shadowLevel: level, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
   // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
   // `tracks` layer's resolution, for the sandbox and the online match alike.

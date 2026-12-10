@@ -10,6 +10,8 @@
 // minimum of both maps (LIVE_SHADOW_GLSL: the ground, the decals, the props and the tanks).
 // The `shadows` quality layer: off (no shadow maps), low
 // (2048, only trees and rock piles cast), high (4096, every prop but the detail casts).
+// The window stays inside the level's box as the sun sees it (#116, shadow_window.js shadowLimit):
+// zoomed out it is the whole level and is not drawn again for a pan or a pinch.
 // Zooming out, the live shadows fade to nothing between 70 % and 100 % of a view radius of
 // 1000 m (shadow_window.js liveShadowFade, uniform uLiveShadowFade), and only then is the map
 // switched off, so they never pop; the baked ground shadows stay at every zoom.
@@ -26,7 +28,7 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
-import { nextShadowWindow, liveShadowFade } from './shadow_window.js';
+import { nextShadowWindow, liveShadowFade, shadowLimit } from './shadow_window.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
 // it in here, so this default only matters before a level is loaded.
@@ -74,6 +76,8 @@ export const GROUND_LIGHT = {
 const SHADOW_MAP_SIZE = { low: 2048, high: 4096 }; // per `shadows` quality level
 const MOVER_MAP_SIZE = 1024;
 const MOVER_MARGIN = 4; // metres around the movers' bounding spheres
+const SHADOW_RADIUS = 1.5; // PCF taps this many texels apart: edges about 0.4 m wide at the default view (L3)
+const CASTER_HEIGHT = 30; // metres above the level's highest ground that a caster (a pine, the ruin tower) can reach
 // Axes of the shadow camera, which three.js points from the light at its target with
 // Object3D.DEFAULT_UP: its z axis is SUN_DIR. Set by setSunDirection.
 const LIGHT_X = new THREE.Vector3();
@@ -257,9 +261,10 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high', maxPixelRatio?: number, antialias?: boolean}} [opts]
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, maxPixelRatio?: number, antialias?: boolean}} [opts]
  *   `sun`: direction towards the sun, from the level; `shadows`: the quality layer (default
- *   high); `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
+ *   high); `shadowLevel`: the level (world/level.js), whose box limits the shadow window
+ *   (shadow_window.js shadowLimit; without it the window follows the view alone); `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
  *   default 2; main.js lowers it at runtime with setPixelRatio); `antialias`: MSAA on the
  *   canvas (default true). With effects:on the scene is drawn into the effects' own target and
  *   the canvas only gets one full-screen quad, which MSAA cannot change, so main.js turns it
@@ -299,7 +304,7 @@ export function createStage(canvas, opts = {}) {
   // the ground, the tors or the crowns at 25 m, 40 m and 130 m.
   sun.shadow.bias = 0;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 1.5; // PCF taps this many texels apart: edges about 0.4 m wide at the default view (L3)
+  sun.shadow.radius = SHADOW_RADIUS;
   sun.shadow.autoUpdate = false; // cached: drawn again only when setShadowFocus says so
   scene.add(sun, sun.target);
 
@@ -315,6 +320,14 @@ export function createStage(canvas, opts = {}) {
   const movers = new Set();
 
   let window_ = null; // the cached shadow window (shadow_window.js)
+  // The level's box seen from the sun (#116): the window stays inside it.
+  let limit = null;
+  if (opts.shadowLevel) {
+    const { minX, minZ, width, depth, height } = opts.shadowLevel;
+    let minY = Infinity, maxY = -Infinity;
+    for (const y of height.data) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    limit = shadowLimit({ minX, maxX: minX + width, minY, maxY: maxY + CASTER_HEIGHT, minZ, maxZ: minZ + depth }, LIGHT_X, LIGHT_Y);
+  }
   let dirty = true;
   let shadowRedraws = 0;
 
@@ -359,9 +372,12 @@ export function createStage(canvas, opts = {}) {
       sun.castShadow = true;
       dirty = true;
     }
-    const next = nextShadowWindow(window_, center, radius, dirty);
+    const next = nextShadowWindow(window_, center, radius, dirty, limit);
     window_ = next;
     dirty = false;
+    // A window held smaller by the limit has smaller texels: the filter is widened by as
+    // much, so a shadow's edge is as wide in metres as without the limit.
+    sun.shadow.radius = SHADOW_RADIUS * (next.wide ?? next.radius) / next.radius;
     if (!next.redraw) return;
     aimLight(sun, next.x, 0, next.z, next.radius, mapSize);
     sun.shadow.needsUpdate = true;
