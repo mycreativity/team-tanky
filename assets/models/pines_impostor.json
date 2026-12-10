@@ -18,78 +18,78 @@
    "kind": "pine_tall_a",
    "row": 0,
    "centre": [
-    -0.3236,
+    -0.0553,
     8.5,
-    0.1111
+    0.2548
    ],
-   "radius": 8.5269,
-   "halfW": 4.9967,
-   "halfH": 7.9947,
+   "radius": 8.5965,
+   "halfW": 5.291,
+   "halfH": 8.4656,
    "height": 17
   },
   {
    "kind": "pine_tall_b",
    "row": 3,
    "centre": [
-    0.7704,
+    0.9048,
     9,
-    0.8835
+    0.4374
    ],
-   "radius": 9.1265,
-   "halfW": 5.4563,
-   "halfH": 8.73,
+   "radius": 9.113,
+   "halfW": 5.4749,
+   "halfH": 8.7598,
    "height": 18
   },
   {
    "kind": "pine_tall_c",
    "row": 6,
    "centre": [
-    -0.0463,
+    -0.029,
     7.75,
-    0.2792
+    -0.0249
    ],
-   "radius": 7.8057,
-   "halfW": 4.6007,
-   "halfH": 7.3611,
+   "radius": 7.7942,
+   "halfW": 4.6423,
+   "halfH": 7.4277,
    "height": 15.5
   },
   {
    "kind": "pine_dense_a",
    "row": 9,
    "centre": [
-    -0.2246,
+    0.0095,
     7.5,
-    0.3434
+    0.0657
    ],
-   "radius": 7.5651,
-   "halfW": 4.5939,
-   "halfH": 7.3503,
+   "radius": 7.9064,
+   "halfW": 5.1153,
+   "halfH": 8.1844,
    "height": 15
   },
   {
    "kind": "pine_dense_b",
    "row": 12,
    "centre": [
-    -0.0241,
+    0.1147,
     6.5,
-    -0.1463
+    -0.0003
    ],
-   "radius": 6.6072,
-   "halfW": 4.3529,
-   "halfH": 6.9647,
+   "radius": 6.5289,
+   "halfW": 4.2595,
+   "halfH": 6.8152,
    "height": 13
   },
   {
    "kind": "pine_dense_c",
    "row": 15,
    "centre": [
-    0.6846,
+    0.2645,
     8.25,
-    -0.1285
+    0.129
    ],
-   "radius": 8.3563,
-   "halfW": 5.3697,
-   "halfH": 8.5915,
+   "radius": 8.5966,
+   "halfW": 5.6386,
+   "halfH": 9.0218,
    "height": 16.5
   }
  ]
