@@ -3,7 +3,8 @@
 // Infinity: today's far pines), `impostors` (the distance main.js set), `none` (impostors set but not
 // drawn: the frame without far pines, so models - none is the far pines' cost). Per configuration and
 // round 20 renders through tanky.effects.render() with one read-back at the end (the cost-log method),
-// once with the cached sun map and once redrawing it every render; median over the rounds.
+// once with the cached sun map and once redrawing it every render; median and minimum over the rounds
+// (on a busy machine the minimum is the steadier figure).
 (async () => {
   const VIEWS = __VIEWS__, ROUNDS = __ROUNDS__, N = 20;
   const t = window.tanky, gl = t.renderer.getContext(), px = new Uint8Array(4);
@@ -44,7 +45,10 @@
         t.stage.sun.shadow.needsUpdate = true; t.effects.render(); // leave the map as the configuration draws it
       }
     }
-    for (const [cfg, a] of Object.entries(acc)) r[cfg] = { calls: a.calls, tris: a.tris, cached: +median(a.cached).toFixed(2), redraw: +median(a.redraw).toFixed(2) };
+    const min = (x) => Math.min(...x);
+    for (const [cfg, a] of Object.entries(acc)) {
+      r[cfg] = { calls: a.calls, tris: a.tris, cached: +median(a.cached).toFixed(2), redraw: +median(a.redraw).toFixed(2), cachedMin: +min(a.cached).toFixed(2), redrawMin: +min(a.redraw).toFixed(2) };
+    }
     out.push(r);
   }
   if (ab) await set('impostors');
