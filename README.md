@@ -229,6 +229,10 @@ Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page
 
 **Deploying issue #32 (money x1000), and rolling it back.** The first publish after this deploy rewrites `/data/rules/history.json` with every version on the new scale (`moneyScale` 1000), and a build from before #32 would read those prices as old units (every price 1000 times too high). So before the deploy, copy the file on jarvis: `cp /data/rules/history.json /data/rules/history.json.before-32` (in the app's volume). To roll back: deploy the old commit, then put the copy back (`cp /data/rules/history.json.before-32 /data/rules/history.json`) and restart the app; versions published after the deploy are lost and must be published again on the old scale. Without the copy, press [Revert to defaults] on the old admin page at once (an empty diff is the same on both scales). `/data/games.jsonl` needs nothing: records from #32 on carry `moneyScale`, and the old dashboard only shows their money 1000 times too high.
 
+## Android app
+
+`app/` is a Capacitor shell that carries a copy of the game and takes live updates from this server (`/app/*`, `server/app_bundle.js`). It has its own `package.json`. The root `npm test` and the Docker image leave it out. To build a debug APK, run `npm --prefix app ci && npm --prefix app run apk` (needs JDK 21 and the Android SDK). Prerequisites, scripts and how to test on a phone are in `app/README.md`.
+
 ## Where things are
 
 | Path | What |
