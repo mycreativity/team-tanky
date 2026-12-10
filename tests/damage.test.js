@@ -5,7 +5,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { RULES, hurtShare } from '../src/sim/rules.js';
 import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
 import { fireShell } from '../src/sim/combat.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
 const KINDS = ['light', 'heavy', 'salvage'];

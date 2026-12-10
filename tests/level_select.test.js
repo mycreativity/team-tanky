@@ -23,7 +23,7 @@ import {
 } from '../src/net/levels.js';
 import { LEVEL_GRACE } from '../server/lobby.js';
 import { RULES } from '../src/sim/rules.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const level = fixtureLevel({ sites: [{ kind: 'capture', x: 240, z: 141, r: 12.5 }] });

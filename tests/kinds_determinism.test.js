@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch, stepMatch, drainEvents } from '../src/sim/match.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 // Story 01 merged with main's #90 (rising income) and unit serials: re-recorded, because this branch's bot runs the retrained
 // schema-2 model (the Scorpion's actions) where main's record came from the version-1 model; nothing else changed it.

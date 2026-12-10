@@ -8,7 +8,7 @@ import { hexCenter, worldToHex } from '../src/world/hexgrid.js';
 import { RULES } from '../src/sim/rules.js';
 import { baseOf, createMatch } from '../src/sim/match.js';
 import { canPlace, footprint, orderPlace, propsUnder, syncPlacementGrid } from '../src/sim/structures.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const SPOT = { x: 112, z: 150 }; // free ground 50 m east of HQ 0
 const hex = (x, z) => { const { q, r } = worldToHex(x, z); return hexCenter(q, r); };

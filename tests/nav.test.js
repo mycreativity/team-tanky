@@ -6,7 +6,7 @@ import {
   speedAt, mudAt, regionAt, segmentClear, nearestDrivable,
 } from '../src/world/navgrid.js';
 import { findNavPath } from '../src/sim/navpath.js';
-import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
+import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
 
 // Ported from the hex-map tests: the same assertions on fixture levels. The default fixture
 // is open grass with the bay base at (90.4, 141) and the massif base at (389.6, 141); points are

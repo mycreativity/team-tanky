@@ -20,7 +20,7 @@ import { createHqs } from '../src/sim/hq.js';
 import { cardStateInto } from '../src/ui/build_mode.js';
 import { structureStatus } from '../src/ui/options_bar.js';
 import { capCount } from '../src/sim/structures.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
 
 const sited = (opts) => {

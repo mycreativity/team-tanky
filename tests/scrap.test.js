@@ -13,8 +13,8 @@ import { orderAuto, orderSalvage, salvageable, wreckValue } from '../src/sim/sal
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { context, checkLayout, refuseOverwrite, FAIR, PLATEAU, YARD_TWIN } from '../tools/scrap_layout.mjs';
-import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
-import { inflateNode } from './helpers/png_node.js';
+import { fixtureLevel, levelFiles } from '../tools/level_fixture.js';
+import { inflateNode } from '../tools/png_node.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const base = fixtureLevel();

@@ -9,7 +9,7 @@ import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
 const newMatch = () => createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1 });

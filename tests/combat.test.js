@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { amongTrees, effectiveRange, fireShell, hitChance, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from '../src/sim/plans.js';
-import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
+import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
 
 // ---------------------------------------------------------------------------
 // Helpers

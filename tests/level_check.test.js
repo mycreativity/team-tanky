@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkLevel, waterReport } from '../src/world/level_check.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 // The default fixture: bay base at (90.4, 141) with a deep pocket 45 m south of it, massif base
 // at (389.6, 141) with a 12 m rise 50 m north of it, open grass between them.

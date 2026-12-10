@@ -35,7 +35,7 @@ test('the selection yellow is not the attack-target colour', () => {
 
 // The view itself (needs three.js: the importmap's vendor copy, mapped by a loader hook).
 import { register } from 'node:module';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 

@@ -22,7 +22,7 @@ import { orderAttack } from '../src/sim/match.js';
 import { damageHq, hqId } from '../src/sim/hq.js';
 import { parseClientMessage } from '../src/net/protocol.js';
 import { giveWorkshop } from './helpers/workshop.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { LEVELS } from '../src/net/levels.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

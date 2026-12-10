@@ -12,7 +12,7 @@ import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
 import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';
 
 const level = fixtureLevel();

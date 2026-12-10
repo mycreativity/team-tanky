@@ -1,5 +1,5 @@
-// PNG helpers for the tests (Node only): an inflate for decodePng and a tiny PNG writer.
-// Not a test file itself.
+// PNG helpers for the tests and tools/level_fixture.js (Node only): an inflate for decodePng and a tiny PNG
+// writer. Not a test file itself.
 
 import zlib from 'node:zlib';
 

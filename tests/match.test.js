@@ -6,7 +6,7 @@ import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { unitNumber } from '../src/sim/unit_numbers.js';
-import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
+import { fixtureLevel, richLevel } from '../tools/level_fixture.js';
 
 // ---------------------------------------------------------------------------
 // Helpers

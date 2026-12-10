@@ -6,7 +6,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch, stepMatch } from '../src/sim/match.js';
 import { candidateHexes, canPlace } from '../src/sim/structures.js';
 import { createSandboxBuild } from '../src/ui/sandbox_build.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { giveWorkshop } from './helpers/workshop.js';
 
 function setup() {

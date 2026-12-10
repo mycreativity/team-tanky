@@ -9,7 +9,7 @@ import { blast, fireShell } from '../src/sim/combat.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { eventVisibleTo } from '../src/sim/vision.js';
 import { encodeFull, decodeFull } from '../src/net/protocol.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const flat = fixtureLevel();
 const ring = (n, cx, cz) => Array.from({ length: n }, (_, i) => ({ kind: 'pine_dense_a', x: cx + 3 * Math.cos(i), z: cz + 3 * Math.sin(i) }));
