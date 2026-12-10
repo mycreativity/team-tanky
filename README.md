@@ -194,7 +194,7 @@ tools/ai/.venv/bin/python ai/train_and_export.py tools/ai/data/*.jsonl          
 
   Adding a unit kind or action (stories 01-03): extend `bot_brain.js`, bump `SCHEMA_VERSION`, `node tools/ai/schema.mjs`, re-record, retrain, commit the new `.onnx`.
 
-  The model in the repository was retrained for issue #32 (money x1000, income 2500 a second) on the story 12 data recipe: island_03 seeds 1001-1090 with `--old`, island_03 1001-1040 and island_01,island_02 1001-1020 with the game's rules, 3 varied copies per tick (796 256 samples; holdout accuracy 0.9986, every action 0.979 or more; it agrees with the teacher on 1595/1595 macro ticks). The `money` input is money / 1 000 000, so it reads what money / 1000 read on the old scale (`SCHEMA_VERSION` unchanged); `SPARE`, the teacher's `RESERVE` and the bot's `REPAIR_RESERVE` are 50K.
+  The model in the repository was retrained for issue #32 (money x1000, income 2500 a second) on the story 12 data recipe: island_03 seeds 1001-1090 with `--old`, island_03 1001-1040 and island_01,island_02 1001-1020 with the game's rules, 3 varied copies per tick (796 256 samples; holdout accuracy 0.9986, every action 0.979 or more; it agrees with the teacher on 1595/1595 macro ticks). The `money` input is money / 1 000 000, so it reads what money / 1000 read on the old scale (`SCHEMA_VERSION` unchanged); `SPARE`, the teacher's `RESERVE` and the bot's `REPAIR_RESERVE` are 50K. Issue #90 (income rising from 2.5K/s to 4K/s over the match) needed no retraining: the model reads money and time as before, agrees with its teacher on 1596/1596 macro ticks, and passes the island_03 bar (19 / 29 with 12 base wins; the teacher 19 / 29 with 13, now `TEACHER_BASE`).
 
 ## Build a level
 
