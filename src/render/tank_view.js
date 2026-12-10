@@ -16,6 +16,11 @@
 // flag, a tank's turret band and roof plate) by its accent colour.
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
 // this material too.
+// Mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png, TEXCOORD_0; only the
+// kinds in tankMaskNames): on the painted parts R picks the camo tone (the paint, SIDES camo[0],
+// camo[1]), G darkens or lightens the markings (seams, grilles, chevrons), B wears the paint
+// towards bare steel; all under the mud, soot, char and memory looks. Without a mask (uHasMask 0:
+// the base, the structures, the other kinds) the plain paint as before.
 //
 // Pose (tank_pose.js): between the previous and the current sim step by `alpha`, standing on
 // and tilted with the ground under the hull's footprint. The turret is a world angle in the
@@ -140,6 +145,37 @@ export function tankModelNames() {
   return [...KINDS.flatMap((k) => [`tank_${k}`, `tank_${k}_far`]), ...SCRAP_KINDS.map((k) => `scrap_${k}`)];
 }
 
+/** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `tank_<kind>_mask` for the kinds with one. */
+const MASKED_KINDS = ['heavy'];
+export function tankMaskNames() {
+  return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => `tank_${k}_mask`);
+}
+
+const maskLoader = new THREE.TextureLoader();
+/**
+ * Loads the masks `names` (tankMaskNames): Map(name -> THREE.Texture|null). Data, not colour:
+ * linear (NoColorSpace), not flipped (glTF's UVs: v = 0 is the top row), alpha not
+ * premultiplied (A is the plates' channel), mipmapped. A mask that cannot be loaded warns and is
+ * null: its kind is drawn in the plain paint. `load(url)` is for the tests.
+ */
+export async function loadTankMasks(names = tankMaskNames(), load = (url) => maskLoader.loadAsync(url)) {
+  const textures = await Promise.all(names.map((n) => load(`./assets/models/${n}.png`).then((t) => {
+    t.flipY = false;
+    t.premultiplyAlpha = false;
+    t.colorSpace = THREE.NoColorSpace;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  }).catch((err) => {
+    console.warn(`tanks: mask ${n}.png could not be loaded (${err?.message || err}); drawn without camo`);
+    return null;
+  })));
+  return new Map(names.map((n, i) => [n, textures[i]]));
+}
+
 /** A scrap model's drawing parts: its one mesh `scrap` as the hull, no turret (`top` null); a box of the kind's size when the model is missing. */
 function scrapParts(model, kind) {
   let g = model?.parts.find((p) => p.name === 'scrap')?.geometry;
@@ -245,6 +281,7 @@ varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
 varying vec3 vTankPaint; // painted, fittings, flag (0 or 1 each; tanks.py _PART)
+varying vec2 vTankUv; // into the mask (TEXCOORD_0; (0, 0) on a model without one, unused there)
 `;
 
 const TANK_VERTEX_MAIN = /* glsl */ `
@@ -260,15 +297,27 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankL = transformed;
     vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
+    vTankUv = uv;
   }
 `;
 
+// The mask (Task 8): R's two smoothsteps (around 0.25 and 0.75: zone values 0, 0.5, 1), G's
+// darkest and lightest factor (0.5 = none), the bare steel B wears towards (linear, a multiplier
+// of the neutral vertex paint as the side paint is: tanks.py's check #b4b2aa) and how far.
+const CAMO_EDGE = ['0.15', '0.35', '0.65', '0.85'];
+const MARK_RANGE = ['0.8', '1.15'];
+const BARE_STEEL = '0.456, 0.445, 0.402';
+const WEAR_SHARE = '0.5';
 export const MEMORY_LOOK = '0.65'; // view constant: how far a remembered enemy (story 14) goes to a darker grey
 const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
 uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
+uniform sampler2D uMask; // the kind's mask (paint_mask.py): R camo zone, G markings, B wear, A plates
+uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
+uniform vec3 uCamo1, uCamo2; // the side's second and third camo tone (linear)
+varying vec2 vTankUv;
 uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
 uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in (a dither, no blending)
 uniform float uMemory; // fog memory (story 14): 1 a remembered enemy under the fog, drawn desaturated and darker
@@ -298,7 +347,19 @@ float wNoise(vec3 p) {
 const TANK_LIGHT = /* glsl */ `
   if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;
   vec3 tankN = normalize(vTankN);
-  diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (uPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
+  vec3 tankPaint = uPaint;
+  if (uHasMask > 0.5) {
+    // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
+    // filtering: the zones' borders ramp over a texel; the third tone always lies inside the
+    // second, so base to third passes the second), G's markings darker or lighter, B's wear
+    // towards bare steel.
+    vec4 mask = texture2D(uMask, vTankUv);
+    tankPaint = mix(tankPaint, uCamo1, smoothstep(${CAMO_EDGE[0]}, ${CAMO_EDGE[1]}, mask.r));
+    tankPaint = mix(tankPaint, uCamo2, smoothstep(${CAMO_EDGE[2]}, ${CAMO_EDGE[3]}, mask.r));
+    tankPaint *= mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g);
+    tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
+  }
+  diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   {
     float soot = 0.0;
@@ -344,11 +405,19 @@ const TANK_LIGHT = /* glsl */ `
 /**
  * One tank's (or a base's) material: vertex colours, the props' light, the paint of side `side`
  * (SIDES; THREE.Color converts the sRGB hex to linear), its own bake and mud uniforms, haze.
+ * `mask`: the kind's mask texture (loadTankMasks), which paints the camo tones (SIDES[side].camo),
+ * markings and wear on the painted parts; null (the bases, the structures, a kind without a
+ * mask): the plain paint, as before.
  */
-export function createTankMaterial(shared, side = 0) {
+export function createTankMaterial(shared, side = 0, mask = null) {
   const colours = SIDES[side] ?? SIDES[0];
+  const camo = colours.camo ?? [colours.paint, colours.paint];
   const own = {
     uPaint: { value: new THREE.Color(colours.paint) },
+    uMask: { value: mask },
+    uHasMask: { value: mask ? 1 : 0 },
+    uCamo1: { value: new THREE.Color(camo[0]) },
+    uCamo2: { value: new THREE.Color(camo[1]) },
     uFit: { value: new THREE.Color(colours.fittings) },
     uFlag: { value: new THREE.Color(colours.accent) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -668,7 +737,8 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {object} stage createStage's stage (addMover, shadows)
  * @param {object} level the Level (heights and bake under the tanks)
  * @param {Map<string, object|null>} models loadKitModel results by name (tankModelNames());
- *   a missing or null model is drawn as boxes
+ *   a missing or null model is drawn as boxes; and the masks by name (loadTankMasks; missing or
+ *   null: the plain paint)
  * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
@@ -755,11 +825,13 @@ export function createTankView(stage, level, models, opts = {}) {
     const name = `tank_${kind}`;
     const own = POD_KINDS.has(kind); // the gun pitches on its own: the crane jib, the Scorpion's pod
     let near = tankParts(models?.get(name), own), far = tankParts(models?.get(`${name}_far`), own);
+    let mask = models?.get(`${name}_mask`) ?? null; // loadTankMasks, in the same map
     if (!near || !far) {
       console.warn(`tanks: model ${!near ? name : `${name}_far`} is not available; ${name} tanks are drawn as boxes`);
       near = far = tankParts(placeholderModel(kind), own);
+      mask = null; // the boxes have no UVs
     }
-    kits.set(kind, { near, far, size: hullSize(near, kind) });
+    kits.set(kind, { near, far, size: hullSize(near, kind), mask });
   }
   for (const kind of SCRAP_KINDS) {
     const parts = scrapParts(models?.get(`scrap_${kind}`), kind);
@@ -786,7 +858,7 @@ export function createTankView(stage, level, models, opts = {}) {
   /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
   function buildTank(unit, burnt = false) {
     const kit = kits.get(unit.kind) ?? kits.get('light');
-    const material = createTankMaterial(shared, unit.side);
+    const material = createTankMaterial(shared, unit.side, kit.mask ?? null);
     if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
     if (burnt) material.userData.own.uChar.value = kit.scrap ? SCRAP_CHAR : 1;
     const lod = new THREE.LOD();
