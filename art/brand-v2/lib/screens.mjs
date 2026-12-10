@@ -43,17 +43,16 @@ export function screensPage(doc, dir) {
       doc.use(lib.button, col, 16, 68, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: dir.voice.bot }, size: { width: 228, sizingH: 'fixed' } });
       doc.use(lib.button, col, 16, 120, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Field manual' }, size: { width: 228, sizingH: 'fixed' } });
       doc.use(lib.button, col, 16, 168, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Settings' }, size: { width: 228, sizingH: 'fixed' } });
-      doc.use(lib.islandCard, s, 520, 196);
-      T('number', 'LINK ▮ 23 ms   ·   SERVER EU-W   ·   v0.94', { parent: s, x: 520, y: 24, size: 10, color: c['text-dim'] });
+
     } else if (dir.id === 'b') {
       scrim(s, 'left', 'f0');
       wordmark(doc, dir, s, 32, 96, { size: 1.15 });
       T('label', dir.voice.tagline, { parent: s, x: 36, y: 164, color: c['text-dim'] });
+      T('label', 'Tableland · 1 v 1 · up to 15 min', { parent: s, x: 36, y: 184, color: c.accent, size: 10 });
       doc.use(lib.button, s, 32, 214, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.play }, size: { height: 52, width: 232, sizingH: 'fixed' } });
       doc.use(lib.button, s, 32, 276, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: dir.voice.bot }, size: { width: 232, sizingH: 'fixed' } });
       doc.use(lib.button, s, 26, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'How to play' } });
       doc.use(lib.button, s, 150, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Settings' } });
-      doc.use(lib.islandCard, s, 520, 196);
     } else {
       // Dispatch: the photograph left, a paper column right
       const col = panel(doc, dir, s, 496, 0, 348, 390, { name: 'Column', solid: true });
@@ -66,15 +65,15 @@ export function screensPage(doc, dir) {
       doc.use(lib.button, col, 14, 322, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'How to play' } });
       doc.use(lib.button, col, 150, 322, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Settings' } });
       const cap = doc.frame({ parent: s, name: 'Caption', x: 20, y: 350, width: 440, height: 24, props: { fill: '#161616d9' } });
-      T('label', 'Above: the Tableland from the north, before the fighting.', { parent: cap, x: 10, y: 6, color: '#ece7dc', size: 10, case: 'original', tracking: '2%' });
+      T('label', 'Day 1. A convoy passes a burnt-out car on the coast road.', { parent: cap, x: 10, y: 6, color: '#ece7dc', size: 10, case: 'original', tracking: '2%' });
     }
   }
 
   // ---------------------------------------------------------------- 2 Loading
   {
-    const s = screen('Loading', dir.id === 'c' ? null : keyart ?? null);
-    doc.set(s, { fill: c.ground });
-    if (keyart && dir.id !== 'c') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#000000b3' } });
+    const s = screen('Loading', dir.id === 'a' ? img('tex-contour.jpg') : dir.id === 'b' ? keyart : img('tex-paper.jpg'));
+    if (dir.id === 'a') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#0a0d0ed9' } });
+    if (dir.id === 'b') doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: '#000000c7' } });
     mark(doc, dir, s, SW / 2 - 36, 92, 72, { onLight: dir.id === 'c' });
     const wm = wordmark(doc, dir, s, 0, 180, { size: 0.9, onLight: dir.id === 'c' });
     doc.set(wm, { x: dir.id === 'b' ? 285 : dir.id === 'a' ? 300 : 300 });

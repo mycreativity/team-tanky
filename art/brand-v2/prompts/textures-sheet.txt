@@ -1,0 +1,8 @@
+A square texture sheet for a game interface: a 2 by 2 grid of four separate material samples. Each sample fills its own equal square cell completely, edge to edge, photographed straight on from above under flat, even, shadowless studio light, with no perspective, no objects and no vignette. The four cells are separated by straight, wide gutters of flat pure magenta (#FF00FF), and the outer border is the same flat magenta; nothing crosses a gutter.
+
+Top left: dark gunmetal painted steel plate, satin finish, fine scratches and small chipped edges showing bright metal, very subtle.
+Top right: blackened, heat-scorched steel with soot streaks and faint brown-blue heat discolouration, dark overall.
+Bottom left: a dark charcoal surface with fine, thin, pale grey topographic contour lines that flow evenly across the whole cell like a terrain map; the lines are unlabelled, with no numbers or symbols.
+Bottom right: uncoated bone-white paper with subtle fibres and a fine even grain, very light overall.
+
+Each material has uniform detail across its cell, with nothing in the centre that draws the eye, so it can be used as a repeating background. No text, no lettering, no numbers, no logos, no watermark.

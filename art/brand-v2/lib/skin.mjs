@@ -50,12 +50,14 @@ export function panel(doc, dir, parent, x, y, w, h, { name = 'Panel', solid = fa
       fills: [{ type: 'linearGradient', stops: ['#30353a', '#1a1c1f'] }],
       cornerRadius: dir.radius.panel, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1.5, strokeAlign: 'outside', clip: false, ...(layout ?? {}),
     } });
-    doc.effect(p, { type: 'innerShadow', color: '#ffffff26', offset: [0, 1.5], radius: 0, spread: 0, visible: true, blend: 'normal' });
+    doc.step('image.place', { path: doc.asset('img/tex-gunmetal.jpg'), target: doc.ref(p), mode: 'fill' });
+    doc.effect(p, { type: 'innerShadow', color: '#ffffff2e', offset: [0, 1.5], radius: 0, spread: 0, visible: true, blend: 'normal' });
     doc.shadow(p, { y: 8, blur: 22, color: '#00000088' });
     return p;
   }
   // rule: paper card, heavy top rule, hairline frame
   const p = doc.frame({ parent, name, x, y, width: w, height: h, props: { fill, stroke: c.line, strokeWeight: 1, clip: false, ...(layout ?? {}) } });
+  doc.step('image.place', { path: doc.asset('img/tex-paper.jpg'), target: doc.ref(p), mode: 'fill' });
   doc.effect(p, { type: 'innerShadow', color: '#161616', offset: [0, 4], radius: 0, spread: 0, visible: true, blend: 'normal' });
   doc.shadow(p, { y: 4, blur: 14, color: '#00000055' });
   return p;
