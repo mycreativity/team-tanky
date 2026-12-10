@@ -40,11 +40,13 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402
 import tanks  # noqa: E402  (the shaders and the side paint)
+import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
+import buildings as bk  # noqa: E402  (the buildings' shape helpers: rounded blocks, sandbags, lamps)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
@@ -80,12 +82,49 @@ def concrete(tone=CONCRETE, ao_lo=0.5):
     return sh
 
 
+def rounded(pts, radii, seg):
+    """A closed polygon (x, z) with corner i rounded by radii[i] (a quadratic Bezier `seg` steps long between the points
+    radii[i] from the corner; 0: sharp); and the crease set for shapes.loft that keeps the straight sides flat and the curves
+    round (a point 1 cm out along each straight from a curve's ends, creased; sharp corners creased)."""
+    out, crease = [], set()
+    n = len(pts)
+    for i in range(n):
+        a, b, c = Vector(pts[i - 1]), Vector(pts[i]), Vector(pts[(i + 1) % n])
+        r = radii[i]
+        if r <= 0.0:
+            crease.add(len(out))
+            out.append(b)
+            continue
+        d1, d2 = (a - b).normalized(), (c - b).normalized()
+        p0, p1 = b + d1 * r, b + d2 * r
+        crease.add(len(out))
+        out.append(p0 + d1 * 0.01)
+        out += [(1 - s) ** 2 * p0 + 2 * (1 - s) * s * b + s * s * p1 for s in (k / seg for k in range(seg + 1))]
+        crease.add(len(out))
+        out.append(p1 + d2 * 0.01)
+    return [(p.x, p.y) for p in out], crease
+
+
+def slab_y(g, profile, ya, yb, part, shader, bevel=0.0, crease=None):
+    """A prism of the convex outline `profile` ((x, z) points) from y = ya to yb; with `bevel` its two end faces' edges
+    chamfered (soft bands). `crease`: shapes.loft's, None: every lengthwise edge sharp."""
+    def ring(pts, y):
+        return [Vector((x, y, z)) for x, z in pts]
+
+    crease = set(range(len(profile))) if crease is None else crease
+    if bevel <= 0.0:
+        return shapes.loft(g, [ring(profile, ya), ring(profile, yb)], part, shader, crease=crease)
+    inner = tanks.offset2d(profile, -bevel)
+    sections = [ring(inner, ya), ring(profile, ya + bevel), ring(profile, yb - bevel), ring(inner, yb)]
+    return tanks.loft_bands(g, sections, part, shader, soft=(0, 2), crease=crease)
+
+
 def plinth(g, far):
-    # the slab, sloped earth sides down to FOOT_DROP below the floor
-    add_hull(g, [Vector((sx * L, sy * W, 0.12)) for sx in (-1, 1) for sy in (-1, 1)]
-             + [Vector((sx * (L + 0.05), sy * (W + 0.05), -0.1)) for sx in (-1, 1) for sy in (-1, 1)], P_GROUND, concrete())
-    add_hull(g, [Vector((sx * (L + 0.05), sy * (W + 0.05), -0.1)) for sx in (-1, 1) for sy in (-1, 1)]
-             + [Vector((sx * (L + 0.9), sy * (W + 0.9), -FOOT_DROP)) for sx in (-1, 1) for sy in (-1, 1)], P_GROUND, concrete(EARTH, 0.6))
+    # the slab with a chamfered, round-cornered edge, sloped earth sides down to FOOT_DROP below the floor
+    r, k = (0.0, 1) if far else (0.3, 2)
+    bk.block(g, [(-FOOT_DROP, L + 0.9, W + 0.9, 0, 0), (-0.1, L + 0.05, W + 0.05, 0, 0)], P_GROUND, concrete(EARTH, 0.6), r, k, close_ends=False)
+    rings = [(-0.1, L + 0.05, W + 0.05, 0, 0), (0.07, L + 0.05, W + 0.05, 0, 0), (0.12, L, W, 0, 0)]
+    bk.block(g, rings[1:] if far else rings, P_GROUND, concrete(), r, k, soft=() if far else (1,))
     if far:
         return
     # apron markings: an edge line and a broad arrow towards the front
@@ -98,62 +137,83 @@ def plinth(g, far):
         board(g, (x, -2.3, 0.125), (x + 0.7, -2.95, 0.125), 0.2, 0.01, UP, P_METAL, mk)
 
 
+BLOCK_Y = (-W + 0.4, 1.6)  # the command block across (its -y end is the salvage door's wall, doors.js)
+BLOCK_X = (-L + 0.4, -0.2)  # its back and its front wall
+
+
 def command_block(g, far):
     pt = paint(grime=0.2, ao_lo=0.5)
-    y0, y1 = -W + 0.4, 1.6
-    x_back, x_front = -L + 0.4, -0.2
-    # the armoured block: vertical back and sides, a sloped front plate over a short wall, the
-    # roof falling from the back to the front
-    pts = []
-    for y in (y0, y1):
-        pts += [Vector((x_back, y, 0.12)), Vector((x_front, y, 0.12)), Vector((x_front, y, 1.25)), Vector((x_front - 1.3, y, ROOF - 0.1)),
-                Vector((x_back, y, ROOF))]
-    add_hull(g, pts, P_PAINT, pt)
-    # the door in the short front wall, a step
+    y0, y1 = BLOCK_Y
+    x_back, x_front = BLOCK_X
+    # the armoured block: vertical back and sides, a sloped front plate over a short wall, the roof falling from the back to the
+    # front; near, its upper edges rounded and its end walls' edges chamfered
+    outline = [(x_back, 0.12), (x_front, 0.12), (x_front, 1.25), (x_front - 1.3, ROOF - 0.1), (x_back, ROOF)]
+    if far:
+        slab_y(g, outline, y0, y1, P_PAINT, pt)
+    else:
+        prof, crease = rounded(outline, [0.0, 0.0, 0.18, 0.3, 0.22], 3)
+        slab_y(g, prof, y0, y1, P_PAINT, pt, bevel=0.07, crease=crease)
+    # the radio mast on the back corner (it sets the building's height)
+    mx, my = x_back + 0.6, y0 + 0.6
+    shapes.revolve(g, (mx, my, ROOF - 0.05), UP, [(0.16, 0.0), (0.05, 11.0 - ROOF + 0.05)], 6 if far else 10, P_METAL, metal(tanks.METAL_LIGHT))
+    if far:
+        return
+    mt = metal(tanks.METAL)
+    # the door in the short front wall: its frame, a canopy over it, a step
     box_at(g, (x_front + 0.03, -3.4, 0.68), (0.06, 1.2, 1.1), P_METAL, metal(DOOR))
-    box_at(g, (x_front + 0.35, -3.4, 0.17), (0.6, 1.6, 0.1), P_GROUND, concrete(CONCRETE_DARK))
-    # slit windows along the sloped front
+    for s in (-1, 1):
+        shapes.bevel_box(g, (x_front + 0.07, -3.4 + s * 0.7, 0.7), (0.14, 0.2, 1.16), P_METAL, mt, bevel=0.03)
+    shapes.bevel_box(g, (x_front + 0.3, -3.4, 1.36), (0.6, 1.7, 0.12), P_PAINT, pt, bevel=0.04)
+    shapes.bevel_box(g, (x_front + 0.35, -3.4, 0.17), (0.6, 1.6, 0.1), P_GROUND, concrete(CONCRETE_DARK), bevel=0.03)
+    # slit windows along the sloped front, each under a little visor
     rise = ROOF - 0.1 - 1.25
     slope = Vector((-1.3, 0.0, rise)).normalized()
     nrm = Vector((rise, 0.0, 1.3)).normalized()
-    for y in (-6.0, -1.0, 0.6) if not far else ():
+    rot = Matrix((slope, Vector((0, 1, 0)), nrm)).transposed()
+    for y in (-6.0, -1.0, 0.6):
         c = Vector((x_front, y, 1.25)) + slope * 1.35 + nrm * 0.02
         add_hull(g, [c + Vector((0, dy, 0)) + slope * ds for dy in (-0.6, 0.6) for ds in (-0.1, 0.1)]
-                 + [c + nrm * 0.03 + Vector((0, dy, 0)) + slope * ds for dy in (-0.6, 0.6) for ds in (-0.1, 0.1)], P_METAL,
-                 glow(tanks.GLASS))
-    # the radio mast on the back corner, with arms; it sets the building's height
-    mx, my = x_back + 0.6, y0 + 0.6
-    add_hull(g, [Vector((mx + dx, my + dy, ROOF)) for dx in (-0.22, 0.22) for dy in (-0.22, 0.22)]
-             + [Vector((mx + dx, my + dy, 11.0)) for dx in (-0.06, 0.06) for dy in (-0.06, 0.06)], P_METAL, metal(tanks.METAL_LIGHT))
-    if far:
-        return
+                 + [c + nrm * 0.03 + Vector((0, dy, 0)) + slope * ds for dy in (-0.6, 0.6) for ds in (-0.1, 0.1)], P_METAL, glow(tanks.GLASS))
+        shapes.bevel_box(g, c + slope * 0.16 + nrm * 0.08, (0.08, 1.45, 0.16), P_PAINT, pt, bevel=0.03, rot=rot)
+    # the mast's foot, its arms, three guy wires
+    shapes.bevel_box(g, (mx, my, ROOF + 0.15), (0.7, 0.7, 0.3), P_METAL, mt, bevel=0.05)
     for z, w in ((7.0, 1.6), (9.2, 1.1)):
-        box_at(g, (mx, my, z), (0.08, w, 0.08), P_METAL, metal(tanks.METAL))
-    box_at(g, (mx, my, ROOF + 0.15), (0.7, 0.7, 0.3), P_METAL, metal(tanks.METAL))
-    # roof: a hatch, a vent unit, a sandbag ring with a periscope
-    box_at(g, (x_back + 1.6, -1.8, ROOF - 0.12), (0.9, 0.9, 0.22), P_PAINT, pt)
-    box_at(g, (x_back + 1.4, -4.2, ROOF + 0.05), (1.0, 1.4, 0.5), P_METAL, metal(tanks.METAL))
-    for k in range(4):
-        board(g, (x_back + 1.0, -4.85 + k * 0.42, ROOF + 0.31), (x_back + 1.8, -4.85 + k * 0.42, ROOF + 0.31), 0.08, 0.02, UP, P_METAL,
-              metal(tanks.GRILLE))
+        shapes.tube(g, (mx, my - w / 2, z), (mx, my + w / 2, z), 0.04, 6, P_METAL, mt)
+    for gx, gy in ((x_back + 2.4, y0 + 0.4), (x_back + 0.4, y0 + 2.6), (x_back + 2.2, y0 + 2.4)):
+        shapes.tube(g, (mx, my, 8.4), (gx, gy, ROOF - 0.02 - 0.06 * (gx - x_back)), 0.015, 4, P_METAL, metal(DOOR))
+    # roof: a round hatch, a vent unit with its fan cowl (its grille is for the mask), two mushroom vents
+    shapes.revolve(g, (x_back + 1.6, -1.8, ROOF - 0.12), UP, [(0.45, 0.0), (0.45, 0.14), (0.4, 0.2)], 16, P_PAINT, pt)
+    shapes.bevel_box(g, (x_back + 1.4, -4.2, ROOF + 0.05), (1.0, 1.4, 0.5), P_METAL, mt, bevel=0.06)
+    shapes.revolve(g, (x_back + 1.4, -4.2, ROOF + 0.28), UP, [(0.42, 0.0), (0.42, 0.12), (0.36, 0.16)], 16, P_METAL, metal(tanks.GRILLE))
+    for vy in (-6.6, -2.8):
+        shapes.revolve(g, (x_back + 0.7, vy, ROOF - 0.08), UP, [(0.15, 0.0), (0.15, 0.3, True), (0.28, 0.35), (0.28, 0.41), (0.16, 0.48)], 14, P_METAL, mt)
 
 
 LAUNCHER = (-3.4, 0.0, ROOF - 0.24)  # pivot on the command block's roof (sim MOUNT u, v; roof height there)
 
 
 def launcher(far):
-    """The rocket launcher in base coordinates (the node origin is LAUNCHER): a turntable, a yoke
-    and a housing with two tubes pointing forward and up."""
+    """The rocket launcher in base coordinates (the node origin is LAUNCHER): a turntable, a yoke, a rounded housing with two
+    tubes pointing forward and up."""
     g = Geo()
-    px, py, pz = LAUNCHER
+    p = Vector(LAUNCHER)
     pt = paint(grime=0.2, ao_lo=0.5)
     mt = metal(tanks.METAL)
-    cyl(g, (px, py, pz - 0.05), (px, py, pz + 0.3), 0.75, 0.7, 6 if far else 10, P_METAL, metal(tanks.METAL_LIGHT))
-    box_at(g, (px - 0.1, py, pz + 0.75), (1.3, 1.2, 0.7), P_PAINT, pt)
+    lite = metal(tanks.METAL_LIGHT)
+    tip = Vector((2.0, 0.0, 0.8))
+    if far:
+        shapes.revolve(g, p - Vector((0, 0, 0.05)), UP, [(0.75, 0.0), (0.7, 0.35)], 8, P_METAL, lite)
+        box_at(g, (p.x - 0.1, p.y, p.z + 0.75), (1.3, 1.2, 0.7), P_PAINT, pt)
+        for dy in (-0.32, 0.32):
+            shapes.tube(g, (p.x - 0.5, p.y + dy, p.z + 0.95), Vector((p.x - 0.5, p.y + dy, p.z + 0.95)) + tip, 0.2, 5, P_METAL, mt)
+        return g
+    shapes.revolve(g, p - Vector((0, 0, 0.05)), UP, [(0.75, 0.0), (0.75, 0.24), (0.7, 0.3, True), (0.55, 0.35)], 20, P_METAL, lite)
+    shapes.loft(g, bk.x_rings([(-0.75, 0.52, 0.3, 0.75), (-0.62, 0.6, 0.36, 0.75), (0.42, 0.6, 0.36, 0.75), (0.55, 0.52, 0.3, 0.75)], 16, 3.0, p),
+                P_PAINT, pt, crease=set())
     for dy in (-0.32, 0.32):
-        cyl(g, (px - 0.5, py + dy, pz + 0.95), (px + 1.5, py + dy, pz + 1.75), 0.2, 0.2, 5 if far else 8, P_METAL, mt)
-        if not far:
-            cyl(g, (px + 1.5, py + dy, pz + 1.75), (px + 1.55, py + dy, pz + 1.77), 0.14, 0.14, 8, P_METAL, metal(DOOR))
+        b = Vector((p.x - 0.5, p.y + dy, p.z + 0.95))
+        shapes.revolve(g, b, tip, [(0.2, 0.0), (0.2, tip.length), (0.14, tip.length + 0.03, True)], 14, P_METAL, mt, cap_bottom=True, cap_top=False)
+        shapes.revolve(g, b, tip, [(0.14, tip.length + 0.03)], 14, P_METAL, metal(DOOR))
     return g
 
 
@@ -162,31 +222,35 @@ def vehicle_bay(g, far):
     y0, y1 = 2.2, W - 0.4
     xb, xf = -L + 0.4, 0.6
     t = 0.35
-    box_at(g, ((xb + xb + t) / 2, (y0 + y1) / 2, (BAY_BACK + 0.12) / 2), (t, y1 - y0, BAY_BACK - 0.12), P_PAINT, pt)  # back wall
-    for y in (y0 + t / 2, y1 - t / 2):
-        add_hull(g, [Vector((x, y + dy, 0.12)) for x in (xb, xf) for dy in (-t / 2, t / 2)]
-                 + [Vector((xb, y + dy, BAY_BACK + 0.02)) for dy in (-t / 2, t / 2)] + [Vector((xf, y + dy, BAY_FRONT_TOP + 0.05)) for dy in (-t / 2, t / 2)], P_PAINT, pt)
-    # the roof slab, falling to the front, overhanging it
-    add_hull(g, [Vector((xb - 0.1, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (BAY_BACK, BAY_BACK + 0.22)]
-             + [Vector((xf + 0.5, y, z)) for y in (y0 - 0.15, y1 + 0.15) for z in (BAY_FRONT_TOP, BAY_FRONT_TOP + 0.2)], P_PAINT, pt)
-    if far:
-        box_at(g, (xb + t + 0.02, (y0 + y1) / 2, (BAY_FRONT_TOP + 0.12) / 2), (0.02, y1 - y0 - 2 * t, BAY_FRONT_TOP - 0.12), P_METAL, metal(DOOR))
-        return
-    # the dark inside: a back panel and the floor's oil-stained concrete
+    bev = 0.0 if far else 0.05
+    # the back wall, the side walls (their tops falling to the front), the roof slab overhanging the front
+    slab_y(g, [(xb, 0.12), (xb + t, 0.12), (xb + t, BAY_BACK), (xb, BAY_BACK)], y0, y1, P_PAINT, pt, bev)
+    side = [(xb, 0.12), (xf, 0.12), (xf, BAY_FRONT_TOP + 0.05), (xb, BAY_BACK + 0.02)]
+    for ya in (y0, y1 - t):
+        slab_y(g, side, ya, ya + t, P_PAINT, pt, bev)
+    slab_y(g, [(xb - 0.1, BAY_BACK), (xf + 0.5, BAY_FRONT_TOP), (xf + 0.5, BAY_FRONT_TOP + 0.2), (xb - 0.1, BAY_BACK + 0.22)],
+           y0 - 0.15, y1 + 0.15, P_PAINT, pt, 0.0 if far else 0.06)
+    # the dark inside
     box_at(g, (xb + t + 0.02, (y0 + y1) / 2, (BAY_FRONT_TOP + 0.12) / 2), (0.02, y1 - y0 - 2 * t, BAY_FRONT_TOP - 0.12), P_METAL, metal(DOOR))
+    if far:
+        return
     box_at(g, ((xb + xf) / 2, (y0 + y1) / 2, 0.125), (xf - xb - t, y1 - y0 - 2 * t, 0.01), P_GROUND, concrete(CONCRETE_DARK))
-    # crates (the side's fittings colour) and drums along the outer wall, a lamp over the bay
+    # crates (the side's fittings colour) and drums along the outer wall, a lamp under the roof's front
     fit = paint(grime=0.0, ao_lo=0.5)
     for i, (x, y, s) in enumerate(((-3.6, y1 - 0.9, 1.0), (-2.5, y1 - 0.85, 0.8), (-3.5, y1 - 0.95, 0.7))):
         z = 0.12 + s / 2 + (1.0 if i == 2 else 0.0)
-        box_at(g, (x, y, z), (s, s, s), P_FIT, fit)
+        shapes.bevel_box(g, (x, y, z), (s, s, s), P_FIT, fit, bevel=0.05)
     for k in range(3):
-        cyl(g, (-1.2 + k * 0.7, y1 - 0.7, 0.12), (-1.2 + k * 0.7, y1 - 0.7, 1.0), 0.3, 0.3, 8, P_METAL, metal(hexc("#4f5a3e")))
-    box_at(g, (xf + 0.2, (y0 + y1) / 2, BAY_FRONT_TOP - 0.05), (0.2, 0.5, 0.14), P_METAL, glow(tanks.LAMP))
+        shapes.revolve(g, (-1.2 + k * 0.7, y1 - 0.7, 0.12), UP, [(0.29, 0.0), (0.3, 0.04), (0.3, 0.84), (0.28, 0.88)], 16, P_METAL,
+                       metal(hexc("#4f5a3e")))
+    bk.lamp(g, (xf + 0.25, (y0 + y1) / 2, BAY_FRONT_TOP - 0.02))
+
+
+JERSEY = [(0.32, 0.0), (0.3, 0.08), (0.14, 0.3), (0.12, 0.8), (-0.12, 0.8), (-0.14, 0.3), (-0.3, 0.08), (-0.32, 0.0)]  # (y, z)
 
 
 def barriers(g, far):
-    # concrete barriers along the apron's sides, sandbag walls at the front corners
+    # concrete jersey barriers along the apron's sides, sandbag walls at the block's door and the bay's corner, a floodlight
     cs = concrete()
     if far:
         for side in (1, -1):
@@ -196,40 +260,47 @@ def barriers(g, far):
         y = side * (W - 0.35)
         for k in range(3):
             x = 1.2 + k * 1.85
-            add_hull(g, [Vector((x + dx, y + dy, 0.12)) for dx in (-0.8, 0.8) for dy in (-0.32, 0.32)]
-                     + [Vector((x + dx, y + dy, 0.92)) for dx in (-0.8, 0.8) for dy in (-0.12, 0.12)], P_GROUND, cs)
-    # sandbags: courses of rounded bags in front of the block's door, an L at the bay's corner
+            secs = []
+            for dx, sc in ((-0.8, 0.85), (-0.76, 1.0), (0.76, 1.0), (0.8, 0.85)):
+                secs.append([Vector((x + dx, y + py * sc, 0.12 + pz * (0.97 if sc < 1 else 1.0))) for py, pz in JERSEY])
+            tanks.loft_bands(g, secs, P_GROUND, cs, soft=(0, 2), crease={0, 7})
     sb = concrete(SANDBAG, 0.45)
     for (x0, y0, x1, y1) in ((0.9, -5.2, 0.9, -1.8), (1.2, 2.0, 2.6, 2.0)):
         n = max(2, int(round(math.hypot(x1 - x0, y1 - y0) / 0.62)))
+        d = Vector((x1 - x0, y1 - y0, 0)).normalized()
         for row in range(3):
             for i in range(n - (row % 2)):
                 t = (i + 0.5 * (row % 2) + 0.5) / n
-                c = Vector((lerp(x0, x1, t), lerp(y0, y1, t), 0.24 + row * 0.22))
-                d = Vector((x1 - x0, y1 - y0, 0)).normalized()
-                s = Vector((-d.y, d.x, 0))
-                add_hull(g, [c + d * dx + s * dy + Vector((0, 0, dz)) for dx in (-0.29, 0.29) for dy in (-0.2, 0.2) for dz in (-0.1, 0.1)]
-                         + [c + d * dx * 0.8 + s * dy * 0.8 + Vector((0, 0, 0.12)) for dx in (-0.29, 0.29) for dy in (-0.2, 0.2)], P_GROUND, sb)
+                bk.sandbag(g, Vector((lerp(x0, x1, t), lerp(y0, y1, t), 0.23 + row * 0.21)), d, 0.6, 0.4, 0.23, P_GROUND, sb)
+    # a floodlight on a post at the apron's other front corner, looking back over it
+    fx, fy = L - 0.5, W - 1.0
+    shapes.revolve(g, (fx, fy, 0.12), UP, [(0.1, 0.0), (0.07, 5.2)], 8, P_METAL, metal(tanks.METAL_LIGHT))
+    lamp_at = Vector((fx - 0.15, fy, 5.3))
+    shapes.revolve(g, lamp_at, Vector((-1.0, 0.0, -0.6)), [(0.14, -0.2), (0.26, 0.0), (0.28, 0.06, True), (0.22, 0.06)], 12, P_METAL,
+                   metal(tanks.METAL), cap_bottom=True, cap_top=False)
+    shapes.revolve(g, lamp_at, Vector((-1.0, 0.0, -0.6)), [(0.22, 0.06)], 12, P_METAL, glow(tanks.LAMP))
 
 
 def flag(g, far):
     # the pole at the apron's front corner, the flag flying to the side
     px, py = L - 0.5, -W + 1.0
     top = 7.2
-    box_at(g, (px, py, (0.12 + top) / 2), (0.12, 0.12, top - 0.12), P_METAL, metal(tanks.METAL_LIGHT))
+    lite = metal(tanks.METAL_LIGHT)
+    shapes.revolve(g, (px, py, 0.12), UP, [(0.07, 0.0), (0.05, top - 0.12)], 6 if far else 10, P_METAL, lite)
+    if not far:
+        shapes.revolve(g, (px, py, 0.12), UP, [(0.22, 0.0), (0.22, 0.12), (0.16, 0.18)], 12, P_METAL, metal(tanks.METAL))
+        shapes.revolve(g, (px, py, top), UP, [(0.08, 0.0), (0.1, 0.06), (0.06, 0.15)], 10, P_METAL, lite)
     fl = paint(grime=0.0, ao_lo=0.85)
     zt, zb = top - 0.1, top - 1.3
-    pts = []
-    for k in range(4 if far else 7):
-        t = k / (3 if far else 6)
+    m = 4 if far else 9
+    secs = []
+    for k in range(m):
+        t = k / (m - 1)
         y = py + 0.08 + t * 2.0
         x = px + 0.12 * math.sin(t * math.pi * 1.5)
-        pts.append([Vector((x, y, zt)), Vector((x, y, zb - 0.05 * t))])
-    for a, b in zip(pts[:-1], pts[1:]):
-        quad = a + b
-        add_box(g, [quad[0] + Vector((-0.02, 0, 0)), quad[2] + Vector((-0.02, 0, 0)), quad[3] + Vector((-0.02, 0, 0)), quad[1] + Vector((-0.02, 0, 0)),
-                    quad[0] + Vector((0.02, 0, 0)), quad[2] + Vector((0.02, 0, 0)), quad[3] + Vector((0.02, 0, 0)), quad[1] + Vector((0.02, 0, 0))],
-                P_FLAG, fl)
+        lo = zb - 0.05 * t
+        secs.append([Vector((x - 0.02, y, zt)), Vector((x - 0.02, y, lo)), Vector((x + 0.02, y, lo)), Vector((x + 0.02, y, zt))])
+    shapes.loft(g, secs, P_FLAG, fl, crease={0, 1, 2, 3})
 
 
 def build(far):
@@ -241,8 +312,8 @@ def build(far):
     flag(g, far)
     lg = launcher(far)
     kit.finalize([g, lg], 0.12, 2.0)
-    tanks.unjitter(g)
-    tanks.unjitter(lg)
+    tanks.unjitter(g, every=True)
+    tanks.unjitter(lg, every=True)
     return g, lg
 
 
@@ -325,9 +396,51 @@ def run(cam=None, render=None):
     return ok
 
 
+TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in kit.ARGS else 212.0)  # the step renders' turn (-- --turn <degrees>)
+
+
+def save_blend(path, cam=None):
+    """A .blend of the HQ for a look in Blender: the near model (left) and the far one (right) in the side 0 paint, the 3D views
+    in solid shading with the vertex colours shown. With `cam`, a render of the step next to it (the same name, .png), turned TURN."""
+    sides = tanks.side_colours()
+
+    def place(prefix, turn):
+        objs = []
+        for far, dx in ((False, -10.0), (True, 10.0)):
+            base, lg = built(far)
+            row = [tanks.make_object_painted(prefix + ("far_" if far else "near_") + "base", base, Vector((0, 0, 0)), sides[0]),
+                   tanks.make_object_painted(prefix + ("far_" if far else "near_") + "launcher", lg, Vector(LAUNCHER), sides[0])]
+            for o in row:
+                if turn:
+                    o.location = Matrix.Rotation(TURN, 3, "Z") @ o.location
+                    o.rotation_euler = (0.0, 0.0, TURN)
+                o.location.x += dx
+            objs += row
+        return objs
+
+    if cam is not None:
+        objs = place("r_", True)
+        bpy.context.view_layer.update()
+        kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900), margin=1.06)
+        kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
+        kit.remove_objects(objs)
+    place("", False)
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "VIEW_3D":
+                    space.shading.type = "SOLID"
+                    space.shading.color_type = "VERTEX"
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
+
+
 def main():
     cam = kit.setup_scene()
-    if not run(cam):
+    ok = run(cam)
+    if "--save-blend" in kit.ARGS:  # -- --save-blend <path>: the built HQ in a .blend, a render next to it
+        save_blend(kit.ARGS[kit.ARGS.index("--save-blend") + 1], cam)
+    if not ok:
         raise SystemExit(1)
 
 
