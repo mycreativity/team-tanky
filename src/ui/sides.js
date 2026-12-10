@@ -3,6 +3,11 @@
 //   paint     the hull, turret and gun paint (src/render/tank_view.js multiplies the models'
 //             neutral paint by it; the base's walls too)
 //   fittings  the stowage boxes, racks and jerrycans
+//   camo      the second and third camo tone (the first is the paint; the third sits inside the
+//             second): a darker and a muted/lighter tone within 25 degrees of the paint's hue, so the
+//             sides stay apart by colour; averaged by area (50 / 30 / 20 %) side 1 stays at least 1.6
+//             in luminance ratio above side 0 (tests/sides.test.js). Side 0: dark blue-green, grey-
+//             green; side 1: red-brown, sandy ochre
 //   mark      SIDE_COLOR: the rings, point marks, meters, pips and edge markers, a lighter
 //             version of the paint that still reads as a thin ring on grass (written to the
 //             screen as it is)
@@ -16,8 +21,8 @@
 // luminance ratio between them). tools/blender/kit/tanks.py reads this table for its check images.
 
 export const SIDES = [
-  { paint: '#375a66', fittings: '#5f6638', mark: '#7fb3bd', accent: '#5cc8ff' },
-  { paint: '#b85c3c', fittings: '#56392a', mark: '#c0612f', accent: '#ffeb99' },
+  { paint: '#375a66', fittings: '#5f6638', mark: '#7fb3bd', accent: '#5cc8ff', camo: ['#223a43', '#5f7c7c'] },
+  { paint: '#b85c3c', fittings: '#56392a', mark: '#c0612f', accent: '#ffeb99', camo: ['#7c4130', '#d0a564'] },
 ];
 
 export const SIDE_COLOR = SIDES.map((s) => s.mark);

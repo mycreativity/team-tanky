@@ -45,6 +45,26 @@ test('sides: the paints and the marks differ in lightness (luminance ratio at le
   for (const s of SIDES) assert.ok(luminance(s.mark) > luminance(s.paint), `${s.mark} lighter than ${s.paint}`);
 });
 
+test('sides: camo tones stay in the side hue family and keep the sides apart in average lightness', () => {
+  const hueOf = (hex) => {
+    const [r, g, b] = [16, 8, 0].map((k) => ((parseInt(hex.slice(1), 16) >> k) & 255) / 255);
+    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    return (d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+  };
+  const apart = (a, b) => Math.min(Math.abs(hueOf(a) - hueOf(b)), 360 - Math.abs(hueOf(a) - hueOf(b)));
+  for (const s of SIDES) {
+    assert.equal(s.camo.length, 2);
+    for (const c of s.camo) {
+      assert.match(c, /^#[0-9a-f]{6}$/i);
+      assert.ok(apart(c, s.paint) <= 25, `${c} hue ${apart(c, s.paint).toFixed(0)} from ${s.paint}`);
+    }
+  }
+  // area-weighted average luminance (paint 50 %, camo[0] 30 %, camo[1] 20 %)
+  const avg = (s) => 0.5 * luminance(s.paint) + 0.3 * luminance(s.camo[0]) + 0.2 * luminance(s.camo[1]);
+  const r = (avg(SIDES[1]) + 0.05) / (avg(SIDES[0]) + 0.05);
+  assert.ok(r >= 1.6, `camo-averaged luminance ratio ${r.toFixed(2)}, side 0 darker`);
+});
+
 test('style.css --you and --enemy mirror SIDE_COLOR', async () => {
   const css = (await import('node:fs')).readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   assert.equal(css.match(/--you:\s*(#[0-9a-f]{6})/i)[1].toLowerCase(), SIDE_COLOR[0]);
