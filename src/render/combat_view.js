@@ -3,7 +3,7 @@
 // events), so the sandbox and the online game (Task 9, the server's snapshots) draw
 // the same way; nothing here reads the match object.
 //
-// The look (art/LOOK_AND_FEEL.md, boards r4-A and r6-B; anti-goals: no cartoon effects, no
+// The look (wiki Art-Look-And-Feel, boards r4-A and r6-B; anti-goals: no cartoon effects, no
 // comic flashes, no bouncing debris):
 //   - A shell is a small dark slug with a short faint trail behind it, flying in a straight
 //     line from its muzzle to its end over its flight time (combat_fx.js tracerAt). Widths

@@ -6,8 +6,8 @@ import {
   propColliders, sampleHeight, sampleNormal, raycastLevel,
 } from '../src/world/level.js';
 import { TANK_RADIUS, buildNavGrid, segmentClear, speedAt, regionAt, mudAt } from '../src/world/navgrid.js';
-import { inflateNode, writePng, splitIdat } from './helpers/png_node.js';
-import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
+import { inflateNode, writePng, splitIdat } from '../tools/png_node.js';
+import { fixtureLevel, levelFiles } from '../tools/level_fixture.js';
 
 // ---------------------------------------------------------------------------
 // Helpers

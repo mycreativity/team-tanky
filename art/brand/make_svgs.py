@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the draft brand SVGs of art/BRAND.md into art/brand/: the Team Tanky mark (app icon),
+"""Writes the draft brand SVGs of wiki Art-Brand into art/brand/: the Team Tanky mark (app icon),
 the mark glyph alone, the Host's eye, and the wordmark outlined from Rubik Dirt for dark and
 light grounds.
 Run: python3 art/brand/make_svgs.py (needs fontTools). Kerning is not applied (the font's

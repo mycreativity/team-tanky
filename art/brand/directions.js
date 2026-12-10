@@ -899,7 +899,7 @@ const G = {
 
 const DIR_G = {
   id: 'g', key: 'Round 3', title: 'Arena Island', mockScale: 1,
-  promptsNote: 'Image prompts for the owner: <code>art/prompts/arena-factions.md</code> (alien units, Strays, a salvage cache, the improved Home Team) and <code>art/prompts/alien-leftovers.md</code>, section E (the Podium, the pylons, the Host).', tone: 'cheerful 50 / dystopian 50, friendlier',
+  promptsNote: 'Image prompts for the owner: <code>wiki Art-Prompt-Arena-Factions</code> (alien units, Strays, a salvage cache, the improved Home Team) and <code>wiki Art-Prompt-Alien-Leftovers</code>, section E (the Podium, the pylons, the Host).', tone: 'cheerful 50 / dystopian 50, friendlier',
   idea: 'The chosen mix. E\'s colours (studio black glass, show lime), F\'s glow on edges and lights, D\'s rounded shapes, and hand-made touches: worn rounded lettering, marker scribbles, stickers. The island itself is the arena, and the invaders broadcast the fight home as a show.',
   story: 'They came from another planet, and they did not leave. The invaders fenced off the island, set up their cameras and turned it into an arena: the war for Earth, broadcast home as a show. The Host, their polite floating eye, presents it to both sides with the same cheerful voice; it does not care who wins, only that the crowd keeps watching. The humans are the Home Team: ordinary people whose machines grew better over the years, fighting for their own ground. The invaders are the Away Team. And between them roam the Strays: machines and creatures the first wave left behind, gone feral, asleep on the salvage until somebody comes close. Dystopian, because it is a real invasion; cheerful, because everybody is on television.',
   leftovers: [
@@ -992,9 +992,9 @@ function roundThree() {
         <br>They leave scorch marks and creep instead of tracks. Today's screens still show them as the rust tanks.</p></div>
       <div><p><b>The Strays (neutral).</b> Round, almost cute: bone-white shells, one big closed eye, stubby legs or a hover glow underneath. Two kinds: the <b>Puff</b>, a floating drone the size of a sheep that sleeps with its shell shut and zaps when woken, and the <b>Trundle</b>, a pill-bug crawler that sleeps rolled into a ball and rams when it unrolls. They sleep on the salvage caches and wake when any unit comes close; they attack whoever woke them. In a duel they are the hazard around the prize.</p></div>
     </div>
-    <p class="small"><b>Today versus later:</b> the game today shows two tank sides. The alien units and the Strays are a future game-design step; until then the Away Team is drawn as the rust tanks and wears the orange side colour, so this brand works on today's screens as they are. Image prompts for the units, the Strays and the arena: <code>art/prompts/arena-factions.md</code>.</p>
+    <p class="small"><b>Today versus later:</b> the game today shows two tank sides. The alien units and the Strays are a future game-design step; until then the Away Team is drawn as the rust tanks and wears the orange side colour, so this brand works on today's screens as they are. Image prompts for the units, the Strays and the arena: <code>wiki Art-Prompt-Arena-Factions</code>.</p>
     <h3>Colour-vision check of the three factions</h3>${cvdBlock([d.fleet, d.mount, '#ece6d6'])}
-    <p class="small">Round 3's files were replaced in round 4: the Arena Island wordmark is gone, and its mark, the Host's eye, lives on as <code>host.svg</code> (shown with the round-4 files above). Round 3's rules are in the git history of <code>art/BRAND.md</code>.</p>`;
+    <p class="small">Round 3's files were replaced in round 4: the Arena Island wordmark is gone, and its mark, the Host's eye, lives on as <code>host.svg</code> (shown with the round-4 files above). Round 3's rules are in the git history of <code>wiki Art-Brand</code>.</p>`;
   document.getElementById('round3').innerHTML = `<div class="row3 r3small">${['start', 'match', 'end'].map((k, i) => fit(d, G[k](d, 'fleet'), { s: 0.48, bg: ['bg-wide', 'bg-fight', 'bg-after'][i] })).join('')}</div>
     <details class="r1"><summary>Show round 3 in full</summary>${direction(d).replace('<div class="facts">', `${units}<div class="facts">`)}</details>`;
 }
@@ -1089,7 +1089,7 @@ const DIR_H = {
   },
   pipsFor: (name, color, side) => factionPips(name, color, side),
   endCols: [['BLUEJACKETS', '#8aa4bd'], ['BROOD', '#ff7a3d']],
-  promptsNote: 'Image prompts for the owner (Gemini): <code>art/prompts/team-tanky-key-art.md</code>: a character sheet and a tank line-up per faction, the team photo, the start-screen key art, the app icon and the logo.',
+  promptsNote: 'Image prompts for the owner (Gemini): <code>wiki Art-Prompt-Team-Tanky-Key-Art</code>: a character sheet and a tank line-up per faction, the team photo, the start-screen key art, the app icon and the logo.',
   idea: 'Team Tanky, in the round-3 look: studio black glass and show lime, a soft glow, rounded shapes, worn hand-made lettering, stickers and scribbles. Every player picks one of three factions, and each faction has its own tanks: the people of the island, the alien invaders, and the machines the invasion left behind. The island is the arena; the Host presents the fight.',
   story: 'The invasion came, and then it turned into something stranger: a show. A floating eye nobody admits to building, the Host, fenced off the island, set up its cameras and declared it the arena. Now three teams fight there for the crowd. The Bluejackets are the people of the island in tanks grown from today\'s. The Brood are the invaders, in tanks they grew instead of built. The Strays are the machines the first wave left behind, who woke up, patched themselves together and joined in. Dystopian, because it all started with an invasion; cheerful, because everybody is on television and everybody wants to win. Together, on the poster, they are Team Tanky.',
   leftovers: [
@@ -1167,7 +1167,7 @@ function roundFour() {
       <figure class="dark"><img src="./wordmark-dark.svg" alt="Wordmark on dark" /><figcaption>wordmark-dark.svg</figcaption></figure>
       <figure><img src="./wordmark-light.svg" alt="Wordmark on light" /><figcaption>wordmark-light.svg</figcaption></figure>
     </div>
-    <p class="small">The wordmarks are outlined from Rubik Dirt. The full rules, tokens and string table are in <code>art/BRAND.md</code>.</p>`;
+    <p class="small">The wordmarks are outlined from Rubik Dirt. The full rules, tokens and string table are in <code>wiki Art-Brand</code>.</p>`;
   document.getElementById('round4').innerHTML = direction(d).replace('<div class="facts">', `${units}<div class="facts">`);
 }
 
@@ -1231,7 +1231,7 @@ function direction(d) {
     <p>${d.idea}${d.tone ? `<span class="tone">${d.tone}</span>` : ''}</p>
     ${d.story ? `<div class="story"><h3>Story</h3><p>${d.story}</p>
       <h3>What the visitors left</h3><ul>${d.leftovers.map(([n, t]) => `<li><b>${n}</b>: ${t}.</li>`).join('')}</ul>
-      <p class="small">These live in the story and the interface only; the island and tanks on screen stay as they are. ${d.promptsNote || `Image and model prompts for the owner: <code>art/prompts/alien-leftovers.md</code>, section ${d.key}.`}</p>
+      <p class="small">These live in the story and the interface only; the island and tanks on screen stay as they are. ${d.promptsNote || `Image and model prompts for the owner: <code>wiki Art-Prompt-Alien-Leftovers</code>, section ${d.key}.`}</p>
       <h3>Which look-and-feel rules it bends</h3><ul class="bends">${d.bends.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : ''}
     <div class="facts">
       <div><h3>Name</h3>${d.names.map(([n, why]) => `<p><b>${n}</b>: ${why}</p>`).join('')}</div>
@@ -1292,7 +1292,7 @@ async function main() {
   compare('compare1', DIRS, 0.48);
   document.getElementById('directions1').innerHTML = DIRS.map(direction).join('');
   const pictures = ['bg-wide', 'bg-fight', 'bg-after'].map((n) => { const i = new Image(); i.src = `./img/${n}.jpg`; return i.decode(); });
-  // The chosen families only (BRAND.md); the other rounds' fonts were removed, so those mockups show in a fallback font.
+  // The chosen families only (wiki Art-Brand); the other rounds' fonts were removed, so those mockups show in a fallback font.
   const faces = ['700 24px Nunito', '800 24px Nunito', '700 24px "Space Mono"', '24px "Rubik Dirt"', '24px "Caveat Brush"'];
   await Promise.all([...faces.map((f) => document.fonts.load(f)), ...pictures]);
   await document.fonts.ready;

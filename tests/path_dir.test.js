@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { PATH_BINS, encodePathDir, decodePathDir, samplePathDir, pathBins, pathUv } from '../src/world/path_dir.js';
 import { buildLevel, parseLevelJson, GROUND } from '../src/world/level.js';
 import { decodePng } from '../src/world/png.js';
-import { inflateNode, writePng } from './helpers/png_node.js';
-import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
+import { inflateNode, writePng } from '../tools/png_node.js';
+import { fixtureLevel, levelFiles } from '../tools/level_fixture.js';
 import { loadLevelFolder } from './helpers/level_folder.js';
 
 /** Difference of two orientations modulo pi, in radians (0 .. pi / 2). */

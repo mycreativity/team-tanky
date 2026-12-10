@@ -9,7 +9,7 @@ import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
 import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, wreckValue } from '../src/sim/salvage.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut } from './helpers/queue.js';
 
 const level = fixtureLevel();

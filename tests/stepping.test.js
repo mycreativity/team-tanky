@@ -5,7 +5,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
 import { keepStepping, stillAt, STILL_SLEEP } from '../src/sim/stepping.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const level = fixtureLevel();
 

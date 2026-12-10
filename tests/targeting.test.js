@@ -8,7 +8,7 @@ import { createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
 import { createHqs } from '../src/sim/hq.js';
 import { isSoft } from '../src/sim/combat.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const sited = () => {
   const l = fixtureLevel();

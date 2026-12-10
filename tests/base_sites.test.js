@@ -14,8 +14,8 @@ import { createMatch, orderMove, stepMatch } from '../src/sim/match.js';
 import { RULES } from '../src/sim/rules.js';
 import { loadLevelFromDisk } from '../server/level_fs.js';
 import { checkSites, startProblems, FLAT_RANGE, FOOT_DROP } from '../tools/base_sites.mjs';
-import { inflateNode } from './helpers/png_node.js';
-import { fixtureLevel, levelFiles } from './helpers/level_fixture.js';
+import { inflateNode } from '../tools/png_node.js';
+import { fixtureLevel, levelFiles } from '../tools/level_fixture.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ISLANDS = ['island_01', 'island_02', 'island_03'];

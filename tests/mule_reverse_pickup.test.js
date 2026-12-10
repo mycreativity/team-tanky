@@ -7,7 +7,7 @@ import { baseOf, createMatch, drainEvents, stepMatch } from '../src/sim/match.js
 import { orderSalvage, salvageNav } from '../src/sim/salvage.js';
 import { cellIndex } from '../src/world/navgrid.js';
 import { RULES } from '../src/sim/rules.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const base = fixtureLevel();
 

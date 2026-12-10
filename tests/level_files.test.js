@@ -11,7 +11,7 @@ import { decodePng } from '../src/world/png.js';
 import { buildLevel, parseLevelJson, propBlocks, propColliders, sampleHeight } from '../src/world/level.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { checkLevel } from '../src/world/level_check.js';
-import { inflateNode } from './helpers/png_node.js';
+import { inflateNode } from '../tools/png_node.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LEVELS = ['test_patch', 'kit_showcase', 'vignette'];

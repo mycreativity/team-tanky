@@ -3,7 +3,7 @@
 // of a lit hex snaps to its centre. Refilled at most every AIM_HEX_S seconds, with no allocation after creation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createTank } from '../src/sim/drive.js';

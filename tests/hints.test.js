@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHints, HINTS, HINT_ORDER, HILL_GRADE, BASE_AFTER_S, enemyInView, groundEvent } from '../src/ui/hints.js';
 import { hintActions } from '../src/ui/how_to_play.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 /** A hints model with a log of what it showed and what it saved. */
 function make(opts = {}) {

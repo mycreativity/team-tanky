@@ -99,7 +99,7 @@ export function formatClock(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The end card's title for match.result {winner, reason} seen by `side`, in the Host's words (art/BRAND.md): "A winner!", "Knocked out" or "Nobody wins tonight". */
+/** The end card's title for match.result {winner, reason} seen by `side`, in the Host's words (wiki Art-Brand): "A winner!", "Knocked out" or "Nobody wins tonight". */
 export function resultTitle(result, side) {
   if (!result) return '';
   if (result.winner !== 0 && result.winner !== 1) return 'Nobody wins tonight';

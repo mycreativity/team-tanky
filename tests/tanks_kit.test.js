@@ -6,7 +6,7 @@
 // child of `gun`, at the barrel's tip). Front is +X; the base is at y = 0.
 //
 // "Length" in the brief's table is the hull's length with its tracks (what the 7 m tank of
-// LOOK_AND_FEEL.md describes; the sim's body radius is half of it); the gun overhangs the nose on
+// wiki Art-Look-And-Feel describes; the sim's body radius is half of it); the gun overhangs the nose on
 // top of it, the heavy's by about 1.2 m so neighbours' guns stay out of each other in 8 m slots.
 // The muzzle matches src/sim/rules.js muzzleForward and muzzleHeight, where shells start.
 // The base building (tools/blender/kit/base_hq.py, base_hq near and far) gets the same file

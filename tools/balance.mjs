@@ -5,6 +5,11 @@
 // of `far`) gets no orders and fires at what comes in range.
 //
 //   node tools/balance.mjs [seeds]           default 40 seeds per case (at 20 a win share swings by about 10 points)
+//   node tools/balance.mjs [seeds] --baseline <file.json>
+//                                            before and after (issue #57): when <file.json> does not exist, the run's
+//                                            table is written to it (the baseline); when it does, each row also shows the
+//                                            change against it (win 0, win 1, draw in points, length in seconds). Take the
+//                                            baseline, change RULES, run again with the same file and seed count.
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //
@@ -12,7 +17,7 @@
 // against 500K, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
 // of kinds at 50 m, and 3 light + 1 heavy against the same mix at 50 m. The groups stand in
 // lines across the axis between them, facing each other. Each case runs on the open fixture
-// (flat grass, no trees: tests/helpers/level_fixture.js) and on island_01's open ground round
+// (flat grass, no trees: tools/level_fixture.js) and on island_01's open ground round
 // the old big capture spot (flat to 0.8 m over 100 x 30 m, no trees, no blocked ground). Per
 // seed the sides swap ends (odd seeds: side 0 east) and every tank stands up to JITTER metres
 // off its spot, so the seeds differ in more than the hit rolls. A fight ends when a side has no
@@ -30,6 +35,7 @@
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadLevelFromDisk } from '../server/level_fs.js';
@@ -41,7 +47,7 @@ import { RULES } from '../src/sim/rules.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { createBot, createBotDriver } from '../src/sim/bot.js';
 import { LEVELS } from '../src/net/levels.js';
-import { fixtureLevel } from '../tests/helpers/level_fixture.js';
+import { fixtureLevel } from './level_fixture.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_TIME = 180; // seconds before a fight counts as a draw
@@ -176,18 +182,39 @@ export function botTable(rows) {
   ].join('\n');
 }
 
+/** The value after `flag` in `argv`, or null. */
+const argAfter = (argv, flag) => { const i = argv.indexOf(flag); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : null; };
+
+/** ` (+3)`: the change of `now` against `was` (rounded to `digits`), or '' without a baseline row. */
+function delta(now, was, digits = 0) {
+  if (was === undefined) return '';
+  const d = Number((now - was).toFixed(digits));
+  return ` (${d > 0 ? '+' : ''}${d.toFixed(digits)})`;
+}
+
 async function main() {
-  if (process.argv[2] === '--bots') return console.log(botTable(await botDuels(Number(process.argv[3]) || 8, undefined, { artillery: !process.argv.includes('--no-artillery') })));
-  const seeds = Number(process.argv[2]) || 40;
+  const argv = process.argv.slice(2);
+  if (argv[0] === '--bots') return console.log(botTable(await botDuels(Number(argv[1]) || 8, undefined, { artillery: !argv.includes('--no-artillery') })));
+  if (argv.includes('--baseline') && !argAfter(argv, '--baseline')) throw new Error('--baseline needs a file: node tools/balance.mjs [seeds] --baseline <file.json>');
+  const baselineFile = argAfter(argv, '--baseline');
+  const seeds = Number(argv.find((a, i) => /^\d+$/.test(a) && argv[i - 1] !== '--baseline')) || 40;
+  const baseline = baselineFile && fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : null;
+  if (baseline && baseline.seeds !== seeds) console.log(`(the baseline has ${baseline.seeds} seeds, this run ${seeds}: the changes mix seed noise in)`);
   const t0 = performance.now();
-  console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death`);
+  console.log(`seeds ${seeds}; win % side 0 / side 1 (draw), value left 0 / 1, mean length, quickest first death${baseline ? `; (change against ${baselineFile})` : ''}`);
   console.log('| arena | case | win 0 | win 1 | draw | left 0 | left 1 | length s | first death s |');
   console.log('|---|---|---|---|---|---|---|---|---|');
+  const rows = {};
   for (const arena of await arenas()) {
     for (const c of CASES) {
-      const r = measure(arena, c, seeds);
-      console.log(`| ${arena.name} | ${c.name} | ${r.win[0]} | ${r.win[1]} | ${r.draw} | ${r.value[0]} | ${r.value[1]} | ${r.time.toFixed(1)} | ${Number.isFinite(r.firstDeath) ? r.firstDeath.toFixed(1) : '-'} |`);
+      const r = measure(arena, c, seeds), key = `${arena.name} | ${c.name}`, b = baseline?.rows[key];
+      rows[key] = { win: r.win, draw: r.draw, value: r.value, time: r.time, firstDeath: Number.isFinite(r.firstDeath) ? r.firstDeath : null };
+      console.log(`| ${arena.name} | ${c.name} | ${r.win[0]}${delta(r.win[0], b?.win[0])} | ${r.win[1]}${delta(r.win[1], b?.win[1])} | ${r.draw}${delta(r.draw, b?.draw)} | ${r.value[0]} | ${r.value[1]} | ${r.time.toFixed(1)}${delta(r.time, b?.time, 1)} | ${Number.isFinite(r.firstDeath) ? r.firstDeath.toFixed(1) : '-'} |`);
     }
+  }
+  if (baselineFile && !baseline) {
+    fs.writeFileSync(baselineFile, `${JSON.stringify({ seeds, rows }, null, 1)}\n`);
+    console.log(`(baseline written to ${baselineFile})`);
   }
   console.log(`(${((performance.now() - t0) / 1000).toFixed(1)} s)`);
 }

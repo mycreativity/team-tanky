@@ -1,5 +1,5 @@
 // Player settings, one JSON object in localStorage['tanky.settings'] (the contract in
-// docs/polish/README.md). Pure logic with the storage passed in, so Node tests it; the page
+// wiki Polish-Overview). Pure logic with the storage passed in, so Node tests it; the page
 // uses the module-level getSetting / setSetting / onSettingChange on the browser's storage.
 // Storage that is missing or throws means the defaults, and writes live on in memory.
 // The quality preset keeps its own key, `tanky.preset` (main.js). The sheet is settings_sheet.js.

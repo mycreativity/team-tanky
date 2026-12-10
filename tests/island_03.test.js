@@ -1,5 +1,5 @@
 // island_03, the tiny island (levels/island_03/build.py; the design in
-// docs/superpowers/specs/2026-12-04-island-03-tiny-level-design.md): it loads, passes the level
+// wiki Spec-2026-12-04-island-03-tiny-level-design): it loads, passes the level
 // check, is about two thirds of island 02's length and width, three routes (north, centre,
 // south) each join the bases alone, the north route crosses the gorge on the Old Bridge and
 // the south route the stream at the Ford (the quicker ways: since polish task 18 a tank may

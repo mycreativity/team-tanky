@@ -11,7 +11,7 @@ import { buildNavGrid, speedAt } from '../src/world/navgrid.js';
 import { createTank, createTrackLog, gradeAt, planRoute, routeProfile, stepDrive, uphillAt } from '../src/sim/drive.js';
 import { findNavPath, segmentTime, uphillFactor } from '../src/sim/navpath.js';
 import { RULES } from '../src/sim/rules.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 const Z = 141; // the line the tanks drive along
 const RAMP = { x0: 150, x1: 250 }; // a ramp rising along +x between these, level beyond

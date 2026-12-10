@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { VISION_CELL, buildVisionGrid, createVisionGrid, eventVisibleTo, seesTank, visibleTo } from '../src/sim/vision.js';
 import { encodeFull, encodeSnap, decodeFull, decodeSnap } from '../src/net/protocol.js';
 import { createUnitFade, FADE_S } from '../src/render/unit_fade.js';
-import { fixtureLevel } from './helpers/level_fixture.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
 
 // flat land all over, so only the tests' own hills hide anything
 const level = fixtureLevel({ shape: (x, z, h) => Math.max(h, 1.5) });

@@ -1,5 +1,5 @@
 // The starting values of the match rules, together in one place so a playtest can tune them
-// (docs/superpowers/specs/2026-12-03-gameplay-demo-design.md). They are starting points, not
+// (wiki Spec-2026-12-03-gameplay-demo-design). They are starting points, not
 // promises. Pure data: no DOM, no Three.js.
 //
 // Per tank kind:
@@ -27,8 +27,13 @@
 //               grade the rise per metre along its heading over its hull's length (drive.js);
 //               flat ground and downhill: 1. The heavy feels it 1.25 times as much (2 = 1.6 x 1.25).
 
+import { GROUND_SPEED } from '../world/level.js';
+
+// The light tank, "Jackal", named here so RULES.dodgeSpeed can be derived from its speed below.
+const light = { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1 };
+
 export const RULES = {
-  light: { hp: 110, speedFactor: 1.3, range: 30, damage: 10, reload: 1.0, shellSpeed: 100, bodyRadius: 2.9, turretRate: 1.8, muzzleForward: 3.0, muzzleHeight: 2.25, crater: 0.8, uphillK: 1.6, waterFactor: 1 },
+  light,
   heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
   buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2 },
@@ -68,7 +73,9 @@ export const RULES = {
   // A moving target is harder to hit (polish task 19): the hit chance is multiplied by
   // 1 - movingDodge * min(1, |speed| / dodgeSpeed), the target's own speed; the shooter's does not count.
   movingDodge: 0.35,
-  dodgeSpeed: 9.1, // m/s, the light tank's top speed on open ground (grass 7 m/s x speedFactor 1.3)
+  // m/s, the light tank's top speed on open ground: grass (GROUND_SPEED.grass, 7 m/s) x its speedFactor (1.3) = 9.1 (issue #57: derived, was typed in).
+  // Taken once at load: a later change to light.speedFactor (an admin or published diff) leaves it alone; it is a knob of its own there.
+  dodgeSpeed: GROUND_SPEED.grass * light.speedFactor,
   matchTime: 900, // seconds in a duel (owner, 6 December 2026: 15 minutes)
   duelStart: { light: 0, heavy: 0 }, // tanks per side at the start of a duel (owner, 7 December 2026: none, start with money instead)
   soot: { factor: 1.3, hq: 14, structure: 8 }, // soot mark of an explosion: factor x bodyRadius metres; the destroyed HQ's and a destroyed building's scorch radius in metres (permanent, picture only)
