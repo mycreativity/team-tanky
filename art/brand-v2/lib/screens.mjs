@@ -166,7 +166,7 @@ export function screensPage(doc, dir) {
 }
 
 // ---------------------------------------------------------------- How to play (src/ui/how_to_play.js, its texts)
-const HTP = [
+export const HTP = [
   ['Select', 'Tap a tank of yours to select it. Tap it again to let go.', [['ring', 56, 38, 22, 'pale'], ['tank', 56, 36, 'you'], ['tap', 70, 40]]],
   ['Move', 'Tap the ground to send the selected tanks there. Hills slow you down.', [['ring', 24, 40, 20, 'pale'], ['tank', 24, 40, 'you'], ['route', 46, 40, 94], ['ring', 104, 40, 9, 'pale'], ['tap', 104, 40]]],
   ['Attack', 'Tap an enemy to attack it. You can only hit what you can see.', [['tank', 20, 40, 'you'], ['ring', 92, 40, 22, 'amber'], ['tank', 92, 38, 'enemy', -1], ['tap', 104, 42]]],
@@ -185,7 +185,7 @@ const TANKS = [
 ];
 
 /** A line drawing from how_to_play.js, redrawn in the brand: drawn in its 120 × 68 space, scaled by k. */
-function htpArt(doc, dir, parent, items, k) {
+export function htpArt(doc, dir, parent, items, k) {
   const c = dir.color;
   const inkOf = (side) => side === 'enemy' ? c['enemy-ink'] : c['you-ink'];
   const P = (v) => +(v * k).toFixed(2);
@@ -259,7 +259,7 @@ function howToPlay(doc, dir, s, tab) {
     const cw = (SW - 2 * M - 4 * G) / 5, ch = SH - top - M;
     TANKS.forEach(([pic, name, at, role], i) => {
       const f = card(M + i * (cw + G), top, cw, ch);
-      const a = doc.frame({ parent: f, name: 'Picture', x: 0, y: 0, width: cw, height: 96, props: { fills: [{ type: 'radialGradient', stops: ['#7a6d52', '#2a2721'], from: [0.5, 0.45], to: [0.5, 1.05] }], clip: true } });
+      const a = doc.frame({ parent: f, name: 'Picture', x: 0, y: 0, width: cw, height: 96, props: { fills: [{ type: 'linearGradient', stops: ['#c9c6bf', '#8e8b84'], from: [0.5, 0], to: [0.5, 1] }], clip: true } });
       const im = doc.image(doc.asset(`../../assets/ui/${pic}`), { parent: a, x: -8, y: 4, width: cw + 16, height: 92, mode: 'fit', name: 'Unit' });
       doc.step('image.adjust', { ids: [doc.ref(im)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
       T('display', name, { parent: f, x: 12, y: 106, size: 24 });
@@ -270,7 +270,7 @@ function howToPlay(doc, dir, s, tab) {
 }
 
 // ---------------------------------------------------------------- Debug (src/ui/debug_panel.js, its rows)
-const DEBUG_LAYERS = [['preset', ['low', 'medium', 'high'], 'high'], ['shadows', ['off', 'low', 'high'], 'high'], ['detail', ['off', 'low', 'high'], 'high'], ['effects', ['off', 'on'], 'on'],
+export const DEBUG_LAYERS = [['preset', ['low', 'medium', 'high'], 'high'], ['shadows', ['off', 'low', 'high'], 'high'], ['detail', ['off', 'low', 'high'], 'high'], ['effects', ['off', 'on'], 'on'],
   ['textures', ['low', 'lite', 'medium', 'high'], 'high'], ['water', ['low', 'high'], 'high'], ['resolution', ['low', 'medium', 'high'], 'high'], ['tracks', ['low', 'high'], 'high'],
   ['geometry', ['screen', 'full'], 'full'], ['trees', ['impostors', 'models'], 'models']];
 
