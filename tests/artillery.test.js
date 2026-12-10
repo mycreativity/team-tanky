@@ -275,7 +275,7 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
 });
 
 test('the wire: protocol 4, the fire and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 4); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01)
+  assert.equal(PROTOCOL_VERSION, 5); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01); 5: snaps send routes, structures and build queues only on a change (issue #114)
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   for (const bad of [{ type: 'fire', ids: [1], x: 'a', z: 0 }, { type: 'fire', ids: 'x', x: 1, z: 1 }, { type: 'deploy', ids: [1], on: 'yes' }]) {

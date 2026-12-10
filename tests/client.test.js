@@ -582,3 +582,31 @@ test('issue #32: a welcome from a server on another protocol calls onOutdated an
   assert.equal(states, 1, 'the newer server\'s welcome is not acted on');
   c.close();
 });
+
+test('issue #114: the hello of every connection names the stamps the page holds; reconnect() opens a new socket at once', () => {
+  const w = fakeWorld({ storage: new Map([[TOKEN_KEY, 'stored_token_1']]) });
+  let cursor = null;
+  const c = connectGame(w.options({ resume: () => cursor }));
+  w.last.open();
+  assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'stored_token_1' }, 'no cursor: no resume key');
+  w.last.receive(welcome('playing'));
+  cursor = { match: 'match_id_1', log: 's0', count: 41, more: 'left out' };
+  const first = w.last;
+  c.reconnect();
+  assert.notEqual(w.last, first, 'a new socket, no backoff wait');
+  assert.equal(first.closedByClient, true);
+  w.last.open();
+  assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'tok_abcdefgh12', resume: { match: 'match_id_1', log: 's0', count: 41 } }); // the welcome's token
+  // a lost connection: the cursor as it is when the new socket opens
+  cursor = { match: 'match_id_1', log: 's0', count: 57 };
+  w.last.lose();
+  w.advance(600);
+  w.last.open();
+  assert.equal(w.last.sent[0].resume.count, 57);
+  // a cursor that throws costs only the resume
+  const w2 = fakeWorld();
+  connectGame(w2.options({ resume: () => { throw new Error('x'); } }));
+  w2.last.open();
+  assert.deepEqual(w2.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION });
+  c.close();
+});

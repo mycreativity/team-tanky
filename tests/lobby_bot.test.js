@@ -36,6 +36,8 @@ function setup({ botWait = WAIT, makeBot = (side) => createBot(side, { seed: 1 }
   };
   env.last = (c, type = 'welcome') => env.sent.get(c).filter((m) => m.type === type).at(-1);
   env.token = (c) => env.last(c).token;
+  /** Tank `id`'s route as connection `c` was last told it: a full's `routes`, or a snap's `routesChanged` (only sent on a change, issue #114). */
+  env.route = (c, id) => env.sent.get(c).map((m) => (m.type === 'full' ? m.routes : m.routesChanged)?.[id]).filter((r) => r !== undefined).at(-1);
   env.at = (t) => { env.t = t; env.lobby.tick(); };
   return env;
 }
@@ -72,8 +74,9 @@ test('the wait: a lone player plays the computer after 15 s, not before, and is 
   assert.ok(env.lobby.match.tanks.some((t) => t.side === 1 && (t.dest || t.target !== null)), 'the bot gave orders');
   assert.ok(env.lobby.bot.stats.orders > 0);
   const snap = env.last(a, 'snap');
-  assert.deepEqual(Object.keys(snap).filter((k) => k !== 'wrecks').sort(), ['build', 'buildWs', 'events', 'ghosts', 'hq', 'money', 'rate', 'routes', 'shells', 'stamps', 'structures', 't', 'tanks', 'time', 'type']); // wrecks: only when the fog memory's changed (story 14)
-  for (const id of Object.keys(snap.routes)) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
+  const ON_CHANGE = ['wrecks', 'routesChanged', 'structures', 'build', 'buildWs']; // wrecks: only when the fog memory's changed (story 14); the others only when they changed for this connection (issue #114)
+  assert.deepEqual(Object.keys(snap).filter((k) => !ON_CHANGE.includes(k)).sort(), ['events', 'ghosts', 'hq', 'money', 'rate', 'shells', 'stamps', 't', 'tanks', 'time', 'type']);
+  for (const m of env.sent.get(a)) for (const id of Object.keys(m.routes ?? m.routesChanged ?? {})) assert.equal(env.lobby.match.tanks.find((t) => t.id === Number(id)).side, 0, 'own routes only');
 });
 
 test('the wait needs the player there: one who left gets the bot match when back', () => {
@@ -192,7 +195,7 @@ test('takeover during play: a second player\'s Play takes the bot\'s side at onc
   env.lobby.message(b, { type: 'move', ids: [ids[0]], x: 300, z: 141 });
   env.lobby.step();
   assert.ok(m.tanks.find((t) => t.id === ids[0]).dest, 'the newcomer orders side 1');
-  assert.equal(env.last(b, 'snap').routes[ids[0]] !== undefined, true, 'and gets its routes');
+  assert.equal(env.route(b, ids[0]) !== undefined, true, 'and gets its routes');
   // A third visitor now: both seats are players.
   const v = env.join();
   assert.equal(env.last(v).state, 'full');
@@ -520,9 +523,9 @@ test('the Scorpion over the lobby (story 01): deploy and fire are carried out, a
   assert.equal(s.deploy, 2, 'deployed over the wire');
   assert.equal(tuples(a)[0][13], 2, 'its own side sees deploy 2');
   assert.equal(tuples(b).length, 0, 'the enemy is not sent it');
-  const own = env.last(a, 'snap').routes[s.id];
+  const own = env.route(a, s.id);
   assert.ok(own && 'reload' in own && 'fire' in own, 'reload and fire in own routes');
-  assert.ok(!env.last(b, 'snap').routes[s.id], 'never in the enemy\'s');
+  assert.ok(!env.route(b, s.id), 'never in the enemy\'s');
   say(a, { type: 'fire', ids: [s.id], x: -40, z: 60 });
   env.lobby.step();
   const refused = env.last(a, 'refused');

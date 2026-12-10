@@ -67,11 +67,22 @@
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
 // of the steps since the last one and the track stamps that connection has not had: each
-// connection keeps the number of stamps it has been sent, set to all of them by a 'full'. When
-// send() returns false for a snap or a full (the connection is backed up), that connection is
-// marked stale: the events it missed are gone, so instead of its next snap it gets a 'full'
-// again (all stamps, wrecks, craters), as soon as send() takes one. Once the match has ended
+// connection keeps its stamp cursor (which match, which stamp log, protocol.js stampLog, and
+// how many stamps of it), set to all of them by a 'full'. A snap carries routes, structures and
+// build queues only where they changed for that connection (`known`, protocol.js createKnown,
+// issue #114). When send() returns false for a snap or a full (the connection is backed up),
+// that connection is marked stale and what it knows is forgotten: the events it missed are
+// gone, so instead of its next snap it gets a 'full' again (wrecks, craters, routes, buildings:
+// everything a missed snap can lose), as soon as send() takes one. Once the match has ended
 // there are no snaps, so tick() keeps retrying the full (it carries the result) instead.
+// The stamps of a full (issue #114): from the connection's cursor on when that cursor is of the
+// running match and of the log the full sends now, else all of them. So a backed-up connection
+// gets only the stamps after the last snap it was sent (what send() took is delivered in order),
+// and a reconnecting page whose hello names the stamps it still holds (`resume`: match, log and
+// count, checked against the match's id, the log and its length; anything else counts as
+// nothing) gets only the later ones. After the result the full sends the match's own log
+// ('all'), numbered differently from a side's: a cursor in a side's log then gets every stamp.
+// A new match, a seat given up and a cleared lobby forget the cursor.
 // A full sent between two snaps (a reconnect) already holds the effects of the events so
 // far: that connection's next snap carries only the events after it (an event cursor per
 // connection), so no crater or explosion is added twice.
@@ -120,7 +131,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { encodeFull, encodeSnap, PROTOCOL_VERSION } from '../src/net/protocol.js';
+import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 
@@ -149,10 +160,11 @@ function randomToken() {
  * `defaultLevel`: the level when the first Play names none (or one `hasLevel` refuses);
  * `createMatch(level)` is then called with the lobby's level for every match.
  * `random()`: [0, 1) for the first player's side (tests inject it).
+ * `newMatchId()`: a name for each match (8-64 letters, digits, '_' or '-'; random, so a page never resumes a match of a server before a restart).
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
@@ -165,13 +177,14 @@ export function createLobby({
   const OUTDATED_MAX = 1000;
   const OUTDATED_CLOSES = 6;
   const OUTDATED_WINDOW = 600;
-  const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
+  const conns = new Map(); // conn -> {token, side, match, log, stamps: its stamp cursor (see the header), known, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
   let level = null; // the match's level folder, from the first Play until the seats are cleared
   let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
   let holdUntil = null; // now() until which a new match waits for pages to move to its level (null: not held)
   let match = null;
+  let matchId = null; // the match's name in every full state (a reconnecting page's cursor names it)
   let memories = []; // [side 0, side 1] fog memories of the match (src/sim/fog_memory.js)
   let steps = 0;
   let events = []; // match events since the last snap
@@ -206,16 +219,29 @@ export function createLobby({
     send(conn, msg);
   }
 
-  function sendFull(conn) {
+  /** The connection holds no stamps (of this match) any more. */
+  const forget = (c) => { c.match = null; c.log = null; c.stamps = 0; };
+
+  /**
+   * The full state to a seated connection, its stamps from the connection's cursor on (see the header). `resume`: a hello's
+   * {match, log, count}, taken as the cursor when it is of this match, of the log sent now and not past its end.
+   */
+  function sendFull(conn, resume = null) {
     const c = conns.get(conn);
     if (!match || c.side === null) return;
     const mem = memories[c.side];
     mem.update(match); // up to this step: the events since the last snap are in the full, not sent again
-    const full = encodeFull(match, c.side, state, level, mem);
+    const log = stampLog(match, c.side, mem); // after the result the full sends the match's own log
+    const count = log === 'all' ? match.tracks.count : mem.tracks.count;
+    if (resume && resume.match === matchId && resume.log === log && resume.count <= count) { c.match = matchId; c.log = log; c.stamps = resume.count; }
+    const from = c.match === matchId && c.log === log && c.stamps <= count ? c.stamps : 0;
+    const known = createKnown();
+    const full = encodeFull(match, c.side, state, level, mem, { from, known });
+    full.match = matchId;
     const rules = rulesInfo?.();
     if (rules) full.rules = rules;
-    if (send(conn, full) !== false) { c.stamps = match.result ? match.tracks.count : mem.tracks.count; c.stale = false; } // after the result the full sends the match's own log
-    else c.stale = true;
+    if (send(conn, full) !== false) { c.match = matchId; c.log = log; c.stamps = count; c.known = known; c.stale = false; }
+    else { c.stale = true; c.known = null; }
   }
 
   /** Every connection after hello gets its welcome; seated ones the full state too when `full`. */
@@ -244,6 +270,8 @@ export function createLobby({
     if (nextLevel !== null) level = nextLevel;
     nextLevel = null;
     match = createMatch(level);
+    matchId = newMatchId();
+    for (const c of conns.values()) forget(c);
     drainEvents(match);
     memories = [createFogMemory(0), createFogMemory(1)]; // story 14: what each side last saw, kept whether its player is here or not (a reconnect gets it back)
     for (const m of memories) m.update(match);
@@ -307,14 +335,15 @@ export function createLobby({
       if (c.stale) { sendFull(conn); continue; }
       const mine = c.eventsFrom ? events.slice(c.eventsFrom) : events;
       const mem = memories[c.side];
-      if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem)) !== false) c.stamps = mem.tracks.count;
-      else c.stale = true;
+      c.known ??= createKnown();
+      if (send(conn, encodeSnap(match, mine, c.stamps, c.side, mem, c.known)) !== false) c.stamps = mem.tracks.count;
+      else { c.stale = true; c.known = null; } // the full that follows tells it everything again
     }
     for (const m of memories) m.settle();
     clearEvents();
   }
 
-  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION) {
+  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION, resume = null) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
     if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
       c.outdated = true;
@@ -336,7 +365,7 @@ export function createLobby({
     c.side = sideOf(c.token);
     if (c.side !== null) seats[c.side].goneSince = null;
     welcome(conn);
-    sendFull(conn);
+    sendFull(conn, resume);
     c.eventsFrom = events.length; // the full holds the events so far
   }
 
@@ -426,6 +455,7 @@ export function createLobby({
     nextLevel = null;
     holdUntil = null;
     match = null;
+    matchId = null;
     botSide = null;
     closed = false;
     driver = null;
@@ -433,7 +463,7 @@ export function createLobby({
     state = 'idle';
     clearEvents();
     rematch = [false, false];
-    for (const c of conns.values()) { c.side = null; c.queue.length = 0; }
+    for (const c of conns.values()) { c.side = null; c.queue.length = 0; c.known = null; forget(c); }
     broadcast();
   }
 
@@ -453,7 +483,7 @@ export function createLobby({
   function leave(conn, c) {
     if (c.side === null) return welcome(conn);
     const side = c.side;
-    for (const k of conns.values()) if (k.token === c.token) { k.side = null; k.queue.length = 0; }
+    for (const k of conns.values()) if (k.token === c.token) { k.side = null; k.queue.length = 0; k.known = null; forget(k); } // its page drops the match
     if (match) leftAt[side] = Math.round(match.time * 10) / 10;
     if (!human(1 - side) || (state !== 'playing' && state !== 'ended')) { clearLobby('left'); return; }
     left.add(c.token);
@@ -471,14 +501,14 @@ export function createLobby({
   return {
     /** A new connection; nothing is sent until its hello. */
     open(conn) {
-      conns.set(conn, { token: null, side: null, level: null, stamps: 0, stale: false, eventsFrom: 0, queue: [] });
+      conns.set(conn, { token: null, side: null, level: null, match: null, log: null, stamps: 0, known: null, stale: false, eventsFrom: 0, queue: [] });
     },
 
     /** A parsed client message (parseClientMessage) from `conn`. */
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v);
+      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v, msg.resume ?? null);
       if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
@@ -578,6 +608,8 @@ export function createLobby({
     /** Whether the new match waits for pages to move to its level (the level-change hold). */
     get held() { return holdUntil !== null; },
     get match() { return match; },
+    /** The running match's name in its full states (null without a match). */
+    get matchId() { return matchId; },
     /** [side 0, side 1] fog memories of the match (story 14; for tests). */
     get memories() { return memories; },
     get seats() { return seats.map((s) => (s ? { ...s } : null)); },
