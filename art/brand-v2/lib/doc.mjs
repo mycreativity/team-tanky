@@ -84,7 +84,7 @@ export function createDoc(root) {
       return c;
     },
     /** An instance of a set or component in `parent`, its variant properties set and its texts replaced. */
-    use(component, parent, x, y, { props, texts, size, images } = {}) {
+    use(component, parent, x, y, { props, texts, size, images, sets } = {}) {
       const inst = step('instance.create', { component: ref(component), parent: ref(parent), x, y }, id('ins'));
       if (props) step('instance.setProperties', { ids: [ref(inst)], properties: props });
       if (size) step('node.set', { ids: [ref(inst)], props: size });
@@ -95,6 +95,11 @@ export function createDoc(root) {
       for (const [name, path] of Object.entries(images ?? {})) {
         const f = step('node.find', { root: ref(inst), name, limit: 1 }, id('find'));
         step('image.replace', { ids: [ref(f, 'ids/0')], path });
+      }
+      // sets: [{ name | text, props }]: change a layer inside the instance (after the text overrides)
+      for (const o of sets ?? []) {
+        const f = step('node.find', { root: ref(inst), ...(o.text ? { type: 'TEXT', text: o.text } : { name: o.name }), limit: 1 }, id('find'));
+        step('node.set', { ids: [ref(f, 'ids/0')], props: o.props });
       }
       return inst;
     },

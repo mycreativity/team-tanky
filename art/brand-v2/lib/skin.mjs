@@ -179,3 +179,13 @@ export function hudProps(dir, extra = {}) {
     ...extra,
   };
 }
+
+/** A HUD bar docked against the screen edge: the corner at the screen edge is square, the one inside is cut,
+ *  and the sides at the edge carry no stroke. edge: tl | tr | br | bl | none (a floating bar). */
+export function dockProps(dir, edge, extra = {}) {
+  const R = dir.id === 'b' ? 6 : 0;
+  const corners = { tl: [0, 0, R, 0], tr: [0, 0, 0, R], br: [R, 0, 0, 0], bl: [0, R, 0, 0], none: R }[edge];
+  const open = { tl: ['Top', 'Left'], tr: ['Top', 'Right'], br: ['Bottom', 'Right'], bl: ['Bottom', 'Left'], none: [] }[edge];
+  const sides = Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map((s) => [`stroke${s}Weight`, open.includes(s) ? 0 : 1]));
+  return hudProps(dir, { cornerRadius: corners, ...sides, ...extra });
+}

@@ -1,6 +1,9 @@
 // The components page of one direction: every piece the five screens use, as FigCraft components
 // with variants. Returns the component (set) step names, which screens.mjs places as instances.
-import { icon, panel, brackets, buttonProps, shade, hudSurface, hudProps, HUD_H } from './skin.mjs';
+import { icon, panel, brackets, buttonProps, shade, hudSurface, hudProps, dockProps, HUD_H } from './skin.mjs';
+
+// The two sample players' pictures, from img/raw/avatars-sheet-2.png (owner: more varied, 10 December 2026).
+export const AVATAR = { you: 'img/avatar2-3.jpg', enemy: 'img/avatar2-4.jpg' };
 
 export const LIB = {}; // dir.id -> { button, iconButton, readout, matchBar, buyTile, health, toggle, slider, segmented, banner, statRow, islandCard, loadingBar }
 
@@ -34,90 +37,114 @@ export function componentsPage(doc, dir) {
   lib.button = doc.variants('Button', btns);
   doc.set(lib.button, { x: 48, y: 196 });
 
-  // ---- HUD: one height (HUD_H), one corner, one material for every bar
-  label(`HUD bars · all ${HUD_H} px high, one corner, one material · touch area 44 px`, 720, 170);
-  const iconBtn = (name, ic, states, x, y) => {
-    const fs = states.map((s, i) => {
-      const active = s === 'Active', pressed = s === 'Pressed', disabled = s === 'Disabled';
-      const f = frame(`State=${s}`, x + i * (HUD_H + 10), y, hudProps(dir, { width: HUD_H, sizingH: 'fixed',
-        ...(active ? { fill: c.accent, stroke: dir.id === 'b' ? '#000000' : c.accent } : pressed ? { fill: c.raised } : {}), opacity: disabled ? 0.45 : 1 }));
-      if (!active && !pressed) hudSurface(doc, dir, f);
-      icon(doc, dir, ic, f, 7, 7, { size: 22, color: active ? c['on-accent'] : c.text });
-      if (dir.id === 'a' && !active) brackets(doc, dir, f, HUD_H, HUD_H, { arm: 5 });
-      return f;
-    });
-    return doc.variants(name, fs);
-  };
-  lib.iconButton = iconBtn('Icon button/Menu', 'menu', ['Default', 'Pressed'], 720, 196);
-  lib.repair = iconBtn('Action/Repair', 'repair', ['Default', 'Pressed', 'Disabled'], 860, 196);
-  lib.auto = iconBtn('Action/Automatic', 'auto', ['Default', 'Active'], 1040, 196);
+  // ---- HUD docks: every bar is HUD_H high and sits flush against the screen edge; only the inner corner is cut.
+  // The panel runs to the edge; on a phone its content keeps clear of the safe area (notch, rounded corners).
+  label(`HUD docks · ${HUD_H} px high, flush with the screen edge, inner corner cut · touch area 44 px`, 720, 170);
+  const dockFrame = (name, x, y, edge, extra) => { const f = frame(name, x, y, dockProps(dir, edge, extra)); hudSurface(doc, dir, f); return f; };
+  const divider = (parent) => doc.rect({ parent, width: 1, height: 18, props: { fill: dir.id === 'b' ? '#00000099' : c.line } });
 
-  // Readout: money, income, unit cap
-  const ro = frame('Readout', 720, 256, hudProps(dir, { layout: 'horizontal', gap: 8, padding: [0, 12, 0, 12], sizingH: 'hug', crossAlign: 'center' }));
-  hudSurface(doc, dir, ro);
-  icon(doc, dir, 'supply', ro, 0, 0, { size: 16, color: c['text-dim'] });
-  T('number', '201K', { parent: ro, size: 15 });
-  T('number', '+2.5K/s', { parent: ro, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
-  doc.rect({ parent: ro, width: 1, height: 18, props: { fill: dir.id === 'b' ? '#00000099' : c.line } });
-  icon(doc, dir, 'unit', ro, 0, 0, { size: 16, color: c['text-dim'] });
-  T('number', '3/8', { parent: ro, size: 15 });
-  lib.readout = doc.component('Readout', ro);
+  // Top left: menu, money, income, unit count
+  const tl = dockFrame('Dock/Top left', 720, 196, 'tl', { layout: 'horizontal', gap: 8, padding: [0, 14, 0, 0], sizingH: 'hug', crossAlign: 'center' });
+  const menu = doc.frame({ parent: tl, name: 'Menu', width: HUD_H, height: HUD_H, props: { fill: 'none' } });
+  icon(doc, dir, 'menu', menu, 7, 7, { size: 22, color: c.text });
+  divider(tl);
+  icon(doc, dir, 'supply', tl, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '201K', { parent: tl, size: 15 });
+  T('number', '+2.5K/s', { parent: tl, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
+  divider(tl);
+  icon(doc, dir, 'unit', tl, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '3/8', { parent: tl, size: 15 });
+  lib.dockTopLeft = doc.component('Dock/Top left', tl);
 
-  // Avatar: the player's picture, ringed in their side colour
-  const avatarSet = ['You', 'Enemy'].map((side, i) => {
-    const f = frame(`Side=${side}`, 1320 + i * 40, 196, { width: 28, height: 28, clip: true, cornerRadius: dir.id === 'b' ? 4 : dir.id === 'c' ? 0 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
-      fill: '#000000', stroke: c[side === 'You' ? 'you-ink' : 'enemy-ink'], strokeWeight: 2, strokeAlign: 'inside' });
-    doc.image(doc.asset(`img/avatar-${side === 'You' ? 1 : 3}.jpg`), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: 'Picture' });
-    return f;
-  });
-  lib.avatar = doc.variants('Avatar', avatarSet);
-  doc.set(lib.avatar, { x: 1320, y: 196 });
-
-  // Match bar: one row: your avatar and name, your bar, the clock, their bar, their name and avatar
+  // Top right: the match: your avatar and name, your bar, the clock, their bar, their name and avatar
   const MW = 440;
-  const mb = frame('Match bar', 1000, 256, hudProps(dir, { width: MW, sizingH: 'fixed' }));
-  hudSurface(doc, dir, mb);
+  const mb = dockFrame('Dock/Match', 1040, 196, 'tr', { width: MW, sizingH: 'fixed' });
   const by = (HUD_H - 5) / 2;
   const sideBar = (x, side, w) => {
-    doc.rect({ parent: mb, name: `bar/${side}/track`, x, y: by, width: 64, height: 5, props: { fill: dark ? '#00000080' : '#16161622' } });
-    doc.rect({ parent: mb, name: `bar/${side}`, x: side === 'you' ? x : x + 64 - w, y: by, width: w, height: 5, props: { fill: c[`${side}-ink`] } });
+    doc.rect({ parent: mb, name: `track/${side}`, x, y: by, width: 64, height: 5, props: { fill: dark ? '#00000080' : '#16161622' } });
+    if (side === 'you') doc.rect({ parent: mb, name: 'fill/you', x, y: by, width: w, height: 5, props: { fill: c['you-ink'] } });
+    else { // full bar with the lost part over it from the left, so an instance only changes a width
+      doc.rect({ parent: mb, name: 'fill/enemy', x, y: by, width: 64, height: 5, props: { fill: c['enemy-ink'] } });
+      doc.rect({ parent: mb, name: 'lost/enemy', x, y: by, width: 64 - w, height: 5, props: { fill: '#000000' } });
+    }
   };
   const av = (side, x) => {
     const f = doc.frame({ parent: mb, name: `Avatar/${side}`, x, y: 4, width: 28, height: 28, props: { clip: true, cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
       fill: '#000000', stroke: c[`${side}-ink`], strokeWeight: 2, strokeAlign: 'inside' } });
-    doc.image(doc.asset(`img/avatar-${side === 'you' ? 1 : 3}.jpg`), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: `Picture/${side}` });
+    doc.image(doc.asset(AVATAR[side]), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: `Picture/${side}` });
   };
   av('you', 4);
   T('label', 'Marten', { parent: mb, name: 'Name/you', x: 38, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text });
   sideBar(116, 'you', 50);
-  T('number', '14:59', { parent: mb, x: 0, y: 8, width: MW, size: 16, props: { textAlignHorizontal: 'center' } });
+  T('number', '14:59', { parent: mb, name: 'Clock', x: 0, y: 8, width: MW, size: 16, props: { textAlignHorizontal: 'center' } });
   sideBar(MW - 116 - 64, 'enemy', 36);
   T('label', 'Kestrel_77', { parent: mb, name: 'Name/enemy', x: MW - 38 - 76, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text, props: { textAlignHorizontal: 'right' } });
   av('enemy', MW - 4 - 28);
-  lib.matchBar = doc.component('Match bar', mb);
+  lib.matchBar = doc.component('Dock/Match', mb);
 
-  // Selection chip: how many units the actions apply to
-  const sc = frame('Selection', 1320, 256, hudProps(dir, { layout: 'horizontal', gap: 6, padding: [0, 10, 0, 10], sizingH: 'hug', crossAlign: 'center' }));
-  hudSurface(doc, dir, sc);
-  icon(doc, dir, 'unit', sc, 0, 0, { size: 16, color: c['you-ink'] });
-  T('number', '3', { parent: sc, size: 15 });
-  lib.selection = doc.component('Selection', sc);
+  // Avatar: Side (ring colour) × Size (S 28 px in bars and cards, L 72 px on the loading screen and in the lobby)
+  const avatarSet = [];
+  [['S', 28, 2, 4], ['L', 72, 3, 8]].forEach(([size, px, ring, r], j) => ['You', 'Enemy'].forEach((side, i) => {
+    const f = frame(`Side=${side}, Size=${size}`, 1500 + i * 84, 196 + j * 40, { width: px, height: px, clip: true, cornerRadius: dir.id === 'b' ? r : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
+      fill: '#000000', stroke: c[side === 'You' ? 'you-ink' : 'enemy-ink'], strokeWeight: ring, strokeAlign: 'inside' });
+    doc.image(doc.asset(AVATAR[side.toLowerCase()]), { parent: f, x: 0, y: 0, width: px, height: px, mode: 'fill', name: 'Picture' });
+    avatarSet.push(f);
+  }));
+  lib.avatar = doc.variants('Avatar', avatarSet);
+  doc.set(lib.avatar, { x: 1500, y: 196 });
 
-  // ---- Buy tile 64 px: picture and price; the name is its accessible label
-  label('Buy tile · 64 px · default, selected, locked', 48, 500);
-  const tiles = ['Default', 'Selected', 'Locked'].map((s, i) => {
-    const sel = s === 'Selected', locked = s === 'Locked';
-    const f = frame(`State=${s}`, 48 + i * 80, 526, { width: 64, height: 64, clip: true, cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
-      fill: dir.id === 'c' ? (sel ? '#161616' : c['panel-solid']) : sel ? c.raised : '#00000059',
-      stroke: sel ? c.accent : dir.id === 'b' ? '#00000099' : c.line, strokeWeight: sel ? 2 : 1 });
-    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: 4, y: 3, width: 56, height: 38, mode: 'fit', name: 'Picture' });
-    if (locked) { doc.set(img, { opacity: 0.25 }); icon(doc, dir, 'lock', f, 22, 40, { size: 20, color: c['text-dim'] }); }
-    else T('number', '120K', { parent: f, x: 0, y: 44, width: 64, size: 12, color: dir.id === 'c' && sel ? '#ece7dc' : c.accent, props: { textAlignHorizontal: 'center' } });
-    if (dir.id === 'a' && sel) brackets(doc, dir, f, 64, 64, { arm: 6 });
+  // Profile: your name and avatar, docked top right on the menus
+  const pr = frame('Dock/Profile', 1040, 252, dockProps(dir, 'tr', { layout: 'horizontal', gap: 10, padding: [0, 4, 0, 12], width: 120, sizingH: 'fixed', mainAlign: 'max', crossAlign: 'center' }));
+  hudSurface(doc, dir, pr);
+  T('label', 'Marten', { parent: pr, size: 12, case: 'original', tracking: '0%', color: c.text });
+  const pa = doc.frame({ parent: pr, name: 'Avatar', width: 28, height: 28, props: { clip: true, cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round', fill: '#000000', stroke: c['you-ink'], strokeWeight: 2, strokeAlign: 'inside' } });
+  doc.image(doc.asset(AVATAR.you), { parent: pa, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: 'Picture' });
+  lib.profile = doc.component('Dock/Profile', pr);
+
+  // Alert toast: floats below the top docks, centred
+  const al = frame('Toast/Alert', 720, 252, dockProps(dir, 'none', { layout: 'horizontal', gap: 8, padding: [0, 14, 0, 0], sizingH: 'hug', crossAlign: 'center', clip: true }));
+  hudSurface(doc, dir, al);
+  doc.rect({ parent: al, name: 'Stripe', width: 4, height: HUD_H, props: { fill: c.alert } });
+  icon(doc, dir, 'alert', al, 0, 0, { size: 18, color: c.alert });
+  T('text', 'Your HQ is under attack', { parent: al, size: 13, color: c.text });
+  lib.toast = doc.component('Toast/Alert', al);
+
+  // ---- Context tiles, 52 px: the one shape for everything bottom right.
+  // An HQ or Workshop selected: build tiles. Units selected: a count tile and action tiles. Never both at once.
+  const TS = 52;
+  label('Context tiles · 52 px · build (building selected) and actions (units selected), never on screen together', 48, 500);
+  const tileFrame = (name, x, y, { sel = false, active = false, dim = false } = {}) => frame(name, x, y, { width: TS, height: TS, clip: true,
+    cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
+    fill: active ? c.accent : dir.id === 'c' ? c['panel-solid'] : sel ? c.raised : '#00000059',
+    stroke: sel ? c.accent : active ? '#000000' : dir.id === 'b' ? '#00000099' : c.line, strokeWeight: sel ? 2 : 1, opacity: dim ? 0.5 : 1 });
+  const tiles = ['Default', 'Selected', 'Short', 'Locked'].map((s, i) => {
+    const f = tileFrame(`State=${s}`, 48 + i * 64, 526, { sel: s === 'Selected' });
+    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: 3, y: 2, width: 46, height: 30, mode: 'fit', name: 'Picture' });
+    if (s === 'Locked') { doc.set(img, { opacity: 0.25 }); icon(doc, dir, 'lock', f, 17, 31, { size: 18, color: c['text-dim'] }); }
+    else {
+      if (s === 'Short') doc.set(img, { opacity: 0.4 });
+      T('number', '120K', { parent: f, name: 'Price', x: 0, y: 34, width: TS, size: 11, color: s === 'Short' ? c.alert : c.accent, props: { textAlignHorizontal: 'center' } });
+    }
     return f;
   });
-  lib.buyTile = doc.variants('Buy tile', tiles);
+  lib.buyTile = doc.variants('Tile/Build', tiles);
   doc.set(lib.buyTile, { x: 48, y: 526 });
+  const actionTile = (name, ic, text, states, x) => {
+    const fs = states.map((s, i) => {
+      const active = s === 'Active';
+      const f = tileFrame(`State=${s}`, x + i * 64, 610, { active, dim: s === 'Disabled' });
+      icon(doc, dir, ic, f, 15, 6, { size: 22, color: active ? c['on-accent'] : c.text });
+      T('label', text, { parent: f, x: 0, y: 34, width: TS, size: 9, color: active ? c['on-accent'] : c['text-dim'], props: { textAlignHorizontal: 'center' } });
+      return f;
+    });
+    const set = doc.variants(name, fs); doc.set(set, { x, y: 610 }); return set;
+  };
+  lib.repair = actionTile('Tile/Repair', 'repair', 'Repair', ['Default', 'Disabled'], 48);
+  lib.auto = actionTile('Tile/Automatic', 'auto', 'Auto', ['Default', 'Active'], 192);
+  const ct = tileFrame('Tile/Selection', 336, 610);
+  icon(doc, dir, 'unit', ct, 16, 6, { size: 20, color: c['you-ink'] });
+  T('number', '3', { parent: ct, name: 'Count', x: 0, y: 30, width: TS, size: 14, props: { textAlignHorizontal: 'center' } });
+  lib.selection = doc.component('Tile/Selection', ct);
 
   // ---- Health bar: Side
   label('Health bar · above a unit', 480, 500);

@@ -30,7 +30,7 @@ export function atomsPage(doc, dir) {
   const v = (name) => `${dir.id.toUpperCase()} ${dir.name}/color/${name}`;
 
   const W = 1600;
-  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: dir.id === 'b' ? 1800 : 1500, props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: dir.id === 'b' ? 1880 : 1500, props: { fill: c.ground } });
   const ink = dark ? c.text : c.text;
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Atoms`, { parent: board, x: 48, y: 40, color: c.accent });
   doc.text(dir, 'display', dir.name, { parent: board, x: 48, y: 60, size: 56, color: ink });
@@ -117,10 +117,14 @@ export function atomsPage(doc, dir) {
       doc.image(doc.asset(`img/appicon-${i + 1}.jpg`), { parent: small, x: 0, y: 0, width: 48, height: 48, mode: 'fill', name: 'Picture' });
       doc.text(dir, 'label', `${i + 1} · ${name}`, { parent: board, x, y: 1610, size: 10, color: c['text-dim'] });
     });
-    section('Avatars · generated, cut from img/raw/avatars-sheet.png', 1650);
-    [1, 2, 3, 4, 5, 6].forEach((n, i) => {
-      const f = doc.frame({ parent: board, name: `Avatar ${n}`, x: 48 + i * 76, y: 1686, width: 56, height: 56, props: { clip: true, cornerRadius: 6, cornerStyle: 'chamfer', fill: '#000000' } });
-      doc.image(doc.asset(`img/avatar-${n}.jpg`), { parent: f, x: 0, y: 0, width: 56, height: 56, mode: 'fill', name: 'Picture' });
-    });
+    section('Avatars · round 2 (in use, img/raw/avatars-sheet-2.png) and round 1 (too alike), at 56 and 28 px', 1650);
+    const row = (prefix, count, y) => { for (let n = 1; n <= count; n++) {
+      for (const [px, dx, dy] of [[56, 0, 0], [28, 0, 64]]) {
+        const f = doc.frame({ parent: board, name: `${prefix}-${n}/${px}`, x: 48 + (n - 1) * 76 + dx, y: y + dy, width: px, height: px, props: { clip: true, cornerRadius: px / 9, cornerStyle: 'chamfer', fill: '#000000' } });
+        doc.image(doc.asset(`img/${prefix}-${n}.jpg`), { parent: f, x: 0, y: 0, width: px, height: px, mode: 'fill', name: 'Picture' });
+      }
+    } };
+    row('avatar2', 9, 1686);
+    row('avatar', 6, 1786);
   }
 }

@@ -22,3 +22,9 @@ Risks: cells may not be exact squares (cut to the centre square); patches may ge
 
 Predicted: four 470 px concepts: smoke close-up, yellow silhouette, top-down, steel badge. Concepts only; the chosen one is redone at 2K.
 Risks: the model may round corners or add a frame (asked for full-bleed, sharp corners); the badge may grow fake lettering (stated blank); the silhouette needs one clean, flat background to read at 60 px.
+
+## avatars-sheet-2 (1:1, 1K, 2 references: b-keyart, avatars-sheet)
+
+Owner on round 1: the avatars look too alike; wants tougher and more extreme characters, maybe colour, so players stand apart.
+Predicted: nine bold portraits, each on its own flat colour (red, mustard, teal, orange, cobalt, violet, green, hazard yellow, slate), about 320 px a cell. The colour field is what separates players at 28 px; the silhouette (mask, mohawk, beard, dog) separates them at 48 px.
+Risks: a coloured ground near magenta could confuse the gutter cut (no pink or magenta grounds; violet is deep); the skull balaclava or the war paint may tip towards gore (described as a printed pattern and a paint stripe); image 2 may pull every face back to the same uniform (asked to take only the painting style).

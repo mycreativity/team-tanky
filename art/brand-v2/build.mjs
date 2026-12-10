@@ -15,7 +15,7 @@ import { DIRECTIONS } from './directions.mjs';
 import { createDoc } from './lib/doc.mjs';
 import { atomsPage } from './lib/atoms.mjs';
 import { componentsPage } from './lib/components.mjs';
-import { screensPage } from './lib/screens.mjs';
+import { screensPage, hudStatesPage } from './lib/screens.mjs';
 import { overviewPage } from './lib/overview.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,6 +35,7 @@ for (const dir of DIRECTIONS.filter((d) => FULL || d.id === 'b')) {
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Atoms`, () => atomsPage(doc, dir)]);
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Components`, () => componentsPage(doc, dir)]);
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Screens`, () => screensPage(doc, dir)]);
+  pages.push([`${dir.id.toUpperCase()} · ${dir.name} · HUD states`, () => hudStatesPage(doc, dir)]);
 }
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
 let first = true;
