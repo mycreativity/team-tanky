@@ -467,18 +467,26 @@ async function main() {
   // Story 01 (owner, 10 December 2026): when [Fire] starts aiming the camera zooms out to the whole island (a phone's 350 m zoom limit
   // is lifted while it aims), and when aiming ends (fired, cancelled, the Scorpion deselected or lost, the match over) it
   // glides back to the view it left. Pinch and pan work as ever while aiming (they stop the glide).
-  const aimView = { on: false, x: 0, z: 0, w: 0 };
+  // The width limit comes back only once the glide home ends (endAimReturn), so a phone's view narrows smoothly; aiming again
+  // during that glide (a refused fire point re-enters aim mode) keeps the view saved first, not the half-way pose.
+  const aimView = { on: false, returning: false, x: 0, z: 0, w: 0 };
   function aimCamera(on) {
     if (on === aimView.on) return;
     aimView.on = on;
     if (on) {
-      aimView.x = rig.focus.x; aimView.z = rig.focus.z; aimView.w = rig.viewWidth;
+      if (!aimView.returning) { aimView.x = rig.focus.x; aimView.z = rig.focus.z; aimView.w = rig.viewWidth; }
+      aimView.returning = false;
       rig.liftWidthCap(true); // a phone's 350 m limit is lifted while aiming: the whole island (camera_rig.js)
       glideTo(level.minX + level.width / 2, level.minZ + level.depth / 2, rig.maxViewWidth, AIM_GLIDE_S);
     } else {
-      rig.liftWidthCap(false); // the view it glides back to was inside the limit
+      aimView.returning = true; // the limit stays lifted until the glide back ends: the view it left was inside it
       glideTo(aimView.x, aimView.z, aimView.w, AIM_GLIDE_S);
     }
+  }
+  function endAimReturn() { // each frame after the glide step: the glide home finished (or a pan or pinch stopped it)
+    if (!aimView.returning || glide.on) return;
+    aimView.returning = false;
+    rig.liftWidthCap(false);
   }
   // ?sandbox adds: a tank moves, or an order's ring is still fading.
   // The start screen's drift (render/drift.js, task 13): while the start screen is up the camera
@@ -574,6 +582,7 @@ async function main() {
         rig.viewWidth = glide.w0 + (glide.w1 - glide.w0) * (1 - (1 - k) ** 3);
       }
     }
+    endAimReturn(); // story 01: before rig.update() clamps the width
     if (driftAllowed) {
       const wanted = !!play?.startScreen && !driftTouched && !glide.on;
       if (!play?.startScreen) driftTouched = false; // a later start screen drifts again

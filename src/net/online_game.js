@@ -322,6 +322,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onConnection(open) {
       connected = open;
+      if (!open) aim = null; // story 01: no aim mode without a connection (the camera glides back, a phone's zoom limit returns)
       showLobby();
     },
     onWelcome(msg) {
@@ -329,6 +330,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       side = msg.side ?? null;
       if (msg.state === 'ended' && state !== 'ended') endChoice = isLevel(msg.level) ? msg.level : levelName; // the current level pressed
       state = msg.state ?? null;
+      if (state !== 'playing') aim = null; // story 01: the match over, a move to another island, a lobby: no aim mode
       nextLevel = state === 'ended' && isLevel(msg.nextLevel) ? msg.nextLevel : null;
       rematch = msg.rematch ?? null;
       matchLevel = msg.level ?? null;
@@ -512,7 +514,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** Leaves aim mode (Escape). */
     aimCancel() { aim = null; },
     /** True while [Fire] waits for the fire point (the hint line hides). */
-    get aiming() { return aim !== null; },
+    get aiming() { return aim !== null && connected && state === 'playing'; }, // story 01: main.js zooms out while this holds
     /** The options bar's [Deploy] (story 01): sends {type: 'deploy', ids, on}. */
     deploy(ids, on) { if (seated() && state === 'playing' && !result) cues?.fire(client.send({ type: 'deploy', ids, on }) ? 'move' : 'refused'); },
     /** The options bar's Repair: sends {type: 'repair', ids}. */
@@ -623,7 +625,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       if (play.optionsBar) {
         selUnits.length = 0;
         if (seated()) for (const u of units) if (selection.has(u.id)) selUnits.push(u);
-        if (aim && (f.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
+        if (aim && (f.result || !connected || state !== 'playing' || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection, the match or the connection: no aim mode
         optCtx.aiming = !!aim;
         if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
         aimed.length = 0;
