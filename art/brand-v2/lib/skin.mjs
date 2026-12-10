@@ -163,7 +163,8 @@ export const HUD_H = 36; // every bar of the match HUD has this height (owner, 1
 export function hudSurface(doc, dir, frameName) {
   const c = dir.color;
   if (dir.id === 'b') {
-    doc.step('image.place', { path: doc.asset('img/tex-gunmetal.jpg'), target: doc.ref(frameName), mode: 'fill' });
+    // clean steel: a faint vertical gradient, no texture (owner, 10 December 2026: the scratches distract at this size)
+    doc.set(frameName, { fills: [{ type: 'linearGradient', stops: ['#33373c', '#25282c'], from: [0.5, 0], to: [0.5, 1] }] });
     doc.effect(frameName, { type: 'innerShadow', color: '#ffffff2e', offset: [0, 1], radius: 0, spread: 0, visible: true, blend: 'normal' });
     doc.shadow(frameName, { y: 3, blur: 8, color: '#00000080' });
   } else if (dir.id === 'c') {
