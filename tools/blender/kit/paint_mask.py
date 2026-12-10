@@ -673,8 +673,8 @@ def _chunk(kind, data):
 
 
 def write_png(path, width, height, pixels, channels=4):
-    """An 8-bit PNG (RGBA, or RGB with channels=3) of `pixels` (a tuple per texel, rows from the
-    top), each row filtered with Sub, deflated at level 9; no other chunks."""
+    """An 8-bit PNG (RGBA, RGB with channels=3, greyscale with channels=1) of `pixels` (a tuple per
+    texel, rows from the top), each row filtered with Sub, deflated at level 9; no other chunks."""
     raw = bytearray()
     for y in range(height):
         raw.append(1)
@@ -684,7 +684,7 @@ def write_png(path, width, height, pixels, channels=4):
             for c in range(channels):
                 raw.append((px[c] - prev[c]) & 0xFF)
             prev = px
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6 if channels == 4 else 2, 0, 0, 0)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, {4: 6, 3: 2, 1: 0}[channels], 0, 0, 0)
     data = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + _chunk(b"IEND", b"")
     with open(path, "wb") as fh:
         fh.write(data)
@@ -701,3 +701,111 @@ def write_preview(path, img, size=SIZE):
                 ox, oy = (k % 2) * size, (k // 2) * size
                 out[(oy + y) * 2 * size + ox + x] = (v, v, v)
     write_png(path, 2 * size, 2 * size, out, channels=3)
+
+
+# ---------------------------------------------------------------------------
+# The unit numbers' digit atlas (Task 9)
+# ---------------------------------------------------------------------------
+
+# assets/models/tank_digits.png: 256 x 32, one channel (greyscale), the stencil digits 0-9 left to
+# right in cells DIGIT_CELL px wide (not whole pixels: the shader samples (digit + fract(u)) / 10);
+# 255 ink, 0 none. Drawn upright as an image: the game uploads it flipped (flipY), so the plate's
+# v = 0 (its bottom edge, TEXCOORD_1) reads the bottom row. Each glyph is strokes of STROKE px
+# (segments and elliptic arcs, round ends) in the cell's pixel frame (x right, y down), minus the
+# stencil's bridges (on the 0 and the 8: gaps top and bottom of the counters; on the other digits
+# they read as smudges at this size), anti-aliased by 4 x 4 samples a texel.
+# Margins of at least 3 px on every side keep linear filtering and the mips from mixing cells.
+DIGITS_SIZE = (256, 32)
+DIGIT_CELL = DIGITS_SIZE[0] / 10.0
+STROKE = 4.0
+_DL, _DR, _DT, _DB = 6.4, 19.2, 5.0, 27.0  # the glyph box: stroke centres, in a cell's pixels
+_DM = (_DT + _DB) / 2.0
+_DCX = (_DL + _DR) / 2.0
+
+
+def _arc(cx, cy, rx, ry, a0, a1, n=14):
+    """Points on an ellipse from angle a0 to a1 (degrees, 0 right, 90 up: y down in the image)."""
+    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+             cy - ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def _glyphs():
+    """Per digit: (polylines, bridges); a bridge is a box (x0, y0, x1, y1) cut out of the ink."""
+    L, R, T, B, M, C = _DL, _DR, _DT, _DB, _DM, _DCX
+    rx = (R - L) / 2.0
+    g = {}
+    # 0: a stadium, bridged top and bottom
+    g[0] = ([_arc(C, T + rx, rx, rx, 0, 180) + _arc(C, B - rx, rx, rx, 180, 360) + [(R, T + rx)]],
+            [(C - 0.9, 0, C + 0.9, T + 3.0), (C - 0.9, B - 3.0, C + 0.9, 32)])
+    # 1: a stem, a flag and a foot
+    g[1] = ([[(C - 4.2, T + 4.6), (C + 0.8, T), (C + 0.8, B)], [(C - 4.4, B), (C + 5.6, B)]], [])
+    # 2: a hook, a diagonal and a base
+    g[2] = ([_arc(C, T + 5.8, rx, 5.8, 165, -25) + [(L, B), (R + 0.3, B)]], [])
+    # 3: two bowls meeting at the middle, the top one a little narrower
+    g[3] = ([_arc(C - 0.3, T + (M - T) / 2.0, rx - 0.4, (M - T) / 2.0, 155, -90),
+             _arc(C - 0.3, M + (B - M) / 2.0, rx + 0.2, (B - M) / 2.0, 90, -155), [(C - 3.6, M), (C - 0.3, M)]], [])
+    # 4: a stem, a diagonal and the cross bar
+    sx = R - 3.4
+    g[4] = ([[(sx, B), (sx, T), (L, B - 7.0), (R + 0.6, B - 7.0)]], [])
+    # 5: the top bar, the neck and a bowl
+    by = M + (B - M) / 2.0 - 0.6
+    g[5] = ([[(R, T), (L + 0.4, T), (L + 0.4, M - 1.4)] + _arc(C - 0.4, by, rx + 0.4, (B - by), 140, -150)], [])
+    # 6: a bowl and the stroke falling into it from the top right
+    bc = B - 6.6
+    g[6] = ([_arc(C, bc, rx, 6.6, 0, 360, 24), [(R - 1.0, T)] + _arc(R - 1.0, bc, R - 1.0 - L, bc - T, 90, 180, 10)], [])
+    # 7: the top bar and a diagonal
+    g[7] = ([[(L, T), (R, T), (C - 1.6, B)]], [])
+    # 8: two loops, the top one smaller, bridged top and bottom
+    tr = (M - T) / 2.0 + 0.3
+    g[8] = ([_arc(C, T + tr, rx - 0.8, tr, 0, 360, 24), _arc(C, B - (B - T - 2 * tr) / 2.0, rx, (B - T - 2 * tr) / 2.0, 0, 360, 24)],
+            [(C - 0.9, 0, C + 0.9, T + 3.0), (C - 0.9, B - 3.0, C + 0.9, 32)])
+    # 9: the 6 turned half round about the cell's centre
+    w, h = DIGIT_CELL, float(DIGITS_SIZE[1])
+    lines6, bridges6 = g[6]
+    g[9] = ([[(w - x, h - y) for x, y in ln] for ln in lines6], [(w - x1, h - y1, w - x0, h - y0) for x0, y0, x1, y1 in bridges6])
+    return g
+
+
+def _seg_d2(px, py, a, b):
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    ll = dx * dx + dy * dy
+    t = 0.0 if ll == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / ll))
+    ex, ey = px - ax - t * dx, py - ay - t * dy
+    return ex * ex + ey * ey
+
+
+def _inked(px, py, glyph):
+    lines, bridges = glyph
+    for x0, y0, x1, y1 in bridges:
+        if x0 <= px <= x1 and y0 <= py <= y1:
+            return False
+    r2 = (STROKE / 2.0) ** 2
+    for ln in lines:
+        for a, b in zip(ln, ln[1:]):
+            if _seg_d2(px, py, a, b) <= r2:
+                return True
+    return False
+
+
+def bake_digits(path):
+    """Writes the digit atlas (DIGITS_SIZE, greyscale) to `path`; deterministic (no randomness, a
+    hand-written PNG). Returns the texels (rows from the top)."""
+    width, height = DIGITS_SIZE
+    glyphs = _glyphs()
+    out = []
+    for y in range(height):
+        for x in range(width):
+            cell = int((x + 0.5) // DIGIT_CELL)
+            left = cell * DIGIT_CELL
+            n = 0
+            for sy in range(4):
+                for sx in range(4):
+                    px, py = x + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0
+                    c = int(px // DIGIT_CELL)
+                    if c == cell and _inked(px - left, py, glyphs[c]):
+                        n += 1
+            out.append((round(255 * n / 16.0),))
+    write_png(path, width, height, out, channels=1)
+    return out
+

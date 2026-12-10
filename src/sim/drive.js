@@ -146,11 +146,12 @@ const NEAR = 15; // metres
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
  * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
- * (`sight`, null without one).
+ * (`sight`, null without one). `serial` is its unit number (Task 9: on its number plates): 1-based per
+ * side and never reused in a match (match.serials, given by the match and build.js); 0 = none (tests, tools).
  */
-export function createTank({ id, side, kind, x, z, heading = 0 }) {
+export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
   return {
-    id, side, kind, x, z, heading, turret: heading,
+    id, side, kind, x, z, heading, turret: heading, serial,
     speed: 0, mud: 0, path: null, dest: null,
     stranded: null, // the exit {x, z} while escaping blocked ground; the route is planned again after
     hp: RULES[kind].hp,

@@ -25,6 +25,8 @@ Output (assets/models/, only these files are written):
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
     tank_heavy_mask.png: the heavy's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone, G markings, B wear, A number
     plates), next to its GLBs; the kinds in MASKED only
+    tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
+    shader draws a unit's serial with it on the number plates, TEXCOORD_1), written with every build
     assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png: 160 px wide pictures for the buy buttons
     (transparent, a three-quarter view, in a neutral steel paint that suits both sides)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -2155,6 +2157,7 @@ def run(kinds, cam=None, render=None):
     if "props" in bpy.data.materials:
         kit._MATS.setdefault("props", bpy.data.materials["props"])
     names = []
+    paint_mask.bake_digits(os.path.join(OUT_DIR, "tank_digits.png"))
     bake_masks(kinds)
     for far in (False, True):
         for kind in kinds:

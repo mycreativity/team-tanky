@@ -124,13 +124,13 @@ function startExit(match, side, b, building, spawnSpot, makeRoom) {
   b.ready.shift();
   const { site, front, lane } = exitFrame(match, side, building);
   let tank;
-  if (!site?.length) tank = createTank({ id: match.nextId++, side, kind, x: spot.x, z: spot.z, heading: spot.heading });
+  if (!site?.length) tank = createTank({ id: match.nextId++, side, kind, x: spot.x, z: spot.z, heading: spot.heading, serial: ++match.serials[side] });
   else {
     const h = site.heading, c = Math.cos(h), s = Math.sin(h), r = RULES[kind].bodyRadius;
     const at = (u) => ({ x: site.x + c * u - s * lane, z: site.z + s * u + c * lane });
     const from = at(front - r - 0.3), via = at(Math.max(front, site.length / 2)), to = { x: spot.x, z: spot.z };
     const l1 = Math.hypot(via.x - from.x, via.z - from.z), len = l1 + Math.hypot(to.x - via.x, to.z - via.z);
-    tank = createTank({ id: match.nextId++, side, kind, x: from.x, z: from.z, heading: h });
+    tank = createTank({ id: match.nextId++, side, kind, x: from.x, z: from.z, heading: h, serial: ++match.serials[side] });
     tank.exit = { t: 0, go: RULES.doorTime, clear: RULES.doorTime + (2 * r + 0.3 + LANE_CLEAR) / RULES.exitSpeed, arrived: false, from, via, to, len, bay: true }; // bay: a new unit leaving its building (not a door trip)
     if (building) tank.exit.building = building.id;
   }

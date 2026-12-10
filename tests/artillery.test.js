@@ -204,8 +204,8 @@ test('two runs with the same seed agree (rockets draw from the match rng only)',
   assert.equal(once(), once());
 });
 
-test('the wire: protocol 2, the fire and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 2);
+test('the wire: protocol 3, the fire and deploy orders parse; bad ones do not', () => {
+  assert.equal(PROTOCOL_VERSION, 3); // 3: the tank tuple's serial (Task 9)
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   for (const bad of [{ type: 'fire', ids: [1], x: 'a', z: 0 }, { type: 'fire', ids: 'x', x: 1, z: 1 }, { type: 'deploy', ids: [1], on: 'yes' }]) {

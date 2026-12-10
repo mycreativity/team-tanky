@@ -161,6 +161,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
+    serials: [0, 0], // per side: the last unit number given (tank.serial = ++serials[side]; never reused in a match)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
     build: createBuild(), // per side: the build queue and the units waiting to drive out (src/sim/build.js)
   };
@@ -185,7 +186,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     kinds.forEach((kind, i) => {
       const p = slots.points[order[i]];
       const heading = Math.atan2(centre.z - p.z, centre.x - p.x);
-      match.tanks.push(createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading }));
+      match.tanks.push(createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading, serial: ++match.serials[side] }));
     });
   }
   return match;

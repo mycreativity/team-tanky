@@ -155,3 +155,11 @@ test('tow and auto are carried through the buffer', () => {
   assert.equal(byId(plain.sample(1.2), 2).tow, null);
   assert.equal(byId(plain.sample(1.2), 2).auto, false);
 });
+
+test('a sampled unit keeps its serial (Task 9: the number on its plates)', () => {
+  const buf = createSnapshotBuffer({ delay: 0.1 });
+  buf.push(snap(1.0, [tank(1, { serial: 5 })]), 1.0);
+  buf.push(snap(1.1, [tank(1, { x: 1, serial: 5 })]), 1.1);
+  assert.equal(byId(buf.sample(1.15), 1).serial, 5);
+  assert.equal(byId(buf.sample(5), 1).serial, 5);
+});

@@ -377,3 +377,20 @@ test('the other side does not get my queued event', () => {
   assert.equal(encodeSnap(m, events, 0, 1).events.filter((e) => e.type === 'queued').length, 0);
   assert.equal(encodeSnap(m, events, 0, null).events.filter((e) => e.type === 'queued').length, 1);
 });
+
+test('serials: the opening units get 1..n as they drive out, a unit built later the next, never reused', () => {
+  const m = fresh();
+  stepUntil(m, () => m.build[0].ready.length === 0 && m.build[1].ready.length === 0 && !exiting(m, 0) && !exiting(m, 1), 120);
+  const start = [0, 1].map((s) => live(m, s).map((t) => t.serial).sort((a, b) => a - b));
+  for (const side of [0, 1]) assert.deepEqual(start[side], start[side].map((_, i) => i + 1), `side ${side}`);
+  m.tanks.find((t) => t.side === 0).hp = 0; // a loss does not free its number
+  assert.ok(orderBuy(m, 0, 'light').ok);
+  const before = new Set(m.tanks.map((t) => t.id));
+  stepUntil(m, () => m.tanks.some((t) => !before.has(t.id)), 30);
+  const built = m.tanks.find((t) => !before.has(t.id));
+  assert.equal(built.serial, start[0].length + 1);
+  assert.equal(m.serials[0], start[0].length + 1);
+  assert.equal(m.serials[1], start[1].length, 'the other side counts on its own');
+  const u = decodeSnap(wire(encodeSnap(m, [], 0, null))).tanks.find((k) => k.id === built.id);
+  assert.equal(u.serial, built.serial);
+});

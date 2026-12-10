@@ -9,7 +9,7 @@ import { SIDES } from '../src/ui/sides.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, tankMaskNames, loadTankMasks } = await import('../src/render/tank_view.js');
+const { createTankMaterial, tankMaskNames, loadTankMasks, loadTankDigits, plateNumber } = await import('../src/render/tank_view.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -75,4 +75,60 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
   assert.equal(tex.premultiplyAlpha, false);
   assert.equal(tex.colorSpace, THREE.NoColorSpace);
   assert.equal(tex.generateMipmaps, true);
+});
+
+// Unit numbers (Task 9): the serial on the number plates (TEXCOORD_1, three's uv1), in the accent
+// colour, from the digit atlas (assets/models/tank_digits.png).
+
+test("plateNumber: the serial as the plates' number 1..999 (wrapping after 999); none for no serial or a wreck", () => {
+  assert.equal(plateNumber({ serial: 1 }), 1);
+  assert.equal(plateNumber({ serial: 42 }), 42);
+  assert.equal(plateNumber({ serial: 999 }), 999);
+  assert.equal(plateNumber({ serial: 1000 }), 1, 'wraps, never 000');
+  assert.equal(plateNumber({ serial: 0 }), -1);
+  assert.equal(plateNumber({}), -1, 'an older tuple or a test tank without one');
+  assert.equal(plateNumber({ serial: 7 }, true), -1, 'a wreck');
+});
+
+test('the material: uNumber -1 and the atlas null by default; given, both bound', () => {
+  const own = createTankMaterial(shared, 0, new THREE.Texture()).userData.own;
+  assert.equal(own.uNumber.value, -1);
+  assert.equal(own.uDigits.value, null);
+  const digits = new THREE.Texture();
+  const own2 = createTankMaterial(shared, 1, new THREE.Texture(), digits).userData.own;
+  assert.equal(own2.uDigits.value, digits);
+  assert.equal(own2.uNumber.value, -1, 'buildTank sets the number');
+});
+
+test("the shader: the plates' coordinate only where the geometry has uv1, the digits in the accent over the paint, under mud and char", () => {
+  const m = createTankMaterial(shared, 0, new THREE.Texture(), new THREE.Texture());
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <begin_vertex>\n#include <defaultnormal_vertex>\n',
+    fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n',
+  };
+  m.onBeforeCompile(shader);
+  assert.ok(shader.uniforms.uDigits && shader.uniforms.uNumber);
+  assert.match(shader.vertexShader, /#ifdef USE_UV1\s+vTankPlate\s*=\s*uv1;\s+#else\s+vTankPlate\s*=\s*vec2\(-1\.0\);\s+#endif/);
+  assert.doesNotMatch(shader.vertexShader, /attribute vec2 uv1/, 'three declares uv1 itself (USE_UV1)');
+  const f = shader.fragmentShader;
+  const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
+  const digits = at('textureGrad(uDigits');
+  assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0') < digits);
+  assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
+  assert.ok(at('texture2D(uMask') < digits, 'after the mask (A cuts the plate edge)');
+  assert.match(f, /mix\(tankPaint, uFlag, 0\.9 \* ink \* mask\.a\)/);
+  for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) assert.ok(digits < at(later), `the digits before ${later}`);
+});
+
+test("loadTankDigits: the atlas, upright (flipped on upload: the plate's v runs up), linear, mipmapped; null when it cannot be loaded", async () => {
+  const tex = new THREE.Texture();
+  let url = null;
+  assert.equal(await loadTankDigits(async (u) => { url = u; return tex; }), tex);
+  assert.equal(url, './assets/models/tank_digits.png');
+  assert.equal(tex.flipY, true);
+  assert.equal(tex.colorSpace, THREE.NoColorSpace);
+  assert.equal(tex.generateMipmaps, true);
+  assert.equal(tex.minFilter, THREE.LinearMipmapLinearFilter);
+  assert.equal(await loadTankDigits(async () => { throw new Error('404'); }), null);
 });

@@ -335,3 +335,21 @@ test('the same seed and orders give exactly the same match', () => {
   assert.ok(a.tracks.count > 0, 'every tank stamps into the one track log');
   assert.equal(a.rng(), b.rng());
 });
+
+// ---------------------------------------------------------------------------
+// Unit numbers (Task 9): tank.serial, 1-based per side, never reused in a match
+
+test('serials: a new match numbers its start block 1..n per side, unique within the side', () => {
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
+  for (const side of [0, 1]) {
+    const serials = m.tanks.filter((t) => t.side === side).map((t) => t.serial);
+    assert.ok(serials.length > 0);
+    assert.deepEqual([...serials].sort((a, b) => a - b), serials.map((_, i) => i + 1));
+  }
+  assert.deepEqual(m.serials, [0, 1].map((s) => m.tanks.filter((t) => t.side === s).length));
+});
+
+test('serials: createTank takes the serial; without one it is 0 (no number)', () => {
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, serial: 7 }).serial, 7);
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0 }).serial, 0);
+});
