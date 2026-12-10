@@ -25,8 +25,9 @@
 //   to about 30 fps for sharpness. Between the two thresholds the ratio holds. Under vsync a
 //   frame is never shorter than the refresh interval, so on a 60 Hz screen (16.7 ms) the
 //   prediction never gets under 17 ms and the ratio does not climb back after a lowering in
-//   that session (a reload starts at the cap again); on a 90 or 120 Hz screen it climbs while
-//   frames stay that fast.
+//   that session (a reload starts at the cap again); on a 90 Hz screen it climbs while frames
+//   stay that fast. A 120 or 144 Hz screen is capped to every second refresh (frame_cap.js,
+//   #117) and the frame times are those of the drawn frames, so it behaves as a 60 or 72 Hz one.
 // - Steps that only turn MSAA on are skipped (ratioSteps, `samplesAt`): the effects target has
 //   no MSAA from a ratio of 2 and 2x from 1.5 (effects_maps.js msaaSamples), so 2 -> 1.75 trades
 //   23 % of the pixels for 2x MSAA and measured no cheaper with the sea on screen (cost log); the

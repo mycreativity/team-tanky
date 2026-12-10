@@ -80,11 +80,16 @@
 //                           the trees' mid models and coarser contact blobs where they are small on screen;
 //                           geometry:full is the laptop's); they win over the preset for their layer; also
 //                           buttons in the debug panel
+//   ?frames=full|<n>        the frame cap (render/frame_cap.js, #117): by default, while the game draws continuously on a
+//                           screen faster than 60 Hz, only every n-th display frame is drawn (120 Hz: 60 fps; 90 Hz: all);
+//                           full draws every display frame, a whole number 1-8 forces that divisor (a test hook)
 //
 // Readout at the top right, hidden unless ?debug or the sheet's "Show frame rate" is on: the frame
 // rate, frame time, pixel ratio and preset, for example "58 fps 17.2 ms · 1.5x · medium". The frame rate is measured only while the game draws
 // continuously (a finger or mouse button down, the wheel, the debug panel open); idle, it keeps
 // the last measured value, or shows a dash before the first.
+//
+// Both count drawn frames only: with the frame cap (?frames=) a skipped display frame is no frame.
 //
 // Adaptive resolution (render/adaptive_resolution.js): from the same continuous frames, the
 // pixel ratio drops in steps from the preset's cap (`resolution` layer, and never above the
@@ -118,6 +123,7 @@ import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
 } from './render/quality.js';
 import { createResolutionController } from './render/adaptive_resolution.js';
+import { createFrameCap, parseFramesParam } from './render/frame_cap.js';
 import { msaaSamples } from './render/effects_maps.js';
 import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
@@ -462,6 +468,7 @@ async function main() {
   let panelOpen = false;
   const setGrid = (on) => { grid = on; terrain.setGrid(on); if (panel) panel.setGrid(on); requestRender(); };
   const meter = createFpsMeter();
+  const frameCap = createFrameCap({ force: parseFramesParam(params.get('frames')) }); // #117: render/frame_cap.js
   const hud = createFpsReadout();
   // The readout is for phone performance reports: on with the "Show frame rate" setting or ?debug.
   const readoutOn = () => debug || getSetting('showFps');
@@ -586,10 +593,24 @@ async function main() {
     requestAnimationFrame(render);
   }
 
+  // Frame cap (render/frame_cap.js, #117): while drawing continuously on a screen faster than 60 Hz, only every
+  // divisor-th display frame is drawn (120 Hz: 60 fps); the callbacks between skip all work. Every callback that
+  // follows the previous one directly (drawn or skipped) feeds the display-rate estimate. Gestures are capped too:
+  // their events move the camera at once, and the next drawn frame shows it (at most one refresh later).
+  // On-demand and ANIM_FPS frames are never held back.
+  let chainAt = 0; // rAF time of the previous callback when it asked for the next frame at once; else 0
   function render(time) {
     pending = false;
-    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     const drawnContinuously = continuous();
+    if (drawnContinuously && chainAt) frameCap.interval(time - chainAt);
+    if (drawnContinuously && lastFrameAt && !frameCap.draw(time, lastFrameAt)) {
+      chainAt = time;
+      pending = true;
+      requestAnimationFrame(render);
+      return;
+    }
+    chainAt = 0; // set again below when this frame asks for the next at once
+    if (adaptFrom === Infinity) adaptFrom = time + ADAPT_WARMUP_MS;
     if (drawnContinuously && !lastFrameAt) resolution.reset(); // a new run: frames of an earlier pan do not count
     if (drawnContinuously && lastFrameAt) frameTime(time - lastFrameAt, time);
     lastFrameAt = drawnContinuously ? time : 0;
@@ -642,10 +663,12 @@ async function main() {
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
         tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep,
+        display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }
     if (drawnContinuously) {
-      requestRender(); // keep drawing every frame while rendering continuously
+      chainAt = time;
+      requestRender(); // keep drawing every frame while rendering continuously (the frame cap above may skip some)
     } else if (!seaTimer && (water.wantsFrames(rig.camera) || play?.ambient?.())) {
       // The sea moves, or smoke and fire burn: at most ANIM_FPS frames a second when nothing else asks for one
       // (not continuous(): these frames feed no adaptive-resolution samples).
@@ -878,6 +901,7 @@ async function main() {
     window.tanky = {
       renderer: stage.renderer, scene: stage.scene, camera: rig.camera, level, terrain, decals, props, detail, stage, rig, water, wear,
       effects, bases, render: requestRender, setGrid, setPanel, quality, preset, resolution, meter, hud, sandbox: play,
+      frameCap, // #117: frameCap.hz (the measured display rate, 0 until known), frameCap.divisor (draws every n-th display frame)
       cues, // cues.fire(name): any interface cue (sound and haptic)
       hints, howToPlay, // hints.event('select' | 'move' | 'attack' | 'refused' | 'selectMany'), hints.reset(); howToPlay.open()
       awareness: { // edge markers (ui/awareness.js): a source at a world point for screenshots, and the camera glide

@@ -49,7 +49,7 @@ export function createDebugPanel({
   return {
     element: el,
     setGrid(on) { box.checked = on; },
-    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted, tank = null, samplers = null, autoStep = null }) {
+    setStats({ drawCalls, triangles, ratio, maxRatio, devicePixelRatio, maxTextureSize, wearCell, wearWanted, tank = null, samplers = null, autoStep = null, display = null }) {
       // The GPU's largest texture, and the wear map's cell (?sandbox) with the one asked for
       // when it did not fit (wear_stamp.js wearLayout).
       const wear = wearCell ? `, tracks ${wearCell} m${wearWanted && wearWanted !== wearCell ? ` (wanted ${wearWanted} m)` : ''}` : '';
@@ -59,6 +59,7 @@ export function createDebugPanel({
         `calls     ${drawCalls}\ntriangles ${triangles}\n` +
         `texture   max ${maxTextureSize ?? '?'}${wear}` +
         (samplers ? `\nsamplers  ${samplers.max} of ${samplers.limit} (${samplers.worst})${samplers.max > samplers.limit ? ' OVER' : ''}` : '') +
+        (display ? `\ndisplay   ${display}` : '') +
         (tank ? `\ntank      ${tank}` : '');
     },
   };
