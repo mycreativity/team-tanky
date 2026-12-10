@@ -54,8 +54,9 @@ const SKY_SHADE = 0.8; // share of the sky light the ground gets (contrast of sh
 const SKY_FLOOR = 0.45; // sky light kept at the bake's sky visibility 0
 const NORMAL_REACH = 1.0; // metres either side for the normal
 
-// Flat albedo per ground channel (sRGB), from the visual targets; GROUND order.
-const GROUND_COLORS = {
+// Flat albedo per ground channel (sRGB), from the visual targets; GROUND order. Also the ground's colours
+// the camo tones lean towards (camo_tones.js, via tank_view.js).
+export const GROUND_COLORS = {
   grass: '#737338', // board lit grass (G1: #8a8f45 to #9a9548 lit, measured darker and warmer in the crops)
   grass_dry: '#a89a55',
   earth: '#98794f', // G2 #a98a5c to #8b6d47 (a little lighter under the calibrated light, board L* about 38)

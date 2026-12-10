@@ -16,11 +16,15 @@
 // flag, a tank's turret band and roof plate) by its accent colour.
 // Tracks, tyres and metal (_part 1 and 5) keep their own colours. The base (base_view.js) uses
 // this material too.
-// Mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png, TEXCOORD_0; only the
-// kinds in tankMaskNames): on the painted parts R picks the camo tone (the paint, SIDES camo[0],
-// camo[1]), G darkens or lightens the markings (seams, grilles, chevrons), B wears the paint
-// towards bare steel; all under the mud, soot, char and memory looks. Without a mask (uHasMask 0:
-// the other kinds) the plain paint as before. The buildings (structure_view.js, base_view.js; Task 12) have
+// Mask (tools/blender/kit/paint_mask.py, assets/models/tank_<kind>_mask.png, TEXCOORD_0): on the
+// painted parts R picks the camo tone (the paint, the side's second and third tone), G darkens or
+// lightens the markings (seams, grilles, chevrons), B wears the paint towards bare steel; all under
+// the mud, soot, char and memory looks. Only the CAMO_KINDS (tanks.py: Bison, Jackal, Scorpion) have
+// camo zones; the other masks (Mule, Hare, the buildings) keep R 0, the paint. A model without a mask
+// (uHasMask 0) the plain paint as before. The second and third tone are the level's
+// (Task 12b, camo_tones.js: the side paint leaning towards the level's ground), set by createTankView
+// through setCamoTones into one uniform pair per side that every material shares; SIDES camo is the
+// fallback (no level, no land). The buildings (structure_view.js, base_view.js; Task 12) have
 // masks too (<model>_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
 // crane) that takes the mask's G and B (a lattice, chips) but no camo and no paint.
 // Unit numbers (Task 9): where the mask's A marks a number plate, the unit's serial (plateNumber: three
@@ -87,7 +91,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
-import { TERRAIN_GLSL } from './terrain_view.js';
+import { GROUND_COLORS, TERRAIN_GLSL } from './terrain_view.js';
 import { tankPose, towedPose } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
@@ -95,6 +99,7 @@ import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { rectGrid, rectLoop } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
+import { levelCamoTones } from './camo_tones.js';
 
 export { towedPose };
 export const KINDS = UNIT_KINDS;
@@ -465,25 +470,44 @@ const TANK_LIGHT = /* glsl */ `
   reflectedLight.indirectDiffuse = diffuseColor.rgb * skyTerm;
 `;
 
+// The second and third camo tone per side (uCamo1, uCamo2): one uniform pair per side, shared by every
+// material of that side, so setCamoTones reaches the materials already made as well as later ones.
+const CAMO_UNIFORMS = SIDES.map((s) => ({
+  uCamo1: { value: new THREE.Color(s.camo[0]) },
+  uCamo2: { value: new THREE.Color(s.camo[1]) },
+}));
+
+/**
+ * Sets the sides' second and third camo tone, [[tone0, tone1], [tone0, tone1]] as sRGB hex (camo_tones.js
+ * levelCamoTones), in place; null: back to the fallback, SIDES[side].camo.
+ */
+export function setCamoTones(tones) {
+  CAMO_UNIFORMS.forEach((u, side) => {
+    const t = tones?.[side] ?? SIDES[side].camo;
+    u.uCamo1.value.set(t[0]);
+    u.uCamo2.value.set(t[1]);
+  });
+}
+
 /**
  * One tank's (or a base's) material: vertex colours, the props' light, the paint of side `side`
  * (SIDES; THREE.Color converts the sRGB hex to linear), its own bake and mud uniforms, haze.
- * `mask`: the kind's mask texture (loadTankMasks), which paints the camo tones (SIDES[side].camo),
- * markings and wear on the painted parts; null (the bases, the structures, a kind without a
- * mask): the plain paint, as before. `digits`: the unit numbers' atlas (loadTankDigits); the number
+ * `mask`: the kind's mask texture (loadTankMasks), which paints the camo tones (the side's, setCamoTones),
+ * markings and wear on the painted parts (camo only where the mask's R has it: the CAMO_KINDS); null
+ * (a model without a mask): the plain paint, as before. `digits`: the unit numbers' atlas (loadTankDigits); the number
  * itself is `userData.own.uNumber` (plateNumber; -1 none).
  */
 export function createTankMaterial(shared, side = 0, mask = null, digits = null) {
   const colours = SIDES[side] ?? SIDES[0];
-  const camo = colours.camo ?? [colours.paint, colours.paint];
+  const camo = CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0];
   const own = {
     uPaint: { value: new THREE.Color(colours.paint) },
     uMask: { value: mask },
     uHasMask: { value: mask ? 1 : 0 },
     uDigits: { value: digits },
     uNumber: { value: -1 }, // buildTank: plateNumber(unit)
-    uCamo1: { value: new THREE.Color(camo[0]) },
-    uCamo2: { value: new THREE.Color(camo[1]) },
+    uCamo1: camo.uCamo1,
+    uCamo2: camo.uCamo2,
     uFit: { value: new THREE.Color(colours.fittings) },
     uFlag: { value: new THREE.Color(colours.accent) },
     uBake: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -871,6 +895,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
   const shared = lightUniforms(level);
+  setCamoTones(levelCamoTones(level, GROUND_COLORS)); // Task 12b: this level's camo tones, for every material
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
   let hasCam = false, frameNo = 0;

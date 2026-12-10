@@ -9,7 +9,7 @@ import { SIDES } from '../src/ui/sides.js';
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, tankMaskNames, loadTankMasks, loadTankDigits, plateNumber } = await import('../src/render/tank_view.js');
+const { createTankMaterial, setCamoTones, tankMaskNames, loadTankMasks, loadTankDigits, plateNumber } = await import('../src/render/tank_view.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -37,6 +37,27 @@ test('with a mask: uHasMask 1, the mask bound, the camo tones from SIDES[side].c
     close(own.uPaint.value, SIDES[side].paint);
     close(own.uCamo1.value, SIDES[side].camo[0]);
     close(own.uCamo2.value, SIDES[side].camo[1]);
+  }
+});
+
+test('setCamoTones: the level\'s tones reach the materials already made and those made later; null restores SIDES camo', () => {
+  const tex = new THREE.Texture();
+  const before = [0, 1].map((side) => createTankMaterial(shared, side, tex).userData.own);
+  const tones = [['#2a4a3a', '#6f7f70'], ['#7a5030', '#c89a6a']];
+  try {
+    setCamoTones(tones);
+    const after = [0, 1].map((side) => createTankMaterial(shared, side, tex).userData.own);
+    for (const side of [0, 1]) for (const own of [before[side], after[side]]) {
+      close(own.uCamo1.value, tones[side][0]);
+      close(own.uCamo2.value, tones[side][1]);
+      close(own.uPaint.value, SIDES[side].paint); // the paint itself never changes
+    }
+  } finally {
+    setCamoTones(null);
+  }
+  for (const side of [0, 1]) {
+    close(before[side].uCamo1.value, SIDES[side].camo[0]);
+    close(before[side].uCamo2.value, SIDES[side].camo[1]);
   }
 });
 

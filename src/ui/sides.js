@@ -3,8 +3,10 @@
 //   paint     the hull, turret and gun paint (src/render/tank_view.js multiplies the models'
 //             neutral paint by it; the base's walls too)
 //   fittings  the stowage boxes, racks and jerrycans
-//   camo      the second and third camo tone (the first is the paint; the third sits inside the
-//             second): a darker and a muted/lighter tone within 25 degrees of the paint's hue, so the
+//   camo      the fallback second and third camo tone (the first is the paint; the third sits inside
+//             the second); in a level the tones lean towards its ground instead (src/render/camo_tones.js,
+//             Task 12b), and these are used only without one: a darker and a muted/lighter tone within
+//             25 degrees of the paint's hue, so the
 //             sides stay apart by colour; averaged by area (50 / 30 / 20 %) side 1 stays at least 1.6
 //             in luminance ratio above side 0 (tests/sides.test.js). Side 0: dark blue-green, grey-
 //             green; side 1: red-brown, sandy ochre
