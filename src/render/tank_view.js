@@ -919,6 +919,9 @@ function createOccluders(level, buildings) {
   };
 }
 
+/** +1 or -1 from bit `k` of a hash of the wreck's id: which way its lying tilt leans. */
+function wreckSign(id, k) { return (Math.imul(id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1; }
+
 export function createTankView(stage, level, models, opts = {}) {
   const group = new THREE.Group();
   group.name = 'tanks';
@@ -967,7 +970,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
   const both = [tanks, wrecks, towed];
-  const towSeen = new Set();
+  const towSeen = new Set(), _seen = new Set();
   let selection = new Set();
   const routes = []; // {id, path, dest}, reused from frame to frame (showRoutes)
   let routeCount = 0;
@@ -1066,6 +1069,8 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
+  // Scratch for the frame loop (update, poseWreck): the tank's pose, the tow's pose, the wreck record handed to poseWreck, the wreck's input and pose. Nothing is allocated per frame.
+  const _pose = {}, _bk = {}, _bw = {}, _tp = {}, _tw = { id: 0, side: 0, kind: '', x: 0, z: 0, heading: 0, turret: 0 }, _wu = { x: 0, z: 0, heading: 0, turret: 0 }, _wp = {};
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
   /**
@@ -1076,21 +1081,22 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
-    const seen = new Set();
+    const seen = _seen; // reused
+    seen.clear();
     for (const u of units) {
       if (!(u.hp > 0)) continue;
       seen.add(u.id);
       let t = tanks.get(u.id);
       if (t && (t.side !== u.side || t.kind !== u.kind)) { disposeTank(t); t = null; }
       if (!t) { t = buildTank(u); tanks.set(u.id, t); }
-      const pose = tankPose(u, alpha, heightAt, t.size);
+      const pose = tankPose(u, alpha, heightAt, t.size, _pose);
       t.lod.position.set(pose.x, pose.y, pose.z);
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
       t.lod.updateMatrixWorld(true);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
-      const tp = towedPose(u, alpha);
+      const tp = towedPose(u, alpha, _tp);
       // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
       // is still turning (turretRate), so the jib lowers and the cable shows only as it comes round.
       const lifting = tp !== null && tp.lift < 1;
@@ -1110,14 +1116,15 @@ export function createTankView(stage, level, models, opts = {}) {
         for (const o of t.sils) o.visible = occ > 0;
       }
       if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
-      const b = bakeAt(level, pose.x, pose.z);
+      const b = bakeAt(level, pose.x, pose.z, _bk);
       t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
       t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
       t.material.userData.own.uFade.value = fadeOf ? fadeOf(u.id) : 1;
       t.material.userData.own.uMemory.value = u.memory ? 1 : 0;
       t.sky = b.sky;
       if (tp) {
-        const w = { id: u.tow.id, side: u.tow.side, kind: u.tow.kind, x: tp.x, z: tp.z, heading: tp.heading, turret: tp.turret };
+        const w = _tw; // reused; buildTank and poseWreck keep nothing of it
+        w.id = u.tow.id; w.side = u.tow.side; w.kind = u.tow.kind; w.x = tp.x; w.z = tp.z; w.heading = tp.heading; w.turret = tp.turret;
         if (t.hook) { // the load hangs from the hook: it follows the crane's slew (the sim's pose is for a crane straight behind), eased in as the lift starts
           t.lod.updateMatrixWorld(true);
           t.hook.getWorldPosition(_hook);
@@ -1137,9 +1144,9 @@ export function createTankView(stage, level, models, opts = {}) {
         else if (tw.cable) tw.cable.visible = false;
       }
     }
-    for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); }
+    if (towed.size !== towSeen.size) for (const [id, t] of towed) if (!towSeen.has(id)) { disposeTank(t); towed.delete(id); } // (every seen id is in towed: equal sizes, nothing to drop; no iterator per frame)
     towSeen.clear();
-    for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
+    if (tanks.size !== seen.size) for (const [id, t] of tanks) if (!seen.has(id)) { disposeTank(t); tanks.delete(id); }
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
     updateMovers();
@@ -1254,20 +1261,20 @@ export function createTankView(stage, level, models, opts = {}) {
 
   /** (Re)poses a wreck mesh at `w` (once for a wreck on the ground, every frame for one in tow). */
   function poseWreck(t, w, lift, blend = 1, rise = 0) {
-    const pose = tankPose({ x: w.x, z: w.z, heading: w.heading ?? 0, turret: w.turret ?? w.heading ?? 0 }, 1, heightAt, t.size);
-    const sign = (k) => ((Math.imul(w.id | 0, 2654435761 | 0) >>> k) & 1 ? 1 : -1);
+    _wu.x = w.x; _wu.z = w.z; _wu.heading = w.heading ?? 0; _wu.turret = w.turret ?? w.heading ?? 0;
+    const pose = tankPose(_wu, 1, heightAt, t.size, _wp);
     const sink = t.scrap ? SCRAP_SINK : WRECK.sink;
     t.lod.position.set(pose.x, pose.y - sink + rise, pose.z);
     _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
     _qy.setFromAxisAngle(_up, -pose.heading);
-    const lr = sign(3) * WRECK.roll, lp = sign(7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
+    const lr = wreckSign(w.id, 3) * WRECK.roll, lp = wreckSign(w.id, 7) * WRECK.pitch; // lying tilt; in tow: front up, blended in while it is lifted
     _qt.setFromEuler(lift ? _e.set(lr * (1 - blend), 0, lp + (lift - lp) * blend) : _e.set(lr, 0, lp));
     t.lod.quaternion.copy(_q).multiply(_qy).multiply(_qt);
-    for (const p of t.pivots) { p.rotation.set(sign(11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
+    for (const p of t.pivots) { p.rotation.set(wreckSign(w.id, 11) * WRECK.turretTilt, -(pose.turret - pose.heading), -0.03); }
     t.lod.updateMatrixWorld(true);
     t.drawn.set(pose.x, pose.y, pose.z);
     t.heading = pose.heading;
-    const b = bakeAt(level, pose.x, pose.z);
+    const b = bakeAt(level, pose.x, pose.z, _bw);
     t.material.userData.own.uBake.value.set(pose.y - sink, b.clear, b.sun, b.sky);
     t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
     t.sky = b.sky;

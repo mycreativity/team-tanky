@@ -114,19 +114,24 @@ export function propLit(clear, sun, h) {
  * The bake under (x, z), bilinear: {sun: R 0..1, sky: G 0..1, clear: B in metres}. Outside the
  * level the nearest edge texel.
  */
-export function bakeAt(level, x, z) {
+export function bakeAt(level, x, z, out = null) {
   const b = level.bake;
   const u = Math.min(b.nx - 1, Math.max(0, (x - level.minX) / b.cell));
   const v = Math.min(b.nz - 1, Math.max(0, (z - level.minZ) / b.cell));
   const i = Math.min(b.nx - 2, Math.floor(u)), j = Math.min(b.nz - 2, Math.floor(v));
   const fu = u - i, fv = v - j;
-  const at = (ii, jj, c) => b.data[(jj * b.nx + ii) * 4 + c];
-  const lerp = (c) => {
-    const top = at(i, j, c) + (at(i + 1, j, c) - at(i, j, c)) * fu;
-    const bot = at(i, j + 1, c) + (at(i + 1, j + 1, c) - at(i, j + 1, c)) * fu;
-    return top + (bot - top) * fv;
-  };
-  return { sun: lerp(0) / 255, sky: lerp(1) / 255, clear: lerp(2) * 0.1 };
+  const sun = bakeLerp(b, i, j, fu, fv, 0) / 255, sky = bakeLerp(b, i, j, fu, fv, 1) / 255, clear = bakeLerp(b, i, j, fu, fv, 2) * 0.1;
+  if (!out) return { sun, sky, clear };
+  out.sun = sun; out.sky = sky; out.clear = clear;
+  return out;
+}
+
+/** Channel `c` of the bake, bilinear between the four texels at (i, j) by fu, fv. */
+function bakeLerp(b, i, j, fu, fv, c) {
+  const d = b.data, k = (j * b.nx + i) * 4 + c, k2 = k + b.nx * 4;
+  const top = d[k] + (d[k + 4] - d[k]) * fu;
+  const bot = d[k2] + (d[k2 + 4] - d[k2]) * fu;
+  return top + (bot - top) * fv;
 }
 
 /**

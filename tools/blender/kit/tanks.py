@@ -13,6 +13,13 @@ Run headless from the repository root:
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/tanks.py
 
+Build and render ONE kind at a time: `--only tank_salvage`. This is the documented way to get the
+buy pictures (assets/ui/<kind>.png; render_ui renders every kind it is given). A full run (no
+--only) renders every kind's check images and buy picture in one headless Blender: after that many
+renders the EEVEE state went bad and the salvage check images came out solid magenta and
+assets/ui/tank_light.png was spoiled (issue #59). A full run therefore prints a warning at the
+buy pictures; look at them before keeping them (git checkout assets/ui to drop a spoiled set).
+
 Options after `--` as for props.py: `--no-render` skips the check images, `--only tank_light`
 (or a comma list) builds just those kinds; `--save-blend <path>` also saves the built tanks (near
 and far, side 0 paint, vertex colours shown) to a .blend. The helpers (geometry, shading, export, the GLB
@@ -2184,6 +2191,10 @@ def render_ui(cam, kinds=KINDS):
     """The buy buttons' pictures: assets/ui/<kind>.png, 160 x 100, transparent, the three-quarter
     view, in the neutral steel paint; a kind in MASKED with its camo, markings and wear from the
     mask in steel tones (MASK_TINTS "steel"), no number."""
+    if len(kinds) > 1:
+        print("tanks.py: WARNING: rendering %d buy pictures in one run; a long headless EEVEE session has "
+              "spoiled renders (magenta, a wrecked assets/ui/tank_light.png). Prefer --only <kind>, one kind per run, "
+              "and check assets/ui/ afterwards." % len(kinds))
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
     os.makedirs(UI_DIR, exist_ok=True)
