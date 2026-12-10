@@ -18,6 +18,7 @@ Nothing here is part of the game or the server. The root `npm test` and the Dock
   `sdkmanager "platform-tools" "platforms;android-36" "build-tools;37.0.0"`. Gradle fetches the rest.
   Point Gradle at the SDK in `app/android/local.properties` (git-ignored):
   `sdk.dir=/opt/homebrew/share/android-commandlinetools`.
+- Only to regenerate the icons: Python 3 with Pillow (`pip install pillow`).
 
 ## Scripts (run in `app/`, or `npm --prefix app run <script>` from the root)
 

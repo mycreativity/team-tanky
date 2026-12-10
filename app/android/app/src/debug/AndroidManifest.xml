@@ -2,9 +2,7 @@
 <!-- Debug builds only: allows plain http, so a debug APK can take live updates from a local
      server (APP_SERVER pointed at the laptop for a test, see app/README.md). Release builds
      keep Android's default (https only). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        android:usesCleartextTraffic="true" />
 </manifest>
