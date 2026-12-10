@@ -527,13 +527,14 @@ button, input { font-family: inherit; }
 html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 /* The sandbox's side switch: one pill in two halves; the pressed half is filled and carries its side's pip. */
 #side-switch {
+  --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
   position: absolute;
   left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3)); /* right of [Box] */
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   gap: 2px;
 }
-#side-switch button { display: flex; align-items: center; gap: var(--space-2); min-width: 76px; padding: 0 var(--space-4); border-radius: 0; }
+#side-switch button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; width: var(--side-switch-w); min-width: 0; padding: 0 var(--space-4); border-radius: 0; }
 #side-switch button::before { content: ""; width: 9px; height: 9px; border-radius: var(--radius-round); background: var(--side, transparent); }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
@@ -1437,6 +1438,12 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   gap: var(--space-3);
 }
 #options[hidden] { display: none; }
+/* The sandbox (its West / East switch beside [Box]): the bar starts right of the switch instead of the centre, so a long line never
+   runs over it (story 01). Two halves of --side-switch-w and the 2px gap between them. */
+#controls:has(#side-switch) #options {
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-3));
+  transform: none;
+}
 #controls .option-button { min-width: var(--tap); padding: 0 var(--space-5); font-size: var(--text-l); }
 /* The repair or building line beside the buttons: on its own glass, as every text. */
 #controls .option-status { align-self: center; display: flex; align-items: center; box-sizing: border-box; min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1 var(--font-body); white-space: nowrap; }

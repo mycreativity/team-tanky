@@ -56,6 +56,7 @@ export function createCameraRig(aspect, bounds, opts = {}) {
   camera.rotation.set(-TILT, 0, 0, 'YXZ');
   const forward = new THREE.Vector3(0, -SIN_T, -COS_T);
   let maxViewWidth = DEFAULT_VIEW_WIDTH;
+  let capLifted = false; // liftWidthCap
   let focusY = baseY; // the focus height of the current placement
   let liftedDistance = 0; // the camera's real distance from the focus (at least viewDistance())
 
@@ -87,8 +88,18 @@ export function createCameraRig(aspect, bounds, opts = {}) {
 
     setAspect(a) {
       camera.aspect = a;
-      maxViewWidth = Math.min(fitWidth(), widthCap);
+      maxViewWidth = Math.min(fitWidth(), capLifted ? Infinity : widthCap);
       rig.update();
+    },
+
+    /**
+     * Lifts opts.maxViewWidth (a phone's 350 m) while `on`, so the whole of `bounds` fits: a Scorpion aiming (story 01, owner
+     * 10 December 2026: the whole island in view). Off again, the view is clamped back at the next update().
+     */
+    liftWidthCap(on) {
+      if (capLifted === !!on) return;
+      capLifted = !!on;
+      maxViewWidth = Math.min(fitWidth(), capLifted ? Infinity : widthCap);
     },
 
     panByPixels(dx, dy, viewportW, viewportH) {

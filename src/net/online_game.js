@@ -110,7 +110,7 @@ import { doorWanted, newDoorFlags } from '../sim/doors.js';
 import { structureMaxHp } from '../sim/structures.js';
 import { optionButtons, structureStatus } from '../ui/options_bar.js';
 import { isLocked, ownedOf } from '../ui/buy_panel.js';
-import { AIM_NOTES, AIM_NOTE_S, aimRefusal, aimRings } from '../ui/aim.js';
+import { AIM_NOTES, AIM_NOTE_S, aimRefusal, aimRings, createAimHexes } from '../ui/aim.js';
 
 const HIT_RADIUS_PX = 28; // as the sandbox (main.js)
 const DOUBLE_TAP_MS = 350;
@@ -169,7 +169,10 @@ export function createOnline(level, stage, terrain, models, wear, {
   let aim = null, lastAim = null; // story 01 (lastAim: the ids of the last fire order sent, for aim mode again on a refusal): the Scorpions' ids while [Fire] waits for the fire point (the next tap on the ground), else null
   const optCtx = { aiming: false, aimNote: '' }; // the options bar's context, reused every frame (aimNote: why the last aimed tap was refused, ui/aim.js)
   let aimNoteUntil = 0; // performance.now() ms until which optCtx.aimNote shows
-  const rings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings)
+  const rings = [], aimed = [], noRings = []; // story 01: the min-range rings while aiming (ui/aim.js aimRings), the aimed Scorpions
+  const aimHexes = createAimHexes(level), snapAt = { x: 0, z: 0 }; // story 01: the targetable hexes while aiming (grid_overlay.js aim mode)
+  const aimSource = { level, tanks: null, hqs: null, structures: null }; // what the page knows, for vision.js (reused)
+  let aimHexesShown = false;
   /** Story 01: the line says why an aimed tap was refused (ui/aim.js AIM_NOTES). */
   const aimNote = (reason) => { if (AIM_NOTES[reason]) { optCtx.aimNote = AIM_NOTES[reason]; aimNoteUntil = performance.now() + AIM_NOTE_S * 1000; } };
   let gridKey = null, hexesAt = -Infinity, pristine = null;
@@ -623,7 +626,13 @@ export function createOnline(level, stage, terrain, models, wear, {
         if (aim && (f.result || !aim.some((id) => selection.has(id)))) aim = null; // the Scorpions left the selection: no aim mode
         optCtx.aiming = !!aim;
         if (optCtx.aimNote && (!aim || performance.now() > aimNoteUntil)) optCtx.aimNote = '';
-        tanks.setAimRings(aim ? aimRings(units.filter((u) => u.side === side && aim.includes(u.id) && u.hp > 0), rings) : []);
+        aimed.length = 0;
+        if (aim) for (const u of units) if (u.side === side && u.hp > 0 && aim.includes(u.id)) aimed.push(u);
+        tanks.setAimRings(aim ? aimRings(aimed, rings) : noRings);
+        if (aim) {
+          aimSource.tanks = units; aimSource.hqs = hqs; aimSource.structures = structures;
+          if (aimHexes.fill(aimSource, side, aimed, performance.now() / 1000)) { if (aimHexesShown) terrain?.refreshAimHexes?.(); else { terrain?.setAimHexes?.(aimHexes); aimHexesShown = true; } }
+        } else if (aimHexesShown) { terrain?.setAimHexes?.(null); aimHexes.clear(); aimHexesShown = false; }
         const sel = selStructure === null ? null : structures.find((k) => k.id === selStructure && k.side === side);
         if (sel && sel.kind !== 'workshop') selUnits.push({ ...sel, building: true }); // a selected own turret: its line (the Workshop's [Upgrade] is in its menu, story 15)
         if (play.optionsBar.update(selUnits, money[side] ?? Infinity, sel && sel.kind !== 'workshop' ? structureStatus(sel, buildWs) : '', optCtx)) play.barChanged = true; // an edge-marker keep-out changed (main.js markFrame)
@@ -656,7 +665,9 @@ export function createOnline(level, stage, terrain, models, wear, {
       }
       if (aim) { // story 01: aim mode, the tap on the ground is the fire point: only ground its side sees now, minRange out (checked here from what the page knows, again by the server)
         if (!ground) return;
-        const why = aimRefusal({ level, tanks: units, hqs, structures }, side, units.filter((u) => u.side === side && aim.includes(u.id)), ground.x, ground.z);
+        const source = { level, tanks: units, hqs, structures }, own = units.filter((u) => u.side === side && aim.includes(u.id));
+        let why = aimRefusal(source, side, own, ground.x, ground.z);
+        if (why === 'fog' && aimHexes.snap(ground.x, ground.z, snapAt)) { ground = snapAt; why = aimRefusal(source, side, own, ground.x, ground.z); } // the fogged rim of a lit hex: its centre
         if (why) { cues?.fire('refused'); tanks.showOrder({ x: ground.x, z: ground.z, ok: false }); aimNote(why); return; } // aim mode stays on
         const sent = client.send({ type: 'fire', ids: aim, x: ground.x, z: ground.z });
         cues?.fire(sent ? 'attack' : 'refused');

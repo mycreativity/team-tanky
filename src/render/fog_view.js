@@ -76,8 +76,6 @@ export function createFogView(level) {
       hazeUniforms.uFogT.value = t;
       animating = t < 1;
     },
-    /** Story 01: `on` while the page aims a Scorpion: the fogged ground is hatched (stage.js uFogAim), not a target. */
-    setAim(v) { hazeUniforms.uFogAim.value = v && on ? 1 : 0; },
-    dispose() { setOn(false); hazeUniforms.uFogAim.value = 0; tex.dispose(); },
+    dispose() { setOn(false); tex.dispose(); },
   };
 }

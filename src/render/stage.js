@@ -126,8 +126,6 @@ export const hazeUniforms = {
   uFogRect: { value: new THREE.Vector4(0, 0, 1, 1) },
   uFogT: { value: 1 },
   uFogAmt: { value: 0 },
-  // Story 01: 1 while the page aims a Scorpion (it fires only at ground its side sees): the fogged ground is hatched, not a target.
-  uFogAim: { value: 0 },
 };
 
 const HAZE_PARS = /* glsl */ `
@@ -140,7 +138,7 @@ uniform float uHazeFar;
 uniform vec2 uHazeMax;
 uniform sampler2D uFogTex;
 uniform vec4 uFogRect;
-uniform float uFogT, uFogAmt, uFogAim;
+uniform float uFogT, uFogAmt;
 varying vec3 vHazeWorld;
 `;
 
@@ -168,11 +166,6 @@ const HAZE_GLSL = /* glsl */ `
     vec3 fogged = mix(vec3(lum), gl_FragColor.rgb, 0.45) * 0.62;
     fogged = mix(fogged, uHazeAway * 0.6, 0.3);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogged, (1.0 - seen) * uFogAmt);
-    if (uFogAim > 0.0) { // aiming a Scorpion: diagonal stripes (3 m apart, world space) over what is not seen, the no-target ground
-      float stripe = smoothstep(0.35, 0.5, abs(fract((vHazeWorld.x + vHazeWorld.z) * 0.2357) - 0.5) * 2.0);
-      float hidden = smoothstep(0.35, 0.65, 1.0 - seen);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.55, stripe * hidden * uFogAim);
-    }
   }
 }
 `;

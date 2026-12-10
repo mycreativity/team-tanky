@@ -31,7 +31,7 @@ const OPTION = {
   upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
   rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). It fires only deployed; a move order folds it first (${RULES.artillery.foldTime} s).`,
-  fire: () => `Fire: then tap ground you see now (not in the fog: scout it first), at least ${RULES.artillery.minRange} m away (the red ring), as far as the whole island. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
+  fire: () => `Fire: the view zooms out; then tap a lit hex: ground you see now (not in the fog: scout it first), at least ${RULES.artillery.minRange} m away (the red ring), as far as the whole island. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
 };
 
 /** Every key a button may have (for the test that each one has a text). */

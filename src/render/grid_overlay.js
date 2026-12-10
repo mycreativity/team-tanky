@@ -19,6 +19,11 @@
 // filled green where it fits and red where not, from a small per-hex texture the page fills from canPlace; behind its
 // own define (TERRAIN_PLACE), so it costs nothing when off either.
 //
+// Aim mode (story 01, owner 10 December 2026; setAim): while a Scorpion aims, the same honeycomb lights the hexes it may fire at
+// (the side sees them right now and they lie beyond its minimum range: ui/aim.js createAimHexes, a per-hex texture over the whole
+// island the page refills a few times a second), a quiet fill in the placement green with thin edges; the other hexes stay as they
+// are (the fog already darkens what is not seen). Behind its own define (TERRAIN_AIM).
+//
 // Costs nothing when off: the GLSL is behind a define (TERRAIN_GRID), so the ground shader is
 // the same one as without this file. Turning it on recompiles the ground shader once and builds
 // the nav grid and its textures on first use.
@@ -31,6 +36,8 @@ const LINE_PX = 1.6; // line width on screen
 const PLACE_LINE_PX = 1.0; // placement edges, thinner than the debug grid's
 const PLACE_NEAR = 12, PLACE_FADE = 50; // metres from the ghost: full strength inside the first, the far strength from the second
 const PLACE_FAR = 0.35, PLACE_IDLE = 0.6; // strength far from the ghost; with no ghost yet
+const AIM_RGB = 'vec3(0.3, 0.9, 0.38)'; // the placement green (#11 kit): fits / targetable
+const AIM_FILL = 0.16, AIM_LINE = 0.4; // aim mode: fill and edge strength of a lit hex (quiet: the ground stays readable)
 const FADE_PX = [4, 12]; // a hex narrower than the first on screen has no lines; fully drawn from the second
 
 export const GRID_PARS = /* glsl */ `
@@ -45,7 +52,11 @@ uniform sampler2D uPlaceHex; // per hex: r 255 fits, g 255 does not, a 255 in th
 uniform vec4 uPlaceTable;    // q0, r0, nq, nr
 uniform vec3 uPlaceFocus;    // the ghost's x, z and 1 (0: no ghost yet: an even, faint overlay)
 #endif
-#if defined(TERRAIN_GRID) || defined(TERRAIN_PLACE)
+#ifdef TERRAIN_AIM
+uniform sampler2D uAimHex;   // per hex: a 255 targetable
+uniform vec4 uAimTable;      // q0, r0, nq, nr
+#endif
+#if defined(TERRAIN_GRID) || defined(TERRAIN_PLACE) || defined(TERRAIN_AIM)
 uniform vec2 uHexDim;    // metres across the flats, circumradius
 
 // the same as worldToHex in src/world/hexgrid.js
@@ -66,6 +77,22 @@ vec2 gridHexCenter(vec2 qr) {
 
 // Runs just before the colour is written (lit colour in outgoingLight, linear).
 export const GRID_MAIN = /* glsl */ `
+#ifdef TERRAIN_AIM
+{
+  // aim mode (story 01): the hexes a Scorpion may fire at, lit; the rest untouched
+  vec2 axz = vTerrain.xz;
+  vec2 aqr = gridHex(axz);
+  vec2 auv = (aqr - uAimTable.xy + 0.5) / uAimTable.zw;
+  if (all(greaterThanEqual(auv, vec2(0.0))) && all(lessThanEqual(auv, vec2(1.0))) && texture2D(uAimHex, auv).a > 0.5) {
+    vec2 ap = axz - gridHexCenter(aqr);
+    vec3 apr = vec3(abs(ap.x), abs(dot(ap, vec2(0.5, 0.8660254))), abs(dot(ap, vec2(-0.5, 0.8660254))));
+    float aedge = uHexDim.x * 0.5 - max(apr.x, max(apr.y, apr.z));
+    float aline = 1.0 - smoothstep(0.0, max(length(fwidth(axz)) * ${PLACE_LINE_PX.toFixed(1)}, 0.1), aedge);
+    outgoingLight = mix(outgoingLight, ${AIM_RGB}, ${AIM_FILL.toFixed(2)});
+    outgoingLight = mix(outgoingLight, mix(${AIM_RGB}, vec3(1.0), 0.25), ${AIM_LINE.toFixed(2)} * aline);
+  }
+}
+#endif
 #ifdef TERRAIN_PLACE
 {
   // placement mode (story 09): the hexes of the area, green where the building fits, red where not, with their edges
@@ -148,8 +175,11 @@ export function createGridOverlay(level) {
     uPlaceHex: { value: blank },
     uPlaceTable: { value: new THREE.Vector4(0, 0, 1, 1) },
     uPlaceFocus: { value: new THREE.Vector3(0, 0, 0) },
+    uAimHex: { value: blank },
+    uAimTable: { value: new THREE.Vector4(0, 0, 1, 1) },
   };
   let place = null; // the placement texture
+  let aim = null, aimBytes = null; // the aim texture and the table bytes it shows (ui/aim.js createAimHexes)
   let made = null;
 
   function build() {
@@ -189,6 +219,21 @@ export function createGridOverlay(level) {
       uniforms.uPlaceHex.value = place;
       uniforms.uPlaceTable.value.set(q0, r0, nq, nr);
     },
+    /**
+     * Aim mode (story 01): `table` {q0, r0, nq, nr, bytes} (ui/aim.js createAimHexes, alpha 255 lit) is shown; the texture wraps
+     * its bytes and is made once per table; null hides it. refreshAim() after the table was refilled. The caller switches TERRAIN_AIM.
+     */
+    setAim(table) {
+      if (!table) { uniforms.uAimHex.value = blank; return; }
+      if (aimBytes !== table.bytes) {
+        aim?.dispose();
+        aim = texture(table.bytes, table.nq, table.nr, THREE.NearestFilter);
+        aimBytes = table.bytes;
+      }
+      uniforms.uAimHex.value = aim;
+      uniforms.uAimTable.value.set(table.q0, table.r0, table.nq, table.nr);
+    },
+    refreshAim() { if (aim) aim.needsUpdate = true; },
     /** The ghost's ground point the overlay is strongest at; null (no ghost) gives an even faint overlay. */
     setPlacementFocus(x, z) { uniforms.uPlaceFocus.value.set(x ?? 0, z ?? 0, x === null || x === undefined ? 0 : 1); },
     /** After a lost WebGL context: the textures are made again from the nav data. */
