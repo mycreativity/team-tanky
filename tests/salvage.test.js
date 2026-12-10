@@ -38,8 +38,8 @@ const home = (side) => baseOf(level, side);
 const near = (side, dx = 30, dz = 0) => ({ x: home(side).x + (side === 0 ? dx : -dx), z: home(side).z + dz });
 const salvageAt = (side, p, extra = {}) => ({ side, kind: 'salvage', x: p.x, z: p.z, heading: side === 0 ? 0 : Math.PI, ...extra });
 
-test('RULES.salvage values: cost 150, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
-  assert.equal(RULES.cost.salvage, 150);
+test('RULES.salvage values: cost 150K, ownShare 0.35, enemyShare 0.25, towSpeedFactor < 1, hp equals light hp', () => {
+  assert.equal(RULES.cost.salvage, 150000);
   assert.equal(RULES.salvage.ownShare, 0.35);
   assert.equal(RULES.salvage.enemyShare, 0.25);
   assert.ok(RULES.salvage.towSpeedFactor < 1);
@@ -47,15 +47,15 @@ test('RULES.salvage values: cost 150, ownShare 0.35, enemyShare 0.25, towSpeedFa
   assert.equal(RULES.salvage.range, 0);
 });
 
-test('orderBuy salvage: costs 150, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
+test('orderBuy salvage: costs 150K, counts toward unitCap (cap refused at 8), spawns at the HQ', () => {
   const m = setup([]);
-  m.money[0] = 150;
+  m.money[0] = 150000;
   const t = buyOut(m, 0, 'salvage');
-  assert.ok(m.money[0] < 150, "paid 150 when queued (only the income since is left)");
+  assert.ok(m.money[0] < 150000, "paid 150K when queued (only the income since is left)");
   assert.equal(t.kind, 'salvage');
   assert.ok(Math.hypot(t.x - home(0).x, t.z - home(0).z) < 40, 'spawns at the base');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'money');
-  m.money[0] = 10000;
+  m.money[0] = 1e7;
   while (m.tanks.filter((k) => k.side === 0).length < RULES.unitCap) buyOut(m, 0, 'salvage');
   assert.equal(orderBuy(m, 0, 'salvage').reason, 'cap');
 });
@@ -115,8 +115,8 @@ test('a loaded tank is slower by towSpeedFactor', () => {
   assert.ok(Math.abs(ratio - RULES.salvage.towSpeedFactor) < 0.05 * RULES.salvage.towSpeedFactor, `ratio ${ratio}`);
 });
 
-test('after pickup it drives home itself and delivers: money += 35 for an own light wreck, 25 for an enemy light, 63 for an enemy heavy', () => {
-  for (const [side, kind, value] of [[0, 'light', 35], [1, 'light', 25], [1, 'heavy', 63]]) {
+test('after pickup it drives home itself and delivers: money += 35K for an own light wreck, 25K for an enemy light, 62.5K for an enemy heavy', () => {
+  for (const [side, kind, value] of [[0, 'light', 35000], [1, 'light', 25000], [1, 'heavy', 62500]]) {
     const w = near(0, 70);
     const m = setup([salvageAt(0, near(0, 40))], [{ id: 900, side, kind, x: w.x, z: w.z }]);
     const s = m.tanks[0];
@@ -299,7 +299,7 @@ test('a fetch whose wreck was taken by the enemy salvage tank first clears and n
   assert.equal(ev.filter((e) => e.type === 'towed').length, 1);
   assert.equal(ev.filter((e) => e.type === 'salvaged').length, 1);
   assert.equal(a.fetch, null);
-  assert.equal(m.money[0] + m.money[1], 35, 'own light wreck for side 1: paid once to its taker');
+  assert.equal(m.money[0] + m.money[1], 35000, 'own light wreck for side 1: paid once to its taker');
 });
 
 test('an unreachable nearest wreck: auto searches at most 3 routes per AUTO_EVERY and goes for the next', () => {

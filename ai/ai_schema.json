@@ -17,7 +17,7 @@
     {
       "index": 0,
       "name": "money",
-      "doc": "own money / 1000"
+      "doc": "own money / 1000000 (1M; issue #32: money x1000, so the input is what /1000 was on the old scale)"
     },
     {
       "index": 1,

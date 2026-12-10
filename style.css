@@ -306,7 +306,7 @@ button, input { font-family: inherit; }
   color: var(--on-glass);
 }
 /* A small line of words on glass: the turn line, the lobby's banner, the quality note, the placement line. */
-:is(#match-moments .match-line, #play-overlay .play-banner, #note, #money, .kit-line) {
+:is(#match-moments .match-line, #play-overlay .play-banner, #note, #money, #new-version, .kit-line) {
   box-sizing: border-box;
   min-height: var(--line-h);
   padding: var(--space-1) var(--space-4);
@@ -556,6 +556,15 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #money .money-rate { font-size: var(--text-s); color: var(--lime); }
 #money .money-count { display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-left: 1px solid rgba(var(--on-glass-rgb), 0.3); }
 #money .money-count .icon { color: var(--on-glass-dim); }
+/* Narrow screens (667 x 375, issue #32 R6): the match HUD's strip starts about 130 px right of the pill, so the rate goes under the
+   amount and the separator goes; the tank counter keeps its place on the right. */
+@media (max-width: 760px) {
+  :root #money { display: grid; grid-template-columns: auto auto; column-gap: var(--space-2); row-gap: 2px; align-content: center; padding: 0 var(--space-2) 0 var(--space-3); } /* :root: over the small-line :is() rule's padding */
+  #money .money-sep { display: none; }
+  #money .money-amount { grid-column: 1; grid-row: 1; }
+  #money .money-rate { grid-column: 1; grid-row: 2; font-size: var(--text-xs); }
+  #money .money-count { grid-column: 2; grid-row: 1 / 3; align-self: stretch; gap: 2px; padding-left: var(--space-1); }
+}
 
 /* The building menu (ui/buy_panel.js, story 15): bottom right, open while the own HQ or Workshop is selected. A header (name,
    line, [Upgrade], [x]), the units row (#buy) and, for the HQ, the buildings row (#build-sheet), each cheap to expensive.
@@ -1082,6 +1091,9 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   transition: opacity var(--dur-fade), visibility 0s var(--dur-fade);
 }
 #note:empty { display: none; }
+/* A server on a newer protocol and the page reloaded for it within the minute (net/outdated.js): over everything, with [Reload]. */
+#new-version { position: fixed; left: 50%; top: 50%; z-index: 60; transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--space-3); padding-right: var(--space-1); font-size: var(--text-body); pointer-events: auto; }
+#new-version button { min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); }
 #note.note-on { pointer-events: auto; visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-on { visibility: visible; opacity: 1; transition: opacity var(--dur-fade); }
 #hint.hint-top { bottom: auto; top: var(--under-line); } /* under the turn line (#match-moments) */

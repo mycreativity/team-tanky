@@ -81,9 +81,10 @@ The sun-clear height (bake.png B) is stored in steps of BAKE_CLEAR_STEP, so it h
 terrain casts a deeper sun shadow than that (it would be clipped, and props there lit inside
 the shadow); bake_clear_max records the largest value and where it is.
 
-Navigation's rule in numpy (nav_rule): the same tests as src/world/navgrid.js. Deep water:
-the node lies in a navigation cell (NAV_CELL, nearest node) of a body of water that reaches
-the open sea, found on navigation's own grid exactly as navgrid.js does (cells below
+Navigation's rule in numpy (nav_rule): the tests of src/world/navgrid.js, except at the coast.
+Sea: the node lies in a navigation cell (NAV_CELL, nearest node) of a body of water that reaches
+the open sea (blocked whole here; since issue #34 navgrid.js blocks only the part deeper than
+MAX_SHORE_DEPTH and drives its shore, so this rule is the stricter one there), found on navigation's own grid exactly as navgrid.js does (cells below
 NAV_WATER_LEVEL joined side to side; a body reaches the sea when one of its nodes is open
 sea, as the shore map counts it; every inland body, a mire's pools and a stream alike, is
 drivable, slowly). Slope and rock on the node itself: the height box-smoothed over +-NAV_SMOOTH_HALF

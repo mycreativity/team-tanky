@@ -3,7 +3,6 @@
 // is over, rematch, a second player taking over the bot's side (playing and ended), leaving,
 // and that nothing a player receives tells a bot match from a match against a person.
 
-import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 import './helpers/old_opening.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +10,7 @@ import { buildNavGrid } from '../src/world/navgrid.js';
 import { createMatch } from '../src/sim/match.js';
 import { createBot } from '../src/sim/bot.js';
 import { createLobby } from '../server/lobby.js';
-import { parseClientMessage } from '../src/net/protocol.js';
+import { parseClientMessage, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { createTank, SIM_DT } from '../src/sim/drive.js';

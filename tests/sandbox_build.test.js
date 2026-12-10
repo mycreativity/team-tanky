@@ -21,7 +21,7 @@ function setup() {
 
 test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop on the match; the Bison unlocks when it stands', () => {
   const { match, b, fired } = setup();
-  match.money[0] = 1000;
+  match.money[0] = 1000000;
   assert.equal(b.lockedBuy('heavy'), true, 'the Bison is locked');
   assert.deepEqual(fired.slice(-1), ['refused']);
   assert.ok(b.tapOwn(() => false, false, true), 'a tap on the own HQ is used');
@@ -38,7 +38,7 @@ test('sandbox: the HQ menu, the Workshop card, a hex and [✓] place a Workshop 
   const r = b.confirm();
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal(b.placing, null);
-  assert.equal(match.money[0], 700);
+  assert.equal(match.money[0], 700000);
   const ws = match.structures.find((k) => k.kind === 'workshop');
   assert.equal(b.wsLevel(), 0, 'still rising');
   ws.built = 1;
@@ -66,7 +66,7 @@ test('sandbox: a tap on the own Workshop selects it, [Upgrade] runs orderUpgrade
   const ws = giveWorkshop(match, 0);
   const foe = giveWorkshop(match, 1);
   foe.seen = [false, true];
-  match.money[0] = 500;
+  match.money[0] = 500000;
   b.frame(0.1, null);
   assert.deepEqual(views.at(-1), [ws.id], 'own building drawn, the unseen enemy one not');
   assert.ok(b.tapOwn((k) => k.id === ws.id, false));

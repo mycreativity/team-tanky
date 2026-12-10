@@ -2,7 +2,8 @@
 // Shared by the ?admin page (src/admin/overrides.js), the server's published rules (server/rules_store.js)
 // and the online client (src/net/online_game.js). Pure data: no DOM, no Three.js.
 
-import { limitError } from './rules_limits.js';
+import { limitError, isMoneyPath } from './rules_limits.js';
+import { MONEY_SCALE } from './rules.js';
 
 export const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -97,4 +98,31 @@ export function validateDiff(diff, defaults) {
   if (!isObj(diff)) return { error: 'the diff must be an object' };
   const { diff: clean, problems } = checkDiff(diff, defaults);
   return problems.length ? { error: problems[0] } : { diff: clean };
+}
+
+/** Money paths an old-scale diff loses instead of being scaled (D2: the new income default applies). */
+export const MIGRATE_DROPS = new Set(['income']);
+
+/**
+ * A diff stored at money scale `fromScale` brought to MONEY_SCALE (issue #32): every money amount (isMoneyPath) times
+ * MONEY_SCALE / fromScale, rounded to a whole number; everything else as it was. A diff stored before the money went x1000 has no
+ * scale marker: its scale is 1, so a published 150 for a Jackal becomes 150000 (not a Jackal 1000 times cheaper).
+ * The one exception is `income` (owner's decision D2 on #32): an old income override is DROPPED, so the new default (2500/s, not
+ * 1000 times the old value) applies. Returns a new object; a diff already at MONEY_SCALE comes back unchanged.
+ */
+export function migrateDiff(diff, fromScale = 1) {
+  const scale = Number.isFinite(fromScale) && fromScale > 0 ? fromScale : 1;
+  if (scale === MONEY_SCALE) return diff;
+  const factor = MONEY_SCALE / scale;
+  const walk = (f, at) => {
+    if (!isObj(f)) return f;
+    const out = {};
+    for (const [k, v] of Object.entries(f)) {
+      const where = at ? `${at}.${k}` : k;
+      if (MIGRATE_DROPS.has(where)) continue;
+      out[k] = typeof v === 'number' && Number.isFinite(v) && isMoneyPath(where) ? Math.round(v * factor) : isObj(v) ? walk(v, where) : v;
+    }
+    return out;
+  };
+  return walk(diff, '');
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   backoffDelay, socketUrl, readToken, writeToken, createWakeLock, connectGame, TOKEN_KEY,
 } from '../src/net/client.js';
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
 
 // A fake browser: a manual clock with timers, WebSockets the test opens and closes, storage,
 // document visibility and a wake lock.
@@ -120,7 +121,7 @@ test('hello carries the stored token; a welcome stores the new one', () => {
   const states = [];
   const c = connectGame(w.options({ onState: (s) => states.push(s) }));
   w.last.open();
-  assert.deepEqual(w.last.sent[0], { type: 'hello', token: 'stored_token_1' });
+  assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'stored_token_1' });
   w.last.receive(welcome('idle', { token: 'server_token_2', side: null }));
   assert.equal(w.storage.getItem(TOKEN_KEY), 'server_token_2');
   assert.deepEqual(states, ['idle']);
@@ -131,12 +132,12 @@ test('hello carries the stored token; a welcome stores the new one', () => {
   const w2 = fakeWorld();
   connectGame(w2.options()).close;
   w2.last.open();
-  assert.deepEqual(w2.last.sent[0], { type: 'hello' });
+  assert.deepEqual(w2.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION });
   // storage that throws on every call still connects
   const w3 = fakeWorld({ storage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } } });
   connectGame(w3.options());
   w3.last.open();
-  assert.deepEqual(w3.last.sent[0], { type: 'hello' });
+  assert.deepEqual(w3.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION });
   w3.last.receive(welcome('idle'));
 });
 
@@ -157,7 +158,7 @@ test('reconnects with backoff 0.5, 1, 2, 4, 5, 5 s; a welcome resets it; orders 
   assert.deepEqual(gaps, [0.5, 1, 2, 4, 5, 5]);
   assert.equal(c.send({ type: 'move', ids: [1], x: 0, z: 0 }), false, 'not open: dropped, not queued');
   w.last.open();
-  assert.deepEqual(w.last.sent, [{ type: 'hello' }], 'the dropped order is not sent once open');
+  assert.deepEqual(w.last.sent, [{ type: 'hello', v: PROTOCOL_VERSION }], 'the dropped order is not sent once open');
   assert.equal(c.attempt, 6, 'opening alone does not reset the backoff');
   w.last.receive(welcome('playing'));
   assert.equal(c.attempt, 0);
@@ -167,7 +168,7 @@ test('reconnects with backoff 0.5, 1, 2, 4, 5, 5 s; a welcome resets it; orders 
   w.advance(1);
   assert.equal(w.sockets.length, n + 1, 'back to 0.5 s after a welcome');
   w.last.open();
-  assert.deepEqual(w.last.sent, [{ type: 'hello', token: 'tok_abcdefgh12' }], 'nothing queued from before');
+  assert.deepEqual(w.last.sent, [{ type: 'hello', v: PROTOCOL_VERSION, token: 'tok_abcdefgh12' }], 'nothing queued from before');
   c.close();
   const after = w.sockets.length;
   w.advance(20000);
@@ -489,12 +490,12 @@ test('the token without storage: kept on the page for reconnects, handed to onLe
   const infos = [];
   const c = connectGame(w.options({ level: 'island_02', onLevel: (n, info) => { infos.push(info); return true; } }));
   w.last.open();
-  assert.deepEqual(w.last.sent[0], { type: 'hello', level: 'island_02' }, 'the hello names the page\'s level');
+  assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, level: 'island_02' }, 'the hello names the page\'s level');
   w.last.receive(welcome('waiting', { token: 'page_token_123', level: 'island_02' }));
   w.last.lose();
   w.advance(1000);
   w.last.open();
-  assert.deepEqual(w.last.sent[0], { type: 'hello', token: 'page_token_123', level: 'island_02' }, 'a reconnect keeps the identity');
+  assert.deepEqual(w.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'page_token_123', level: 'island_02' }, 'a reconnect keeps the identity');
   w.last.receive(welcome('playing', { token: 'page_token_123', level: 'island_03' }));
   assert.deepEqual(infos, [{ token: 'page_token_123', stored: false }], 'the page must carry the token itself');
   c.close();
@@ -510,7 +511,7 @@ test('the token without storage: kept on the page for reconnects, handed to onLe
   const w3 = fakeWorld({ storage: throwing });
   const c3 = connectGame(w3.options({ level: 'island_03', token: 'page_token_123' }));
   w3.last.open();
-  assert.deepEqual(w3.last.sent[0], { type: 'hello', token: 'page_token_123', level: 'island_03' });
+  assert.deepEqual(w3.last.sent[0], { type: 'hello', v: PROTOCOL_VERSION, token: 'page_token_123', level: 'island_03' });
   c3.close();
 });
 
@@ -565,4 +566,19 @@ test("a page on the wrong level is moved to the match's level: onLevel once, tok
   w3.last.receive(welcome('idle', { side: null, level: 'island_03' }));
   assert.deepEqual(moved3, []);
   c3.close();
+});
+
+test('issue #32: a welcome from a server on another protocol calls onOutdated and is not acted on', () => {
+  const w = fakeWorld();
+  let outdated = null, states = 0;
+  const c = connectGame(w.options({ onOutdated: (p) => { outdated = p; }, onState: () => states++ }));
+  w.last.open();
+  assert.equal(w.last.sent[0].v, PROTOCOL_VERSION, 'the hello names the page\'s protocol');
+  w.last.receive(welcome('idle', { protocol: PROTOCOL_VERSION }));
+  assert.equal(outdated, null);
+  assert.equal(states, 1);
+  w.last.receive(welcome('playing', { protocol: PROTOCOL_VERSION + 1 }));
+  assert.equal(outdated, PROTOCOL_VERSION + 1);
+  assert.equal(states, 1, 'the newer server\'s welcome is not acted on');
+  c.close();
 });

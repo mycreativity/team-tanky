@@ -21,7 +21,7 @@ function sited(opts) {
   ];
   return l;
 }
-const matchOn = (level) => { const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false }); m.money = [10000, 10000]; return m; };
+const matchOn = (level) => { const m = createMatch(level, buildNavGrid(level), { opening: false, seed: 1, scrap: false }); m.money = [1e7, 1e7]; return m; };
 const pine = (x, z) => ({ kind: 'pine_tall_a', x, z });
 const home = hex(SPOT.x, SPOT.z);
 

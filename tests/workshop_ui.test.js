@@ -14,12 +14,12 @@ afterEach(() => { delete KINDS.testArty; });
 
 test('the Bison is locked without a Workshop, "Needs Workshop"; a level-2 kind says "Needs Workshop upgrade" at level 1', () => {
   const out = {};
-  assert.equal(buyStateInto(5000, 0, 'heavy', out, 0, 0).state, 'locked');
+  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 0).state, 'locked');
   assert.equal(out.fill, 1);
   assert.equal(lockNote('heavy', 0), 'Needs Workshop');
-  assert.equal(buyStateInto(5000, 0, 'heavy', out, 0, 1).state, 'ready');
+  assert.equal(buyStateInto(5e6, 0, 'heavy', out, 0, 1).state, 'ready');
   assert.equal(lockNote('heavy', 1), '');
-  assert.equal(buyStateInto(5000, 0, 'light', out, 0, 0).state, 'ready', 'an HQ kind is never locked');
+  assert.equal(buyStateInto(5e6, 0, 'light', out, 0, 0).state, 'ready', 'an HQ kind is never locked');
   KINDS.testArty = { ...KINDS.heavy, needLevel: 2 };
   assert.ok(isLocked('testArty', 1));
   assert.equal(lockNote('testArty', 1), 'Needs Workshop upgrade');
@@ -35,11 +35,11 @@ test('both queues count against the cap and show their own head', () => {
   assert.equal(q.progress, 0.5); assert.equal(q.wsProgress, 0);
 });
 
-test('Upgrade · 200 only for a finished level-1 Workshop (greyed while upgrading), at level 2 the Rocket rack instead (story 01), none at level 3; no Repair for a building', () => {
+test('Upgrade · 200K only for a finished level-1 Workshop (greyed while upgrading), at level 2 the Rocket rack instead (story 01), none at level 3; no Repair for a building', () => {
   const ws = { id: 1001, building: true, kind: 'workshop', level: 1, upgrade: 0, built: 1, ruin: false, hp: 10 };
   const b = optionButtons([ws]);
   assert.deepEqual(b.map((x) => x.id), ['upgrade']);
-  assert.equal(b[0].label, `Upgrade · ${RULES.structure.workshop.upgradeCost}`);
+  assert.equal(b[0].label, 'Upgrade · 200K');
   assert.equal(b[0].short, true);
   assert.equal(b[0].busy, false);
   assert.equal(optionButtons([{ ...ws, upgrade: 0.3 }])[0].busy, true);

@@ -4,21 +4,23 @@ import { existsSync } from 'node:fs';
 import { RULES } from '../src/sim/rules.js';
 import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, wholeMoney, buyStateInto, liveOf } from '../src/ui/buy_panel.js';
 
-test('the money line: whole units and the rate, "340 · +14/s"', () => {
-  assert.equal(moneyText(340.99, 14), '340 · +14/s');
-  assert.equal(moneyText(99.9999999, 5), '100 · +5/s', 'a hair short of a whole number counts as it');
+test('the money line: whole units with K and the rate, "340K · +2.5K/s" (issue #32)', () => {
+  assert.equal(moneyText(340990, 2500), '340K · +2.5K/s');
+  assert.equal(moneyText(99950, 2500), '99.9K · +2.5K/s', 'rounded down: never reads as a 100K it is not');
+  assert.equal(moneyText(850, 0), '850 · +0/s');
   assert.equal(moneyText(NaN, undefined), '0 · +0/s');
   assert.equal(wholeMoney(-3), 0);
 });
 
 test('a buy button: ready, short with a fill of how close the money is, full at the cap', () => {
   const out = {};
-  assert.deepEqual(buyStateInto(300, 3, 'heavy', out), { state: 'ready', fill: 1 });
-  assert.deepEqual(buyStateInto(125, 3, 'heavy', out), { state: 'short', fill: 0.5 });
-  assert.deepEqual(buyStateInto(125, 3, 'light', out), { state: 'ready', fill: 1 });
+  assert.deepEqual(buyStateInto(300000, 3, 'heavy', out), { state: 'ready', fill: 1 });
+  assert.deepEqual(buyStateInto(125000, 3, 'heavy', out), { state: 'short', fill: 0.5 });
+  assert.deepEqual(buyStateInto(125000, 3, 'light', out), { state: 'ready', fill: 1 });
   assert.deepEqual(buyStateInto(0, 3, 'light', out), { state: 'short', fill: 0 });
-  assert.deepEqual(buyStateInto(5000, RULES.unitCap, 'light', out), { state: 'full', fill: 1 });
-  assert.equal(buyStateInto(RULES.cost.light - 1e-9, 0, 'light', out).state, 'ready');
+  assert.deepEqual(buyStateInto(5e6, RULES.unitCap, 'light', out), { state: 'full', fill: 1 });
+  assert.equal(buyStateInto(RULES.cost.light, 0, 'light', out).state, 'ready');
+  assert.equal(buyStateInto(RULES.cost.light - 1, 0, 'light', out).state, 'short', 'money is whole: one short is short');
 });
 
 test('live tanks of a side only', () => {

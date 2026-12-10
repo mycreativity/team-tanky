@@ -79,9 +79,9 @@ test('buy buggy is accepted, costs 60, builds in 5 s; the Hare dies from one Bis
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'buy', kind: 'buggy' })), { type: 'buy', kind: 'buggy' });
   const level = fixtureLevel();
   const m = createMatch(level, buildNavGrid(level), { mode: 'duel', seed: 1, opening: false });
-  m.money[0] = 100;
+  m.money[0] = 100000;
   assert.equal(orderBuy(m, 0, 'buggy').ok, true);
-  assert.equal(m.money[0], 100 - RULES.cost.buggy);
+  assert.equal(m.money[0], 100000 - RULES.cost.buggy);
   for (let i = 0; i < 30 * (RULES.buildTime.buggy + 1); i++) stepMatch(m);
   assert.ok(m.tanks.some((t) => t.side === 0 && t.kind === 'buggy'), 'the Hare is built');
   assert.ok(RULES.buggy.hp <= RULES.heavy.damage, 'one Bison hit kills it');
@@ -95,7 +95,7 @@ test('the bot buys a buggy after its salvage tank, and no scout is ever ordered 
   const add = (kind, x, z) => m.tanks.push(createTank({ id: m.nextId++, side: 0, kind, x, z }));
   add('light', 120, 150); add('salvage', 120, 160);
   giveWorkshop(m, 0); // story 06: the scout comes after the Workshop
-  m.money[0] = 1000; m.time = 30;
+  m.money[0] = 1000000; m.time = 30;
   let bought = null;
   for (let i = 0; i < 400 && !bought; i++) { bought = bot.think(m).find((o) => o.type === 'buy'); m.time += 1 / 30; }
   assert.equal(bought?.kind, 'buggy');

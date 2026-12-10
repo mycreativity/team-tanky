@@ -27,7 +27,7 @@ const AUGMENT = Number(arg('augment', 3)); // varied copies per tick
 /** A copy of facts `f` with a few fields drawn at random (each with its own chance). */
 function vary(f, rng) {
   const g = { ...f, own: { ...f.own } }, p = (x) => rng() < x;
-  if (p(0.7)) g.money = Math.floor(rng() ** 2 * 3000);
+  if (p(0.7)) g.money = Math.floor(rng() ** 2 * 3_000_000); // 0 to 3M (issue #32: money x1000)
   if (p(0.2)) g.everSalvage = !g.everSalvage;
   if (p(0.2)) g.threatAt = f.now - rng() * 40;
   if (p(0.15)) g.striking = !g.striking;

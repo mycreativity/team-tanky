@@ -4,13 +4,16 @@
 //
 // A diff is a nested object holding only the changed numbers, e.g. {light: {hp: 150}, treeCover: 0.5}.
 // Only paths that are numbers in the defaults are known; anything else in a diff is ignored.
+// Stored as {moneyScale, diff} (issue #32): a bare diff in storage was saved before the money went x1000, and loadDiff scales its
+// money amounts by 1000 (rules_diff.js migrateDiff), so an old local override never makes everything 1000 times cheaper.
 
 export const OVERRIDES_KEY = 'tanky.rules.diff';
 
 /** A copy of `rules` to compare against later (take it before any override is applied). */
 export const snapshot = (rules) => structuredClone(rules);
 
-import { isObj, numberPaths, validValue, applyDiff, resetRules } from '../sim/rules_diff.js';
+import { isObj, numberPaths, validValue, applyDiff, resetRules, migrateDiff } from '../sim/rules_diff.js';
+import { MONEY_SCALE } from '../sim/rules.js';
 export { numberPaths, validValue, applyDiff, resetRules };
 
 /** The diff of `rules` from `defaults`: only the numbers that differ ({} when none). */
@@ -27,11 +30,17 @@ export function diffOf(rules, defaults) {
   return diff;
 }
 
+/** The body of a publish POST (server/rules_store.js): the diff with the money scale it is on, so the server refuses a page from
+ * before a money-scale change. Every publish of the admin page (Publish, Revert to this, Revert to defaults) sends this. */
+export const publishBody = (diff, note) => JSON.stringify({ diff, note, moneyScale: MONEY_SCALE });
+
 /** The stored diff, or {} when there is none or it is not an object (storage may be null or throw). */
 export function loadDiff(storage) {
   try {
     const v = JSON.parse(storage?.getItem(OVERRIDES_KEY) ?? 'null');
-    return isObj(v) ? v : {};
+    if (!isObj(v)) return {};
+    if (typeof v.moneyScale === 'number' && isObj(v.diff)) return v.moneyScale === MONEY_SCALE ? v.diff : migrateDiff(v.diff, v.moneyScale);
+    return migrateDiff(v, 1); // a bare diff: saved on the old scale
   } catch {
     return {};
   }
@@ -39,7 +48,7 @@ export function loadDiff(storage) {
 
 export function saveDiff(storage, diff) {
   try {
-    if (Object.keys(diff).length) storage.setItem(OVERRIDES_KEY, JSON.stringify(diff));
+    if (Object.keys(diff).length) storage.setItem(OVERRIDES_KEY, JSON.stringify({ moneyScale: MONEY_SCALE, diff }));
     else storage.removeItem(OVERRIDES_KEY);
   } catch { /* storage refused: the values just do not stay */ }
 }

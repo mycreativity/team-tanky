@@ -175,6 +175,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     result: null,
     hqs: createHqs(level), // the two HQs, attackable targets with negative ids (hq.js)
     money: [RULES.startMoney, RULES.startMoney], // per side (money.js)
+    moneyCarry: [0, 0], // per side: the income's part of a whole not paid yet (money.js stepMoney; issue #32)
     rate: [0, 0], // money a second per side, as last credited (money.js)
     stats: createStats(), // per side: destroyed, lost, shots, hits, tanks bought (stats.js)
     tracks: createTrackLog(),

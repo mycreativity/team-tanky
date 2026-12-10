@@ -38,24 +38,29 @@ test('RULES.repair: 5 hp/s, costShare 0.65', () => {
   assert.deepEqual(RULES.repair, { rate: 5, costShare: 0.65 });
 });
 
-test('a repair takes money per hp: heavy from 100 to 200 hp costs 81; a full repair costs costShare x price for every kind', () => {
+test('a repair takes money per hp: heavy from 100 to 200 hp costs 81.2K (812 a hp, whole numbers); a full repair costs about costShare x price for every kind', () => {
   const m = setup([100], { kind: 'heavy' });
   giveWorkshop(m, 0); // story 06: a Bison is mended at the Workshop
   const t = m.tanks[0];
-  m.money[0] = 500; m.rate[0] = 0;
-  const income = RULES.income * SIM_DT;
-  orderRepair(m, 0, [t.id]);
-  const from = m.money[0];
-  let ticks = 0;
-  while ((t.repair || t.exit) && ticks++ < secs(200)) { stepMatch(m); }
-  assert.equal(t.hp, RULES.heavy.hp);
-  const paid = from - m.money[0] + income * ticks; // the match's income came on top
-  assert.ok(Math.abs(paid - 81.25) < 1, `paid ${paid}`);
+  m.money[0] = 500000; m.rate[0] = 0;
+  const income = RULES.income;
+  RULES.income = 0; // only the repair moves the money
+  try {
+    orderRepair(m, 0, [t.id]);
+    const from = m.money[0];
+    let ticks = 0;
+    while ((t.repair || t.exit) && ticks++ < secs(200)) { stepMatch(m); assert.ok(Number.isInteger(m.money[0]), `money stays whole: ${m.money[0]}`); }
+    assert.equal(t.hp, RULES.heavy.hp);
+    assert.equal(repairCostPerHp('heavy'), 812); // 250000 x 0.65 / 200 = 812.5, rounded down
+    assert.equal(from - m.money[0], 81200, 'paid');
+    assert.equal(m.stats[0].repairSpent, 81200, 'repairSpent');
+  } finally { RULES.income = income; }
+  assert.equal(repairCostPerHp('light'), 590); // issue #32: 100000 x 0.65 / 110 = 590.9, rounded down
   for (const kind of ['light', 'heavy', 'salvage']) {
-    assert.ok(Math.abs(repairCostPerHp(kind) * RULES[kind].hp - RULES.cost[kind] * 0.65) < 1e-9);
+    assert.ok(Number.isInteger(repairCostPerHp(kind)));
+    assert.ok(Math.abs(repairCostPerHp(kind) * RULES[kind].hp - RULES.cost[kind] * 0.65) < RULES[kind].hp, 'within a unit a hp of costShare x price');
     assert.ok(repairCostPerHp(kind) * RULES[kind].hp < RULES.cost[kind], 'cheaper than new');
   }
-  assert.ok(Math.abs(m.stats[0].repairSpent - 81.25) < 1, 'repairSpent');
 });
 
 test('no money: the repair pauses in the bay (no hp, no money) and goes on when income comes; orderRepair refuses \'money\' with an empty purse', () => {
@@ -250,7 +255,7 @@ test('review fixes: a hurt tank alone stays put (no automatic trip), only the qu
 
 test('story 15: two repaired tanks stay by the door without standing on each other', () => {
   const m = setup([60, 60]);
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   assert.deepEqual(orderRepair(m, 0, m.tanks.map((t) => t.id)), { ok: true });
   run(m, 120, () => m.tanks.every((t) => !t.repair && !t.exit));
   run(m, 10);
@@ -262,7 +267,7 @@ test('story 15: two repaired tanks stay by the door without standing on each oth
 test('story 15: a tank that comes out onto another drives to a free spot near the door (the relocation)', () => {
   const m = setup([60]);
   const t = m.tanks[0];
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   orderRepair(m, 0, [t.id]);
   run(m, 60, () => t.exit?.fix);
   const p = t.exit.plane, d = RULES.light.bodyRadius + 3; // where it will come out (repair.js driveOut: OUT_SIDE -5 m along the wall)
@@ -281,7 +286,7 @@ test('story 15: a Bison repaired at the Workshop stays by the Workshop\'s repair
   const m = setup([100], { kind: 'heavy' });
   giveWorkshop(m, 0);
   const t = m.tanks[0];
-  m.money[0] = 1000;
+  m.money[0] = 1000000;
   const door = repairDoorFor(m, t);
   assert.deepEqual(orderRepair(m, 0, [t.id]), { ok: true });
   run(m, 120, () => !t.repair && !t.exit && t.hp === RULES.heavy.hp);
@@ -293,7 +298,7 @@ test('story 15: a Bison repaired at the Workshop stays by the Workshop\'s repair
 
 test('story 15: units parked by the repair door do not stop a queued unit from leaving the bay', () => {
   const m = setup([60, 60, 60]);
-  m.money[0] = 2000;
+  m.money[0] = 2000000;
   orderRepair(m, 0, m.tanks.map((t) => t.id));
   run(m, 200, () => m.tanks.every((t) => !t.repair && !t.exit));
   const before = m.tanks.length;

@@ -8,8 +8,8 @@
 //   node tools/balance.mjs --bots [seeds] [--no-artillery]    bot against bot duels on the three islands, default 8;
 //                                            --no-artillery: bots without the Scorpion (createBot `artillery: false`, story 01)
 //
-// Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500
-// against 500, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
+// Cases (CASES): the three equal-money set-ups of the brief (5 light against 2 heavy, 500K
+// against 500K, 50 m, 25 m and 70 m apart, the heavies holding at 70 m), 1-on-1 for each pair
 // of kinds at 50 m, and 3 light + 1 heavy against the same mix at 50 m. The groups stand in
 // lines across the axis between them, facing each other. Each case runs on the open fixture
 // (flat grass, no trees: tests/helpers/level_fixture.js) and on island_01's open ground round
@@ -24,7 +24,8 @@
 //
 // --bots: whole duels bot against bot (createBot, as tests/bot.test.js steps them) on each level
 // of the level choice: wins per side, the end reasons, the mean length and the tanks each side
-// bought by kind (light / heavy / salvage / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many HQs fell (both sides, all duels).
+// bought by kind (light / heavy / salvage / Scorpion), the Scorpion volleys fired, the money each side salvaged (mean per duel) and how many
+// HQs fell (both sides, all duels); also the win share per side, the base-kill share (duels won by destroying the base, reason 'base') and the median length.
 // Match rules in these duels (story 11): a side whose HQ and every Workshop are down loses (reason 'base'); both at once is a draw; at
 // RULES.matchTime (15 min) the side whose vital buildings (HQ and Workshops) took more damage loses ('damage'; equal: no winner).
 // Salvage tanks tow wrecks home for money; the HQ has a rocket defence (RULES.hq.defence).
@@ -153,22 +154,25 @@ export async function botDuels(seeds, names = LEVELS.map((l) => l.name), { artil
       }
       if (m.result?.winner === 0 || m.result?.winner === 1) wins[m.result.winner]++;
       reasons[m.result?.reason ?? 'none'] = (reasons[m.result?.reason ?? 'none'] ?? 0) + 1;
-      time += m.time; lengths.push(m.time);
+      time += m.time;
+      lengths.push(m.time);
       for (const s of [0, 1]) volleys[s] += m.stats[s].volleys ?? 0;
       hqsDown += m.hqs.filter((h) => h.hp <= 0).length;
     }
     lengths.sort((a, b) => a - b);
-    rows.push({ name, wins, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median: lengths[lengths.length >> 1], hqsDown });
+    const median = seeds % 2 ? lengths[(seeds - 1) / 2] : (lengths[seeds / 2 - 1] + lengths[seeds / 2]) / 2;
+    rows.push({ name, seeds, wins, reasons, bought, volleys, salvaged: salvaged.map((v) => Math.round(v / seeds)), time: time / seeds, median, hqsDown });
   }
   return rows;
 }
 
 export function botTable(rows) {
+  const pct = (n, of) => `${Math.round((100 * n) / of)} %`;
   const b = (x) => `${x.light} / ${x.heavy} / ${x.salvage} / ${x.artillery}`;
   return [
-    '| level | wins 0 / 1 | reasons | HQs down | length s (mean / median) | bought light / heavy / salvage / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
-    '|---|---|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
+    '| level | wins 0 / 1 | win share 0 / 1 | reasons | base-kill share | HQs down | length s, mean / median | bought light / heavy / salvage / Scorpion, side 0 | side 1 | Scorpion volleys 0 / 1 | money salvaged per duel, side 0 / 1 |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
+    ...rows.map((r) => `| ${r.name} | ${r.wins[0]} / ${r.wins[1]} | ${pct(r.wins[0], r.seeds)} / ${pct(r.wins[1], r.seeds)} | ${Object.entries(r.reasons).map(([k, v]) => `${k} ${v}`).join(', ')} | ${pct(r.reasons.base ?? 0, r.seeds)} | ${r.hqsDown} | ${r.time.toFixed(0)} / ${r.median.toFixed(0)} | ${b(r.bought[0])} | ${b(r.bought[1])} | ${r.volleys[0]} / ${r.volleys[1]} | ${r.salvaged[0]} / ${r.salvaged[1]} |`),
   ].join('\n');
 }
 

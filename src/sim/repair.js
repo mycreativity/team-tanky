@@ -28,7 +28,6 @@ import { DOORS, doorIndex, doorPlane } from './doors.js';
 import { KINDS } from './kinds.js';
 import { LANE_CLEAR } from './build.js';
 import { lifted, navOf } from './salvage.js';
-import { SLACK } from './money.js';
 
 const REPAIR_DOOR = DOORS.findIndex((d) => d.name === 'repair');
 const APPROACH = 5; // metres in front of the door where the first tank of the queue stands
@@ -128,7 +127,7 @@ export function orderRepair(match, side, ids) {
   const hurt = free.filter((t) => t.hp < maxHp(t));
   if (!hurt.length) return { ok: false, reason: 'full' };
   const perSec = RULES.repair.rate * Math.max(...hurt.map((t) => repairCostPerHp(t.kind)));
-  if (match.money[side] < perSec - SLACK) return { ok: false, reason: 'money' };
+  if (match.money[side] < perSec) return { ok: false, reason: 'money' };
   let refused = null, any = false;
   for (const t of hurt.sort((a, b) => a.hp / maxHp(a) - b.hp / maxHp(b) || a.id - b.id)) { // the most hurt first in the queue
     const r = send(match, t, doorOf(match, t));
@@ -137,11 +136,21 @@ export function orderRepair(match, side, ids) {
   return any ? { ok: true } : { ok: false, reason: refused };
 }
 
-/** Money per hp of mending a tank of `kind`: its price times costShare over its hp (every kind scales with its own price). */
-export const repairCostPerHp = (kind) => RULES.cost[kind] * RULES.repair.costShare / RULES[kind].hp;
+/** Money per hp of mending a tank of `kind`, a whole number: its price times costShare over its hp, rounded down (every kind scales with its own price; a Jackal 590). */
+export const repairCostPerHp = (kind) => Math.max(0, Math.floor(RULES.cost[kind] * RULES.repair.costShare / RULES[kind].hp));
 
-/** What mending tank `t` from its hp to full costs. */
-export const repairCost = (t) => (maxHp(t) - t.hp) * repairCostPerHp(t.kind);
+/**
+ * What mending a tank of `kind` from `from` hp to `to` hp costs, a whole number (issue #32: money is an integer). Hp mend in fractions
+ * of a step, so the price of the hp so far is rounded and a step pays the difference: the steps of a repair add up to exactly
+ * the price of its whole stretch, never more than a unit off repairCostPerHp x hp.
+ */
+export const repairCharge = (kind, from, to) => Math.round(to * repairCostPerHp(kind)) - Math.round(from * repairCostPerHp(kind));
+
+/** What mending tank `t` from its hp to full costs (the sum of its steps' charges). */
+export const repairCost = (t) => repairCharge(t.kind, t.hp, maxHp(t));
+
+/** What the next step of mending tank `t` costs (stepFix's own test: below it, the tank waits for money). */
+export const repairStepCost = (t) => repairCharge(t.kind, t.hp, Math.min(maxHp(t), t.hp + RULES.repair.rate * SIM_DT));
 
 /** One step for every live tank: the queue, the way back. */
 export function stepRepair(match) {
@@ -186,9 +195,9 @@ export function beginFix(t) {
 export function stepFix(match, t) {
   const e = t.exit;
   if (e.building ? !(match.structures ?? []).some((s) => s.id === e.building && !s.ruin) : match.hqs[t.side].hp <= 0) { driveOut(t); return; }
-  const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = dHp * repairCostPerHp(t.kind);
-  if (match.money[t.side] < cost - SLACK) return; // no money: it holds its place in the bay
-  match.money[t.side] = Math.max(0, match.money[t.side] - cost);
+  const max = maxHp(t), dHp = Math.min(RULES.repair.rate * SIM_DT, max - t.hp), cost = repairCharge(t.kind, t.hp, t.hp + dHp);
+  if (match.money[t.side] < cost) return; // no money: it holds its place in the bay
+  match.money[t.side] -= cost;
   if (match.stats) match.stats[t.side].repairSpent += cost;
   t.hp += dHp;
   if (t.hp < max - 1e-9) return;

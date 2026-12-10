@@ -39,12 +39,12 @@ public class UnityBotController : MonoBehaviour
     public int seed = 1;
 
     // RULES the model was trained with (src/sim/rules.js) and the brain's constants (src/sim/bot_brain.js).
-    const float CountScale = 10, MatchTime = 900, UnitCap = 8, TurretCap = 4, Spare = 50, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
+    const float CountScale = 10, MatchTime = 900, UnitCap = 8, TurretCap = 4, Spare = 50000, ThreatFor = 20, Recent = 60, SaveHold = 120, DefendFor = 15, BuggyMax = 2, SalvageMax = 2;
     static readonly float[] Phases = { 20, 60, 240, 300 };
-    static readonly float[] Cost = { 100, 250, 150, 60 };          // light, heavy, salvage, buggy
+    static readonly float[] Cost = { 100000, 250000, 150000, 60000 }; // light, heavy, salvage, buggy (issue #32: money x1000)
     static readonly bool[] AtWorkshop = { false, true, false, false };
-    const float WorkshopCost = 300, UpgradeCost = 200, GunTurretCost = 150, RocketTurretCost = 200;
-    const float ArtilleryCost = 300, RackCost = 200, ArtyMax = 1, UpgradeFrom = 240; // story 01
+    const float WorkshopCost = 300000, UpgradeCost = 200000, GunTurretCost = 150000, RocketTurretCost = 200000;
+    const float ArtilleryCost = 450000, RackCost = 200000, ArtyMax = 1, UpgradeFrom = 240; // story 01
 
     Worker worker;
     System.Random rng;
@@ -60,12 +60,12 @@ public class UnityBotController : MonoBehaviour
     static float Clamp(float v) => float.IsNaN(v) ? 0 : Mathf.Clamp01(v);
     static float Recently(float now, float at, float win) => Clamp(1 - (now - at) / win);
     static float B(bool v) => v ? 1 : 0;
-    static bool Afford(float money, float cost) => money >= cost - 1e-6f;
+    static bool Afford(float money, float cost) => money >= cost; // money is a whole number
 
     /// <summary>The observation vector, ai/ai_schema.json order: 62 facts, then the 13 valid_* bits (Mask without Wait): 75 values.</summary>
     public static float[] Observe(BotFacts f, bool[] mask)
     {
-        var v = new System.Collections.Generic.List<float> { f.money / 1000, f.now / MatchTime };
+        var v = new System.Collections.Generic.List<float> { f.money / 1000000, f.now / MatchTime };
         foreach (var s in Phases) v.Add(B(f.now >= s));
         v.Add(f.hqHp); v.Add(f.foeHqHp);
         for (int k = 0; k < 4; k++) v.Add(f.own[k] / CountScale);

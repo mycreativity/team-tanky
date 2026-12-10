@@ -22,13 +22,13 @@ export const STRIKE_MIN = 3; // fighting tanks to start the base attack
 export const STRIKE_AT = 240; // seconds: from then on 2 fighting tanks are enough
 const MIX = 2; // lights bought for each heavy
 const LOSING = 0.8; // own live health below this share of the enemy's: a heavy for each light
-const RESERVE = 50; // money kept back after RESERVE_AFTER (and for the upgrade and turrets)
+const RESERVE = 50000; // money (50K; issue #32: money x1000) kept back after RESERVE_AFTER (and for the upgrade and turrets)
 const RESERVE_AFTER = 60; // seconds into the match from which RESERVE is kept back
 export const UPGRADE_AT = 420; // seconds into the match: the earliest Workshop upgrade (the mask allows it from 240; earlier cost base kills)
 const TURRET_AT = 300; // seconds into the match: turrets even without a Workshop
 const TURRET_HURT = RECENT; // seconds after a hit on its HQ (and after an enemy seen near it: bot_brain.js threat_recent) in which it builds turrets
 const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the rocket turret
-const RACK_RESERVE = 150; // money left after buying the Rocket rack
+const RACK_RESERVE = 150000; // money left after buying the Rocket rack (150K)
 
 /** The rule bot's macro choice for facts `f` (see the header). */
 export function teacher(f, mask) {

@@ -32,7 +32,8 @@
 //   - the centre within RULES.build.radius of the footprint of an own live anchor of the kind's `near`
 //     (the HQ; a finished, non-ruined workshop). Turrets are never anchors (owner's default);
 //   - every nav cell within RULES.build.minGap of the footprint drivable now (no sea, steep, rock, prop,
-//     wreck or building), not water (nav.dry: fords and ponds) and in the region of the own HQ;
+//     wreck or building), not water (nav.dry: fords and ponds), not the sea's shore (nav.sea: the beach and shallows tanks
+//     drive since issue #34; the owner: no building on the beach) and in the region of the own HQ;
 //   - at most RULES.build.maxTilt metres of ground height under the footprint (level.js baseGroundRange; the view levels a pad);
 //   - trees (t69): the pines within RULES.build.fellMargin of the footprint (propsUnder) are felled when it is placed, so they do not
 //     count as blocked ground; more than RULES.build.fellMax of them (a wood) refuse the spot. Felled ids: nav.felled (a Set; the
@@ -244,7 +245,7 @@ export function propsUnder(level, fp) {
 
 /** Whether nav cell `o` (blocked now) is blocked only by felled trees (`felled(id)`): open ground, no standing prop circle, no structure, no wreck on it. */
 function cellFreed(nav, level, o, felled, structures, wrecks) {
-  if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0) return false;
+  if (!(nav.bare?.[o] > 0) || nav.dry?.[o] > 0 || nav.sea?.[o] > 0) return false;
   const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
   let cut = false;
   for (const c of circlesNear(level, cx, cz, TANK_RADIUS)) {
@@ -293,7 +294,7 @@ export function canPlace(match, side, kind, x, z, { connect = true, strict = fal
   const felled = (id) => gone.has(id) || nav.felled?.has(id);
   const ok = forEachCellInCircle(nav, fp.x, fp.z, Math.hypot(fp.length, fp.width) / 2 + gap, (o) => {
     const cx = nav.minX + (o % nav.nx) * nav.cell, cz = nav.minZ + Math.floor(o / nav.nx) * nav.cell;
-    return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && nav.region[o] === region)
+    return baseDistance(fp, cx, cz) > gap || (nav.speed[o] > 0 && !(nav.dry?.[o] > 0) && !(nav.sea?.[o] > 0) && nav.region[o] === region)
       || (trees.length > 0 && nav.speed[o] <= 0 && cellFreed(nav, level, o, felled, match.structures, match.wrecks));
   });
   if (!ok) return false;

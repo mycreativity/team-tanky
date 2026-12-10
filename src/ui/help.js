@@ -4,6 +4,7 @@
 // the page shows the tooltip after LONG_MS of a press (touch or mouse) or of the mouse resting on it. A press that showed the
 // tooltip does not click the button; letting go closes it. Pure part (helpText, HELP_KEYS) has Node tests.
 
+import { formatPrice } from './money_format.js';
 import { RULES } from '../sim/rules.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { STRUCTURES } from '../sim/structures.js';
@@ -26,9 +27,9 @@ export const STRUCTURE_ROLE = {
 };
 const OPTION = {
   auto: 'Automatic: the salvage tank finds wrecks and tows them home by itself. Tap again to give orders yourself.',
-  repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal about ${repairCostPerHp('light').toFixed(1)} a hp).`,
-  upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${RULES.structure.workshop.upgradeCost}.`,
-  rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${RULES.structure.workshop.rackCost}; lost with the Workshop.`,
+  repair: () => `Repair: the tank drives to its repair door and is mended there, then stays by the door. Costs money per hp (a Jackal ${formatPrice(repairCostPerHp('light'))} a hp).`,
+  upgrade: () => `Upgrade: the Workshop gets stronger and can build more tanks. Costs ${formatPrice(RULES.structure.workshop.upgradeCost)}.`,
+  rack: () => `Rocket rack: every Scorpion fires ${RULES.artillery.rackVolley} rockets a volley instead of ${RULES.artillery.volley}. Costs ${formatPrice(RULES.structure.workshop.rackCost)}; lost with the Workshop.`,
   deploy: () => `Deploy: the Scorpion puts its legs down and raises the pod (${RULES.artillery.deployTime} s). It fires only deployed; a move order folds it first (${RULES.artillery.foldTime} s).`,
   fire: () => `Fire: then tap ground you see now (not in the fog: scout it first), at least ${RULES.artillery.minRange} m away (the red ring), as far as the whole island. One volley, then ${RULES.artillery.reload} s to reload. Rockets scatter more the further they fly.`,
 };
@@ -41,11 +42,11 @@ export function helpText(key) {
   const [type, id] = String(key).split(':');
   if (type === 'unit' && KINDS[id]) {
     const r = RULES[id], gun = r.damage > 0 ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${RULES.cost[id]}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.`;
+    return `${UNIT_NAMES[id]}. ${ROLE[id] ?? ''} Cost ${formatPrice(RULES.cost[id])}, hp ${r.hp}${gun}, speed ×${r.speedFactor}.`;
   }
   if (type === 'structure' && STRUCTURES[id]) {
     const r = RULES.structure?.[id] ?? {}, gun = r.range ? `, range ${r.range} m, damage ${r.damage}` : '';
-    return `${structureName(id)}. ${STRUCTURE_ROLE[id] ?? ''} Cost ${r.cost}, hp ${r.hp}${gun}, builds in ${r.buildTime} s. Buildings cannot be repaired.`;
+    return `${structureName(id)}. ${STRUCTURE_ROLE[id] ?? ''} Cost ${formatPrice(r.cost)}, hp ${r.hp}${gun}, builds in ${r.buildTime} s. Buildings cannot be repaired.`;
   }
   if (type === 'option' && OPTION[id]) return typeof OPTION[id] === 'function' ? OPTION[id]() : OPTION[id];
   if (type === 'close') return 'Close this menu (Esc). A tap on the ground closes it too.';

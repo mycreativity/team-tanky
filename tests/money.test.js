@@ -5,7 +5,7 @@ import { buildNavGrid, regionAt, speedAt } from '../src/world/navgrid.js';
 import { SIM_DT } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, orderBuy, orderMove, spawnSpot, stepMatch, drainEvents, baseOf, islandCentre } from '../src/sim/match.js';
-import { incomeRate, canAfford } from '../src/sim/money.js';
+import { incomeRate, canAfford, STEPS_PER_SECOND } from '../src/sim/money.js';
 import { duelResult } from '../src/sim/result.js';
 import { fixtureLevel } from './helpers/level_fixture.js';
 import { buyOut, stepUntil } from './helpers/queue.js';
@@ -21,32 +21,49 @@ withSites.baseSites = [
 
 const duel = (level) => createMatch(level, buildNavGrid(level), { mode: 'duel', opening: false, seed: 1 });
 
-test('income is RULES.income (2) a second for both sides, always', () => {
-  assert.equal(RULES.income, 2);
-  assert.equal(incomeRate(), 2);
+test('income is RULES.income (2500, owner 8 December 2026) a second for both sides, always; prices are x1000 (issue #32)', () => {
+  assert.equal(RULES.income, 2500);
+  assert.equal(incomeRate(), 2500);
+  assert.deepEqual(RULES.cost, { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 450000 });
 });
 
-test('the step credits the rate every SIM_DT: ten seconds pays 20', () => {
+test('money stays a whole number: every step pays whole units and a second pays exactly the rate', () => {
+  const m = duel(single);
+  m.tanks = [];
+  m.money = [0, 0];
+  for (let i = 1; i <= 3 * STEPS_PER_SECOND; i++) {
+    stepMatch(m);
+    assert.ok(Number.isInteger(m.money[0]) && Number.isInteger(m.money[1]), `step ${i}: ${m.money}`);
+    if (i % STEPS_PER_SECOND === 0) assert.deepEqual(m.money, [2500 * (i / STEPS_PER_SECOND), 2500 * (i / STEPS_PER_SECOND)]);
+  }
+  RULES.income = 7; // a published income below the steps a second still adds up exactly
+  try {
+    m.money = [0, 0];
+    for (let i = 0; i < 10 * STEPS_PER_SECOND; i++) stepMatch(m);
+    assert.deepEqual(m.money, [70, 70]);
+  } finally { RULES.income = 2500; }
+});
+
+test('the step credits the rate every SIM_DT: ten seconds pays 25K', () => {
   const m = duel(single);
   assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
   assert.deepEqual(m.rate, [RULES.income, RULES.income]);
   m.tanks = [];
-  m.money = [100, 100]; // nobody is out: both can buy a light tank
+  m.money = [100000, 100000]; // nobody is out: both can buy a light tank
   for (let i = 0; i < Math.round(10 / SIM_DT); i++) stepMatch(m);
   assert.equal(m.result, null);
-  assert.deepEqual(m.rate, [2, 2]);
-  assert.ok(Math.abs(m.money[0] - 120) < 1e-6, String(m.money[0]));
-  assert.ok(Math.abs(m.money[1] - 120) < 1e-6, String(m.money[1]));
+  assert.deepEqual(m.rate, [2500, 2500]);
+  assert.deepEqual(m.money, [125000, 125000]);
 });
 
 test('a buy takes the money, queues, and the tank appears at the spawn spot in front of the base building after its build time', () => {
   const m = duel(withSites);
   drainEvents(m);
-  m.money = [300, 300];
+  m.money = [300000, 300000];
   const before = m.tanks.length, id = m.nextId;
   assert.deepEqual(orderBuy(m, 0, 'salvage'), { ok: true, queued: 1 });
-  assert.equal(m.money[0], 300 - RULES.cost.salvage);
-  assert.equal(m.money[1], 300);
+  assert.equal(m.money[0], 300000 - RULES.cost.salvage);
+  assert.equal(m.money[1], 300000);
   assert.equal(m.tanks.length, before); // nothing spawns at once
   assert.deepEqual(drainEvents(m), [{ type: 'queued', side: 0, kind: 'salvage' }]);
   assert.equal(m.stats[0].bought, 1);
@@ -86,11 +103,11 @@ test('without a base building the tank spawns at the side\'s start point', () =>
 test('refusals: money, cap, a full queue; nothing changes', () => {
   const m = duel(withSites);
   drainEvents(m);
-  m.money[0] = RULES.cost.salvage - 0.01;
+  m.money[0] = RULES.cost.salvage - 1;
   assert.deepEqual(orderBuy(m, 0, 'heavy'), { ok: false, reason: 'locked' }, 'story 06: no Bison without a Workshop');
   assert.deepEqual(orderBuy(m, 0, 'salvage'), { ok: false, reason: 'money' });
   assert.ok(orderBuy(m, 0, 'light').ok); // a light is affordable
-  m.money[0] = 10000;
+  m.money[0] = 10000000;
   for (let i = 1; i < RULES.buildQueueMax; i++) assert.ok(orderBuy(m, 0, 'light').ok);
   const money = m.money[0];
   assert.deepEqual(orderBuy(m, 0, 'light'), { ok: false, reason: 'queue' });
@@ -103,7 +120,7 @@ test('refusals: money, cap, a full queue; nothing changes', () => {
 
 test('the cap counts live tanks and queued units: a wreck frees a place', () => {
   const m = duel(withSites);
-  m.money[0] = 10000;
+  m.money[0] = 10000000;
   const live = m.tanks.filter((t) => t.side === 0).length;
   for (let i = 0; i < RULES.unitCap - live; i++) {
     assert.ok(orderBuy(m, 0, 'light').ok, String(i));
@@ -120,7 +137,7 @@ test('a side without tanks or money is not out: income comes on and it can buy a
   for (const t of m.tanks) if (t.side === 1) t.hp = 0;
   m.money[1] = 0;
   assert.equal(duelResult(m), null);
-  for (let i = 0; i < 30 * 50; i++) stepMatch(m); // 50 s of income at 2 a second
+  for (let i = 0; i < 30 * 50; i++) stepMatch(m); // 50 s of income at 2500 a second
   assert.equal(m.result, null);
   assert.ok(canAfford(m.money[1], 'light'));
 });
@@ -143,7 +160,7 @@ test('a buy is deterministic and its id never repeats a wreck\'s', () => {
   a.wrecks.push({ ...wreck, hp: undefined });
   b.tanks = b.tanks.filter((t) => t.id !== wreck.id);
   b.wrecks.push({ ...wreck, hp: undefined });
-  a.money[1] = b.money[1] = 100;
+  a.money[1] = b.money[1] = 100000;
   const ta = buyOut(a, 1, 'light'), tb = buyOut(b, 1, 'light');
   assert.notEqual(ta.id, wreck.id);
   assert.deepEqual(ta, tb);

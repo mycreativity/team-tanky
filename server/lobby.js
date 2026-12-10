@@ -109,7 +109,7 @@
 //   - Leaving: only the human counts; gone RULES.abandonTime, the lobby is cleared as for
 //     two players.
 
-import { RULES } from '../src/sim/rules.js';
+import { RULES, MONEY_SCALE } from '../src/sim/rules.js';
 import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
@@ -146,8 +146,19 @@ function randomToken() {
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null,
+  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null,
 }) {
+  // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
+  // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
+  // but it reloads when it is welcomed after a 1001 close (client.js onRestart). So every outdated hello is welcomed (with a token: a
+  // page that had none stores it and comes back with it) and then closed with 1001 (`closeConn`); its reconnect is welcomed and the
+  // page reloads for the new files. No loop: a token is closed at most OUTDATED_CLOSES times per OUTDATED_WINDOW seconds (one page
+  // uses two per reload: the close and its reconnect's), so a second tab on the same token still reloads, and a page that stays old
+  // (a stale cache) reloads at most three times and then stays on 'full'. At most OUTDATED_MAX tokens are remembered.
+  const outdatedCloses = new Map(); // token -> now() of its recent closes
+  const OUTDATED_MAX = 1000;
+  const OUTDATED_CLOSES = 6;
+  const OUTDATED_WINDOW = 600;
   const conns = new Map(); // conn -> {token, side, stamps: count sent, stale, eventsFrom, queue: orders}
   let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
@@ -171,6 +182,7 @@ export function createLobby({
   const present = (side) => [...conns.values()].some((c) => c.token !== null && c.side === side);
 
   function standing(c) {
+    if (c.outdated) return 'full'; // an old page: no seat, no match (see above)
     if (c.side !== null) return state;
     return (human(0) && human(1)) || closed ? 'full' : 'idle'; // the bot's seat is open to a player, unless closed
   }
@@ -242,7 +254,7 @@ export function createLobby({
       const r = match.result, st = match.stats;
       gameLog({
         ended: new Date().toISOString(), level, mode: botSide === null ? 'online' : closed ? 'computer' : 'auto-bot',
-        seed: match.seed, duration: Math.round(match.time * 10) / 10,
+        seed: match.seed, duration: Math.round(match.time * 10) / 10, moneyScale: MONEY_SCALE, // issue #32: money fields x1000 since this marker (older records: 1)
         winner: r ? r.winner : null, reason: reason ?? r.reason,
         sides: [0, 1].map((s) => ({
           player: seats[s]?.bot ? 'bot' : 'human', hq: match.hqs[s].hp, bought: { ...st[s].boughtBy }, lost: { ...st[s].lostBy },
@@ -288,8 +300,23 @@ export function createLobby({
     clearEvents();
   }
 
-  function hello(conn, c, token, pageLevel) {
+  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
+    if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
+      c.outdated = true;
+      c.token = token ?? newToken();
+      c.level = pageLevel ?? null;
+      welcome(conn);
+      if (!closeConn) return;
+      const t = now();
+      const recent = (outdatedCloses.get(c.token) ?? []).filter((x) => t - x < OUTDATED_WINDOW);
+      if (recent.length >= OUTDATED_CLOSES) return; // it stays old after three reloads: left on 'full'
+      if (!outdatedCloses.has(c.token) && outdatedCloses.size >= OUTDATED_MAX) outdatedCloses.clear();
+      outdatedCloses.set(c.token, [...recent, t]);
+      log(`a page on protocol ${v} (the server's is ${PROTOCOL_VERSION}): welcomed, then closed with 1001 so it reloads`);
+      closeConn(conn);
+      return;
+    }
     c.level = pageLevel ?? null;
     c.token = token ?? newToken();
     c.side = sideOf(c.token);
@@ -385,8 +412,8 @@ export function createLobby({
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level);
-      if (c.token === null) return; // nothing before hello
+      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v);
+      if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
       if (msg.type === 'rematch') {

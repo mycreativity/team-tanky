@@ -9,13 +9,13 @@ Owner (7 December 2026): "mijnenlegger. Nee geen boot, ik wil een 3-tal marinier
 
 A squad of three soldiers with a light machine gun. It is slow and soft, but cheap, small and hard to hit with a cannon. Any enemy vehicle that drives over a soldier kills him.
 
-Owner's decisions (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen leggen. 2x per unit, daarna moeten ze terug naar HQ voor refill (die kost geld 20 p/mijn). Mariniers kunnen alleen lopen, dus zijn traag en erg kwetsbaar in open veld. Door bossen etc. veel minder kwetsbaar." So: **only the marines lay mines, each squad carries 2, then walks back to the HQ and pays 20 per mine to refill** (story 03); they only walk, so they are slow and very vulnerable in the open, and **much less vulnerable among trees** (the cover rule below). Lost men are never refilled ("Q11: no"). That is the well-known genre rule (tanks crush infantry). We use the mechanic only: no art, names or sounds from any other game.
+Owner's decisions (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen leggen. 2x per unit, daarna moeten ze terug naar HQ voor refill (die kost geld 20 p/mijn). Mariniers kunnen alleen lopen, dus zijn traag en erg kwetsbaar in open veld. Door bossen etc. veel minder kwetsbaar." So: **only the marines lay mines, each squad carries 2, then walks back to the HQ and pays 20K per mine to refill** (story 03); they only walk, so they are slow and very vulnerable in the open, and **much less vulnerable among trees** (the cover rule below). Lost men are never refilled ("Q11: no"). That is the well-known genre rule (tanks crush infantry). We use the mechanic only: no art, names or sounds from any other game.
 
 **This story builds the squad: moving, shooting, being hit, being crushed.** Laying mines is story 03, on top of this one.
 
 ## Player-facing behaviour
 
-- **Buying:** a buy-panel button at the HQ, picture `assets/ui/tank_marines.png` (three small figures), price 80 (the two mines they start with are included). Built in 7 s; the three walk out of the HQ's bay door in a short file. No Workshop is needed (owner: "akkoord").
+- **Buying:** a buy-panel button at the HQ, picture `assets/ui/tank_marines.png` (three small figures), price 80K (the two mines they start with are included). Built in 7 s; the three walk out of the HQ's bay door in a short file. No Workshop is needed (owner: "akkoord").
 - **Look:** three small soldiers (about 1.8 m tall, so small at game zoom; they get a selection ring and health pips that stay readable). Helmets and packs in the side paint, one carries the light machine gun. They stand in a loose triangle about 1.5 m apart. Walking: a simple two-frame step. Firing: they kneel.
 - **Orders:** like every unit: tap one of the three (the tap radius is per squad), double-tap selects every squad on screen, [All] includes them, tap ground to move, tap enemy to attack. The squad moves as one unit.
 - **Speed:** they only walk: about 3.2 m/s on grass (a Jackal is 9). They wade through inland water slowly (0.9 m/s) and climb slopes well. Slow and soft in the open: a tank, a Hare or a rocket reaches them long before they reach cover.
@@ -29,7 +29,7 @@ Owner's decisions (7 December 2026): "Ik wil dat alleen mariniers mijnen kunnen 
 
 ## RULES
 
-New kind key `marines`. Compare: Jackal hp 110 range 30 damage 10 reload 1.0 vision 70, cost 100.
+New kind key `marines`. Compare: Jackal hp 110 range 30 damage 10 reload 1.0 vision 70, cost 100K.
 
 | Path | Default | Limit | Admin group | Explanation |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ New kind key `marines`. Compare: Jackal hp 110 range 30 damage 10 reload 1.0 vis
 | `marines.cannonHitShare` | 0.6 | 0 to 1 | Moles | Hit chance of a cannon or rocket shot at a squad, as a share of the normal chance. Machine guns and splash ignore it. |
 | `marines.crushSpeed` | 0.8 | 0 or more | Moles | m/s an enemy vehicle must at least move to crush a man. 0: even a standing tank crushes. |
 | `marines.crushShare` | 0.8 | 0 to 1 | Moles | Share of the vehicle's body radius within which a man under it is crushed. |
-| `cost.marines` | 80 | more than 0 | Money and buying | Price. |
+| `cost.marines` | 80000 (80K) | more than 0 | Money and buying | Price. |
 | `buildTime.marines` | 7 | at least 0.5 | Build queue | Seconds at the HQ. |
 | `vision.marines` | 50 | 0 or more | Vision | Metres they see. |
 
@@ -204,4 +204,4 @@ Men fall as the squad loses hp; no smoke.
 3. **Reinforcing:** no refill of lost men ("Q11: no"). Only mines are refilled at the HQ.
 4. **Bought where:** at the HQ, no Workshop (accepted).
 5. **Dodging:** squads do not scatter by themselves (default accepted).
-6. **Mines and cover:** only marines lay mines, 2 per squad, refill at the HQ for 20 each; they only walk (slow, vulnerable in the open) and take much less damage among trees (owner, Q9).
+6. **Mines and cover:** only marines lay mines, 2 per squad, refill at the HQ for 20K each; they only walk (slow, vulnerable in the open) and take much less damage among trees (owner, Q9).

@@ -30,7 +30,7 @@ const nav = buildNavGrid(level);
  */
 function setup({ seed = 1, extra = [], spot = [300, 190] } = {}) {
   const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
-  m.money = [10000, 10000];
+  m.money = [10000000, 10000000];
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 })];
   if (spot) m.tanks.push(createTank({ id: 9, side: 0, kind: 'buggy', x: spot[0], z: spot[1] }));
   for (const t of extra) m.tanks.push(createTank(t));
@@ -274,8 +274,8 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: protocol 2, the fire and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 2);
+test('the wire: protocol 3, the fire and deploy orders parse; bad ones do not', () => {
+  assert.equal(PROTOCOL_VERSION, 3);
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   for (const bad of [{ type: 'fire', ids: [1], x: 'a', z: 0 }, { type: 'fire', ids: 'x', x: 1, z: 1 }, { type: 'deploy', ids: [1], on: 'yes' }]) {
@@ -294,7 +294,7 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 wi
     return out;
   };
   m.time = 200;
-  m.money[0] = 2000;
+  m.money[0] = 2000000;
   assert.ok(!orders(20).some((o) => o.type === 'upgrade'), 'not before minute 4 (the mask)');
   m.time = 300;
   m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
@@ -305,7 +305,7 @@ test('the bot\'s teacher (story 01, schema version 2): upgrades from minute 7 wi
   m.tanks.push(createTank({ id: 70, side: 0, kind: 'buggy', x: m.hqs[0].x - 12, z: m.hqs[0].z }));
   m.money[0] = RULES.structure.workshop.upgradeCost - 1;
   assert.ok(!orders(10).some((o) => o.type === 'upgrade'), 'not without the money');
-  m.money[0] = 2000;
+  m.money[0] = 2000000;
   const up = orders(10).find((o) => o.type === 'upgrade');
   assert.ok(up && up.why === 'upgrade', 'upgrades for the Scorpion');
   ws.level = 2;
@@ -354,7 +354,7 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   const { buyStateInto, lockNote, ownedOf } = await import('../src/ui/buy_panel.js');
   const m = createMatch(level, nav, { mode: 'duel', seed: 3, opening: false });
   m.tanks = [];
-  m.money = [10000, 10000];
+  m.money = [10000000, 10000000];
   giveWorkshop(m, 0, { level: 2 });
   assert.ok(orderBuy(m, 0, 'artillery').ok);
   assert.equal(ownedCount(m, 0, 'artillery'), 1);
@@ -375,10 +375,10 @@ test('one Scorpion a side (owner, 9 December 2026): a second is refused \'max\' 
   const units = [{ id: 5, side: 0, kind: 'artillery', hp: 90 }];
   assert.equal(ownedOf('artillery', units, 0), 1);
   assert.equal(ownedOf('artillery', [], 0, null, { queue: ['artillery'], ready: 0 }), 1, 'queued at the Workshop');
-  assert.equal(buyStateInto(5000, 2, 'artillery', {}, 0, 2, true, 1).state, 'locked');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 1).state, 'locked');
   assert.equal(lockNote('artillery', 2, true, 1), 'Max 1');
   assert.equal(lockNote('artillery', 1, true, 1), 'Needs Workshop upgrade', 'the Workshop first');
-  assert.equal(buyStateInto(5000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
+  assert.equal(buyStateInto(5000000, 2, 'artillery', {}, 0, 2, true, 0).state, 'ready');
 });
 
 test('the page\'s aim check (ui/aim.js) says what the sim refuses, from its own vision only; the refusal lines; the min-range rings', async () => {
