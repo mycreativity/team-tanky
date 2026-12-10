@@ -141,6 +141,9 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
   // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
   // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
+  // Story 01 (the Scorpion, merged with #90): the teacher with the Scorpion 17 / 31 with 7 base wins, without it 19 / 29 with 14; the
+  // retrained schema-2 model 21 / 27 with 10. TEACHER_BASE stays #90's 13 (coordinator: report a lower teacher, do not lower the bar),
+  // so BOT_TEACHER=1 reports 7 against it.
   const TEACHER_BASE = 13; // the teacher on seeds 1-48 (old opening, the story 17 level, issue #90's rising income): wins 19 / 29, 13 by destruction
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
