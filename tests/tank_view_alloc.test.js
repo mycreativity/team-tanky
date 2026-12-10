@@ -25,6 +25,8 @@ test('the pose functions give the same numbers into a reused object', () => {
   assert.equal(towedPose({ id: 1 }, 1, tout), null);
 });
 
+// Note: createTankView gets no models here, so the hook block (tank_view.js, the hook/hitch vectors) and drawCable never run;
+// they already reuse their vectors. What is measured is the pose, bake and wreck path of update().
 /** Bytes allocated per update() frame, by V8's sampling heap profiler (counting the objects a scavenge has already freed). */
 async function bytesPerFrame(towing, N = 20000) {
   const level = fixtureLevel();
@@ -54,8 +56,14 @@ async function bytesPerFrame(towing, N = 20000) {
 }
 
 test('a salvage tank towing a wreck: update() allocates next to nothing more than without the tow', async () => {
-  const without = await bytesPerFrame(false), towing = await bytesPerFrame(true);
-  console.log(`# update(): ${without.toFixed(0)} bytes/frame without a tow, ${towing.toFixed(0)} towing (the tow adds ${(towing - without).toFixed(0)}; before #59 it added about 1700: a wreck record, three pose results with their normals, a bake result, closures)`);
+  // Noise (JIT tiers, a GC mid-run) only ever adds bytes, so each case is measured a few times and the minimum is compared.
+  const REPS = 3;
+  let without = Infinity, towing = Infinity;
+  for (let r = 0; r < REPS; r++) {
+    without = Math.min(without, await bytesPerFrame(false));
+    towing = Math.min(towing, await bytesPerFrame(true));
+  }
+  console.log(`# update(): ${without.toFixed(0)} bytes/frame without a tow, ${towing.toFixed(0)} towing (min of ${REPS}; the tow adds ${(towing - without).toFixed(0)}; before #59 it added about 1700: a wreck record, three pose results with their normals, a bake result, closures)`);
   // What is left is V8 boxing doubles (heightAt's returns), not objects; a regression to per-frame objects adds well over 1 KB.
   assert.ok(towing - without < 1000, `the tow adds ${(towing - without).toFixed(0)} bytes per frame`);
 });

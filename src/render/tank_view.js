@@ -1069,7 +1069,7 @@ export function createTankView(stage, level, models, opts = {}) {
   }
 
   const _hook = new THREE.Vector3(), _hitch = new THREE.Vector3(), _hl = new THREE.Vector3(), _hr = new THREE.Vector3();
-  // Scratch for the frame loop (update, poseWreck): the tank's pose, the tow's pose, the wreck record handed to poseWreck, the wreck's input and pose. Nothing is allocated per frame.
+  // Scratch for the frame loop (update, poseWreck): the tank's pose, the tow's pose, the wreck record handed to poseWreck, the wreck's input and pose. No objects are allocated per frame; only V8's boxing of doubles remains.
   const _pose = {}, _bk = {}, _bw = {}, _tp = {}, _tw = { id: 0, side: 0, kind: '', x: 0, z: 0, heading: 0, turret: 0 }, _wu = { x: 0, z: 0, heading: 0, turret: 0 }, _wp = {};
   const _q = new THREE.Quaternion(), _qy = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 

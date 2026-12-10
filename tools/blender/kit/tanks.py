@@ -13,7 +13,12 @@ Run headless from the repository root:
     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
         --python tools/blender/kit/tanks.py
 
-Build and render ONE kind at a time: `--only tank_salvage`. This is the documented way to get the
+Build and render ONE kind at a time, for example the salvage tank:
+
+    /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+        --python tools/blender/kit/tanks.py -- --only tank_salvage
+
+This is the documented way to get the
 buy pictures (assets/ui/<kind>.png; render_ui renders every kind it is given). A full run (no
 --only) renders every kind's check images and buy picture in one headless Blender: after that many
 renders the EEVEE state went bad and the salvage check images came out solid magenta and
