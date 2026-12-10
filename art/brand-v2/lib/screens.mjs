@@ -15,6 +15,8 @@ export function screensPage(doc, dir) {
   const keyart = existsSync(img(`${dir.id}-keyart.jpg`)) ? img(`${dir.id}-keyart.jpg`) : null;
   const board = doc.frame({ name: `${dir.name} · Screens`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 48 + 3 * (SH + 80) + 40, props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Screens at 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
+  // owner, 10 December 2026: the start screen picks its key art at random, each time it opens
+  if (dir.id === 'b') doc.text(dir, 'text', 'Start screen: its key art is drawn at random from the pool (now: art B, top left, and art A, bottom right) each time the screen opens. Every picture in the pool keeps its left 40 % calm and dark, so the logo and menu sit the same on all of them. Loading uses the same pick.', { parent: board, x: 48 + SW + 40, y: 18, width: SW, size: 12, color: c['text-dim'] });
   const T = (role, s, o) => doc.text(dir, role, s, o);
   const slots = [[48, 80], [48 + SW + 40, 80], [48, 80 + SH + 80], [48 + SW + 40, 80 + SH + 80], [48, 80 + 2 * (SH + 80)], [48 + SW + 40, 80 + 2 * (SH + 80)]];
   let k = 0;
