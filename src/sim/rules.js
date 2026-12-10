@@ -1,5 +1,5 @@
 // The starting values of the match rules, together in one place so a playtest can tune them
-// (docs/superpowers/specs/2026-12-03-gameplay-demo-design.md). They are starting points, not
+// (wiki Spec-2026-12-03-gameplay-demo-design). They are starting points, not
 // promises. Pure data: no DOM, no Three.js.
 //
 // Per tank kind:

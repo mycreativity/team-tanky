@@ -1,5 +1,5 @@
 """island_01: the first real island, built by hand from the kit to the level design
-(docs/superpowers/specs/2026-12-02-island-01-level-design.md).
+(wiki Spec-2026-12-02-island-01-level-design).
 
 About 1,000 m of land from west to east and 330 to 380 m from north to south. The fleet's
 bay base lies at the west end beside a deep bay; the mountain faction's massif base lies at

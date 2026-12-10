@@ -1,5 +1,5 @@
 // island_02, the small island (levels/island_02/build.py; the design in
-// docs/superpowers/specs/2026-12-03-island-02-small-level-design.md): it loads, passes the level
+// wiki Spec-2026-12-03-island-02-small-level-design): it loads, passes the level
 // check, is about half island 01's length with a quarter of its props, three routes (north,
 // centre, south) each join the bases alone, the north route crosses the gorge on the Old
 // Bridge and the south route the stream at the Ford (the quicker ways: since polish task 18 a

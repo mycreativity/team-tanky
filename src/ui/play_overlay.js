@@ -39,7 +39,7 @@ import { RULES } from '../sim/rules.js';
 import { levelPicture } from '../net/levels.js';
 
 const TITLE = 'Team Tanky';
-// The Host's words (art/BRAND.md "Voice"): cheerful, polite, at most one exclamation mark a screen.
+// The Host's words (wiki Art-Brand "Voice"): cheerful, polite, at most one exclamation mark a screen.
 const PLAY = 'Enter the arena';
 const RECONNECTING = 'Lost the signal. Tuning back in…';
 const WAITING_REMATCH = 'Waiting for the other team…';
@@ -53,7 +53,7 @@ export const REASONS = {
   ended: 'The show was stopped.',
 };
 
-/** "A winner!" / "Knocked out" / "Nobody wins tonight" for the player of `side` (art/BRAND.md's string table). */
+/** "A winner!" / "Knocked out" / "Nobody wins tonight" for the player of `side` (wiki Art-Brand's string table). */
 export function resultTitle(result, side) {
   if (!result || result.winner === null || result.winner === undefined) return 'Nobody wins tonight';
   return result.winner === side ? 'A winner!' : 'Knocked out';

@@ -1,4 +1,4 @@
-// The interface kit's token block (polish task 11; style.css :root, art/BRAND.md): one place for every colour,
+// The interface kit's token block (polish task 11; style.css :root, wiki Art-Brand): one place for every colour,
 // radius and font; each text readable on its ground (WCAG 2 contrast, with the glass laid over the island's
 // lightest ground); the two sides apart for red-green and blue-yellow colour blindness (Machado 2009 simulation,
 // CIELAB difference); and the WebGL marks' colours mirrored in the block.
@@ -35,7 +35,7 @@ const lin = (c) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 
 const luminance = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 const contrast = (a, b) => { const la = luminance(a), lb = luminance(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
 
-const LIGHT = hex('#9c937b'), DARK = hex('#181b16'); // the island's lightest and darkest ground (art/BRAND.md "Colour")
+const LIGHT = hex('#9c937b'), DARK = hex('#181b16'); // the island's lightest and darkest ground (wiki Art-Brand "Colour")
 
 test('no literal colour, radius or font outside the token block of style.css', () => {
   assert.equal(css.match(/:root\s*\{/g).length, 1, 'one token block');
@@ -51,7 +51,7 @@ test('no literal colour, radius or font outside the token block of style.css', (
   assert.deepEqual(rest.match(/(color|background|stroke|fill|border(-[a-z]+)?):\s*(white|black|red|green|blue|yellow|orange|gray|grey)\b/g) ?? [], []);
 });
 
-test('the block carries the brand\'s tokens with the brand\'s values (art/BRAND.md)', () => {
+test('the block carries the brand\'s tokens with the brand\'s values (wiki Art-Brand)', () => {
   const brand = { '--glass-solid': '#0d0e11', '--on-glass': '#f2f2ec', '--lime': '#c8f03c', '--lime-on-light': '#56700a', '--alert': '#ff5c8a',
     '--team-blue': '#8aa4bd', '--team-brood': '#ff7a3d', '--team-strays': '#bf7cff',
     '--radius-panel': '16px', '--radius-bubble': '24px', '--radius-tile': '14px', '--radius-pill': '999px', '--enter': '200ms ease-out', '--glow-settle': '400ms ease-out', '--tap': '44px' };

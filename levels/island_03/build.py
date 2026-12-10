@@ -1,5 +1,5 @@
 """island_03: the tiny island, island 02's design at about two thirds of its length and width,
-for still shorter matches (docs/superpowers/specs/2026-12-04-island-03-tiny-level-design.md).
+for still shorter matches (wiki Spec-2026-12-04-island-03-tiny-level-design).
 
 About 370 m of land from west to east and 195 m from north to south, in a 450 x 280 m level.
 The fleet's bay base lies at the west end beside the bay; the mountain faction's massif base

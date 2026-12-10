@@ -1,6 +1,6 @@
 // The balance between the light and the heavy tank (polish task 19): a small run of
 // tools/balance.mjs on the open fixture (fixed seeds, so the numbers are the same every run).
-// The bounds are looser than the goals in docs/polish/19-tank-balance.md, because 20 seeds
+// The bounds are looser than the goals in wiki Polish-19-Tank-Balance, because 20 seeds
 // swing a win share by about 10 points; the full table is `node tools/balance.mjs`.
 
 import { test } from 'node:test';

@@ -1,5 +1,5 @@
 /* Team Tanky: one full-screen canvas with a few fixed layers on top, styled as one kit.
-   The brand is art/BRAND.md: studio black glass, show lime, rounded shapes, worn titles. ?kit shows
+   The brand is wiki Art-Brand: studio black glass, show lime, rounded shapes, worn titles. ?kit shows
    every component of this file in every state (src/ui/kit.js). */
 
 /* The four families, self-hosted as WOFF2 subsets (art/sources/README.md; SIL OFL 1.1). */
@@ -14,7 +14,7 @@
    the two sides for colour-blind players). The -rgb tokens are channel triples for
    rgba(var(--glass-rgb), 0.5). */
 :root {
-  /* colour: surfaces (art/BRAND.md "Colour") */
+  /* colour: surfaces (wiki Art-Brand "Colour") */
   --glass-rgb: 13, 14, 17;
   --glass: rgba(13, 14, 17, 0.92);          /* panels, bubbles, the HUD: text sits on glass, never on the island */
   --glass-solid: #0d0e11;                   /* the loading and rotate screens; text on lime and on white */
@@ -971,7 +971,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 
 /* ---- The start screen (ui/play_overlay.js `start`, polish task 13): the drifting island is the picture.
    The wordmark sits at the top left beside the menu button, straight on the island with the dark text
-   shadow (art/BRAND.md: the one exception to "text sits on glass"); one glass panel at the bottom holds
+   shadow (wiki Art-Brand: the one exception to "text sits on glass"); one glass panel at the bottom holds
    the island cards on the left and the actions on the right, so the middle of the picture stays clear.
    The layer catches no taps, only the panel: the island pans and zooms around it. Fits 844 x 390 with
    three cards (the max-height block below). ---- */

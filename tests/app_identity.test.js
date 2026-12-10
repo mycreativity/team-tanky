@@ -35,7 +35,7 @@ test('the manifest names the game and opens it as a landscape app', () => {
   assert.equal(manifest.start_url, '/');
   assert.equal(manifest.display, 'fullscreen');
   assert.equal(manifest.orientation, 'landscape');
-  assert.equal(manifest.theme_color, '#0d0e11'); // --glass-solid in art/BRAND.md
+  assert.equal(manifest.theme_color, '#0d0e11'); // --glass-solid in wiki Art-Brand
   assert.equal(manifest.background_color, '#0d0e11');
 });
 

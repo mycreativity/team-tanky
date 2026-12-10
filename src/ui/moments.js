@@ -20,7 +20,7 @@
 //     the line) raises that line, unless an attack line came in the same frame. The cue is cues.js's ('button').
 //   - endStats: the end card's table rows from the match statistics (src/sim/stats.js): tanks
 //     destroyed, tanks bought, hit rate, salvage earned.
-// TEXTS holds every string, from art/BRAND.md's string table where it has them ("· west bay"); the
+// TEXTS holds every string, from wiki Art-Brand's string table where it has them ("· west bay"); the
 // rest is plain. The factions are paused (task 16): a side is its colour (src/ui/sides.js) and
 // its base.
 // The computer opponent is never named.

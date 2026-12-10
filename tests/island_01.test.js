@@ -1,5 +1,5 @@
 // island_01, the first real level (levels/island_01/build.py; Task 14, rebuilt to the level
-// design in docs/superpowers/specs/2026-12-02-island-01-level-design.md): it loads, passes the
+// design in wiki Spec-2026-12-02-island-01-level-design): it loads, passes the
 // level check, every prop stands on the ground, a tank drives from base to base without
 // leaving drivable ground (also over the Old Bridge with only the north route open), the
 // island is about a kilometre long with the bay base at one end and the massif base at the
