@@ -3,3 +3,5 @@
 {"name": "a-keyart", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 2, "cost": 0.040086, "credit_delta": 0.04134, "credit_left": 1.919615, "seconds": 10.2, "files": ["img/raw/a-keyart.png"]}
 {"name": "c-keyart", "model": "google/gemini-nano-banana-2.1", "aspect": "21:9", "size": "1K", "refs": 2, "cost": 0.0410745, "credit_delta": 0.0, "credit_left": 1.919615, "seconds": 11.2, "files": ["img/raw/c-keyart.png"]}
 {"name": "textures-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "2K", "refs": 0, "cost": 0.053895, "credit_delta": 0.0, "credit_left": 1.919615, "seconds": 15.3, "files": ["img/raw/textures-sheet.png"]}
+{"name": "avatars-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "3:2", "size": "1K", "refs": 1, "cost": 0.0399735, "credit_delta": 0.0, "credit_left": 1.7845595, "seconds": 9.7, "files": ["img/raw/avatars-sheet.png"]}
+{"name": "appicon-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "1:1", "size": "1K", "refs": 2, "cost": 0.0432825, "credit_delta": 0.0, "credit_left": 1.7845595, "seconds": 10.9, "files": ["img/raw/appicon-sheet.png"]}

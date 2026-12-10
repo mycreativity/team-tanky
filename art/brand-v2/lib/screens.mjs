@@ -1,7 +1,7 @@
 // The five screens of one direction at the phone's size (844 x 390), over real screenshots of the
 // game, built from instances of the direction's components (components.mjs runs first).
 import { LIB } from './components.mjs';
-import { icon, panel, brackets, mark, wordmark } from './skin.mjs';
+import { icon, panel, brackets, mark, wordmark, hudSurface, hudProps } from './skin.mjs';
 
 const SW = 844, SH = 390;
 // Where generated key art will go once it exists (art/brand-v2/img/<id>-keyart.jpg); until then the screenshot.
@@ -16,10 +16,10 @@ export function screensPage(doc, dir) {
   const board = doc.frame({ name: `${dir.name} · Screens`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 48 + 3 * (SH + 80) + 40, props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Screens at 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
   const T = (role, s, o) => doc.text(dir, role, s, o);
-  const slots = [[48, 80], [48 + SW + 40, 80], [48, 80 + SH + 80], [48 + SW + 40, 80 + SH + 80], [48, 80 + 2 * (SH + 80)]];
+  const slots = [[48, 80], [48 + SW + 40, 80], [48, 80 + SH + 80], [48 + SW + 40, 80 + SH + 80], [48, 80 + 2 * (SH + 80)], [48 + SW + 40, 80 + 2 * (SH + 80)]];
   let k = 0;
-  const screen = (title, bg, { dim = 0 } = {}) => {
-    const [x, y] = slots[k++];
+  const screen = (title, bg, { dim = 0, slot } = {}) => {
+    const [x, y] = slots[slot ?? k++];
     doc.text(dir, 'label', title, { parent: board, x, y: y - 22, color: c['text-dim'] });
     const s = doc.frame({ parent: board, name: `${dir.id.toUpperCase()} / ${title}`, x, y, width: SW, height: SH, props: { fill: '#000000', clip: true } });
     if (bg) doc.image(bg, { parent: s, x: 0, y: 0, width: SW, height: SH, name: 'Background (layer)' });
@@ -69,6 +69,19 @@ export function screensPage(doc, dir) {
     }
   }
 
+  // ---------------------------------------------------------------- 1b Start with A's key art (B only)
+  if (dir.id === 'b') {
+    const s = screen('Start (art A)', img('a-keyart.jpg'), { slot: 5 });
+    scrim(s, 'left', 'f0');
+    wordmark(doc, dir, s, 32, 96, { size: 1.15 });
+    T('label', dir.voice.tagline, { parent: s, x: 36, y: 164, color: c['text-dim'] });
+    T('label', 'Tableland · 1 v 1 · up to 15 min', { parent: s, x: 36, y: 184, color: c.accent, size: 10 });
+    doc.use(lib.button, s, 32, 214, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.play }, size: { height: 52, width: 232, sizingH: 'fixed' } });
+    doc.use(lib.button, s, 32, 276, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: dir.voice.bot }, size: { width: 232, sizingH: 'fixed' } });
+    doc.use(lib.button, s, 26, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'How to play' } });
+    doc.use(lib.button, s, 150, 330, { props: { Kind: 'Ghost', State: 'Default' }, texts: { Label: 'Settings' } });
+  }
+
   // ---------------------------------------------------------------- 2 Loading
   {
     const s = screen('Loading', dir.id === 'a' ? img('tex-contour.jpg') : dir.id === 'b' ? keyart : img('tex-paper.jpg'));
@@ -85,18 +98,22 @@ export function screensPage(doc, dir) {
   // ---------------------------------------------------------------- 3 Match HUD
   {
     const s = screen('Match HUD', img('bg-fight.jpg'));
-    doc.use(lib.iconButton, s, 12, 12);
-    doc.use(lib.readout, s, 64, 14);
-    doc.use(lib.matchBar, s, 330, 8);
+    const M = 8, G = 6;
+    doc.use(lib.iconButton, s, M, M);
+    doc.use(lib.readout, s, M + 36 + G, M);
+    doc.use(lib.matchBar, s, SW - M - 440, M);
     // health bars over the tanks in the screenshot (their positions at 844 px)
-    for (const [x, y] of [[248, 92], [338, 135], [233, 182]]) doc.use(lib.health, s, x, y, { props: { Side: 'You' } });
-    for (const [x, y] of [[548, 137], [600, 132], [474, 226]]) doc.use(lib.health, s, x, y, { props: { Side: 'Enemy' } });
-    // the build bar for the selected HQ, bottom left
-    const units = [['tank_light.png', 'Jackal', '60K', 'Default'], ['tank_heavy.png', 'Bison', '120K', 'Selected'], ['tank_salvage.png', 'Mule', '150K', 'Default'], ['tank_artillery.png', 'Scorpion', '', 'Locked']];
-    units.forEach(([pic, name, price, state], i) => doc.use(lib.buyTile, s, 12 + i * 102, 282, { props: { State: state }, texts: { Bison: name, ...(price ? { '120K': price } : {}) }, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
-    // options for the selected tanks, bottom right
-    doc.use(lib.button, s, 572, 334, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Repair' } });
-    doc.use(lib.button, s, 686, 334, { props: { Kind: 'Secondary', State: 'Pressed' }, texts: { Label: 'Automatic' } });
+    for (const [x, y] of [[252, 94], [342, 137], [237, 184]]) doc.use(lib.health, s, x, y, { props: { Side: 'You' } });
+    for (const [x, y] of [[552, 139], [604, 134], [478, 228]]) doc.use(lib.health, s, x, y, { props: { Side: 'Enemy' } });
+    // the build bar of the selected HQ, bottom left: one strip of 64 px tiles
+    const strip = doc.frame({ parent: s, name: 'Build bar', x: M, y: SH - M - 76, width: 4 * 64 + 3 * 6 + 12, height: 76, props: { ...hudProps(dir, { height: 76 }) } });
+    hudSurface(doc, dir, strip);
+    const units = [['tank_light.png', '60K', 'Default'], ['tank_heavy.png', '120K', 'Selected'], ['tank_salvage.png', '150K', 'Default'], ['tank_artillery.png', '', 'Locked']];
+    units.forEach(([pic, price, state], i) => doc.use(lib.buyTile, strip, 6 + i * 70, 6, { props: { State: state }, texts: price ? { '120K': price } : {}, images: { Picture: doc.asset(`../../assets/ui/${pic}`) } }));
+    // actions for the selected units, bottom right: icons, shown only with a selection
+    doc.use(lib.selection, s, SW - M - 36 * 2 - G * 2 - 48, SH - M - 36);
+    doc.use(lib.repair, s, SW - M - 36 * 2 - G, SH - M - 36);
+    doc.use(lib.auto, s, SW - M - 36, SH - M - 36, { props: { State: 'Active' } });
   }
 
   // ---------------------------------------------------------------- 4 Settings
@@ -129,8 +146,8 @@ export function screensPage(doc, dir) {
     T('label', 'Match result · 14:59', { parent: card, x: 28, y: 22, color: c['text-dim'] });
     T('display', dir.voice.win, { parent: card, x: 28, y: 40, size: dir.id === 'b' ? 56 : dir.id === 'c' ? 38 : 34, color: dir.id === 'a' ? c.accent : c.text });
     T('text', 'Their HQ and Workshop are destroyed.', { parent: card, x: 28, y: dir.id === 'b' ? 104 : 92, color: c['text-dim'] });
-    T('label', 'You', { parent: card, x: 28 + 236, y: 132, color: c['you-ink'] });
-    T('label', 'Enemy', { parent: card, x: 28 + 300, y: 132, color: c['enemy-ink'] });
+    doc.use(lib.avatar, card, 28 + 236, 118, { props: { Side: 'You' } });
+    doc.use(lib.avatar, card, 28 + 300, 118, { props: { Side: 'Enemy' } });
     ['Tanks destroyed', 'Tanks lost', 'Salvage earned'].forEach((name, i) => doc.use(lib.statRow, card, 28, 150 + i * 34, { texts: { 'Tanks destroyed': name, ...(i === 1 ? { 12: '4', 7: '12' } : i === 2 ? { 12: '310K', 7: '95K' } : {}) } }));
     doc.use(lib.button, card, 28, 274, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.rematch }, size: { width: 170, sizingH: 'fixed' } });
     doc.use(lib.button, card, 210, 274, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Main menu' }, size: { width: 170, sizingH: 'fixed' } });

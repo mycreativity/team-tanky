@@ -1,0 +1,10 @@
+A 1:1 sheet of four square app-icon concepts for a serious real-time strategy game about tanks, laid out as a grid of 2 columns and 2 rows. Each concept fills its own square cell edge to edge; the cells are separated by wide, flat, pure magenta (#FF00FF) gutters, and a magenta margin runs around the whole sheet. Nothing crosses a gutter. Each cell is a full-bleed square with sharp corners; the phone rounds the corners itself.
+
+Top left: a close crop of a heavy battle tank in three-quarter front view, its long gun pointing at the viewer, pushing out of dark smoke with a warm rim light; the tank fills most of the square.
+Top right: the side silhouette of the same tank's turret and gun, almost black, against a flat hazard-yellow (#F5C400) background with a faint brushed texture.
+Bottom left: the same tank seen from straight above on churned brown earth with track marks and a shell crater, the tank centred and diagonal, hard shadows from low sun.
+Bottom right: a heavy, bevelled gunmetal badge with a chamfered octagonal outline and one hazard-yellow stripe, with the front view of the tank embossed in the centre, on a dark steel background.
+
+The tank in every cell has the exact shape of the heavy tank in image 1: a long flat hull with side skirts, a low wedge-faced angular turret, a long gun. Take only its shape from image 1, not the pale studio background. Its paint is the dark blue-green of the tank in image 2, worn and chipped. Take only paint, light and painting style from image 2.
+
+Style: stylised realism like a high-end game cinematic, simplified bold shapes that still read at 60 pixels; strong silhouette, high contrast, few elements. The armour is blank and unmarked. No text, no lettering, no numbers, no insignia, no logos, no watermark, no rounded corners, no borders.

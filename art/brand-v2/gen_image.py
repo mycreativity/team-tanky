@@ -45,6 +45,8 @@ def main():
     ap.add_argument("--ref", action="append", default=[])
     a = ap.parse_args()
     RAW.mkdir(parents=True, exist_ok=True)
+    if (RAW / f"{a.name}.png").exists():
+        sys.exit(f"{a.name}.png exists: generated images are never overwritten, pick a new name")
     prompt = pathlib.Path(a.prompt).read_text()
     content = [{"type": "text", "text": prompt}] + [{"type": "image_url", "image_url": {"url": data_url(r)}} for r in a.ref]
     before = credit_left()

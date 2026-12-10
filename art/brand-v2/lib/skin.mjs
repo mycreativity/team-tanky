@@ -12,7 +12,9 @@ export const ICONS = {
   sound: ['M4 10H8L13 6V18L8 14H4Z', 'M16.5 9.5C17.8 10.9 17.8 13.1 16.5 14.5', 'M19 7C21.3 9.6 21.3 14.4 19 17'],
   target: ['circle:12,12,6.5', 'M12 2.5V7', 'M12 17V21.5', 'M2.5 12H7', 'M17 12H21.5'],
   alert: ['M12 3.5L21.5 20H2.5Z', 'M12 9.5V14', 'M12 16.8V17.4'],
-  repair: ['M14.5 4.5A4.5 4.5 0 0 0 19.5 9.5L10 19L5 14Z', 'M5 14L3 21L10 19'],
+  repair: ['M13 11C11 9 11.5 5.6 14.4 4.6L15.4 7.6L16.4 8.6L19.4 9.6C18.4 12.5 15 13 13 11Z', 'M12 10L4.5 17.5L6.5 19.5L14 12'],
+  auto: ['M19.5 12C19.5 16.14 16.14 19.5 12 19.5C7.86 19.5 4.5 16.14 4.5 12C4.5 7.86 7.86 4.5 12 4.5C14.1 4.5 16 5.36 17.3 6.75', 'M17.5 2.5V6.8H13.2', 'M9.5 12L11.3 13.8L14.8 10.2'],
+  lock: ['M6.5 11H17.5V20H6.5Z', 'M9 11V8.5C9 6.84 10.34 5.5 12 5.5C13.66 5.5 15 6.84 15 8.5V11'],
   wreck: ['M4 18H20', 'M6 18L8 13H16L18 18', 'M9 13L10 10', 'M14 10C15 8 13 7 14 5', 'M11 9C11.5 8 10.5 7.5 11 6.5'],
 };
 
@@ -152,4 +154,28 @@ export function wordmark(doc, dir, parent, x, y, { size = 1, onLight = false } =
     doc.text(dir, 'label', 'Dispatches from one island', { parent: f, size: 10 * size, color: onLight ? c['text-dim'] : '#bdb7aa' });
   }
   return f;
+}
+
+export const HUD_H = 36; // every bar of the match HUD has this height (owner, 10 December 2026: one height, one corner)
+
+/** The surface every HUD bar shares: same height, same corner, same material. */
+export function hudSurface(doc, dir, frameName) {
+  const c = dir.color;
+  if (dir.id === 'b') {
+    doc.step('image.place', { path: doc.asset('img/tex-gunmetal.jpg'), target: doc.ref(frameName), mode: 'fill' });
+    doc.effect(frameName, { type: 'innerShadow', color: '#ffffff2e', offset: [0, 1], radius: 0, spread: 0, visible: true, blend: 'normal' });
+    doc.shadow(frameName, { y: 3, blur: 8, color: '#00000080' });
+  } else if (dir.id === 'c') {
+    doc.step('image.place', { path: doc.asset('img/tex-paper.jpg'), target: doc.ref(frameName), mode: 'fill' });
+  }
+}
+export function hudProps(dir, extra = {}) {
+  const c = dir.color;
+  return {
+    height: HUD_H, sizingV: 'fixed',
+    fill: dir.id === 'c' ? c['panel-solid'] : dir.id === 'b' ? '#2a2c2f' : '#0b0f10e6',
+    stroke: dir.id === 'b' ? '#000000' : dir.id === 'c' ? '#161616' : c.line, strokeWeight: 1,
+    cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round', clip: false,
+    ...extra,
+  };
 }

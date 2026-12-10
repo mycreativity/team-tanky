@@ -30,7 +30,7 @@ export function atomsPage(doc, dir) {
   const v = (name) => `${dir.id.toUpperCase()} ${dir.name}/color/${name}`;
 
   const W = 1600;
-  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: 1500, props: { fill: c.ground } });
+  const board = doc.frame({ name: `${dir.name} · Atoms`, x: 0, y: 0, width: W, height: dir.id === 'b' ? 1800 : 1500, props: { fill: c.ground } });
   const ink = dark ? c.text : c.text;
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Atoms`, { parent: board, x: 48, y: 40, color: c.accent });
   doc.text(dir, 'display', dir.name, { parent: board, x: 48, y: 60, size: 56, color: ink });
@@ -105,4 +105,22 @@ export function atomsPage(doc, dir) {
   wordmark(doc, dir, lightBox, 290, 90, { size: 0.7, onLight: true });
   doc.text(dir, 'text', `Motion: ${dir.motion}`, { parent: board, x: 1160, y: 1180, width: 390, color: c['text-dim'] });
   doc.text(dir, 'text', `Voice: “${dir.voice.play}”, “${dir.voice.waiting}”, “${dir.voice.win}” / “${dir.voice.lose}”, “${dir.voice.loading}”. Tagline: ${dir.voice.tagline}`, { parent: board, x: 1160, y: 1270, width: 390, color: c['text-dim'] });
+
+  // App icon concepts (B): generated, cut from img/raw/appicon-sheet.png; shown masked as a phone would
+  if (dir.id === 'b') {
+    section('App icon · four concepts, at 120 px and 48 px with the phone mask', 1440);
+    ['Smoke', 'Silhouette', 'Top down', 'Badge'].forEach((name, i) => {
+      const x = 48 + i * 220;
+      const big = doc.frame({ parent: board, name: `App icon/${name}`, x, y: 1476, width: 120, height: 120, props: { clip: true, cornerRadius: 27, fill: '#000000' } });
+      doc.image(doc.asset(`img/appicon-${i + 1}.jpg`), { parent: big, x: 0, y: 0, width: 120, height: 120, mode: 'fill', name: 'Picture' });
+      const small = doc.frame({ parent: board, name: `App icon/${name}/48`, x: x + 136, y: 1548, width: 48, height: 48, props: { clip: true, cornerRadius: 11, fill: '#000000' } });
+      doc.image(doc.asset(`img/appicon-${i + 1}.jpg`), { parent: small, x: 0, y: 0, width: 48, height: 48, mode: 'fill', name: 'Picture' });
+      doc.text(dir, 'label', `${i + 1} · ${name}`, { parent: board, x, y: 1610, size: 10, color: c['text-dim'] });
+    });
+    section('Avatars · generated, cut from img/raw/avatars-sheet.png', 1650);
+    [1, 2, 3, 4, 5, 6].forEach((n, i) => {
+      const f = doc.frame({ parent: board, name: `Avatar ${n}`, x: 48 + i * 76, y: 1686, width: 56, height: 56, props: { clip: true, cornerRadius: 6, cornerStyle: 'chamfer', fill: '#000000' } });
+      doc.image(doc.asset(`img/avatar-${n}.jpg`), { parent: f, x: 0, y: 0, width: 56, height: 56, mode: 'fill', name: 'Picture' });
+    });
+  }
 }

@@ -12,3 +12,13 @@ image_config, quiet zones named, blank surfaces described positively plus one sh
 | textures-sheet | none | 1:1 2K | 2×2 materials on magenta gutters: gunmetal, scorched steel, contour lines, paper | Cells may be uneven or bleed: cut by finding the magenta gutters, not fixed quarters. Heat tint changed from "rainbow" to brown-blue so nothing is near the key colour. Contour maps usually carry numbers: asked for unlabelled lines. |
 
 Expected cost: 3 × $0.039 + one 2K sheet (about $0.07) ≈ $0.19.
+
+## avatars-sheet (3:2, 1K, 1 reference: b-keyart)
+
+Predicted: six painterly crew portraits in a 3×2 grid on magenta gutters, each about 380 px square, same uniform colour. Use: cut each cell, show at 24–40 px in the match bar and lobby.
+Risks: cells may not be exact squares (cut to the centre square); patches may get fake text (asked for blank patches); the model may echo the key-art scene behind heads (asked for a plain olive-grey ground, take only style from image 1); faces may drift towards one look (each is described by age, hair and headgear).
+
+## appicon-sheet (1:1, 1K, 2 references: heavy_tracked_sheet, b-keyart)
+
+Predicted: four 470 px concepts: smoke close-up, yellow silhouette, top-down, steel badge. Concepts only; the chosen one is redone at 2K.
+Risks: the model may round corners or add a frame (asked for full-bleed, sharp corners); the badge may grow fake lettering (stated blank); the silhouette needs one clean, flat background to read at 60 px.

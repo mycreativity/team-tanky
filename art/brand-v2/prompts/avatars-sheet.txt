@@ -1,0 +1,7 @@
+A 3:2 sheet of six square player-avatar portraits for a serious real-time strategy game about tanks, laid out as a grid of 3 columns and 2 rows. Each portrait sits in its own square cell; the cells are separated by wide, flat, pure magenta (#FF00FF) gutters, and a magenta margin runs around the whole sheet. Nothing crosses a gutter.
+
+Each cell is a head-and-shoulders portrait of a different tank crew member, facing slightly to one side, against a plain, even, dark olive-grey background with no scenery. Left to right, top row: a young woman with a padded tanker helmet and goggles pushed up on her forehead; an older man with a grey moustache and a dark beret; a man with a shaved head and a radio headset over a worn field jacket. Bottom row: a woman with short dark hair, a soot smudge on one cheek and a headset around her neck; a young man with a padded tanker helmet and a scarf over his chin; a grizzled woman in her fifties with a cap and a calm, hard stare. They are all in the same dark blue-green field uniforms, worn and dusty.
+
+Style: the same stylised realism as image 1: simplified clean forms, real proportions, painterly light; warm low sun from one side with a soft rim light; desaturated olive and grey. Take only the painting style and light from image 1, not its tanks or its scene. Each face reads clearly even when the portrait is shown very small.
+
+The uniforms are plain with blank patches. No text, no lettering, no numbers, no badges, no insignia, no logos, no watermark, no frames, no borders inside the cells.

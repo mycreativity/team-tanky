@@ -1,6 +1,6 @@
 // The components page of one direction: every piece the five screens use, as FigCraft components
 // with variants. Returns the component (set) step names, which screens.mjs places as instances.
-import { icon, panel, brackets, buttonProps, shade } from './skin.mjs';
+import { icon, panel, brackets, buttonProps, shade, hudSurface, hudProps, HUD_H } from './skin.mjs';
 
 export const LIB = {}; // dir.id -> { button, iconButton, readout, matchBar, buyTile, health, toggle, slider, segmented, banner, statRow, islandCard, loadingBar }
 
@@ -34,61 +34,86 @@ export function componentsPage(doc, dir) {
   lib.button = doc.variants('Button', btns);
   doc.set(lib.button, { x: 48, y: 196 });
 
-  // ---- Icon button: State
-  label('Icon button · 44 px', 720, 170);
-  const ib = ['Default', 'Pressed'].map((s, i) => {
-    const f = frame(`State=${s}`, 720 + i * 64, 196, { width: 44, height: 44, cornerRadius: dir.id === 'b' ? 6 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
-      fill: s === 'Pressed' ? c.raised : dir.id === 'c' ? c['panel-solid'] : dir.id === 'b' ? '#24272b' : '#0b0f10cc', stroke: dir.id === 'b' ? '#000000' : c.line, strokeWeight: 1 });
-    icon(doc, dir, 'menu', f, 10, 10, { size: 24 });
-    if (dir.id === 'a') brackets(doc, dir, f, 44, 44, { arm: 6 });
-    return f;
-  });
-  lib.iconButton = doc.variants('Icon button', ib);
-  doc.set(lib.iconButton, { x: 720, y: 196 });
+  // ---- HUD: one height (HUD_H), one corner, one material for every bar
+  label(`HUD bars · all ${HUD_H} px high, one corner, one material · touch area 44 px`, 720, 170);
+  const iconBtn = (name, ic, states, x, y) => {
+    const fs = states.map((s, i) => {
+      const active = s === 'Active', pressed = s === 'Pressed', disabled = s === 'Disabled';
+      const f = frame(`State=${s}`, x + i * (HUD_H + 10), y, hudProps(dir, { width: HUD_H, sizingH: 'fixed',
+        ...(active ? { fill: c.accent, stroke: dir.id === 'b' ? '#000000' : c.accent } : pressed ? { fill: c.raised } : {}), opacity: disabled ? 0.45 : 1 }));
+      if (!active && !pressed) hudSurface(doc, dir, f);
+      icon(doc, dir, ic, f, 7, 7, { size: 22, color: active ? c['on-accent'] : c.text });
+      if (dir.id === 'a' && !active) brackets(doc, dir, f, HUD_H, HUD_H, { arm: 5 });
+      return f;
+    });
+    return doc.variants(name, fs);
+  };
+  lib.iconButton = iconBtn('Icon button/Menu', 'menu', ['Default', 'Pressed'], 720, 196);
+  lib.repair = iconBtn('Action/Repair', 'repair', ['Default', 'Pressed', 'Disabled'], 860, 196);
+  lib.auto = iconBtn('Action/Automatic', 'auto', ['Default', 'Active'], 1040, 196);
 
-  // ---- Readout: money, income, units
-  label('Readout · money, income, unit cap', 720, 280);
-  const ro = frame('Readout', 720, 306, { layout: 'horizontal', gap: 10, padding: [0, 14, 0, 14], height: 40, sizingH: 'hug', sizingV: 'fixed', crossAlign: 'center',
-    fill: dir.id === 'c' ? c['panel-solid'] : c.panel, stroke: dir.id === 'b' ? '#000000' : c.line, strokeWeight: 1, cornerRadius: dir.radius.chip, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round' });
-  icon(doc, dir, 'supply', ro, 0, 0, { size: 18, color: c['text-dim'] });
-  T('number', '201K', { parent: ro, size: 17 });
-  T('number', '+2.5K/s', { parent: ro, size: 13, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
-  doc.rect({ parent: ro, width: 1, height: 20, props: { fill: c.line } });
-  icon(doc, dir, 'unit', ro, 0, 0, { size: 18, color: c['text-dim'] });
-  T('number', '3/8', { parent: ro, size: 17 });
+  // Readout: money, income, unit cap
+  const ro = frame('Readout', 720, 256, hudProps(dir, { layout: 'horizontal', gap: 8, padding: [0, 12, 0, 12], sizingH: 'hug', crossAlign: 'center' }));
+  hudSurface(doc, dir, ro);
+  icon(doc, dir, 'supply', ro, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '201K', { parent: ro, size: 15 });
+  T('number', '+2.5K/s', { parent: ro, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
+  doc.rect({ parent: ro, width: 1, height: 18, props: { fill: dir.id === 'b' ? '#00000099' : c.line } });
+  icon(doc, dir, 'unit', ro, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '3/8', { parent: ro, size: 15 });
   lib.readout = doc.component('Readout', ro);
 
-  // ---- Match bar: clock, two side bars, labels
-  label('Match bar · clock, damage to each side\'s buildings', 1080, 170);
-  const mb = doc.frame({ parent: board, name: 'Match bar', x: 1080, y: 196, width: 360, height: 58, props: { fill: 'none', clip: false } });
-  const mbp = panel(doc, dir, mb, 0, 0, 360, 58, { name: 'Ground' });
-  const barY = 14;
-  const bar = (x, side, w) => {
-    doc.rect({ parent: mb, name: `bar/${side}/track`, x, y: barY, width: 120, height: 6, props: { fill: dark ? '#ffffff1a' : '#16161622', cornerRadius: dir.id === 'b' ? 1 : 0 } });
-    doc.rect({ parent: mb, name: `bar/${side}`, x: side === 'you' ? x : x + 120 - w, y: barY, width: w, height: 6, props: { fill: c[`${side}-ink`] } });
+  // Avatar: the player's picture, ringed in their side colour
+  const avatarSet = ['You', 'Enemy'].map((side, i) => {
+    const f = frame(`Side=${side}`, 1320 + i * 40, 196, { width: 28, height: 28, clip: true, cornerRadius: dir.id === 'b' ? 4 : dir.id === 'c' ? 0 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
+      fill: '#000000', stroke: c[side === 'You' ? 'you-ink' : 'enemy-ink'], strokeWeight: 2, strokeAlign: 'inside' });
+    doc.image(doc.asset(`img/avatar-${side === 'You' ? 1 : 3}.jpg`), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: 'Picture' });
+    return f;
+  });
+  lib.avatar = doc.variants('Avatar', avatarSet);
+  doc.set(lib.avatar, { x: 1320, y: 196 });
+
+  // Match bar: one row: your avatar and name, your bar, the clock, their bar, their name and avatar
+  const MW = 440;
+  const mb = frame('Match bar', 1000, 256, hudProps(dir, { width: MW, sizingH: 'fixed' }));
+  hudSurface(doc, dir, mb);
+  const by = (HUD_H - 5) / 2;
+  const sideBar = (x, side, w) => {
+    doc.rect({ parent: mb, name: `bar/${side}/track`, x, y: by, width: 64, height: 5, props: { fill: dark ? '#00000080' : '#16161622' } });
+    doc.rect({ parent: mb, name: `bar/${side}`, x: side === 'you' ? x : x + 64 - w, y: by, width: w, height: 5, props: { fill: c[`${side}-ink`] } });
   };
-  bar(16, 'you', 96); bar(224, 'enemy', 70);
-  icon(doc, dir, 'clock', mb, 148, 8, { size: 16, color: c['text-dim'] });
-  T('number', '14:59', { parent: mb, x: 168, y: 4, size: 20 });
-  T('label', 'You', { parent: mb, x: 16, y: 30, color: c['you-ink'] });
-  const en = T('label', 'Enemy', { parent: mb, x: 300, y: 30, color: c['enemy-ink'] });
-  doc.set(en, { textAlignHorizontal: 'right' });
+  const av = (side, x) => {
+    const f = doc.frame({ parent: mb, name: `Avatar/${side}`, x, y: 4, width: 28, height: 28, props: { clip: true, cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
+      fill: '#000000', stroke: c[`${side}-ink`], strokeWeight: 2, strokeAlign: 'inside' } });
+    doc.image(doc.asset(`img/avatar-${side === 'you' ? 1 : 3}.jpg`), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: `Picture/${side}` });
+  };
+  av('you', 4);
+  T('label', 'Marten', { parent: mb, name: 'Name/you', x: 38, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text });
+  sideBar(116, 'you', 50);
+  T('number', '14:59', { parent: mb, x: 0, y: 8, width: MW, size: 16, props: { textAlignHorizontal: 'center' } });
+  sideBar(MW - 116 - 64, 'enemy', 36);
+  T('label', 'Kestrel_77', { parent: mb, name: 'Name/enemy', x: MW - 38 - 76, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text, props: { textAlignHorizontal: 'right' } });
+  av('enemy', MW - 4 - 28);
   lib.matchBar = doc.component('Match bar', mb);
 
-  // ---- Buy tile: State
-  label('Buy tile · default, selected, locked', 48, 500);
-  const units = [['tank_heavy.png', 'Bison', '120K']];
+  // Selection chip: how many units the actions apply to
+  const sc = frame('Selection', 1320, 256, hudProps(dir, { layout: 'horizontal', gap: 6, padding: [0, 10, 0, 10], sizingH: 'hug', crossAlign: 'center' }));
+  hudSurface(doc, dir, sc);
+  icon(doc, dir, 'unit', sc, 0, 0, { size: 16, color: c['you-ink'] });
+  T('number', '3', { parent: sc, size: 15 });
+  lib.selection = doc.component('Selection', sc);
+
+  // ---- Buy tile 64 px: picture and price; the name is its accessible label
+  label('Buy tile · 64 px · default, selected, locked', 48, 500);
   const tiles = ['Default', 'Selected', 'Locked'].map((s, i) => {
     const sel = s === 'Selected', locked = s === 'Locked';
-    const f = frame(`State=${s}`, 48 + i * 116, 526, { width: 96, height: 96, clip: true, cornerRadius: dir.radius.chip, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
-      fill: dir.id === 'c' ? (sel ? '#161616' : c['panel-solid']) : sel ? c.raised : dir.id === 'b' ? '#24272b' : '#0b0f10d9',
-      stroke: sel ? c.accent : dir.id === 'b' ? '#000000' : c.line, strokeWeight: sel ? 2 : 1 });
-    const img = doc.image(doc.asset('../../assets/ui/' + units[0][0]), { parent: f, x: 8, y: 2, width: 80, height: 54, mode: 'fit', name: 'Picture' });
-    if (locked) doc.set(img, { opacity: 0.25 });
-    const ink = dir.id === 'c' && sel ? '#ece7dc' : c.text;
-    T(dir.id === 'b' ? 'display' : 'label', units[0][1], { parent: f, x: 8, y: 56, size: dir.id === 'b' ? 17 : 11, color: locked ? c['text-dim'] : ink });
-    T('number', locked ? 'Needs Workshop' : units[0][2], { parent: f, x: 8, y: 75, size: locked ? 9 : 13, color: locked ? c['text-dim'] : dir.id === 'c' && sel ? '#ece7dc' : c.accent });
-    if (dir.id === 'a' && sel) brackets(doc, dir, f, 96, 96, { arm: 8 });
+    const f = frame(`State=${s}`, 48 + i * 80, 526, { width: 64, height: 64, clip: true, cornerRadius: dir.id === 'b' ? 4 : 0, cornerStyle: dir.id === 'b' ? 'chamfer' : 'round',
+      fill: dir.id === 'c' ? (sel ? '#161616' : c['panel-solid']) : sel ? c.raised : '#00000059',
+      stroke: sel ? c.accent : dir.id === 'b' ? '#00000099' : c.line, strokeWeight: sel ? 2 : 1 });
+    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: 4, y: 3, width: 56, height: 38, mode: 'fit', name: 'Picture' });
+    if (locked) { doc.set(img, { opacity: 0.25 }); icon(doc, dir, 'lock', f, 22, 40, { size: 20, color: c['text-dim'] }); }
+    else T('number', '120K', { parent: f, x: 0, y: 44, width: 64, size: 12, color: dir.id === 'c' && sel ? '#ece7dc' : c.accent, props: { textAlignHorizontal: 'center' } });
+    if (dir.id === 'a' && sel) brackets(doc, dir, f, 64, 64, { arm: 6 });
     return f;
   });
   lib.buyTile = doc.variants('Buy tile', tiles);
@@ -97,8 +122,8 @@ export function componentsPage(doc, dir) {
   // ---- Health bar: Side
   label('Health bar · above a unit', 480, 500);
   const hb = ['You', 'Enemy'].map((s, i) => {
-    const f = frame(`Side=${s}`, 480 + i * 80, 530, { width: 44, height: 6, fill: '#0b0d0e', stroke: '#000000', strokeWeight: 1, clip: true });
-    doc.rect({ parent: f, x: 0, y: 0, width: 30, height: 6, props: { fill: s === 'You' ? c.you : c.enemy } });
+    const f = frame(`Side=${s}`, 480 + i * 80, 530, { width: 32, height: 4, fill: '#0b0d0e', stroke: '#000000', strokeWeight: 1, clip: true });
+    doc.rect({ parent: f, x: 0, y: 0, width: 22, height: 4, props: { fill: s === 'You' ? c.you : c.enemy } });
     return f;
   });
   lib.health = doc.variants('Health bar', hb);

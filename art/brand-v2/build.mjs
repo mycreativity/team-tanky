@@ -27,8 +27,11 @@ for (const d of [OUT, dirname(FILE), RENDERS]) mkdirSync(d, { recursive: true })
 
 const doc = createDoc(HERE);
 const pages = [];
-pages.push(['Overview', () => overviewPage(doc, DIRECTIONS)]);
-for (const dir of DIRECTIONS) {
+// The owner chose B (Forged) on 10 December 2026 and asked to clear A and C out of the file. Their data, key art and
+// renders stay in the repository; FULL=1 builds the old three-way comparison with its overview again.
+const FULL = process.env.FULL === '1';
+if (FULL) pages.push(['Overview', () => overviewPage(doc, DIRECTIONS)]);
+for (const dir of DIRECTIONS.filter((d) => FULL || d.id === 'b')) {
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Atoms`, () => atomsPage(doc, dir)]);
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Components`, () => componentsPage(doc, dir)]);
   pages.push([`${dir.id.toUpperCase()} · ${dir.name} · Screens`, () => screensPage(doc, dir)]);
