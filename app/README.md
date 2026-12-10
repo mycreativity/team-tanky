@@ -3,9 +3,13 @@
 A Capacitor 8 shell around the game. The APK carries a copy of the game's browser files (the
 live-update bundle: `index.html`, `style.css`, `src/`, `vendor/`, `assets/`, `levels/island_03/`,
 see `server/app_bundle.js`). After that, it updates them from the server with
-`@capawesome/capacitor-live-update` in manifest mode. Only changed files are downloaded, and the
-switch happens on the Play card or at the next start. A bundle that does not call `ready()`
-within 15 s is rolled back to the built-in copy and blocked (`src/platform/live_update.js`).
+`@capawesome/capacitor-live-update` in manifest mode. Only changed files are downloaded. The game
+checks once at start, after the level has loaded. If that check finishes outside a match (start
+screen or lobby), the app reloads into the new bundle at once. Otherwise the bundle is set as the
+next one and applies at the next app start. When the server restarts (a redeploy) or changes
+protocol, the game checks again and reloads; the match is gone by then anyway. A bundle that does
+not call `ready()` within 30 s is rolled back to the built-in copy and blocked
+(`src/platform/live_update.js`).
 
 Nothing here is part of the game or the server. The root `npm test` and the Docker image leave
 `app/` alone, and the root `package.json` gets no dependency from it.
@@ -38,11 +42,13 @@ build through `copy`, never by copying files by hand.
 ## Fixed settings
 
 - `appId` `nl.mycreativity.teamtanky`. It is permanent after the first Play upload.
-- `capacitor.config.json`: LiveUpdate `readyTimeout` 15000, `autoBlockRolledBackBundles`,
+- `capacitor.config.json`: LiveUpdate `readyTimeout` 30000 (slow phones: `ready()` comes after the module graph and the level load), `autoBlockRolledBackBundles`,
   `autoDeleteBundles`, `autoUpdateStrategy: "none"` (the game drives the updates itself). SystemBars
   is hidden with `insetsHandling: "css"`, which gives full screen with no native code.
 - `AndroidManifest.xml`: `sensorLandscape`, plus the `VIBRATE` permission, which
   `navigator.vibrate` needs. The wake lock is `navigator.wakeLock` and needs no permission.
+  `allowBackup="false"`: Auto Backup could restore the plugin's preferences without its bundle
+  folders.
 - `versionCode` (`android/app/build.gradle`) is the shell version that `APP_MIN_SHELL` in
   `server/app_bundle.js` is compared with.
 - The server address is `APP_SERVER` in `src/platform/app.js`.
@@ -72,7 +78,7 @@ Do this in a scratch copy of the repository, never in a commit:
    process). Then restart the app. It downloads only the manifest and `style.css`, and reloads
    with the new colour.
 5. Put a syntax error in `src/main.js` and restart the server and the app. The app downloads the
-   new bundle and reloads into it. After 15 s it rolls back to the built-in bundle (`LiveUpdate:
+   new bundle and reloads into it. After 30 s it rolls back to the built-in bundle (`LiveUpdate:
    App is not ready. Rolling back` in `adb logcat`) and never downloads that bundle again.
 
 In such a build the WebSocket (`wss://` to an `http` host) cannot connect. That is expected, and

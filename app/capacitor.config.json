@@ -4,7 +4,7 @@
   "webDir": "www",
   "plugins": {
     "LiveUpdate": {
-      "readyTimeout": 15000,
+      "readyTimeout": 30000,
       "autoBlockRolledBackBundles": true,
       "autoDeleteBundles": true,
       "autoUpdateStrategy": "none"
