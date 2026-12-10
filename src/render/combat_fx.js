@@ -577,21 +577,22 @@ export function trackBursts(tail, shells, now, isMg) {
 }
 
 // View only (story 13): a building's shell leaves the barrel tip, the sim's start stays at the head's centre. Metres from the yaw axis
-// to the tip (tools/blender/kit/buildings.py: the Badger's brake, the Hornet's tube mouths), and how much higher the HQ's launcher
-// stands in the model (roof 4.6 m, pivot 4.36 + trunnion 2.25 + tube 0.45) than the sim's RULES.hq.defence.muzzleHeight above the floor.
-export const BARREL = { gun: 3.5, rocket: 2.3 };
-export const HQ_LAUNCHER_RAISE = 1.06;
+// to the tip (tools/blender/kit/buildings.py: the Badger's brake, the Hornet's tube mouths; base_hq.py: the HQ launcher's tube mouths,
+// TUBE_TIP), and how much higher the HQ launcher's tubes stand in the model (roof 4.6 m, pivot 4.36 + trunnion 1.05 + tube 0.08:
+// base_hq.py TRUNNION, TUBE_Z) than the sim's RULES.hq.defence.muzzleHeight above the floor (negative: lower).
+export const BARREL = { gun: 3.5, rocket: 2.3, hq: 1.8 };
+export const HQ_LAUNCHER_RAISE = -0.51;
 export const TIP_BLEND = 6; // metres of flight over which the drawn shell eases from the tip onto the sim's path
 
 /**
  * Where a building's shot leaves, relative to the sim's start: `shot` {x, y, z, to, arc} (an event, or a shell with `from`), `shooter`
- * 'gunTurret' (the Badger, level), 'rocketTurret' (the Hornet turret) or 'hq' (the HQ launcher, also a Hornet pod, drawn
+ * 'gunTurret' (the Badger, level), 'rocketTurret' (the Hornet turret) or 'hq' (the HQ launcher's two tubes, drawn
  * HQ_LAUNCHER_RAISE higher): the pods point along the launch pitch. Writes {x, y, z} into `out`; null for any other shooter or a shot without `to`.
  */
 export function barrelTip(shot, shooter, out = {}) {
   if (!shot.to || (shooter !== 'gunTurret' && shooter !== 'rocketTurret' && shooter !== 'hq')) return null;
   const f = shot.from ?? shot, dx = shot.to.x - f.x, dz = shot.to.z - f.z, d = Math.hypot(dx, dz) || 1;
-  const gun = shooter === 'gunTurret', len = gun ? BARREL.gun : BARREL.rocket;
+  const gun = shooter === 'gunTurret', len = gun ? BARREL.gun : shooter === 'hq' ? BARREL.hq : BARREL.rocket;
   const pitch = gun ? 0 : Math.atan((shot.to.y - f.y + 4 * (shot.arc ?? 0)) / d);
   out.x = (dx / d) * len * Math.cos(pitch);
   out.z = (dz / d) * len * Math.cos(pitch);

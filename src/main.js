@@ -125,7 +125,7 @@ import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, dr
 import { createClock, SIM_DT, gradeAt } from './sim/drive.js';
 import { loadKitModel, modelProfile } from './render/props_view.js';
 import { createTankView, tankModelNames, loadTankMasks, loadTankDigits } from './render/tank_view.js';
-import { createBaseView, baseModelNames } from './render/base_view.js';
+import { createBaseView, baseModelNames, baseMaskNames } from './render/base_view.js';
 import { launchPitch } from './sim/hq_defence.js';
 import { createWearMap } from './render/wear_map.js';
 import { WEAR_CELL } from './render/wear_stamp.js';
@@ -265,7 +265,7 @@ async function main() {
   // Their masks (camo, markings, wear) load with them, into the same map (tank_<kind>_mask; a missing one is null: plain paint),
   // and the unit numbers' digit atlas (tank_digits; null: no numbers).
   const tankModels = Promise.all([loadModels(tankModelNames()), loadTankMasks(), loadTankDigits()]).then(([m, masks, digits]) => new Map([...m, ...masks, ['tank_digits', digits]]));
-  const baseModels = loadModels(baseModelNames(level)); // the base buildings (base_sites.json), with any match
+  const baseModels = Promise.all([loadModels(baseModelNames(level)), loadTankMasks(baseMaskNames(level))]).then(([m, masks]) => new Map([...m, ...masks])); // the base buildings (base_sites.json), with any match, and their paint mask
   const kitModels = await models;
   await loading.step('Placing trees and rocks');
   const props = await createPropsView(level, quality, {

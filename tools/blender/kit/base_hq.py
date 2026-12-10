@@ -49,13 +49,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402
 import tanks  # noqa: E402  (the shaders and the side paint)
 import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
-import buildings as bk  # noqa: E402  (the buildings' shape helpers: rounded blocks, sandbags, lamps)
+import buildings as bk  # noqa: E402  (the buildings' shape helpers: rounded blocks, sandbags, lamps; masked renders)
+import paint_mask  # noqa: E402  (UVs and the paint mask PNG)
 
 Geo, add_hull, add_box, box_at, board = kit.Geo, kit.add_hull, kit.add_box, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
 UP = kit.UP
 paint, metal, glow, cyl = tanks.paint, tanks.metal, tanks.glow, tanks.cyl
 P_PAINT, P_GROUND, P_FIT, P_METAL, P_FLAG = 0, 1, 4, 5, 6
+P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour with the mask's markings and wear (the roof's vent unit)
 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "base")
@@ -186,37 +188,58 @@ def command_block(g, far):
         shapes.tube(g, (mx, my, 8.4), (gx, gy, ROOF - 0.02 - 0.06 * (gx - x_back)), 0.015, 4, P_METAL, metal(DOOR))
     # roof: a round hatch, a vent unit with its fan cowl (its grille is for the mask), two mushroom vents
     shapes.revolve(g, (x_back + 1.6, -1.8, ROOF - 0.12), UP, [(0.45, 0.0), (0.45, 0.14), (0.4, 0.2)], 16, P_PAINT, pt)
-    shapes.bevel_box(g, (x_back + 1.4, -4.2, ROOF + 0.05), (1.0, 1.4, 0.5), P_METAL, mt, bevel=0.06)
+    shapes.bevel_box(g, (x_back + 1.4, -4.2, ROOF + 0.05), (1.0, 1.4, 0.5), P_MARKED, mt, bevel=0.06)  # its louvres: VENT_GRILLES
     shapes.revolve(g, (x_back + 1.4, -4.2, ROOF + 0.28), UP, [(0.42, 0.0), (0.42, 0.12), (0.36, 0.16)], 16, P_METAL, metal(tanks.GRILLE))
     for vy in (-6.6, -2.8):
         shapes.revolve(g, (x_back + 0.7, vy, ROOF - 0.08), UP, [(0.15, 0.0), (0.15, 0.3, True), (0.28, 0.35), (0.28, 0.41), (0.16, 0.48)], 14, P_METAL, mt)
 
 
 LAUNCHER = (-3.4, 0.0, ROOF - 0.24)  # pivot on the command block's roof (sim MOUNT u, v; roof height there)
+TRUNNION = 1.05  # the head's tipping axis above the pivot (the node `launcher_head`): clear of the turntable at the launch pitch
+TUBE_Z, TUBE_Y = 0.08, 0.32  # the tubes' axes above the trunnion and either side of it
+TUBE_TIP = 1.8  # the tube mouths forward of the yaw axis (src/render/combat_fx.js BARREL.hq)
 
 
 def launcher(far):
-    """The rocket launcher in base coordinates (the node origin is LAUNCHER): a turntable, a yoke, a rounded housing with two
-    tubes pointing forward and up."""
+    """The rocket launcher's fixed part (node `launcher`; in base coordinates, the node origin is LAUNCHER; the view turns it
+    about the vertical axis): a turntable and a yoke of two cheeks with trunnion caps."""
     g = Geo()
     p = Vector(LAUNCHER)
     pt = paint(grime=0.2, ao_lo=0.5)
-    mt = metal(tanks.METAL)
     lite = metal(tanks.METAL_LIGHT)
-    tip = Vector((2.0, 0.0, 0.8))
     if far:
         shapes.revolve(g, p - Vector((0, 0, 0.05)), UP, [(0.75, 0.0), (0.7, 0.35)], 8, P_METAL, lite)
-        box_at(g, (p.x - 0.1, p.y, p.z + 0.75), (1.3, 1.2, 0.7), P_PAINT, pt)
-        for dy in (-0.32, 0.32):
-            shapes.tube(g, (p.x - 0.5, p.y + dy, p.z + 0.95), Vector((p.x - 0.5, p.y + dy, p.z + 0.95)) + tip, 0.2, 5, P_METAL, mt)
+        for s in (-1, 1):
+            box_at(g, (p.x, s * 0.7, p.z + 0.75), (0.5, 0.12, 0.9), P_PAINT, pt)
         return g
     shapes.revolve(g, p - Vector((0, 0, 0.05)), UP, [(0.75, 0.0), (0.75, 0.24), (0.7, 0.3, True), (0.55, 0.35)], 20, P_METAL, lite)
-    shapes.loft(g, bk.x_rings([(-0.75, 0.52, 0.3, 0.75), (-0.62, 0.6, 0.36, 0.75), (0.42, 0.6, 0.36, 0.75), (0.55, 0.52, 0.3, 0.75)], 16, 3.0, p),
+    for s in (-1, 1):
+        shapes.bevel_box(g, (p.x, s * 0.7, p.z + 0.75), (0.5, 0.12, 0.9), P_PAINT, pt, bevel=0.04)
+        shapes.revolve(g, (p.x, s * 0.76, p.z + TRUNNION), (0, s, 0), [(0.17, 0.0), (0.17, 0.05), (0.12, 0.09)], 12, P_METAL, lite)
+    return g
+
+
+def launcher_head(far):
+    """What tips (node `launcher_head`, a child of `launcher`; its origin the trunnion, TRUNNION above the pivot): a rounded
+    housing between the cheeks and two tubes, level at rest (the view tips the head to its pitch), their mouths TUBE_TIP
+    forward of the yaw axis."""
+    g = Geo()
+    t = Vector(LAUNCHER) + Vector((0.0, 0.0, TRUNNION))
+    pt = paint(grime=0.2, ao_lo=0.5)
+    mt = metal(tanks.METAL)
+    ax = Vector((1.0, 0.0, 0.0))
+    length = TUBE_TIP + 0.4 - 0.03
+    if far:
+        box_at(g, (t.x, t.y, t.z), (1.1, 1.2, 0.7), P_PAINT, pt)
+        for dy in (-TUBE_Y, TUBE_Y):
+            shapes.tube(g, (t.x - 0.4, t.y + dy, t.z + TUBE_Z), (t.x + TUBE_TIP, t.y + dy, t.z + TUBE_Z), 0.2, 5, P_METAL, mt)
+        return g
+    shapes.loft(g, bk.x_rings([(-0.55, 0.52, 0.3, 0.0), (-0.45, 0.6, 0.36, 0.0), (0.42, 0.6, 0.36, 0.0), (0.55, 0.52, 0.3, 0.0)], 16, 3.0, t),
                 P_PAINT, pt, crease=set())
-    for dy in (-0.32, 0.32):
-        b = Vector((p.x - 0.5, p.y + dy, p.z + 0.95))
-        shapes.revolve(g, b, tip, [(0.2, 0.0), (0.2, tip.length), (0.14, tip.length + 0.03, True)], 14, P_METAL, mt, cap_bottom=True, cap_top=False)
-        shapes.revolve(g, b, tip, [(0.14, tip.length + 0.03)], 14, P_METAL, metal(DOOR))
+    for dy in (-TUBE_Y, TUBE_Y):
+        b = Vector((t.x - 0.4, t.y + dy, t.z + TUBE_Z))
+        shapes.revolve(g, b, ax, [(0.2, 0.0), (0.2, length), (0.14, length + 0.03, True)], 14, P_METAL, mt, cap_bottom=True, cap_top=False)
+        shapes.revolve(g, b, ax, [(0.14, length + 0.03)], 14, P_METAL, metal(DOOR))
     return g
 
 
@@ -313,11 +336,70 @@ def build(far):
     vehicle_bay(g, far)
     barriers(g, far)
     flag(g, far)
-    lg = launcher(far)
-    kit.finalize([g, lg], 0.12, 2.0)
-    tanks.unjitter(g, every=True)
-    tanks.unjitter(lg, every=True)
-    return g, lg
+    lg, hg = launcher(far), launcher_head(far)
+    kit.finalize([g, lg, hg], 0.12, 2.0)
+    for x in (g, lg, hg):
+        tanks.unjitter(x, every=True)
+    return g, lg, hg
+
+
+# ---- the paint mask (paint_mask.py): camo, markings (G) and wear (B), in the model's frame (Blender axes) ----
+
+MASK_SIZE = 1024  # pixels: the HQ is big, its mask twice the tanks' size (as the Workshop's)
+LINE_G, RIM_G, SIGN_G, STENCIL_G, NONE_G = paint_mask.LINE_G, paint_mask.RIM_G, paint_mask.SIGN_G, paint_mask.STENCIL_G, paint_mask.NONE_G
+# the vent unit's louvres on its four sides (marked metal), slats level every 10 cm: centre, size, pitch, axis, facing
+_VX, _VY, _VZ = BLOCK_X[0] + 1.4, -4.2, ROOF + 0.05
+VENT_GRILLES = ([((_VX + s * 0.5, _VY, _VZ), (0.04, 1.3, 0.4), 0.1, 2, (s, 0.0, 0.0)) for s in (1.0, -1.0)]
+                + [((_VX, _VY + s * 0.7, _VZ), (0.9, 0.04, 0.4), 0.1, 2, (0.0, s, 0.0)) for s in (1.0, -1.0)])
+
+
+def _hq_marks(p, n, part, texel):
+    """The HQ's G: the vent unit's louvres (marked metal); on the paint, panel seams down the command block's and the bay's
+    walls and a seam along them, plate seams across the roof and the front slope, a chevron (the tactical sign) on the
+    slope over the door, pointing forward, a stencil on the back wall; the launcher housing's seam and its chevron."""
+    x, y, z = p.x, p.y, p.z
+    if part == P_MARKED:
+        g = paint_mask._grilles(p, n, texel, VENT_GRILLES)
+        return NONE_G if g is None else g
+    if part != P_PAINT:
+        return NONE_G
+    line = lambda d: bk._line(d, texel)  # noqa: E731
+    lx, lz = LAUNCHER[0], LAUNCHER[2] + TRUNNION
+    if abs(x - lx) < 0.8 and abs(y) < 0.9 and z > LAUNCHER[2] + 0.2:  # the launcher: its housing's seam, a chevron each side
+        if abs(n.y) > 0.8 and abs(y) < 0.62:
+            g = bk._chevron_g(x - lx + 0.05, z - lz, half=0.18, depth=0.12, arm=0.035)
+            if g is not None:
+                return g
+        return LINE_G if line(x - lx + 0.2) and abs(y) < 0.62 else NONE_G
+    y0, y1 = BLOCK_Y
+    xb, xf = BLOCK_X
+    block = y0 - 0.05 < y < y1 + 0.05 and xb - 0.05 < x < xf + 0.05
+    if block and n.x > 0.3 and n.z > 0.3:  # the front slope
+        g = bk._chevron_g(-(z - 2.75) * 1.2, y + 3.4, half=0.4, depth=0.26, arm=0.06)
+        if g is not None:
+            return g
+        t = (y - y0) / 1.6
+        return LINE_G if line((t - round(t)) * 1.6) and z < ROOF - 0.3 else NONE_G
+    if abs(n.z) < 0.3:  # walls
+        if block and n.x < -0.9 and -2.2 < y < -0.8 and 3.35 < z < 3.6:  # a stencil on the back wall
+            k = int((y + 2.2) / 0.12)
+            return STENCIL_G if k % 3 != 2 else NONE_G
+        along = y if abs(n.x) > abs(n.y) else x
+        if line(z - 2.3):
+            return LINE_G
+        t = (along + 8.0) / 1.6
+        return LINE_G if line((t - round(t)) * 1.6) else NONE_G
+    if n.z > 0.7 and z > 3.0:  # the roofs: plate seams across every 1.2 m
+        t = (y + 8.0) / 1.2
+        return LINE_G if line((t - round(t)) * 1.2) else NONE_G
+    return NONE_G
+
+
+# camo: the tanks' blotches at a building's scale (patches 2-3 m), thresholds calibrated once on the near model's painted
+# area for about 37 / 37 / 26 % (as the tanks: paint_mask.CAMO)
+paint_mask.CAMO["base_hq"] = {"style": "blotch", "freq": 0.4, "warp": 0.8, "t2": 0.426, "t3": 0.545, "ring": 0.03, "seed": 181}
+paint_mask.MARKS["base_hq"] = _hq_marks
+paint_mask.WEAR["base_hq"] = (0.08, 0.6)  # chips up to 8 cm, B at 60 %: subtler than a tank's
 
 
 def verify(names):
@@ -332,8 +414,10 @@ def verify(names):
             problems.append("over triangle limit")
         if info["materials"] != 1 or info["textures"]:
             problems.append("materials %d, textures %d" % (info["materials"], info["textures"]))
+        if set(info["meshes"]) != {"base", "launcher", "launcher_head"}:
+            problems.append("meshes %s" % sorted(info["meshes"]))
         for mname, mi in sorted(info["meshes"].items()):
-            if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART"}:
+            if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART", "TEXCOORD_0", "TEXCOORD_1"}:
                 problems.append("%s attributes %s" % (mname, sorted(mi["attrs"])))
         boxes[name] = info["ymax"]
         print("%-16s %6d %6d  ymax %.2f%s" % (name, info["tris"], lim, info["ymax"], ("  !! " + ", ".join(problems)) if problems else ""))
@@ -342,36 +426,55 @@ def verify(names):
     return ok
 
 
+def hq_objects(far, colours=None, prefix=""):
+    """The HQ's objects: `base`, `launcher` (at its pivot LAUNCHER) and its child `launcher_head` (at the trunnion), in the
+    side's `colours` (check images only) or as exported."""
+    base, lg, hg = built(far)
+    mk = (lambda n, g, o: tanks.make_object_painted(prefix + n, g, o, colours)) if colours else (lambda n, g, o: kit.make_object(prefix + n, g, o))
+    pivot = Vector(LAUNCHER)
+    objs = [mk("base", base, Vector((0, 0, 0))), mk("launcher", lg, pivot), mk("launcher_head", hg, pivot + Vector((0, 0, TRUNNION)))]
+    objs[2].parent = objs[1]
+    objs[2].location = Vector((0, 0, TRUNNION))
+    bpy.context.view_layer.update()
+    return objs
+
+
+def turned(objs, turn, dx=0.0):
+    """`objs` (hq_objects) turned by `turn` about the vertical axis through the origin and moved `dx` along x (the child
+    turns with its parent)."""
+    for o in objs:
+        if o.parent is None:
+            o.location = Matrix.Rotation(turn, 3, "Z") @ o.location
+            o.rotation_euler = (0.0, 0.0, turn)
+            o.location.x += dx
+    bpy.context.view_layer.update()
+    return objs
+
+
 def render_checks(cam):
     sides = tanks.side_colours()
     gn = bpy.data.objects.get("ground")
     for s, colours in enumerate(sides):
-        obj = tanks.make_object_painted("base", built(False)[0], Vector((0, 0, 0)), colours)
-        obj.rotation_euler = (0, 0, math.radians(212))
-        bpy.context.view_layer.update()
-        kit.frame_camera(cam, [obj], elevation=35, res=(1200, 800), margin=1.1)
+        objs = turned(bk.masked(hq_objects(False, bk.unpainted(colours), "c_"), "base_hq", bk.CHECK_TINTS[s]), math.radians(212))
+        kit.frame_camera(cam, objs, elevation=35, res=(1200, 800), margin=1.1)
         kit.render(os.path.join(SHOT_DIR, "base_hq_side%d.png" % s))
-        kit.remove_objects([obj])
-    near = tanks.make_object_painted("near", built(False)[0], Vector((0, 0, 0)), sides[0])
-    far = tanks.make_object_painted("far", built(True)[0], Vector((0, 0, 0)), sides[0])
-    near.location, far.location = (-10, 0, 0), (10, 0, 0)
-    for o in (near, far):
-        o.rotation_euler = (0, 0, math.radians(212))
-    bpy.context.view_layer.update()
-    kit.frame_camera(cam, [near, far], elevation=40, res=(1600, 800), margin=1.06)
+        kit.remove_objects(objs)
+    near = turned(bk.masked(hq_objects(False, bk.unpainted(sides[0]), "n_"), "base_hq", bk.CHECK_TINTS[0]), math.radians(212), -10.0)
+    far = turned(bk.masked(hq_objects(True, bk.unpainted(sides[0]), "f_"), "base_hq", bk.CHECK_TINTS[0]), math.radians(212), 10.0)
+    kit.frame_camera(cam, near + far, elevation=40, res=(1600, 800), margin=1.06)
     kit.render(os.path.join(SHOT_DIR, "base_hq_near_far.png"))
-    kit.remove_objects([near, far])
+    kit.remove_objects(near + far)
     # the game camera: the base with its start block in front, at the default view and overview
-    obj = tanks.make_object_painted("base", built(False)[0], Vector((0, 0, 0)), sides[0])
-    objs = [obj]
+    hq = bk.masked(hq_objects(False, bk.unpainted(sides[0]), "g_"), "base_hq", bk.CHECK_TINTS[0])
+    objs = []
     for i, (kind, x, y) in enumerate((("tank_light", 13, 0), ("tank_light", 11, 6), ("tank_light", 11, -6), ("tank_heavy", 7, 1),
                                       ("tank_heavy", 5, 7))):
         objs += tanks.place(kind, (x, y, 0), 0.0, prefix="t%d_" % i, colours=sides[0])
     for width in (60, 130, 300):
         kit.game_camera(cam, (4.0, 0.0, 0.0), float(width), res=(1688, 780))
         kit.render(os.path.join(SHOT_DIR, "game_w%d.png" % width))
-    tanks.remove_tank(objs[1:])
-    kit.remove_objects([obj])
+    tanks.remove_tank(objs)
+    kit.remove_objects(hq)
     if gn is not None:
         gn.hide_render = False
 
@@ -380,18 +483,33 @@ _BUILT = {}
 
 
 def built(far):
+    """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
-        _BUILT[far] = build(far)
+        for f, region in zip((False, True), paint_mask.regions(MASK_SIZE)):
+            geos = _BUILT[f] = build(f)
+            bk.skip_unseen(geos[0], bk.underside)
+            paint_mask.unwrap(list(geos), region, MASK_SIZE)
     return _BUILT[far]
+
+
+def mask_path():
+    return os.path.join(OUT_DIR, "base_hq_mask.png")
+
+
+def bake_mask():
+    """assets/models/base_hq_mask.png and its channels side by side for a look (shots/base/base_hq_mask_channels.png)."""
+    img = paint_mask.bake_mask(list(built(False)), list(built(True)), "base_hq", mask_path(), MASK_SIZE)
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    paint_mask.write_preview(os.path.join(SHOT_DIR, "base_hq_mask_channels.png"), img, MASK_SIZE)
 
 
 def run(cam=None, render=None):
     render = kit.RENDER if render is None else render
     os.makedirs(OUT_DIR, exist_ok=True)
+    bake_mask()
     for far in (False, True):
-        base, lg = built(far)
-        objs = [kit.make_object("base", base), kit.make_object("launcher", lg, Vector(LAUNCHER))]
-        kit.export(objs, os.path.join(OUT_DIR, "base_hq%s.glb" % ("_far" if far else "")))
+        objs = hq_objects(far)
+        kit.export(objs, os.path.join(OUT_DIR, "base_hq%s.glb" % ("_far" if far else "")), texcoords=True)
         kit.remove_objects(objs)
     ok = verify(NAMES)
     if render:
@@ -404,30 +522,19 @@ TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in
 
 def save_blend(path, cam=None):
     """A .blend of the HQ for a look in Blender: the near model (left) and the far one (right) in the side 0 paint, the 3D views
-    in solid shading with the vertex colours shown. With `cam`, a render of the step next to it (the same name, .png), turned TURN."""
+    in solid shading with the vertex colours shown. With `cam`, a render of the step next to it (the same name, .png), turned
+    TURN, with the mask (the bluegrey check tint)."""
     sides = tanks.side_colours()
-
-    def place(prefix, turn):
+    if cam is not None:
         objs = []
         for far, dx in ((False, -10.0), (True, 10.0)):
-            base, lg = built(far)
-            row = [tanks.make_object_painted(prefix + ("far_" if far else "near_") + "base", base, Vector((0, 0, 0)), sides[0]),
-                   tanks.make_object_painted(prefix + ("far_" if far else "near_") + "launcher", lg, Vector(LAUNCHER), sides[0])]
-            for o in row:
-                if turn:
-                    o.location = Matrix.Rotation(TURN, 3, "Z") @ o.location
-                    o.rotation_euler = (0.0, 0.0, TURN)
-                o.location.x += dx
-            objs += row
-        return objs
-
-    if cam is not None:
-        objs = place("r_", True)
-        bpy.context.view_layer.update()
+            row = bk.masked(hq_objects(far, bk.unpainted(sides[0]), "r_%s_" % ("far" if far else "near")), "base_hq", bk.CHECK_TINTS[0])
+            objs += turned(row, TURN, dx)
         kit.frame_camera(cam, objs, elevation=35.0, res=(1800, 900), margin=1.06)
         kit.render(os.path.splitext(os.path.abspath(path))[0] + ".png")
         kit.remove_objects(objs)
-    place("", False)
+    for far, dx in ((False, -10.0), (True, 10.0)):
+        turned(hq_objects(far, sides[0], ("far_" if far else "near_")), 0.0, dx)
     for screen in bpy.data.screens:
         for area in screen.areas:
             for space in area.spaces:
