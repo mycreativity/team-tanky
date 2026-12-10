@@ -466,11 +466,11 @@ TREES = {
     # whorls of drooping flat boughs with jagged, pointed edges that overlap like shingles, a dark
     # inside and a short thick trunk showing below the lowest whorl
     "pine_dense_a": dict(family="dense", seed=4421, height=15.0, lean=0.0, curve=0.1, crown_from=0.13,
-                         radius=3.7, tiers=11, apex=0.25, tint=(1.0, 1.0, 1.0)),
+                         radius=3.9, tiers=11, apex=0.25, tint=(1.0, 1.0, 1.0)),
     "pine_dense_b": dict(family="dense", seed=5527, height=13.0, lean=2.5, curve=0.15, crown_from=0.15,
-                         radius=3.3, tiers=10, apex=0.2, tint=(0.93, 0.97, 1.0)),
+                         radius=3.5, tiers=10, apex=0.2, tint=(0.93, 0.97, 1.0)),
     "pine_dense_c": dict(family="dense", seed=6637, height=16.5, lean=1.0, curve=0.1, crown_from=0.12,
-                         radius=4.0, tiers=11, apex=0.3, tint=(1.04, 1.02, 0.95)),
+                         radius=4.2, tiers=11, apex=0.3, tint=(1.04, 1.02, 0.95)),
 }
 
 _TREE_SCALE = {}
@@ -503,7 +503,7 @@ def clump_shader(tint, expo, ao_w, gain=1.0, dark=False):
             f = (0.05 + 0.2 * expo * t) if dark else (0.16 + 0.32 * expo * t)
         else:  # undersides
             f = 0.0 if dark else 0.03 + 0.04 * expo
-        f *= lerp(0.15, 1.0, ao ** 2.0) if dark else lerp(0.3, 1.0, ao ** 1.5)
+        f *= lerp(0.3, 1.0, ao ** 1.5) if dark else lerp(0.3, 1.0, ao ** 1.5)
         f = clamp01(f)
         if f < 0.45:
             return lerp3(deep, mid, f / 0.45)
@@ -875,7 +875,7 @@ def dense_layout(spec, axis):
     rng = random.Random(spec["seed"] * 10 + 3)
     seed = spec["seed"]
     z0 = spec["crown_from"] * H
-    z1 = H * 0.87  # the top whorl; the leader reaches the height
+    z1 = H * 0.91  # the top whorl; a short leader reaches the height
     Rmax = spec["radius"]
     nt = spec["tiers"]
     aa = rng.uniform(0, TAU)
@@ -888,7 +888,7 @@ def dense_layout(spec, axis):
         return axis(zat(u)) + lean * u ** 1.5
 
     def cone_r(u):
-        return Rmax * (0.28 + 0.72 * (1.0 - u)) * min(1.0, 0.84 + u * 1.4)
+        return Rmax * (1.0 - 0.7 * u ** 1.8) * min(1.0, 0.86 + u * 1.2)  # full almost to the top
 
     boughs, tiers = [], []
     rot = rng.uniform(0, TAU)
@@ -905,8 +905,8 @@ def dense_layout(spec, axis):
                           top=(axis(H) + lean * 1.1) if i == nt - 1 else centre(min(1.0, u + 1.25 / (nt - 1)))))
         for k in range(nb):
             a = rot + TAU * (k + rng.uniform(-0.22, 0.22)) / nb
-            L = max(0.75, r * rng.uniform(0.85, 1.08))
-            W = min(L * rng.uniform(0.85, 1.0), max(0.9, TAU * r / nb * 1.7))
+            L = max(0.85, r * rng.uniform(0.85, 1.05))
+            W = min(L * rng.uniform(1.05, 1.25), max(1.2, TAU * r / nb * 2.3))
             dz = rng.uniform(-0.18, 0.18) * (z1 - z0) / nt
             base = c + Vector((math.cos(a), math.sin(a), 0.0)) * min(0.25, 0.1 * L) + Vector((0, 0, dz + 0.1 * L))
             boughs.append(dict(c=base, out=a, L=L, W=W, T=0.15 * L, droop=droop * rng.uniform(0.85, 1.15),
@@ -914,7 +914,7 @@ def dense_layout(spec, axis):
                                expo=clamp01(expo * rng.uniform(0.85, 1.1)), u=u, seed=seed * 1000 + len(boughs)))
     # the leader: a narrow faceted spike from inside the top whorl to the full height
     top = centre(1.0)
-    boughs.append(dict(c=top - Vector((0, 0, 0.3)), tip=axis(H) + lean * 1.1, r=0.45, leader=True, out=aa, L=0.0,
+    boughs.append(dict(c=top - Vector((0, 0, 0.2)), tip=axis(H) + lean * 1.1, r=0.6, leader=True, out=aa, L=0.0,
                        expo=1.0, u=1.0, seed=seed * 1000 + len(boughs)))
     boughs.sort(key=lambda bo: (bo["c"].z, bo["seed"]))
     # core: coarse rings well inside the cone (four heights: three overlapping bands)
@@ -1054,7 +1054,7 @@ def tall_layout(spec, axis):
     clumps, limbs = [], []
 
     def add(c, R, out, tilt, expo, n):
-        clumps.append(dict(c=c, R=R, T=R * rng.uniform(0.5, 0.6), out=out, tilt=tilt, roll=rng.uniform(-0.12, 0.12),
+        clumps.append(dict(c=c, R=R, T=R * rng.uniform(0.78, 0.9), out=out, tilt=tilt, roll=rng.uniform(-0.12, 0.12),
                            n=n, seed=seed * 1000 + len(clumps), expo=expo))
 
     for b in range(nb):
