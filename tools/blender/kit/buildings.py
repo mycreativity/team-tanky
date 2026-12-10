@@ -8,7 +8,7 @@ Run headless from the repository root:
 Options after `--` as for props.py: `--no-render` skips the check images and the build-card picture, `--only turret_gun`
 (or a comma list of workshop, turret_gun, turret_rocket) builds just those models (near and far); `--save-blend <path>` also
 saves them (near left, far right, side 0 paint) in a .blend with a render next to it (<path>.png, turned `--turn <degrees>`,
-default 212). The helpers come from props.py and tanks.py (the shaders, the side paint), imported as modules; the shapes
+default 212; the turret heads tipped up `--pitch <degrees>`, default 0). The helpers come from props.py and tanks.py (the shaders, the side paint), imported as modules; the shapes
 from shapes.py.
 
 The shape (the house style of tanks.py's PLAIN_KINDS): round-cornered walls with chamfered eaves, curved northlight roofs,
@@ -504,11 +504,11 @@ def turret_base(g, far, rocket):
     if rocket:  # the Hornet's pedestal (base_view.js hornetGeometry): a foot, a column, a bearing plate
         if far:
             shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.25)], 10, P_METAL, lite)
-            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.44, 1.6)], 8, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
+            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.46, 1.9 - T_TOP - 0.35)], 8, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
             shapes.revolve(g, (0, 0, 1.9), UP, [(0.85, 0.0), (0.85, 0.15)], 10, P_METAL, lite)
         else:
             shapes.revolve(g, (0, 0, T_TOP + 0.1), UP, [(0.95, 0.0), (0.95, 0.2), (0.88, 0.25, True), (0.52, 0.27)], 16, P_METAL, lite, cap_top=False)
-            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.44, 1.6)], 12, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
+            shapes.revolve(g, (0, 0, T_TOP + 0.35), UP, [(0.5, -0.1), (0.46, 1.9 - T_TOP - 0.35)], 12, P_METAL, metal(DOOR_DARK, 0.9), cap_top=False)
             shapes.revolve(g, (0, 0, 1.9), UP, [(0.78, 0.0), (0.85, 0.05), (0.85, 0.12), (0.8, 0.15)], 16, P_METAL, lite)
     if far:
         return
@@ -744,6 +744,7 @@ def render_turret_checks(cam):
 
 MODELS = ["workshop"] + list(TURRETS)  # what `--only` picks from (each with its far model)
 TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in kit.ARGS else 212.0)  # the models' turn in the step renders (save_blend; -- --turn <degrees>)
+PITCH = math.radians(float(kit.ARGS[kit.ARGS.index("--pitch") + 1]) if "--pitch" in kit.ARGS else 0.0)  # the turret heads' tip up in save_blend (-- --pitch <degrees>)
 
 
 def model_objects(model, far, colours=None):
@@ -767,9 +768,10 @@ def save_blend(path, models, cam=None):
                 row = model_objects(model, far, sides[0])
                 for o in row:  # turned to show the front three-quarter (as the tanks' renders)
                     o.name = "%s%s_%s_%s" % (prefix, model, "far" if far else "near", o.name)
+                    tip = -PITCH if o.name.endswith("_head") else 0.0  # nose up about the head's pivot (the trunnion)
                     if turn:
                         o.location = Matrix.Rotation(TURN, 3, "Z") @ o.location
-                        o.rotation_euler = (0.0, 0.0, TURN)
+                    o.rotation_euler = (0.0, tip, TURN if turn else 0.0)
                     o.location.x += dx
                     o.location.y += y
                 objs += row

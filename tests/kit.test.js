@@ -363,4 +363,12 @@ test('kit: the turrets have a base and a head node (the head yaws), stay under t
   assert.ok(Math.abs(head.translation[1] - 1.1) < 1e-6, 'the gun head turns about its pivot');
   const hr = readGlb(`${MODELS}turret_rocket.glb`).json.nodes.find((n) => n.name === 'head');
   assert.ok(Math.abs(hr.translation[1] - 2.25) < 1e-6, 'the rocket head turns and tips about its trunnion');
+  // the rocket turret's pedestal ends under its bearing plate (2.05 m), below the trunnion: nothing of the base rises into the
+  // pod, which tips about the trunnion (near and far)
+  for (const name of ['turret_rocket', 'turret_rocket_far']) {
+    const glb = readGlb(`${MODELS}${name}.glb`).json;
+    const base = glb.nodes.find((n) => n.name === 'base');
+    const top = glb.accessors[glb.meshes[base.mesh].primitives[0].attributes.POSITION].max[1] + (base.translation?.[1] ?? 0);
+    assert.ok(top <= 2.06, `${name}: the base reaches ${top.toFixed(2)} m, above the bearing plate`);
+  }
 });
