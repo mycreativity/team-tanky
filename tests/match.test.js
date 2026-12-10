@@ -5,6 +5,7 @@ import { buildNavGrid, cellIndex, regionAt, speedAt } from '../src/world/navgrid
 import { SIM_DT, STAMP_FLOATS, createTank } from '../src/sim/drive.js';
 import { RULES } from '../src/sim/rules.js';
 import { createMatch, drainEvents, orderMove, stepMatch } from '../src/sim/match.js';
+import { unitNumber } from '../src/sim/unit_numbers.js';
 import { fixtureLevel, richLevel } from './helpers/level_fixture.js';
 
 // ---------------------------------------------------------------------------
@@ -436,4 +437,23 @@ test('the same seed and orders give exactly the same match', () => {
   assert.deepEqual(a.tracks.data.subarray(0, a.tracks.count * STAMP_FLOATS), b.tracks.data.subarray(0, b.tracks.count * STAMP_FLOATS));
   assert.ok(a.tracks.count > 0, 'every tank stamps into the one track log');
   assert.equal(a.rng(), b.rng());
+});
+
+// ---------------------------------------------------------------------------
+// Unit numbers (Task 9): tank.serial, the shown plate number 1..999 (offset per match by unitNumber), never reused
+// within a side in a match
+
+test('serials: a new match numbers its start block 1..n per side (offset per match: unitNumber), unique within the side', () => {
+  const m = createMatch(flatLevel, buildNavGrid(flatLevel), { mode: 'sandbox', opening: false, seed: 1 });
+  for (const side of [0, 1]) {
+    const serials = m.tanks.filter((t) => t.side === side).map((t) => t.serial);
+    assert.ok(serials.length > 0);
+    assert.deepEqual([...serials].sort((a, b) => a - b), serials.map((_, i) => unitNumber(1, side, i + 1)).sort((a, b) => a - b));
+  }
+  assert.deepEqual(m.serials, [0, 1].map((s) => m.tanks.filter((t) => t.side === s).length));
+});
+
+test('serials: createTank takes the serial; without one it is 0 (no number)', () => {
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0, serial: 7 }).serial, 7);
+  assert.equal(createTank({ id: 1, side: 0, kind: 'light', x: 0, z: 0 }).serial, 0);
 });

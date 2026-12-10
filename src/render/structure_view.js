@@ -39,7 +39,7 @@ import { LOD_DISTANCE } from './props_layout.js';
 import { loadKitModel } from './props_view.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt } from './props_layout.js';
-import { createTankMaterial, createGroundMarks } from './tank_view.js';
+import { createTankMaterial, createGroundMarks, loadTankMasks } from './tank_view.js';
 import { applyHaze } from './stage.js';
 import { RULES } from '../sim/rules.js';
 import { STRUCTURES } from '../sim/structures.js';
@@ -54,13 +54,18 @@ const SEL_GROW = 0.4; // metres the selection outline stands off the footprint
 const POLE = 0.12, POLE_GAP = 3; // metres: scaffold pole thickness, and the most between two poles along a side
 const DUST = 14, DUST_RISE = 2.5, DUST_TIME = 1.6; // dust particles per site, metres they rise, seconds they live
 const RUBBLE = 5; // rubble props round a ruin
-const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`
+const MODELS = { workshop: 'workshop', gunTurret: 'turret_gun', rocketTurret: 'turret_rocket' }; // kind -> model file `<name>.glb` and `<name>_far.glb`, its paint mask `<name>_mask.png`
 const TURN_VIEW = 5, RECOIL = 0.35, RECOIL_TIME = 0.5, IDLE_PITCH = 0.2, PITCH_RATE = 1.5, PITCH_HOLD = 4, RUIN_DROOP = 0.35; // turrets: head easing (rad/s), kick (m, s), a rocket head's idle and pitch speed, seconds it holds a launch pitch, ruin droop (rad)
 const DOOR_PARTS = ['door_build', 'door_repair'], DOOR_OPEN_SCALE = 0.1; // doors.js WORKSHOP_DOORS order; what is left of a door rolled up
 const ARM_SWING = 0.6, ARM_RATE = 0.5; // radians the crane arm swings either way while upgrading, and its peak rate
 const YARD = { v: 4, length: 14, width: 4, height: 6 }; // buildings.py: the yard strip (v +2..+6) the annex rises on; its scaffold
 const RACK = { u: 1.5, y: 4.05, tilt: 0.45, pods: 3, gap: 1.75 }; // story 01, Workshop level 3: the Rocket rack on the annex roof (buildings.py ANNEX_TOP 4 m) at (u, v = YARD.v); its pods tip up `tilt` rad away from the hangar
 const GREEN = new THREE.Color('#5fd36a'), RED = new THREE.Color('#e0503c');
+
+/** The paint masks the structures load (tools/blender/kit/buildings.py, paint_mask.py): `<model>_mask` per model kind (camo, markings, wear). */
+export function structureMaskNames() {
+  return Object.values(MODELS).map((file) => `${file}_mask`);
+}
 
 /** The four corners {x, z} of footprint `f` ({x, z, heading, length, width}), grown by `grow` metres. */
 function corners(f, grow = 0) {
@@ -147,8 +152,11 @@ export function createStructureView(level, stage = null, terrain = null) {
   const padMat = applyHaze(new THREE.MeshLambertMaterial({ color: '#5e5242' })); // the levelled pad (t69): packed earth under a building on a slope
   const rubble = [null, null];
   ['rubble_a', 'rubble_b'].forEach((n, i) => loadKitModel(n).then((m) => { rubble[i] = m?.parts[0]?.geometry ?? null; }).catch(() => {}));
-  const models = {}; // kind -> {near, far} once both have loaded
-  for (const [k, file] of Object.entries(MODELS)) Promise.all([loadKitModel(file), loadKitModel(`${file}_far`)]).then(([near, far]) => { if (near && far) models[k] = { near, far }; }).catch(() => {});
+  const models = {}; // kind -> {near, far, mask} once both models have loaded (a mask that cannot be loaded is null: the plain paint)
+  for (const [k, file] of Object.entries(MODELS)) {
+    Promise.all([loadKitModel(file), loadKitModel(`${file}_far`), loadTankMasks([`${file}_mask`])])
+      .then(([near, far, masks]) => { if (near && far) models[k] = { near, far, mask: masks.get(`${file}_mask`) ?? null }; }).catch(() => {});
+  }
   const shared = lightUniforms(level);
   const hidden = createHiddenProps((id, h) => stage?.setPropHidden?.(id, h)); // every prop id hidden through the stage (the items come and go, a drop keeps them hidden)
   const items = new Map(); // id -> {lod, casters, materials, scaffold, dust, rubble, plane, floor, key, done, ruin, unmove, model, ws}
@@ -200,7 +208,8 @@ export function createStructureView(level, stage = null, terrain = null) {
     if (model) {
       const plane2 = new THREE.Plane(new THREE.Vector3(0, -1, 0), floor); // lvl2's own rising cut
       const bake = bakeAt(level, s.x, s.z);
-      materials = [createTankMaterial(shared, s.side), createTankMaterial(shared, s.side)];
+      // the building's and lvl2's (masked), and the code-made Rocket rack's (no texture coordinates: the plain paint), on lvl2's clip planes
+      materials = [createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side, model.mask), createTankMaterial(shared, s.side)];
       materials.forEach((m, i) => { m.userData.own.uBake.value.set(floor, bake.clear, bake.sun, bake.sky); m.clippingPlanes = i ? [plane, plane2] : [plane]; m.clipShadows = true; });
       const n = modelParts(model.near, materials[0], materials[1]), f = modelParts(model.far, materials[0], materials[1]);
       near = n.group; farNode = f.group;
@@ -213,7 +222,7 @@ export function createStructureView(level, stage = null, terrain = null) {
         yard.visible = false;
         near.add(yard);
         const rack = [false, true].map((isFar) => { // story 01: the Rocket rack (level 3), on both models
-          const m = new THREE.Mesh(rackGeo(isFar), materials[1]);
+          const m = new THREE.Mesh(rackGeo(isFar), materials[2]); // the plain paint (no mask)
           m.position.set(RACK.u, RACK.y, YARD.v);
           m.visible = false; m.castShadow = false; m.receiveShadow = true;
           (isFar ? farNode : near).add(m);

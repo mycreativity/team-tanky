@@ -105,7 +105,7 @@ export function createFogMemory(side) {
       if (t.side === side || t.hp <= 0 || !seesTank(match, side, t)) continue; // a revealed Scorpion (story 01) too
       seenNow.add(t.id);
       const g = tanks.get(t.id) ?? { memory: true };
-      g.id = t.id; g.side = t.side; g.kind = t.kind; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
+      g.id = t.id; g.side = t.side; g.kind = t.kind; g.serial = t.serial ?? 0; g.x = t.x; g.z = t.z; g.heading = t.heading; g.turret = t.turret; g.hp = t.hp; g.mud = t.mud;
       g.tow = t.tow ? { id: t.tow.id, side: t.tow.side, kind: t.tow.kind, x: t.tow.x, z: t.tow.z, heading: t.tow.heading, lift: t.tow.lift ?? 1, turret: t.tow.turret ?? t.tow.heading } : null;
       g.auto = !!t.auto; g.exit = t.exit ? { ...t.exit } : null; g.repair = null; g.deploy = t.deploy ?? 0; g.unfold = t.unfold ?? 0;
       tanks.set(t.id, g);

@@ -120,7 +120,7 @@ import { seesTank } from '../src/sim/vision.js';
 import { orderMove, orderAttack, orderBuy, orderPlace, orderUpgrade, orderFire, orderDeploy, stepMatch, drainEvents } from '../src/sim/match.js';
 import { orderSalvage, orderAuto } from '../src/sim/salvage.js';
 import { orderRepair } from '../src/sim/repair.js';
-import { PROTOCOL_VERSION, encodeFull, encodeSnap } from '../src/net/protocol.js';
+import { encodeFull, encodeSnap, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
 

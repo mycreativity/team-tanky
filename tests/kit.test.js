@@ -315,7 +315,37 @@ test('kit: the Workshop has its moving nodes, fits round its footprint (14 x 12 
   const m = model('workshop');
   assert.ok(m.min[0] >= -8.6 && m.max[0] <= 8.6 && m.min[2] >= -7.2 && m.max[2] <= 7.2, `footprint ${m.min} .. ${m.max}`);
   assert.ok(m.min[1] >= -1.3 && m.min[1] < 0, 'the plinth reaches below the floor');
-  assert.ok(m.tris <= 5200 && model('workshop_far').tris <= 1000);
+  assert.ok(m.tris <= 7800 && model('workshop_far').tris <= 1000); // buildings.py LIMITS: level 1 near 6000 + lvl2 1800
+});
+
+/** Triangles per mesh node of a GLB, by node name. */
+function nodeTris(name) {
+  const glb = readGlb(`${MODELS}${name}.glb`);
+  const out = {};
+  for (const node of glb.json.nodes) {
+    if (node.mesh === undefined) continue;
+    out[node.name] = 0;
+    for (const prim of glb.json.meshes[node.mesh].primitives) {
+      out[node.name] += (prim.indices !== undefined ? glb.json.accessors[prim.indices].count : glb.json.accessors[prim.attributes.POSITION].count) / 3;
+    }
+  }
+  return out;
+}
+
+// The buildings rebuilt in the smooth shape (bevelled walls and plates, lofted heads, smooth barrels): each near model has more
+// triangles than the old blocky one's whole budget (workshop level 1 4000, a turret 1800, the HQ 3500), within the new limits
+// (buildings.py and base_hq.py LIMITS, 1.5 times the old ones).
+test('kit: the Workshop, the turrets and the HQ are rebuilt in the smooth shape (near triangles over the old budgets, under the new)', () => {
+  const ws = nodeTris('workshop');
+  const level1 = Object.values(ws).reduce((a, b) => a + b, 0) - ws.lvl2;
+  assert.ok(level1 > 4000 && level1 <= 6000, `workshop level 1: ${level1} triangles`);
+  assert.ok(ws.lvl2 <= 1800, `workshop lvl2: ${ws.lvl2} triangles`);
+  for (const name of ['turret_gun', 'turret_rocket']) {
+    const tris = model(name).tris;
+    assert.ok(tris > 1800 && tris <= 2700, `${name}: ${tris} triangles`);
+  }
+  const hq = model('base_hq').tris;
+  assert.ok(hq > 3500 && hq <= 5250, `base_hq: ${hq} triangles`);
 });
 
 test('kit: the turrets have a base and a head node (the head yaws), stay under their triangle budgets and round their 4 x 4 m footprint', () => {
@@ -324,7 +354,7 @@ test('kit: the turrets have a base and a head node (the head yaws), stay under t
     assert.deepEqual(nodes(name), ['base', 'head'], name);
     assert.deepEqual(nodes(`${name}_far`), ['base', 'head'], `${name}_far`);
     const m = model(name), far = model(`${name}_far`);
-    assert.ok(m.tris <= 1800 && far.tris <= 400, `${name}: ${m.tris} / ${far.tris} triangles`);
+    assert.ok(m.tris <= 2700 && far.tris <= 400, `${name}: ${m.tris} / ${far.tris} triangles`);
     assert.ok(m.min[0] >= -2.9 && m.max[2] <= 2.9 && m.min[2] >= -2.9, `${name} footprint ${m.min} .. ${m.max}`);
     assert.ok(m.min[1] >= -1.4 && m.min[1] < 0, 'the foot reaches below the floor');
     assert.ok(m.max[1] > 2.5 && m.max[1] <= 4, `${name}: about 3 m high (${m.max[1]})`);
@@ -333,4 +363,12 @@ test('kit: the turrets have a base and a head node (the head yaws), stay under t
   assert.ok(Math.abs(head.translation[1] - 1.1) < 1e-6, 'the gun head turns about its pivot');
   const hr = readGlb(`${MODELS}turret_rocket.glb`).json.nodes.find((n) => n.name === 'head');
   assert.ok(Math.abs(hr.translation[1] - 2.25) < 1e-6, 'the rocket head turns and tips about its trunnion');
+  // the rocket turret's pedestal ends under its bearing plate (2.05 m), below the trunnion: nothing of the base rises into the
+  // pod, which tips about the trunnion (near and far)
+  for (const name of ['turret_rocket', 'turret_rocket_far']) {
+    const glb = readGlb(`${MODELS}${name}.glb`).json;
+    const base = glb.nodes.find((n) => n.name === 'base');
+    const top = glb.accessors[glb.meshes[base.mesh].primitives[0].attributes.POSITION].max[1] + (base.translation?.[1] ?? 0);
+    assert.ok(top <= 2.06, `${name}: the base reaches ${top.toFixed(2)} m, above the bearing plate`);
+  }
 });

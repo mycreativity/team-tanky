@@ -4,8 +4,9 @@
 //     Workshop ('workshop') is selected: a header (the building's name, its line: the queue or the upgrade, its options such as
 //     [Upgrade], and [✕]), the units row (#buy: only the kinds bought at that building, cheap to expensive) and, for the HQ, the
 //     buildings row (ui/build_mode.js #build-sheet). Focus moves to the first item when it opens; [✕] (onClose) closes it.
-//   - top left, beside the menu button: your money and what it earns, "340 · +14/s" (whole units,
-//     src/sim/money.js).
+//   - top left, beside the menu button: your money and what it earns, "340K · +2.5K/s" (whole units,
+//     src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
+//     to +4K/s over the match; its tooltip says where it is going (rateTitle).
 //   - in the menu, within thumb reach: one button per tank kind with a small picture of the tank
 //     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
 //     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
@@ -54,6 +55,12 @@ export function wholeMoney(money) {
 /** "120K · +2.5K/s" for `money` and `rate` a second (money_format.js). */
 export function moneyText(money, rate) {
   return `${formatMoney(wholeMoney(money))} · ${formatRate(rate)}`;
+}
+
+/** The rate's tooltip (issue #90: the income rises with the clock): "Income +2.6K/s now, rising to +4K/s at 15:00". */
+export function rateTitle(shownRate) {
+  const end = formatRate(RULES.incomeEnd ?? RULES.income), at = `${Math.floor(RULES.matchTime / 60)}:${String(Math.floor(RULES.matchTime % 60)).padStart(2, '0')}`;
+  return shownRate === end ? `Income ${end}` : `Income ${shownRate} now, rising to ${end} at ${at}`;
 }
 
 /** The one tank counter: live tanks of any kind over the cap, "5/8". */
@@ -193,7 +200,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true, menu: open = null, status = '', options = [] } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
       if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
-      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; }
+      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; rateEl.title = rateTitle(r); }
       const live = liveOf(units, side) + pendingOf(build, buildWs);
       const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
       if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }

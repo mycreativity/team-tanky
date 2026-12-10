@@ -106,6 +106,7 @@
 import { regionAt, segmentClear, speedAt, nearestDrivable } from '../world/navgrid.js';
 import { baseDistance } from '../world/level.js';
 import { mulberry32, DEFAULT_SEED } from './rng.js';
+import { nextSerial } from './unit_numbers.js';
 import { RULES, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
@@ -182,6 +183,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     events: [],
     rng: mulberry32(seed),
     nextId: 1,
+    serials: [0, 0], // per side: how many units it has had (never reused in a match); tank.serial is the number its plates show (unit_numbers.js nextSerial)
     nextGroup: 1, // the number of the next group order (orderMove: groupSlot)
     plans: createPlans(), // the route-search budget and its queue (src/sim/plans.js)
     build: createBuild(), // per side: the build queue and the units waiting to drive out (src/sim/build.js)
@@ -209,7 +211,7 @@ export function createMatch(level, nav, { mode = 'sandbox', seed = DEFAULT_SEED,
     kinds.forEach((kind, i) => {
       const p = slots.points[order[i]];
       const heading = Math.atan2(centre.z - p.z, centre.x - p.x);
-      match.tanks.push(createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading }));
+      match.tanks.push(createTank({ id: match.nextId++, side, kind, x: p.x, z: p.z, heading, serial: nextSerial(match, side) }));
     });
   }
   return match;

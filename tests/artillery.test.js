@@ -30,7 +30,7 @@ const nav = buildNavGrid(level);
  */
 function setup({ seed = 1, extra = [], spot = [300, 190] } = {}) {
   const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
-  m.money = [10000000, 10000000];
+  m.money = [10000000, 10000000]; // 10M (money x1000, issue #32)
   m.tanks = [createTank({ id: 1, side: 0, kind: 'artillery', x: 100, z: 140 })];
   if (spot) m.tanks.push(createTank({ id: 9, side: 0, kind: 'buggy', x: spot[0], z: spot[1] }));
   for (const t of extra) m.tanks.push(createTank(t));
@@ -274,8 +274,8 @@ test('matchBusy (the sandbox sleeps when nothing changes): a resting Scorpion is
   assert.equal(t.deploy, 0);
 });
 
-test('the wire: protocol 3, the fire and deploy orders parse; bad ones do not', () => {
-  assert.equal(PROTOCOL_VERSION, 3);
+test('the wire: protocol 4, the fire and deploy orders parse; bad ones do not', () => {
+  assert.equal(PROTOCOL_VERSION, 4); // 3: the tank tuple's serial (Task 9); 4: fire only at seen ground (story 01)
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'fire', ids: [1, 2], x: 10.5, z: 20 })), { type: 'fire', ids: [1, 2], x: 10.5, z: 20 });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: 'deploy', ids: [3], on: false })), { type: 'deploy', ids: [3], on: false });
   for (const bad of [{ type: 'fire', ids: [1], x: 'a', z: 0 }, { type: 'fire', ids: 'x', x: 1, z: 1 }, { type: 'deploy', ids: [1], on: 'yes' }]) {

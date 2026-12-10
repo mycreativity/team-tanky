@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OPTION_DEFS, optionButtons, toggleTarget, artilleryStatus } from '../src/ui/options_bar.js';
 import { RULES } from '../src/sim/rules.js';
+import { formatPrice } from '../src/ui/money_format.js';
 
 const salvage = (id, auto = false) => ({ id, kind: 'salvage', auto });
 const light = (id) => ({ id, kind: 'light' });
@@ -70,8 +71,8 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed and then 
   assert.equal(artilleryStatus(arty(1, 2), false, 'x'), 'Ready', 'only while aiming');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
-  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', 'Upgrade · 200K']]);
-  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', 'Rocket rack · 200K']]);
+  assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`]]);
+  assert.deepEqual(optionButtons([ws(2)]).map((b) => [b.id, b.label]), [['rack', `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`]]);
   assert.equal(optionButtons([ws(2, 0.5)])[0].busy, true);
   assert.deepEqual(optionButtons([ws(3)]), []);
 });

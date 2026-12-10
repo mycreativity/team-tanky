@@ -174,6 +174,8 @@ test('protocol: a player gets the memory, a reconnect gets it back, a spectator 
   const before = JSON.stringify(wire({ tanks: m.tanks, structures: m.structures, wrecks: m.wrecks, hqs: m.hqs }));
   const f = decodeFull(wire(encodeFull(m, 0, 'playing', null, mem)));
   assert.deepEqual(f.ghosts.map((g) => [g.id, g.x, g.memory]), [[foe.id, 120, true]]);
+  assert.ok(foe.serial > 0);
+  assert.equal(f.ghosts[0].serial, foe.serial, 'a remembered enemy keeps its number (Task 9)');
   assert.deepEqual(f.tanks.map((t) => t.id), [own.id], 'the hidden enemy is not sent live');
   assert.deepEqual(f.structures.map((k) => [k.id, k.hp, k.memory]), [[s.id, 100, true]], 'the building as remembered');
   assert.deepEqual(f.wrecks, [], 'a wreck never seen is not sent');

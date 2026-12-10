@@ -18,16 +18,28 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RULES } from '../src/sim/rules.js';
 import { BASE_HQ } from '../src/world/level.js';
+import { nodeVerticesFromGlb } from './helpers/glb_vertices.js';
+import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } from './helpers/glb.js';
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
+// `plates`: per node, the sides its number plates face (left +z, right -z, back -x in glTF axes);
+// `plate`: the smallest plate there, width x height in metres (about 0.8 x 0.3 where the surface allows)
 const KINDS = {
-  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 3000, far: 600 },
-  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 3000, far: 600 },
-  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 3000, far: 600 },
-  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 1500, far: 400 },
-  artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 3000, far: 600 }, // the Scorpion (story 01): a six-wheeled truck, legs folded
+  light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840, mask: true,
+    plates: { turret: ['left', 'right'], hull: ['back', 'left', 'right'] }, plate: [0.65, 0.25] },
+  heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
+    plates: { turret: ['left', 'right'], hull: ['back'] }, plate: [0.75, 0.28] },
+  salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
+    plates: { turret: ['left', 'right'], hull: ['back'] }, plate: [0.5, 0.24] },
+  buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
+    plates: { hull: ['back', 'left', 'right'] }, plate: [0.4, 0.12] },
+  artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
+    plates: { gun: ['left', 'right'], hull: ['back', 'left', 'right'] }, plate: [0.75, 0.28] },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
+// kinds with a paint mask (tools/blender/kit/paint_mask.py) also carry TEXCOORD_0 (into the mask)
+// and TEXCOORD_1 (the number plates: u 0..3 across three digit slots, v 0..1 up; (-1, -1) elsewhere)
+const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
 
 /** {json, bin} of a GLB file. */
 function readGlb(path) {
@@ -119,13 +131,16 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       }
     });
 
-    test(`tanks: ${base} uses one material, no textures, and POSITION, NORMAL, COLOR_0 and _PART`, () => {
+    test(`tanks: ${base} uses one material, no textures, and POSITION, NORMAL, COLOR_0 and _PART${spec.mask ? ', TEXCOORD_0 and TEXCOORD_1' : ''}`, () => {
       for (const name of [base, `${base}_far`]) {
         const m = model(name);
         assert.equal(m.materials, 1, `${name} materials`);
         assert.equal(m.textures, 0, `${name} textures`);
-        for (const n of ['hull', 'turret', 'gun']) {
-          for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} ${n} attributes`);
+        // every mesh of a kind (the Scorpion's legs too) carries the same set: three merges turret and
+        // gun only when both have TEXCOORD_1 (mergeGeometries)
+        for (const [n, node] of Object.entries(m.nodes)) {
+          if (!node.mesh) continue;
+          for (const a of node.mesh.attributes) assert.deepEqual(a, spec.mask ? ATTRIBUTES_MASKED : ATTRIBUTES, `${name} ${n} attributes`);
         }
       }
     });
@@ -137,6 +152,15 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(far.tris <= spec.far, `far ${far.tris} triangles`);
       console.log(`# ${base}: near ${near.tris}, far ${far.tris} triangles`);
     });
+
+    // the smooth-units rebuild (bevels, round wheels, linked tracks) spends about 1.4x the old
+    // triangles; a kind that has been rebuilt names the floor its near model must clear
+    if (spec.rebuilt) {
+      test(`tanks: ${base} near has at least 1.4× the triangles of before`, () => {
+        const near = model(base);
+        assert.ok(near.tris > spec.rebuilt, `near ${near.tris} triangles, want more than ${spec.rebuilt}`);
+      });
+    }
 
     test(`tanks: ${base} hull with tracks is ${spec.length[0]}-${spec.length[1]} m long, at most ${spec.maxWidth} m wide, base on y = 0, front +X`, () => {
       const m = model(base);
@@ -199,6 +223,25 @@ test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForwar
   }
 });
 
+test('tanks: the light (near) runs on eight wheels, four a side, evenly spaced (the sheet: no gap between pairs)', () => {
+  // the wheels are _PART 1; on each side (glTF z > 0.5 or < -0.5) their lowest vertices (within 0.15 m of the
+  // ground) fall into one cluster per wheel along x, centred on its hub
+  const hull = nodeVerticesFromGlb('tank_light', 'hull');
+  for (const sign of [1, -1]) {
+    const xs = hull.filter((v) => v[3] === 1 && sign * v[2] > 0.5 && v[1] < 0.15).map((v) => v[0]).sort((a, b) => a - b);
+    const clusters = [[xs[0], xs[0]]];
+    for (const x of xs.slice(1)) {
+      if (x - clusters.at(-1)[1] > 0.3) clusters.push([x, x]);
+      else clusters.at(-1)[1] = x;
+    }
+    assert.equal(clusters.length, 4, `wheels on side ${sign}: ${clusters.map((c) => c.map((v) => v.toFixed(2)).join('..')).join(', ')}`);
+    const centres = clusters.map(([lo, hi]) => (lo + hi) / 2);
+    const gaps = centres.slice(1).map((c, i) => c - centres[i]);
+    const mean = gaps.reduce((x, y) => x + y, 0) / gaps.length;
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 0.1 * mean, `side ${sign}: wheel spacing ${gaps.map((g) => g.toFixed(2)).join(', ')} m`);
+  }
+});
+
 test('tanks: the salvage tank has a gun node that is the crane jib: the muzzle (hook) is above the hull and ahead of the turret ring', () => {
   const m = model('tank_salvage');
   const ring = m.nodes.turret.world, hook = m.nodes.muzzle.world;
@@ -248,13 +291,14 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is the base node plus the launcher node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
   const near = model('base_hq'), far = model('base_hq_far');
-  for (const [name, m, limit] of [['base_hq', near, 3500], ['base_hq_far', far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes), ['base', 'launcher'], `${name} nodes`);
+  for (const [name, m, limit] of [['base_hq', near, 5250], ['base_hq_far', far, 700]]) {
+    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
+    assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
-    for (const n of ['base', 'launcher']) for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} ${n} attributes`);
+    for (const n of ['base', 'launcher', 'launcher_head']) for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES_MASKED, `${name} ${n} attributes`);
     assert.ok(m.tris <= limit, `${name}: ${m.tris} triangles`);
     console.log(`# ${name}: ${m.tris} triangles`);
   }
@@ -281,11 +325,270 @@ test('turrets: the barrel tips of the models are where the view draws building s
   assert.equal(barrelTip({ x: 0, y: 0, z: 0 }, 'hq'), null, 'no target: no tip');
   assert.equal(barrelTip({ x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 0 } }, 'light'), null, 'a tank has no tip offset');
   assert.ok(Math.abs(level.x - BARREL.gun) < 1e-9 && level.y === 0 && Math.abs(level.z) < 1e-9, 'a gun points level along the shot, whatever the arc');
-  assert.ok(up.y > 1.06 && up.x < BARREL.rocket, 'a rocket tips up with its launch pitch, the HQ launcher stands higher');
+  const { HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
+  assert.ok(up.y > HQ_LAUNCHER_RAISE && up.x < BARREL.hq, 'a rocket tips up with its launch pitch from the HQ launcher\'s tubes');
 });
 
-test('base: the HQ launcher is drawn HQ_LAUNCHER_RAISE above where the sim starts its rockets (model launcher node + trunnion 2.25 + tube 0.45 - RULES.hq.defence.muzzleHeight)', async () => {
-  const { HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
-  const pivot = model('base_hq').nodes.launcher.world[1];
-  assert.ok(Math.abs(pivot + 2.25 + 0.45 - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `launcher pivot ${pivot.toFixed(2)} m, raise ${HQ_LAUNCHER_RAISE}`);
+test('base: the HQ launcher\'s tube mouths are where the view draws its rockets from: BARREL.hq forward of the yaw axis, HQ_LAUNCHER_RAISE above the sim\'s RULES.hq.defence.muzzleHeight (level, at rest)', async () => {
+  const { BARREL, HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
+  const m = model('base_hq'), head = m.nodes.launcher_head;
+  assert.ok(Math.abs(head.world[0] - m.nodes.launcher.world[0]) < 1e-4 && Math.abs(head.world[2] - m.nodes.launcher.world[2]) < 1e-4, 'the trunnion is over the yaw axis');
+  const tip = head.mesh.max[0] - head.world[0];
+  assert.ok(Math.abs(tip - BARREL.hq) <= 0.1, `tube mouths ${tip.toFixed(2)} m forward, view ${BARREL.hq}`);
+  // the mouths: the head's triangles at its front, their mean height in the model
+  const front = nodeTriangles('base_hq', 'launcher_head').filter((t) => t.p.every((p) => p[0] > tip - 0.05));
+  const y = front.reduce((a, t) => a + t.p.reduce((b, p) => b + p[1], 0) / 3, 0) / front.length + head.world[1];
+  assert.ok(Math.abs(y - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `tube mouths ${y.toFixed(2)} m up, raise ${HQ_LAUNCHER_RAISE}`);
 });
+
+// the grilles to look for per kind: boxes inside the slats (off the frame), glTF axes (x forward, y up, z = -Blender y)
+const GRILLES = {
+  heavy: [{ name: 'engine deck', min: [-3.15, 1.4, 0.35], max: [-2.35, 1.44, 0.9], facing: [0, 1, 0] }],
+  light: [{ name: 'nose', min: [2.7, 1.2, -0.5], max: [2.9, 1.32, 0.5], facing: [1, 0, 0] },
+    { name: 'engine deck', min: [0.55, 1.9, 0.4], max: [1.13, 2.0, 0.85], facing: [0, 1, 0] }],
+  salvage: [{ name: 'engine deck', min: [-0.18, 1.28, 0.25], max: [0.18, 1.32, 0.6], facing: [0, 1, 0] }],
+  buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
+  artillery: [{ name: 'cab nose', min: [3.5, 1.15, -0.45], max: [3.65, 1.35, 0.45], facing: [1, 0, 0] }],
+};
+
+// The paint mask (tools/blender/kit/paint_mask.py): one 512 x 512 opaque RGB PNG per masked kind next to
+// its GLBs. R the camo zone (0, 128, 255), G markings (128 = none), B wear; no alpha (a decoder that
+// premultiplies, WebKit, would wipe RGB under A 0): the number plates come from TEXCOORD_1 alone.
+// TEXCOORD_0 is glTF's (v = 0 at the image's top row): the near model's islands in the top 384
+// rows, the far model's in the bottom 128.
+const PAINTED_PARTS = new Set([0, 2, 3]);
+// camo only on the Bison, the Scorpion and the Jackal (owner, 10 December 2026; tools/blender/kit/tanks.py CAMO_KINDS): the
+// other masked kinds have R 0 everywhere (the plain side paint) and keep their markings, wear and plates
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light']);
+const ZONES = [0, 128, 255];
+// the zone the shader picks (thresholds at 0.25 and 0.75); texels on a zone border hold the mean
+// of 4 x 4 samples (anti-aliased), so R is a level (within 2) on most texels, between levels on the rest
+const zoneOf = (r) => (r < 64 ? 0 : r < 192 ? 1 : 2);
+const onLevel = (r) => ZONES.some((z) => Math.abs(r - z) <= 2);
+
+/** Every texel (index y * 512 + x) under a painted triangle of `name`, rasterised through TEXCOORD_0. */
+function paintedTexels(name, size) {
+  const out = new Set();
+  const nodes = readGlb(`${MODELS}${name}.glb`).json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name);
+  for (const node of nodes) {
+    for (const t of nodeTriangles(name, node)) {
+      if (!PAINTED_PARTS.has(t.part)) continue;
+      const q = t.uv0.map(([u, v]) => [u * size, v * size]);
+      const x0 = Math.floor(Math.min(...q.map((c) => c[0]))), x1 = Math.ceil(Math.max(...q.map((c) => c[0])));
+      const y0 = Math.floor(Math.min(...q.map((c) => c[1]))), y1 = Math.ceil(Math.max(...q.map((c) => c[1])));
+      const area = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
+      if (Math.abs(area) < 1e-9) continue;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const w1 = ((px - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (py - q[0][1])) / area;
+        const w2 = ((q[1][0] - q[0][0]) * (py - q[0][1]) - (px - q[0][0]) * (q[1][1] - q[0][1])) / area;
+        if (w1 >= 0 && w2 >= 0 && w1 + w2 <= 1) out.add(y * size + x);
+      }
+    }
+  }
+  return out;
+}
+
+for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
+  const base = `tank_${kind}`;
+
+  const camo = CAMO_KINDS.has(kind);
+  test(`paint: ${base}_mask.png is 512 x 512 opaque RGB (no alpha), ${camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels' : 'R 0 everywhere (no camo)'}, near and far`, async () => {
+    const mask = await readMask(`${base}_mask.png`);
+    assert.equal(mask.width, 512);
+    assert.equal(mask.height, 512);
+    assert.equal(mask.colourType, 2, 'RGB without alpha (premultiplying decoders keep every texel)');
+    for (let i = 0; i < 512 * 512; i++) if (mask.data[4 * i + 3] !== 255) assert.fail(`${base}: A ${mask.data[4 * i + 3]} at texel ${i}`);
+    if (!camo) for (let i = 0; i < 512 * 512; i++) if (mask.data[4 * i] !== 0) assert.fail(`${base}: R ${mask.data[4 * i]} at texel ${i}, but the kind has no camo`);
+    let between = 0;
+    for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
+    assert.ok(between / (512 * 512) <= 0.08, `R between levels on ${(100 * between / 512 / 512).toFixed(1)} % of the texels (zone borders only)`);
+    for (const [name, rows] of [[base, [0, 384]], [`${base}_far`, [384, 512]]]) {
+      const texels = paintedTexels(name, 512);
+      const counts = [0, 0, 0];
+      let g = 0, gDark = 0, gLight = 0, b = 0;
+      for (const i of texels) {
+        const y = Math.floor(i / 512);
+        assert.ok(y >= rows[0] && y < rows[1], `${name}: texel row ${y} outside rows ${rows[0]}..${rows[1] - 1}`);
+        counts[zoneOf(mask.data[4 * i])]++;
+        const gv = mask.data[4 * i + 1];
+        if (Math.abs(gv - 128) <= 2) g++; else if (gv < 128) gDark++; else gLight++;
+        if (mask.data[4 * i + 2] > 0) b++;
+      }
+      const n = texels.size;
+      // the third tone lies inside the second: no painted texel of the base touches one of the third
+      // (an anti-aliased texel between 0 and 255 would read as the second tone)
+      let touching = 0;
+      for (const i of texels) {
+        if (zoneOf(mask.data[4 * i]) !== 0) continue;
+        for (const j of [i + 1, i - 1, i + 512, i - 512]) if (texels.has(j) && zoneOf(mask.data[4 * j]) === 2) touching++;
+      }
+      assert.ok(touching <= 0.001 * n, `${name}: ${touching} base texels next to third-tone texels`);
+      const share = counts.map((c) => c / n);
+      console.log(`# ${name}: ${n} painted texels, camo zones ${share.map((v) => (100 * v).toFixed(1)).join(' / ')} %, `
+        + `markings dark ${(100 * gDark / n).toFixed(1)} % light ${(100 * gLight / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
+      if (camo) for (const [z, sh] of share.entries()) assert.ok(sh >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * sh).toFixed(1)} % of the painted texels`);
+      if (name === base) {
+        assert.ok(n > 40000, `${name}: ${n} painted texels (even density over the near region)`);
+        assert.ok(g / n >= 0.75, `${name}: markings stay subtle, G 128 on ${(100 * g / n).toFixed(1)} %`);
+        assert.ok(gDark > 0 && gLight > 0, `${name}: panel lines (darker) and a painted marking (lighter)`);
+        assert.ok(b / n >= 0.02 && b / n <= 0.4, `${name}: wear on ${(100 * b / n).toFixed(1)} %`);
+        // chips are flakes a few texels across with soft (anti-aliased) rims, not lone texel squares
+        let chips = 0, lone = 0, soft = 0;
+        for (const i of texels) {
+          const v = mask.data[4 * i + 2];
+          if (v > 70 && v < 205) soft++;
+          if (v < 205) continue;
+          chips++;
+          if (![i + 1, i - 1, i + 512, i - 512].some((j) => texels.has(j) && mask.data[4 * j + 2] > 70)) lone++;
+        }
+        assert.ok(chips > 0 && lone <= 0.05 * chips, `${name}: ${lone} of ${chips} chip texels stand alone`);
+        assert.ok(soft >= 0.2 * chips, `${name}: ${soft} soft rim texels for ${chips} chip texels`);
+      }
+    }
+  });
+
+  if (camo) test(`paint: ${base} near and far show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
+    const mask = await readMask(`${base}_mask.png`);
+    const near = nodeTriangles(base, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
+    const far = nodeTriangles(`${base}_far`, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
+    const area = (t) => { const c = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k])); return Math.hypot(...c) / 2; };
+    const big = near.filter((t) => area(t) > 0.05);
+    let tried = 0, same = 0;
+    for (let i = 0; tried < 50 && i < big.length * 4; i++) {
+      const t = big[(i * 7919) % big.length];
+      const w = [[0.2, 0.3, 0.5], [0.6, 0.2, 0.2], [1 / 3, 1 / 3, 1 / 3], [0.15, 0.7, 0.15]][i % 4];
+      const p = [0, 1, 2].map((k) => w[0] * t.p[0][k] + w[1] * t.p[1][k] + w[2] * t.p[2][k]);
+      let best = null;
+      for (const f of far) {
+        const c = closestOnTriangle(p, f.p);
+        if (!best || c.dist < best.dist) best = { ...c, f };
+      }
+      if (best.dist > 0.08) continue; // a near-only surface (a hatch) or a far shortcut
+      tried++;
+      const rn = sampleMask(mask, ...mix(t.uv0, w))[0], rf = sampleMask(mask, ...mix(best.f.uv0, best.bary))[0];
+      if (zoneOf(rn) === zoneOf(rf)) same++;
+    }
+    assert.equal(tried, 50, `${tried} points with a far surface within 8 cm`);
+    assert.ok(same >= 45, `${same} of 50 points in the same camo zone`);
+  });
+
+  if (kind === 'heavy') test('paint: the heavy\'s engine-deck grilles are painted, not modelled: dark slats in G on the deck plate (near), their mean tone far', async () => {
+    const mask = await readMask(`${base}_mask.png`);
+    for (const name of [base, `${base}_far`]) {
+      const g = { slat: 0, gap: 0, mid: 0 };
+      for (const t of nodeTriangles(name, 'hull')) {
+        assert.ok(!(t.part === 5 && t.p.every((c) => Math.abs(c[1] - 1.44) < 0.02 && c[0] > -3.3 && c[0] < -2.2)), `${name}: no grille boxes on the engine deck`);
+        if (t.part !== 0 || !t.p.every((c) => Math.abs(c[1] - 1.42) < 0.005)) continue;
+        for (let i = 0; i <= 60; i++) for (let j = 0; j <= 60 - i; j++) {
+          const w = [i / 60, j / 60, 1 - (i + j) / 60];
+          const x = w[0] * t.p[0][0] + w[1] * t.p[1][0] + w[2] * t.p[2][0], z = w[0] * t.p[0][2] + w[1] * t.p[1][2] + w[2] * t.p[2][2];
+          if (x < -3.15 || x > -2.35 || Math.abs(Math.abs(z) - 0.62) > 0.3) continue; // inside a grille, off its frame
+          const v = sampleMask(mask, ...mix(t.uv0, w))[1];
+          if (v < 70) g.slat++; else if (Math.abs(v - 128) <= 2) g.gap++; else if (v < 110) g.mid++;
+        }
+      }
+      if (name === base) assert.ok(g.slat > 100 && g.gap > 100, `${name}: slat samples ${g.slat}, between ${g.gap}`);
+      else assert.ok(g.slat + g.mid > 100, `${name}: dark grille samples ${g.slat + g.mid}`);
+    }
+  });
+
+  // the painted grilles (a front grille on the wheeled kinds, the engine deck on the tracked ones):
+  // inside each box (glTF axes, the hull's frame) on faces turned to `facing`, dark slats and plain gaps
+  // in G alternate on the near model
+  if (GRILLES[kind]) test(`paint: ${base}'s grilles are painted slats in G (${GRILLES[kind].map((g) => g.name).join(', ')})`, async () => {
+    const mask = await readMask(`${base}_mask.png`);
+    for (const { name: what, min, max, facing } of GRILLES[kind]) {
+      const g = { slat: 0, gap: 0 };
+      for (const t of nodeTriangles(base, 'hull')) {
+        if (t.part !== 0) continue;
+        const nrm = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]));
+        const len = Math.hypot(...nrm);
+        if (len < 1e-9 || (nrm[0] * facing[0] + nrm[1] * facing[1] + nrm[2] * facing[2]) / len < 0.9) continue;
+        if ([0, 1, 2].some((k) => Math.max(...t.p.map((c) => c[k])) < min[k] || Math.min(...t.p.map((c) => c[k])) > max[k])) continue;
+        const steps = 300; // about 1 cm apart on a deck-sized triangle: finer than the slats
+        for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps - i; j++) {
+          const w = [i / steps, j / steps, 1 - (i + j) / steps];
+          const p = [0, 1, 2].map((k) => w[0] * t.p[0][k] + w[1] * t.p[1][k] + w[2] * t.p[2][k]);
+          if (p.some((v, k) => v < min[k] || v > max[k])) continue;
+          const v = sampleMask(mask, ...mix(t.uv0, w))[1];
+          if (v < 70) g.slat++; else if (Math.abs(v - 128) <= 2) g.gap++;
+        }
+      }
+      assert.ok(g.slat > 30 && g.gap > 30, `${base} ${what}: slat samples ${g.slat}, between ${g.gap}`);
+    }
+  });
+
+  const where = Object.entries(spec.plates).map(([node, sides]) => `${node} ${sides.join('/')}`).join(', ');
+  test(`paint: ${base} carries number plates (${where}; at least ${spec.plate.join(' x ')} m; TEXCOORD_1 u 0..3, v 0..1, read left to right, upright; on plain paint: R 0, G 128, B 0), (-1, -1) elsewhere`, async () => {
+    const mask = await readMask(`${base}_mask.png`);
+    for (const name of [base, `${base}_far`]) {
+      const json = readGlb(`${MODELS}${name}.glb`).json;
+      const found = {};
+      const extent = {}; // per node and side: the plate's [min, max] along u's direction and up
+      for (const node of json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name)) {
+        for (const t of nodeTriangles(name, node)) {
+          const plate = t.uv1.every(([u]) => u >= 0);
+          if (!plate) {
+            for (const c of t.uv1) assert.deepEqual(c, [-1, -1], `${name} ${node}: TEXCOORD_1 off a plate`);
+            continue;
+          }
+          assert.ok(PAINTED_PARTS.has(t.part), `${name} ${node}: a plate is a painted part (${t.part}), or the shader draws no number`);
+          for (const [u, v] of t.uv1) assert.ok(u >= -1e-4 && u <= 3 + 1e-4 && v >= -1e-4 && v <= 1 + 1e-4, `${name} ${node}: plate uv ${u}, ${v}`);
+          const e1 = [0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), e2 = [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]);
+          const nrm = cross(e1, e2), len = Math.hypot(...nrm), n = nrm.map((x) => x / len);
+          // the direction u grows along: solve for the gradient of u in the triangle's plane
+          const du1 = t.uv1[1][0] - t.uv1[0][0], du2 = t.uv1[2][0] - t.uv1[0][0];
+          const dv1 = t.uv1[1][1] - t.uv1[0][1], dv2 = t.uv1[2][1] - t.uv1[0][1];
+          const a2 = cross(e2, n), a1 = cross(n, e1); // g . e1 = du1 and g . e2 = du2
+          const gu = [0, 1, 2].map((k) => (a2[k] * du1 + a1[k] * du2) / len);
+          const gv = [0, 1, 2].map((k) => (a2[k] * dv1 + a1[k] * dv2) / len);
+          const right = cross(n.map((x) => -x), [0, 1, 0]); // a viewer facing the plate: their right
+          assert.ok(gu[0] * right[0] + gu[1] * right[1] + gu[2] * right[2] > 0, `${name} ${node}: plate digits read left to right`);
+          assert.ok(gv[1] > 0, `${name} ${node}: plate v runs up`);
+          const texel = sampleMask(mask, ...mix(t.uv0, [1 / 3, 1 / 3, 1 / 3]));
+          assert.equal(texel[2], 0, `${name} ${node}: no wear under a plate`);
+          assert.equal(texel[0], 0, `${name} ${node}: the base paint under a plate (R 0), so the digits sit on plain paint`);
+          assert.equal(texel[1], 128, `${name} ${node}: no markings under a plate`);
+          const side = n[2] > 0.9 ? 'left' : n[2] < -0.9 ? 'right' : n[0] < -0.9 ? 'back' : null;
+          if (!side) continue;
+          const key = `${node} ${side}`;
+          found[key] = (found[key] ?? 0) + 1;
+          const r = Math.hypot(right[0], right[2]), along = (p) => (p[0] * right[0] + p[2] * right[2]) / r;
+          const e = extent[key] ?? (extent[key] = [Infinity, -Infinity, Infinity, -Infinity]);
+          for (const p of t.p) {
+            e[0] = Math.min(e[0], along(p)); e[1] = Math.max(e[1], along(p));
+            e[2] = Math.min(e[2], p[1]); e[3] = Math.max(e[3], p[1]);
+          }
+        }
+      }
+      // every plate lies on its face: each corner 0..2.5 cm in front of the closest surface of its node
+      // (along the plate's normal), neither sunk into it nor floating off it
+      for (const node of json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name)) {
+        const tris = nodeTriangles(name, node);
+        const solid = tris.filter((t) => !t.uv1.every(([u]) => u >= 0));
+        for (const t of tris.filter((q) => q.uv1.every(([u]) => u >= 0))) {
+          const nrm = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]));
+          const len = Math.hypot(...nrm), n = nrm.map((x) => x / len);
+          for (const c of t.p) {
+            let best = null;
+            for (const f of solid) {
+              const q = closestOnTriangle(c, f.p);
+              if (!best || q.dist < best.dist) best = { ...q, f };
+            }
+            const at = [0, 1, 2].map((k) => best.bary[0] * best.f.p[0][k] + best.bary[1] * best.f.p[1][k] + best.bary[2] * best.f.p[2][k]);
+            const d = [0, 1, 2].reduce((a, k) => a + n[k] * (c[k] - at[k]), 0);
+            assert.ok(d >= -1e-3 && d <= 0.025, `${name} ${node}: a plate corner ${d >= 0 ? 'floats' : 'is sunk'} ${(100 * d).toFixed(1)} cm off its face (${c.map((v) => v.toFixed(2))})`);
+          }
+        }
+      }
+      for (const [node, sides] of Object.entries(spec.plates)) for (const side of sides) {
+        const key = `${node} ${side}`;
+        assert.ok((found[key] ?? 0) >= 2, `${name}: a plate on the ${key} (${found[key] ?? 0} triangles)`);
+        const e = extent[key];
+        assert.ok(e[1] - e[0] >= spec.plate[0] - 1e-3 && e[3] - e[2] >= spec.plate[1] - 1e-3,
+          `${name}: the ${key} plate is ${(e[1] - e[0]).toFixed(2)} x ${(e[3] - e[2]).toFixed(2)} m, want at least ${spec.plate.join(' x ')}`);
+      }
+    }
+  });
+}
