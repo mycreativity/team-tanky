@@ -147,7 +147,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
 });
 
-test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison only after it; it upgrades only from minute 4 (the mask); without the Scorpion (`artillery: false`) never', async () => {
+test('the Workshop (story 06): the bot places one behind its HQ on island_03, buys a Bison (or a Scorpion) only after it; it upgrades only from minute 4 (the mask); without the Scorpion (`artillery: false`) never', async () => {
   const level = await loadLevelFromDisk(ROOT, 'island_03');
   const { match, events, logs } = duel(level, 3, { maxTime: 800 });
   for (const side of [0, 1]) {
@@ -158,7 +158,10 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(Math.hypot(placed.x - foe.x, placed.z - foe.z) > Math.hypot(own.x - foe.x, own.z - foe.z), 'behind its HQ, away from the enemy');
     const heavies = logs[side].filter((l) => l.order.type === 'buy' && l.order.kind === 'heavy');
     assert.ok(heavies.every((l) => l.time >= finished.time), 'no Bison before the Workshop stands');
-    assert.ok(heavies.length > 0, `side ${side} buys a Bison after it`);
+    // Owner decision on #35 (10 December 2026): after the Workshop upgrade a Scorpion counts as well as a Bison (the teacher buys the
+    // Scorpion instead of its next Bison; on this seed side 1, losing, upgrades at about 420 s and buys a Scorpion, no Bison).
+    const heavyBuys = logs[side].filter((l) => l.order.type === 'buy' && (l.order.kind === 'heavy' || l.order.kind === 'artillery'));
+    assert.ok(heavyBuys.length > 0, `side ${side} buys a Bison (or, after the upgrade, a Scorpion) after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
   // Without the Scorpion (story 01) nothing it buys needs level 2: the mask never offers the upgrade (the 200 would buy nothing).
