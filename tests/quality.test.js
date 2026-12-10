@@ -111,9 +111,18 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x' });
-  assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x', trees: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', trees: 'x' });
+  assert.deepEqual({ ...PRESETS.low, geometry: 'x', trees: 'x' },
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', trees: 'x' });
+});
+
+test('trees layer (issue #87): the phone presets draw far pines as impostors, high keeps the models', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'trees').levels, ['impostors', 'models']);
+  assert.equal(PRESETS.high.trees, 'models');
+  assert.equal(PRESETS.medium.trees, 'impostors');
+  assert.equal(PRESETS.low.trees, 'impostors');
+  assert.equal(parseQuality('trees:impostors').trees, 'impostors'); // the owner can turn them on over high
+  assert.equal(formatQuality({ ...PRESETS.high, trees: 'impostors' }), 'trees:impostors');
 });
 
 test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to the whole level', () => {
