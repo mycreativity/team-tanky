@@ -140,15 +140,15 @@ export function screensPage(doc, dir) {
   // ---------------------------------------------------------------- 5 End card
   {
     const s = screen('End card', img('bg-after.jpg'), { dim: 0.35 });
-    const card = panel(doc, dir, s, (SW - 420) / 2, 24, 420, 342, { name: 'End card', solid: true });
+    const card = panel(doc, dir, s, (SW - 420) / 2, dir.id === 'b' ? 14 : 24, 420, dir.id === 'b' ? 362 : 342, { name: 'End card', solid: true });
     T('label', 'Match result · 14:59', { parent: card, x: 28, y: 22, color: c['text-dim'] });
     T('display', dir.voice.win, { parent: card, x: 28, y: 40, size: dir.id === 'b' ? 56 : dir.id === 'c' ? 38 : 34, color: dir.id === 'a' ? c.accent : c.text });
     T('text', 'Their HQ and Workshop are destroyed.', { parent: card, x: 28, y: dir.id === 'b' ? 104 : 92, color: c['text-dim'] });
-    doc.use(lib.avatar, card, 28 + 236, 118, { props: { Side: 'You', Size: 'S' } });
-    doc.use(lib.avatar, card, 28 + 300, 118, { props: { Side: 'Enemy', Size: 'S' } });
-    ['Tanks destroyed', 'Tanks lost', 'Salvage earned'].forEach((name, i) => doc.use(lib.statRow, card, 28, 150 + i * 34, { texts: { 'Tanks destroyed': name, ...(i === 1 ? { 12: '4', 7: '12' } : i === 2 ? { 12: '310K', 7: '95K' } : {}) } }));
-    doc.use(lib.button, card, 28, 274, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.rematch }, size: { width: 170, sizingH: 'fixed' } });
-    doc.use(lib.button, card, 210, 274, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Main menu' }, size: { width: 170, sizingH: 'fixed' } });
+    doc.use(lib.avatar, card, 28 + 236, dir.id === 'b' ? 136 : 118, { props: { Side: 'You', Size: 'S' } });
+    doc.use(lib.avatar, card, 28 + 300, dir.id === 'b' ? 136 : 118, { props: { Side: 'Enemy', Size: 'S' } });
+    ['Tanks destroyed', 'Tanks lost', 'Salvage earned'].forEach((name, i) => doc.use(lib.statRow, card, 28, (dir.id === 'b' ? 172 : 150) + i * 34, { texts: { 'Tanks destroyed': name, ...(i === 1 ? { 12: '4', 7: '12' } : i === 2 ? { 12: '310K', 7: '95K' } : {}) } }));
+    doc.use(lib.button, card, 28, dir.id === 'b' ? 294 : 274, { props: { Kind: 'Primary', State: 'Default' }, texts: { Label: dir.voice.rematch }, size: { width: 170, sizingH: 'fixed' } });
+    doc.use(lib.button, card, 210, dir.id === 'b' ? 294 : 274, { props: { Kind: 'Secondary', State: 'Default' }, texts: { Label: 'Main menu' }, size: { width: 170, sizingH: 'fixed' } });
   }
 }
 
