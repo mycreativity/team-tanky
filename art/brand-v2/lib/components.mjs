@@ -41,31 +41,26 @@ export function componentsPage(doc, dir) {
   // The panel runs to the edge; on a phone its content keeps clear of the safe area (notch, rounded corners).
   label(`HUD docks · ${HUD_H} px high, flush with the screen edge, inner corner cut · touch area 44 px`, 720, 170);
   const dockFrame = (name, x, y, edge, extra) => { const f = frame(name, x, y, dockProps(dir, edge, extra)); hudSurface(doc, dir, f); return f; };
-  const divider = (parent) => doc.rect({ parent, width: 1, height: 18, props: { fill: dir.id === 'b' ? '#00000099' : c.line } });
+  // a groove cut into the steel: a dark line with a light edge, the same everywhere
+  const divider = (parent) => {
+    const g = doc.frame({ parent, name: 'Divider', width: 2, height: 20, props: { fill: 'none', clip: false } });
+    doc.rect({ parent: g, x: 0, y: 0, width: 1, height: 20, props: { fill: dir.id === 'b' ? '#000000b3' : c.line } });
+    if (dir.id === 'b') doc.rect({ parent: g, x: 1, y: 0, width: 1, height: 20, props: { fill: '#ffffff1f' } });
+    return g;
+  };
 
-  // Top left: menu, money, income, unit count
-  const tl = dockFrame('Dock/Top left', 720, 196, 'tl', { layout: 'horizontal', gap: 8, padding: [0, 14, 0, 0], sizingH: 'hug', crossAlign: 'center' });
-  const menu = doc.frame({ parent: tl, name: 'Menu', width: HUD_H, height: HUD_H, props: { fill: 'none' } });
-  icon(doc, dir, 'menu', menu, 7, 7, { size: 22, color: c.text });
-  divider(tl);
-  icon(doc, dir, 'supply', tl, 0, 0, { size: 16, color: c['text-dim'] });
-  T('number', '201K', { parent: tl, size: 15 });
-  T('number', '+2.5K/s', { parent: tl, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
-  divider(tl);
-  icon(doc, dir, 'unit', tl, 0, 0, { size: 16, color: c['text-dim'] });
-  T('number', '3/8', { parent: tl, size: 15 });
-  lib.dockTopLeft = doc.component('Dock/Top left', tl);
-
-  // Top right: the match: your avatar and name, your bar, the clock, their bar, their name and avatar
-  const MW = 440;
-  const mb = dockFrame('Dock/Match', 1040, 196, 'tr', { width: MW, sizingH: 'fixed' });
+  // Top right, one dock: the match (your avatar and name, your bar, the clock, their bar, their name and avatar),
+  // then money, income and units, then the menu in the corner.
+  const MW = 372, BW = 48;
+  const top = dockFrame('Dock/Top', 560, 196, 'tr', { layout: 'horizontal', gap: 8, padding: [0, 0, 0, 0], sizingH: 'hug', crossAlign: 'center' });
+  const mb = doc.frame({ parent: top, name: 'Match', width: MW - 4, height: HUD_H, props: { fill: 'none' } });
   const by = (HUD_H - 5) / 2;
   const sideBar = (x, side, w) => {
-    doc.rect({ parent: mb, name: `track/${side}`, x, y: by, width: 64, height: 5, props: { fill: dark ? '#00000080' : '#16161622' } });
+    doc.rect({ parent: mb, name: `track/${side}`, x, y: by, width: BW, height: 5, props: { fill: dark ? '#00000080' : '#16161622' } });
     if (side === 'you') doc.rect({ parent: mb, name: 'fill/you', x, y: by, width: w, height: 5, props: { fill: c['you-ink'] } });
     else { // full bar with the lost part over it from the left, so an instance only changes a width
-      doc.rect({ parent: mb, name: 'fill/enemy', x, y: by, width: 64, height: 5, props: { fill: c['enemy-ink'] } });
-      doc.rect({ parent: mb, name: 'lost/enemy', x, y: by, width: 64 - w, height: 5, props: { fill: '#000000' } });
+      doc.rect({ parent: mb, name: 'fill/enemy', x, y: by, width: BW, height: 5, props: { fill: c['enemy-ink'] } });
+      doc.rect({ parent: mb, name: 'lost/enemy', x, y: by, width: BW - w, height: 5, props: { fill: '#000000' } });
     }
   };
   const av = (side, x) => {
@@ -74,13 +69,24 @@ export function componentsPage(doc, dir) {
     doc.image(doc.asset(AVATAR[side]), { parent: f, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: `Picture/${side}` });
   };
   av('you', 4);
-  T('label', 'Marten', { parent: mb, name: 'Name/you', x: 38, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text });
-  sideBar(116, 'you', 50);
+  T('label', 'Marten', { parent: mb, name: 'Name/you', x: 38, y: 11, width: 66, size: 12, case: 'original', tracking: '0%', color: c.text });
+  sideBar(108, 'you', 38);
   T('number', '14:59', { parent: mb, name: 'Clock', x: 0, y: 8, width: MW, size: 16, props: { textAlignHorizontal: 'center' } });
-  sideBar(MW - 116 - 64, 'enemy', 36);
-  T('label', 'Kestrel_77', { parent: mb, name: 'Name/enemy', x: MW - 38 - 76, y: 11, width: 76, size: 12, case: 'original', tracking: '0%', color: c.text, props: { textAlignHorizontal: 'right' } });
+  sideBar(MW - 108 - BW, 'enemy', 27);
+  T('label', 'Kestrel_77', { parent: mb, name: 'Name/enemy', x: MW - 38 - 66, y: 11, width: 66, size: 12, case: 'original', tracking: '0%', color: c.text, props: { textAlignHorizontal: 'right' } });
   av('enemy', MW - 4 - 28);
-  lib.matchBar = doc.component('Dock/Match', mb);
+  divider(top);
+  icon(doc, dir, 'supply', top, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '201K', { parent: top, size: 15 });
+  T('number', '+2.5K/s', { parent: top, size: 12, color: dir.id === 'c' ? '#2e6b2c' : '#9fd36a' });
+  divider(top);
+  icon(doc, dir, 'unit', top, 0, 0, { size: 16, color: c['text-dim'] });
+  T('number', '3/8', { parent: top, size: 15 });
+  divider(top);
+  const menu = doc.frame({ parent: top, name: 'Menu', width: HUD_H, height: HUD_H, props: { fill: 'none' } });
+  icon(doc, dir, 'menu', menu, 7, 7, { size: 22, color: c.text });
+  lib.dockTop = doc.component('Dock/Top', top);
+  lib.matchBarWidth = BW;
 
   // Avatar: Side (ring colour) × Size (S 28 px in bars and cards, L 72 px on the loading screen and in the lobby)
   const avatarSet = [];
@@ -119,7 +125,14 @@ export function componentsPage(doc, dir) {
     stroke: sel ? c.accent : active ? '#000000' : dir.id === 'b' ? '#00000099' : c.line, strokeWeight: sel ? 2 : 1, opacity: dim ? 0.5 : 1 });
   const tiles = ['Default', 'Selected', 'Short', 'Locked'].map((s, i) => {
     const f = tileFrame(`State=${s}`, 48 + i * 64, 526, { sel: s === 'Selected' });
-    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: 3, y: 2, width: 46, height: 30, mode: 'fit', name: 'Picture' });
+    // the unit sprites are dark grey on wide transparent margins: a lit spot behind them, and the picture
+    // larger than the tile so the margins fall outside it
+    if (dir.id === 'b') doc.set(f, { fills: [{ type: 'radialGradient', stops: [s === 'Selected' ? '#615c47' : '#575c62', '#25292d'], from: [0.5, 0.42], to: [0.5, 1.05] }] });
+    const img = doc.image(doc.asset('../../assets/ui/tank_heavy.png'), { parent: f, x: -6, y: -4, width: 64, height: 40, mode: 'fit', name: 'Picture' });
+    doc.step('image.adjust', { ids: [doc.ref(img)], filters: { exposure: 0.12, contrast: 0.2, shadows: 0.3, highlights: -0.2 } });
+    doc.shadow(img, { y: 2, blur: 3, color: '#00000099' });
+    // a dark foot under the price keeps it readable on the lit spot
+    doc.rect({ parent: f, name: 'Foot', x: 0, y: 34, width: TS, height: TS - 34, props: { fill: '#000000a6' } });
     if (s === 'Locked') { doc.set(img, { opacity: 0.25 }); icon(doc, dir, 'lock', f, 17, 31, { size: 18, color: c['text-dim'] }); }
     else {
       if (s === 'Short') doc.set(img, { opacity: 0.4 });

@@ -163,12 +163,15 @@ const UNITS = [['tank_light.png', '60K'], ['tank_heavy.png', '120K'], ['tank_sal
 /** The match HUD on screen s. Docks touch the screen edge. context: none | building | units.
  *  build: per unit tile its State (Default, Selected, Short, Locked). */
 export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Selected', 'Default', 'Locked'], money = '201K', income = '+2.5K/s', units = '3/8', capped = false,
-  clock = '14:59', clockAlert = false, you = 50, enemy = 36, toast = null, selected = '3', autoOn = true } = {}) {
+  clock = '14:59', clockAlert = false, you = 0.78, enemy = 0.56, toast = null, selected = '3', autoOn = true } = {}) {
   const c = dir.color, lib = LIB[dir.id];
-  const tl = doc.use(lib.dockTopLeft, s, 0, 0, { texts: { '201K': money, '+2.5K/s': income, '3/8': units }, sets: capped ? [{ text: units, props: { fill: c.alert } }] : [] });
-  doc.use(lib.matchBar, s, SW - 440, 0, { texts: { '14:59': clock }, sets: [
-    { name: 'fill/you', props: { width: you } },
-    { name: 'lost/enemy', props: { width: 64 - enemy } },
+  // a screen-wide row that pushes the dock against the right edge, whatever its width
+  const row = doc.frame({ parent: s, name: 'Top row', x: 0, y: 0, width: SW, height: HUD_H, props: { fill: 'none', layout: 'horizontal', mainAlign: 'max', sizingH: 'fixed', sizingV: 'fixed' } });
+  const BW = lib.matchBarWidth;
+  doc.use(lib.dockTop, row, 0, 0, { texts: { '201K': money, '+2.5K/s': income, '3/8': units, '14:59': clock }, sets: [
+    { name: 'fill/you', props: { width: Math.round(you * BW) } },
+    { name: 'lost/enemy', props: { width: BW - Math.round(enemy * BW) } },
+    ...(capped ? [{ text: units, props: { fill: c.alert } }] : []),
     ...(clockAlert ? [{ text: clock, props: { fill: c.alert } }] : []),
   ] });
   if (toast) doc.use(lib.toast, s, 282, HUD_H + 10, { texts: { 'Your HQ is under attack': toast } });
@@ -194,14 +197,14 @@ export function hudStatesPage(doc, dir) {
   const img = (f) => doc.asset(`img/${f}`);
   const board = doc.frame({ name: `${dir.name} · HUD states`, x: 0, y: 0, width: 48 * 2 + SW * 2 + 40, height: 120 + 3 * (SH + 100), props: { fill: c.ground } });
   doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · HUD states through a match, 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
-  doc.text(dir, 'text', 'Bars sit flush with the screen edge. Bottom right shows build tiles when an HQ or Workshop is selected and actions when units are selected; never both.', { parent: board, x: 48, y: 46, width: 1600, color: c['text-dim'] });
+  doc.text(dir, 'text', 'One dock top right: the match, then money and units, then the menu in the corner; it sits flush with the screen edge. Bottom right shows build tiles when an HQ or Workshop is selected and actions when units are selected; never both.', { parent: board, x: 48, y: 46, width: 1600, color: c['text-dim'] });
   const states = [
     ['1 · Nothing selected', 'bg-fight.jpg', { context: 'none' }, true],
     ['2 · HQ selected: build', 'bg-base.jpg', { context: 'building' }, false],
     ['3 · Units selected: actions', 'bg-fight.jpg', { context: 'units' }, true],
     ['4 · HQ selected, short of money and at the unit cap', 'bg-base.jpg', { context: 'building', money: '40K', income: '+1.2K/s', units: '8/8', capped: true, build: ['Default', 'Short', 'Short', 'Locked'] }, false],
-    ['5 · Under attack', 'bg-base.jpg', { context: 'none', toast: 'Your HQ is under attack', you: 22, enemy: 40 }, false],
-    ['6 · Last minute', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 44, enemy: 12, selected: '5', autoOn: false }, true],
+    ['5 · Under attack', 'bg-base.jpg', { context: 'none', toast: 'Your HQ is under attack', you: 0.34, enemy: 0.62 }, false],
+    ['6 · Last minute', 'bg-fight.jpg', { context: 'units', clock: '0:48', clockAlert: true, you: 0.69, enemy: 0.19, selected: '5', autoOn: false }, true],
   ];
   states.forEach(([title, bg, opts, fight], i) => {
     const x = 48 + (i % 2) * (SW + 40), y = 110 + Math.floor(i / 2) * (SH + 100);
