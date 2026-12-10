@@ -174,7 +174,10 @@ export function hud(doc, dir, s, { context = 'none', build = ['Default', 'Select
     ...(capped ? [{ text: units, props: { fill: c.alert } }] : []),
     ...(clockAlert ? [{ text: clock, props: { fill: c.alert } }] : []),
   ] });
-  if (toast) doc.use(lib.toast, s, 282, HUD_H + 10, { texts: { 'Your HQ is under attack': toast } });
+  if (toast) { // centred under the top bar, whatever its width
+    const mid = doc.frame({ parent: s, name: 'Alert row', x: 0, y: HUD_H + 14, width: SW, height: 34, props: { fill: 'none', layout: 'horizontal', mainAlign: 'center', sizingH: 'fixed', sizingV: 'fixed' } });
+    doc.use(lib.toast, mid, 0, 0, { texts: { 'Your HQ is under attack': toast } });
+  }
   if (context === 'none') return;
   // bottom right: build tiles for a building, or for units the selection tile and the actions that apply to them
   const TS = 52, P = 6, G = 4, SL = status ? 22 : 0;

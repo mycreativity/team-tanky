@@ -107,12 +107,15 @@ export function componentsPage(doc, dir) {
   doc.image(doc.asset(AVATAR.you), { parent: pa, x: 0, y: 0, width: 28, height: 28, mode: 'fill', name: 'Picture' });
   lib.profile = doc.component('Dock/Profile', pr);
 
-  // Alert toast: floats below the top docks, centred
-  const al = frame('Toast/Alert', 720, 252, dockProps(dir, 'none', { layout: 'horizontal', gap: 8, padding: [0, 14, 0, 0], sizingH: 'hug', crossAlign: 'center', clip: true }));
-  hudSurface(doc, dir, al);
-  doc.rect({ parent: al, name: 'Stripe', width: 4, height: HUD_H, props: { fill: c.alert } });
-  icon(doc, dir, 'alert', al, 0, 0, { size: 18, color: c.alert });
-  T('text', 'Your HQ is under attack', { parent: al, size: 13, color: c.text });
+  // Alert: no panel; an icon and bold words straight on the map, held readable by a soft dark shadow
+  const al = frame('Toast/Alert', 720, 252, { layout: 'horizontal', gap: 8, padding: [4, 8, 4, 8], sizingH: 'hug', crossAlign: 'center', fill: 'none' });
+  const ai = icon(doc, dir, 'alert', al, 0, 0, { size: 22, color: c.alert });
+  const at = T('display', 'Your HQ is under attack', { parent: al, size: 22, color: c.text });
+  const ai2 = icon(doc, dir, 'alert', al, 0, 0, { size: 22, color: c.alert });
+  for (const n of [ai, at, ai2]) {
+    doc.shadow(n, { y: 1, blur: 2, color: '#000000e6' });
+    doc.shadow(n, { y: 0, blur: 6, color: '#000000b3' });
+  }
   lib.toast = doc.component('Toast/Alert', al);
 
   // ---- Context tiles, 52 px: the one shape for everything bottom right.
@@ -146,7 +149,7 @@ export function componentsPage(doc, dir) {
     const fs = states.map((s, i) => {
       const active = s === 'Active';
       const f = tileFrame(`State=${s}`, x + i * 64, 610, { active, dim: s === 'Disabled' });
-      icon(doc, dir, ic, f, 15, 6, { size: 22, color: active ? c['on-accent'] : c.text });
+      icon(doc, dir, typeof ic === 'object' ? ic[s] : ic, f, 15, 6, { size: 22, color: active ? c['on-accent'] : c.text });
       T('label', typeof text === 'object' ? text[s] : text, { parent: f, x: 0, y: 34, width: TS, size: 9, color: active ? c['on-accent'] : c['text-dim'], props: { textAlignHorizontal: 'center' } });
       return f;
     });
@@ -155,7 +158,7 @@ export function componentsPage(doc, dir) {
   lib.repair = actionTile('Tile/Repair', 'repair', 'Repair', ['Default', 'Disabled'], 48);
   lib.auto = actionTile('Tile/Automatic', 'auto', 'Auto', ['Default', 'Active'], 192);
   // the Scorpion's own two (src/ui/options_bar.js): Deploy, a toggle that reads Fold when on, and Fire, on while aiming
-  lib.deploy = actionTile('Tile/Deploy', 'deploy', { Default: 'Deploy', Active: 'Fold' }, ['Default', 'Active'], 480);
+  lib.deploy = actionTile('Tile/Deploy', { Default: 'deploy', Active: 'fold' }, { Default: 'Deploy', Active: 'Fold' }, ['Default', 'Active'], 480);
   lib.fire = actionTile('Tile/Fire', 'target', 'Fire', ['Default', 'Active'], 624);
 
   // ---- Health bar: Side
