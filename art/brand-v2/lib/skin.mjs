@@ -51,7 +51,6 @@ export function panel(doc, dir, parent, x, y, w, h, { name = 'Panel', solid = fa
       cornerRadius: dir.radius.panel, cornerStyle: 'chamfer', stroke: '#000000', strokeWeight: 1.5, strokeAlign: 'outside', clip: false, ...(layout ?? {}),
     } });
     doc.effect(p, { type: 'innerShadow', color: '#ffffff26', offset: [0, 1.5], radius: 0, spread: 0, visible: true, blend: 'normal' });
-    doc.noise(p, { opacity: 0.05, size: 0.3, density: 0.35 });
     doc.shadow(p, { y: 8, blur: 22, color: '#00000088' });
     return p;
   }
@@ -84,7 +83,6 @@ export function buttonProps(dir, kind, state) {
   else if (kind === 'secondary') {
     fill = dir.id === 'c' ? (press ? '#d8d1c2' : c['panel-solid']) : press ? c.raised : dir.id === 'b' ? '#2c3035' : '#0b0f10b3';
     stroke = dir.id === 'b' ? '#000000' : c.text; text = dis ? c['text-dim'] : c.text;
-    if (dir.id === 'c' && !press) fill = '#ffffff00';
   } else { fill = press ? '#ffffff14' : 'none'; text = dis ? c['text-dim'] : c.text; }
   if (dir.id === 'c' && kind === 'secondary') stroke = c.text;
   return { props: { ...base, fill, stroke, strokeWeight: kind === 'primary' ? 0 : dir.id === 'b' ? 1.5 : 1, opacity: dis ? 0.55 : 1 }, text };

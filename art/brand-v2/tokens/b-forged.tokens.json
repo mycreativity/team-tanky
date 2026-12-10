@@ -37,6 +37,12 @@
       },
       "enemy": {
         "$value": "#c0612f"
+      },
+      "you-ink": {
+        "$value": "#7fb3bd"
+      },
+      "enemy-ink": {
+        "$value": "#c0612f"
       }
     },
     "radius": {

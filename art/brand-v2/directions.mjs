@@ -2,7 +2,7 @@
 // so the chosen one can grow into the full system without renaming anything. Side colours come from
 // src/ui/sides.js on main (SIDE_COLOR): they are the game's, not a direction's.
 
-export const SIDES = { you: '#7fb3bd', enemy: '#c0612f' };
+export const SIDES = { you: '#7fb3bd', enemy: '#c0612f', 'you-ink': '#7fb3bd', 'enemy-ink': '#c0612f' };
 
 export const DIRECTIONS = [
   {
@@ -83,6 +83,8 @@ export const DIRECTIONS = [
       'on-accent': '#ffffff',
       alert: '#c4261c',
       ...SIDES,
+      'you-ink': '#2c6470',
+      'enemy-ink': '#9a4416',
     },
     font: {
       display: { family: 'Source Serif 4', weight: 600, case: 'original', tracking: '-1%' },
