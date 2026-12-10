@@ -165,7 +165,7 @@ const E = {
   'hq.defence.arc': `How high the ${H} rockets arc, as a share of the distance they fly (the apex above the straight line). Higher: steeper, longer flights, so they land later and are easier to dodge; 0: straight shots.`,
   'hq.defence.crater': 'Radius in metres of the crater a missed base rocket digs. Looks only.',
   income: 'Money each side earns a second at 0:00: 2500 (2.5K); the rate then rises in a straight line to incomeEnd at the end of the clock. Money is whole units, shown with K (100K = 100000). Higher: more tanks sooner; lower: a slower opening.',
-  incomeEnd: 'Money each side earns a second at the end of the clock (matchTime, 15:00) and after: 5000 (5K), reached in a straight line from income. Higher: a richer late match with more heavy units; equal to income: a flat rate.',
+  incomeEnd: 'Money each side earns a second at the end of the clock (matchTime, 15:00) and after: 4000 (4K), reached in a straight line from income. Higher: a richer late match with more heavy units; equal to income: a flat rate.',
   startMoney: 'Money each side has at the start (200000 = 200K); with no starting tanks (duelStart) this buys the first ones. Higher: a bigger first buy; 0: everyone waits for income.',
   'cost.light': `Price of a ${U.light}. Higher: fewer ${U.light}s per minute; lower: more of them.`,
   'cost.heavy': `Price of a ${U.heavy}. Higher: ${U.heavy}s are rarer; lower: they come quickly.`,

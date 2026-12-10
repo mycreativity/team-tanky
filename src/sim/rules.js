@@ -103,7 +103,8 @@ export const RULES = {
   // Money and buying (polish task 17; src/sim/money.js, orderBuy in src/sim/match.js). Every money amount is a whole number (issue #32:
   // all amounts x1000 of the old scale, shown with K: src/ui/money_format.js; MONEY_SCALE below marks the scale for stored diffs and the game log):
   income: 2500, // money a second every side earns at 0:00 (owner, 8 December 2026: 2500, was 2000 on the new scale; 5000 rose too fast on its own)
-  incomeEnd: 5000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt)
+  incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
+  // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 200000, // money per side at the start (owner, 7 December 2026: 200K instead of two tanks; 300K made the start too easy)
   cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 300000 }, // the price of a tank
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)

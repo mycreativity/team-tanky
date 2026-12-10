@@ -14,13 +14,13 @@ test('the money line: whole units with K and the rate, "340K · +2.5K/s" (issue 
   assert.equal(wholeMoney(-3), 0);
 });
 
-test('issue #90: the shown rate rises with the clock, +2.5K/s at 0:00, +3.7K/s at 7:30, +5K/s at 15:00; its tooltip says where it goes', () => {
-  assert.deepEqual([0, 450, 900].map((t) => moneyText(120000, incomeAt(t))), ['120K · +2.5K/s', '120K · +3.7K/s', '120K · +5K/s']);
+test('issue #90: the shown rate rises with the clock, +2.5K/s at 0:00, +3.2K/s at 7:30, +4K/s at 15:00; its tooltip says where it goes', () => {
+  assert.deepEqual([0, 450, 900].map((t) => moneyText(120000, incomeAt(t))), ['120K · +2.5K/s', '120K · +3.2K/s', '120K · +4K/s']);
   const shown = new Set();
   for (let t = 0; t <= 900; t += 1) shown.add(formatRate(incomeAt(t)));
-  assert.equal(shown.size, 26, `the text changes in 0.1K steps, about every 36 s: ${[...shown].join(' ')}`);
-  assert.equal(rateTitle('+2.5K/s'), 'Income +2.5K/s now, rising to +5K/s at 15:00');
-  assert.equal(rateTitle('+5K/s'), 'Income +5K/s');
+  assert.equal(shown.size, 16, `the text changes in 0.1K steps, once a minute: ${[...shown].join(' ')}`);
+  assert.equal(rateTitle('+2.5K/s'), 'Income +2.5K/s now, rising to +4K/s at 15:00');
+  assert.equal(rateTitle('+4K/s'), 'Income +4K/s');
 });
 
 test('a buy button: ready, short with a fill of how close the money is, full at the cap', () => {

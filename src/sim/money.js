@@ -4,7 +4,7 @@
 // spawn spot live in match.js, beside the other orders.
 //
 // The rule (issue #90): every side earns a rate that grows with the match clock, always: RULES.income (2500) a second
-// at 0:00, rising in a straight line to RULES.incomeEnd (5000) at RULES.matchTime (15:00), and staying there after it
+// at 0:00, rising in a straight line to RULES.incomeEnd (4000) at RULES.matchTime (15:00), and staying there after it
 // (incomeAt). It is a pure function of match.time, so the server, a replay and the bot all get the same money; the page
 // is sent the rate (match.rate, in every full state and snapshot) and does not compute it.
 // Money is a whole number (issue #32: every amount x1000, shown with K by src/ui/money_format.js). The income

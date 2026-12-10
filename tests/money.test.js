@@ -27,14 +27,14 @@ test('income starts at RULES.income (2500, owner 8 December 2026) a second for b
   assert.deepEqual(RULES.cost, { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 300000 }); // the Scorpion (story 01): 300K
 });
 
-test('issue #90: income rises in a straight line from RULES.income (2.5K/s) at 0:00 to RULES.incomeEnd (5K/s) at 15:00, and stays there', () => {
-  assert.equal(RULES.incomeEnd, 5000);
+test('issue #90: income rises in a straight line from RULES.income (2.5K/s) at 0:00 to RULES.incomeEnd (4K/s) at 15:00, and stays there', () => {
+  assert.equal(RULES.incomeEnd, 4000);
   assert.equal(RULES.matchTime, 900);
   assert.equal(incomeAt(0), 2500, '0:00');
-  assert.equal(incomeAt(450), 3750, '7:30');
-  assert.equal(incomeAt(900), 5000, '15:00');
-  assert.equal(incomeAt(90), 2750, '1:30');
-  assert.equal(incomeAt(1000), 5000, 'after the clock: the end rate');
+  assert.equal(incomeAt(450), 3250, '7:30');
+  assert.equal(incomeAt(900), 4000, '15:00');
+  assert.equal(incomeAt(90), 2650, '1:30');
+  assert.equal(incomeAt(1000), 4000, 'after the clock: the end rate');
   assert.equal(incomeAt(-5), 2500, 'never below the start');
   for (let t = 0; t < 900; t += 7.5) assert.ok(incomeAt(t + 7.5) >= incomeAt(t) && Number.isInteger(incomeAt(t)), `rising and whole at ${t} s`);
   const { income, incomeEnd } = RULES;
@@ -52,10 +52,10 @@ test('issue #90: in a duel the step credits the clock\'s rate: match.rate is inc
   m.time = 450 - SIM_DT; // the step brings the clock to 7:30
   stepMatch(m);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.ok(Math.abs(m.rate[0] - 3750) <= 1, `about 3750 at 7:30 (${m.rate[0]}; the float clock)`);
+  assert.ok(Math.abs(m.rate[0] - 3250) <= 1, `about 3250 at 7:30 (${m.rate[0]}; the float clock)`);
   m.time = 900 - 2 * SIM_DT;
   stepMatch(m);
-  assert.ok(Math.abs(m.rate[0] - 5000) <= 1, `about 5000 at 15:00 (${m.rate[0]})`);
+  assert.ok(Math.abs(m.rate[0] - 4000) <= 1, `about 4000 at 15:00 (${m.rate[0]})`);
 });
 
 test('money stays a whole number: every step pays whole units and a second pays exactly the rate', () => {
@@ -78,7 +78,7 @@ test('money stays a whole number: every step pays whole units and a second pays 
   } finally { Object.assign(RULES, { income, incomeEnd }); }
 });
 
-test('the step credits the rate every SIM_DT: the first ten seconds pay 25K and a little (the rate rises 2.8 a second)', () => {
+test('the step credits the rate every SIM_DT: the first ten seconds pay 25K and a little (the rate rises 1.7 a second)', () => {
   const m = duel(single);
   assert.deepEqual(m.money, [RULES.startMoney, RULES.startMoney]);
   assert.deepEqual(m.rate, [RULES.income, RULES.income]);
@@ -88,10 +88,10 @@ test('the step credits the rate every SIM_DT: the first ten seconds pay 25K and 
   for (let i = 0; i < Math.round(10 / SIM_DT); i++) { stepMatch(m); owed += incomeAt(m.time); }
   assert.equal(m.result, null);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.equal(m.rate[0], 2527);
+  assert.equal(m.rate[0], 2516);
   const paid = Math.floor(owed / STEPS_PER_SECOND);
   assert.deepEqual(m.money, [100000 + paid, 100000 + paid]);
-  assert.ok(paid > 25000 && paid < 25200, `${paid}`);
+  assert.ok(paid > 25000 && paid < 25100, `${paid}`);
 });
 
 test('a buy takes the money, queues, and the tank appears at the spawn spot in front of the base building after its build time', () => {

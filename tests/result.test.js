@@ -27,7 +27,7 @@ test('income is the same for both sides, always: RULES.income at the start, risi
   const m = duel();
   for (let i = 0; i < 30; i++) stepMatch(m);
   assert.deepEqual(m.rate, [incomeAt(m.time), incomeAt(m.time)]);
-  assert.equal(m.rate[0], 2502, 'one second in: 2500 + 2500 / 900, rounded down');
+  assert.equal(m.rate[0], 2501, 'one second in: 2500 + 1500 / 900, rounded down');
   assert.equal(incomeRate(), 2500);
 });
 

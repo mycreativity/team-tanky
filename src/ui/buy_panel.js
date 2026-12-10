@@ -6,7 +6,7 @@
 //     buildings row (ui/build_mode.js #build-sheet). Focus moves to the first item when it opens; [✕] (onClose) closes it.
 //   - top left, beside the menu button: your money and what it earns, "340K · +2.5K/s" (whole units,
 //     src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
-//     to +5K/s over the match; its tooltip says where it is going (rateTitle).
+//     to +4K/s over the match; its tooltip says where it is going (rateTitle).
 //   - in the menu, within thumb reach: one button per tank kind with a small picture of the tank
 //     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
 //     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
@@ -54,7 +54,7 @@ export function moneyText(money, rate) {
   return `${formatMoney(wholeMoney(money))} · ${formatRate(rate)}`;
 }
 
-/** The rate's tooltip (issue #90: the income rises with the clock): "Income +2.6K/s now, rising to +5K/s at 15:00". */
+/** The rate's tooltip (issue #90: the income rises with the clock): "Income +2.6K/s now, rising to +4K/s at 15:00". */
 export function rateTitle(shownRate) {
   const end = formatRate(RULES.incomeEnd ?? RULES.income), at = `${Math.floor(RULES.matchTime / 60)}:${String(Math.floor(RULES.matchTime % 60)).padStart(2, '0')}`;
   return shownRate === end ? `Income ${end}` : `Income ${shownRate} now, rising to ${end} at ${at}`;
