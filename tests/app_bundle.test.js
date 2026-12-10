@@ -133,3 +133,27 @@ test('the browser paths are unchanged', async () => {
   assert.equal((await request('/src/main.js')).status, 200);
   assert.equal((await request('/application.js')).status, 404);
 });
+
+test('/app/files: a download the client aborts closes the file', async () => {
+  const big = (await buildManifest(ROOT)).items.find((i) => i.sizeInBytes > 1 << 20);
+  assert.ok(big, 'a bundle file over 1 MB');
+  const opened = [];
+  const real = fs.createReadStream;
+  fs.createReadStream = (...args) => { const s = real(...args); opened.push(s); return s; };
+  try {
+    await new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: `/app/files?href=${encodeURIComponent(big.href)}` }, (res) => {
+        res.once('data', () => { req.destroy(); resolve(); });
+      });
+      req.on('error', () => {});
+      req.on('close', resolve);
+      req.end();
+    });
+    for (let i = 0; i < 100 && !opened.every((s) => s.destroyed); i++) await new Promise((r) => setTimeout(r, 20));
+  } finally {
+    fs.createReadStream = real;
+  }
+  assert.equal(opened.length, 1);
+  assert.ok(opened[0].destroyed, 'the read stream was closed');
+  assert.equal((await request('/app/latest.json')).status, 200);
+});

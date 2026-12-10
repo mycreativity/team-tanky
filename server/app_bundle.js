@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { pipeline } from 'node:stream';
 import { allowedPath } from './static.js';
 
 export const BUNDLE_FILES = ['index.html', 'style.css'];
@@ -98,7 +99,7 @@ async function answer(req, res, url, { manifest, root, protocol }) {
   stream.on('error', () => { if (!res.headersSent) send(res, 404, 'Not found\n'); else res.destroy(); });
   stream.on('open', () => {
     res.writeHead(200, headers({ 'Content-Type': 'application/octet-stream', 'Content-Length': item.sizeInBytes, 'X-Checksum': item.checksum }));
-    stream.pipe(res);
+    pipeline(stream, res, () => {}); // closes the file when the client goes away mid-download (pipe would leak it)
   });
 }
 
