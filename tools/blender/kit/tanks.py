@@ -23,7 +23,7 @@ Output (assets/models/, only these files are written):
     near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
-    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone, G markings, B wear, A number
+    tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 RGBA, R camo zone (0 everywhere outside CAMO_KINDS), G markings, B wear, A number
     plates), next to its GLBs; the kinds in MASKED (every kind)
     tank_digits.png: the unit numbers' digit atlas (paint_mask.bake_digits: 256 x 32 greyscale, stencil digits 0-9; the
     shader draws a unit's serial with it on the number plates, TEXCOORD_1), written with every build
@@ -206,6 +206,9 @@ KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artille
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (4000, 800)}
+CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery"}  # the Bison, the Jackal, the Scorpion: the only kinds with camo
+# (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
+paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
 MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
 PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}

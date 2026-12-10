@@ -356,6 +356,9 @@ const GRILLES = {
 // TEXCOORD_0 is glTF's (v = 0 at the image's top row): the near model's islands in the top 384
 // rows, the far model's in the bottom 128.
 const PAINTED_PARTS = new Set([0, 2, 3]);
+// camo only on the Bison, the Scorpion and the Jackal (owner, 10 December 2026; tools/blender/kit/tanks.py CAMO_KINDS): the
+// other masked kinds have R 0 everywhere (the plain side paint) and keep their markings, wear and plates
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light']);
 const ZONES = [0, 128, 255];
 // the zone the shader picks (thresholds at 0.25 and 0.75); texels on a zone border hold the mean
 // of 4 x 4 samples (anti-aliased), so R is a level (within 2) on most texels, between levels on the rest
@@ -388,11 +391,13 @@ function paintedTexels(name, size) {
 for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   const base = `tank_${kind}`;
 
-  test(`paint: ${base}_mask.png is 512 x 512 RGBA, R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels, near and far`, async () => {
+  const camo = CAMO_KINDS.has(kind);
+  test(`paint: ${base}_mask.png is 512 x 512 RGBA, ${camo ? 'R in three camo zones (anti-aliased borders), each at least 15 % of the painted texels' : 'R 0 everywhere (no camo)'}, near and far`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     assert.equal(mask.width, 512);
     assert.equal(mask.height, 512);
     assert.equal(mask.colourType, 6, 'RGBA');
+    if (!camo) for (let i = 0; i < 512 * 512; i++) if (mask.data[4 * i] !== 0) assert.fail(`${base}: R ${mask.data[4 * i]} at texel ${i}, but the kind has no camo`);
     let between = 0;
     for (let i = 0; i < 512 * 512; i++) if (!onLevel(mask.data[4 * i])) between++;
     assert.ok(between / (512 * 512) <= 0.08, `R between levels on ${(100 * between / 512 / 512).toFixed(1)} % of the texels (zone borders only)`);
@@ -420,7 +425,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
       const share = counts.map((c) => c / n);
       console.log(`# ${name}: ${n} painted texels, camo zones ${share.map((v) => (100 * v).toFixed(1)).join(' / ')} %, `
         + `markings dark ${(100 * gDark / n).toFixed(1)} % light ${(100 * gLight / n).toFixed(1)} %, wear ${(100 * b / n).toFixed(1)} %`);
-      for (const [z, sh] of share.entries()) assert.ok(sh >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * sh).toFixed(1)} % of the painted texels`);
+      if (camo) for (const [z, sh] of share.entries()) assert.ok(sh >= 0.15, `${name}: zone ${ZONES[z]} on ${(100 * sh).toFixed(1)} % of the painted texels`);
       if (name === base) {
         assert.ok(n > 40000, `${name}: ${n} painted texels (even density over the near region)`);
         assert.ok(g / n >= 0.75, `${name}: markings stay subtle, G 128 on ${(100 * g / n).toFixed(1)} %`);
@@ -441,7 +446,7 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
     }
   });
 
-  test(`paint: ${base} near and far show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
+  if (camo) test(`paint: ${base} near and far show the same camo (R through each model's UVs at 50 points on the hull, 90 %)`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     const near = nodeTriangles(base, 'hull').filter((t) => PAINTED_PARTS.has(t.part));
     const far = nodeTriangles(`${base}_far`, 'hull').filter((t) => PAINTED_PARTS.has(t.part));

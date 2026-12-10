@@ -47,6 +47,7 @@ FAR_REGION = (0, 384, 512, 512)
 DEAD_PARTS = {1, 4, 5, 6}  # tracks and wheels, fittings, bare metal, the accent: the shader reads the mask on the
 # painted parts (0, 2, 3) only, so these get no texels of their own
 DEAD_BLOCK = 4  # the side of their shared block in pixels
+NO_CAMO = set()  # kinds (and building models) whose R is 0 everywhere: the plain side paint, markings and wear only (tanks.CAMO_KINDS)
 MARKED_PART = 7  # the buildings' metal in its own colour that takes markings and wear (G, B) but no camo (R 0); no tank has it
 PAD = 2  # empty pixels round every island (filled by dilation)
 DILATE = 4  # passes of one pixel each
@@ -811,7 +812,7 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     part = int(round(geo.part[geo.f[i][0]]))
     if geo.nmode[i] == "plate":  # the number plate: plain base paint, no markings or wear under the digits
         return (0, NONE_G, 0, 255), p
-    r = 0 if part == MARKED_PART else _camo_r(p, kind, step)
+    r = 0 if part == MARKED_PART or kind in NO_CAMO else _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
     if kind in WEAR:  # the buildings: their own chip reach, B scaled
         reach, scale = WEAR[kind]
