@@ -116,6 +116,15 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
     { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x' });
 });
 
+test('trees layer (issue #87): every preset keeps the far pine models; impostors only through ?q=', () => {
+  assert.deepEqual(QUALITY_LAYERS.find((l) => l.name === 'trees').levels, ['impostors', 'models']);
+  assert.equal(PRESETS.high.trees, 'models');
+  assert.equal(PRESETS.medium.trees, 'models');
+  assert.equal(PRESETS.low.trees, 'models');
+  assert.equal(parseQuality('trees:impostors').trees, 'impostors'); // turned on over any preset
+  assert.equal(formatQuality({ ...PRESETS.high, trees: 'impostors' }), 'trees:impostors');
+});
+
 test('zoom limits follow the device: a phone 30 to 350 m, anything else 40 m to the whole level', () => {
   assert.deepEqual(zoomLimits(true), { min: 30, max: 350 });
   assert.deepEqual(zoomLimits(false), { min: 40, max: Infinity });
