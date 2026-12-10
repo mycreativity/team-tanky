@@ -109,6 +109,7 @@ import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
 import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
+import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
 import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
@@ -235,6 +236,7 @@ async function main() {
   progress.only('models', [
     ...[...kitModelNames(level, kitOpts), ...tankModelNames(), ...baseModelNames(level)].map((n) => `assets/models/${n}.glb`),
     ...maskFiles([...tankMaskNames(), ...baseMaskNames(level)]), DIGITS_FILE, // the paint masks and the digit atlas load with the models (below)
+    ...(quality.trees === 'impostors' ? Object.values(ATLAS_FILES).map((f) => `assets/models/${f}`) : []), // the far pines' atlas (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
   const { ground, atlas } = await art;
@@ -407,7 +409,11 @@ async function main() {
   let size = stage.resize();
   // geometry:screen: the distance where a prop is as small on this canvas (at the preset's
   // largest pixel ratio) as on the laptop at the LOD switch (props_layout.js screenDistanceFor).
-  const setScreenDistance = () => props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
+  // trees:impostors: where a far pine has no more pixels than its atlas cell (impostor_layout.js impostorDistanceFor).
+  const setScreenDistance = () => {
+    props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
+    props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max));
+  };
   setScreenDistance();
   const zoom = zoomLimits(phone);
   // At close zoom the camera focuses on the ground under it and stays clear of the terrain

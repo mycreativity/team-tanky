@@ -48,8 +48,9 @@ export async function expectSizes(levelName, { textures = true, fetchFn = global
   if (assets?.files) {
     for (const [path, n] of Object.entries(assets.files)) {
       const ground = path.startsWith('assets/textures/') || path.startsWith('assets/decals/');
-      // the tanks' models, masks and digit atlas, the level's kit models, and every paint mask (main.js keeps the ones it loads: progress.only)
-      const own = path.startsWith('assets/models/tank_') || /^assets\/models\/\w+_mask\.png$/.test(path) || (level?.models ?? []).some((m) => `assets/models/${m}.glb` === path);
+      // the tanks' models, masks and digit atlas, the level's kit models, every paint mask and the impostor atlas (main.js keeps the ones it loads: progress.only)
+      const own = path.startsWith('assets/models/tank_') || /^assets\/models\/\w+_mask\.png$/.test(path) || path.startsWith('assets/models/pines_impostor')
+        || (level?.models ?? []).some((m) => `assets/models/${m}.glb` === path);
       if ((ground && textures) || own) into.expect(path, n);
     }
   }
