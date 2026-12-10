@@ -117,7 +117,7 @@ export function atomsPage(doc, dir) {
       doc.image(doc.asset(`img/appicon-${i + 1}.jpg`), { parent: small, x: 0, y: 0, width: 48, height: 48, mode: 'fill', name: 'Picture' });
       doc.text(dir, 'label', `${i + 1} · ${name}`, { parent: board, x, y: 1610, size: 10, color: c['text-dim'] });
     });
-    // 5: the chosen one, drawn as vectors: the traced silhouette of concept 2 on a hazard block (owner: no octagon)
+    // 5: the chosen one, drawn as vectors: the traced silhouette of concept 2 on yellow (owner: simple, reads as a tank)
     {
       const x = 48 + 4 * 220;
       const big = doc.frame({ parent: board, name: 'App icon/Mark', x, y: 1476, width: 120, height: 120, props: { clip: true, cornerRadius: 27, fills: [{ type: 'linearGradient', stops: ['#33373c', '#1b1d20'], from: [0.5, 0], to: [0.5, 1] }] } });

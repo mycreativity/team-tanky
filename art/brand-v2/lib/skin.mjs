@@ -128,24 +128,13 @@ export function mark(doc, dir, parent, x, y, size, { onLight = false } = {}) {
     doc.ellipse({ parent: f, x: 26 * k, y: 28 * k, width: 12 * k, height: 12 * k, props: { fill: col } });
     vec('M31 10H33V30H31Z', { fill: col });
   } else if (dir.id === 'b') {
-    // the mark (owner, 10 December 2026: no octagon; reuse the silhouette of app icon concept 2 in an arty way).
-    // The traced silhouette of that concept, gun to the left, over a hazard-yellow block. Where the tank leaves the
-    // block it flips colour: black on yellow inside, yellow on the background outside. Hazard stripes along the foot.
+    // the mark (owner, 10 December 2026: no octagon, nothing clever: the silhouette of app icon concept 2, which reads
+    // as a tank at once). The traced silhouette in black on a hazard-yellow tile, gun to the left, turret cropped by the edge.
     const ink = '#121212';
     const SIL = 'M63.86 33.92L63.86 2.14L60.58 2.14L60.29 0.00L57.16 0.00L56.87 3.99L51.74 3.71L51.31 4.42L41.19 4.70L36.78 8.41L27.37 8.98L26.65 8.27L21.10 8.27L18.96 9.12L3.85 9.27L3.28 8.41L1.57 8.41L1.14 9.41L0.00 9.41L0.00 11.26L18.96 11.40L20.95 11.97L31.36 11.69L38.20 14.11L38.49 14.68L38.06 15.11L31.07 15.25L25.51 17.53L21.10 16.82L19.96 17.67L19.53 19.24L16.68 19.96L14.97 22.95L15.11 23.52L17.39 24.09L17.53 25.94L18.96 27.80L30.08 33.92Z';
-    const SS = 0.8, SX = 6, SY = 18; // silhouette scale and top left, on the 64 grid: only the gun leaves the block
-    const BX = 17, BY = 12, BW = 47, BH = 40; // the block
-    const Ps = (d) => d.replace(/-?\d+(\.\d+)?/g, (v) => String(+(Number(v) * k * SS).toFixed(2)));
-    const out = doc.frame({ parent: f, name: 'Outside', x: 0, y: 0, width: BX * k, height: size, props: { fill: 'none', clip: true } });
-    doc.vector(Ps(SIL), { parent: out, x: SX * k, y: SY * k, props: { fill: c.accent, name: 'Gun (outside)' } });
-    const blk = doc.frame({ parent: f, name: 'Block', x: BX * k, y: BY * k, width: BW * k, height: BH * k,
-      props: { fill: c.accent, clip: true, cornerRadius: [Math.max(2, 6 * k), 0, Math.max(2, 6 * k), 0], cornerStyle: 'chamfer' } });
-    doc.vector(Ps(SIL), { parent: blk, x: (SX - BX) * k, y: (SY - BY) * k, props: { fill: ink, name: 'Tank' } });
-    if (size >= 40) {
-      let d = '';
-      for (let sx = 0; sx < 54; sx += 6) d += `M${sx + 4} 0L${sx + 7} 0L${sx + 3} 5L${sx} 5Z`;
-      doc.vector(P(d), { parent: blk, x: -2 * k, y: 34 * k, props: { fill: ink, name: 'Hazard' } });
-    }
+    const tile = doc.frame({ parent: f, name: 'Tile', x: 0, y: 0, width: size, height: size,
+      props: { fill: c.accent, clip: true, cornerRadius: Math.max(1.5, 3.5 * k), cornerStyle: 'chamfer' } });
+    doc.vector(P(SIL), { parent: tile, x: 4 * k, y: 17 * k, props: { fill: ink, name: 'Tank' } });
   } else {
     const ink = onLight ? '#161616' : '#ece7dc';
     doc.ellipse({ parent: f, x: 0, y: 0, width: size, height: size, props: { fill: onLight ? '#ece7dc' : '#161616', stroke: ink, strokeWeight: Math.max(1, 2.5 * k) } });
