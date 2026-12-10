@@ -20,7 +20,9 @@
 // kinds in tankMaskNames): on the painted parts R picks the camo tone (the paint, SIDES camo[0],
 // camo[1]), G darkens or lightens the markings (seams, grilles, chevrons), B wears the paint
 // towards bare steel; all under the mud, soot, char and memory looks. Without a mask (uHasMask 0:
-// the base, the structures, the other kinds) the plain paint as before.
+// the other kinds) the plain paint as before. The buildings (structure_view.js, base_view.js; Task 12) have
+// masks too (<model>_mask.png, loaded with loadTankMasks), and _part 7: metal in its own colour (a yellow
+// crane) that takes the mask's G and B (a lattice, chips) but no camo and no paint.
 // Unit numbers (Task 9): where the mask's A marks a number plate, the unit's serial (plateNumber: three
 // digits, 001-999) in the side's accent colour at 90 % over the paint, from the digit atlas
 // (assets/models/tank_digits.png, paint_mask.py bake_digits; loadTankDigits, once, shared). The plates'
@@ -315,6 +317,7 @@ varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
 varying vec3 vTankPaint; // painted, fittings, flag (0 or 1 each; tanks.py _PART)
+varying float vTankMarked; // 1 on marked metal (_part 7, the buildings): the mask's G and B on its own colour
 varying vec2 vTankUv; // into the mask (TEXCOORD_0; (0, 0) on a model without one, unused there)
 varying vec2 vTankPlate; // the number plates (TEXCOORD_1, three's uv1: u 0..3 the digit slots, v 0..1 up; (-1, -1) elsewhere and without one)
 `;
@@ -332,6 +335,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
     vTankL = transformed;
     vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
     vTankPaint = vec3(part == 0.0 || part == 2.0 || part == 3.0 ? 1.0 : 0.0, part == 4.0 ? 1.0 : 0.0, part == 6.0 ? 1.0 : 0.0);
+    vTankMarked = part == 7.0 ? 1.0 : 0.0;
     vTankUv = uv;
     #ifdef USE_UV1
       vTankPlate = uv1;
@@ -373,6 +377,7 @@ varying float vTankSky;
 varying float vTankMud;
 varying vec3 vTankN;
 varying vec3 vTankPaint;
+varying float vTankMarked;
 float wHash(vec3 p) {
   p = fract(p * 0.1031);
   p += dot(p, p.zyx + 31.32);
@@ -394,6 +399,7 @@ const TANK_LIGHT = /* glsl */ `
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
+  float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
     // filtering: the zones' borders ramp over a texel; the third tone always lies inside the
@@ -404,6 +410,8 @@ const TANK_LIGHT = /* glsl */ `
     tankPaint = mix(tankPaint, uCamo2, smoothstep(${CAMO_EDGE[2]}, ${CAMO_EDGE[3]}, mask.r));
     tankPaint *= mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g);
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
+    markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
+    markedWear = mask.b * ${WEAR_SHARE};
     if (uNumber >= 0.0 && vTankPlate.x >= 0.0) {
       // The unit number: slot 0 the hundreds (left as seen from in front), 2 the ones; the accent
       // colour at 90 % over the paint, times A for a clean plate edge.
@@ -414,6 +422,7 @@ const TANK_LIGHT = /* glsl */ `
     }
   }
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (uFlag - 1.0);
+  if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
   {
     float soot = 0.0;

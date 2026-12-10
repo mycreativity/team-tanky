@@ -57,12 +57,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as kit  # noqa: E402
 import tanks  # noqa: E402  (the shaders and the side paint)
 import shapes  # noqa: E402  (bevelled boxes, lofts, turned shapes, tubes)
+import paint_mask  # noqa: E402  (UVs and the paint mask PNG of every model)
 
 Geo, add_hull, box_at, board = kit.Geo, kit.add_hull, kit.box_at, kit.board
 hexc, lerp, mul3 = kit.hexc, kit.lerp, kit.mul3
 UP = kit.UP
 paint, metal, glow, cyl = tanks.paint, tanks.metal, tanks.glow, tanks.cyl
 P_PAINT, P_GROUND, P_FIT, P_METAL = 0, 1, 4, 5
+P_MARKED = paint_mask.MARKED_PART  # 7: metal in its own colour that takes the mask's markings and wear (the yellow crane)
 
 OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "buildings")
@@ -336,7 +338,7 @@ def level2(far):
     lite, mt = metal(tanks.METAL_LIGHT), metal(tanks.METAL)
     yel = metal(MARKING, 0.7)
     # the crane mast (its lattice is for the mask) out of the annex roof's back corner
-    block(g, [(ANNEX_TOP - 0.1, 0.32, 0.32, mx, my), (MAST_TOP, 0.2, 0.2, mx, my)], P_METAL, yel, 0.0 if far else 0.08, 1)
+    block(g, [(ANNEX_TOP - 0.1, 0.32, 0.32, mx, my), (MAST_TOP, 0.2, 0.2, mx, my)], P_MARKED, yel, 0.0 if far else 0.08, 1)
     # the rocket rack on the hangar roof: a rail, two cradles, three tubes leaning forward (a Scorpion's, for show)
     rx = -1.0
     base = roof_z(rx)
@@ -383,13 +385,13 @@ def crane_arm(far):
     mt = metal(tanks.METAL)
     shapes.revolve(g, (px, py, pz), UP, [(0.4, 0.0), (0.4, 0.14), (0.34, 0.2)], 10 if far else 16, P_METAL, mt)
     jib = [(0.2, 0.2, 0.24, 0.52), (9.0, 0.12, 0.14, 0.58)]
-    shapes.loft(g, x_rings(jib, 8, 4.0, (px, py, pz)), P_METAL, yel)
-    (box_at if far else shapes.bevel_box)(g, (px - 1.1, py, pz + 0.55), (1.8, 0.34, 0.26), P_METAL, yel)
+    shapes.loft(g, x_rings(jib, 8, 4.0, (px, py, pz)), P_MARKED, yel)
+    (box_at if far else shapes.bevel_box)(g, (px - 1.1, py, pz + 0.55), (1.8, 0.34, 0.26), P_MARKED, yel)
     (box_at if far else shapes.bevel_box)(g, (px - 1.75, py, pz + 0.3), (0.7, 0.7, 0.8), P_METAL, metal(CONCRETE_DARK))  # counterweight
     if far:
         return g
-    shapes.bevel_box(g, (px - 0.1, py, pz + 0.55), (0.9, 0.8, 0.7), P_METAL, yel, bevel=0.07)  # the machinery house
-    shapes.bevel_box(g, (px, py, pz + 1.3), (0.24, 0.24, ARM_PEAK - 0.75), P_METAL, yel, bevel=0.04)  # the peak
+    shapes.bevel_box(g, (px - 0.1, py, pz + 0.55), (0.9, 0.8, 0.7), P_MARKED, yel, bevel=0.07)  # the machinery house
+    shapes.bevel_box(g, (px, py, pz + 1.3), (0.24, 0.24, ARM_PEAK - 0.75), P_MARKED, yel, bevel=0.04)  # the peak
     for end in ((px + 6.0, py, pz + 0.72), (px - 1.95, py, pz + 0.72)):
         shapes.tube(g, (px, py, pz + ARM_PEAK - 0.08), end, 0.03, 6, P_METAL, mt)
     shapes.revolve(g, (px + 9.0, py - 0.16, pz + 0.55), (0, 1, 0), [(0.18, 0.0), (0.18, 0.32)], 12, P_METAL, mt, cap_bottom=True)
@@ -427,9 +429,17 @@ def build(far):
 _BUILT = {}
 
 
+def workshop_geos(b):
+    """The Workshop's geometries (one model's near or far), in a fixed order: base, lvl2, the arm, the doors."""
+    return [b["base"], b["lvl2"]] + ([b["arm"]] if b["arm"] is not None else []) + [dg for _, dg, _ in b["doors"]]
+
+
 def built(far):
+    """build(far), once; near and far are built together and unwrapped into the mask's two regions (paint_mask.unwrap)."""
     if far not in _BUILT:
-        _BUILT[far] = build(far)
+        for f, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
+            _BUILT[f] = build(f)
+            paint_mask.unwrap(workshop_geos(_BUILT[f]), region)
     return _BUILT[far]
 
 
@@ -590,21 +600,88 @@ def rocket_head(far):
     return g
 
 
+# ---- the paint masks (paint_mask.py): camo, markings (G) and wear (B) per model, in the model's frame (Blender axes) ----
+
+LINE_G, RIM_G, SIGN_G, BOLT_G, STENCIL_G = paint_mask.LINE_G, paint_mask.RIM_G, paint_mask.SIGN_G, paint_mask.BOLT_G, paint_mask.STENCIL_G
+NONE_G, SLAT_G = paint_mask.NONE_G, paint_mask.SLAT_G
+
+
+def _chevron_g(u, v, half=0.22, depth=0.13, arm=0.04):
+    """SIGN_G on a chevron pointing along +u (the tactical sign, as on the tanks), centred at (0, 0); None off it."""
+    if abs(v) < half and -depth < u < depth and abs(u + abs(v) * 0.75 - depth * 0.35) < arm:
+        return SIGN_G
+    return None
+
+
+def _gun_marks(p, n, part, texel):
+    """The Badger's head: the cast turret's parting line round its widest point, a bolt ring on the collar, the
+    chevron on each side, pointing forward."""
+    if part != P_PAINT:
+        return NONE_G
+    x, y, z = p.x - GUN_PIVOT[0], p.y, p.z - GUN_PIVOT[2]
+    if abs(n.z) < 0.6 and -1.25 < x < 0.95 and abs(z - 0.86) < 0.012 + 0.5 * texel:
+        return LINE_G
+    r = math.hypot(x, y)
+    if z < 0.2 and abs(r - 1.06) < 0.02 and abs(n.z) < 0.5 and texel < 0.02:  # near only: bolts every 15 cm round the collar
+        if abs(z - 0.1) < 0.025 and (math.atan2(y, x) * 1.06 / 0.15) % 1.0 < 0.25:
+            return BOLT_G
+    if abs(n.y) > 0.8:
+        g = _chevron_g(x + 0.25, z - 0.82)
+        if g is not None:
+            return g
+    return NONE_G
+
+
+def _rocket_marks(p, n, part, texel):
+    """The Hornet pod: two seams across it, a square hatch on its top at the back, the chevron on each side, pointing
+    forward; the sight's lid outlined."""
+    if part != P_PAINT:
+        return NONE_G
+    x, y, z = p.x - ROCKET_PIVOT[0], p.y, p.z - ROCKET_PIVOT[2]
+    if z > 1.4:  # the sight box's lid: its outline
+        d = max(abs(x + 0.3) - 0.19, abs(y - 0.55) - 0.16)
+        return RIM_G if n.z > 0.7 and -0.025 < d <= 0.0 else NONE_G
+    w = 0.012 + 0.5 * texel
+    if any(abs(x - sx) < w for sx in (0.1, 0.95)) and -0.75 < z < 1.2:
+        return LINE_G
+    if n.z > 0.7:
+        g = paint_mask._hatch(x + 0.25, y + 0.42, 0.24, 0.22)
+        if g is not None:
+            return g
+    if abs(n.y) > 0.8:
+        g = _chevron_g(x - 0.5, z - 0.45)
+        if g is not None:
+            return g
+    return NONE_G
+
+
+# camo: the tanks' blotches at a turret's scale (patches about a metre), thresholds calibrated once on the near model's
+# painted area for about 37 / 37 / 26 % (as tanks: paint_mask.CAMO)
+paint_mask.CAMO.update({
+    "turret_gun": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.329, "t3": 0.426, "ring": 0.03, "seed": 151},
+    "turret_rocket": {"style": "blotch", "freq": 0.75, "warp": 0.45, "t2": 0.453, "t3": 0.520, "ring": 0.03, "seed": 163},
+})
+paint_mask.MARKS.update({"turret_gun": _gun_marks, "turret_rocket": _rocket_marks})
+paint_mask.WEAR.update({"turret_gun": (0.06, 0.75), "turret_rocket": (0.06, 0.75)})  # chips up to 6 cm, B at 3/4: subtler than a tank's
+
+
 _TBUILT = {}
 
 
 def turret_built(name):
     """(base, head, pivot) geometries of the model `turret_gun` / `turret_rocket` (with a `_far` suffix for the lump)."""
-    if name not in _TBUILT:
-        far = name.endswith("_far")
-        rocket = name.startswith("turret_rocket")
-        base = Geo()
-        turret_base(base, far, rocket)
-        head = (rocket_head if rocket else gun_head)(far)
-        kit.finalize([base, head], FLOOR, 2.0)
-        for x in (base, head):
-            tanks.unjitter(x, every=True)
-        _TBUILT[name] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
+    if name not in _TBUILT:  # near and far together, unwrapped into the mask's two regions
+        model = name.replace("_far", "")
+        rocket = model == "turret_rocket"
+        for far, region in ((False, paint_mask.NEAR_REGION), (True, paint_mask.FAR_REGION)):
+            base = Geo()
+            turret_base(base, far, rocket)
+            head = (rocket_head if rocket else gun_head)(far)
+            kit.finalize([base, head], FLOOR, 2.0)
+            for x in (base, head):
+                tanks.unjitter(x, every=True)
+            paint_mask.unwrap([base, head], region)
+            _TBUILT[model + ("_far" if far else "")] = (base, head, Vector(ROCKET_PIVOT if rocket else GUN_PIVOT))
     return _TBUILT[name]
 
 
@@ -612,6 +689,24 @@ def turret_objects(name, colours=None):
     base, head, pivot = turret_built(name)
     mk = (lambda n, g, o=Vector((0, 0, 0)): tanks.make_object_painted(n, g, o, colours)) if colours else (lambda n, g, o=Vector((0, 0, 0)): kit.make_object(n, g, o))
     return [mk("base", base), mk("head", head, pivot)]
+
+
+WHITE_PAINT = (1.0, 1.0, 1.0)  # the painted parts' colour under a mask material (it paints them)
+CHECK_TINTS = ("bluegrey", "redbrown")  # tanks.MASK_TINTS for the check images of side 0 and side 1
+
+
+def unpainted(colours):
+    """A side's colours with the paint white: the mask material (tanks.mask_material) paints the painted parts."""
+    return (WHITE_PAINT,) + tuple(colours[1:])
+
+
+def masked(objs, model, tint, plates=False):
+    """`objs` (of `model`) drawn with its mask in `tint` (tanks.MASK_TINTS; check images only, never exported)."""
+    mat = tanks.mask_material(model, tint, plates=plates)
+    for o in objs:
+        if o.type == "MESH":
+            o.data.materials[0] = mat
+    return objs
 
 
 def verify(names=None):
@@ -640,7 +735,7 @@ def verify(names=None):
         if info["materials"] != 1 or info["textures"]:
             problems.append("materials %d, textures %d" % (info["materials"], info["textures"]))
         for mname, mi in sorted(meshes.items()):
-            if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART"}:
+            if mi["attrs"] != {"POSITION", "NORMAL", "COLOR_0", "_PART", "TEXCOORD_0", "TEXCOORD_1"}:
                 problems.append("%s attributes %s" % (mname, sorted(mi["attrs"])))
         print("%-16s %6d  %s%s" % (name, info["tris"], ", ".join("%s %d" % (k, v["tris"]) for k, v in sorted(meshes.items())),
                                    ("  !! " + ", ".join(problems)) if problems else ""))
@@ -654,13 +749,13 @@ def render_checks(cam):
     gn = bpy.data.objects.get("ground")
     for lvl in (1, 2):
         for s, colours in enumerate(sides):
-            objs = objects(False, colours, lvl2=lvl == 2, arm=lvl == 2)
+            objs = masked(objects(False, unpainted(colours), lvl2=lvl == 2, arm=lvl == 2), "workshop", CHECK_TINTS[s])
             bpy.context.view_layer.update()
             kit.frame_camera(cam, objs, elevation=35, res=(1200, 800), margin=1.1)
             kit.render(os.path.join(SHOT_DIR, "workshop_l%d_side%d.png" % (lvl, s)))
             kit.remove_objects(objs)
-    near = objects(False, sides[0])
-    far = objects(True, sides[0])
+    near = masked(objects(False, unpainted(sides[0])), "workshop", CHECK_TINTS[0])
+    far = masked(objects(True, unpainted(sides[0])), "workshop", CHECK_TINTS[0])
     for o in near:
         o.location.x -= 12
     for o in far:
@@ -670,7 +765,7 @@ def render_checks(cam):
     kit.render(os.path.join(SHOT_DIR, "workshop_near_far.png"))
     kit.remove_objects(near + far)
     for lvl in (1, 2):  # at the game camera
-        objs = objects(False, sides[0], lvl2=lvl == 2, arm=lvl == 2)
+        objs = masked(objects(False, unpainted(sides[0]), lvl2=lvl == 2, arm=lvl == 2), "workshop", CHECK_TINTS[0])
         for width in (60, 130):
             kit.game_camera(cam, (0.0, 0.0, 0.0), float(width), res=(1688, 780))
             kit.render(os.path.join(SHOT_DIR, "game_l%d_w%d.png" % (lvl, width)))
@@ -680,7 +775,8 @@ def render_checks(cam):
 
 
 def render_ui(cam):
-    """The build card's picture: assets/ui/building_workshop.png, 160 x 100, transparent, level 1, neutral steel paint."""
+    """The build card's picture: assets/ui/building_workshop.png, 160 x 100, transparent, level 1, the neutral steel paint with
+    the mask's camo, markings and wear in steel tones (tanks.MASK_TINTS "steel", as the tanks' buy pictures)."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
     os.makedirs(UI_DIR, exist_ok=True)
@@ -689,7 +785,7 @@ def render_ui(cam):
     if ground is not None:
         ground.hide_render = True
     try:
-        objs = objects(False, tanks.NEUTRAL_SIDE, lvl2=False, arm=False)
+        objs = masked(objects(False, unpainted(tanks.NEUTRAL_SIDE), lvl2=False, arm=False), "workshop", "steel")
         kit.frame_camera(cam, objs, elevation=30, res=(160, 100), margin=1.04)
         kit.render(os.path.join(UI_DIR, "building_workshop.png"))
         kit.remove_objects(objs)
@@ -701,7 +797,8 @@ def render_ui(cam):
 
 
 def render_turret_ui(cam):
-    """The build cards' pictures: assets/ui/building_<kind>.png, 160 x 100, transparent, neutral steel paint."""
+    """The build cards' pictures: assets/ui/building_<kind>.png, 160 x 100, transparent, the neutral steel paint with the
+    mask in steel tones."""
     sc = bpy.context.scene
     ground = bpy.data.objects.get("ground")
     os.makedirs(UI_DIR, exist_ok=True)
@@ -711,7 +808,7 @@ def render_turret_ui(cam):
         ground.hide_render = True
     try:
         for name, kind in TURRETS.items():
-            objs = turret_objects(name, tanks.NEUTRAL_SIDE)
+            objs = masked(turret_objects(name, unpainted(tanks.NEUTRAL_SIDE)), name, "steel")
             kit.frame_camera(cam, objs, elevation=28, res=(160, 100), margin=1.06)
             kit.render(os.path.join(UI_DIR, "building_%s.png" % kind))
             kit.remove_objects(objs)
@@ -726,12 +823,13 @@ def render_turret_checks(cam):
     sides = tanks.side_colours()
     for name in TURRETS:
         for s, colours in enumerate(sides):
-            objs = turret_objects(name, colours)
+            objs = masked(turret_objects(name, unpainted(colours)), name, CHECK_TINTS[s])
             bpy.context.view_layer.update()
             kit.frame_camera(cam, objs, elevation=32, res=(1000, 700), margin=1.15)
             kit.render(os.path.join(SHOT_DIR, "%s_side%d.png" % (name, s)))
             kit.remove_objects(objs)
-        near, far = turret_objects(name, sides[0]), turret_objects(name + "_far", sides[0])
+        near = masked(turret_objects(name, unpainted(sides[0])), name, CHECK_TINTS[0])
+        far = masked(turret_objects(name + "_far", unpainted(sides[0])), name, CHECK_TINTS[0])
         for o in near:
             o.location.x -= 4
         for o in far:
@@ -757,7 +855,7 @@ def model_objects(model, far, colours=None):
 def save_blend(path, models, cam=None):
     """A .blend of `models` for a look in Blender: per model the near model (left) and the far one (right) in the side 0 paint,
     a row per model, the 3D views in solid shading with the vertex colours shown. With `cam`, a render of the step next to it
-    (the same name, .png) from the three-quarter front."""
+    (the same name, .png) from the three-quarter front, with the mask (the bluegrey check tint)."""
     sides = tanks.side_colours()
 
     def place(prefix, turn):
@@ -765,7 +863,7 @@ def save_blend(path, models, cam=None):
         for model in models:
             gap = 11.0 if model == "workshop" else 3.5
             for far, dx in ((False, -gap), (True, gap)):
-                row = model_objects(model, far, sides[0])
+                row = masked(model_objects(model, far, unpainted(sides[0])), model, CHECK_TINTS[0]) if turn else model_objects(model, far, sides[0])
                 for o in row:  # turned to show the front three-quarter (as the tanks' renders)
                     o.name = "%s%s_%s_%s" % (prefix, model, "far" if far else "near", o.name)
                     tip = -PITCH if o.name.endswith("_head") else 0.0  # nose up about the head's pivot (the trunnion)
@@ -795,19 +893,42 @@ def save_blend(path, models, cam=None):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path))
 
 
+def mask_path(model):
+    """assets/models/<model>_mask.png: one paint mask covers a model's near and far (paint_mask.py)."""
+    return os.path.join(OUT_DIR, model + "_mask.png")
+
+
+def model_geos(model, far):
+    """The unwrapped geometries of `model` (workshop, turret_gun, turret_rocket), near or far."""
+    if model == "workshop":
+        return workshop_geos(built(far))
+    base, head, _ = turret_built(model + ("_far" if far else ""))
+    return [base, head]
+
+
+def bake_masks(models):
+    """The paint mask of every model in `models` (mask_path) and its channels side by side for a look
+    (shots/buildings/<model>_mask_channels.png)."""
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    for model in models:
+        img = paint_mask.bake_mask(model_geos(model, False), model_geos(model, True), model, mask_path(model))
+        paint_mask.write_preview(os.path.join(SHOT_DIR, model + "_mask_channels.png"), img)
+
+
 def run(cam=None, render=None, models=None):
     render = kit.RENDER if render is None else render
     models = MODELS if models is None else models
     os.makedirs(OUT_DIR, exist_ok=True)
+    bake_masks(models)
     if "workshop" in models:
         for far in (False, True):
             objs = objects(far)
-            kit.export(objs, os.path.join(OUT_DIR, "workshop%s.glb" % ("_far" if far else "")))
+            kit.export(objs, os.path.join(OUT_DIR, "workshop%s.glb" % ("_far" if far else "")), texcoords=True)
             kit.remove_objects(objs)
     for name in NAMES:
         if name.startswith("turret_") and name.replace("_far", "") in models:
             objs = turret_objects(name)
-            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"))
+            kit.export(objs, os.path.join(OUT_DIR, name + ".glb"), texcoords=True)
             kit.remove_objects(objs)
     ok = verify([n for n in NAMES if n.replace("_far", "") in models])
     if render:

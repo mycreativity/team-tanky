@@ -291,13 +291,14 @@ test('tanks: no faction models are left', () => {
   }
 });
 
-test('base: base_hq (near and far) is the base node plus the launcher node in the kit format, its footprint BASE_HQ, near and far boxes alike', () => {
+test('base: base_hq (near and far) is the base node plus the launcher node (yaw) with its head (pitch) in the kit format with the mask\'s texture coordinates, its footprint BASE_HQ, near and far boxes alike', () => {
   const near = model('base_hq'), far = model('base_hq_far');
   for (const [name, m, limit] of [['base_hq', near, 5250], ['base_hq_far', far, 700]]) {
-    assert.deepEqual(Object.keys(m.nodes), ['base', 'launcher'], `${name} nodes`);
+    assert.deepEqual(Object.keys(m.nodes).sort(), ['base', 'launcher', 'launcher_head'], `${name} nodes`);
+    assert.equal(m.nodes.launcher_head.parent, 'launcher', `${name}: the head tips on the launcher`);
     assert.equal(m.materials, 1, `${name} materials`);
     assert.equal(m.textures, 0, `${name} textures`);
-    for (const n of ['base', 'launcher']) for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES, `${name} ${n} attributes`);
+    for (const n of ['base', 'launcher', 'launcher_head']) for (const a of m.nodes[n].mesh.attributes) assert.deepEqual(a, ATTRIBUTES_MASKED, `${name} ${n} attributes`);
     assert.ok(m.tris <= limit, `${name}: ${m.tris} triangles`);
     console.log(`# ${name}: ${m.tris} triangles`);
   }
@@ -324,13 +325,20 @@ test('turrets: the barrel tips of the models are where the view draws building s
   assert.equal(barrelTip({ x: 0, y: 0, z: 0 }, 'hq'), null, 'no target: no tip');
   assert.equal(barrelTip({ x: 0, y: 0, z: 0, to: { x: 1, y: 0, z: 0 } }, 'light'), null, 'a tank has no tip offset');
   assert.ok(Math.abs(level.x - BARREL.gun) < 1e-9 && level.y === 0 && Math.abs(level.z) < 1e-9, 'a gun points level along the shot, whatever the arc');
-  assert.ok(up.y > 1.06 && up.x < BARREL.rocket, 'a rocket tips up with its launch pitch, the HQ launcher stands higher');
+  const { HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
+  assert.ok(up.y > HQ_LAUNCHER_RAISE && up.x < BARREL.hq, 'a rocket tips up with its launch pitch from the HQ launcher\'s tubes');
 });
 
-test('base: the HQ launcher is drawn HQ_LAUNCHER_RAISE above where the sim starts its rockets (model launcher node + trunnion 2.25 + tube 0.45 - RULES.hq.defence.muzzleHeight)', async () => {
-  const { HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
-  const pivot = model('base_hq').nodes.launcher.world[1];
-  assert.ok(Math.abs(pivot + 2.25 + 0.45 - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `launcher pivot ${pivot.toFixed(2)} m, raise ${HQ_LAUNCHER_RAISE}`);
+test('base: the HQ launcher\'s tube mouths are where the view draws its rockets from: BARREL.hq forward of the yaw axis, HQ_LAUNCHER_RAISE above the sim\'s RULES.hq.defence.muzzleHeight (level, at rest)', async () => {
+  const { BARREL, HQ_LAUNCHER_RAISE } = await import('../src/render/combat_fx.js');
+  const m = model('base_hq'), head = m.nodes.launcher_head;
+  assert.ok(Math.abs(head.world[0] - m.nodes.launcher.world[0]) < 1e-4 && Math.abs(head.world[2] - m.nodes.launcher.world[2]) < 1e-4, 'the trunnion is over the yaw axis');
+  const tip = head.mesh.max[0] - head.world[0];
+  assert.ok(Math.abs(tip - BARREL.hq) <= 0.1, `tube mouths ${tip.toFixed(2)} m forward, view ${BARREL.hq}`);
+  // the mouths: the head's triangles at its front, their mean height in the model
+  const front = nodeTriangles('base_hq', 'launcher_head').filter((t) => t.p.every((p) => p[0] > tip - 0.05));
+  const y = front.reduce((a, t) => a + t.p.reduce((b, p) => b + p[1], 0) / 3, 0) / front.length + head.world[1];
+  assert.ok(Math.abs(y - RULES.hq.defence.muzzleHeight - HQ_LAUNCHER_RAISE) <= 0.06, `tube mouths ${y.toFixed(2)} m up, raise ${HQ_LAUNCHER_RAISE}`);
 });
 
 // the grilles to look for per kind: boxes inside the slats (off the frame), glTF axes (x forward, y up, z = -Blender y)

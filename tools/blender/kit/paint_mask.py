@@ -47,6 +47,7 @@ FAR_REGION = (0, 384, 512, 512)
 DEAD_PARTS = {1, 4, 5, 6}  # tracks and wheels, fittings, bare metal, the accent: the shader reads the mask on the
 # painted parts (0, 2, 3) only, so these get no texels of their own
 DEAD_BLOCK = 4  # the side of their shared block in pixels
+MARKED_PART = 7  # the buildings' metal in its own colour that takes markings and wear (G, B) but no camo (R 0); no tank has it
 PAD = 2  # empty pixels round every island (filled by dilation)
 DILATE = 4  # passes of one pixel each
 
@@ -717,15 +718,19 @@ CHIP_R = 0.075  # metres: the largest chip's reach from an edge (two texels near
 CHIP_B, STREAK_B = 210, 70
 
 
-def _chip(p, segs):
-    """1 where paint is chipped off at `p`: within a hash-noise radius (0 to CHIP_R) of a sharp edge."""
+# Per kind (the buildings): (the chips' largest reach from an edge in metres, B's scale); a kind not listed: (CHIP_R, 1)
+WEAR = {}
+
+
+def _chip(p, segs, reach=CHIP_R):
+    """1 where paint is chipped off at `p`: within a hash-noise radius (0 to `reach`, CHIP_R) of a sharp edge."""
     d = min((_seg_dist(p, a, b) for a, b in segs), default=1e9)
-    if d >= CHIP_R:
+    if d >= reach:
         return 0.0
-    return 1.0 if d < CHIP_R * kit.smooth(0.45, 0.85, kit.vnoise(p, 6.0, 301)) else 0.0
+    return 1.0 if d < reach * kit.smooth(0.45, 0.85, kit.vnoise(p, 6.0, 301)) else 0.0
 
 
-def _wear(p, n, segs, part, nmode, step):
+def _wear(p, n, segs, part, nmode, step, reach=CHIP_R):
     """B: chipped paint along sharp edges and faint streaks down the vertical faces. The chips'
     coverage is supersampled 4 x 4 where a chip's edge crosses the texel (`step`: the 3D steps of
     one pixel), so they come out as soft round flakes, not texel squares. Bevel bands (nmode
@@ -734,13 +739,13 @@ def _wear(p, n, segs, part, nmode, step):
         return 0
     chip = 0.0
     if segs and nmode != "soft":
-        chip = _chip(p, segs)
+        chip = _chip(p, segs, reach)
         if step is not None:
             dx, dy = step
-            corners = [_chip(p + dx * sx + dy * sy, segs) for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))]
+            corners = [_chip(p + dx * sx + dy * sy, segs, reach) for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))]
             if any(c != chip for c in corners):
                 offs = [(k + 0.5) / 4.0 - 0.5 for k in range(4)]
-                chip = sum(_chip(p + dx * sx + dy * sy, segs) for sx in offs for sy in offs) / 16.0
+                chip = sum(_chip(p + dx * sx + dy * sy, segs, reach) for sx in offs for sy in offs) / 16.0
     streak = 0.0
     if abs(n.z) < 0.35:
         q = Vector((p.x * 5.0, p.y * 5.0, p.z * 0.7))
@@ -795,9 +800,13 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     part = int(round(geo.part[geo.f[i][0]]))
     if geo.nmode[i] == "plate":  # the number plate: plain base paint, no markings or wear under the digits
         return (0, NONE_G, 0, 255), p
-    r = _camo_r(p, kind, step)
+    r = 0 if part == MARKED_PART else _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
-    bl = _wear(p, n, sharp[i], part, geo.nmode[i], step)
+    if kind in WEAR:  # the buildings: their own chip reach, B scaled
+        reach, scale = WEAR[kind]
+        bl = int(round(scale * _wear(p, n, sharp[i], part, geo.nmode[i], step, reach)))
+    else:
+        bl = _wear(p, n, sharp[i], part, geo.nmode[i], step)
     return (r, g, bl, 0), p
 
 
