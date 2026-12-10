@@ -129,7 +129,7 @@
 //            real start time (drawn down at once). A spectator, and everyone after the result, gets all of them. A page
 //            from before the field reads none; an older server sends none (decodeFull: an empty list)
 //   result   null | {winner: 0 | 1 | null, reason}
-//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
+//   stats    [side 0, side 1] (a player's enemy entry is null until the match has a result, its own lacks destroyed and hits until then: story 01, no count of kills in the fog), each {destroyed, lost, shots, hits, bought, salvaged} (src/sim/stats.js): in every full state, and on the 'ended'
 //            event of the snap that ends the match, so both players and a page reconnecting
 //            at the end read the same numbers. Null from a match without them (an older
 //            server: the page then shows no table)
@@ -158,9 +158,11 @@ import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js
  * The version of these messages. 2 (issue #32): money is x1000 (a Jackal 100000, shown as 100K). 3 (feat/smooth-units, merged
  * with #32): also the Scorpion (story 01: the tank tuple's deploy and unfold, routes' reload and fire, the 'fire' and 'deploy'
  * orders) and the tank tuple's serial (Task 9, the number on the plates). Bump it whenever a page from before the change would
- * misread a message; the server seats only a hello with the same `v`, and a page welcomed by another reloads.
+ * misread a message; the server seats only a hello with the same `v`, and a page welcomed by another reloads. 4 (story 01, owner
+ * decision of 9 December 2026): a fire order at fogged ground is refused 'fog' and a pending one dropped with the event 'fireLost';
+ * a page of 3 would aim anywhere and not say why, so it reloads.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -289,7 +291,12 @@ function clock(match) {
 /** The statistics as sent (see the header), or null. */
 function statsOf(match, side = null) {
   if (!Array.isArray(match.stats)) return null;
-  return match.stats.map((s, i) => !match.result && (side === 0 || side === 1) && i !== side ? null : ({ destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
+  const mid = !match.result && (side === 0 || side === 1);
+  // Mid-match a player's own `destroyed` and `hits` would count kills and hits it cannot see (a Scorpion volley into the fog,
+  // story 01; splash): they come with the result only (the end card is their only reader).
+  return match.stats.map((s, i) => (mid && i !== side ? null : mid
+    ? { lost: s.lost, shots: s.shots, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }
+    : { destroyed: s.destroyed, lost: s.lost, shots: s.shots, hits: s.hits, bought: s.bought ?? 0, salvaged: s.salvaged ?? 0 }));
 }
 
 /** A build record as sent: {queue, left, ready}, or null. */

@@ -61,8 +61,8 @@
 // story 09) the same, by orderPlace (which runs canPlace with the connectivity check); refused: {type: 'refused', reason, place: kind, x, z}.
 // The Workshop upgrade ({type: 'upgrade'}, story 06) too, by orderUpgrade; refused: {type: 'refused', reason, upgrade: 'workshop'} (not
 // `place`: the page would take that for a refused placement and reopen placement mode).
-// Story 01, the Scorpion: {type: 'fire', ids, x, z} by orderFire (the point anywhere on the island, also under the fog: the order says
-// nothing about what stands there), refused 'island' | 'range' as {type: 'refused', reason, fire: true, x, z}; {type: 'deploy', ids, on}
+// Story 01, the Scorpion: {type: 'fire', ids, x, z} by orderFire (the point on the island, in the side's own vision right now, between
+// minRange and range: the refusal tells only what the player knows), refused 'island' | 'fog' | 'range' as {type: 'refused', reason, fire: true, x, z}; {type: 'deploy', ids, on}
 // by orderDeploy, never answered. The welcome carries `protocol` (PROTOCOL_VERSION): a page with another one reloads.
 //
 // Snapshots: every SNAP_EVERY steps while playing, one per seated connection, with the events
@@ -402,9 +402,9 @@ export function createLobby({
     else if (o.type === 'upgrade') {
       const r = orderUpgrade(match, c.side);
       if (!r.ok) send(conn, { type: 'refused', reason: r.reason, upgrade: 'workshop' });
-    } else if (o.type === 'fire') { // story 01: a Scorpion volley at a ground point, also under the fog (artillery.js checks island and range)
+    } else if (o.type === 'fire') { // story 01: a Scorpion volley at a ground point its side sees now (artillery.js checks island, fog and range)
       const r = orderFire(match, c.side, o.ids, o.x, o.z);
-      if (!r.ok && (r.reason === 'island' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, x: o.x, z: o.z });
+      if (!r.ok && (r.reason === 'island' || r.reason === 'fog' || r.reason === 'range')) send(conn, { type: 'refused', reason: r.reason, fire: true, x: o.x, z: o.z });
     } else if (o.type === 'deploy') orderDeploy(match, c.side, o.ids, o.on);
     else if (o.type === 'place') { // canPlace with the connectivity check runs inside orderPlace: the server validates every placement
       const r = orderPlace(match, c.side, o.kind, o.x, o.z);

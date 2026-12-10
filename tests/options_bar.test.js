@@ -49,13 +49,15 @@ test('a tap toggles to the opposite of the current state for all applicable ids'
   assert.equal(toggleTarget(on), false);
 });
 
-test('the Scorpion (story 01): [Deploy] on while deploying or deployed, [Fire] on in aim mode; its line; the Rocket rack on a level-2 Workshop', () => {
+test('the Scorpion (story 01): [Deploy] on while deploying or deployed and then labelled [Fold], [Fire] on in aim mode; its line; the Rocket rack on a level-2 Workshop', () => {
   const arty = (id, deploy, extra = {}) => ({ id, kind: 'artillery', hp: RULES.artillery.hp, deploy, unfold: 0, reload: 0, fire: null, ...extra });
   const ids = (b) => b.map((x) => x.id);
   assert.deepEqual(ids(optionButtons([arty(1, 0), light(2)])), ['deploy', 'fire']);
   assert.equal(optionButtons([arty(1, 0)])[0].on, false);
   assert.equal(optionButtons([arty(1, 2)])[0].on, true);
   assert.equal(optionButtons([arty(1, 1), arty(2, 0)])[0].on, false, 'one packed: off');
+  assert.deepEqual([0, 1, 2, 3].map((d) => optionButtons([arty(1, d)])[0].label), ['Deploy', 'Fold', 'Fold', 'Deploy'], 'the issue\'s [Deploy/Fold]: Fold while deploying or deployed, Deploy while packed or folding');
+  assert.equal(optionButtons([arty(1, 2), arty(2, 0)])[0].label, 'Deploy', 'one packed: Deploy');
   assert.equal(optionButtons([arty(1, 2)], OPTION_DEFS, { aiming: true })[1].on, true);
   assert.equal(optionButtons([arty(1, 2)], OPTION_DEFS, { aiming: false })[1].on, false);
   assert.deepEqual(optionButtons([arty(1, 2)])[1].ids, [1]);
@@ -63,7 +65,10 @@ test('the Scorpion (story 01): [Deploy] on while deploying or deployed, [Fire] o
   assert.equal(artilleryStatus(arty(1, 2)), 'Ready');
   assert.equal(artilleryStatus(arty(1, 2, { reload: 11.2 })), 'Reloading 12 s');
   assert.equal(artilleryStatus(arty(1, 3)), 'Folding');
-  assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap the ground');
+  assert.equal(artilleryStatus(arty(1, 2, { volley: { left: 1 } })), 'Firing');
+  assert.equal(artilleryStatus(arty(1, 2), true), 'Aim: tap ground you see');
+  assert.equal(artilleryStatus(arty(1, 2), true, 'Scout it first: fire only at ground you see'), 'Scout it first: fire only at ground you see', 'a refused tap\'s reason');
+  assert.equal(artilleryStatus(arty(1, 2), false, 'x'), 'Ready', 'only while aiming');
   assert.equal(artilleryStatus(light(1)), '');
   const ws = (level, upgrade = 0) => ({ id: 9, kind: 'workshop', building: true, level, built: 1, upgrade });
   assert.deepEqual(optionButtons([ws(1)]).map((b) => [b.id, b.label]), [['upgrade', `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`]]);

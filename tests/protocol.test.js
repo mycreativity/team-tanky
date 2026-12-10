@@ -155,11 +155,13 @@ test('the statistics ride in every full state and with the result in the snap th
   match.stats[0] = { destroyed: 2, lost: 1, shots: 14, hits: 9 };
   match.stats[1] = { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3 };
   const want = [{ destroyed: 2, lost: 1, shots: 14, hits: 9, bought: 0, salvaged: 0 }, { destroyed: 1, lost: 2, shots: 11, hits: 4, bought: 3, salvaged: 0 }];
-  // during the match a player gets its own entry only (fog of war), a spectator both
-  assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, [want[0], null]);
-  assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, [null, want[1]]);
+  // during the match a player gets its own entry only (fog of war), without destroyed and hits (they would count kills and
+  // hits in the fog, story 01's Scorpion), a spectator both in full
+  const own = ({ destroyed, hits, ...rest }) => rest;
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, [own(want[0]), null]);
+  assert.deepEqual(decodeFull(wire(encodeFull(match, 1))).stats, [null, own(want[1])]);
   assert.deepEqual(decodeFull(wire(encodeFull(match, null))).stats, want);
-  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'destroyed', 'hits', 'lost', 'salvaged', 'shots']);
+  assert.deepEqual(Object.keys(decodeFull(wire(encodeFull(match, 0))).stats[0]).sort(), ['bought', 'lost', 'salvaged', 'shots']);
   // with the result: the same numbers for both players, and the ending snap's 'ended' event carries them
   match.result = { winner: 0, reason: 'base' };
   assert.deepEqual(decodeFull(wire(encodeFull(match, 0))).stats, want);

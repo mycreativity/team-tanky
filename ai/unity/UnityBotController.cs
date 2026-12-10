@@ -3,13 +3,15 @@
 // Written against Unity Sentis 2.x (com.unity.sentis; in Unity 6.2+ the package is called Inference Engine, namespace
 // Unity.InferenceEngine: same calls). Import rts_bot.onnx into Assets and assign it to `modelAsset`.
 // Your game fills a BotFacts each macro tick (every 1.5 s) from what the bot's side sees; Decide() returns the action index.
-// Keep the constants below equal to the game's RULES (src/sim/rules.js) the model was trained with.
+// Keep the constants below equal to the game's RULES (src/sim/rules.js) the model was trained with. Schema version 2 (story 01): the
+// Scorpion's actions (BuyScorpion, FireVolley) and inputs come after the version-1 ones; FireVolley means: order your ready Scorpion to
+// fire at its target (src/sim/bot.js artyTarget: the largest seen enemy group, else the enemy HQ).
 using System;
 using System.Linq;
 using Unity.Sentis;
 using UnityEngine;
 
-public enum BotAction { Wait, BuyLight, BuyHeavy, BuySalvage, BuyBuggy, PlaceWorkshop, UpgradeWorkshop, PlaceGunTurret, PlaceRocketTurret, DefendBase, AttackEnemy, Scout }
+public enum BotAction { Wait, BuyLight, BuyHeavy, BuySalvage, BuyBuggy, PlaceWorkshop, UpgradeWorkshop, PlaceGunTurret, PlaceRocketTurret, DefendBase, AttackEnemy, Scout, BuyScorpion, FireVolley }
 
 /// <summary>What the bot's side knows this tick (src/sim/bot.js macroFacts). Times in match seconds; never seen = float.NegativeInfinity.</summary>
 public class BotFacts
@@ -24,6 +26,10 @@ public class BotFacts
     public float lastMacroAt = float.NegativeInfinity, defendUntil = float.NegativeInfinity, heavySeenAt = float.NegativeInfinity, buggyAt = float.NegativeInfinity;
     public float placeAt = float.NegativeInfinity, upgradeAt = float.NegativeInfinity;
     public bool placing, siteless, foeWsSeen, raiderNear, striking, strikeable = true, everSalvage, needsLevel2;
+    // Version 2 (story 01): the Scorpion.
+    public int ownArtillery, foeArtillery;                         // own live Scorpions; enemy Scorpions seen or remembered
+    public int artyReady;                                          // own Scorpions loaded, idle, safe and with a target in range
+    public bool artyGroup, noArtillery;                            // a ready one's target is a seen group; the bot plays without the Scorpion
 }
 
 public class UnityBotController : MonoBehaviour
@@ -38,6 +44,7 @@ public class UnityBotController : MonoBehaviour
     static readonly float[] Cost = { 100000, 250000, 150000, 60000 }; // light, heavy, salvage, buggy (issue #32: money x1000)
     static readonly bool[] AtWorkshop = { false, true, false, false };
     const float WorkshopCost = 300000, UpgradeCost = 200000, GunTurretCost = 150000, RocketTurretCost = 200000;
+    const float ArtilleryCost = 450000, RackCost = 200000, ArtyMax = 1, UpgradeFrom = 240; // story 01
 
     Worker worker;
     System.Random rng;
@@ -55,7 +62,7 @@ public class UnityBotController : MonoBehaviour
     static float B(bool v) => v ? 1 : 0;
     static bool Afford(float money, float cost) => money >= cost; // money is a whole number
 
-    /// <summary>The observation vector, ai/ai_schema.json order: 53 facts, then the 11 valid_* bits (Mask without Wait): 64 values.</summary>
+    /// <summary>The observation vector, ai/ai_schema.json order: 62 facts, then the 13 valid_* bits (Mask without Wait): 75 values.</summary>
     public static float[] Observe(BotFacts f, bool[] mask)
     {
         var v = new System.Collections.Generic.List<float> { f.money / 1000000, f.now / MatchTime };
@@ -76,6 +83,8 @@ public class UnityBotController : MonoBehaviour
         for (int k = 0; k < 4; k++) v.Add(B(Afford(free, Cost[k])));
         for (int k = 0; k < 4; k++) v.Add(B(Afford(free - Spare, Cost[k])));
         v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Spare >= UpgradeCost)); v.Add(B(free - Spare >= GunTurretCost)); v.Add(B(free - Spare >= RocketTurretCost));
+        v.Add(f.ownArtillery / ArtyMax); v.Add(f.foeArtillery / 2f); v.Add(B(f.artyReady > 0)); v.Add(B(Afford(free, ArtilleryCost)));
+        v.Add(B(free >= UpgradeCost + ArtilleryCost)); v.Add(B(free - Spare >= RackCost)); v.Add(B(f.hasWorkshop && f.wsLevel >= 3)); v.Add(Recently(f.now, f.threatAt, Recent)); v.Add(B(f.artyGroup));
         for (int i = 1; i < mask.Length; i++) v.Add(B(mask[i]));
         return v.Select(Clamp).ToArray();
     }
@@ -87,15 +96,18 @@ public class UnityBotController : MonoBehaviour
         bool room = f.pending == 0 && f.live + f.pending < UnitCap;
         bool Buy(int k) => room && Afford(free, Cost[k]) && (AtWorkshop[k] ? (f.hasWorkshop && f.wsBuilt >= 1 ? f.wsLevel : 0) >= 1 : f.hqHp > 0)
             && !(k == 2 && f.own[2] >= SalvageMax) && !(k == 3 && (f.own[3] >= BuggyMax || f.now < f.buggyAt));
+        bool upgradable = f.hasWorkshop && f.wsBuilt >= 1 && !f.wsUpgrading && f.now >= f.upgradeAt && f.now >= UpgradeFrom;
         bool Turret(float cost) => f.hqHp > 0 && f.turrets < TurretCap && free >= cost && f.now >= f.placeAt && !f.placing;
         return new[] {
             true, Buy(0), Buy(1), Buy(2), Buy(3),
             !f.hasWorkshop && f.hqHp > 0 && free >= WorkshopCost && f.now >= f.placeAt && !f.placing,
-            f.hasWorkshop && f.wsBuilt >= 1 && f.wsLevel == 1 && !f.wsUpgrading && f.needsLevel2 && free >= UpgradeCost && f.now >= f.upgradeAt,
+            upgradable && (f.wsLevel == 1 ? f.needsLevel2 && free >= UpgradeCost : f.wsLevel == 2 && f.ownArtillery > 0 && free >= RackCost), // level 2, or the Rocket rack
             Turret(GunTurretCost), Turret(RocketTurretCost),
             f.fighting > 0 && f.raiderNear && f.now < Mathf.Max(f.hqHurtAt, f.wsHurtAt) + DefendFor && f.now >= f.defendUntil,
             !f.striking && f.fighting >= 2 && f.strikeable,
             f.idleScouts > 0,
+            room && Afford(free, ArtilleryCost) && (f.hasWorkshop && f.wsBuilt >= 1 ? f.wsLevel : 0) >= 2 && !f.noArtillery && f.ownArtillery < ArtyMax,
+            !f.noArtillery && f.artyReady > 0,
         };
     }
 

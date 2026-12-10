@@ -58,7 +58,8 @@ test('moment lines: Workshop ready, and upgraded (wins); only for your side', ()
   assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'workshop' }], 0), 'workshopReady');
   assert.equal(workshopNews([{ type: 'finished', side: 0, kind: 'workshop' }, { type: 'upgraded', side: 0 }], 0), 'workshopUpgraded');
   assert.equal(workshopNews([{ type: 'upgraded', side: 1 }], 0), null);
-  assert.ok(TEXTS.lines.workshopReady && TEXTS.lines.workshopUpgraded);
+  assert.equal(workshopNews([{ type: 'upgraded', side: 0, level: 3 }], 0), 'rackReady', 'story 01: the Rocket rack');
+  assert.ok(TEXTS.lines.workshopReady && TEXTS.lines.workshopUpgraded && TEXTS.lines.rackReady);
 });
 
 test('the model: level 2 parts hidden at level 1, rising with the scaffold while upgrading, whole at level 2', () => {
