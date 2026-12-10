@@ -6,6 +6,7 @@ import { icon, panel, brackets, mark, wordmark, hudSurface, hudProps, dockProps,
 const SW = 844, SH = 390;
 // Where generated key art will go once it exists (art/brand-v2/img/<id>-keyart.jpg); until then the screenshot.
 import { existsSync } from 'node:fs';
+import { settingsSheet, debugSheet, SETTINGS_TABS } from './sheets.mjs';
 
 export function screensPage(doc, dir) {
   const c = dir.color;
@@ -136,6 +137,7 @@ export function screensPage(doc, dir) {
   // ---------------------------------------------------------------- 4 Settings
   {
     const s = screen('Settings', img('bg-base.jpg'), { dim: 0.55 });
+    if (dir.id === 'b') settingsSheet(doc, dir, s, SW, SH, 'Sound'); else {
     const sh = panel(doc, dir, s, SW - 380, 12, 368, 366, { name: 'Settings sheet', solid: true });
     T(dir.id === 'a' ? 'label' : 'display', 'Settings', { parent: sh, x: 20, y: 16, size: dir.id === 'a' ? 13 : dir.id === 'b' ? 28 : 24, color: dir.id === 'a' ? c.accent : c.text });
     icon(doc, dir, 'close', sh, 324, 16, { size: 24 });
@@ -154,7 +156,7 @@ export function screensPage(doc, dir) {
     row(232, 'Show frame rate', 'off');
     doc.use(lib.button, sh, 20, 300, { props: { Kind: 'Danger', State: 'Default' }, texts: { Label: 'Leave match' } });
     if (dir.id === 'c') T('text', 'The computer takes your side.', { parent: sh, x: 192, y: 314, size: 12, color: c['text-dim'] });
-  }
+  } }
 
   // ---------------------------------------------------------------- 5 End card
   {
@@ -185,7 +187,7 @@ export function screensPage(doc, dir) {
   if (dir.id === 'b') {
     howToPlay(doc, dir, screen('How to play · Controls', img('bg-base.jpg'), { dim: 0.72, slot: 6 }), 'controls');
     howToPlay(doc, dir, screen('How to play · Tanks', img('bg-base.jpg'), { dim: 0.72, slot: 7 }), 'tanks');
-    debugScreen(doc, dir, screen('Debug', img('bg-fight.jpg'), { slot: 8 }));
+    debugSheet(doc, dir, screen('Debug', img('bg-fight.jpg'), { slot: 8 }), SW, SH, 'Quality');
   }
 }
 
@@ -293,50 +295,6 @@ function howToPlay(doc, dir, s, tab) {
   }
 }
 
-// ---------------------------------------------------------------- Debug (src/ui/debug_panel.js, its rows)
-export const DEBUG_LAYERS = [['preset', ['low', 'medium', 'high'], 'high'], ['shadows', ['off', 'low', 'high'], 'high'], ['detail', ['off', 'low', 'high'], 'high'], ['effects', ['off', 'on'], 'on'],
-  ['textures', ['low', 'lite', 'medium', 'high'], 'high'], ['water', ['low', 'high'], 'high'], ['resolution', ['low', 'medium', 'high'], 'high'], ['tracks', ['low', 'high'], 'high'],
-  ['geometry', ['screen', 'full'], 'full'], ['trees', ['impostors', 'models'], 'models']];
-
-/** The debug panel: docked to the left edge over the running match; numbers left, the quality rows right. A tool, so plain and dense. */
-function debugScreen(doc, dir, s) {
-  const c = dir.color;
-  const T = (role, t, o) => doc.text(dir, role, t, o);
-  const W = 520;
-  const p = doc.frame({ parent: s, name: 'Debug panel', x: 0, y: 0, width: W, height: SH, props: dockProps(dir, 'tl', { height: SH, width: W, sizingH: 'fixed', cornerRadius: [0, 0, 0, 0], strokeBottomWeight: 0 }) });
-  doc.set(p, { fills: [{ type: 'linearGradient', stops: ['#25282ced', '#1a1c1fed'], from: [0.5, 0], to: [0.5, 1] }] });
-  T('label', 'Debug', { parent: p, x: 14, y: 12, size: 11, color: c.accent });
-  T('number', '58 fps', { parent: p, x: 70, y: 9, size: 14, color: '#9fd36a' });
-  const close = doc.frame({ parent: p, name: 'Close', x: W - 36, y: 0, width: 36, height: 36, props: { fill: 'none' } });
-  icon(doc, dir, 'close', close, 9, 9, { size: 18, color: c.text });
-  doc.rect({ parent: p, x: 14, y: 36, width: W - 28, height: 1, props: { fill: '#000000b3' } });
-  // numbers: label column dim, values bright, in the mono face
-  const stats = [['preset', 'high, picked for this device'], ['pixels', '2.00x of 2.00x, screen 3.00x'], ['calls', '412'], ['triangles', '1.84 M'], ['texture', 'max 16384, tracks 0.25 m'], ['samplers', '14 of 16 (terrain)'], ['tank', 'Bison 6.2 m/s, grade +4 %, uphill 0.86, sees target, hit 72 %']];
-  const col = doc.frame({ parent: p, name: 'Numbers', x: 14, y: 48, width: 236, props: { fill: 'none', layout: 'vertical', gap: 7, sizingH: 'fixed', sizingV: 'hug' } });
-  for (const [k, v] of stats) {
-    const row = doc.frame({ parent: col, name: k, width: 236, props: { fill: 'none', layout: 'horizontal', gap: 6, sizingH: 'fixed', sizingV: 'hug' } });
-    T('number', k, { parent: row, width: 64, size: 11, color: c['text-dim'], props: { textAutoResize: 'height' } });
-    T('number', v, { parent: row, width: 166, size: 11, color: k === 'samplers' ? c.accent : c.text, props: { textAutoResize: 'height', lineHeight: '130%' } });
-  }
-  // grid overlay switch
-  const tg = doc.frame({ parent: p, name: 'Grid', x: 14, y: SH - 40, width: 30, height: 18, props: { fill: '#ffffff14', stroke: '#000000', strokeWeight: 1, cornerRadius: 3, cornerStyle: 'chamfer' } });
-  doc.rect({ parent: tg, x: 2, y: 2, width: 14, height: 14, props: { fill: c['text-dim'], cornerRadius: 2 } });
-  T('text', 'Grid: hexes and no-go', { parent: p, x: 52, y: SH - 39, size: 12, color: c.text });
-  // quality rows: name, then the levels as chips; the active one in the accent; choosing another reloads
-  const x0 = 270;
-  doc.rect({ parent: p, x: x0 - 12, y: 48, width: 1, height: SH - 64, props: { fill: '#000000b3' } });
-  T('text', 'Choosing a level reloads the match.', { parent: p, x: x0, y: 44, size: 10, color: c['text-dim'] });
-  DEBUG_LAYERS.forEach(([name, levels, on], i) => {
-    const y = 64 + i * 31;
-    T('number', name, { parent: p, x: x0, y: y + 6, size: 11, color: name === 'preset' ? c.accent : c['text-dim'] });
-    const row = doc.frame({ parent: p, name: `Row/${name}`, x: x0 + 76, y, width: 160, height: 24, props: { fill: 'none', layout: 'horizontal', gap: 3, sizingH: 'hug' } });
-    for (const lv of levels) {
-      const act = lv === on;
-      const chip = doc.frame({ parent: row, name: lv, height: 24, props: { fill: act ? c.accent : '#ffffff0f', stroke: act ? 'none' : '#000000', strokeWeight: 1, cornerRadius: 3, cornerStyle: 'chamfer', layout: 'horizontal', padding: [0, 7, 0, 7], crossAlign: 'center', sizingH: 'hug', sizingV: 'fixed' } });
-      T('number', lv, { parent: chip, size: 10, color: act ? c['on-accent'] : c.text });
-    }
-  });
-}
 
 
 // Health bars over the tanks in bg-fight.jpg (their positions at 844 px).
@@ -418,4 +376,24 @@ export function hudStatesPage(doc, dir) {
     hud(doc, dir, s, opts);
     doc.exportNode(`${dir.id.toUpperCase()} / HUD ${i + 1}`, `${dir.id}-hud-${i + 1}.png`, 2);
   });
+}
+
+/** Every tab of the settings sheet and the debug panel at 844 × 390. */
+export function sheetsPage(doc, dir) {
+  const c = dir.color;
+  const img = (f) => doc.asset(`img/${f}`);
+  const board = doc.frame({ name: `${dir.name} · Settings and debug`, x: 0, y: 0, width: 48 * 3 + SW * 3 + 80, height: 120 + 2 * (SH + 100), props: { fill: c.ground } });
+  doc.text(dir, 'label', `Direction ${dir.id.toUpperCase()} · Settings and debug in tabs, 844 × 390`, { parent: board, x: 48, y: 24, color: c.accent });
+  doc.text(dir, 'text', 'Settings: Sound, Display, Game (Developer opens the debug panel). Debug: Stats, Quality, Overlays. The head stays; a body that does not fit scrolls (page Small screens).', { parent: board, x: 48, y: 46, width: 2400, color: c['text-dim'] });
+  const shot = (title, bg, dim, i, row) => {
+    const x = 48 + i * (SW + 40), y = 110 + row * (SH + 100);
+    doc.text(dir, 'label', title, { parent: board, x, y: y - 22, color: c['text-dim'] });
+    const s = doc.frame({ parent: board, name: `${dir.id.toUpperCase()} / ${title}`, x, y, width: SW, height: SH, props: { fill: '#000000', clip: true } });
+    doc.image(img(bg), { parent: s, x: 0, y: 0, width: SW, height: SH, name: 'Background (layer)' });
+    if (dim) doc.rect({ parent: s, x: 0, y: 0, width: SW, height: SH, props: { fill: dim } });
+    doc.exportNode(`${dir.id.toUpperCase()} / ${title}`, `${dir.id}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`, 2);
+    return s;
+  };
+  Object.keys(SETTINGS_TABS).forEach((t, i) => settingsSheet(doc, dir, shot(`Settings · ${t}`, 'bg-base.jpg', '#0000008c', i, 0), SW, SH, t));
+  ['Stats', 'Quality', 'Overlays'].forEach((t, i) => debugSheet(doc, dir, shot(`Debug · ${t}`, 'bg-fight.jpg', null, i, 1), SW, SH, t));
 }

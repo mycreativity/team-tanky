@@ -2,7 +2,8 @@
 // The rule, drawn on three sheets: a sheet fills the screen height against an edge; its head (title, tabs, close)
 // stays put; the body scrolls, with a fade and a thin bar to show there is more. Grids reflow by width.
 import { LIB } from './components.mjs';
-import { HTP, htpArt, DEBUG_LAYERS } from './screens.mjs';
+import { HTP, htpArt } from './screens.mjs';
+import { settingsSheet, debugSheet } from './sheets.mjs';
 import { icon, dockProps, hudSurface } from './skin.mjs';
 
 const RULE = [
@@ -10,6 +11,7 @@ const RULE = [
   'The head stays put: title, tabs, close. Only the body scrolls, vertically, one finger.',
   'More below: the body fades out over its last 28 px, and a 3 px bar on its right edge shows the place while it scrolls (it fades after a second).',
   'Grids reflow by width: How to play 4 columns from 800 px, 3 from 600 px, 2 below; Tanks 5, 3, 2. Rows stay 44 px high (touch).',
+  'Settings and Debug are split into tabs first (page Settings and debug); scrolling is the fallback inside a tab.',
   'Phones are measured landscape: 844 × 390 (most), 667 × 375 (iPhone SE), 640 × 320 (small Android).',
 ];
 
@@ -50,27 +52,8 @@ export function smallScreensPage(doc, dir) {
     doc.rect({ parent, x: 0, y: 51, width: w, height: 1, props: { fill: '#000000b3' } });
   };
 
-  // ---- 1 Settings at 844 × 390: every row the game has, docked right, the body scrolls
-  {
-    const W = 844, H = 390, s = screen('Settings · 844 × 390, the body scrolls', W, H, 48, 190, 'bg-base.jpg', 0.55);
-    const SW = 380;
-    const sh = doc.frame({ parent: s, name: 'Settings sheet', x: W - SW, y: 0, width: SW, height: H, props: { fills: [{ type: 'linearGradient', stops: ['#2b2f34', '#1c1f22'], from: [0.5, 0], to: [0.5, 1] }], stroke: '#000000', strokeWeight: 1, strokeTopWeight: 0, strokeRightWeight: 0, strokeBottomWeight: 0, strokeLeftWeight: 1, clip: true } });
-    sheetHead(sh, SW, 'Settings');
-    const body = doc.frame({ parent: sh, name: 'Body (scrolls)', x: 0, y: 52, width: SW, height: H - 52, props: { fill: 'none', clip: true } });
-    const rows = [['Sound', 'slider'], ['Ambience', 'slider'], ['Quality', 'quality'], ['Haptics', 'on'], ['Show frame rate', 'off'], ['Full screen', 'off'], ['How to play', 'open'], ['Hints', 'on'], ['Show hints again', 'button'], ['Developer', 'open'], ['', 'leave']];
-    rows.forEach(([name, kind], i) => {
-      const y = 4 + i * 44;
-      if (kind === 'leave') { doc.use(lib.button, body, 18, y + 8, { props: { Kind: 'Danger', State: 'Default' }, texts: { Label: 'Leave match' } }); return; }
-      T('text', name, { parent: body, x: 18, y: y + 13, size: 15 });
-      if (kind === 'slider') doc.use(lib.slider, body, 140, y + 10);
-      if (kind === 'quality') chips(body, 150, y + 8, ['Auto', 'High', 'Medium', 'Low'], 'Auto');
-      if (kind === 'on' || kind === 'off') doc.use(lib.toggle, body, SW - 70, y + 8, { props: { Value: kind === 'on' ? 'On' : 'Off' } });
-      if (kind === 'open') T('label', 'Open', { parent: body, x: SW - 66, y: y + 15, size: 11, color: c.accent });
-      if (kind === 'button') T('label', 'Reset', { parent: body, x: SW - 70, y: y + 15, size: 11, color: c.accent });
-      doc.rect({ parent: body, x: 18, y: y + 43, width: SW - 36, height: 1, props: { fill: '#ffffff1a' } });
-    });
-    scrollCue(body, SW, H - 52, 4 + rows.length * 44 + 16, 0);
-  }
+  // ---- 1 Settings at 667 × 375 on its longest tab: the body scrolls under the fixed head and tabs
+  settingsSheet(doc, dir, screen('Settings · Game tab at 667 × 375: with tabs it fits', 667, 375, 48, 190, 'bg-base.jpg', 0.55), 667, 375, 'Game');
 
   // ---- 2 How to play at 667 × 375: three columns, the cards scroll under a fixed head
   {
@@ -102,34 +85,7 @@ export function smallScreensPage(doc, dir) {
     doc.rect({ parent: body, name: 'Scroll bar', x: W - 6, y: 4, width: 3, height: bh, props: { fill: '#f1ece280', cornerRadius: 1.5 } });
   }
 
-  // ---- 3 Debug at 640 × 320: the panel fills the height; numbers stay, the quality rows scroll
-  {
-    const W = 640, H = 320, s = screen('Debug · 640 × 320, the quality rows scroll', W, H, 48, 190 + 390 + 70, 'bg-fight.jpg', 0);
-    const PW = 500;
-    const p = doc.frame({ parent: s, name: 'Debug panel', x: 0, y: 0, width: PW, height: H, props: { fills: [{ type: 'linearGradient', stops: ['#25282ced', '#1a1c1fed'], from: [0.5, 0], to: [0.5, 1] }], stroke: '#000000', strokeWeight: 1, strokeTopWeight: 0, strokeLeftWeight: 0, strokeBottomWeight: 0, strokeRightWeight: 1, clip: true } });
-    T('label', 'Debug', { parent: p, x: 14, y: 12, size: 11, color: c.accent });
-    T('number', '58 fps', { parent: p, x: 70, y: 9, size: 14, color: '#9fd36a' });
-    icon(doc, dir, 'close', p, PW - 30, 9, { size: 18, color: c.text });
-    doc.rect({ parent: p, x: 14, y: 36, width: PW - 28, height: 1, props: { fill: '#000000b3' } });
-    const col = doc.frame({ parent: p, name: 'Numbers', x: 14, y: 46, width: 214, props: { fill: 'none', layout: 'vertical', gap: 6, sizingH: 'fixed', sizingV: 'hug' } });
-    for (const [k, v] of [['preset', 'high, picked for this device'], ['pixels', '2.00x of 2.00x, screen 3.00x'], ['calls', '412'], ['triangles', '1.84 M'], ['texture', 'max 16384, tracks 0.25 m'], ['samplers', '14 of 16 (terrain)']]) {
-      const row = doc.frame({ parent: col, name: k, width: 214, props: { fill: 'none', layout: 'horizontal', gap: 6, sizingH: 'fixed', sizingV: 'hug' } });
-      T('number', k, { parent: row, width: 62, size: 10, color: c['text-dim'], props: { textAutoResize: 'height' } });
-      T('number', v, { parent: row, width: 146, size: 10, color: k === 'samplers' ? c.accent : c.text, props: { textAutoResize: 'height', lineHeight: '130%' } });
-    }
-    const x0 = 246;
-    doc.rect({ parent: p, x: x0 - 10, y: 46, width: 1, height: H - 56, props: { fill: '#000000b3' } });
-    const body = doc.frame({ parent: p, name: 'Quality rows (scroll)', x: x0, y: 40, width: PW - x0, height: H - 40, props: { fill: 'none', clip: true } });
-    DEBUG_LAYERS.forEach(([name, levels, on], i) => {
-      const y = 8 + i * 31;
-      T('number', name, { parent: body, x: 0, y: y + 6, size: 10, color: name === 'preset' ? c.accent : c['text-dim'] });
-      const row = doc.frame({ parent: body, name: `Row/${name}`, x: 70, y, height: 24, props: { fill: 'none', layout: 'horizontal', gap: 3, sizingH: 'hug' } });
-      for (const lv of levels) {
-        const act = lv === on;
-        const chip = doc.frame({ parent: row, name: lv, height: 24, props: { fill: act ? c.accent : '#ffffff0f', stroke: act ? 'none' : '#000000', strokeWeight: 1, cornerRadius: 3, cornerStyle: 'chamfer', layout: 'horizontal', padding: [0, 6, 0, 6], crossAlign: 'center', sizingH: 'hug', sizingV: 'fixed' } });
-        T('number', lv, { parent: chip, size: 9.5, color: act ? c['on-accent'] : c.text });
-      }
-    });
-    scrollCue(body, PW - x0, H - 40, 8 + DEBUG_LAYERS.length * 31 + 8, 0);
-  }
+  // ---- 3 Debug at 640 × 320 on Quality: the rows scroll under the fixed head and tabs
+  debugSheet(doc, dir, screen('Debug · Quality tab at 640 × 320, the rows scroll', 640, 320, 48, 190 + 390 + 70, 'bg-fight.jpg', 0), 640, 320, 'Quality');
+
 }
