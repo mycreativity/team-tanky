@@ -1,0 +1,294 @@
+// Live updates in the Android app (src/platform/live_update.js): what to do with /app/latest.json,
+// the plugin calls in the right order, never a switch mid-match, and the browser left as it was.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { webcrypto } from 'node:crypto';
+import {
+  decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId,
+  STORE_TEXT, BROKEN_TEXT, UPDATING_TEXT,
+} from '../src/platform/live_update.js';
+import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
+import { buildManifest } from '../server/app_bundle.js';
+import { PROTOCOL_VERSION } from '../src/net/protocol.js';
+
+const LATEST = { bundleId: 'b'.repeat(16), protocol: PROTOCOL_VERSION, minShell: 1, url: 'https://host/app/files' };
+const digest = (alg, data) => webcrypto.subtle.digest(alg, data);
+
+/** A fake LiveUpdate plugin that records every call. */
+function fakeLiveUpdate({ current = null, blocked = [], versionCode = '1', downloadFails = false } = {}) {
+  const calls = [];
+  const rec = (name, value) => async (arg) => { calls.push([name, arg]); return value; };
+  return {
+    calls,
+    names: () => calls.map((c) => c[0]),
+    getCurrentBundle: rec('getCurrentBundle', { bundleId: current }),
+    getBlockedBundles: rec('getBlockedBundles', { bundleIds: blocked }),
+    getVersionCode: rec('getVersionCode', { versionCode }),
+    ready: rec('ready', { previousBundleId: null, currentBundleId: current, rollback: false }),
+    async downloadBundle(arg) { calls.push(['downloadBundle', arg]); if (downloadFails) throw new Error('no'); },
+    setNextBundle: rec('setNextBundle'),
+    reload: rec('reload'),
+  };
+}
+
+/** A fake globalThis of the app with that plugin, and a fetch that serves `latest` (or fails). */
+function fakeApp(LiveUpdate, { latest = LATEST, manifest = null } = {}) {
+  const reloads = [];
+  return {
+    reloads,
+    Capacitor: { isNativePlatform: () => true, Plugins: { LiveUpdate } },
+    location: { reload: () => reloads.push('location') },
+    crypto: webcrypto,
+    async fetch(url) {
+      if (String(url).endsWith('capawesome-live-update-manifest.json')) {
+        if (manifest === null) throw new Error('no manifest');
+        return { ok: true, text: async () => manifest };
+      }
+      if (latest instanceof Error) throw latest;
+      return { ok: true, json: async () => latest };
+    },
+  };
+}
+
+const READS = ['getCurrentBundle', 'getBlockedBundles', 'getVersionCode'];
+
+test('decideUpdate: the rules in order', () => {
+  const base = { current: 'a'.repeat(16), latest: LATEST, blocked: [], shell: 1, protocol: PROTOCOL_VERSION };
+  assert.deepEqual(decideUpdate({ ...base, latest: null }), { action: 'none' });
+  assert.deepEqual(decideUpdate({ ...base, shell: 1, latest: { ...LATEST, minShell: 2 } }), { action: 'store' });
+  assert.deepEqual(decideUpdate({ ...base, shell: 1, current: LATEST.bundleId, latest: { ...LATEST, minShell: 2 } }), { action: 'store' });
+  assert.deepEqual(decideUpdate({ ...base, current: LATEST.bundleId }), { action: 'none' });
+  assert.deepEqual(decideUpdate({ ...base, blocked: [LATEST.bundleId] }), { action: 'none' });
+  assert.deepEqual(decideUpdate({ ...base, blocked: [LATEST.bundleId], protocol: PROTOCOL_VERSION - 1 }), { action: 'broken' });
+  assert.deepEqual(decideUpdate({ ...base }), { action: 'download' });
+  assert.deepEqual(decideUpdate({ ...base, current: null }), { action: 'download' });
+});
+
+for (const [what, fetchJson] of [
+  ['fetchJson rejects', async () => { throw new Error('offline'); }],
+  ['fetchJson returns html', async () => '<html>'],
+  ['JSON without bundleId', async () => ({ protocol: 1, minShell: 1, url: 'x' })],
+  ['JSON null', async () => null],
+]) {
+  test(`checkForUpdate: ${what} → none, only the reads`, async () => {
+    const LiveUpdate = fakeLiveUpdate();
+    const r = await checkForUpdate({ LiveUpdate, fetchJson, protocol: PROTOCOL_VERSION, base: 'https://host' });
+    assert.deepEqual(r, { action: 'none' });
+    assert.deepEqual(LiveUpdate.names(), READS);
+  });
+}
+
+test('checkForUpdate: fetches <base>/app/latest.json and reads the versionCode string as a number', async () => {
+  const urls = [];
+  const LiveUpdate = fakeLiveUpdate({ versionCode: '1' });
+  const r = await checkForUpdate({
+    LiveUpdate, fetchJson: async (u) => { urls.push(u); return { ...LATEST, minShell: 2 }; }, protocol: PROTOCOL_VERSION, base: 'https://host',
+  });
+  assert.deepEqual(urls, ['https://host/app/latest.json']);
+  assert.equal(r.action, 'store');
+  assert.deepEqual(LiveUpdate.names(), READS);
+});
+
+test('checkForUpdate: a new id downloads the manifest bundle, then sets it as the next', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const r = await checkForUpdate({ LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '' });
+  assert.deepEqual(r, { action: 'download', bundleId: LATEST.bundleId });
+  assert.deepEqual(LiveUpdate.calls.slice(3), [
+    ['downloadBundle', { artifactType: 'manifest', bundleId: LATEST.bundleId, url: LATEST.url }],
+    ['setNextBundle', { bundleId: LATEST.bundleId }],
+  ]);
+});
+
+test('checkForUpdate: a rejected download sets nothing and answers none', async () => {
+  const LiveUpdate = fakeLiveUpdate({ downloadFails: true });
+  const r = await checkForUpdate({ LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '' });
+  assert.deepEqual(r, { action: 'none' });
+  assert.ok(LiveUpdate.names().includes('downloadBundle'));
+  assert.ok(!LiveUpdate.names().includes('setNextBundle'));
+});
+
+test('checkForUpdate: the own id (from the own manifest) wins over getCurrentBundle, which is still read', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: null });
+  const r = await checkForUpdate({ LiveUpdate, fetchJson: async () => LATEST, protocol: PROTOCOL_VERSION, base: '', ownId: async () => LATEST.bundleId });
+  assert.deepEqual(r, { action: 'none' });
+  assert.deepEqual(LiveUpdate.names(), READS);
+});
+
+test('ownBundleId: first 16 hex of the SHA-256 of the manifest text, the same as the server\'s bundleId', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'own-id-'));
+  fs.writeFileSync(path.join(root, 'index.html'), '<html>é</html>');
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'main.js'), 'export {};');
+  const m = await buildManifest(root);
+  const urls = [];
+  const id = await ownBundleId({ fetchText: async (u) => { urls.push(u); return m.text; }, digest });
+  assert.equal(id, m.bundleId);
+  assert.deepEqual(urls, ['./capawesome-live-update-manifest.json']);
+  assert.equal(await ownBundleId({ fetchText: async () => { throw new Error('404'); }, digest }), null);
+});
+
+test('canSwitchNow: only outside a match', () => {
+  for (const s of [null, 'idle', 'full']) assert.equal(canSwitchNow(s), true, String(s));
+  for (const s of ['waiting', 'playing', 'ended']) assert.equal(canSwitchNow(s), false, s);
+});
+
+test('startLiveUpdates: ready() first, then a download outside a match closes the socket and reloads', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const order = [];
+  await startLiveUpdates({ g: fakeApp(LiveUpdate), getLobbyState: () => 'idle', notice: () => {}, closeSocket: () => order.push('close') });
+  assert.equal(LiveUpdate.names()[0], 'ready');
+  assert.deepEqual(LiveUpdate.names().slice(-3), ['downloadBundle', 'setNextBundle', 'reload']);
+  assert.deepEqual(order, ['close']);
+});
+
+test('startLiveUpdates: a download while playing does not reload (it applies at the next start)', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  let closed = 0;
+  await startLiveUpdates({ g: fakeApp(LiveUpdate), getLobbyState: () => 'playing', notice: () => {}, closeSocket: () => closed++ });
+  assert.ok(LiveUpdate.names().includes('setNextBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.equal(closed, 0);
+});
+
+test('startLiveUpdates: the own manifest\'s id equals latest → nothing downloaded (the built-in bundle answers null)', async () => {
+  const manifest = '[{"href":"index.html"}]';
+  const hex = Buffer.from(await digest('SHA-256', new TextEncoder().encode(manifest))).toString('hex').slice(0, 16);
+  const LiveUpdate = fakeLiveUpdate({ current: null });
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, bundleId: hex }, manifest }), getLobbyState: () => null, notice: () => {} });
+  assert.deepEqual(LiveUpdate.names(), ['ready', ...READS]);
+});
+
+test('startLiveUpdates: store → one notice with the store text, no download', async () => {
+  const LiveUpdate = fakeLiveUpdate({ versionCode: '1' });
+  const notices = [];
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, minShell: 2 } }), getLobbyState: () => null, notice: (t) => notices.push(t) });
+  assert.deepEqual(notices, [STORE_TEXT]);
+  assert.equal(STORE_TEXT, 'Update the app in the Play Store');
+  assert.ok(!LiveUpdate.names().includes('downloadBundle'));
+});
+
+test('startLiveUpdates: broken → the broken notice and Play held, no download, no reload; the same on a second check', async () => {
+  const LiveUpdate = fakeLiveUpdate({ blocked: [LATEST.bundleId] });
+  const g = fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
+  const notices = [];
+  let held = 0;
+  for (let i = 0; i < 2; i++) {
+    await startLiveUpdates({ g, getLobbyState: () => null, notice: (t) => notices.push(t), holdPlay: () => held++ });
+  }
+  assert.deepEqual(notices, [BROKEN_TEXT, BROKEN_TEXT]);
+  assert.equal(BROKEN_TEXT, 'The server has a broken update; try again later');
+  assert.equal(held, 2);
+  assert.ok(!LiveUpdate.names().includes('downloadBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(g.reloads, []);
+});
+
+test('startLiveUpdates: a rejected ready() skips the check', async () => {
+  const LiveUpdate = fakeLiveUpdate();
+  LiveUpdate.ready = async () => { LiveUpdate.calls.push(['ready']); throw new Error('no'); };
+  await startLiveUpdates({ g: fakeApp(LiveUpdate), getLobbyState: () => null, notice: () => {} });
+  assert.deepEqual(LiveUpdate.names(), ['ready']);
+});
+
+test('outside the app: startLiveUpdates does nothing, appReload reloads the page as before', async () => {
+  const reloads = [];
+  const notices = [];
+  const g = { location: { reload: () => reloads.push('location') } };
+  await startLiveUpdates({ g, getLobbyState: () => null, notice: (t) => notices.push(t) });
+  assert.deepEqual(reloads, []);
+  await appReload({ g, getLobbyState: () => null, notice: (t) => notices.push(t) });
+  assert.deepEqual(reloads, ['location']);
+  await appReload({ g, getLobbyState: () => null, notice: (t) => notices.push(t), outdated: true });
+  assert.deepEqual(reloads, ['location', 'location']);
+  assert.deepEqual(notices, []);
+});
+
+test('appReload: a new bundle set → socket closed, LiveUpdate.reload(), not location.reload()', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate);
+  let closed = 0;
+  await appReload({ g, getLobbyState: () => 'playing', notice: () => {}, closeSocket: () => closed++ });
+  assert.deepEqual(LiveUpdate.names().slice(-3), ['downloadBundle', 'setNextBundle', 'reload']);
+  assert.equal(LiveUpdate.names()[0], 'ready');
+  assert.equal(closed, 1);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('appReload (redeploy): no new bundle → location.reload()', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: LATEST.bundleId });
+  const g = fakeApp(LiveUpdate);
+  await appReload({ g, getLobbyState: () => null, notice: () => {} });
+  assert.deepEqual(g.reloads, ['location']);
+  assert.ok(!LiveUpdate.names().includes('reload'));
+});
+
+test('appReload (protocol mismatch): no new bundle → "Updating…", Play held, no reload of the same files', async () => {
+  const LiveUpdate = fakeLiveUpdate({ downloadFails: true });
+  const g = fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
+  const notices = [];
+  let held = 0;
+  await appReload({ g, getLobbyState: () => null, notice: (t) => notices.push(t), holdPlay: () => held++, outdated: true });
+  assert.deepEqual(notices, [UPDATING_TEXT]);
+  assert.equal(UPDATING_TEXT, 'Updating…');
+  assert.equal(held, 1);
+  assert.deepEqual(g.reloads, []);
+  assert.ok(!LiveUpdate.names().includes('reload'));
+});
+
+test('appReload (protocol mismatch): blocked bundle → the broken text, store → the store text', async () => {
+  const notices = [];
+  const LiveUpdate = fakeLiveUpdate({ blocked: [LATEST.bundleId] });
+  await appReload({ g: fakeApp(LiveUpdate, { latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } }), notice: (t) => notices.push(t), outdated: true });
+  const L2 = fakeLiveUpdate();
+  await appReload({ g: fakeApp(L2, { latest: { ...LATEST, minShell: 9 } }), notice: (t) => notices.push(t), outdated: true });
+  assert.deepEqual(notices, [BROKEN_TEXT, STORE_TEXT]);
+});
+
+test('appReload: a bundle set earlier (start-up, mid-match) is switched to even when the re-download is refused', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate);
+  await startLiveUpdates({ g, getLobbyState: () => 'playing', notice: () => {} });
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  LiveUpdate.downloadBundle = async (arg) => { LiveUpdate.calls.push(['downloadBundle', arg]); throw new Error('exists'); };
+  await appReload({ g, getLobbyState: () => 'idle', notice: () => {} });
+  assert.equal(LiveUpdate.names().at(-1), 'reload');
+  assert.deepEqual(g.reloads, []);
+});
+
+test('appReload waits for a start-up check still running (one check at a time, ready() first)', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const download = LiveUpdate.downloadBundle;
+  LiveUpdate.downloadBundle = async (arg) => { await gate; return download(arg); };
+  const g = fakeApp(LiveUpdate);
+  const start = startLiveUpdates({ g, getLobbyState: () => 'playing', notice: () => {} });
+  const again = appReload({ g, getLobbyState: () => 'playing', notice: () => {}, outdated: true });
+  await new Promise((r) => setTimeout(r, 10));
+  release();
+  await Promise.all([start, again]);
+  assert.equal(LiveUpdate.names().filter((n) => n === 'ready').length, 1);
+  assert.equal(LiveUpdate.names().filter((n) => n === 'downloadBundle').length, 1);
+  assert.equal(LiveUpdate.names().at(-1), 'reload');
+});
+
+test('showUpdateNotice: one line, its text replaced on a second call', () => {
+  const made = [];
+  const byId = new Map();
+  const doc = {
+    getElementById: (id) => byId.get(id) ?? null,
+    createElement: (tag) => { const el = { tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, textContent: '' }; made.push(el); return el; },
+    body: { append: (el) => byId.set(el.id, el) },
+  };
+  const a = showUpdateNotice(doc, 'Updating…');
+  const b = showUpdateNotice(doc, 'The server has a broken update; try again later');
+  assert.equal(a, b);
+  assert.equal(made.length, 1);
+  assert.equal(a.id, UPDATE_NOTICE_ID);
+  assert.equal(a.attrs.role, 'status');
+  assert.equal(a.textContent, 'The server has a broken update; try again later');
+});

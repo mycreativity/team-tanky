@@ -210,3 +210,12 @@ test('Leave match in the settings sheet: only with a seat, and it asks first', (
   assert.deepEqual(afterLeave('not-seated'), { asking: false, failed: false, close: false });
   assert.equal(leaveRowModel({ seated: false, ...afterLeave('not-seated') }).hidden, true);
 });
+
+test('held (the app\'s live update: a broken server bundle, or "Updating…"): Enter the arena and Play the computer greyed while idle', () => {
+  const held = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03', held: true }).start;
+  assert.equal(held.button.disabled, true);
+  assert.equal(held.button2.disabled, true);
+  assert.equal(held.status, '');
+  const free = overlayModel({ connected: true, state: 'idle', levels: GAME_LEVELS, choice: 'island_03' }).start;
+  assert.equal(free.button.disabled, false, 'held defaults to false: the browser game is as before');
+});

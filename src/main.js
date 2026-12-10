@@ -168,6 +168,8 @@ import { createSoundscape } from './audio/soundscape.js';
 import { createOnline } from './net/online_game.js';
 import { pageLevel } from './net/levels.js';
 import { defaultStorage } from './net/client.js';
+import { startLiveUpdates } from './platform/live_update.js';
+import { showUpdateNotice } from './platform/update_notice.js';
 import { applyStored, snapshot } from './admin/overrides.js';
 
 const DEFAULT_LEVEL = 'island_03'; // the sandbox's (Tiny, as online: net/levels.js); ?level= picks another
@@ -232,6 +234,17 @@ async function main() {
   const sizesKnown = expectSizes(levelName, { textures: painted }); // never rejects
   const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
   const level = await loadLevel(levelName);
+  // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
+  // (well inside the plugin's 15 s readyTimeout, not after the models), then the check for a new
+  // bundle. It runs alongside the loading; the online game may not exist yet, hence `online`.
+  // Outside the app it does nothing.
+  let online = null, playHeld = false;
+  startLiveUpdates({
+    getLobbyState: () => online?.lobbyState ?? null,
+    notice: (text) => showUpdateNotice(document, text),
+    closeSocket: () => online?.closeSocket(),
+    holdPlay: () => { playHeld = true; online?.holdPlay(); },
+  }).catch((err) => console.warn('live update:', err));
   await sizesKnown;
   // a missing model warns and leaves its props out; the trees' mid models only with geometry:screen
   const kitOpts = { mid: quality.geometry === 'screen' };
@@ -384,11 +397,12 @@ async function main() {
   // as the sandbox's `play`. It moves the camera to the own base (rig, below) and asks for
   // frames as messages come; both callbacks run only later, from network events.
   function startOnline(models) {
-    return createOnline(level, stage, terrain, models, wear, {
+    return online = createOnline(level, stage, terrain, models, wear, {
       keepView: params.has('view'),
       playBot: params.get('bot') === 'now', // a test hook (README)
       bases, // a destroyed HQ's ruin
       levelName, // the match's level may differ: the page then moves to it
+      held: playHeld, // the app's live update found a broken server bundle before the online game existed
       moveTo: (href) => { // the loading screen, then the reload; an end phrase still playing fades first, it is not cut
         loading.show('Building the arena…');
         if (cues.fadePhrases()) setTimeout(() => location.replace(href), FADE_S * 1000 + 50); else location.replace(href);
