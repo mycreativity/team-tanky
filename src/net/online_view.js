@@ -124,10 +124,12 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let felled = []; // [{id, t, dx, dz}] the pines felled so far (issue #33): from the full state and the 'felled' events
   let ghosts = []; // the remembered enemy units (story 14), the due snapshot's
   const ghostsShown = []; // ghosts without the live units' ids, reused every frame
-  const liveIds = new Set();
+  const viewOut = { units: null, t: 0.5, time: null, money: null, rate: null, build: null, buildWs: null, shells: null, wrecks: null, ghosts: null, craters: null, soot: null, felled: null, structures: null, hq: null, result: null, stats: null, events: null, tracks: null, rebuild: false, restamp: false, newMatch: false, side: null }; // frame()'s result, reused (read it within the frame)
+  const flyingOut = []; // the shells in flight, reused every frame
   let structures = []; // the placed buildings this side knows of (protocol.js), the newest message's; `built` and `hp` eased (easeStructures)
-  const eased = new Map(); // id -> {built, hp} as last drawn
-  let easedAt = null;
+  const eased = new Map(); // id -> {built, hp} as last drawn, the message `src` it was made from and its drawn copy `o`
+  const easedOut = []; // easeStructures' result, reused
+  const easedAt = new Float64Array(1).fill(NaN); // when the buildings were last eased (NaN: not yet); an array so that writing it boxes no number
   const hq = [RULES.hq.hp, RULES.hq.hp]; // see the header; one array, rewritten in place
   let routes = {};
   let money = [0, 0];
@@ -145,7 +147,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let hasMatch = false;
   let matchId = null; // the last full state's `match` and `stamps.log`: what the track log holds (the cursor)
   let logId = null;
-  const lastDrawn = new Map(); // id -> the last drawn unit (a wreck's turret)
+  const lastTurret = new Map(); // id -> {turret}: the angle the tank was last drawn with (a wreck's turret). Its own record, not the unit (units are pooled and rewritten every frame, interp.js); the record is rewritten in place, so no number is boxed per frame
 
   function clear() {
     buffer.reset();
@@ -159,7 +161,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     felled = [];
     ghosts = [];
     structures = [];
-    eased.clear(); easedAt = null;
+    eased.clear(); easedAt[0] = NaN;
     hq[0] = hq[1] = RULES.hq.hp;
     routes = {};
     money = [0, 0];
@@ -169,7 +171,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     lastT = null;
     result = null;
     stats = null;
-    lastDrawn.clear();
+    lastTurret.clear();
     hasMatch = false;
     matchId = null; logId = null;
     rebuild = true;
@@ -194,7 +196,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (e.kind === 'hq') { hq[e.side] = 0; return; } // a ruin, drawn by the base view: never a tank wreck
       if (isStructureId(e.id)) return; // a building's ruin comes with the structures list
       if (wrecks.some((w) => w.id === e.id)) return;
-      const last = lastDrawn.get(e.id);
+      const last = lastTurret.get(e.id);
       wrecks.push({ id: e.id, side: e.side, kind: e.kind, x: e.x, z: e.z, heading: e.heading, turret: last ? last.turret : e.heading });
     } else if (e.type === 'towed') {
       const i = wrecks.findIndex((w) => w.id === e.wreck); // picked up: drawn behind its salvage tank now
@@ -219,14 +221,20 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 
   /** The buildings with `built` and `hp` moved towards the newest message's by STRUCTURE_EASE s (a snapshot comes 4 times a second); a ruin snaps. */
   function easeStructures(list, now) {
-    const k = easedAt === null ? 1 : 1 - Math.exp(-Math.max(0, now - easedAt) / STRUCTURE_EASE);
-    easedAt = now;
-    const out = [];
+    const k = Number.isNaN(easedAt[0]) ? 1 : 1 - Math.exp(-Math.max(0, now - easedAt[0]) / STRUCTURE_EASE);
+    easedAt[0] = now;
+    const out = easedOut;
+    out.length = 0;
     for (const s of list) {
       let e = eased.get(s.id);
-      if (!e || s.ruin) { e = { built: s.built, hp: s.hp }; eased.set(s.id, e); }
+      if (!e) { e = { built: s.built, hp: s.hp, src: null, o: null }; eased.set(s.id, e); }
+      else if (s.ruin) { e.built = s.built; e.hp = s.hp; }
       else { e.built += (s.built - e.built) * k; e.hp += (s.hp - e.hp) * k; }
-      out.push({ ...s, built: s.built >= 1 ? 1 : Math.min(e.built, s.built), hp: e.hp });
+      const built = s.built >= 1 ? 1 : Math.min(e.built, s.built);
+      // One drawn object per building while the message it came from stays the newest: only `built` and `hp` move (issue #118).
+      if (e.src !== s) { e.src = s; e.o = { ...s, built, hp: e.hp }; }
+      else { e.o.built = built; e.o.hp = e.hp; }
+      out.push(e.o);
     }
     if (eased.size > list.length) { const ids = new Set(list.map((s) => s.id)); for (const id of eased.keys()) if (!ids.has(id)) eased.delete(id); }
     return out;
@@ -285,7 +293,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       result = f.result ?? null;
       stats = f.stats ?? null;
       side = f.side ?? side;
-      if (fresh) lastDrawn.clear();
+      if (fresh) lastTurret.clear();
       hasMatch = true;
       rebuild = true;
       newMatch = newMatch || fresh;
@@ -319,7 +327,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     frame(now) {
       const units = buffer.sample(now);
       const rt = buffer.renderTime(now) ?? lastT ?? 0;
-      const events = [];
+      const events = pending.length && pending[0].t <= rt ? [] : NO_EVENTS; // nothing due (most frames): no array
       while (pending.length && pending[0].t <= rt) {
         const p = pending.shift();
         release(p, events, p.t >= rt - STALE_EFFECTS);
@@ -327,22 +335,26 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       due.data = log.data;
       for (const u of units) {
         const r = routes[u.id];
-        if (r) { u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null; if (r.reload !== undefined) { u.reload = r.reload; u.fire = r.fire; } } // a Scorpion's reload and fire point (story 01)
-        lastDrawn.set(u.id, u);
+        if (r) { // a Scorpion's reload and fire point (story 01)
+          u.path = r.path; u.dest = r.dest; u.target = r.target; u.sight = r.sight ?? null;
+          if (r.reload !== undefined) { u.reload = r.reload; u.fire = r.fire; } else if ('reload' in u) { delete u.reload; delete u.fire; }
+        } else if ('path' in u) { delete u.path; delete u.dest; delete u.target; delete u.sight; delete u.reload; delete u.fire; } // pooled unit: no route keys from an earlier frame
+        const lt = lastTurret.get(u.id);
+        if (lt) lt.turret = u.turret; else lastTurret.set(u.id, { turret: u.turret });
       }
-      liveIds.clear();
-      for (const u of units) liveIds.add(u.id);
       ghostsShown.length = 0;
-      for (const g of ghosts) if (!liveIds.has(g.id)) ghostsShown.push(g);
-      const flying = [];
-      for (const [id, sh] of shells) {
+      for (const g of ghosts) { let live = false; for (const u of units) if (u.id === g.id) { live = true; break; } if (!live) ghostsShown.push(g); } // a few ghosts: no Set (clearing one allocates)
+      const flying = flyingOut;
+      flying.length = 0;
+      if (shells.size) for (const [id, sh] of shells) { // (a Map's iterator allocates: not asked when nothing flies)
         if (rt > sh.t0 + sh.flight) shells.delete(id);
         else if (rt >= sh.t0) flying.push(sh);
       }
-      const view = {
-        units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, ghosts: ghostsShown, craters, soot, felled, structures: easeStructures(structures, now), hq, result, stats, events,
-        tracks: due, rebuild, restamp: rebuild && restamp, newMatch, side,
-      };
+      const view = viewOut; // one object, rewritten (every field every frame)
+      view.units = units; view.t = Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt); view.time = time; view.money = money; view.rate = rate;
+      view.build = build; view.buildWs = buildWs; view.shells = flying; view.wrecks = wrecks; view.ghosts = ghostsShown; view.craters = craters; view.soot = soot;
+      view.felled = felled; view.structures = easeStructures(structures, now); view.hq = hq; view.result = result; view.stats = stats; view.events = events;
+      view.tracks = due; view.rebuild = rebuild; view.restamp = rebuild && restamp; view.newMatch = newMatch; view.side = side;
       rebuild = false;
       restamp = false;
       newMatch = false;
@@ -352,6 +364,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
 }
 
 const NO_WRECKS = [];
+const NO_EVENTS = Object.freeze([]);
 
 /**
  * Hands a frame (createOnlineView().frame) to the views that draw the match: the wear map
