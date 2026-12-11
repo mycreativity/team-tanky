@@ -44,23 +44,20 @@ test('slots: many tanks come and go; no slot is ever held twice', () => {
   assert.ok(Math.max(...held) < s.capacity);
 });
 
-test('pack: movers first in every pool, the counts per pool, and a fresh start each frame', () => {
+test('pack: the counts per pool, and a fresh start each frame', () => {
   const pack = createPack();
   const a = {}, b = {};
   pack.begin();
   assert.equal(pack.put(a, 8), 0);
   assert.equal(pack.put(a, 8), 1);
-  pack.endMovers();
-  assert.equal(pack.put(a, 8), 2);
   assert.equal(pack.put(b, 8), 0);
   assert.ok(pack.end());
-  assert.deepEqual([a.n, a.movers, b.n, b.movers], [3, 2, 1, 0]);
+  assert.deepEqual([a.n, b.n], [2, 1]);
   pack.begin();
-  assert.deepEqual([a.n, a.movers, b.n, b.movers], [0, 0, 0, 0], 'a pool not used this frame draws nothing');
-  pack.endMovers();
+  assert.deepEqual([a.n, b.n], [0, 0], 'a pool not used this frame draws nothing');
   assert.equal(pack.put(b, 8), 0);
   pack.end();
-  assert.deepEqual([b.n, b.movers], [1, 0]);
+  assert.equal(b.n, 1);
 });
 
 test('pack: a full pool says so (to grow it), and gives no index past its capacity', () => {
@@ -70,7 +67,6 @@ test('pack: a full pool says so (to grow it), and gives no index past its capaci
   assert.equal(pack.put(a, 2), 0);
   assert.equal(pack.put(a, 2), 1);
   assert.equal(pack.put(a, 2), -1);
-  pack.endMovers();
   assert.equal(pack.end(), false);
   assert.ok(pack.overflow.has(a));
   pack.begin();

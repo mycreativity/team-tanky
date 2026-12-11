@@ -4,10 +4,10 @@
 // every live tank a row of the soot texture this way (the soot marks of shell hits, t36), so a tank keeps its row for
 // as long as it lives while the instance buffers are packed again every frame.
 //
-// Packing (createPack): one pool per kind, side, look (live or wreck), LOD level and part. Each frame every drawn tank
-// puts each of its parts into the pool of that part, the movers (the tanks in view, which cast into the movers' shadow
-// map) before the others, so the shadow pass draws the first `movers` instances of a pool and the main pass all `n`.
-// The pools are dense: an instance's index means nothing from one frame to the next.
+// Packing (createPack): one pool per kind, side, look (live or wreck), LOD level and part, and a caster beside each
+// (the movers, for the movers' shadow map). Each render every tank on screen puts each of its parts into the pool of
+// that part, every mover into the casters. The pools are dense: an instance's index means nothing from one frame to
+// the next.
 //
 // LOD (lodLevel): THREE.LOD's choice for a near and a far level (LOD.update, three r160), with its hysteresis: the far
 // model is taken at `distance` from the camera (divided by the camera's zoom) and kept until 5 % nearer than that.
@@ -36,24 +36,21 @@ export function createSlots() {
 }
 
 /**
- * The frame's packing of the pools (header): begin(), then put(pool) for every part of every mover, endMovers(), the
- * same for the others, end(). put returns the instance index to write, or -1 when the pool is full (grow it and
- * pack again; `overflow` says which pools ran out). A pool is any object; its counts are kept on it as `n` and `movers`.
+ * The frame's packing of the pools (header): begin(), put(pool, capacity) for every instance, end(). put returns the
+ * instance index to write, or -1 when the pool is full (grow it and pack again; `overflow` says which pools ran out;
+ * end() is false then). A pool is any object; its count is kept on it as `n`.
  */
 export function createPack() {
   const pools = new Set(), overflow = new Set();
   return {
     begin() {
-      for (const p of pools) { p.n = 0; p.movers = 0; }
+      for (const p of pools) p.n = 0;
       overflow.clear();
     },
     put(pool, capacity) {
-      if (!pools.has(pool)) { pools.add(pool); pool.n = 0; pool.movers = 0; }
+      if (!pools.has(pool)) { pools.add(pool); pool.n = 0; }
       if (pool.n >= capacity) { overflow.add(pool); return -1; }
       return pool.n++;
-    },
-    endMovers() {
-      for (const p of pools) p.movers = p.n;
     },
     end() {
       return overflow.size === 0;

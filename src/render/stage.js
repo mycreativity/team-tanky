@@ -434,12 +434,23 @@ export function createStage(canvas, opts = {}) {
    * tell what the cached map holds (props_view.js: a sector's far-model shadows).
    */
   const staticCasters = new Set();
+  const renderHooks = new Set(); // onRender
   let shadowPass = 0;
-  scene.onBeforeRender = () => {
+  scene.onBeforeRender = (r, s, camera) => {
+    for (const fn of renderHooks) fn(camera);
     const redraw = renderer.shadowMap.enabled && sun.castShadow && sun.shadow.needsUpdate;
     if (redraw) shadowPass++;
     for (const m of staticCasters) m.visible = redraw || !m.isInstancedMesh || m.count > 0;
   };
+  /**
+   * `fn(camera)` runs at the start of every render of the scene, with the camera of that render, before three.js culls,
+   * uploads buffers or draws the shadow maps (tank_view.js packs its instanced tanks there: their LOD and frustum
+   * culling follow the camera of this very frame). Returns a function that removes it again.
+   */
+  function onRender(fn) {
+    renderHooks.add(fn);
+    return () => renderHooks.delete(fn);
+  }
   /** A static caster taken out of the scene (structure_view.js on a new match): forgotten, and the cached map drawn again. */
   function dropCaster(mesh) {
     if (staticCasters.delete(mesh)) dirty = true;
@@ -515,7 +526,7 @@ export function createStage(canvas, opts = {}) {
   }
 
   return {
-    renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, dropCaster, addMover, updateMovers,
+    renderer, scene, sun, hemi, mover, shadows, setShadowFocus, invalidateShadow, staticCaster, dropCaster, addMover, updateMovers, onRender,
     setHazeDistance, resize,
     /** Whether the cached sun map waits to be drawn again (invalidateShadow since the last setShadowFocus). */
     get shadowDirty() { return dirty; },

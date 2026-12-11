@@ -1,6 +1,7 @@
 // Issue #131: the tank view draws tanks and wrecks through instanced pools. The draw objects do not grow with the
-// number of tanks, the movers come first and only they reach the movers' shadow map, the sun's cached map gets no
-// tank, wrecks carry the burnt look per instance, and soot rows are handed back.
+// number of tanks; the casters hold the movers (on screen or not) and reach only the movers' shadow map, never the
+// main pass or the sun's cached map; the pools hold only what is in the render camera's frustum, at that camera's LOD;
+// wrecks carry the burnt look per instance, and soot rows are handed back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -10,7 +11,7 @@ register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankView } = await import('../src/render/tank_view.js');
 
-function setup(shadows = 'high') {
+function setup(shadows = 'high', withHook = false) {
   const level = fixtureLevel();
   const moverCam = new THREE.OrthographicCamera(), sunCam = new THREE.OrthographicCamera();
   const movers = new Set();
@@ -18,14 +19,18 @@ function setup(shadows = 'high') {
     shadows, mover: { shadow: { camera: moverCam } }, sun: { shadow: { camera: sunCam } },
     addMover(o) { movers.add(o); return () => movers.delete(o); }, invalidateShadow() {}, staticCaster() {},
   };
+  const hooks = [];
+  if (withHook) stage.onRender = (fn) => { hooks.push(fn); return () => hooks.splice(hooks.indexOf(fn), 1); };
+  const render = (camera) => { camera.updateMatrixWorld(); for (const fn of hooks) fn(camera); }; // as stage.js: at the start of a render
   const view = createTankView(stage, level, null);
   const x0 = level.minX + 60, z0 = level.minZ + 60;
   const units = (n) => Array.from({ length: n }, (_, i) => {
     const x = x0 + (i % 10) * 9, z = z0 + Math.floor(i / 10) * 9;
     return { id: i + 1, side: i % 2, kind: i % 3 === 2 ? 'heavy' : 'light', hp: 100, serial: 10 + i, x, z, prevX: x, prevZ: z, heading: 0, prevHeading: 0, turret: 0, prevTurret: 0 };
   });
-  const drawn = () => view.group.children.filter((o) => o.isInstancedMesh && o.visible);
-  return { view, units, drawn, moverCam, sunCam, movers, x0, z0 };
+  const drawn = () => view.group.children.filter((o) => o.isInstancedMesh && o.visible && !o.name.endsWith('caster'));
+  const casters = () => view.group.children.filter((o) => o.isInstancedMesh && o.visible && o.name.endsWith('caster'));
+  return { view, units, drawn, casters, render, moverCam, sunCam, movers, x0, z0 };
 }
 
 test('pools: the same draw objects for 10 and 60 tanks; every part of every tank drawn once', () => {
@@ -42,30 +47,60 @@ test('pools: the same draw objects for 10 and 60 tanks; every part of every tank
   view.dispose();
 });
 
-test('shadows: movers first in each pool; the movers map draws only those, the sun map none', () => {
-  const { view, units, drawn, moverCam, sunCam, movers, x0, z0 } = setup('high');
+test('shadows: the casters hold the movers and draw only into the movers map; the pools never cast', () => {
+  const { view, units, drawn, casters, moverCam, sunCam, movers, x0, z0 } = setup('high');
   const list = units(40);
   view.update(list, 1, { x: x0, z: z0, radius: 5 }); // only the tanks near the corner are in view
-  const inView = list.filter((u) => Math.hypot(u.x - x0, u.z - z0) <= 5 + 3.5 + 12);
-  assert.ok(inView.length > 0 && inView.length < list.length);
-  assert.ok(movers.size > 0);
+  assert.ok(movers.size > 0 && movers.size < list.length);
+  for (const m of drawn()) assert.equal(m.castShadow, false, `${m.name} does not cast`);
   let moverDraws = 0;
-  for (const m of drawn()) {
+  for (const m of casters()) {
     assert.ok(m.castShadow);
-    const g = m.geometry, count = m.count;
+    const g = m.geometry;
     m.onBeforeShadow(null, m, null, sunCam, g);
     assert.equal(g.drawRange.count, 0, `${m.name}: nothing into the sun's cached map`);
     m.onAfterShadow(null, m, null, sunCam, g);
     assert.equal(g.drawRange.count, Infinity);
-    assert.equal(m.count, count);
-    m.onBeforeShadow(null, m, null, moverCam, g);
-    if (g.drawRange.count !== 0) { assert.ok(m.count <= count); moverDraws += m.count; }
-    m.onAfterShadow(null, m, null, moverCam, g);
-    assert.equal(m.count, count);
+    m.onBeforeRender(null, null, null, g);
+    assert.equal(g.drawRange.count, 0, `${m.name}: nothing in the main pass`);
+    m.onAfterRender(null, null, null, g);
     assert.equal(g.drawRange.count, Infinity);
+    m.onBeforeShadow(null, m, null, moverCam, g);
+    assert.equal(g.drawRange.count, Infinity, 'all of its movers into the movers map');
+    m.onAfterShadow(null, m, null, moverCam, g);
+    moverDraws += m.count;
   }
-  // each mover tank has a hull and a top in the movers' pass (the tank kept as a mover when none is in view aside)
-  assert.equal(moverDraws, movers.size * 2);
+  assert.equal(moverDraws, movers.size * 2, 'every mover: hull and top');
+  view.dispose();
+});
+
+test('culling: the pools hold only the tanks in the render camera\'s frustum; the casters keep the movers off screen', () => {
+  const { view, units, drawn, casters, render, movers, x0, z0 } = setup('high', true);
+  const list = units(40);
+  view.update(list, 1, { x: x0 + 40, z: z0 + 20, radius: 400 }); // every tank is a mover
+  assert.equal(movers.size, 40);
+  const cam = new THREE.PerspectiveCamera(20, 1, 1, 3000);
+  cam.position.set(x0, 60, z0 + 0.01); cam.lookAt(x0, 0, z0); // straight down on the first tank, a narrow view
+  render(cam);
+  const shown = drawn().reduce((n, m) => n + m.count, 0) / 2;
+  assert.ok(shown >= 1 && shown < 40, `${shown} of 40 tanks on screen`);
+  assert.equal(casters().reduce((n, m) => n + m.count, 0), 80, 'the off-screen movers still cast');
+  cam.position.set(x0 + 40, 400, z0 + 300); cam.fov = 60; cam.updateProjectionMatrix(); cam.lookAt(x0 + 40, 0, z0 + 20);
+  render(cam);
+  assert.equal(drawn().reduce((n, m) => n + m.count, 0), 80, 'all of them in view');
+  view.dispose();
+});
+
+test('LOD: chosen with the camera of the render itself, from the first frame on', () => {
+  const { view, units, drawn, render, x0, z0 } = setup('off', true);
+  view.update(units(4), 1);
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 5000);
+  cam.position.set(x0, 700, z0 + 600); cam.lookAt(x0, 0, z0);
+  render(cam); // the first render: far away
+  assert.ok(drawn().length && drawn().every((m) => m.name.includes(' far ')), 'far models at once');
+  cam.position.set(x0, 30, z0 + 25); cam.lookAt(x0, 0, z0);
+  render(cam);
+  assert.ok(drawn().length && drawn().every((m) => m.name.includes(' near ')), 'near models when close');
   view.dispose();
 });
 

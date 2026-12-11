@@ -59,7 +59,7 @@
 // Shadows: tanks cast into the stage's movers' map (stage.addMover), never into the cached
 // sun map. The movers' map is fitted around every mover, so only the tanks in view (within the
 // view radius plus MOVER_MARGIN of the focus, update's `view`) are movers; the others cast
-// nothing (each pool packs its movers first and draws only those into the movers' map). One tank stays a mover even when none is in view, so the map is never switched off
+// nothing (each pool's caster holds the movers and draws only into the movers' map; the pool itself, on screen). One tank stays a mover even when none is in view, so the map is never switched off
 // and on again while panning (which would recompile every lit material).
 //
 // Ground marks: one draped mesh, rebuilt each update, with every ring and line; its vertex
@@ -1137,9 +1137,13 @@ export function createTankView(stage, level, models, opts = {}) {
   // own, `lod` (meshes with the model's geometry, never drawn and never in the scene: the movers' map is fitted round
   // them, stage.addMover, and scorch, the hook and the cable read their frames). The live pools also have an outline
   // pool per part (story 13) holding only the tanks with something in front of them.
-  // Shadows: every pool casts, but draws only its first `movers` instances, and only into the movers' map: the movers
-  // are packed first, and onBeforeShadow keeps the sun's cached map empty of tanks (a tank that casts without being a
-  // mover must never end up there). Soot (t36) lives in one float texture, a row of SOOT_MAX marks per live tank
+  // Culling and LOD: the pools are packed at the start of every render (stage.onRender) with that render's camera, so
+  // the LOD level is the one for this frame and a pool holds only the tanks whose bounding sphere is in the camera's
+  // frustum (as three.js culled every tank mesh before #131). Without the hook (tests) they are packed in update.
+  // Shadows: each pool has a caster beside it, holding the movers (the tanks in view of the focus, on screen or not:
+  // a tank just off screen still casts into view, as before); it draws only into the movers' map, never in the main
+  // pass, and onBeforeShadow keeps the sun's cached map empty of tanks (a tank that casts without being a mover must
+  // never end up there). Soot (t36) lives in one float texture, a row of SOOT_MAX marks per live tank
   // (createSlots: the row stays the tank's while the instances move every frame).
   const SOOT_ROWS = 64; // the soot texture's first height; doubled when more live tanks need a row
   const POOL_START = 8; // a pool's first capacity; doubled when a frame needs more
@@ -1172,10 +1176,11 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const silhouette = outline ? createOutlineMaterial() : null;
   const hiddenMaterial = new THREE.MeshBasicMaterial(); // the pose meshes' (never drawn)
-  let camRef = null; // the camera of the last main render (the LOD choice in pack)
-  const keepCamera = (r, sc, camera) => { camRef = camera; };
+  let camRef = null; // the camera of the current (or last) render: LOD, culling, what hides a unit (outline)
   const moverCamera = () => stage.mover?.shadow?.camera ?? null;
   const pack = createPack();
+  const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sphere = new THREE.Sphere();
+  let cull = false; // a camera of this render is known: pack only what is in its frustum
   const pools = []; // every pool, live and wreck, and the outline pools
   const lookOf = new Map(); // `${kit}|${side}|${burnt}` -> {material, levels: [[pool per part], [...]]}
 
@@ -1190,7 +1195,7 @@ export function createTankView(stage, level, models, opts = {}) {
   }
   const TANK_ATTRS = [['aTankBake', 4], ['aTankLook', 4], ['aTankPlate', 4]], OUTLINE_ATTRS = [['aTint', 3]];
   function makePool(base, material, name, outlined) {
-    const attrs = outlined === 'outline' ? OUTLINE_ATTRS : TANK_ATTRS;
+    const attrs = outlined === 'outline' ? OUTLINE_ATTRS : outlined === 'caster' ? [] : TANK_ATTRS; // a caster: the depth pass reads the matrices alone
     const geometry = poolGeometry(base, attrs);
     const mesh = new THREE.InstancedMesh(geometry, material, POOL_START);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1199,26 +1204,23 @@ export function createTankView(stage, level, models, opts = {}) {
     mesh.visible = false;
     mesh.frustumCulled = false; // the instances move every frame
     mesh.matrixAutoUpdate = false;
-    mesh.onBeforeRender = keepCamera;
-    const pool = { mesh, geometry, attrs, cap: POOL_START, n: 0, movers: 0, outline: null };
+    const pool = { mesh, geometry, attrs, cap: POOL_START, n: 0, outline: null, caster: null };
     if (outlined === 'outline') {
       mesh.renderOrder = 8;
       mesh.castShadow = false;
-    } else {
+    } else if (outlined === 'caster') { // the movers, into the movers' map only
       mesh.castShadow = shadows;
+      let range = -1;
+      const off = (r, o, camera, shadowCamera, g) => { range = geometry.drawRange.count; geometry.drawRange.count = 0; }; // renderBufferDirect draws nothing
+      const on = () => { if (range !== -1) geometry.drawRange.count = range; range = -1; };
+      mesh.onBeforeRender = off; // never in the main pass
+      mesh.onAfterRender = on;
+      mesh.onBeforeShadow = (r, o, camera, shadowCamera) => { if (shadowCamera !== moverCamera()) off(); }; // never into the sun's cached map
+      mesh.onAfterShadow = on;
+    } else {
+      mesh.castShadow = false;
       mesh.receiveShadow = true;
-      let range = -1, count = 0;
-      mesh.onBeforeShadow = (r, o, camera, shadowCamera, g) => { // movers only, and only into the movers' map
-        count = o.count;
-        if (shadowCamera === moverCamera() && pool.movers > 0) { o.count = pool.movers; return; }
-        range = g.drawRange.count;
-        g.drawRange.count = 0; // renderBufferDirect draws nothing
-      };
-      mesh.onAfterShadow = (r, o, camera, shadowCamera, g) => {
-        o.count = count;
-        if (range !== -1) g.drawRange.count = range;
-        range = -1;
-      };
+      if (shadows) pool.caster = makePool(base, material, `${name} caster`, 'caster');
       if (outlined) pool.outline = makePool(base, silhouette, `${name} outline`, 'outline');
     }
     group.add(mesh);
@@ -1253,16 +1255,29 @@ export function createTankView(stage, level, models, opts = {}) {
     return look;
   }
   for (const kind of KINDS) for (const side of [0, 1]) for (const burnt of [false, true]) lookFor(kind, kits.get(kind), side, burnt);
+  // Pack at every render with its camera; update and setWrecks only pack themselves without the hook (repack).
+  const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
+  const repack = () => { if (!renderHook) packAll(); };
   for (const kind of SCRAP_KINDS) lookFor(kind, kits.get(kind), null, true);
 
   const _cam = new THREE.Vector3(), _at = new THREE.Vector3();
-  /** Puts tank `t`'s parts at its LOD level (and its outline) into their pools; false when a pool is full. */
+  /** Puts tank `t`'s parts at its LOD level into their pools when it is on screen (and its outline), and into the casters when it is a mover. */
   function packTank(t) {
     if (camRef) {
       _at.setFromMatrixPosition(t.lod.matrixWorld);
       t.level = lodLevel(_cam.distanceTo(_at) / camRef.zoom, t.level, lodDistance, LOD_HYSTERESIS);
     }
     const nodes = t.levels[t.level], pls = t.look.levels[t.level];
+    const shown = !cull || _frustum.intersectsSphere(_sphere.copy(t.bounds).applyMatrix4(t.lod.matrixWorld));
+    if (t.removeMover) {
+      for (let k = 0; k < nodes.length; k++) {
+        const c = pls[k].caster;
+        if (!c) continue;
+        const i = pack.put(c, c.cap);
+        if (i >= 0) c.mesh.instanceMatrix.array.set(nodes[k].matrixWorld.elements, i * 16);
+      }
+    }
+    if (!shown) return;
     const occ = t.occ > 0 ? TINTS[t.occ] : null;
     for (let k = 0; k < nodes.length; k++) {
       const pool = pls[k], i = pack.put(pool, pool.cap);
@@ -1281,18 +1296,17 @@ export function createTankView(stage, level, models, opts = {}) {
       }
     }
   }
-  /** Packs every drawn tank, wreck and towed wreck into the pools, the movers first (header); once per change. */
-  function packAll() {
-    if (camRef) {
-      if (!camRef.parent && camRef.matrixWorldAutoUpdate) camRef.updateMatrixWorld();
-      _cam.setFromMatrixPosition(camRef.matrixWorld);
+  /** Packs every drawn tank, wreck and towed wreck into the pools and casters (header), for `camera` (null: no culling, the last LOD). */
+  function packAll(camera = null) {
+    cull = !!camera;
+    if (camera) {
+      camRef = camera;
+      _cam.setFromMatrixPosition(camera.matrixWorld); // three.js has updated it for this render
+      _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     }
     for (let attempt = 0; attempt < 8; attempt++) {
       pack.begin();
-      for (let pass = 0; pass < 2; pass++) {
-        for (const map of both) for (const t of map.values()) if (!!t.removeMover === (pass === 0) && t.lod.visible) packTank(t);
-        if (pass === 0) pack.endMovers();
-      }
+      for (const map of both) for (const t of map.values()) if (t.lod.visible) packTank(t);
       if (pack.end()) break;
       for (const p of pack.overflow) growPool(p);
     }
@@ -1354,8 +1368,13 @@ export function createTankView(stage, level, models, opts = {}) {
       levels.push(nodes);
     }
     lod.updateMatrixWorld(true);
+    if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, jib, pod and legs to turn
+      const box = new THREE.Box3().setFromObject(lod.children[0]);
+      kit.bounds = box.getBoundingSphere(new THREE.Sphere());
+      kit.bounds.radius += 1.5;
+    }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0,
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
@@ -1461,7 +1480,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
     updateMovers();
-    packAll();
+    repack();
     drawGround();
   }
 
@@ -1613,7 +1632,7 @@ export function createTankView(stage, level, models, opts = {}) {
         same = !!t;
         if (t && (t.wx !== list[i].x || t.wz !== list[i].z)) { poseWreck(t, list[i]); t.wx = list[i].x; t.wz = list[i].z; shoved = true; }
       }
-      if (same) { if (shoved) { updateMovers(); packAll(); drawGround(); } return; }
+      if (same) { if (shoved) { updateMovers(); repack(); drawGround(); } return; }
     }
     let changed = false;
     const seen = new Set();
@@ -1622,7 +1641,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (!wrecks.has(w.id)) { wrecks.set(w.id, buildWreck(w)); changed = true; }
     }
     for (const [id, t] of wrecks) if (!seen.has(id)) { disposeTank(t); wrecks.delete(id); changed = true; }
-    if (changed) { updateMovers(); packAll(); drawGround(); }
+    if (changed) { updateMovers(); repack(); drawGround(); }
   }
 
   function drawGround() {
@@ -1716,7 +1735,7 @@ export function createTankView(stage, level, models, opts = {}) {
      */
     setLodDistance(d) {
       lodDistance = d;
-      packAll();
+      repack();
     },
     get lodDistance() { return lodDistance; },
     /**
@@ -1797,6 +1816,7 @@ export function createTankView(stage, level, models, opts = {}) {
       wrecks.clear();
       for (const t of towed.values()) disposeTank(t);
       towed.clear();
+      renderHook?.();
       cableGeo?.dispose(); cableMat?.dispose();
       for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
       for (const look of lookOf.values()) look.material.dispose();
