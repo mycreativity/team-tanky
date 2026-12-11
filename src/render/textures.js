@@ -218,11 +218,12 @@ export async function loadGroundTextures(base = 'assets/textures/', size = TEXTU
 export const COMPRESSED_BASE = 'assets/compressed/';
 
 /**
- * Whether this browser's WebGL 2 has ASTC (WEBGL_compressed_texture_astc). Checked on a small
- * canvas of its own, because the art starts loading before the renderer exists; that context is
- * let go at once. `make` is for tests.
+ * A first guess whether this browser's WebGL 2 has ASTC (WEBGL_compressed_texture_astc), on a small
+ * canvas of its own with the renderer's context attributes (stage.js; `attributes`), because the
+ * art starts loading before the renderer exists; that context is let go at once. It only picks
+ * which files to fetch: verifyUpload decides on the renderer itself. `make` is for tests.
  */
-export function astcSupported(make = () => document.createElement('canvas').getContext('webgl2')) {
+export function astcSupported(make = () => document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance', stencil: true })) {
   let gl = null;
   try {
     gl = make();
@@ -232,6 +233,27 @@ export function astcSupported(make = () => document.createElement('canvas').getC
   } finally {
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }
+}
+
+/**
+ * Uploads compressed `textures` on `renderer` once (initTexture) and checks it took: the renderer's
+ * own context must have WEBGL_compressed_texture_astc (three.js r160 would otherwise upload with a
+ * null format and throw nothing: a black ground), and the upload must leave no GL error (a driver
+ * that refuses the format or runs out of memory). Errors left over from before are cleared first.
+ * Returns null when all is well, else the reason.
+ */
+export function verifyUpload(renderer, textures) {
+  if (!renderer.extensions.has('WEBGL_compressed_texture_astc')) return 'the renderer has no WEBGL_compressed_texture_astc';
+  const before = renderer.getContext();
+  for (let i = 0; i < 16 && before.getError() !== before.NO_ERROR; i++) { /* clear */ }
+  try {
+    for (const t of textures) renderer.initTexture(t);
+  } catch (err) {
+    return `upload failed: ${err.message || err}`;
+  }
+  const gl = renderer.getContext();
+  const error = gl.getError();
+  return error === gl.NO_ERROR ? null : `upload failed: GL error 0x${error.toString(16)}`;
 }
 
 /**

@@ -57,8 +57,18 @@ test('parseTktx refuses what it cannot upload', () => {
   assert.throws(() => parseTktx(build({ cut: 5 })), /truncated|past the end/);
   assert.throws(() => parseTktx(new ArrayBuffer(10)), /truncated/);
   assert.throws(() => parseTktx(build({ lengths: [128, 32, 32, 31] })), /level 3/);
-  assert.doesNotThrow(() => parseTktx(build({ levels: [{ width: 8, height: 8 }, { width: 4, height: 4 }], lengths: [128, 32] }))); // a partial chain is fine
   assert.throws(() => parseTktx(build({ width: 0 })), /size/);
+});
+
+test('parseTktx wants the whole mip chain, a size WebGL can take, and level data after the table (review)', () => {
+  assert.throws(() => parseTktx(build({ levels: [{ width: 8, height: 8 }, { width: 4, height: 4 }], lengths: [128, 32] })), /2 mip levels, 4 expected/);
+  assert.doesNotThrow(() => parseTktx(build({ width: 8, height: 2, layers: 1 }))); // 8x2, 4x1, 2x1, 1x1
+  assert.equal(parseTktx(build({ width: 8, height: 2, layers: 1 })).mipmaps.length, 4);
+  assert.throws(() => parseTktx(build({ width: 32768, height: 1, layers: 1, levels: [{ width: 32768, height: 1 }], lengths: [16] })), /size 32768/);
+  // a level whose offset points into the header or the level table
+  const buf = build({ width: 4, height: 4, layers: 1 });
+  new DataView(buf).setUint32(36, 8, true);
+  assert.throws(() => parseTktx(buf), /level 0 starts inside the header/);
 });
 
 test('ASTC_BLOCKS lists the WebGL block sizes', () => {
@@ -104,4 +114,30 @@ test('textureBytes: RGBA8 with every mip level, or the compressed bytes', async 
   assert.equal(textureBytes({ size: 2, layers: 3 }), (4 + 1) * 4 * 3);
   assert.equal(textureBytes({ size: 4 }), (16 + 4 + 1) * 4);
   assert.equal(textureBytes({ compressed: { mipmaps: [{ data: new Uint8Array(32) }, { data: new Uint8Array(16) }] } }), 48);
+});
+
+test('verifyUpload (review): the renderer itself must have ASTC, and the upload must leave no GL error', async () => {
+  const { verifyUpload } = await import('../src/render/textures.js');
+  const fake = ({ has = true, errors = [] } = {}) => {
+    const queue = [...errors];
+    const inited = [];
+    return {
+      inited,
+      extensions: { has: (n) => n === 'WEBGL_compressed_texture_astc' && has },
+      initTexture: (t) => inited.push(t),
+      getContext: () => ({ NO_ERROR: 0, getError: () => queue.shift() ?? 0 }),
+    };
+  };
+  const ok = fake();
+  assert.equal(verifyUpload(ok, ['a', 'b']), null);
+  assert.deepEqual(ok.inited, ['a', 'b']);
+  assert.match(verifyUpload(fake({ has: false }), ['a']), /no WEBGL_compressed_texture_astc/);
+  // an error left over from before the upload is cleared first, not blamed on the upload
+  assert.equal(verifyUpload(fake({ errors: [1282] }), ['a']), null);
+  const failing = fake();
+  failing.initTexture = () => { failing.getContext = () => ({ NO_ERROR: 0, getError: (() => { let n = 0; return () => (n++ === 0 ? 1281 : 0); })() }); };
+  assert.match(verifyUpload(failing, ['a']), /GL error 0x501/);
+  const throwing = fake();
+  throwing.initTexture = () => { throw new Error('out of memory'); };
+  assert.match(verifyUpload(throwing, ['a']), /out of memory/);
 });

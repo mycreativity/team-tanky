@@ -120,7 +120,7 @@ import { screenDistanceFor, kitModelNames, tankLodDistanceFor } from './render/p
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
-import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, astcSupported, textureBytes } from './render/textures.js';
+import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, astcSupported, textureBytes, verifyUpload, makeGroundTexture, makeAtlasTexture } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
@@ -255,7 +255,9 @@ async function main() {
   // progress model takes sizes registered late (the total grows, the bar waits), and the lists
   // are awaited before the models are chosen.
   // compression:astc (#135): the ground and atlas as ASTC where the GPU has it (only at the medium size;
-  // textures:high keeps the JPG/PNG); anything else, or a failed load, takes the JPG/PNG.
+  // textures:high keeps the JPG/PNG); anything else, or a failed load, takes the JPG/PNG. astcSupported is a
+  // first guess on a canvas of its own (the renderer comes later): the renderer's own check and a test upload
+  // decide once the stage exists (below, verifyUpload).
   const astc = painted && quality.compression === 'astc' && quality.textures !== 'high' && astcSupported();
   const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc }); // never rejects
   const art = painted ? loadArt(quality.textures, astc) : Promise.resolve({ ground: null, atlas: null, line: 'flat colours' });
@@ -280,8 +282,7 @@ async function main() {
     ...(quality.trees === 'impostors' ? Object.values(ATLAS_FILES).map((f) => `assets/models/${f}`) : []), // the far pines' atlas (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
-  const { ground, atlas, line: textureLine } = await art;
-  console.info(`textures: ${textureLine}`); // which path loaded (#135); also the debug panel's "ground" line
+  let { ground, atlas, line: textureLine } = await art;
   await loading.step('Preparing the ground');
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
@@ -294,6 +295,22 @@ async function main() {
   const stage = createStage(canvas, {
     sun: level.sun, shadows: quality.shadows, shadowLevel: level, shadowMap: quality.shadowMap, shadowTaps: quality.shadowTaps, maxPixelRatio: resolution.max, antialias: quality.effects !== 'on',
   });
+  // The compressed textures (#135) count only once this renderer took them: its own context has ASTC and a
+  // test upload leaves no GL error. Otherwise (a context without the extension, a driver that refuses it,
+  // out of memory) the JPG/PNG load now, before anything is made from the art, so the wear map, the ground,
+  // the decals and a restored context all use them.
+  if (ground?.compressed) {
+    const test = [makeGroundTexture(ground), ...(atlas?.compressed ? [makeAtlasTexture(atlas)] : [])];
+    const failed = params.has('debug') && params.get('astc') === 'fail' ? 'forced by ?astc=fail' : verifyUpload(stage.renderer, test);
+    for (const t of test) t.dispose();
+    if (failed) {
+      console.warn(`Compressed textures not usable (${failed}), the JPG/PNG are used`);
+      progress.settle('ground'); // the compressed files are done; the JPG/PNG count as they start
+      ({ ground, atlas, line: textureLine } = await loadArt(quality.textures, false));
+      textureLine += ` (ASTC refused: ${failed})`;
+    }
+  }
+  console.info(`textures: ${textureLine}`); // which path loaded (#135); also the debug panel's "ground" line
   // The wear map (permanent tracks and scorch, read by the ground and the decals) at the
   // `tracks` layer's resolution, for the sandbox and the online match alike.
   const sandbox = params.has('sandbox');

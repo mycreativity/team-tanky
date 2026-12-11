@@ -10,7 +10,7 @@
 //   16  u32      width of mip level 0, in texels
 //   20  u32      height of mip level 0
 //   24  u32      layers (1 for a plain texture, more for a texture array)
-//   28  u32      mip levels (level k is max(1, size >> k))
+//   28  u32      mip levels: the whole chain, floor(log2(max(w, h))) + 1 (level k is max(1, size >> k))
 //   32  u32      flags: bit 0 = sRGB colour (alpha stays linear, as SRGB8_ALPHA8)
 //   36  levels x {u32 byte offset from the start of the file, u32 byte length}
 //   then the levels: per level, the ASTC blocks of every layer, layer after layer, each layer
@@ -19,6 +19,7 @@
 const MAGIC = 'TKTX';
 const VERSION = 1;
 const HEADER = 36;
+const MAX_SIZE = 16384; // the largest MAX_TEXTURE_SIZE of any GPU WebGL runs on
 
 /** The ASTC block footprints WebGL knows (WEBGL_compressed_texture_astc). */
 export const ASTC_BLOCKS = Object.freeze([
@@ -48,14 +49,19 @@ export function parseTktx(input) {
   if (version !== VERSION) throw new Error(`.tktx version ${version} is not supported`);
   const [blockX, blockY, width, height, layers, levels, flags] = [8, 12, 16, 20, 24, 28, 32].map(u32);
   if (!ASTC_BLOCKS.some(([x, y]) => x === blockX && y === blockY)) throw new Error(`.tktx: block size ${blockX}x${blockY} is not an ASTC block`);
-  if (!(width > 0 && height > 0 && layers > 0)) throw new Error(`.tktx: size ${width} x ${height} x ${layers}`);
-  if (!(levels > 0 && levels <= 32)) throw new Error(`.tktx: ${levels} mip levels`);
-  if (bytes.length < HEADER + 8 * levels) throw new Error('.tktx: truncated level table');
+  if (!(width > 0 && height > 0 && layers > 0 && width <= MAX_SIZE && height <= MAX_SIZE && layers <= 2048)) {
+    throw new Error(`.tktx: size ${width} x ${height} x ${layers}`);
+  }
+  const full = Math.floor(Math.log2(Math.max(width, height))) + 1; // the whole chain: the texture samples mip-mapped
+  if (levels !== full) throw new Error(`.tktx: ${levels} mip levels, ${full} expected`);
+  const table = HEADER + 8 * levels;
+  if (bytes.length < table) throw new Error('.tktx: truncated level table');
   const mipmaps = [];
   for (let k = 0; k < levels; k++) {
     const w = Math.max(1, width >> k), h = Math.max(1, height >> k);
     const offset = u32(HEADER + 8 * k), length = u32(HEADER + 8 * k + 4);
     const expected = astcLevelBytes(w, h, blockX, blockY, layers);
+    if (offset < table) throw new Error(`.tktx: level ${k} starts inside the header or level table`);
     if (length !== expected) throw new Error(`.tktx: level ${k} has ${length} bytes, ${expected} expected`);
     if (offset + length > bytes.length) throw new Error(`.tktx: level ${k} runs past the end (truncated file)`);
     mipmaps.push({ width: w, height: h, data: bytes.subarray(offset, offset + length) });
