@@ -37,24 +37,29 @@ export function prewarmPrograms(renderer, scene, camera, { target = null, varian
   const previous = renderer.getRenderTarget();
   const depthTarget = new THREE.WebGLRenderTarget(1, 1);
   const depthRoot = depthProxies([scene, ...roots]);
-  for (const state of [null, ...lightStates]) {
-    state?.apply();
-    renderer.setRenderTarget(target);
-    renderer.compile(scene, camera);
-    for (const r of roots) renderer.compile(r, camera, scene);
-    for (const v of variants) {
-      v.on();
-      renderer.compile(v.root, camera, scene);
-      v.off();
+  try {
+    for (const state of [null, ...lightStates]) {
+      state?.apply();
+      try {
+        renderer.setRenderTarget(target);
+        renderer.compile(scene, camera);
+        for (const r of roots) renderer.compile(r, camera, scene);
+        for (const v of variants) {
+          v.on();
+          try { renderer.compile(v.root, camera, scene); } finally { v.off(); }
+        }
+        if (depthRoot && renderer.shadowMap.enabled) {
+          renderer.setRenderTarget(depthTarget);
+          renderer.compile(depthRoot, camera, scene);
+        }
+      } finally {
+        state?.restore(); // also when a compile throws: the light state and the defines are as they were
+      }
     }
-    if (depthRoot && renderer.shadowMap.enabled) {
-      renderer.setRenderTarget(depthTarget);
-      renderer.compile(depthRoot, camera, scene);
-    }
-    state?.restore();
+  } finally {
+    renderer.setRenderTarget(previous);
+    depthTarget.dispose();
   }
-  renderer.setRenderTarget(previous);
-  depthTarget.dispose();
   return { ms: performance.now() - t0, programs: renderer.info.programs?.length ?? 0 };
 }
 

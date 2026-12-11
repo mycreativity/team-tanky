@@ -931,12 +931,19 @@ async function main() {
   // the movers' shadow on as in a match (the online start screen has no tanks yet, so it is off until the first).
   rig.update();
   const mover = stage.mover;
-  const prewarm = params.get('prewarm') === 'off' ? null : prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
-    target: effects ? effects.sceneTarget : null,
-    variants: terrain.prewarmVariants,
-    roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.()].filter(Boolean), // stand-ins: tanks, wrecks, outline; a felled pine
-    lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
-  });
+  let prewarm = null;
+  if (params.get('prewarm') !== 'off') {
+    try { // a failed prewarm never stops the game: the programs then compile at first use, as before #117
+      prewarm = prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+        target: effects ? effects.sceneTarget : null,
+        variants: terrain.prewarmVariants,
+        roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.()].filter(Boolean), // stand-ins: tanks, wrecks, outline; a felled pine
+        lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
+      });
+    } catch (err) {
+      console.warn(`shader prewarm failed: ${err?.message ?? err}`);
+    }
+  }
   if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
   // The start screen's island pictures are decoded before the first frame (the loading screen fades out
   // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
