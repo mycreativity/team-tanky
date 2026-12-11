@@ -810,7 +810,7 @@ def _mortar_marks(p, n, part, texel):
 LYNX_DX = 0.25  # tanks.LYNX_DX
 LYNX_DECK = 1.32  # tanks.SPECS tank_lynx deck
 LYNX_GRILLES = ([((LYNX_DX - 1.95, s * 0.5, LYNX_DECK), (0.75, 0.55, 0.04), 0.08, 0, (0.0, 0.0, 1.0)) for s in (1, -1)]
-                + [((LYNX_DX - 2.46, s * 0.68, 0.92), (0.04, 0.42, 0.22), 0.07, 2, (-1.0, 0.0, 0.0)) for s in (1, -1)])
+                + [((LYNX_DX - 2.46, s * 0.5, 0.86), (0.04, 0.4, 0.2), 0.07, 2, (-1.0, 0.0, 0.0)) for s in (1, -1)])
 
 
 def _lynx_marks(p, n, part, texel):

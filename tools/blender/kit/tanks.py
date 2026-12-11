@@ -33,6 +33,7 @@ when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
     near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_mortar (the Beetle, issue #139),
+    tank_lynx (the Lynx, issue #140),
     tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
@@ -43,7 +44,7 @@ Output (assets/models/, only these files are written):
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
     The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
     it from the generated emblem art; the shader draws the side's logo with it on the logo plates (u 4..5)
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_artillery.png: 160 px wide pictures for
+    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_lynx.png, tank_artillery.png: 160 px wide pictures for
     the buy buttons (transparent, a three-quarter view, in a neutral steel paint that suits both sides, with the mask's camo,
     markings and wear in steel tones and no number; rendered, so not byte-for-byte the same from run to run)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -211,6 +212,26 @@ Shape language:
            bolts. Far: the lofts without their chamfer rings, 8-sided tyre drums, plain box walls, crates and racks, no
            arches, lamps, steps or drums; an 8-sided turntable and baseplate, the tube an 8-sided turned shape, the bipod two
            bars.
+    lynx   the Lynx (issue #140), about 5.1 m long and 2.64 m wide: a light tracked tank, the Bison's lighter cousin (after
+           art/references/tanks/minibison_tracked_sheet.jpg; an original design). The turret ring stands on the origin (so
+           the sim's muzzle, turned about the unit's centre, is the barrel's tip at any turret heading) and the hull is built
+           LYNX_DX (0.25 m) forward of it, so the turret sits a little back. The hull is one loft along x with a slim
+           T-shaped section: the narrow lower hull between the tracks, high off the ground (the belly 0.46 m up), thin
+           fenders over the tracks, the upper hull's sides sloping in to the deck, the top edges chamfered 5 cm (soft); the
+           flat deck runs into a long sloped glacis (one plane: the number plate lies on it) over a lower nose plate, the
+           fenders dropping over the idler. No skirts: narrow tracks (0.42 m, links below the fenders) round four big road
+           wheels a side (11 sides, rubber round a steel disc) on light steel trailing arms whose pivots show between the wheels,
+           a raised front idler and the rear sprocket. Headlamps on the fenders' fronts, tail lamps, tow hooks and a towing
+           bar. The turret is the Bison's (wedge_turret_shell: the same loft and angular wedge face) at 0.6 x 0.62 and 0.62
+           m high, with a bevelled mantlet, a commander's cupola and a loader's hatch, a sight; an open mesh basket across
+           the bustle (a floor, posts, a middle and a top rail: seen through) with one canvas bag in it, one whip antenna at
+           the back left. The gun: a tapered root, a slim 10-sided barrel (r 0.068, about 0.6 of the Bison's), a fume
+           extractor past half way, a collar at the muzzle. Number plates on the glacis and the rear plate, logo plates on
+           the turret's roof and sides; painted in the mask: two engine-deck grilles and two on the rear plate, deck and
+           glacis seams, the driver's hatch and a chevron on the glacis, the hatch rims, seams and a stencil on the sloped
+           sides, a bolt row along the fenders. Far: the hull loft without two rings, plain belts, every wheel an 8-sided
+           disc (face only), no arms or lamps; the same turret loft, a box mantlet, the basket a box with the bag on it; a
+           two-step 6-sided gun; the same plates.
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -1989,7 +2010,7 @@ def lynx_hull(s, far):
         ax = Vector((0.0, side, 0.0))
         idler, sprocket, road = circles[0], circles[1], circles[2:]
         for x, z, r in road:  # far: each wheel just its outer face, an 8-sided disc
-            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8 if far else LYNX_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, HUB),
+            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8 if far else LYNX_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, METAL_LIGHT),
                          rim=0.78, hub=0.3, face_only=far)
         x, z, r = idler
         shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
@@ -2002,15 +2023,15 @@ def lynx_hull(s, far):
     number_plate(g, (dx + (-2.4 if far else -2.46), 0.0, 0.94), (-1.0, 0.0, 0.0), 0.26, P_HULL, pt)  # far: no rear chamfer ring
     if far:
         return g
-    # the suspension: a trailing arm from a pivot on the lower hull, ahead of each road wheel, back down to its hub (the
-    # sheet's arms, seen between the wheels), a pivot boss
+    # the suspension: a trailing arm (light steel, so it shows against the dark lower hull) from a pivot on the lower hull,
+    # ahead of each road wheel, back down to its hub (the sheet's arms, seen between the wheels), a dark pivot boss
     steel = metal(METAL)
     for side in (1, -1):
         y = side * LYNX_ARM_Y
         for x, z, r in LYNX_ROAD:
-            pivot = (x + 0.36, y, z + 0.2)
-            board(g, (x, y, z), pivot, 0.11, 0.07, (0.0, 1.0, 0.0), P_TRACK, steel)
-            box_at(g, pivot, (0.12, 0.1, 0.12), P_TRACK, steel)
+            pivot = (x + 0.45, y, z + 0.25)
+            board(g, (x, y, z), pivot, 0.13, 0.07, (0.0, 1.0, 0.0), P_TRACK, metal(METAL_LIGHT, ao_lo=0.7))
+            box_at(g, (pivot[0], y + side * 0.01, pivot[2]), (0.13, 0.1, 0.13), P_TRACK, steel)
     # lamps: headlamps on the fenders' fronts, red lamps on the rear plate; tow hooks on the nose, a towing bar at the rear
     for side in (1, -1):
         box_at(g, (dx + 2.34, side * 1.16, 0.94), (0.14, 0.16, 0.11), P_METAL, glow(LAMP))
