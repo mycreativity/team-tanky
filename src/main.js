@@ -123,6 +123,9 @@ import { TEXTURE_SIZES, ATLAS_SIZES } from './render/textures.js';
 import { createDebugPanel } from './ui/debug_panel.js';
 import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
 import { createSettingsSheet } from './ui/settings_sheet.js';
+import { createAndroidGuide } from './ui/android_guide.js';
+import { isApp } from './platform/app.js';
+import { shouldShowAndroidGuide, isAndroidBrowser, rememberBrowserChoice } from './platform/android_guide.js';
 import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
@@ -203,6 +206,16 @@ document.addEventListener('gesturestart', (e) => e.preventDefault()); // no Safa
 
 let botMod = null; // sim/bot.js, loaded for ?vsbot only
 const loading = createLoadingScreen(progress); // #loading is in index.html: it shows from the first moment
+
+// Android browsers: the install guide (#119) opens at once, before any loading step (it sits over the loading
+// screen and takes every tap), until [Play in the browser] is pressed (kept on the device). The settings sheet
+// gets a row that opens it again (in main). Never inside the app, in the sandbox or on the kit page.
+let androidGuide = null;
+if (!params.has('sandbox') && !params.has('kit') && !isApp() && isAndroidBrowser(navigator.userAgent)) {
+  const store = (() => { try { return localStorage; } catch { return undefined; } })();
+  androidGuide = createAndroidGuide({ onBrowser: () => rememberBrowserChoice(store) });
+  if (shouldShowAndroidGuide({ userAgent: navigator.userAgent, isApp: false, storage: store })) androidGuide.open();
+}
 
 main().catch((err) => {
   if (!loading.fail(err.message || String(err))) showMessage(err.message || String(err));
@@ -837,6 +850,17 @@ async function main() {
     sheet.addRow(leaveRow.element, { wide: true, last: true }); // the Game tab's last row, under Developer
     sheet.onOpen(leaveRow.refresh);
     play.onLobbyChange?.(leaveRow.sync); // a seat lost while the sheet is open hides the row at once
+  }
+  if (androidGuide) { // the guide itself is made early (top of the file); this is its way back in
+    const getApp = document.createElement('button');
+    getApp.type = 'button';
+    getApp.className = 'sheet-action';
+    const getAppLabel = document.createElement('span');
+    getAppLabel.className = 'sheet-label';
+    getAppLabel.textContent = 'Get the Android app';
+    getApp.append(getAppLabel);
+    getApp.addEventListener('click', () => { sheet.close(); androidGuide.open(); });
+    sheet.addRow(getApp);
   }
   const hintRows = makeHintRows({ settings: { getSetting, setSetting }, hints, howToPlay, closeSheet: () => sheet.close() });
   for (const row of hintRows.rows) sheet.addRow(row);

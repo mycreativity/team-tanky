@@ -1,6 +1,6 @@
 // The game's static files over HTTP, in place of nginx (deploy/nginx.conf until the Node
 // server; its rules moved here):
-//   - Only what the browser loads: index.html (also for / and /admin, the admin app; /admin/ redirects to /admin), style.css, version.txt and the
+//   - Only what the browser loads (and downloads/, the Android app and its app.json, #119): index.html (also for / and /admin, the admin app; /admin/ redirects to /admin), style.css, version.txt and the
 //     files under src/, vendor/, assets/ and levels/. Never server/, tests/, package files or
 //     any dotfile; a path with a '.' or '..' segment (also percent-encoded), a backslash or a
 //     NUL is refused, and a file whose real path (symlinks resolved) leaves the root too.
@@ -20,6 +20,8 @@
 //     the background (zlib.gzip, not the sync call: height.u16 is 5 MB), and kept in memory;
 //     concurrent first requests share the one compression. The gzip body has its own ETag
 //     (a strong tag names one byte sequence), and these responses carry Vary: Accept-Encoding.
+//     Exception: a plain (not gzipped) file over 8 MB, the Android APK, gets a weak W/"size-mtime" tag so
+//     the first request does not read it whole into memory.
 // The plain bodies are streamed from disk; only ETags and gzip bodies are cached, per file,
 // and computed again when the file's size or mtime changes.
 
@@ -33,10 +35,11 @@ import { pipeline } from 'node:stream';
 const gzip = promisify(zlib.gzip);
 
 const TOP_FILES = new Set(['index.html', 'style.css', 'version.txt']);
-const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels']);
+const TOP_DIRS = new Set(['src', 'vendor', 'assets', 'levels', 'downloads']);
 const AI_FILES = new Set(['ai/rts_bot.onnx', 'ai/ai_schema.json']); // story 12: the bot's model and schema only (not the training or Unity sources)
 const SERVER_ONLY = new Set(); // under src/ but never loaded by the page (none now)
 const GZIP_MIN = 1024; // bytes
+const HASH_MAX = 8 * 1024 * 1024; // a file above this gets a weak size-mtime ETag: never read whole into memory (the Android APK, 43 MB)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -58,6 +61,7 @@ const MIME = {
   '.onnx': 'application/octet-stream', // the bot's macro model (story 12)
   '.m4a': 'audio/mp4', // sound (AAC), not gzipped: already compressed
   '.mp3': 'audio/mpeg',
+  '.apk': 'application/vnd.android.package-archive', // the Android app (#119), served as an attachment, never gzipped
   '.woff2': 'font/woff2', // the interface's fonts (assets/fonts), not gzipped: already compressed
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb']);
@@ -102,6 +106,7 @@ export async function serveStatic(req, res, root) {
       'Cache-Control': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
     };
+    if (ext === '.apk') headers['Content-Disposition'] = 'attachment; filename="team-tanky.apk"';
     if (entry.gz) headers.Vary = 'Accept-Encoding';
     const gz = entry.gz && acceptsGzip(req.headers['accept-encoding']) ? await entry.gz : null;
     headers.ETag = gz ? gz.etag : entry.etag;
@@ -163,6 +168,9 @@ async function entryOf(file, stat, compress) {
     if (e && e.size === stat.size && e.mtimeMs === stat.mtimeMs) return e;
   }
   const made = (async () => {
+    if (stat.size > HASH_MAX && !compress) { // large and not compressed: the tag names size and mtime, the file is only streamed
+      return { size: stat.size, mtimeMs: stat.mtimeMs, etag: `W/"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`, gz: null };
+    }
     const body = await fs.promises.readFile(file);
     const hash = crypto.createHash('sha256').update(body).digest('base64url').slice(0, 27);
     const e = { size: body.length, mtimeMs: stat.mtimeMs, etag: `"${hash}"`, gz: null };
@@ -193,7 +201,7 @@ function acceptsGzip(header) {
 function matches(header, etag) {
   if (typeof header !== 'string') return false;
   if (header.trim() === '*') return true;
-  return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag);
+  return header.split(',').some((t) => t.trim().replace(/^W\//, '') === etag.replace(/^W\//, ''));
 }
 
 function notFound(res) {
