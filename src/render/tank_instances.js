@@ -9,6 +9,10 @@
 // that part, every mover into the casters. The pools are dense: an instance's index means nothing from one frame to
 // the next.
 //
+// Caster selection (createCasterSelect, #133): on the phone presets, above a threshold of live tanks casting into view only
+// the nearest few to the camera focus stay in the casters; the rest keep their blob. A tank keeps its slot until it is
+// clearly farther than the cut-off, and the cap switches on above the threshold and off a little below it.
+//
 // LOD (lodLevel): THREE.LOD's choice for a near and a far level (LOD.update, three r160), with its hysteresis: the far
 // model is taken at `distance` from the camera (divided by the camera's zoom) and kept until 5 % nearer than that.
 
@@ -69,4 +73,56 @@ export function lodLevel(cameraDistance, current, distance, hysteresis = 0.05) {
   let d = distance;
   if (current === 1) d -= d * hysteresis;
   return cameraDistance >= d ? 1 : 0;
+}
+
+/** Live tanks above `threshold` cap the casters; the cap lifts again at `threshold - COUNT_MARGIN`. */
+export const COUNT_MARGIN = 2;
+/** A casting tank keeps its slot up to this far past the cut-off (a factor and a few metres), so a tank on the edge does not flicker. */
+export const HOLD_FACTOR = 1.2;
+export const HOLD_METRES = 3;
+/** Share of `nearest` that held slots may add on top of the nearest ones (the caster count stays bounded). */
+export const HOLD_EXTRA = 0.25;
+
+/**
+ * Which live tanks cast a real shadow (header, Caster selection). `cap` {threshold, nearest}, or null for no cap (every
+ * tank casts). select(items) takes {id, d, cast} items (d: distance to the camera focus) and sets `cast` on each; it
+ * returns the number casting. Not capped (up to `threshold` items, hysteresis COUNT_MARGIN): all cast. Capped: the
+ * `nearest` nearest, plus casters from the last call that are still within the cut-off's reach (HOLD_FACTOR,
+ * HOLD_METRES) up to `nearest` * HOLD_EXTRA extra, so the total stays below `threshold`.
+ */
+export function createCasterSelect(cap) {
+  let capped = false;
+  const held = new Set();
+  const order = [];
+  const extra = cap ? Math.ceil(cap.nearest * HOLD_EXTRA) : 0;
+  return {
+    get capped() { return capped; },
+    /** The most that can cast while capped. */
+    get maxCasting() { return cap ? cap.nearest + extra : Infinity; },
+    select(items) {
+      const n = items.length;
+      if (!cap || n <= (capped ? cap.threshold - COUNT_MARGIN : cap.threshold)) {
+        capped = false;
+        held.clear();
+        for (let i = 0; i < n; i++) items[i].cast = true;
+        return n;
+      }
+      capped = true;
+      order.length = 0;
+      for (let i = 0; i < n; i++) order.push(items[i]);
+      order.sort((a, b) => a.d - b.d || a.id - b.id);
+      const reach = order[Math.min(cap.nearest, n) - 1].d * HOLD_FACTOR + HOLD_METRES;
+      let casting = 0, kept = 0;
+      for (let i = 0; i < n; i++) {
+        const it = order[i];
+        let on = i < cap.nearest;
+        if (!on && kept < extra && it.d <= reach && held.has(it.id)) { on = true; kept++; }
+        it.cast = on;
+        if (on) casting++;
+      }
+      held.clear();
+      for (let i = 0; i < n; i++) if (order[i].cast) held.add(order[i].id);
+      return casting;
+    },
+  };
 }

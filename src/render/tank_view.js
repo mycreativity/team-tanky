@@ -114,7 +114,8 @@ import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides
 import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
-import { createSlots, createPack, lodLevel } from './tank_instances.js';
+import { createSlots, createPack, lodLevel, createCasterSelect } from './tank_instances.js';
+import { TANK_SHADOW_CAP } from './quality.js';
 
 export { towedPose };
 export const KINDS = UNIT_KINDS;
@@ -161,6 +162,8 @@ const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
 const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull's footprint
+const BLOB_NO_CAST = 0.5; // a live tank without a real shadow (#133) has a blob this much darker (a share of BLOB.strength), eased in and out over BLOB_FADE_S
+const BLOB_FADE_S = 0.6;
 
 // ---------------------------------------------------------------------------
 // Models
@@ -950,6 +953,7 @@ void main() {
 }
 `;
 
+const BLOB_MAX = 128; // blobs drawn (a 100-tank fight, wrecks too); more are left out
 function createBlobs(terrainUniforms, capacity) {
   const plane = new THREE.PlaneGeometry(2, 2, 6, 6);
   plane.rotateX(-Math.PI / 2);
@@ -993,7 +997,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {Map<string, object|null>} models loadKitModel results by name (tankModelNames());
  *   a missing or null model is drawn as boxes; and the masks by name (loadTankMasks; missing or
  *   null: the plain paint)
- * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
+ * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
@@ -1107,7 +1111,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
-  const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
+  const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, BLOB_MAX) : null;
   if (blobs) group.add(blobs.mesh);
 
   let warmRoot = null; // prewarmRoot
@@ -1274,7 +1278,7 @@ export function createTankView(stage, level, models, opts = {}) {
     }
     const nodes = t.levels[t.level], pls = t.look.levels[t.level];
     const shown = !cull || _frustum.intersectsSphere(_sphere.copy(t.bounds).applyMatrix4(t.lod.matrixWorld));
-    if (t.removeMover) {
+    if (t.removeMover && t.casts) {
       for (let k = 0; k < nodes.length; k++) {
         const c = pls[k].caster;
         if (!c) continue;
@@ -1382,6 +1386,7 @@ export function createTankView(stage, level, models, opts = {}) {
       id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
       removeMover: null, occ: 0,
+      casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: burnt ? (kit.scrap ? SCRAP_CHAR : 1) : 0, fade: 1, memory: 0,
       number: kit.mask && digits ? plateNumber(unit, burnt) : -1, // Task 9: wrecks none
@@ -1485,6 +1490,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
     updateMovers();
+    selectCasters(view);
     repack();
     drawGround();
   }
@@ -1565,6 +1571,33 @@ export function createTankView(stage, level, models, opts = {}) {
       t.inView = inView;
     }
     for (const map of both) for (const t of map.values()) setMover(t, t.inView || (!any && t === nearest));
+  }
+
+  // #133: on the phone presets (opts.shadowCap, else TANK_SHADOW_CAP[opts.preset]) only the live tanks nearest the camera focus keep a real shadow
+  // when many are in view (tank_instances.js createCasterSelect); a tank without one keeps its blob, eased darker (castK).
+  const casterCap = opts.shadowCap ?? TANK_SHADOW_CAP[opts.preset] ?? null;
+  const casterSelect = createCasterSelect(casterCap);
+  const _cands = [];
+  let castAt = 0;
+  function selectCasters(view) {
+    if (!casterCap) return;
+    const now = performance.now(), dt = castAt ? Math.min(0.1, (now - castAt) / 1000) : 0;
+    castAt = now;
+    _cands.length = 0;
+    for (const t of tanks.values()) {
+      if (!t.removeMover || !view) { t.casts = true; t.castK = 1; continue; } // not in view, or no focus: every tank casts, as before
+      if (!t.lod.visible || t.memory) { t.casts = true; continue; } // hidden in a bay, or a fog ghost: no slot taken from a visible tank
+      const c = t.cand ??= { id: t.id, d: 0, cast: true, t }; // one record per tank: no garbage per frame
+      c.d = Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z);
+      _cands.push(c);
+    }
+    casterSelect.select(_cands);
+    const step = dt / BLOB_FADE_S;
+    for (let i = 0; i < _cands.length; i++) {
+      const c = _cands[i], t = c.t;
+      t.casts = c.cast;
+      t.castK = t.casts ? Math.min(1, t.castK + step) : Math.max(0, t.castK - step);
+    }
   }
 
   const _qt = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -1653,8 +1686,8 @@ export function createTankView(stage, level, models, opts = {}) {
     if (blobs) {
       let i = 0;
       for (const map of both) for (const t of map.values()) {
-        if (i >= 64) break;
-        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength) * (0.7 + 0.3 * (t.sky ?? 1)));
+        if (i >= BLOB_MAX) break;
+        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength * (1 + BLOB_NO_CAST * (1 - t.castK))) * (0.7 + 0.3 * (t.sky ?? 1)));
         blobs.size.setXY(i, (t.size.length / 2) * BLOB.scale, (t.size.width / 2) * BLOB.scale);
         i++;
       }

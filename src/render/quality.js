@@ -79,6 +79,19 @@ export const PRESETS = Object.freeze({
   medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
+/**
+ * Real tank shadows on the phone presets (#133, tank_view.js, tank_instances.js createCasterSelect): above `threshold` live
+ * tanks in view only the `nearest` nearest to the camera focus cast into the movers' shadow map; the others keep their
+ * contact blob. After #131 the casters cost the same few draw calls at any count, so what the cap saves is the shadow
+ * pass's triangles (about 8 % of a 40-tank frame) and the movers' map fill, which is what a weak GPU feels. A held slot
+ * may add a quarter of `nearest`, which keeps the total below the threshold. high (the laptop): no cap.
+ * low (OnePlus 7, Adreno 640): 16 / 12; medium (a recent phone): 24 / 16.
+ */
+export const TANK_SHADOW_CAP = Object.freeze({
+  low: Object.freeze({ threshold: 16, nearest: 12 }),
+  medium: Object.freeze({ threshold: 24, nearest: 16 }),
+  high: null,
+});
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /**
