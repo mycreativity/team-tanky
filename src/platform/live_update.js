@@ -11,6 +11,10 @@
 //   store      the server's bundle needs a newer app: a notice, nothing downloaded.
 //   broken     the server's bundle was rolled back here and blocked, and this bundle speaks another
 //              protocol: a notice, and the Play card stays disabled.
+//   iOS        never an in-process switch: in WKWebView the first module load after the plugin's
+//              reload into a downloaded bundle can fail, the page stays white, the plugin rolls back
+//              and blocks the bundle (#120). The bundle is set as the next and RESTART_TEXT asks the
+//              player to close and reopen the app; it applies at that start, as mid-match on Android.
 //   appReload  a redeploy (onRestart) or a server on another protocol (onOutdated): a check, then
 //              the new bundle, or location.reload() for a redeploy; on a protocol mismatch with no
 //              new bundle a reload would bring the same old files back, so "Updating…" and Play held.
@@ -22,13 +26,14 @@
 // latest (a stale or missing manifest in a downloaded bundle must not download it again and again).
 // The plugin and every DOM effect come in as arguments (Node tests).
 
-import { isApp, plugin, serverBase } from './app.js';
+import { isApp, isIOSApp, plugin, serverBase } from './app.js';
 import { PROTOCOL_VERSION } from '../net/protocol.js';
 
 export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
 export const STORE_TEXT = 'Update the app in the Play Store';
 export const BROKEN_TEXT = 'The server has a broken update; try again later';
 export const UPDATING_TEXT = 'Updating…';
+export const RESTART_TEXT = 'Update ready: close and reopen the app';
 
 /**
  * What to do with the server's latest bundle. Rules, in order: no latest → none; the app is
@@ -159,8 +164,8 @@ async function switchTo(LiveUpdate, closeSocket) {
 }
 
 /**
- * In the app only: ready(), then a check. A new bundle reloads at once outside a match, else at
- * the next start; `store` and `broken` show their notice (`broken` also holds the Play card).
+ * In the app only: ready(), then a check. A new bundle reloads at once outside a match (on iOS:
+ * the restart notice instead), else at the next start; `store` and `broken` show their notice (`broken` also holds the Play card).
  * @param {{g?: object, getLobbyState: () => string|null, notice: (text: string) => void,
  *   closeSocket?: () => void, holdPlay?: () => void, fetchJson?, fetchText?, digest?}} opts
  */
@@ -171,7 +176,9 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
   const r = await check(LiveUpdate, g, opts);
   if (!r) return;
   if (r.action === 'download') {
-    if (canSwitchNow(getLobbyState())) await switchTo(LiveUpdate, closeSocket);
+    if (!canSwitchNow(getLobbyState())) return;
+    if (isIOSApp(g)) notice(RESTART_TEXT);
+    else await switchTo(LiveUpdate, closeSocket);
   } else if (r.action === 'store') {
     notice(STORE_TEXT);
   } else if (r.action === 'broken') {
@@ -193,6 +200,11 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
   delete opts.getLobbyState;
   const r = await check(LiveUpdate, g, opts);
   if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
+    if (isIOSApp(g)) { // no in-process switch on iOS (see the header): the match is gone, so Play waits for the restart
+      notice(RESTART_TEXT);
+      holdPlay();
+      return;
+    }
     try {
       await switchTo(LiveUpdate, closeSocket);
       return;

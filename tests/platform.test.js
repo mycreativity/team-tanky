@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { APP_SERVER, isApp, plugin, serverBase, gameSocketUrl } from '../src/platform/app.js';
+import { APP_SERVER, isApp, isIOSApp, plugin, serverBase, gameSocketUrl } from '../src/platform/app.js';
 
 const inApp = { Capacitor: { isNativePlatform: () => true, Plugins: { LiveUpdate: {} } } };
 
@@ -25,4 +25,13 @@ test('in the app: the fixed server and its plugins', () => {
   assert.equal(gameSocketUrl({ protocol: 'https:', host: 'localhost' }, inApp), 'wss://team-tanky.home.mycreativity.nl/ws');
   assert.equal(plugin('LiveUpdate', inApp), inApp.Capacitor.Plugins.LiveUpdate);
   assert.equal(plugin('Nope', inApp), null);
+});
+
+test('isIOSApp: only the native app on iOS', () => {
+  const native = (platform) => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => platform } });
+  assert.equal(isIOSApp(native('ios')), true);
+  assert.equal(isIOSApp(native('android')), false);
+  assert.equal(isIOSApp(inApp), false); // no getPlatform
+  assert.equal(isIOSApp({ Capacitor: { isNativePlatform: () => false, getPlatform: () => 'ios' } }), false);
+  assert.equal(isIOSApp({}), false);
 });

@@ -134,6 +134,10 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 - `CURRENT_PROJECT_VERSION` (the build number, `ios/App/App.xcodeproj`) is the shell version that
   the plugin's `getVersionCode()` returns and that `APP_MIN_SHELL` in `server/app_bundle.js` is
   compared with, like `versionCode` on Android. Keep the two equal.
+- Updates apply at the next start on iOS, never in-process (`isIOSApp`, `src/platform/live_update.js`):
+  in WKWebView the first module load after the plugin's in-process reload into a downloaded bundle
+  can fail, which left a white page, a rollback and a blocked bundle (#120). Android still reloads
+  at once outside a match.
 - An iPhone cannot vibrate from a web page; the settings sheet hides the Haptics switch there.
 
 ### Test on the iPhone
@@ -147,7 +151,9 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
    Inspector on the iPhone, then Safari > Develop > the iPhone > the app (Debug builds are
    inspectable).
 5. A live update: once a commit that changes `style.css` is deployed (`version.txt` shows it),
-   restart the app. It downloads only the manifest and `style.css` and reloads with the change.
+   restart the app. It downloads only the manifest and `style.css`, sets it as the next bundle and
+   shows "Update ready: close and reopen the app". Close the app (swipe it away) and open it again:
+   it starts on the new bundle.
 
 In the Simulator (`npm run ios:sim`), the console of the page shows with
 `xcrun simctl launch --console-pty booted nl.mycreativity.teamtanky`, and
