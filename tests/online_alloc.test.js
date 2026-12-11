@@ -105,7 +105,6 @@ test('a wreck takes the turret its tank was drawn with in the frame before, not 
   const turret = drawn.units.find((u) => u.id === 1).turret;
   assert.ok(turret > 1.5 && turret < 2, `turret ${turret}`);
   assert.equal(drawn.wrecks.length, 0);
-  const next = v.frame(100.31); console.log("DBG", turret, next.units.map((u) => [u.id, u.turret]), next.wrecks); // render time 5.21: the event is due, and the unit now has the turret 2.5-ish
   assert.ok(next.units.find((u) => u.id === 1).turret > turret, 'the pooled unit moved on');
   assert.equal(next.wrecks.length, 1);
   assert.equal(next.wrecks[0].turret, turret, 'the wreck keeps the turret of the last frame drawn before the event, as before pooling');
