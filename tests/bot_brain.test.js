@@ -30,18 +30,22 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   // The per-kind blocks follow MODEL_KINDS, the version-1 kinds (kinds.js order); story 01's Scorpion was appended in version 2, so
   // every version-1 input and action keeps its place.
   assert.deepEqual(MODEL_KINDS, UNIT_KINDS.filter((k) => MODEL_KINDS.includes(k)), 'MODEL_KINDS are kinds of kinds.js, in its order');
-  assert.equal(SCHEMA_VERSION, 3);
-  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), [...MODEL_KINDS.map((k) => `buy_${k}`), 'buy_scorpion', 'buy_mortar']);
-  assert.deepEqual(ACTIONS.slice(-3), ['buy_scorpion', 'fire_volley', 'buy_mortar'], 'the Scorpion\'s actions, then the Beetle\'s (version 3), at the end');
+  assert.equal(SCHEMA_VERSION, 4);
+  assert.deepEqual(ACTIONS.filter((a) => a.startsWith('buy_')), [...MODEL_KINDS.map((k) => `buy_${k}`), 'buy_scorpion', 'buy_mortar', 'buy_lynx']);
+  assert.deepEqual(ACTIONS.slice(-4), ['buy_scorpion', 'fire_volley', 'buy_mortar', 'buy_lynx'], 'the Scorpion\'s actions, then the Beetle\'s (version 3), then the Lynx\'s (version 4), at the end');
+  assert.equal(ACTIONS.at(-1), 'buy_lynx', 'issue #140: buy_lynx last');
+  assert.equal(ACTION.buy_mortar, 14, 'the Beetle keeps its place (version 3)');
   assert.deepEqual(ACTIONS.slice(0, 12), ['wait', 'buy_light', 'buy_heavy', 'buy_salvage', 'buy_buggy', 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout'], 'version 1 in place');
   const names = OBSERVATION.map((o) => o.name), v1 = names.indexOf('spare_rocket_turret');
   assert.deepEqual(names.slice(v1 + 1, v1 + 3), ['own_artillery', 'enemy_artillery'], 'the Scorpion\'s inputs after the version-1 features');
   const v2 = names.indexOf('artillery_group');
   assert.deepEqual(names.slice(v2 + 1, v2 + 5), ['own_mortar', 'enemy_mortar', 'afford_mortar', 'enemy_badger_seen'], 'the Beetle\'s inputs after the version-2 features (version 3)');
-  assert.ok(names.slice(-2).every((n) => n.startsWith('valid_')) && names.at(-1) === 'valid_buy_mortar', 'the mask inputs last');
+  const v3 = names.indexOf('enemy_badger_seen');
+  assert.deepEqual(names.slice(v3 + 1, v3 + 3), ['own_lynx', 'afford_lynx'], 'the Lynx\'s inputs after the version-3 features (version 4)');
+  assert.ok(names.slice(-2).every((n) => n.startsWith('valid_')) && names.at(-1) === 'valid_buy_lynx', 'the mask inputs last');
   for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
     const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));
-    const kinds = pre === 'own_' || pre === 'enemy_' ? [...MODEL_KINDS, 'artillery', 'mortar'] : pre === 'afford_' ? [...MODEL_KINDS, 'mortar'] : MODEL_KINDS; // version 2: own_ / enemy_artillery appended; version 3: the Beetle's
+    const kinds = pre === 'own_' ? [...MODEL_KINDS, 'artillery', 'mortar', 'lynx'] : pre === 'enemy_' ? [...MODEL_KINDS, 'artillery', 'mortar'] : pre === 'afford_' ? [...MODEL_KINDS, 'mortar', 'lynx'] : MODEL_KINDS; // version 2: own_ / enemy_artillery appended; version 3: the Beetle's; version 4: own_ / afford_lynx
     assert.deepEqual(names, kinds.map((k) => pre + k), `${pre}* follow MODEL_KINDS (and the Scorpion's, appended)`);
   }
 });
@@ -108,7 +112,7 @@ test('the mask: only what can be done now (money, queue, cap, Workshop level, po
   assert.ok(!valid(facts({ striking: true })).includes('attack_enemy'), 'not while it is on');
   assert.ok(!valid(facts({ strikeable: false })).includes('attack_enemy'), 'nothing to strike');
   const rich = facts({ money: 5e6 });
-  assert.deepEqual(valid(rich), ['wait', 'buy_light', 'buy_salvage', 'buy_buggy', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy', 'buy_mortar']);
+  assert.deepEqual(valid(rich), ['wait', 'buy_light', 'buy_salvage', 'buy_buggy', 'place_workshop', 'place_gun_turret', 'place_rocket_turret', 'attack_enemy', 'buy_mortar', 'buy_lynx']);
   assert.ok(!valid(facts({ money: 5e6, owed: 4990000 })).includes('buy_light'), 'what the repair bay owes is not spendable');
   assert.ok(!valid({ ...rich, pending: 1 }).some((a) => a.startsWith('buy_')), 'one unit in the queue at a time');
   assert.ok(!valid({ ...rich, live: RULES.unitCap }).some((a) => a.startsWith('buy_')), 'the unit cap');
@@ -155,6 +159,20 @@ test('buy_mortar masked at the cap and when broke', () => {
   const v = observe(facts({ money: RULES.cost.mortar, own: { mortar: 1 }, mortars: 2, foe: { mortar: 1 } }));
   const at = (n) => v[OBSERVATION.findIndex((o) => o.name === n)];
   assert.deepEqual([at('own_mortar'), at('enemy_mortar'), at('afford_mortar')], [0.5, 0.25, 1], 'own live or queued / 4, enemy seen / 4, afford');
+});
+
+test('buy_lynx masked at the cap and when broke (issue #140, schema version 4)', () => {
+  const ok = facts({ money: 5e6 });
+  assert.ok(valid(ok).includes('buy_lynx') && valid(ok).includes('buy_mortar'), 'the Lynx, and the Beetle still');
+  assert.ok(!valid({ ...ok, live: RULES.unitCap }).includes('buy_lynx'), 'the unit cap');
+  assert.ok(!valid({ ...ok, live: RULES.unitCap - 1, pending: 1 }).includes('buy_lynx'), 'the cap counts the queue (and one unit queued at a time)');
+  assert.ok(valid(facts({ money: RULES.cost.lynx })).includes('buy_lynx'), 'the Lynx at its price');
+  assert.ok(!valid(facts({ money: RULES.cost.lynx - 1 })).includes('buy_lynx'), 'broke');
+  assert.ok(!valid(facts({ money: RULES.cost.lynx, owed: 1 })).includes('buy_lynx'), 'what the repair bay owes is not spendable');
+  assert.ok(!valid({ ...ok, hqHp: 0 }).includes('buy_lynx'), 'bought at the HQ: none once it fell');
+  const v = observe(facts({ money: RULES.cost.lynx, own: { lynx: 1 }, lynxes: 2 }));
+  const at = (n) => v[OBSERVATION.findIndex((o) => o.name === n)];
+  assert.deepEqual([at('own_lynx'), at('afford_lynx')], [0.5, 1], 'own live or queued / 4, afford');
 });
 
 test('sampling: masked actions never come, temperature sharpens (deterministic per rng)', () => {

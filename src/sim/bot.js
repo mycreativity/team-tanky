@@ -89,6 +89,12 @@
 // never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out, it escorts the nearest one, holding
 // BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy Badger (gun turret) seen, it holds BEETLE_SIEGE m from it behind its own
 // unit nearest the turret, never within a seen Hornet's or the enemy HQ launcher's reach (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
+// The Lynx (issue #140, schema version 4): the model buys it (buy_lynx); it is a combat tank like the Jackal (muster, strike, focus,
+// defence, retreat), with one rule of its own (lynxHold): it outranges a Badger (48 m against 45 m, both measured from the turret's
+// footprint, hqGap), so a fighting Lynx within LYNX_ENGAGE m of a seen, finished enemy Badger holds LYNX_HOLD m from its footprint and
+// fires at it from there, instead of driving into its reach on a strike or a chase (an attack order on a building ends at ATTACK_RING,
+// 0.8 of the range: inside the Badger's). The band is narrowed by the height bonus of both guns (no hold where none is left), and it
+// never holds where a seen Hornet or the enemy HQ's launcher reaches (as the Beetle's siege). A focus-fire order on a unit comes first.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -115,8 +121,9 @@ const SCOUT_YARD = 15; // metres from the scrapyard's middle towards the own bas
 const REPAIR_SAFE = 25; // metres past its range no enemy may be for the bot to send a hurt tank home
 const REPAIR_BELOW = 0.4; // health share below which a retreated tank is sent for repair
 const REPAIR_RETRY = 10; // seconds before a refused or finished trip is asked for again
-import { effectiveRange, hasGun, isSoft, orderAttack } from './combat.js';
-import { hqId } from './hq.js';
+import { effectiveRange, hasGun, isSoft, orderAttack, rangeOver } from './combat.js';
+import { hqGap, hqId } from './hq.js';
+import { baseGroundRange, sampleHeight } from '../world/level.js';
 import { nearestDrivable, regionAt, speedAt } from '../world/navgrid.js';
 import { canSee } from './sight.js';
 import { STRUCTURES, isStructureId, liveStructure, sightBoxes, upgradeCostAt, workshopLevel } from './structures.js';
@@ -129,7 +136,7 @@ const MAX_ORDERS = 3; // orders one think returns at most
 const SLOT_R = 5.5; // metres from the muster centre to a holder's slot
 const MUSTER_AHEAD = 40; // metres from the own base towards the island centre to the muster point
 const RETREAT_AHEAD = 45; // metres from the own base towards the muster point to the retreat point
-export const RETREAT_SHARE = { light: 0.35, heavy: 0.3 }; // health share below which a tank pulls back
+export const RETREAT_SHARE = { light: 0.35, heavy: 0.3, lynx: 0.35 }; // health share below which a tank pulls back
 const NOTICE = 0.65; // chance per think of noticing that a tank should pull back
 const FOCUS_SLOPPY = 0.2; // chance of picking another enemy in range than the weakest
 const SKIP = 0.08; // chance per think of skipping a non-urgent decision
@@ -166,6 +173,9 @@ const BEHIND_MUSTER = 12; // metres behind the muster (towards the own HQ) a Bee
 const BEETLE_SPREAD = 6; // metres between the hold points of two Beetles
 const BEETLE_SLACK = 8; // metres a Beetle may be off its hold point before it is sent again
 const BEETLE_RESEND = 3; // seconds between two hold orders to the same Beetle
+const LYNX_HOLD = [46, 47]; // metres from a seen enemy Badger's footprint a Lynx holds (issue #140: its range 48, the Badger's 45)
+const LYNX_ENGAGE = 60; // metres from a seen Badger's footprint within which a fighting Lynx holds against it (about its vision)
+const LYNX_RESEND = 3; // seconds between two hold moves to the same Lynx
 const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half its footprint and a little) a sieging Beetle keeps
 
 /**
@@ -186,6 +196,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
   const toured = new Set(); // scouts sent on their tour (scout)
   let placingAt = null; // match time of a placement ordered and not yet carried out (no second one meanwhile)
   const foe = 1 - side;
+  const lynx = new Map(); // Lynx id -> {at: match time of its last hold move, goal} (issue #140)
   const beetle = new Map(); // Beetle id -> {at: match time of its last order, goal}
   const scout = new Map(); // scout id -> {i: watch point (-1: the retreat point), going, sentAt, holdUntil, hp, cool}
   let scoutsSeen = 0, buggyAt = -Infinity; // scouts alive at the previous think; the match time from which a dead one is replaced
@@ -394,6 +405,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
     }
 
+    // 2b. The Lynx against a seen Badger (issue #140): it holds outside the Badger's reach and fires from there.
+    if (now >= defendUntil) lynxHold(match, fighting, used, now);
+
     // 3. Strike or muster: who goes for the enemy HQ.
     const goalUp = (id) => (id < 0 ? foeHq.hp > 0 : !!liveStructure(match, id));
     striking = striking && (foeHq.hp > 0 || !!lastBuilding(match, foeHq)) && fighting.length >= 2; // started by attack_enemy, on while 2 fight
@@ -583,6 +597,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       needsLevel2: Object.values(BUY_KIND).some((k) => KINDS[k].needLevel >= 2 && (artillery || k !== 'artillery')), // the upgrade unlocks something the model buys (story 01: the Scorpion)
       noArtillery: !artillery, artyReady: ready.length, artyGroup: ready.some((r) => r.group),
       mortars: ownedCount(match, side, 'mortar'), // issue #139: own Beetles live or queued (own_mortar)
+      lynxes: ownedCount(match, side, 'lynx'), // issue #140: own Lynxes live or queued (own_lynx)
     };
   }
 
@@ -607,6 +622,53 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     if (a === 'attack_enemy') { striking = true; strikeTarget = pickStrikeTarget(match, foeHq); }
     if (a === 'scout') for (const t of scouts) toured.add(t.id);
     return null;
+  }
+
+  /** The Lynx's hold against a seen enemy Badger (issue #140, see the header): marks the Lynxes it holds as used. */
+  function lynxHold(match, fighting, used, now) {
+    const lynxes = fighting.filter((t) => t.kind === 'lynx');
+    for (const [id] of lynx) if (!lynxes.some((t) => t.id === id)) lynx.delete(id);
+    if (!lynxes.length) return;
+    const foeBuildings = (match.structures ?? []).filter((k) => k.side === foe && !k.ruin && k.seen?.[side]);
+    const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret' && k.built >= 1);
+    if (!badgers.length) return;
+    const hornets = foeBuildings.filter((k) => k.kind === 'rocketTurret');
+    const hornetReach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax) + HORNET_MARGIN;
+    const foeHq = match.hqs[foe], hqReach = RULES.hq.defence.range + HORNET_MARGIN + 10;
+    const safe = (p) => !hornets.some((k) => distTo(k, p) <= hornetReach) && !(foeHq.hp > 0 && distTo(foeHq, p) <= hqReach);
+    const h = (p) => sampleHeight(match.level, p.x, p.z);
+    for (const t of lynxes) {
+      if (used.has(t.id)) continue; // a focus-fire order on a unit in range comes first
+      let k = null, kd = LYNX_ENGAGE;
+      for (const b of badgers) { const d = hqGap(b, t.x, t.z); if (d < kd) { k = b; kd = d; } }
+      if (!k) continue;
+      // The band at a point: outside the Badger's reach (its floor's height bonus), inside the Lynx's own (its height bonus).
+      const floor = baseGroundRange(match.level, k)[1];
+      const band = (p) => [Math.max(LYNX_HOLD[0], rangeOver(RULES.structure.gunTurret.range, floor - h(p)) + 1), Math.min(LYNX_HOLD[1], rangeOver(RULES.lynx.range, h(p) - h(k)) - 1)];
+      const inBand = (p) => { const [lo, hi] = band(p), g = hqGap(k, p.x, p.z); return lo <= hi && g >= lo && g <= hi; };
+      const l = lynx.get(t.id) ?? lynx.set(t.id, { at: -Infinity, goal: null }).get(t.id);
+      if (inBand(t) && safe(t)) {
+        used.add(t.id);
+        if (t.target !== k.id && orders.length < MAX_ORDERS) orders.push({ type: 'attack', ids: [t.id], target: k.id, why: 'lynx-badger' }); // in range: it stops and fires
+        continue;
+      }
+      // The hold point: on the line from the Badger towards the Lynx (or a little round it), at the middle of the band.
+      const mid = (LYNX_HOLD[0] + LYNX_HOLD[1]) / 2, a0 = Math.atan2(t.z - k.z, t.x - k.x);
+      let goal = null;
+      for (const da of [0, 0.25, -0.25, 0.5, -0.5]) {
+        const ux = Math.cos(a0 + da), uz = Math.sin(a0 + da);
+        let r = mid + Math.max(k.length, k.width) / 2;
+        for (let i = 0; i < 3; i++) r += mid - hqGap(k, k.x + ux * r, k.z + uz * r); // hqGap is from the footprint: a few steps onto the band
+        const q = usable(match, t, { x: k.x + ux * r, z: k.z + uz * r }, 2);
+        if (q && inBand(q) && safe(q)) { goal = q; break; }
+      }
+      if (!goal) continue; // no safe hold here: it fights as any combat tank
+      used.add(t.id);
+      if (t.path && l.goal && distTo(l.goal, goal) <= 2) continue; // on its way there
+      if (now - l.at < LYNX_RESEND || orders.length >= MAX_ORDERS) continue;
+      l.at = now; l.goal = goal;
+      orders.push({ type: 'move', ids: [t.id], x: round(goal.x), z: round(goal.z), why: 'lynx-hold', kind: 'lynx' });
+    }
   }
 
   /** The Beetles' driving (issue #139, see the header): with `flee` only the flight, else escort a Mule, besiege a seen turret, or hold behind the muster. */
