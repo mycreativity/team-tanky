@@ -234,7 +234,7 @@ function match(root) {
     const o = box.getBoundingClientRect();
     const at = (x, y, kind, count) => ({ x: o.left + x, y: o.top + y, wx: 0, wz: 0, kind, count, pulse: false });
     edge.layout();
-    edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
+    edge.update([at(26, 110, 'hit', 3), at(26, 160, 'lost', 1), at(26, 210, 'hq', 1), at(26, 260, 'selected', 4)], 4, side); // the left edge: the zoom slider holds the right
   }
 
   let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
