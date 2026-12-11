@@ -25,7 +25,7 @@ test('without a mask: uHasMask 0; no kind (a building, base_view.js and structur
     assert.equal(own.uMask.value, null);
     close(own.uPaint.value, BUILDING_PAINT);
     close(own.uFit.value, FITTINGS);
-    close(own.uFlag.value, SIDES[side].accent); // the flag: the side's recognition colour
+    close(own.uFlag.value, SIDES[side].accent); // the flag and the pennant: the side's logo colour
   }
   assert.equal(createTankMaterial(shared).userData.own.uHasMask.value, 0);
 });

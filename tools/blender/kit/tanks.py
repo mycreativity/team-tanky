@@ -676,6 +676,9 @@ def heavy_hull(s, far):
     # driver's hatch, panel seams and bolt rows are painted in the mask (paint_mask.HEAVY_GRILLES,
     # _heavy_marks), not modelled
     number_plate(g, (-3.5 if far else -3.58, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.34, P_HULL, pt)  # far: no rear chamfer ring
+    # #111 (the owner): the big tactical number on the "bonnet", the glacis ahead of the turret, facing up for the game
+    # camera and read from the rear (the barrel crosses it between the digits)
+    number_plate(g, (2.4, 0.0, 1.272), (0.29, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
     # lamps: front on the nose corners, rear on the rear plate; a towing bar
@@ -736,23 +739,17 @@ def heavy_turret(s, far, ring_p):
     # two whip antennas at the back corners (kept on the far model: they set its height)
     for side in (1, -1):
         whip(g, tx - 1.55, side * 0.95, z1, s["antenna"])
-    # #111: the side's logo on the bustle's roof for the high camera, the tactical number on the roof ahead of the
-    # hatches, between the sights (both kept on the far model)
-    logo_plate(g, (tx - 1.25, 0.0, z1), UP, 1.0, P_TURRET, pt, right=(0.0, -1.0, 0.0))
-    number_plate(g, (tx + 0.42, 0.0, z1), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))
-    # on each side, ahead of the side boxes: the logo, then the number plate forward of it. The side's face there is
-    # the outline's long edge, leaning in 2 cm from the foot's ring to the roof's
+    # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
+    # both sides between the side boxes and the cheeks; the number is on the glacis (heavy_hull)
+    logo_plate(g, (tx - 1.22, 0.0, z1), UP, 1.1, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    # the side's face there is the outline's long edge, leaning in 2 cm from the foot's ring to the roof's
     (ax, ay), (bx, by) = outline[3], outline[4]
     lean = 0.02 / (z1 - z0 - 2 * b)
-    for xl, zc, size, number in ((0.5, z0 + 0.52, 0.36, True), (-0.22, z0 + 0.4, 0.54, False)):
-        y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
-        for side in (1, -1):
-            # the face's normal: off +-y by the outline edge's angle in plan, tilted up by the lean
-            nrm = ((by - ay) / (ax - bx), side, lean)
-            if number:
-                number_plate(g, (tx + xl, side * y_face, zc), nrm, size, P_TURRET, pt)
-            else:
-                logo_plate(g, (tx + xl, side * y_face, zc), nrm, size, P_TURRET, pt)
+    xl, zc = 0.18, z0 + 0.4
+    y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
+    for side in (1, -1):
+        # the face's normal: off +-y by the outline edge's angle in plan, tilted up by the lean
+        logo_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), 0.58, P_TURRET, pt)
     if far:
         return g
     # the commander's sight (a tall box, front left), the gunner's sight (right), two hatches
@@ -903,10 +900,11 @@ def light_hull(s, far):
     zp = 1.42
     for side in (1, -1):
         number_plate(g, (0.75, side * (w - 0.05 * (zp - 0.95) / 0.8), zp), (0.0, side * 0.8, 0.05), 0.44, P_HULL, pt)
-    # #111: the side's logo on the rear deck, the tactical number on the deck ahead of it (beside the mast, behind the
-    # weapon station's sweep); both kept on the far model
+    # #111: the side's logo big on the rear deck (the weapon station is too small for a big one; it carries its own,
+    # light_turret), the tactical number on the "bonnet", the glacis ahead of the turret, facing up and read from the
+    # rear (the owner); both kept on the far model
     logo_plate(g, (-1.95, 0.0, deck), UP, 1.0, P_HULL, pt, right=(0.0, -1.0, 0.0))
-    number_plate(g, (-1.02, -0.15, deck), UP, 0.56, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    number_plate(g, (1.7, 0.0, 1.805), (0.322, 0.0, 1.0), 0.6, P_HULL, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
     # red lamps on the rear plate, round headlamps on the glacis' corners. Painted in the mask, not
@@ -968,6 +966,8 @@ def light_turret(s, far, ring_p):
         # #111: the side's logo on the box's outer face (a painted part: the shader draws the logo there, a decal on
         # the box's canvas khaki)
         logo_plate(g, (tx - 0.05, side * 0.72, zb), (0.0, side, 0.0), 0.4, P_TURRET, pt)
+    # #111: the logo on the weapon station's roof too, behind the sight
+    logo_plate(g, (tx - 0.31, 0.0, z1), UP, 0.36, P_TURRET, pt, right=(0.0, -1.0, 0.0))
     # the mantlet round the gun's root
     (box_at if far else shapes.bevel_box)(g, (gun_p.x - 0.02, 0.0, gun_p.z), (0.24, 0.3, 0.24), P_TURRET, pt,
                                          **({} if far else {"bevel": 0.04}))
@@ -1441,8 +1441,8 @@ def arty_hull(s, far):
     for ya, yb in ([(-1.05, 1.05)] if far else [(-1.05, -0.05), (0.05, 1.05)]):
         pts = [Vector((x + o * nx, y, z + o * nz)) for x, z in ((x0, z0), (x1, z1)) for y in (ya, yb) for o in (-0.01, 0.015)]
         add_hull(g, pts, P_METAL, glass)
-    # #111: the side's logo on the cab's roof (kept far, read from the game camera)
-    logo_plate(g, (2.1, -0.08, 2.55), UP, 0.8, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    # #111: the tactical number on the cab's roof, the front of the truck, read from the game camera (kept far)
+    number_plate(g, (2.1, -0.08, 2.55), UP, 0.55, P_HULL, pt, right=(0.0, -1.0, 0.0))
     # the bumper and the rear hitch (they set the length), the mirrors (on the far model they stand in for the near legs'
     # foot pads, which set the width), the whip (it sets the height)
     (box_at if far else shapes.bevel_box)(g, (3.58, 0.0, 0.84), (0.22, 2.5, 0.3), P_METAL, steel, **({} if far else {"bevel": 0.05}))
@@ -1569,12 +1569,11 @@ def arty_pod(s, far, gun_p):
     bev = box_at if far else shapes.bevel_box
     kw = {} if far else {"bevel": 0.07}
     bev(g, ((x0 + xf) / 2, 0.0, zc), (xf - x0, w, h1 - h0), P_GUN, pt, **kw)
+    # #111: the side's logo big on the pod (the Scorpion's turret): on its top for the camera and on both sides between
+    # the ribs
     for side in (1, -1):
-        # #111: between the ribs, the side's logo and behind it the number plate
-        logo_plate(g, (x0 + 0.95, side * w / 2, gun_p.z + 0.2), (0.0, side, 0.0), 0.66, P_GUN, pt)
-        number_plate(g, (x0 + 1.8, side * w / 2, gun_p.z + 0.2), (0.0, side, 0.0), 0.38, P_GUN, pt)
-    # #111: the tactical number on the pod's top for the camera (it read the accent plate there before)
-    number_plate(g, (x0 + 1.35, 0.0, gun_p.z + h1), UP, 0.66, P_GUN, pt, right=(0.0, -1.0, 0.0))
+        logo_plate(g, (x0 + 1.33, side * w / 2, gun_p.z + 0.2), (0.0, side, 0.0), 0.66, P_GUN, pt)
+    logo_plate(g, (x0 + 1.33, 0.0, gun_p.z + h1), UP, 1.2, P_GUN, pt, right=(0.0, -1.0, 0.0))
     if far:  # the tube face, a dark plate reaching the mouths' rims (the muzzle is at it)
         box_at(g, (tip.x - 0.05, 0.0, gun_p.z + s["rise"]), (0.1, 1.3, 0.7), P_METAL, glow(GRILLE))
         return g
@@ -1780,8 +1779,9 @@ def salvage_hull(s, far):
             shapes.bevel_box(g, (-1.25, side * 1.36, deck + 0.21), (1.5, 0.3, 0.42), P_FIT, fit, bevel=0.04)
     # the number plate on the rear plate, between the hitch and the cable's fairlead
     number_plate(g, (-3.0 if far else -3.06, 0.0, 1.0), (-1.0, 0.0, 0.0), 0.3, P_HULL, pt)  # far: no rear chamfer ring
-    # #111: the side's logo on the cab's roof (kept far), clear of the beacon and the lamp bar, and on the cab's doors
-    logo_plate(g, (1.0, -0.06, 2.6), UP, 0.85, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    # #111: the tactical number on the cab's roof (the front, for the camera; kept far), clear of the beacon and the lamp
+    # bar; the side's logo on the cab's doors (and on the crane housing's roof, salvage_crane)
+    number_plate(g, (1.0, -0.06, 2.6), UP, 0.55, P_HULL, pt, right=(0.0, -1.0, 0.0))
     for side in (1, -1):
         logo_plate(g, (1.25, side * SALV_CAB_W, 1.78), (0.0, side, 0.0), 0.62, P_HULL, pt)
     if far:
@@ -1835,8 +1835,8 @@ def salvage_crane(s, far, ring_p):
     # the number plates on the counterweight's flat sides, behind the housing
     for side in (1, -1):
         number_plate(g, (tx - 0.88, side * 0.75, (lo + hi) / 2), (0.0, side, 0.0), 0.34, P_TURRET, pt)
-    # #111: the tactical number on the housing's roof behind the jib's cheeks, for the camera (kept on the far model)
-    number_plate(g, (tx - 0.4, 0.0, top), UP, 0.4, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    # #111: the side's logo on the housing's roof behind the jib's cheeks (the Mule's turret), for the camera (kept far)
+    logo_plate(g, (tx - 0.27, 0.0, top), UP, 0.6, P_TURRET, pt, right=(0.0, -1.0, 0.0))
     if far:
         return g
     # cheek plates either side of the jib's root, on the roof's front
@@ -2250,7 +2250,7 @@ def mask_material(kind, tint, plates=True):
     painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
                         math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
     lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")
-    # #111: the fittings in FITTINGS and the recognition panels and pennant (_PART 6) in the side's accent, as in the game
+    # #111: the fittings in FITTINGS and the pennant (_PART 6) in the side's logo colour, as in the game
     # (the buy pictures, "steel": a grey flag, no side)
     fit_c, accent_c = NEUTRAL_SIDE[1:] if tint == "steel" else side_colours()[MASK_TINTS[tint]][1:]
     is_part = lambda k: math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], k - 0.5), math_node("LESS_THAN", part.outputs["Fac"], k + 0.5))

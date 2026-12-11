@@ -2,7 +2,7 @@
 //
 // The units with camo (tanks.py CAMO_KINDS: the Bison, the Jackal, the Scorpion) paint three tones by the mask's R: the
 // side scheme's base, second and third tone (src/ui/sides.js SIDES camo; tank_view.js uPaint, uCamo1, uCamo2). Since
-// #111 every tone is a "green tank" tone and the sides are told apart by their recognition markings, not by the hull,
+// #111 every tone is a "green tank" tone and the sides are told apart by their logos (src/ui/logos.js), not by the hull,
 // so the old rules that kept one side blue and the other red are gone. On a level the scheme:
 //   - leans a little towards the level's ground (groundTones: the colours of its land, every STEP-th ground cell each
 //     way whose height is above WATER_LEVEL; a cell's colour is its eight paint weights' mix of the terrain's flat

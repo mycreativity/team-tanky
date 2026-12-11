@@ -98,7 +98,7 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
     assert.equal(a.camo, false);
     assert.deepEqual([a.paint, ...a.tones], KIND_PAINT[kind], `${kind}: the same paint for both sides`);
     assert.deepEqual([b.paint, ...b.tones], KIND_PAINT[kind]);
-    assert.notEqual(a.accent, b.accent, `${kind}: only the recognition colour differs`);
+    assert.notEqual(a.accent, b.accent, `${kind}: only the logo colour (the pennant, the flag) differs`);
   }
   const [olive, steel, crane] = KIND_PAINT.salvage;
   assert.ok(hsv(olive).h >= 60 && hsv(olive).h <= 95, 'the Mule is olive');

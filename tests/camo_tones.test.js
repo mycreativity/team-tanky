@@ -1,7 +1,7 @@
 // The level's camo tones (src/render/camo_tones.js, issue #111): the camo kinds (Bison, Jackal, Scorpion) wear their
 // side's "green tank" scheme, leaning a little towards the colours of the level's own ground, with a contrast floor so
 // a unit never vanishes into the ground (judged on the area-weighted colour against the ground's mean, OKLab). The
-// sides are told apart by their recognition markings, not by the hull, so there are no blue / red rules any more.
+// sides are told apart by their logos, not by the hull, so there are no blue / red rules any more.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
