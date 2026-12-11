@@ -216,13 +216,14 @@ test('a move order changes the tank\'s dest in later snaps; each stamp arrives o
     const bTank = fb.tanks.find((t) => t[1] === 1);
     b.send({ type: 'move', ids: [bTank[0]], x: bTank[3] - 40, z: bTank[4] }); // b's own tank drives too: its stamps must reach b
     let s, tries = 0;
-    do s = collect(await a.snap()); while (!(s.routes[id] && s.routes[id].dest) && ++tries < 60);
-    const { dest, path } = s.routes[id];
+    do s = collect(await a.snap()); while (!s.routesChanged?.[id]?.dest && ++tries < 60); // a route comes in the snap after it changed (issue #114)
+    const { dest, path } = s.routesChanged[id];
     assert.ok(Math.hypot(dest.x - 200, dest.z - 298) < 8.5, 'dest at the order point');
     assert.ok(path.length >= 1);
     // b sees no routes of a's tanks.
     const sb = cb.collect(await b.snap());
-    assert.equal(sb.routes[id], undefined);
+    assert.equal(sb.routes, undefined);
+    assert.equal(sb.routesChanged?.[id], undefined);
     // The tank drives: it moves in later snaps and leaves stamps, each sent once.
     const x0 = s.tanks.find((t) => t[0] === id)[3];
     const deadline = Date.now() + 8000;
@@ -297,7 +298,7 @@ test('orders for the other side\'s or dead or unknown tanks change nothing', asy
     assert.equal(match.tanks.some((t) => t.id === dead), false);
     // The same connection still gives orders that count.
     a.send({ type: 'move', ids: [own[0]], x: 200, z: 298 });
-    await a.snap((m) => m.routes[own[0]] && m.routes[own[0]].dest !== null, 'a valid order after the bad ones');
+    await a.snap((m) => m.routesChanged?.[own[0]] && m.routesChanged[own[0]].dest !== null, 'a valid order after the bad ones');
     assert.equal(match.tanks.filter((t) => t.side === 1).every((t) => t.dest === null && t.target === null), true);
     // A flood of real orders (each a route search across the island for four tanks) does not
     // stall the loop either.
@@ -628,11 +629,15 @@ test('a backed-up connection gets the full state again instead of its next snap'
   assert.equal(next.length, 1);
   assert.equal(next[0].type, 'full', 'a full in place of the snap');
   assert.equal(next[0].wrecks.length, 1, 'with the wreck it missed the event of');
-  assert.equal(next[0].stamps.data.length, lobby.memories[0].tracks.count * STAMP_FLOATS);
+  // Issue #114: its stamps follow on from the last snap the connection took, up to the end of the log.
+  const had = sent.get(a).slice(0, before).filter((m) => m.type === 'snap').at(-1);
+  assert.equal(next[0].stamps.from, had.stamps.from + had.stamps.data.length / STAMP_FLOATS, 'stamps from the connection\'s cursor');
+  assert.ok(next[0].stamps.from > 0 && next[0].stamps.data.length > 0, 'some before, some missed');
+  assert.equal(next[0].stamps.from + next[0].stamps.data.length / STAMP_FLOATS, lobby.memories[0].tracks.count);
   lobby.step(); lobby.step();
   const after = sent.get(a).at(-1);
   assert.equal(after.type, 'snap');
-  assert.equal(after.stamps.from, next[0].stamps.data.length / STAMP_FLOATS);
+  assert.equal(after.stamps.from, next[0].stamps.from + next[0].stamps.data.length / STAMP_FLOATS);
   // A seated player's repeated Play repeats only the welcome.
   const n = sent.get(b).length;
   lobby.message(b, { type: 'play' });
@@ -901,7 +906,9 @@ test('buying online: the unit is queued and built; each page sees only its own m
       const sb = await b.snap(() => true, 'a snap on b');
       assert.deepEqual(sa.build.queue, ['salvage']);
       assert.ok(sa.build.left > 0 && sa.build.left <= 2, `time left ${sa.build.left}`);
-      assert.deepEqual(sb.build.queue, [], 'the enemy sees nothing of the queue');
+      assert.deepEqual(fb.build.queue, []);
+      assert.ok(b.msgs.every((x) => !x.build || x.build.queue.length === 0), 'the enemy sees nothing of the queue'); // b's own (empty) queue did not change: no snap sends it again (issue #114)
+      assert.equal(sb.build, undefined);
       assert.ok(sa.money[0] < 200000 - RULES.cost.salvage + 10000, `side 0 paid (${sa.money[0]})`);
       assert.equal(sb.money[0], null, 'the enemy sees nothing of the money');
       // Refused: not enough money left for a second one.
@@ -921,7 +928,7 @@ test('buying online: the unit is queued and built; each page sees only its own m
       const built = (await a2.snap((m) => m.events.some((e) => e.type === 'built' && e.side === 0 && e.kind === 'salvage'), 'the unit is built')).events.find((e) => e.type === 'built' && e.kind === 'salvage');
       assert.ok(!f.tanks.some((t) => t[0] === built.id), 'a new id');
       await a2.snap((m) => m.tanks.some((t) => t[0] === built.id), 'the tank is in the snaps');
-      await a2.snap((m) => m.build.queue.length === 0, 'the queue is empty again');
+      assert.equal(a2.msgs.filter((m) => m.build).at(-1).build.queue.length, 0, 'the queue is empty again'); // the last build a2 was sent: only sent when it changed (issue #114)
       // An onlooker's buy is dropped.
       const c = await Client.open(server.port);
       c.send({ type: 'hello' });

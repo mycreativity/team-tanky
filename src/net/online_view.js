@@ -44,6 +44,9 @@
 //             drawn, so a track never runs ahead of its tank)
 //   rebuild   true on the first frame after a full state: draw the wear map again from
 //             `tracks` and `craters` (restampAll), and set the wrecks again
+//   restamp   with rebuild: false when every full state since the last frame only added to the track log
+//             this view kept (issue #114: a reconnect or a backed-up connection, stamps.from > 0), so the
+//             wear map needs only the new stamps (stampNew); true otherwise
 //   newMatch  true with rebuild when that full state began a new match (rematch): its time or
 //             stamp count went back, or it has no result where this view had one; clear the
 //             wear map first
@@ -137,8 +140,11 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   let stats = null;
   let side = null;
   let rebuild = false;
+  let restamp = false; // a full state replaced the track log since the last frame
   let newMatch = false;
   let hasMatch = false;
+  let matchId = null; // the last full state's `match` and `stamps.log`: what the track log holds (the cursor)
+  let logId = null;
   const lastDrawn = new Map(); // id -> the last drawn unit (a wreck's turret)
 
   function clear() {
@@ -165,7 +171,9 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
     stats = null;
     lastDrawn.clear();
     hasMatch = false;
+    matchId = null; logId = null;
     rebuild = true;
+    restamp = true;
     newMatch = true;
   }
 
@@ -227,19 +235,37 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
   return {
     get log() { return log; },
     get hasMatch() { return hasMatch; },
+    /**
+     * The track stamps this view holds, for the hello of a reconnect (protocol.js `resume`): {match, log, count}, or null
+     * (no match, or its full state named no match or log).
+     */
+    get cursor() { return hasMatch && matchId !== null && logId !== null ? { match: matchId, log: logId, count: log.count } : null; },
 
-    /** A full state arrived at `arrival` seconds. Returns {newMatch}: it began a new match. */
+    /**
+     * A full state arrived at `arrival` seconds. Returns {newMatch}: it began a new match. One whose stamps start after 0
+     * (issue #114) adds to the log this view kept. When they do not follow on from it (another match or log, or stamps missing
+     * in between) nothing is applied and {newMatch: false, lost: true} is returned: the view has no cursor any more, so the
+     * caller reconnects and is sent every stamp.
+     */
     applyFull(msg, arrival) {
+      const from = msg.stamps?.from ?? 0;
+      const kept = from > 0;
+      if (kept && !(hasMatch && matchId !== null && msg.match === matchId && msg.stamps.log === logId && from <= log.count && msg.stamps.stride === STAMP_FLOATS)) {
+        matchId = null; logId = null;
+        return { newMatch: false, lost: true };
+      }
       const f = decodeFull(msg);
       // A new match: time or stamps went back, or the result went away (a result is never undone
       // within a match; a reconnect into a rematch that began while this page was away can have a
       // later time and more stamps than the match it last saw).
       const fresh = !hasMatch || lastT === null || f.t < lastT
-        || (msg.stamps?.data?.length ?? 0) / STAMP_FLOATS < log.count
+        || from + (msg.stamps?.data?.length ?? 0) / STAMP_FLOATS < log.count
         || (result !== null && !f.result);
       buffer.reset();
       buffer.push(f, arrival);
-      log.reset(msg.stamps);
+      if (kept) log.append(msg.stamps); else { log.reset(msg.stamps); restamp = true; }
+      matchId = typeof msg.match === 'string' ? msg.match : null;
+      logId = typeof msg.stamps?.log === 'string' ? msg.stamps.log : null;
       due.count = log.count;
       pending = [];
       shells = new Map(f.shells.map((s) => [s.id, s]));
@@ -250,7 +276,7 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       ghosts = f.ghosts;
       structures = f.structures;
       hq[0] = f.hq?.[0] ?? RULES.hq.hp; hq[1] = f.hq?.[1] ?? RULES.hq.hp;
-      routes = f.routes ?? {};
+      routes = { ...f.routes };
       money = f.money ?? money;
       rate = f.rate ?? rate;
       build = f.build ?? null; buildWs = f.buildWs ?? null;
@@ -273,8 +299,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       if (!buffer.push(s, arrival)) return;
       log.append(msg.stamps);
       for (const sh of s.shells) shells.set(sh.id, sh);
-      structures = s.structures;
-      routes = s.routes ?? {};
+      if (s.structures) structures = s.structures; // absent: unchanged (protocol 5, issue #114)
+      if (s.routes) routes = { ...s.routes }; // all of them (a snap made without a connection's `known`)
+      if (s.routesChanged) for (const id of Object.keys(s.routesChanged)) routes[id] = s.routesChanged[id]; // only the changed ones are sent
+      for (const id of Object.keys(routes)) if (!s.tanks.some((t) => String(t.id) === id)) delete routes[id]; // a tank that is gone: as a full state, own live tanks only
       money = s.money ?? money;
       rate = s.rate ?? rate;
       build = s.build ?? build; if ('buildWs' in s) buildWs = s.buildWs;
@@ -313,9 +341,10 @@ export function createOnlineView({ delay = INTERP_DELAY } = {}) {
       }
       const view = {
         units, t: Math.max(0, result && lastT !== null ? Math.min(rt, lastT) : rt), time, money, rate, build, buildWs, shells: flying, wrecks, ghosts: ghostsShown, craters, soot, felled, structures: easeStructures(structures, now), hq, result, stats, events,
-        tracks: due, rebuild, newMatch, side,
+        tracks: due, rebuild, restamp: rebuild && restamp, newMatch, side,
       };
       rebuild = false;
+      restamp = false;
       newMatch = false;
       return view;
     },
@@ -335,7 +364,9 @@ const NO_WRECKS = [];
  *   shells and its crater ledger) and empties the wrecks (ids repeat across matches)
  *   before the new state is drawn.
  * - A reconnect into the same match keeps the wear map's craters: restampAll replays the full
- *   state's track log with them in place, and syncCraters adds those made while away.
+ *   state's track log with them in place, and syncCraters adds those made while away. When the
+ *   full state only added to the kept log (the frame's `restamp` false, issue #114) the map is not
+ *   drawn again: stampNew draws the stamps made while away, the craters follow the same way.
  * - Craters reach the ground through the combat view only: its 'crater' events, and
  *   syncCraters(the list) after every full state and whenever the list grows (a snapshot
  *   pushed out of the pending queue hands out no events, but its craters are in the list).
@@ -356,7 +387,7 @@ export function createSceneSync({ wear, combat, tanks, bases = null, audio = nul
           combat.reset();
           tanks.setWrecks(NO_WRECKS);
         }
-        wear.restampAll(f.tracks);
+        if (f.restamp === false) wear.stampNew(f.tracks); else wear.restampAll(f.tracks);
       } else {
         wear.stampNew(f.tracks);
       }

@@ -321,6 +321,7 @@ export function createOnline(level, stage, terrain, models, wear, {
     url,
     level: levelName,
     token: arrived.token,
+    resume: () => view.cursor, // a reconnect into the same match gets only the track stamps made while away (issue #114)
     profile: () => profileStore.get(),
     onLevel(name, { token, stored } = {}) { // the match is on another island: open the page there (see the header)
       if (!isLevel(name)) { console.warn(`the server's level ${name} is not one this page knows`); return false; }
@@ -372,7 +373,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     },
     onFull(msg) {
       syncRules(msg);
-      const { newMatch } = view.applyFull(msg, nowS());
+      const { newMatch, lost } = view.applyFull(msg, nowS());
+      if (lost) { client.reconnect(); return; } // stamps that do not follow on from the kept log: ask again, without a cursor
       settleUntil = nowS() + SETTLE_S;
       if (newMatch) {
         selection.clear();

@@ -14,7 +14,9 @@
 //   playing with nothing received for `staleMs` (1.5 s), or with a socket that is not open,
 //   or on 'online' after an 'offline' (the Wi-Fi dropped: the server may have dropped this
 //   connection while the socket here still says OPEN, in any lobby state), the socket is dropped and a new one opened at once (no backoff wait), so play resumes
-//   within a second or two: the server sends a seated player the full state again. Times
+//   within a second or two: the server sends a seated player the full state again. With `resume`
+//   (issue #114) the hello also says which track stamps the page still holds ({match, log, count},
+//   online_view.js `cursor`), and that full state brings only the later ones. Times
 //   come from Date.now(), which keeps running while a phone sleeps (performance.now() may
 //   not). A watchdog does the same
 //   when a playing connection has received nothing for `watchdogMs` (snapshots come about 15
@@ -157,14 +159,16 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  * @param {(level: string, info: {token: string|null, stored: boolean}) => boolean|void} [opts.onLevel]
  *   the match is on another level than `level` (once); return false when the page cannot move
  * @param {string} [opts.token]  the player's token when storage has none (carried across a level move)
+ * @param {() => ({match: string, log: string, count: number} | null)} [opts.resume]  asked at every hello: the track stamps
+ *   the page holds (protocol.js hello `resume`), or null
  * The rest are the browser's own by default (tests pass fakes): WebSocket, storage,
  * setTimeout, clearTimeout, setInterval, clearInterval, now (ms, Date.now), document, navigator,
  * window (for 'pageshow', 'online' and 'offline'), wakeLock; and hiddenMs, staleMs, watchdogMs, wakeIdleMs.
- * @returns {{send(msg): boolean, close(): void, resume(): void, keepAwake(): void, readonly state: string|null,
+ * @returns {{send(msg): boolean, close(): void, resume(): void, reconnect(): void, keepAwake(): void, readonly state: string|null,
  *   readonly connected: boolean, readonly attempt: number}}
  */
 export function connectGame({
-  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, onOutdated, level = null, onLevel, token: carried = null,
+  url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, onOutdated, level = null, onLevel, token: carried = null, resume: held = null,
   profile = () => null, // issue #109: the player's {name, avatar} (src/ui/profile_store.js), sent in every hello
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
@@ -206,6 +210,9 @@ export function connectGame({
       const token = readToken(storage) ?? lastToken;
       const hello = token ? { type: 'hello', token, v: PROTOCOL_VERSION } : { type: 'hello', v: PROTOCOL_VERSION };
       if (level !== null) hello.level = level;
+      let have = null;
+      try { have = held?.() ?? null; } catch { /* no cursor: every stamp again */ }
+      if (have) hello.resume = { match: have.match, log: have.log, count: have.count };
       const p = profile();
       if (p) hello.profile = p;
       sock.send(JSON.stringify(hello));
@@ -349,6 +356,8 @@ export function connectGame({
       }
     },
     resume,
+    /** Drops the socket and opens a new one at once (the page could not use what it was sent: online_view.js applyFull `lost`). */
+    reconnect: reconnectNow,
     /** Asks for the wake lock now (the [Play] or [Rematch] tap), for wakeIdleMs outside 'playing'; the next welcome decides whether it stays. */
     keepAwake() { if (!closed) wake(true); },
     close() {
