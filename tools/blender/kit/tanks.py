@@ -437,20 +437,6 @@ def number_plate(geo, centre, normal, h, part, shader, right=None):
     return plate_quad(geo, centre, n, right, 2 * DIGIT_ASPECT * h, h, part, shader, 0.0, 2)
 
 
-def flat_quad(geo, centre, normal, right, w, h, part, shader):
-    """One plain quad `w` x `h` 6 mm proud of `centre` along `normal`, `right` across it (a painted panel on a sloped
-    face: the Hare's bonnet)."""
-    n = Vector(normal).normalized()
-    r = Vector(right)
-    r = (r - n * r.dot(n)).normalized()
-    up = n.cross(r)
-    face = Vector(centre) + n * 0.006
-    ids = [geo.vert(face + r * (sx * w / 2) + up * (sz * h / 2), part) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    geo.tri(ids[0], ids[1], ids[2], shader, "flat", outward=n)
-    geo.tri(ids[0], ids[2], ids[3], shader, "flat", outward=n)
-    return 2
-
-
 def logo_plate(geo, centre, normal, size, part, shader, right=None):
     """A logo plate (#111): a square `size` on a face for the side's logo, which the game's shader draws from the emblem
     atlas (src/ui/logos.js, assets/models/tank_emblems.png) in the side's logo colour with a keyline, and discards

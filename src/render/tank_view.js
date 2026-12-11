@@ -385,7 +385,7 @@ varying vec3 vTankN;
 varying vec3 vTankPaint; // painted, fittings, flag (0 or 1 each; tanks.py _PART)
 varying float vTankMarked; // 1 on marked metal (_part 7, the buildings): the mask's G and B on its own colour
 varying vec2 vTankUv; // into the mask (TEXCOORD_0; (0, 0) on a model without one, unused there)
-varying vec2 vTankPlate; // the number plates (TEXCOORD_1, three's uv1: u 0..3 the digit slots, v 0..1 up; (-1, -1) elsewhere and without one)
+varying vec2 vTankPlate; // the plates (TEXCOORD_1, three's uv1: u 0..2 a number's two digit slots, u 4..5 a logo plate, v 0..1 up; (-1, -1) elsewhere and without one)
 `;
 
 const TANK_VERTEX_MAIN = /* glsl */ `
@@ -428,10 +428,10 @@ const TANK_FRAGMENT_PARS = /* glsl */ `
 uniform vec3 uSunDir, uSunColor, uSky, uCoolShadow;
 uniform vec3 uAlbedo;
 uniform vec3 uFamily; // wrap, sky saturation, sky gain
-uniform vec3 uPaint, uFit, uFlag; // the side's paint, fittings and accent colours (linear)
+uniform vec3 uPaint, uFit, uFlag; // the kind's paint, the fittings and the side's logo colour (pennant, flag) (linear)
 uniform sampler2D uMask; // the kind's mask (paint_mask.py, opaque RGB): R camo zone, G markings, B wear
 uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): the plain paint
-uniform vec3 uCamo1, uCamo2; // the side's second and third camo tone (linear)
+uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
 varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (tank_digits.png: 0-9 left to right)
 uniform float uNumber;     // the number on the plates (plateNumber), -1: none
@@ -472,7 +472,7 @@ const TANK_LIGHT = /* glsl */ `
   if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
-  vec3 tankFlag = uFlag;
+  vec3 tankFlag = uFlag; // the pennant and the base's flag: the side's logo colour
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
