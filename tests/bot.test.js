@@ -149,6 +149,8 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // Issue #139 (#145, schema version 3, the Beetle): the teacher with the Beetle (tools/ai/teacher.mjs, bot.js beetleStep) gets 1 base
   // win (47 by damage; without the Beetle, the same code, 8); the retrained model 1 as well. The Beetles shell every raid on the base
   // and the Mules' escorts, so strikes rarely end a base: this test fails until the owner decides (task-6 report, Task 7 is blocked).
+  // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
+  // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
   const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion and the Beetle): 1 by destruction
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
