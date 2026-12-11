@@ -8,7 +8,13 @@
 # main, takes the newest one whose `ci / test (push)` succeeded, compares it with the live
 # /version.txt and, when they differ, sends Coolify the same signed push event as ci.yml. Only
 # commits newer than the live one are considered (no rollback), and a commit whose ci `deploy`
-# job already ran is left alone (no double deploy). A red head keeps the last green commit live.
+# job already ran is left alone (no double deploy). Only the first-parent line of main counts, so
+# the side commits of a merge (tested on their branch, not as part of main) are never deployed.
+# Before asking Coolify it writes the commit status `deploy / catch-up`; for 30 minutes after that the
+# commit is not asked again, so a slow or failing build is not re-queued every 10 minutes. This needs
+# a token that may write commit statuses; if the job token cannot, the job fails without deploying
+# (add a repository secret DEPLOY_STATUS_TOKEN with write access: it is preferred when set). A ci
+# `deploy` stuck at pending counts as in progress for 15 minutes only. A red head keeps the last green commit live.
 # The decision logic is tools/ci/pick_deploy_commit.js (tests/ci_pick_deploy.test.js).
 #
 # Manual run: workflow_dispatch; input dry_run=true decides and prints but sends nothing.
@@ -32,7 +38,7 @@ jobs:
       - name: Deploy the newest green commit of main when live differs
         env:
           API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
-          TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.DEPLOY_STATUS_TOKEN || github.token }}
           LIVE_URL: https://team-tanky.home.mycreativity.nl/version.txt
           WEBHOOK_SECRET: ${{ secrets.COOLIFY_WEBHOOK_SECRET }}
           REPOSITORY: ${{ github.repository }}
