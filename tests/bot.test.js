@@ -152,7 +152,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
   // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
   // Issue #140 (#152, schema version 4, the Lynx: the teacher buys it as the Mule's escort and against a seen Badger with no Beetle at
-  // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 17 / 31 with 2 base wins on the arm64 laptop (17 / 30 with 1 in the x86
+  // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 18 / 30 with 2 base wins on the arm64 laptop (18 / 29 with 1 in the x86
   // CI image; before the Lynx it measured 20 / 28 with 2 here, the stored 1 was stale), seeds 49-96 28 / 20 with 2.
   const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction (arm64)
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
@@ -163,8 +163,8 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
   // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays.
   // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
-  // schema-4 model gets 3 base kills of 48 on the arm64 laptop (25 / 22) and 3 in the x86 CI image (24 / 23).
-  const MODEL_BASE_BAR = 3;
+  // schema-4 model gets 2 base kills of 48 on the arm64 laptop (22 / 26) and 2 in the x86 CI image (24 / 24).
+  const MODEL_BASE_BAR = 2;
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
@@ -861,5 +861,23 @@ test('Lynx: against a seen enemy Badger it holds 46 to 47 m from its footprint (
     assert.ok(badger.hp <= 0 || badger.ruin, `seed ${seed}: the Badger is destroyed (${badger.hp} hp left)`);
     assert.equal(lynx.hp, held, `seed ${seed}: no hit taken once it held (${held} -> ${lynx.hp})`);
     assert.ok(killedAt >= 46 && killedAt <= 47, `seed ${seed}: it fired from the band to the end (${killedAt?.toFixed(2)} m)`);
+  }
+});
+
+test('Lynx: sent at a Badger again (an attack order: a chase to 0.8 of its range) after a hold, it turns back to the band before the Badger reaches it', () => {
+  for (const seed of [1, 2, 3]) {
+    const m = staged([{ side: 0, kind: 'lynx', x: 185, z: 141 }], seed);
+    const badger = { id: 200050, side: 1, kind: 'gunTurret', x: 240, z: 141, heading: 0, length: 4, width: 4, height: 3, hp: 1e6, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null, turret: Math.PI, reload: 0, lock: null };
+    m.structures.push(badger);
+    const lynx = m.tanks[0], bot = createBot(0, { seed });
+    runBot(m, bot, 15);
+    const g = hqGap(badger, lynx.x, lynx.z);
+    assert.ok(g >= 46 && g <= 47, `seed ${seed}: it holds (${g.toFixed(2)} m)`);
+    Object.assign(lynx, { x: 185, z: 141, path: null, dest: null, speed: 0, target: null, hp: RULES.lynx.hp }); // back out, the same bearing
+    assert.ok(orderAttack(m, 0, [lynx.id], badger.id).ok);
+    let min = Infinity;
+    runBot(m, bot, 25, () => { min = Math.min(min, hqGap(badger, lynx.x, lynx.z)); });
+    assert.ok(min > RULES.structure.gunTurret.range, `seed ${seed}: never within the Badger's reach (${min.toFixed(2)} m)`);
+    assert.equal(lynx.hp, RULES.lynx.hp, `seed ${seed}: no hit`);
   }
 });

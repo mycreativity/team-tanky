@@ -175,6 +175,16 @@ test('buy_lynx masked at the cap and when broke (issue #140, schema version 4)',
   assert.deepEqual([at('own_lynx'), at('afford_lynx')], [0.5, 1], 'own live or queued / 4, afford');
 });
 
+test('the teacher buys a Lynx against a seen Badger only with no Beetle at hand (issue #140)', async () => {
+  const { teacher } = await import('../tools/ai/teacher.mjs');
+  const f = facts({ money: 5e6, now: 300, lastMacroAt: 298.5, striking: true, foeBadgerSeen: true, foeBuildingsSeen: 1, everSalvage: true, ws: { built: 1, level: 1, upgrade: 0 }, wsLevel: 1 });
+  const pick = (g) => ACTIONS[teacher(g, maskOf(g))];
+  assert.equal(pick(f), 'buy_lynx', 'a seen Badger, no Beetle at hand: a Lynx first');
+  assert.equal(pick({ ...f, lynxes: 2 }), 'buy_mortar', 'LYNX_SIEGE Lynxes: then the Beetle');
+  assert.equal(pick({ ...f, mortars: 1 }), 'buy_mortar', 'a Beetle at hand: no Lynx for the Badger, more Beetles');
+  assert.notEqual(pick({ ...f, foeBadgerSeen: false, foeBuildingsSeen: 0 }), 'buy_lynx', 'no Badger, no Mule: no Lynx');
+});
+
 test('sampling: masked actions never come, temperature sharpens (deterministic per rng)', () => {
   const p = ACTIONS.map((a, i) => (i === ACTION.wait ? 0.5 : i === ACTION.buy_light ? 0.3 : 0.2 / (ACTIONS.length - 2)));
   const mask = ACTIONS.map((a) => a === 'wait' || a === 'buy_light' || a === 'scout');

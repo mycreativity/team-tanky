@@ -16,8 +16,9 @@
 // once the Workshop saving is over (unless a Badger was seen).
 // The Lynx (issue #140, schema version 4; a combat tank, bot.js holds it outside a seen Badger's reach): it buys one as the Mule's escort
 // (a Mule out, scrap on the island, fewer than LYNX_ESCORT Lynxes live or queued) and as the answer to a seen Badger when no Beetle is at
-// hand (fewer than LYNX_SIEGE); after the Beetle's rule, keeping the reserve, the first one only once the Workshop saving is over (unless
-// a Badger was seen), as the Beetle's.
+// hand (fewer than LYNX_SIEGE). The Badger answer comes before the Beetle's rule (else a Beetle would always be bought first and the
+// answer never come), the escort after it (the Beetle guards the Mule first); both keep the reserve, and the first Lynx waits for the
+// Workshop saving unless a Badger was seen, as the Beetle's.
 
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
@@ -85,6 +86,8 @@ function buyChoice(f, calm, hqUp) {
     if (want && !rush) return canAfford(free, 'salvage') ? 'salvage' : null;
   }
   const reserveNow = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
+  // Issue #140: a seen Badger with no Beetle at hand is answered by a Lynx (it outranges it), before the Beetle's rule.
+  if (!rush && lynxForBadger(f) && canAfford(money - reserveNow, 'lynx')) return 'lynx';
   // Issue #139: the first Beetle waits for the Workshop saving (F2), unless an enemy Badger was seen.
   if (!rush && wantsMortar(f) && !(saving && (f.mortars ?? f.own.mortar ?? 0) === 0 && !f.foeBadgerSeen) && canAfford(money - reserveNow, 'mortar')) return 'mortar';
   // Issue #140: the Lynx after the Beetle, the first one also after the Workshop saving unless a Badger was seen.
@@ -110,8 +113,12 @@ export function wantsMortar(f) {
 
 /** Issue #140: a Lynx to escort a Mule that has scrap to fetch, or to answer a seen enemy Badger when no Beetle is at hand. */
 export function wantsLynx(f) {
-  const n = f.lynxes ?? f.own.lynx ?? 0, beetles = f.mortars ?? f.own.mortar ?? 0;
-  return ((f.own.salvage ?? 0) > 0 && f.wrecks > 0 && n < LYNX_ESCORT) || (!!f.foeBadgerSeen && beetles === 0 && n < LYNX_SIEGE);
+  const n = f.lynxes ?? f.own.lynx ?? 0;
+  return ((f.own.salvage ?? 0) > 0 && f.wrecks > 0 && n < LYNX_ESCORT) || lynxForBadger(f);
+}
+/** Issue #140: a seen enemy Badger, no Beetle live or queued, fewer than LYNX_SIEGE Lynxes. */
+export function lynxForBadger(f) {
+  return !!f.foeBadgerSeen && (f.mortars ?? f.own.mortar ?? 0) === 0 && (f.lynxes ?? f.own.lynx ?? 0) < LYNX_SIEGE;
 }
 
 /** The Scorpion takes the place of the next Bison (see the header): a level-2 Workshop, a Hare, no Scorpion, from UPGRADE_AT, calm,

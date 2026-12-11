@@ -664,8 +664,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       }
       if (!goal) continue; // no safe hold here: it fights as any combat tank
       used.add(t.id);
-      if (t.path && l.goal && distTo(l.goal, goal) <= 2) continue; // on its way there
-      if (now - l.at < LYNX_RESEND || orders.length >= MAX_ORDERS) continue;
+      if (t.path && t.dest && t.target === null && distTo(t.dest, goal) <= 3) continue; // on its way there (its route's real end, not a remembered goal)
+      if (orders.length >= MAX_ORDERS || (t.target === null && now - l.at < LYNX_RESEND)) continue; // a chase (an attack target) is turned at once
       l.at = now; l.goal = goal;
       orders.push({ type: 'move', ids: [t.id], x: round(goal.x), z: round(goal.z), why: 'lynx-hold', kind: 'lynx' });
     }
