@@ -17,8 +17,12 @@
   /* colour: surfaces (wiki Art-Brand "Colour") */
   --glass-rgb: 28, 31, 34;
   --glass: rgba(28, 31, 34, 0.75);          /* every panel (#136): #1C1F22 at 75 % alpha, no gradient; with --panel-border below */
+  --zoom-rail: #2e3338;                     /* the zoom slider's rail (issue #141, brand file "Zoom slider") */
+  --zoom-rail-edge: #6b737b;                /* its 1 px outline */
+  --zoom-level: #a8a296;                    /* the rail below the thumb: the zoom now */
   --panel-border: #50575e;                  /* every panel's 1 px opaque border; panels carry no shadow and no inner highlight */
-  --glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
+  --log-rgb: 20, 23, 26;                    /* the battle log's fade (#137): #14171A, 94 % in the corner to none at the edge */
+--glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
   --steel-top: #33373c;                     /* a plate's gradient, top to foot (the HUD's docks, the tiles) */
   --steel-foot: #25282c;
   --steel-light: #c9c6bf;                   /* the light steel behind a unit's picture on a build tile */
@@ -125,9 +129,9 @@
   --face-hud: 25px;               /* a player's avatar in the top dock and the profile chip (issue #109) */
   --name-hud: 7.5em;              /* the longest name the dock shows whole */
   --tap: 44px;                    /* the smallest thumb target */
-  --control: 48px;                /* a button over the island ([Box], the options) */
+  --control: 48px;                /* a button over the island (the side switch, the options) */
   --control-l: 52px;              /* the primary button */
-  --box-w: 64px;                  /* [Box]'s least width: the side switch starts right of it */
+  --box-w: 64px;                  /* a control's least width */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
   --hud-h: 32px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
@@ -320,7 +324,7 @@ button, input { font-family: inherit; }
 }
 :is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
-/* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
+/* A control over the island (the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
   box-sizing: border-box;
   pointer-events: auto;
@@ -338,7 +342,7 @@ button, input { font-family: inherit; }
   touch-action: manipulation;
 }
 :is(#controls button, .kit-control):is(:active, .is-pressed) { background: color-mix(in srgb, var(--on-glass) 26%, var(--glass-solid)); }
-:is(#controls #select-box[data-held], #side-switch button[aria-pressed="true"], #controls .option-button[aria-pressed="true"], .kit-control.is-selected) {
+:is(#side-switch button[aria-pressed="true"], #controls .option-button[aria-pressed="true"], .kit-control.is-selected) {
   background: var(--on-glass);
   color: var(--glass-solid);
 }
@@ -639,8 +643,8 @@ button, input { font-family: inherit; }
   pointer-events: none;
 }
 
-/* ---- The game's buttons (ui/hud.js): [Box] at the bottom left, the sandbox's West / East switch beside
-   it, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
+/* ---- The game's buttons (ui/hud.js): the sandbox's West / East switch at the bottom left, the zoom slider on the right
+   edge, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
    Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
    buttons do. ---- */
 #controls {
@@ -648,14 +652,6 @@ button, input { font-family: inherit; }
   inset: 0;
   z-index: 18;
   pointer-events: none;
-}
-#select-box {
-  position: absolute;
-  left: max(var(--edge), env(safe-area-inset-left));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
 }
 /* The rectangle being dragged (main.js): the player's side colour, a faint fill; catches no taps. */
 #box-select {
@@ -668,14 +664,49 @@ button, input { font-family: inherit; }
   pointer-events: none;
 }
 #box-select[hidden] { display: none; }
-/* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): [Box] only while this
-   player's match is playing, not behind the lobby card or for a third visitor. */
-html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
+/* The zoom slider shows wherever the island can be looked at (the lobby, the start screen over the live island, a
+   third visitor, the end card on a draw); the sheets, the end card's picture and the rotate screen cover it. Not over the
+   start screen's key art (nothing of the island shows). The box select is play-only (main.js onBox). */
+html[data-start="art"] #zoom-slider { display: none; }
+/* The zoom slider (ui/zoom_slider.js, issue #141; brand file component "Zoom slider", 32 x 192 at x 812 y 86 on 844 x 390):
+   no panel, only the rail, the level below the thumb and the yellow thumb on the map, flush with the right edge between
+   the top dock and the bottom-right dock (shorter on a short screen). The hit area is 44 px wide (it reaches left over the map); the picture is the right 32. */
+#zoom-slider {
+  --zoom: 0.5; /* 0 zoomed out .. 1 zoomed in (set by the script) */
+  position: absolute;
+  top: calc(var(--safe-t) + var(--hud-h) + 54px); /* y 86 under the 32 px top dock */
+  right: var(--safe-r);
+  box-sizing: border-box;
+  width: var(--tap);
+  /* 192 px, less on a short screen: it ends a gap above the bottom dock (tile, its padding and rim); the script measures the track */
+  height: max(88px, min(192px, calc(100dvh - var(--safe-t) - var(--hud-h) - 54px - var(--tile) - 2 * var(--dock-pad) - 1px - var(--safe-b) - var(--space-2))));
+  padding: 6px 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  outline: none;
+}
+#zoom-slider .zoom-track { position: relative; width: 100%; height: 100%; }
+#zoom-slider :is(.zoom-rail, .zoom-level) { position: absolute; right: 15px; width: 2px; border-radius: var(--radius-xs); }
+#zoom-slider .zoom-rail { top: 0; bottom: 0; background: var(--zoom-rail); box-shadow: 0 0 0 1px var(--zoom-rail-edge); }
+#zoom-slider .zoom-level { bottom: 0; height: calc(var(--zoom) * 100%); background: var(--zoom-level); }
+#zoom-slider .zoom-thumb {
+  position: absolute;
+  right: 7px;
+  top: calc((1 - var(--zoom)) * 100% - 6px);
+  width: 18px;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+#zoom-slider:focus-visible .zoom-thumb { box-shadow: 0 0 0 2px var(--on-glass); }
 /* The sandbox's side switch: one pill in two halves; the pressed half is filled and carries its side's pip. */
 #side-switch {
   --side-switch-w: 88px; /* each half; fixed, so the options bar can start right of it (below) */
   position: absolute;
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3)); /* right of [Box] */
+  left: max(var(--edge), env(safe-area-inset-left));
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   display: flex;
   gap: 2px;
@@ -684,6 +715,50 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch button::before { content: ""; width: 9px; height: 9px; border-radius: var(--radius-round); corner-shape: round; background: var(--side, transparent); }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
+
+/* ---- The battle log (ui/battle_log.js, issue #137): bottom left, flush with the edges, no border; the ground is a radial
+   fade out from the corner (#14171A, 94 % in the corner, 75 % halfway, none at the top and the right). Up to 8 lines, oldest
+   on top, opacity 1 down to .3 (inline); Chivo Mono 9 px, the actor bold, the time dim. The layer takes no taps (they reach
+   the map); only the closed log's edge tab does. Under the controls (z 18), the edge markers and the top dock. ---- */
+#battle-log {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 15;
+  width: min(260px, 62vw);
+  pointer-events: none;
+  font: 400 9px/12px var(--font-mono);
+  color: var(--on-glass);
+}
+#battle-log[data-state="idle"] { display: none; }
+#battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
+#battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+#battle-log[data-state="closed"] .battle-log-lines { display: none; }
+#battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battle-log .battle-log-line b { font-weight: 700; }
+#battle-log .battle-log-time { color: var(--on-glass-dim); }
+/* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is gone, #141). */
+html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
+#battle-log .battle-log-tab { display: none; }
+#battle-log[data-state="closed"] .battle-log-tab {
+  display: block;
+  position: fixed;
+  left: 0;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  width: 12px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--glass);
+  color: var(--on-glass-dim);
+  font: 700 11px/44px var(--font-mono);
+  text-align: center;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
 
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
    money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
@@ -715,7 +790,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #money .money-count .icon { color: var(--on-glass-dim); }
 #money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
-/* ---- The context row (ui/hud.js .context-row): bottom right, right of [Box] (and the side switch). One dock flush with the bottom
+/* ---- The context row (ui/hud.js .context-row): bottom right (right of the sandbox's side switch). One dock flush with the bottom
    right corner (its one cut corner at the top left, the safe area padding inside it) holds EITHER the building menu (own HQ or
    Workshop selected: unit tiles, the HQ's building tiles, the Workshop's [Upgrade] / [Rocket rack]) OR the action tiles (units
    selected), never both. The selection's line sits left of the dock with no panel, right-aligned and vertically centred on it;
@@ -733,7 +808,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   pointer-events: none;
 }
 /* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
-#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-4)); }
+#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + 2 * 88px + 2px + var(--space-4)); }
 #controls .context-status {
   order: 1; /* left of the dock: the row runs from the right */
   flex: 0 1 auto;
@@ -850,7 +925,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
 #controls .buy-button[hidden] { display: none; }
 #buy-note { font-size: var(--text-s); }
-/* Online: money and the building menu only while this player's match is playing, as [Box]. */
+/* Online: money and the building menu only while this player's match is playing, as the zoom slider. */
 html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
 /* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15), the
    placement line above the buttons, and the two round buttons beside the ghost. */
@@ -1543,7 +1618,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #settings-sheet .sheet-leave-note { flex-basis: 100%; color: var(--alert); font-size: var(--text-m); }
 #settings-sheet .sheet-leave-note[hidden] { display: none; }
 
-/* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above [Box] and the
+/* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above the
    side switch (bottom + the button + gap), under the buttons' layer (18) and catching no taps.
    hint-top moves it under the turn line when a selected tank would be below it. Fade only. ---- */
 #hint {

@@ -138,7 +138,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
   // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
-  const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
+  // Before #145: OLD_BASE 7, SLACK 3; the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
   // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
   // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
   // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
@@ -148,17 +148,20 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // lowered by the teacher's drop.
   // Issue #139 (#145, schema version 3, the Beetle): the teacher with the Beetle (tools/ai/teacher.mjs, bot.js beetleStep) gets 1 base
   // win (47 by damage; without the Beetle, the same code, 8); the retrained model 1 as well. The Beetles shell every raid on the base
-  // and the Mules' escorts, so strikes rarely end a base: this test fails until the owner decides (task-6 report, Task 7 is blocked).
+  // and the Mules' escorts, so strikes rarely end a base.
   // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
   // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
   const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion and the Beetle): 1 by destruction
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
   // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
-  const MODEL_BASE_BAR = 13 - SLACK - 3; // #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
+  // Before #145: MODEL_BASE_BAR = 13 - SLACK - 3: #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
+  // Owner decision (11 December 2026, option 1 on #145): with the Beetle the game is more defensive, so the bar is re-baselined to what
+  // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
+  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays. The Lynx retrain (schema 4, #152) measures it again.
+  const MODEL_BASE_BAR = 1;
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
-  assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
   assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
