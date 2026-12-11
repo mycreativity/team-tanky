@@ -1272,7 +1272,7 @@ export function createTankView(stage, level, models, opts = {}) {
       a.aTankBake.array.set(t.bakeV, i * 4);
       const look = a.aTankLook.array, plate = a.aTankPlate.array, o = i * 4;
       look[o] = t.mud; look[o + 1] = t.char; look[o + 2] = t.fade; look[o + 3] = t.memory;
-      plate[o] = t.number; plate[o + 1] = t.logoOn; plate[o + 2] = t.sootRow; plate[o + 3] = 0;
+      plate[o] = t.number; plate[o + 1] = t.logoOn; plate[o + 2] = t.sootN ? t.sootRow : -1; plate[o + 3] = 0; // no soot yet: the shader skips the lookups
       if (occ && pool.outline) {
         const op = pool.outline, j = pack.put(op, op.cap);
         if (j < 0) continue;

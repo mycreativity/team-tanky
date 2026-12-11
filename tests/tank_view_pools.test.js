@@ -86,15 +86,23 @@ test('wrecks: burnt, no logo and no number per instance; scrap the same; removed
   view.dispose();
 });
 
-test('soot rows: a live tank has its own, a tank that leaves hands it back', () => {
+test('soot rows: a live tank has its own (read only once it has soot), a tank that leaves hands it back', () => {
   const { view, units, drawn } = setup('off');
   const list = units(3);
   view.update(list, 1);
   const rows = () => drawn().flatMap((m) => Array.from({ length: m.count }, (_, i) => m.geometry.attributes.aTankPlate.array[i * 4 + 2]));
+  assert.deepEqual([...new Set(rows())], [-1], 'clean tanks: no soot lookups');
+  for (const u of list) view.scorch(u.id, u.x, 1, u.z, 1, 0, () => 0.5);
+  view.update(list, 1);
   assert.deepEqual([...new Set(rows())].sort(), [0, 1, 2]);
-  view.scorch(2, list[1].x, 1, list[1].z, 1, 0, () => 0.5);
   view.update([list[0], list[2]], 1); // tank 2 is gone
-  view.update([list[0], list[2], { ...list[1], id: 9 }], 1);
+  const fresh = { ...list[1], id: 9 };
+  view.update([list[0], list[2], fresh], 1);
+  view.scorch(9, fresh.x, 1, fresh.z, 1, 0, () => 0.5);
+  view.update([list[0], list[2], fresh], 1);
   assert.deepEqual([...new Set(rows())].sort(), [0, 1, 2], 'the new tank takes the freed row');
+  view.clearSoot(9);
+  view.update([list[0], list[2], fresh], 1);
+  assert.deepEqual([...new Set(rows())].sort(), [-1, 0, 2], 'repaired: clean again');
   view.dispose();
 });
