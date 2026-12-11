@@ -30,6 +30,6 @@ export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS,
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
 /** True for a kind that fires only on a fire order at a ground point (the Scorpion, story 01). */
+export const isManual = (kind) => KINDS[kind]?.manual === true;
 /** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
 export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
-export const isManual = (kind) => KINDS[kind]?.manual === true;
