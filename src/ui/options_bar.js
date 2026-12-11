@@ -1,5 +1,8 @@
-// The options bar: buttons for what the selected units can be set to, bottom centre (style.css
-// #options). One def per option; a unit kind that needs a new option adds a def, this code stays.
+// The options bar: action tiles for what the selected units can be set to, in the dock flush with the bottom right corner
+// (style.css #options, issue #106: the same place the building menu uses, never both at once). A tile is 52 px: an icon and a
+// short word, or the price for an option that costs money (optionTile); the whole label ("Repair · 32.5K") is its name and
+// tooltip. The selection's line (repair, the Scorpion, a turret) sits left of the dock with no panel (.option-status).
+// One def per option; a unit kind that needs a new option adds a def, this code stays.
 // The pure part (OPTION_DEFS, optionButtons, toggleTarget) has Node tests; createOptionsBar is the
 // thin DOM layer, which writes the DOM only when the list of buttons or a state changes.
 //
@@ -19,6 +22,7 @@ import { STRUCTURES, structureMaxHp } from '../sim/structures.js';
 import { repairCost, repairStepCost } from '../sim/repair.js';
 import { describe, hideHelp } from './help.js';
 import { isManual } from '../sim/kinds.js';
+import { icon } from './icons.js';
 
 // The Scorpion (story 01): [Deploy/Fold] (a toggle: on while deploying or deployed, then labelled "Fold" (onLabel); a tap folds it again) and [Fire] (a toggle: on
 // while the page is in aim mode, `ctx.aiming`; the next tap on the ground is the fire point, see main.js and online_game.js).
@@ -95,6 +99,35 @@ export function repairText(key) {
   return phase === 1 ? (k === 0 ? 'Repair: next in line' : `Repair queue: ${k + 1}`) : phase === 2 ? `Repairing ${pct} %` : phase === 3 ? 'Repaired' : phase === 4 ? 'Repair paused: no money' : '';
 }
 
+/** Per option id: [icon, word] and, for a toggle that reads otherwise when on, [icon, word] when on (src/ui/icons.js). */
+export const OPTION_LOOK = {
+  auto: ['auto', 'Auto'],
+  repair: ['repair', 'Repair'],
+  upgrade: ['upgrade', 'Upgrade'],
+  rack: ['rack', 'Rack'],
+  deploy: ['deploy', 'Deploy', 'fold', 'Fold'],
+  fire: ['target', 'Fire'],
+};
+
+/** A button's tile (issue #106): {icon, text}: the option's icon (null for one without a look) and its word, or its price when it costs money. */
+export function optionTile(b) {
+  const look = OPTION_LOOK[b.id] ?? [null, b.label];
+  const on = !!(b.on && look[2]);
+  return { icon: on ? look[2] : look[0], text: b.price > 0 ? formatPrice(b.price) : on ? look[3] : look[1] };
+}
+
+/** Writes button `b`'s tile (optionTile) into the element `el`; its whole label becomes its name. */
+export function fillOptionTile(el, b) {
+  const t = optionTile(b);
+  el.innerHTML = t.icon ? icon(t.icon, 22) : '';
+  const word = document.createElement('span');
+  word.className = 'option-label';
+  word.textContent = t.text;
+  el.appendChild(word);
+  el.setAttribute('aria-label', b.label);
+  if (b.price > 0) el.dataset.priced = '';
+}
+
 /** What a tap on `button` sets its units to. */
 export const toggleTarget = (button) => !button.on;
 
@@ -108,16 +141,18 @@ export function createOptionsBar(parent, { onToggle }) {
   element.setAttribute('role', 'toolbar');
   element.setAttribute('aria-label', 'Options for the selected tanks');
   element.hidden = true;
-  parent.appendChild(element);
-  const status = document.createElement('span'); // the repair line (first selected tank on a trip)
-  status.className = 'option-status';
+  const status = document.createElement('div'); // the selection's line (first selected tank on a trip, the Scorpion, a turret), left of the dock
+  status.className = 'context-status option-status';
+  status.setAttribute('aria-live', 'polite');
   status.hidden = true;
+  const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js
+  row.append(status, element);
   let statusKey = 0, buttons = 0;
   let sig = []; // per def: [count, on, hash of the ids], to see a change without allocating
   const now = OPTION_DEFS.map(() => [0, 1, 0]);
   return {
     element,
-    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line; `ctx` ({aiming}) for the defs' isOn. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the bar's box changed: it is an edge-marker keep-out). */
+    /** Call every frame with the selected units (or a selected building); `note` (structureStatus) replaces the repair line; `ctx` ({aiming}) for the defs' isOn. Allocates and writes the DOM only when the buttons change; returns true when it wrote (the dock's box changed: it is an edge-marker keep-out). */
     update(selected, money = Infinity, note = '', ctx = null) {
       let changed = sig.length !== now.length;
       OPTION_DEFS.forEach((def, i) => {
@@ -137,7 +172,11 @@ export function createOptionsBar(parent, { onToggle }) {
       for (let k = 0; k < selected.length && !key && !note; k++) if (isManual(selected[k].kind) && !selected[k].building) note = artilleryStatus(selected[k], !!ctx?.aiming, ctx?.aimNote ?? ''); // the Scorpion's line (story 01)
       if (note) key = note;
       let wrote = false;
-      if (key !== statusKey) { statusKey = key; status.textContent = note || repairText(key); status.hidden = !key; element.hidden = !buttons && !key; wrote = true; }
+      if (key !== statusKey) {
+        statusKey = key; status.textContent = note || repairText(key); status.hidden = !key;
+        status.classList.toggle('is-alert', key === 4e6); // "Repair paused: no money"
+        wrote = true;
+      }
       if (!changed) return wrote;
       sig = now.map((n) => n.slice());
       const focused = element.contains(document.activeElement) ? document.activeElement.dataset.option : null; // keyboard focus survives the rebuild
@@ -149,7 +188,7 @@ export function createOptionsBar(parent, { onToggle }) {
         el.type = 'button';
         el.className = 'option-button';
         el.dataset.option = b.id;
-        el.textContent = b.label;
+        fillOptionTile(el, b);
         if (b.toggle) el.setAttribute('aria-pressed', String(b.on));
         if (b.busy || (b.short && money < b.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the status line ("Upgrading 40 %") or the money
         el.addEventListener('click', () => onToggle(b.id, b.ids, toggleTarget(b)));
@@ -157,8 +196,7 @@ export function createOptionsBar(parent, { onToggle }) {
         element.appendChild(el);
         buttons++;
       }
-      element.appendChild(status);
-      element.hidden = !buttons && !statusKey;
+      element.hidden = !buttons;
       if (focused) element.querySelector(`[data-option="${focused}"]`)?.focus({ preventScroll: true });
       return true;
     },

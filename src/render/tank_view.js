@@ -99,7 +99,7 @@ import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../wor
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
 import { UNIT_KINDS } from '../sim/kinds.js';
 import { spreadAt } from '../sim/artillery.js';
-import { rectGrid, rectLoop } from './mark_shapes.js';
+import { rectGrid, rectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR } from '../ui/sides.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
@@ -135,16 +135,16 @@ const WRECK = { soot: ['0.055', '0.055', '0.06'], rust: ['0.17', '0.095', '0.055
 const MARK = SELECT_COLOR; // story 19: one yellow for every selection and route mark
 const REFUSED = '#d9483b';
 const TARGET = TARGET_COLOR; // an attack tap's ring on the enemy (orange: apart from the yellow selection and the refused red)
-const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: 0.5 }; // fill: the hatch's strength // radius = body radius + margin
+export const SELECT_FILL = 0.1; // #122: a selection's fill, a flat tint of the yellow at this opacity (no hatch)
+const SELECT_RING = { margin: 0.5, minPx: 11, halfPx: 1.4, alpha: 0.95, fill: SELECT_FILL }; // radius = body radius + margin
 const DEST_RING = { radius: 1.6, minPx: 6, halfPx: 1.1, alpha: 0.85 };
-const ROUTE = { halfPx: 1.1, alpha: 0.75, step: 1.5 }; // resampled every `step` metres to follow the ground
+const ROUTE = { halfPx: 1.1, alpha: 0.75, step: 1.5, cut: 3 }; // resampled every `step` metres to follow the ground; corners rounded up to `cut` metres (#123)
 const ORDER_RING = { seconds: 0.5, from: 1.2, to: 3.2, minPx: [6, 16], halfPx: 1.6 };
 const REFUSED_RING = { seconds: 0.8, radius: 2.8, minPx: 13, halfPx: 2.0 };
 const TARGET_RING = { seconds: 0.7, margin: 0.9, minPx: 13, halfPx: 1.8 }; // on the target tank: body radius + margin
 const ATTACK_RING = { margin: 0.9, minPx: 13, halfPx: 1.3, alpha: 0.85, dashes: 12, gap: 0.45 }; // a selected tank's target; gap: share of each dash's arc left open
 const AIM_RING = { minPx: 20, halfPx: 1.6, alpha: 0.8, dashes: 48, gap: 0.4 }; // story 01: the min-range ring round a Scorpion being aimed (minRange: 100 m)
 const RING_SEGMENTS = 40;
-const HATCH_METRES = 1.1; // the spacing of a selection fill's diagonal lines
 const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies on the ground
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
@@ -607,11 +607,8 @@ varying vec4 vColor;
 varying float vEdge;
 varying vec2 vWorld;
 void main() {
-  if (vEdge > 1.5) { // a fill (side 2): diagonal hatch lines in world space, a faint tint between (blurred to their average far away)
-    float s = (vWorld.x + vWorld.y) / ${HATCH_METRES.toFixed(2)};
-    float w = fwidth(s);
-    float line = mix(smoothstep(0.7 - w, 0.7 + w, abs(fract(s) - 0.5) * 2.0), 0.3, clamp(w * 1.5, 0.0, 1.0));
-    gl_FragColor = vec4(vColor.rgb, vColor.a * (0.12 + 0.88 * line));
+  if (vEdge > 1.5) { // a fill (side 2): a flat tint (#122: no hatch)
+    gl_FragColor = vColor;
     return;
   }
   gl_FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.4, 1.0, abs(vEdge))));
@@ -740,7 +737,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       }
     },
     /**
-     * A hatched disc: `rings` concentric rings of RING_SEGMENTS/2 points from the centre out, each
+     * A filled disc (a flat tint): `rings` concentric rings of RING_SEGMENTS/2 points from the centre out, each
      * its share of the radius (and of minPx), so the fill follows the ground between centre and edge.
      */
     fillDisc(x, z, radius, minPx, hex, alpha, rings = 3) {
@@ -761,7 +758,7 @@ export function createGroundMarks(terrainUniforms, capacity = MAX_MARK_VERTS) {
       for (let k = 1; k <= n; k++) path.push({ x: x + Math.cos((k / n) * Math.PI * 2) * radius, z: z + Math.sin((k / n) * Math.PI * 2) * radius });
       builder.line(x + radius, z, path, halfPx, hex, alpha);
     },
-    /** A hatched rectangle: footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
+    /** A filled rectangle (a flat tint): footprint `f` grown by `grow` metres, as a grid of vertices FILL_STEP apart (mark_shapes.js). */
     fillRect(f, grow, hex, alpha) {
       const { nu, nv, points } = rectGrid(f, grow, FILL_STEP), per = nv + 1;
       if (verts + points.length > capacity) return;
@@ -1339,7 +1336,7 @@ export function createTankView(stage, level, models, opts = {}) {
     for (let i = 0; i < routeCount; i++) {
       const r = routes[i], t = tanks.get(r.id);
       if (!t || !selection.has(r.id)) continue;
-      m.line(t.drawn.x, t.drawn.z, r.path, ROUTE.halfPx, MARK, ROUTE.alpha);
+      m.line(t.drawn.x, t.drawn.z, smoothRoute(t.drawn.x, t.drawn.z, r.path, ROUTE.cut), ROUTE.halfPx, MARK, ROUTE.alpha); // #123: bends drawn as curves
       if (r.dest) m.ring(r.dest.x, r.dest.z, DEST_RING.radius, DEST_RING.minPx, DEST_RING.halfPx, MARK, DEST_RING.alpha);
     }
     for (const id of selection) {

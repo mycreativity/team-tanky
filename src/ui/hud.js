@@ -2,9 +2,10 @@
 // #controls): [Box] at the bottom left, held while another finger (or shift and the mouse) drags a rectangle, selects the
 // tanks inside it (story 15: the [All] button is gone). The sandbox adds a West / East
 // switch right of it (which side you order; the pressed one has a line in its side's colour).
-// The money and the building menu (ui/buy_panel.js, task 17, story 15) live in this layer too: top left and
-// bottom right. The fps readout (main.js), the debug gear, the match
-// HUD at the top centre (match_hud.js) and the health bars (health_bars.js) are not part of it.
+// The money (ui/buy_panel.js, task 17, story 15) lives in this layer too, pinned over the top dock's reserved end (issue #106),
+// and so does the context row at the bottom right: the selection's line (no panel) left of one dock that holds either the
+// building menu (ui/buy_panel.js #build-menu) or the action tiles (ui/options_bar.js #options), never both. The fps readout
+// (main.js), the match HUD's top dock (match_hud.js) and the health bars (health_bars.js) are not part of it.
 
 import { SIDE_COLOR } from './sides.js';
 
@@ -25,6 +26,11 @@ export function createHud({ onSide, onBox = () => {} }) {
   box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
   for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { delete box.dataset.held; onBox(false); });
   element.appendChild(box);
+
+  // Bottom right: the selection's line and one dock (buy_panel.js, options_bar.js append into it).
+  const row = document.createElement('div');
+  row.className = 'context-row';
+  element.appendChild(row);
 
   const sideButtons = [];
   if (onSide) {

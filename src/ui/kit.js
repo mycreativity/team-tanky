@@ -20,6 +20,9 @@ import { createMatchHud } from './match_hud.js';
 import { createPlayOverlay } from './play_overlay.js';
 import { createSettingsSheet } from './settings_sheet.js';
 import { createHowToPlay, makeHintRows } from './how_to_play.js';
+import { createLeaveRow } from './leave_match.js';
+import { createDebugPanel } from './debug_panel.js';
+import { PRESETS } from '../render/quality.js';
 import { createHud } from './hud.js';
 import { createBuyPanel } from './buy_panel.js';
 import { createBuildMode } from './build_mode.js';
@@ -41,8 +44,8 @@ const COLOURS = ['--glass', '--glass-solid', '--on-glass', '--on-glass-dim', '--
   '--select', '--target', '--place-ok', '--place-no', '--team-blue', '--team-brood', '--team-strays'];
 const TYPE = [
   ['kit-title', '--text-wordmark', 'Team Tanky', 'Big Shoulders Display 800: wordmark, titles, the primary button. Tall capitals.'],
-  ['kit-title', '--text-banner', 'A winner! Knocked out', ''],
-  ['kit-note', '--text-note', 'The island is the arena. Stay tuned.', 'Big Shoulders Display: notes and stickers. A few words.'],
+  ['kit-title', '--text-banner', 'Victory · Defeat · Stalemate', ''],
+  ['kit-note', '--text-note', 'Steel, smoke and one island.', 'Big Shoulders Display: notes and stickers. A few words.'],
   ['kit-body', '--text-body', 'Tap one of your tanks to select it', 'Chivo 500: all other text. 12 px and up.'],
   ['kit-label', '--text-xs', 'You · Enemy · Arena', 'Chivo 700: small capitals labels, 12 px.'],
   ['kit-number', '--text-clock', '14:59  0123456789  +14/s', 'Chivo Mono 600: the clock and every number.'],
@@ -148,10 +151,10 @@ function icons(root) {
 
 function buttons(root) {
   const s = section(root, 'Buttons', 'Each in rest, pressed, selected, disabled and focus. A press answers within the frame: no transition on it.');
-  pair(s, 'Primary (Enter the arena, Rematch, Try again): hazard yellow, one per screen', (row) => {
-    for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Rematch', st), name);
+  pair(s, 'Primary (Into battle, Fight again, Try again): hazard yellow, one per screen', (row) => {
+    for (const [st, name] of STATES) if (st !== 'is-selected') specimen(row, button('kit-primary', 'Fight again', st), name);
   }, true);
-  pair(s, 'Secondary (Play the computer, the arena choice, the quality choice)', (row) => {
+  pair(s, 'Secondary (the arena choice, the quality choice)', (row) => {
     for (const [st, name] of STATES) specimen(row, button('kit-secondary', 'Small', st), name);
   }, true);
   pair(s, 'A control over the island ([Box], the side switch, an option)', (row) => {
@@ -189,9 +192,10 @@ function hudIn(box, args) {
   return hud;
 }
 
-/** [Box], the side switch and the money in `box`; returns the #controls layer. */
-function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }) {
-  const controls = createHud({ onSide() {} });
+/** [Box], the side switch (`sandbox`), the money and the menu button in `box`; returns the #controls layer. Call after hudIn:
+ *  the menu button joins the top dock when it follows a shown #match-hud. */
+function controlsIn(box, side = 0, money = { money: 340000, rate: 2500, units: units(5, 0) }, sandbox = true) {
+  const controls = createHud(sandbox ? { onSide() {} } : {});
   controls.setSide(side);
   into(box, controls.element);
   const menu = button('', icon('menu'), ''); // the settings sheet makes the real one
@@ -231,25 +235,34 @@ function match(root) {
     edge.update([at(818, 110, 'hit', 3), at(818, 160, 'lost', 1), at(818, 210, 'hq', 1), at(818, 260, 'selected', 4)], 4, side);
   }
 
-  let box = stage(grid, 'The opening banner (3 s), your side’s glow', 'light');
+  let box = stage(grid, 'The opening banner (3 s), your side’s stripe', 'light');
   hudIn(box, { time: 1 });
-  box = stage(grid, 'The last minute: the clock and the turn line; your base meter low', 'dark');
+  controlsIn(box, 0, undefined, false);
+  box = stage(grid, 'The last minute: the clock and the alert line; your base meter low', 'dark');
   hudIn(box, { time: RULES.matchTime - 61, hq: [RULES.hq.hp * 0.2, RULES.hq.hp], then: { time: RULES.matchTime - 59 } });
+  controlsIn(box, 0, undefined, false);
   hintIn(box, 'noRoute');
-  box = stage(grid, 'A turn line about an attack; the HQ down, the meter shows the Workshop', 'light');
+  box = stage(grid, 'An alert line about an attack; the HQ down, the meter shows the Workshop', 'light');
   hudIn(box, { hq: [0, RULES.hq.hp], ws: [0.6, null], then: { hqHit: false, buildingHit: 'Workshop' } });
+  controlsIn(box, 0, undefined, false);
   hintIn(box, 'select', 'hint-on hint-top');
-  box = stage(grid, 'Options for the selected tanks, a status line, the hint; no side switch (online)', 'dark');
-  hudIn(box, {});
-  {
-    const controls = createHud({});
-    into(box, controls.element);
-    const buy = createBuyPanel(controls.element, { onBuy() {} });
-    buy.update({ money: 96000, rate: 2500, side: 0, units: units(8, 0) });
-    const bar = createOptionsBar(controls.element, { onToggle() {} });
-    bar.update([{ id: 1, kind: 'salvage', auto: true, hp: 20 }, { id: 2, kind: 'light', hp: 12 }], 500, 'Repairing 40 %');
-    controls.element.querySelector('#select-box').dataset.held = '';
-  }
+  // The bottom dock with units selected (issue #106): the action tiles, the selection's line left of it.
+  const actionsIn = (caption, ground, selected, money, note = '', ctx = null, sandbox = false) => {
+    const b = stage(grid, caption, ground);
+    hudIn(b, { time: ctx?.time ?? 49 });
+    const { layer } = controlsIn(b, 0, { money: money ?? 96000, rate: 2500, units: units(8, 0) }, sandbox);
+    const bar = createOptionsBar(layer, { onToggle() {} });
+    bar.update(selected, money ?? 96000, note, ctx);
+    return { box: b, layer };
+  };
+  const hurt = (id, kind, extra = {}) => ({ id, side: 0, kind, hp: RULES[kind].hp * 0.4, ...extra });
+  ({ box } = actionsIn('Three Bisons selected, hurt: [Repair] with its price; [Box] held; no side switch (online)', 'dark', [hurt(1, 'heavy'), hurt(2, 'heavy'), hurt(3, 'heavy')], 500000));
+  box.querySelector('#select-box').dataset.held = '';
+  actionsIn('Two Mules: [Repair] and [Auto] on; a repair line beside the dock; the sandbox\'s side switch', 'light',
+    [hurt(1, 'salvage', { auto: true, repair: { phase: 'in', k: 0 } }), hurt(2, 'salvage', { auto: true })], 500000, '', null, true);
+  actionsIn('A Scorpion deploying: [Fold] on, [Fire]; its line', 'dark', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 1, unfold: 0.4 }], 500000);
+  actionsIn('A Scorpion aiming: [Fire] on; a refused tap\'s reason', 'light', [{ id: 1, side: 0, kind: 'artillery', hp: RULES.artillery.hp, deploy: 2 }], 500000, '', { aiming: true, aimNote: 'Too close: 100 m at least' });
+  actionsIn('A repair paused for want of money: the line in alert', 'dark', [hurt(1, 'light', { repair: { phase: 'in', k: 0 } })], 0);
 }
 
 function menus(root) {
@@ -257,7 +270,8 @@ function menus(root) {
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const menuIn = (box, args, build = null) => {
-    const { layer, buy } = controlsIn(box, 0, args);
+    hudIn(box, { time: 200 });
+    const { layer, buy } = controlsIn(box, 0, args, false);
     const mode = createBuildMode(buy.menu, layer, { onPick() {}, onConfirm() {}, onCancel() {} });
     buy.update({ side: 0, ...args });
     if (build) mode.update(build);
@@ -282,6 +296,9 @@ function menus(root) {
   menuIn(box, { money: 420000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 1, status: 'Building: Bison 18 % · Queue: 2',
     buildWs: { queue: ['heavy', 'heavy'], left: RULES.buildTime.heavy * 0.8, ready: [] }, options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
   tip(box, 'option:upgrade', 500, 150);
+  box = stage(grid, 'Workshop level 2: the Scorpion locked at its maximum, [Rocket rack] short of money', 'light');
+  menuIn(box, { money: 120000, rate: 3100, units: [...units(2, 0), { id: 9, side: 0, kind: 'artillery', hp: 50 }], menu: 'workshop', wsLevel: 2, status: '',
+    options: [{ id: 'rack', label: `Rocket rack · ${formatPrice(RULES.structure.workshop.rackCost)}`, price: RULES.structure.workshop.rackCost, short: true }] });
   box = stage(grid, 'Workshop menu: locked (no Workshop of the level), [Upgrade] short of money, the queue full', 'dark');
   menuIn(box, { money: 40000, rate: 2500, units: units(2, 0), menu: 'workshop', wsLevel: 0, status: 'Upgrading 40 %',
     options: [{ id: 'upgrade', label: `Upgrade · ${formatPrice(RULES.structure.workshop.upgradeCost)}`, price: RULES.structure.workshop.upgradeCost, short: true }] });
@@ -308,21 +325,23 @@ function lobby(root) {
   const s = section(root, 'The lobby', 'Every state listed in src/ui/play_overlay.js.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
+  let n = 0; // each menu stage shows the next key art of the pool
   const overlayIn = (box, state) => {
-    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {} });
+    const k = n++;
+    const o = createPlayOverlay({ onPlay() {}, onRematch() {}, onHowToPlay() {}, onSettings() {}, rand: () => ((k % 5) + 0.5) / 5 });
     o.set(state);
-    into(box, o.element);
+    into(box, o.backdrop, o.element);
     return o;
   };
   const base = { connected: true, levels: LEVELS, choice: 'b' };
-  overlayIn(stage(grid, 'connecting: the buttons and cards greyed', 'light'), { ...base, connected: false, state: null });
-  overlayIn(stage(grid, 'idle: three island cards (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
-  overlayIn(stage(grid, 'idle with one island (the game today): its card, not a choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
-  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: its card and which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
+  overlayIn(stage(grid, 'connecting: the menu over the key art, the buttons greyed', 'light'), { ...base, connected: false, state: null });
+  overlayIn(stage(grid, 'idle with three islands: the choice under the level line (the chosen one lit), the two buttons, How to play and Settings', 'dark'), { ...base, state: 'idle' });
+  overlayIn(stage(grid, 'idle with one island (the game today): the level line names it, no choice', 'dark'), { ...base, levels: [LEVELS[2]], choice: 'c', state: 'idle' });
+  overlayIn(stage(grid, 'idle, the arena already chosen by the other player: which island', 'light'), { ...base, state: 'idle', locked: true, matchLevel: 'a' });
   overlayIn(stage(grid, 'Play tapped: joining', 'dark'), { ...base, state: 'idle', joining: true });
-  overlayIn(stage(grid, 'waiting: the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
+  overlayIn(stage(grid, 'waiting: the island strip, You VS the empty seat, the sweep never fills', 'light'), { ...base, state: 'waiting', side: 0 });
   overlayIn(stage(grid, 'loading: moving to the match’s level', 'dark'), { ...base, state: 'idle', loading: true });
-  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island)', 'light');
+  let box = stage(grid, 'full: a third visitor watches ("On air", the live dot, which island) at the bottom', 'light');
   overlayIn(box, { ...base, state: 'full', matchLevel: 'b' });
   box = stage(grid, 'playing, the connection lost: the small banner under the HUD', 'dark');
   hudIn(box, {});
@@ -335,7 +354,7 @@ function lobby(root) {
 }
 
 function endCards(root) {
-  const s = section(root, 'The end card', 'Win (the yellow edge), lose and draw, with the base-kill reasons and the statistics; the arena choice under [Rematch] online.');
+  const s = section(root, 'The end card', 'Win over the victory picture, lose over the defeat picture, draw over the dimmed island, with the reasons and the statistics; the arena choice under [Fight again] online.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
   const cases = [
@@ -359,24 +378,54 @@ function endCards(root) {
 }
 
 function sheets(root) {
-  const s = section(root, 'Sheets and screens', 'The settings sheet, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
+  const s = section(root, 'Sheets and screens', 'The settings sheet and the debug panel in their tabs, How to play, the loading screen (also its error), the rotate notice, the page’s message and the quality note.');
   const grid = el('div', 'kit-stages');
   s.append(grid);
 
-  let box = stage(grid, 'The settings sheet: sliders, the quality choice, switches on and off, rows', 'light');
+  // The settings sheet, one stage per tab (issue #107); the Game tab with the Leave match row (online, seated),
+  // once plain and once asking.
   const values = { sound: 0.8, ambience: 0.6, haptics: true, showFps: false, hints: true };
   const settings = { getSetting: (k) => values[k], setSetting: (k, v) => { values[k] = v; }, onSettingChange() {} };
-  const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
-  const rows = makeHintRows({ settings, hints: { reset() {} }, howToPlay: { open() {} }, closeSheet() {} });
-  for (const row of rows.rows) sheet.addRow(row);
-  sheet.open();
-  into(box, sheet.button, sheet.element);
+  const settingsIn = (caption, tab, asking = false) => {
+    const box = stage(grid, caption, 'light');
+    const sheet = createSettingsSheet({ settings, preset: { name: 'medium', source: 'auto' }, onPreset() {}, onDeveloper() {} });
+    const leave = createLeaveRow({ seated: () => true, leave: () => 'sent', closeSheet() {} });
+    sheet.addRow(leave.element, { wide: true, last: true });
+    const rows = makeHintRows({ settings, hints: { reset() {} }, howToPlay: { open() {} }, closeSheet() {} });
+    for (const row of rows.rows) sheet.addRow(row);
+    sheet.open();
+    sheet.tabs.select(tab);
+    if (asking) leave.element.querySelector('.sheet-leave-open').click();
+    into(box, sheet.button, sheet.element);
+    requestAnimationFrame(() => sheet.tabs.refresh());
+  };
+  settingsIn('The settings sheet: Sound (sliders; Haptics only where the phone can vibrate)', 'Sound');
+  settingsIn('The settings sheet: Display (the quality choice, switches off; Full screen where the browser has it)', 'Display');
+  settingsIn('The settings sheet: Game (rows, a switch on, Developer, Leave match)', 'Game');
+  settingsIn('The settings sheet: Game, Leave match asking first; the body scrolls', 'Game', true);
 
-  box = stage(grid, 'How to play', 'dark');
-  const how = createHowToPlay();
-  how.open();
-  into(box, how.element);
+  // The debug panel (Developer), one stage per tab.
+  for (const tab of ['Stats', 'Quality', 'Overlays']) {
+    const box = stage(grid, `The debug panel: ${tab}`, 'dark');
+    const panel = createDebugPanel({ quality: { ...PRESETS.high }, preset: 'high', presetSource: 'auto', grid: tab === 'Overlays' });
+    panel.setStats({ drawCalls: 412, triangles: 1843210, ratio: 2, maxRatio: 2, devicePixelRatio: 3, maxTextureSize: 16384, wearCell: 0.25,
+      samplers: { max: 14, limit: 16, worst: 'terrain' }, tank: '#3 heavy 6.20 m/s, grade +4 %, x0.86, target 21 in sight, hit 72 %' });
+    panel.tabs.select(tab);
+    into(box, panel.element);
+    requestAnimationFrame(() => panel.tabs.refresh());
+  }
 
+  // How to play, both tabs.
+  for (const tab of ['Controls', 'Tanks']) {
+    const box = stage(grid, `How to play: ${tab}`, 'dark');
+    const how = createHowToPlay();
+    how.open();
+    how.tabs.select(tab);
+    into(box, how.element);
+    requestAnimationFrame(() => how.tabs.refresh());
+  }
+
+  let box;
   const loadingIn = (b, error) => {
     const l = el('div', error ? 'is-error' : '', `
       <img id="loading-mark" src="./assets/ui/mark.svg" alt="" width="72" height="72">
@@ -422,6 +471,7 @@ export async function openKitPage() {
   lobby(root);
   endCards(root);
   sheets(root);
+  for (const key of ['tanky.tab.settings', 'tanky.tab.debug', 'tanky.tab.howToPlay']) try { sessionStorage.removeItem(key); } catch { /* none */ } // the kit's tabs are not the player's
   document.activeElement?.blur?.();
   scrollTo(0, 0);
   await document.fonts?.ready;

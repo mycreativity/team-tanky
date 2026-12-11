@@ -379,7 +379,7 @@ export function createStructureView(level, stage = null, terrain = null) {
     const m = marks.builder;
     m.begin();
     if (s) {
-      m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.5);
+      m.fillRect(s, SEL_GROW, SELECT_COLOR, 0.1); // #122: the same flat 10 % tint as a tank's ring
       m.outlineRect(s, SEL_GROW, 1.4, SELECT_COLOR, 0.95);
       const range = !s.ruin && STRUCTURES[s.kind]?.gun ? RULES.structure?.[s.kind]?.range ?? 0 : 0;
       if (range > 0) m.circleLine(s.x, s.z, range + Math.hypot(s.length, s.width) / 4, 1.1, SELECT_COLOR, 0.6); // the sim measures to the footprint's edge

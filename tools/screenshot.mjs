@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Headless screenshot of the page over the Chrome DevTools protocol (Node only, no packages).
-//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir]
+//   node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir] [--ua "<string>"]
 // Usually through tools/screenshot.sh, which has the same arguments.
 //
 // Why not `chrome --screenshot --virtual-time-budget`: virtual time runs ahead while the page
@@ -19,6 +19,7 @@
 //                pixel ratio 3 (unless --scale), mobile viewport, touch and a coarse pointer
 // --profile <dir> use (and keep) this Chrome profile folder, so localStorage survives between
 //                runs (default: a fresh temporary profile, removed afterwards)
+// --ua "<string>" present this user agent (Emulation.setUserAgentOverride), e.g. an Android or iPhone one
 // Needs Node 22 or later (global fetch and WebSocket) and the web server on port 8080 (PORT=<n> for another)
 // (python3 -m http.server 8080 --bind 127.0.0.1).
 // Writes to shots/<out.png> (git-ignored) unless <out.png> is an absolute path. A name ending in
@@ -40,6 +41,7 @@ const flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; c
 const evalCode = flag('--eval');
 const scaleArg = flag('--scale');
 const profileArg = flag('--profile');
+const uaArg = flag('--ua');
 const boolFlag = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 const time = boolFlag('--time');
 const phone = boolFlag('--phone');
@@ -47,7 +49,7 @@ const full = boolFlag('--full'); // the whole page, not only the window (a page 
 const scale = Number(scaleArg ?? (phone ? 3 : 1));
 const [query, out, size = phone ? '844,390' : '1600,900'] = args;
 if (query === undefined || !out) {
-  console.error('usage: node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir]');
+  console.error('usage: node tools/screenshot.mjs "<query>" <out.png> [width,height] [--time] [--eval "<js>"] [--scale n] [--phone] [--profile dir] [--ua "<string>"]');
   process.exit(2);
 }
 const [width, height] = size.split(',').map(Number);
@@ -124,6 +126,7 @@ async function run() {
     width, height, deviceScaleFactor: scale, mobile: phone,
     ...(phone ? { screenWidth: width, screenHeight: height, screenOrientation: { type: 'landscapePrimary', angle: 90 } } : {}),
   });
+  if (uaArg) await send('Emulation.setUserAgentOverride', { userAgent: uaArg });
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // also (pointer: coarse)
   // A busy dev server sometimes drops a connection; when that hits one of the page's
   // modules the page never starts. So the page is loaded again (ATTEMPTS in all) when it

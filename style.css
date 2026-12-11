@@ -35,6 +35,7 @@
   --accent-press: #d6aa00;                  /* the primary button while pressed */
   --accent-on-light: #6b5500;
   --money: #e9b949;                         /* the coin icon */
+  --income: #9fd36a;                        /* the income rate beside the money in the top dock */
   --alert: #f05a44;                         /* losses, the last minute and the live dot, always with words */
   --alert-rgb: 240, 90, 68;
   --warn: #f0a23a;                          /* a health bar under half */
@@ -59,6 +60,20 @@
   --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
+  --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the alert line */
+  --icon-shadow-hud: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
+  /* the HUD's docks (issue #106): flush with the screen edge, the plate's gradient, a dark rim on the inner sides */
+  --dock-rim: rgba(0, 0, 0, 0.9);
+  --dock-lit: inset 0 1px 0 rgba(255, 255, 255, 0.18);    /* a dock's lit top edge */
+  --shadow-dock: 0 4px 8px -2px rgba(0, 0, 0, 0.6);       /* under a dock; no sideways spread, so two docks side by side show no seam */
+  --shadow-dock-up: 0 -3px 8px -2px rgba(0, 0, 0, 0.5);   /* over a dock at the bottom */
+  --groove-dark: rgba(0, 0, 0, 0.7);                       /* a groove cut into the steel: a dark line with a light edge */
+  --groove-light: rgba(255, 255, 255, 0.12);
+  --meter-track: rgba(0, 0, 0, 0.5);                       /* the empty part of a side's bar in the top dock */
+  --tile-ground: rgba(0, 0, 0, 0.35);                      /* an action tile on the dock */
+  --tile-rim: rgba(0, 0, 0, 0.6);
+  --tile-foot: rgba(0, 0, 0, 0.65);                        /* the dark foot under a build tile's picture: its price */
+  --tile-picture: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)) contrast(1.15);
   /* type: self-hosted families first, then system fallbacks */
   --font-display: "Big Shoulders Display", "Arial Narrow", system-ui, sans-serif;   /* titles and the primary button: tall capitals */
   --font-hand: var(--font-display);                                                  /* notes and stickers: the display face too (B has no hand) */
@@ -70,6 +85,7 @@
   --weight-label: 700;
   --weight-display: 800;
   --weight-number: 600;
+  --weight-strong: 600;           /* the selection's line beside the bottom dock */
   --track-label: 0.1em;           /* small capitals labels */
   --track-display: 0.03em;
   --text-xs: 12px;                /* the smallest: labels in capitals */
@@ -81,6 +97,10 @@
   --text-button: 16px;            /* a control over the island */
   --text-cta: 21px;               /* the primary button */
   --text-clock: 21px;
+  --text-dock-clock: 18px;        /* the clock in the top dock */
+  --text-alert: 22px;             /* the alert line under the top dock */
+  --text-tile: 11px;              /* a price on a 52 px tile */
+  --text-tile-label: 10px;        /* a word on a 52 px tile, a lock reason */
   --text-banner: 24px;
   --text-title: 26px;             /* a sheet's title */
   --text-result: 44px;            /* the end card's title */
@@ -107,13 +127,25 @@
   --space-6: 24px;
   --edge: 12px;
   --edge-s: 8px;
+  --face-hud: 28px;               /* a player's avatar in the top dock and the profile chip (issue #109) */
+  --name-hud: 7.5em;              /* the longest name the dock shows whole */
   --tap: 44px;                    /* the smallest thumb target */
   --control: 48px;                /* a button over the island ([Box], the options) */
   --control-l: 52px;              /* the primary button */
   --box-w: 64px;                  /* [Box]'s least width: the side switch starts right of it */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
-  --hud-h: 58px;                  /* the match HUD's height: the lines under it are placed from this */
+  --hud-h: 36px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
+  --tile: 52px;                   /* a tile in the bottom dock (build or action) */
+  --tile-foot-h: 18px;
+  --dock-pad: 6px;                /* round the tiles in the bottom dock */
+  --dock-gap: 4px;                /* between two tiles */
+  --radius-dock: 6px;                /* the one cut corner of a dock, inside the screen */
+  --menu-w: 44px;                 /* the menu button at the top dock's corner: a thumb wide */
+  --money-w: 220px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
   --line-h: 30px;                 /* a turn line or small banner under the HUD */
   --bubble-h: 40px;               /* the hint bubble */
   --avatar: 28px;                 /* the Host's eye in a bubble */
@@ -141,6 +173,33 @@
   --still-dark: url("./assets/ui/kit-dark.jpg");
   --level-still: url("./assets/levels/island_03.jpg");   /* behind the loading screen: the island from above */
   --scrim-loading: rgba(10, 11, 12, 0.72);
+  --scrim-strong: rgba(10, 11, 12, 0.96);   /* behind How to play: its cards sit straight on the dimmed island (no blur: the match keeps drawing) */
+  /* the docked sheets (issue #107): settings right, debug left, both the full height of the screen */
+  --sheet-w: min(380px, 58%);
+  --debug-w: min(360px, 50%);             /* the right half stays free to tap and select under it */
+  --tab-h: 34px;                            /* a tab in a sheet's head */
+  --chip-h: 36px;                           /* a choice chip in a sheet (quality, the debug layers) */
+  --fade-more: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);  /* a scrolling body with more below */
+  /* the start, waiting and end screens (#108) */
+  --scrim-art: linear-gradient(90deg, rgba(10, 11, 12, 0.94) 0%, rgba(10, 11, 12, 0.82) 30%, rgba(10, 11, 12, 0.35) 48%, rgba(10, 11, 12, 0) 64%);  /* the key art's calm left 40 % */
+  --dim-art: rgba(10, 11, 12, 0.2);         /* over the end pictures */
+  --scrim-wait: rgba(10, 11, 12, 0.45);     /* the island behind the waiting card */
+  --art-victory: url("./assets/ui/end/victory.jpg");
+  --art-defeat: url("./assets/ui/end/defeat.jpg");
+  --mark-url: url("./assets/ui/mark.svg");
+  --rule: rgba(241, 236, 226, 0.12);        /* a hairline between rows (the end card's statistics) */
+  --text-wordmark-l: 64px;                  /* the start screen's wordmark */
+  --text-result-l: 56px;                    /* the end card's title */
+  --text-vs: 34px;
+  --mark: 58px;                             /* the mark on the start screen */
+  --mark-s: 44px;
+  --seat: 68px;                             /* a seat on the waiting card */
+  --strip-h: 64px;                          /* the island strip on the waiting card */
+  --strip-h-s: 52px;
+  --start-w: 340px;                         /* the start screen's column */
+  --start-w-s: 244px;
+  --start-w-watch: 380px;
+  --wait-w: 460px;
   /* names from before the brand, still used by the developer pages (src/admin) */
   --ink: var(--on-glass);
   --ink-rgb: var(--on-glass-rgb);
@@ -204,7 +263,7 @@ button, input { font-family: inherit; }
 @keyframes kit-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* The primary button: lime, the worn display face in capitals, a glow. One per screen. */
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary) {
   box-sizing: border-box;
   height: var(--control-l);
   min-width: 180px;
@@ -222,12 +281,12 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:active, .is-pressed) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:active, .is-pressed) {
   background: var(--accent-press);
   box-shadow: 0 0 0 1.5px var(--accent-press);
   translate: 0 1px;
 }
-:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .kit-primary):is(:disabled, .is-disabled) {
+:is(#play-button, #rematch-button, .match-end-rematch, #loading-retry, #message button, .guide-download, .kit-primary):is(:disabled, .is-disabled) {
   background: rgba(var(--on-glass-rgb), 0.14);
   box-shadow: none;
   color: var(--on-glass-dim);
@@ -236,7 +295,7 @@ button, input { font-family: inherit; }
 }
 
 /* The secondary button: a glass pill with a pale edge; the chosen one of a group is filled. */
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary) {
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary) {
   box-sizing: border-box;
   height: var(--tap);
   min-width: var(--box-w);
@@ -252,13 +311,13 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is([aria-pressed="true"], .is-selected) {
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); translate: 0 1px; }
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is([aria-pressed="true"], .is-selected) {
   background: var(--on-glass);
   box-shadow: none;
   color: var(--glass-solid);
 }
-:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
+:is(.play-bot, .level-choice button, .sheet-choices button, #note button, .guide-browser, .kit-secondary):is(:disabled, .is-disabled) { opacity: 0.55; translate: none; cursor: default; }
 
 /* A control over the island ([Box], the side switch, an option): a solid glass pill, so its words read on sand and on forest. */
 :is(#controls button, .kit-control) {
@@ -285,7 +344,7 @@ button, input { font-family: inherit; }
 :is(#controls .option-button[data-state="short"], .kit-control.is-disabled) { background: rgba(var(--glass-rgb), 0.78); color: var(--on-glass-dim); }
 
 /* An icon tile: a 44 px glass square with a lime icon (src/ui/icons.js: 2 px strokes, round ends). */
-:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon) {
+:is(.sheet-close, .htp-close, .kit-icon) {
   box-sizing: border-box;
   flex: none;
   display: flex;
@@ -304,24 +363,24 @@ button, input { font-family: inherit; }
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#menu-button, .sheet-close, .htp-close, #controls #build-menu .menu-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, var(--glass-solid)); }
+:is(.sheet-close, .htp-close, .kit-icon):is(:active, .is-pressed, [aria-expanded="true"]) { background: color-mix(in srgb, var(--accent) 22%, var(--glass-solid)); }
 .icon { display: block; flex: none; }
 
-/* A panel (the settings sheet, How to play, the building menu, the HUD) and a bubble (cards, the Host's lines). */
-:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #build-menu, #match-hud, #message, .kit-panel) {
+/* A panel (the settings sheet, How to play) and a bubble (cards, the Host's lines). The HUD's docks have their own plate (below). */
+:is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #message, .kit-panel) {
   background: var(--glass);
   border-radius: var(--radius-panel);
   box-shadow: var(--hairline);
   color: var(--on-glass);
 }
-:is(#play-overlay .play-card, #match-end .match-end-card, .kit-card) {
+:is(#play-overlay .play-card, #match-end .match-end-card, #android-guide .guide-card, .kit-card) {
   background: var(--glass);
   border-radius: var(--radius-bubble);
   box-shadow: var(--hairline), var(--shadow-card);
   color: var(--on-glass);
 }
-/* A small line of words on glass: the turn line, the lobby's banner, the quality note, the placement line. */
-:is(#match-moments .match-line, #play-overlay .play-banner, #note, #money, #new-version, #update-notice, .kit-line) {
+/* A small line of words on glass: the lobby's banner, the quality note, the placement line, the app's update notice. */
+:is(#play-overlay .play-banner, #note, #new-version, #update-notice, .kit-line) {
   box-sizing: border-box;
   min-height: var(--line-h);
   padding: var(--space-1) var(--space-4);
@@ -355,7 +414,7 @@ button, input { font-family: inherit; }
   background: var(--host) center / 135% no-repeat;
 }
 /* A title in the worn display face: capitals only. */
-:is(#play-overlay h1, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, #build-menu .menu-title, .match-banner-name, .kit-title) {
+:is(#play-overlay h1, #android-guide h2, #settings-sheet h2, #how-to-play h2, #match-end .match-end-title, #loading-title, .match-banner-name, .kit-title) {
   margin: 0;
   font-family: var(--font-display);
   font-weight: var(--weight-display);
@@ -448,57 +507,127 @@ button, input { font-family: inherit; }
 /* The ?admin test values banner (main.js): a sticker at the top centre. */
 #test-flag { position: fixed; top: var(--space-2); left: 50%; z-index: 50; translate: -50% 0; rotate: none; pointer-events: auto; text-decoration: none; }
 
+/* ---- The top dock (issue #106; ui/match_hud.js): one steel plate flush with the top right corner, --hud-h high, its one cut
+   corner at the bottom left; the corners at the screen edge are square and carry no rim. The safe area is padding inside it.
+   Three modules share it and keep their own elements: #match-hud is the plate (the match: sides, bars, clock) and runs on under
+   #money (ui/buy_panel.js, pinned over its reserved end, --money-w) to the menu button (the settings sheet's) in the corner.
+   So #match-hud's box (an edge-marker keep-out) never changes width. ---- */
 #menu-button {
   position: fixed;
-  top: max(var(--edge), env(safe-area-inset-top));
-  left: max(var(--edge), env(safe-area-inset-left));
+  top: 0;
+  right: 0;
   z-index: 21;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--menu-w);
+  height: var(--hud-h);
+  margin: 0;
+  padding: var(--safe-t) var(--safe-r) 0 0;
+  border: 0;
+  border-left: 1px solid var(--dock-rim);
+  border-bottom: 1px solid var(--dock-rim);
+  border-radius: 0 0 0 var(--radius-dock); /* alone (the start screen, the lobby): a small dock of its own */
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock);
+  color: var(--on-glass);
+  cursor: pointer;
+  touch-action: manipulation;
 }
+#menu-button::after { content: ""; position: absolute; inset: 0 0 calc(var(--hud-h) - var(--tap)) 0; } /* the hit area: a thumb high */
+#menu-button:is(:active, [aria-expanded="true"]) { color: var(--accent); }
+/* Beside the match the two read as one plate: no rim, no cut, a groove between them. */
+#match-hud:not([hidden]) ~ #menu-button { border-left: 0; border-radius: 0; }
+:is(#match-hud:not([hidden]) ~ #menu-button, #money)::before, #money .money-count::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc(var(--safe-t) + (var(--hud-h) - 20px) / 2);
+  width: 2px;
+  height: 20px;
+  background: linear-gradient(to right, var(--groove-dark) 50%, var(--groove-light) 50%);
+}
+#money .money-count::before { top: calc(50% - 10px); }
 
-/* Below the menu button. Developer tools: not branded, but in the kit's colours. */
+/* ---- The debug panel (ui/debug_panel.js, issue #107): docked left, the full height of the screen, in tabs
+   (Stats, Quality, Overlays). Under the menu button (21), whose corner it leaves free: the head starts right
+   of it. The head stays; the body scrolls. ---- */
 #debug-panel {
   position: fixed;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + var(--tap) + var(--space-3));
-  left: max(var(--edge), env(safe-area-inset-left));
+  top: 0;
+  bottom: 0;
+  left: 0;
   z-index: 20;
-  /* A phone in landscape is about 340 to 390 px high: the panel scrolls rather than overflows. */
-  max-height: calc(100% - max(var(--edge), env(safe-area-inset-top)) - var(--tap) - var(--space-3) - max(var(--edge), env(safe-area-inset-bottom)));
   box-sizing: border-box;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: var(--space-2) var(--space-3);
-  background: rgba(var(--glass-rgb), 0.78);
+  width: var(--debug-w);
+  display: flex;
+  flex-direction: column;
+  padding-left: env(safe-area-inset-left);
+  background: var(--glass);
+  box-shadow: inset -1px 0 0 rgba(var(--shadow-rgb), 0.9), 8px 0 24px rgba(var(--shadow-rgb), 0.3);
   color: var(--on-glass);
-  font: 400 var(--text-xs)/1.35 var(--font-dev);
-  pointer-events: none;
-  border-radius: var(--radius-s);
+  font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
+  touch-action: none;
 }
 #debug-panel[hidden] { display: none; }
-#debug-panel pre { margin: 0 0 var(--space-2); font: inherit; }
-#debug-panel .debug-layers { pointer-events: auto; margin: 0 0 var(--space-2); }
-#debug-panel .debug-layer { display: flex; align-items: center; gap: var(--space-1); margin: 0 0 var(--space-1); }
-#debug-panel .debug-layer span { width: 7.5em; opacity: 0.75; }
-#debug-panel .debug-layer button {
-  min-width: var(--tap);
-  height: var(--avatar);
-  padding: 0 var(--space-3);
-  border: 1px solid rgba(var(--on-glass-rgb), 0.35);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+#debug-panel .debug-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) max(var(--edge), env(safe-area-inset-left));
+  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
 }
-#debug-panel .debug-layer button[aria-pressed="true"] { background: var(--on-glass); color: var(--glass-solid); border-color: var(--on-glass); cursor: default; }
-#debug-panel .debug-toggle { display: block; pointer-events: auto; cursor: pointer; }
-#debug-panel .debug-preset { padding-bottom: var(--space-1); margin-bottom: var(--space-2); border-bottom: 1px solid rgba(var(--on-glass-rgb), 0.25); }
+#debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; }
+#debug-panel .debug-title { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#debug-panel .debug-close {
+  display: flex; align-items: center; justify-content: center;
+  width: var(--tap); height: var(--tap); margin: 0; padding: 0; border: 0;
+  border-radius: var(--radius-tile); background: transparent; color: var(--on-glass); cursor: pointer; touch-action: manipulation;
+}
+#debug-panel .debug-close:active { background: rgba(var(--on-glass-rgb), 0.16); }
+#debug-panel .debug-body { padding: var(--space-3) var(--space-4) var(--space-4); }
+#debug-panel .debug-stats { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-4); margin: 0; font: var(--weight-body) var(--text-xs)/1.4 var(--font-mono); }
+#debug-panel .debug-stats dt { color: var(--on-glass-dim); }
+#debug-panel .debug-stats dd { margin: 0; overflow-wrap: anywhere; }
+#debug-panel .debug-stats dd.debug-warn { color: var(--accent); }
+#debug-panel .debug-note { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--on-glass-dim); }
+#debug-panel .debug-layer { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-2); }
+#debug-panel .debug-layer > span { flex: none; width: 6.5em; color: var(--on-glass-dim); font: var(--weight-number) var(--text-xs)/1 var(--font-mono); }
+#debug-panel .debug-preset > span { color: var(--accent); }
+#debug-panel .debug-choices { display: flex; flex-wrap: wrap; gap: 3px; }
+#debug-panel .debug-choices button {
+  height: var(--chip-h);
+  min-width: var(--avatar);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+  color: var(--on-glass);
+  font: var(--weight-number) var(--text-xs)/1 var(--font-mono);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#debug-panel .debug-choices button:active { background: rgba(var(--on-glass-rgb), 0.2); }
+#debug-panel .debug-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
+#debug-panel .debug-toggle {
+  display: flex; align-items: flex-start; gap: var(--space-4);
+  width: 100%; margin: 0; padding: var(--space-2) 0; border: 0;
+  background: transparent; color: var(--on-glass); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation;
+}
+#debug-panel .debug-words { display: flex; flex-direction: column; gap: 2px; }
+#debug-panel .debug-name { font-size: var(--text-l); }
+#debug-panel .debug-what { font-size: var(--text-xs); color: var(--on-glass-dim); }
 
 /* Hidden unless ?debug or the "Show frame rate" setting: frame rate, frame time, pixel ratio and preset (main.js createHud). Top
-   right; never catches a tap. */
+   right, under the top dock; never catches a tap. */
 #hud[hidden] { display: none; }
 #hud {
   position: fixed;
-  top: max(var(--edge), env(safe-area-inset-top));
+  top: calc(var(--safe-t) + var(--hud-h) + var(--space-2)); /* under the top dock */
   right: max(var(--edge), env(safe-area-inset-right));
   z-index: 19;
   padding: 3px var(--space-3);
@@ -511,7 +640,7 @@ button, input { font-family: inherit; }
 }
 
 /* ---- The game's buttons (ui/hud.js): [Box] at the bottom left, the sandbox's West / East switch beside
-   it, the building menu at the bottom right and the money at the top left (ui/buy_panel.js).
+   it, the context row at the bottom right (the building menu or the action tiles) and the money in the top dock (ui/buy_panel.js).
    Thumb-sized (44 px and more), inside the safe area; the layer itself catches no taps, only its
    buttons do. ---- */
 #controls {
@@ -556,143 +685,176 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
-/* Money (ui/buy_panel.js): top left, beside the menu button, as tall as it; catches no taps.
-   "340 · +14/s"; then the one tank counter with its icon. */
+/* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
+   money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
 #money {
   position: absolute;
-  top: max(var(--edge), env(safe-area-inset-top));
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-3));
-  height: var(--tap);
+  top: 0;
+  right: calc(var(--menu-w) + var(--safe-r));
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--money-w);
+  height: calc(var(--hud-h) + var(--safe-t));
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  font-size: var(--text-body);
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--safe-t) var(--space-3) 0 var(--space-4);
+  pointer-events: auto; /* part of the solid top plate */
+  color: var(--on-glass);
+  font-size: var(--text-l);
   line-height: 1;
+  white-space: nowrap;
 }
-#money .money-sep { color: var(--on-glass-dim); }
-#money .money-rate { font-size: var(--text-s); color: var(--accent); }
-#money .money-count { display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); border-left: 1px solid rgba(var(--on-glass-rgb), 0.3); }
+#money .money-cash { display: flex; align-items: center; gap: var(--space-2); }
+#money .money-cash .icon { color: var(--money); }
+#money .money-amount { min-width: 5ch; }
+#money .money-rate { min-width: 7ch; font-size: var(--text-xs); color: var(--income); }
+#money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
+#money .money-count-n { min-width: 4ch; }
 #money .money-count .icon { color: var(--on-glass-dim); }
-/* Narrow screens (667 x 375, issue #32 R6): the match HUD's strip starts about 130 px right of the pill, so the rate goes under the
-   amount and the separator goes; the tank counter keeps its place on the right. */
-@media (max-width: 760px) {
-  :root #money { display: grid; grid-template-columns: auto auto; column-gap: var(--space-2); row-gap: 2px; align-content: center; padding: 0 var(--space-2) 0 var(--space-3); } /* :root: over the small-line :is() rule's padding */
-  #money .money-sep { display: none; }
-  #money .money-amount { grid-column: 1; grid-row: 1; }
-  #money .money-rate { grid-column: 1; grid-row: 2; font-size: var(--text-xs); }
-  #money .money-count { grid-column: 2; grid-row: 1 / 3; align-self: stretch; gap: 2px; padding-left: var(--space-1); }
-}
+#money .money-count.at-cap, #money .money-count.at-cap .icon { color: var(--alert); }
 
-/* The building menu (ui/buy_panel.js, story 15): bottom right, open while the own HQ or Workshop is selected. A header (name,
-   line, [Upgrade], [x]), the units row (#buy) and, for the HQ, the buildings row (#build-sheet), each cheap to expensive.
-   A buy tile: the unit's name, a picture, its price and a bar along the foot that fills with the money. 'short': dimmed
-   until the money covers the price; 'full': at the cap, the bar hidden. */
-#build-menu {
+/* ---- The context row (ui/hud.js .context-row): bottom right, right of [Box] (and the side switch). One dock flush with the bottom
+   right corner (its one cut corner at the top left, the safe area padding inside it) holds EITHER the building menu (own HQ or
+   Workshop selected: unit tiles, the HQ's building tiles, the Workshop's [Upgrade] / [Rocket rack]) OR the action tiles (units
+   selected), never both. The selection's line sits left of the dock with no panel, right-aligned and vertically centred on it;
+   where it has too little room it goes above the dock (the row wraps upwards). ---- */
+#controls .context-row {
   position: absolute;
-  right: max(var(--edge), env(safe-area-inset-right));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  max-width: calc(100vw - 2 * var(--edge) - 200px); /* clear of [Box] and the side switch at the bottom left */
+  right: 0;
+  bottom: 0;
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-4));
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  pointer-events: none;
+}
+/* The sandbox: right of the West / East switch (two halves of 88 px and the 2 px between them). */
+#controls:has(#side-switch) .context-row { left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-4)); }
+#controls .context-status {
+  order: 1; /* left of the dock: the row runs from the right */
+  flex: 0 1 auto;
+  min-width: min(11em, 100%);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  pointer-events: auto; /* a tap between two tiles never orders the tanks behind the menu */
-  animation: kit-enter var(--enter) both;
+  gap: 2px;
+  padding: 0 max(var(--space-2), var(--safe-r)) var(--safe-b) var(--edge-s);
+  color: var(--on-glass);
+  font: var(--weight-strong) var(--text-m)/1.2 var(--font-body);
+  text-align: right;
+  text-shadow: var(--text-shadow-hud);
+  pointer-events: none;
 }
-#build-menu[hidden] { display: none; }
-#build-menu .menu-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); align-self: stretch; min-height: var(--tap); }
-#build-menu .menu-title { flex: 1; padding-left: var(--space-2); font-size: var(--text-note); line-height: 1; }
-#build-menu .menu-status { order: 5; flex-basis: 100%; contain: inline-size; /* no width of its own: the rows set the menu's width */ padding-left: var(--space-2); font: var(--weight-body) var(--text-s)/1.2 var(--font-body); color: var(--on-glass-dim); }
-#build-menu .menu-status:empty { display: none; }
+#controls .context-status[hidden], #controls .context-status :empty { display: none; }
+#controls .context-status.is-alert, #buy-note { color: var(--alert); }
+/* The dock: #build-menu or #options. */
+:is(#build-menu, #options) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--dock-gap);
+  box-sizing: content-box;
+  height: var(--tile);
+  padding: var(--dock-pad) calc(var(--dock-pad) + var(--safe-r)) calc(var(--dock-pad) + var(--safe-b)) var(--dock-pad);
+  border-top: 1px solid var(--dock-rim);
+  border-left: 1px solid var(--dock-rim);
+  border-radius: var(--radius-dock) 0 0 0;
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock-up);
+  color: var(--on-glass);
+  pointer-events: auto; /* a tap between two tiles never orders the tanks behind the dock */
+  animation: kit-fade var(--enter) both;
+}
+:is(#build-menu, #options)[hidden] { display: none; }
+/* Never both: a building's menu wins (opening one drops the unit selection anyway). */
+#controls:has(#build-menu:not([hidden])) :is(#options, .option-status) { display: none; }
 /* While a menu is open the first-match hint moves to the top, clear of it (as .hint-top). */
 html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line); }
-#build-menu .menu-options { display: flex; gap: var(--space-2); }
-#controls #build-menu .menu-options .option-button { height: var(--tap); background: rgba(var(--on-glass-rgb), 0.1); box-shadow: var(--outline); }
-#controls #build-menu .menu-options .option-button:active { background: rgba(var(--on-glass-rgb), 0.28); }
-#controls #build-menu .menu-options .option-button[data-state="short"] { box-shadow: none; color: var(--on-glass-dim); }
-#controls #build-menu .menu-close { background: transparent; box-shadow: none; font-size: 0; }
-#controls #build-menu .menu-close:active { background: rgba(var(--on-glass-rgb), 0.16); }
-#buy, #build-sheet {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
+/* The menu's name is for a screen reader only; the units first, then the buildings and the building's options, a little apart. */
+#build-menu .menu-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#buy, #build-sheet, #build-menu .menu-options { display: flex; gap: var(--dock-gap); }
+#buy { order: 1; }
+#build-sheet { order: 2; margin-left: var(--dock-gap); }
+#build-menu .menu-options { order: 3; }
+#build-menu .menu-options:not(:empty) { margin-left: var(--dock-gap); }
+/* A build tile, 52 px: the picture on light steel (the dark units stand out), the price on a dark foot. States: 'ready';
+   'short' (the picture dimmed, the price in alert; a bar along the foot fills with the money); 'full' and 'queue' (greyed);
+   'locked' (a lock, the reason on the foot in place of the price). The kind being built is ringed in yellow, with its progress
+   along the top; a count of the queued ones at the top right. */
 :is(#controls .buy-button, #controls .build-card, .kit-tile) {
   position: relative;
   box-sizing: border-box;
-  width: var(--tile-w);
-  height: var(--tile-h);
+  width: var(--tile);
+  height: var(--tile);
   min-width: 0;
-  padding: var(--space-1) var(--space-2) var(--space-3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 1px;
+  margin: 0;
+  padding: 0;
+  display: block;
   overflow: hidden;
   border: 0;
-  border-radius: var(--radius-tile);
-  background: rgba(var(--on-glass-rgb), 0.1);
+  border-radius: var(--radius-xs);
+  background: linear-gradient(var(--steel-light), var(--steel-light-foot));
+  box-shadow: inset 0 0 0 1px var(--tile-rim);
   color: var(--on-glass);
-  font: var(--weight-label) var(--text-m)/1 var(--font-body);
+  font: var(--weight-number) var(--text-tile)/1 var(--font-mono);
   cursor: pointer;
   touch-action: manipulation;
 }
-:is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.28); }
-:is(#controls .buy-button, #controls .build-card, .kit-tile):is([data-state="short"], [data-state="full"], [data-state="queue"], [data-state="locked"]) { background: rgba(var(--on-glass-rgb), 0.04); color: var(--on-glass-dim); }
-#controls .buy-button .buy-picture { width: 62px; height: 26px; object-fit: contain; pointer-events: none; }
-#controls :is(.buy-button, .build-card):is([data-state="short"], [data-state="full"], [data-state="queue"], [data-state="locked"]) :is(.buy-picture, .build-picture) { opacity: 0.45; }
-#controls .buy-button .buy-bar,
-#controls .buy-button .buy-build {
+:is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: linear-gradient(var(--steel-light), var(--steel-light)); }
+:is(#controls .buy-button, #controls .build-card, .kit-tile):is(.is-building, .is-selected) { box-shadow: inset 0 0 0 2px var(--accent); }
+#controls :is(.buy-button, .build-card) .tile-picture { position: absolute; inset: 0 0 var(--tile-foot-h) 0; pointer-events: none; }
+#controls :is(.buy-picture, .build-picture) { position: absolute; left: -6px; top: -4px; width: 64px; height: 40px; object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
+#controls .build-card .build-picture[hidden] { display: none; }
+#controls :is(.buy-button, .build-card) .tile-foot {
   position: absolute;
-  left: var(--space-3);
-  right: var(--space-3);
-  bottom: var(--space-1);
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.16);
-  overflow: hidden;
-}
-#controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--on-glass-dim); transform: scaleX(0); transform-origin: left center; }
-#controls .buy-button[data-state="ready"] .buy-fill { background: var(--accent); }
-#controls .buy-button:is([data-state="full"], [data-state="queue"], [data-state="locked"]) .buy-bar { visibility: hidden; }
-/* The build queue: the count of queued units of the kind at the top right, and a thin bar along the top
-   that fills while this kind's unit is being built. */
-#controls .buy-button .buy-name { position: absolute; top: var(--space-2); left: var(--space-3); color: var(--on-glass-dim); line-height: 1; pointer-events: none; }
-#controls .buy-button .buy-queued { position: absolute; top: var(--space-1); right: var(--space-3); font-size: var(--text-xs); color: var(--accent); pointer-events: none; }
-#controls .buy-button .buy-build { top: 0; bottom: auto; visibility: hidden; }
-#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
-/* The Workshop (story 06): a locked kind shows a lock and the building it needs in place of its picture and price. */
-#controls .buy-button .buy-lock { display: none; align-items: center; gap: var(--space-1); max-width: 100%; margin-bottom: 2px; white-space: normal; font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); text-align: left; color: var(--on-glass); pointer-events: none; }
-#controls .buy-button .buy-lock .icon { flex: none; color: var(--on-glass-dim); }
-#controls .buy-button[data-state="locked"] :is(.buy-picture, .buy-price) { display: none; }
-#controls .buy-button[data-state="locked"] .buy-lock { display: flex; }
-#controls .buy-button[hidden] { display: none; }
-#buy-note {
-  white-space: nowrap;
-  font: var(--weight-body) var(--text-s)/1 var(--font-body);
-  color: var(--alert);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-height: var(--tile-foot-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: var(--tile-foot);
   pointer-events: none;
 }
-#buy-note:empty { display: none; }
+#controls :is(.buy-price, .build-price) { color: var(--accent); }
+#controls :is(.buy-name, .build-name) { display: none; } /* the name is in the aria-label and the long-press tooltip */
+#controls :is(.buy-button, .build-card)[data-state="short"] :is(.buy-price, .build-price) { color: var(--alert); }
+#controls :is(.buy-button, .build-card)[data-state="short"] .tile-picture { opacity: 0.4; }
+#controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"], [data-state="locked"]) .tile-picture { opacity: 0.25; filter: grayscale(1); }
+#controls :is(.buy-button, .build-card):is([data-state="full"], [data-state="queue"]) :is(.buy-price, .build-price) { color: var(--on-glass-dim); }
+/* The money bar along the very foot, while the money is short of the price. */
+#controls .buy-button .buy-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--meter-track); visibility: hidden; }
+#controls .buy-button[data-state="short"] .buy-bar { visibility: visible; }
+#controls .buy-button .buy-fill { position: absolute; inset: 0; background: var(--on-glass-dim); transform: scaleX(0); transform-origin: left center; }
+/* The build queue: the count at the top right, the progress of the one being built along the top. */
+#controls .buy-button .buy-queued { position: absolute; top: 2px; right: 2px; padding: 1px 3px; border-radius: var(--radius-xs); background: var(--tile-foot); color: var(--accent); pointer-events: none; }
+#controls .buy-button .buy-queued:empty { display: none; }
+#controls .buy-button .buy-build { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--meter-track); visibility: hidden; }
+#controls .buy-button .buy-build-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+/* Locked (story 06, story 01, story 11) and a building's reason ("Max 2", "Needs Workshop"): the lock over the faded picture, the
+   reason on the foot in place of the price (it grows a line upwards when it needs one). */
+#controls .buy-button .buy-lock { display: none; }
+#controls .buy-button[data-state="locked"] .buy-price { display: none; }
+#controls .buy-button[data-state="locked"] .buy-lock { display: block; }
+#controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
+#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
+#controls .build-card .build-note:empty { display: none; }
+#controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
+#controls .buy-button[hidden] { display: none; }
+#buy-note { font-size: var(--text-s); }
 /* Online: money and the building menu only while this player's match is playing, as [Box]. */
-html[data-lobby]:not([data-lobby="playing"]) #money,
-html[data-lobby]:not([data-lobby="playing"]) #build-menu { display: none; }
-/* Placed buildings (story 09; ui/build_mode.js): the sheet of cards is the HQ menu's buildings row (story 15), the
+html[data-lobby]:not([data-lobby="playing"]) :is(#money, #build-menu, .menu-line) { display: none; }
+/* Placed buildings (story 09; ui/build_mode.js): the building tiles are the HQ menu's (story 15), the
    placement line above the buttons, and the two round buttons beside the ghost. */
 #build-sheet[hidden], #build-hint[hidden], #build-confirm[hidden] { display: none; }
-#controls .build-card { padding-bottom: var(--space-2); }
-#controls .build-card .build-picture { height: 24px; width: auto; pointer-events: none; }
-#controls .build-card .build-picture[hidden] { display: none; }
-#controls .build-card .build-name { font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--on-glass-dim); }
-#controls .build-card .build-note { font: var(--weight-body) var(--text-xs)/1.05 var(--font-body); color: var(--alert); white-space: normal; text-align: center; }
-#controls .build-card .build-note:empty { display: none; }
-/* A card with a reason ("Max 2", "Needs Workshop") shows it in place of the picture and the price. */
-#controls .build-card:has(.build-note:not(:empty)) :is(.build-price, .build-picture) { display: none; }
-#controls .build-card:has(.build-note:not(:empty)) { justify-content: center; gap: var(--space-1); }
 #build-hint {
   position: absolute;
   left: 50%;
@@ -710,102 +872,125 @@ html[data-lobby]:not([data-lobby="playing"]) #build-sheet,
 html[data-lobby]:not([data-lobby="playing"]) #build-hint,
 html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 
-/* ---- The match HUD (ui/match_hud.js): one glass strip at the top centre, between the menu button (left) and the
-   frame-rate line (right); catches no taps. The clock between the two base meters, over the side row: your end on the
-   left with your side's pip (--you), the enemy's on the right (--enemy), the force count between. ---- */
+/* ---- The match HUD (ui/match_hud.js): the top dock's plate (see the menu button above). Left to right: your side (a slot for
+   the avatar and name of issue #109; now "You" in your colour, the force count under it), your bar, the clock, the enemy's bar
+   and side; then the plate's reserved end under the money and the menu button. Solid: it takes taps. ---- */
 #match-hud {
   position: fixed;
-  top: var(--top);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  right: calc(var(--menu-w) + var(--safe-r));
   z-index: 17;
-  box-sizing: border-box;
+  box-sizing: content-box;
   height: var(--hud-h);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-4);
+  gap: var(--space-3);
+  padding: var(--safe-t) var(--money-w) 0 var(--space-3);
+  border-left: 1px solid var(--dock-rim);
+  border-bottom: 1px solid var(--dock-rim);
+  border-radius: 0 0 0 var(--radius-dock);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--dock-lit), var(--shadow-dock);
+  color: var(--on-glass);
   font: var(--weight-body) var(--text-l)/1.2 var(--font-body);
-  pointer-events: none;
+  pointer-events: auto; /* the plate is solid: a tap on it never orders the field under it */
 }
-#match-hud .match-top { display: flex; align-items: center; gap: var(--space-3); }
-/* The HQ health meters beside the clock (yours left, the enemy's right): the filling drains from its outer end. */
-#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 72px; height: 7px; border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.16); overflow: hidden; }
-#match-hud .hq-fill { width: 100%; height: 100%; border-radius: var(--radius-bar); background: var(--you); transform-origin: right center; }
-#match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: left center; }
+/* An ended online match hides the money (above): the plate stops at the menu button. */
+html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
+/* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count under it. */
+#match-hud .match-player { flex: none; display: grid; grid-template-columns: auto auto; grid-auto-flow: column; grid-template-rows: auto auto; align-content: center; justify-content: start; column-gap: var(--space-2); row-gap: 3px; box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; }
+#match-hud .match-player > :not(.player-face) { grid-column: 2; min-width: 0; }
+/* Issue #109: the avatar beside the name and the force count; a name too long for the slot ends in an ellipsis. */
+#match-hud .player-face { grid-column: 1; grid-row: 1 / span 2; display: block; width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; }
+#match-hud .player-face[hidden] { display: none; }
+#match-hud .side-label { max-width: var(--name-hud); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#match-hud .player-enemy { justify-content: end; justify-items: end; margin-right: var(--space-3); direction: rtl; } /* the avatar on its outer end */
+#match-hud .player-enemy > * { direction: ltr; } /* clear of the money's groove */
+#match-hud .side-label { line-height: 1; color: var(--you); }
+#match-hud .side-enemy { color: var(--enemy); }
+/* The HQ health meters beside the clock (yours left, the enemy's right): each filling hugs its side's end and shrinks towards it. */
+#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 48px; height: 5px; border-radius: var(--radius-bar); background: var(--meter-track); overflow: hidden; }
+#match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: left center; }
+#match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: right center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
 #match-hud .hq-ws { box-shadow: 0 0 0 1.5px var(--alert); } /* story 11: the HQ is down, the meter shows the Workshop left */
-#match-hud .match-clock { display: flex; align-items: center; gap: var(--space-1); }
-#match-hud .match-time { font-size: var(--text-clock); line-height: 1; }
-#match-hud .match-clock .icon { flex: none; color: var(--on-glass-dim); }
-#match-hud .match-clock-late, #match-hud .match-clock-late .icon { color: var(--alert); }
-#match-hud .match-sides { display: flex; align-items: center; gap: var(--space-2); }
-/* Each label always carries its side's pip (which colour is yours), never colour alone: yours is on the left. */
-#match-hud .side-label { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; min-width: 4.8em; }
-#match-hud .side-enemy { flex-direction: row-reverse; }
-#match-hud .side-label::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
-#match-hud .side-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
-/* The force count (ui/force_count.js) between each label and the middle of the row: a pip per tank, a heavy's larger;
-   a lost tank's pip dims. */
-#match-hud .force { display: flex; align-items: center; gap: 3px; min-width: 44px; min-height: 9px; } /* room for a few pips: the force starts empty (buy first) and must not make the bar jump */
+#match-hud .match-clock { flex: none; min-width: 5ch; text-align: center; }
+#match-hud .match-time { font-size: var(--text-dock-clock); line-height: 1; }
+#match-hud .match-clock-late { color: var(--alert); }
+/* The force count (ui/force_count.js) under each label: a pip per tank, a heavy's larger; a lost tank's pip dims. */
+#match-hud .force { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 3px; max-height: 20px; overflow: hidden; }
 #match-hud .force-enemy { flex-direction: row-reverse; }
+#match-hud .force:empty { display: none; }
+#match-hud .match-player:has(.force:empty) .side-label { grid-row: 1 / span 2; align-self: center; } /* no tanks: the name alone, on the plate's centre line */
 #match-hud .pip { flex: none; border-radius: var(--radius-round); corner-shape: round; background: var(--you); transition: opacity var(--dur-loss) ease-out; }
 #match-hud .force-enemy .pip { background: var(--enemy); }
 #match-hud .pip-light { width: 6px; height: 6px; }
 #match-hud .pip-heavy { width: 9px; height: 9px; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
-#match-hud .pip-lost { opacity: 0.25; }
+#match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
 
-/* ---- The end screen: over the game's buttons (#controls 18), under the rotate notice (40). ---- */
+/* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
+   menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
+   puts the victory picture behind the card, a loss the defeat picture (each a little dimmed); a draw dims the
+   island. With a picture behind it nothing of the field shows, so the layer takes the taps; on a draw the
+   field stays live (pan, the side switch, a refused order's red ring). ---- */
 #match-end {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--scrim-light);
-  pointer-events: none; /* the field stays live: pan, the side switch, a refused order's red ring */
+  background: var(--scrim);
+  pointer-events: none;
+  touch-action: none; /* the picture behind a win or loss catches taps: no double-tap zoom */
 }
+#match-end[data-outcome="win"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-victory) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
+#match-end[data-outcome="lose"] { background: linear-gradient(var(--dim-art), var(--dim-art)), var(--art-defeat) center / cover no-repeat, var(--glass-solid); pointer-events: auto; }
+#match-end:is([data-outcome="win"], [data-outcome="lose"]) { animation: kit-fade var(--enter) both; }
 #match-end[hidden] { display: none; }
 #match-end .match-end-card {
   pointer-events: auto;
   box-sizing: border-box;
-  min-width: 300px;
-  max-width: min(84vw, 440px);
+  width: min(92vw, 440px);
+  max-height: 100%;
+  overflow-y: auto;
   padding: var(--space-5) var(--space-6) var(--space-6);
-  text-align: center;
+  text-align: left;
   animation: kit-enter var(--enter) both;
 }
-/* The winner's card glows in lime: it appears once and settles. */
-#match-end[data-outcome="win"] .match-end-card { box-shadow: var(--accent-glow), var(--shadow-card); }
-#match-end .match-end-title { margin: 0 0 var(--space-2); font-size: var(--text-result); line-height: 1; }
-#match-end[data-outcome="win"] .match-end-title { color: var(--accent); }
+#match-end .match-end-kicker { margin: 0 0 var(--space-1); color: var(--on-glass-dim); font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#match-end .match-end-kicker:empty { display: none; }
+#match-end .match-end-title { margin: 0; font-size: var(--text-result-l); line-height: 0.95; color: var(--on-glass); }
 #match-end[data-outcome="lose"] .match-end-title { color: var(--alert); }
-#match-end .match-end-reason { margin: 0 0 var(--space-4); font-size: var(--text-l); line-height: 1.35; color: var(--on-glass-dim); }
-/* The statistics (ui/moments.js endStats): you on the left, the enemy on the right, as in the HUD. */
-#match-end .match-end-stats { margin: 0 auto var(--space-5); border-collapse: collapse; font-size: var(--text-m); line-height: 1.2; }
+#match-end .match-end-reason { margin: var(--space-1) 0 var(--space-4); font-size: var(--text-l); line-height: 1.35; color: var(--on-glass-dim); }
+/* The statistics (ui/moments.js endStats): a row per figure, you then the enemy, each column marked with its side. */
+#match-end .match-end-stats { width: 100%; margin: 0 0 var(--space-5); border-collapse: collapse; font-size: var(--text-m); line-height: 1.2; }
 #match-end .match-end-stats[hidden] { display: none; }
-#match-end .match-end-stats th { padding: 0 var(--space-4) var(--space-1); }
+#match-end .match-end-stats th { padding: 0 0 var(--space-1) var(--space-4); text-align: left; color: var(--on-glass-dim); }
 #match-end .match-end-stats th:is(.stats-you, .stats-enemy)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1); border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 6px var(--you); }
 #match-end .match-end-stats th.stats-enemy::before { background: var(--enemy); box-shadow: 0 0 6px var(--enemy); }
-#match-end .match-end-stats td { padding: 3px var(--space-4) 0; }
-#match-end .match-end-stats .stats-label { color: var(--on-glass-dim); font-size: var(--text-s); }
-#match-end .match-end-stats td:is(.stats-you, .stats-enemy) { font-size: var(--text-l); }
-/* A phone in landscape (about 340 to 390 px high): a tighter card, so the title, reason, statistics,
-   [Rematch] and the island choice fit without scrolling. */
+#match-end .match-end-stats td { padding: var(--space-2) 0 var(--space-2) var(--space-4); border-bottom: 1px solid var(--rule); }
+#match-end .match-end-stats .stats-label { padding-left: 0; color: var(--on-glass); font-size: var(--text-m); }
+#match-end .match-end-stats td:is(.stats-you, .stats-enemy) { width: 22%; font-size: var(--text-l); }
+#match-end .match-end-stats td.stats-you { color: var(--you); }
+#match-end .match-end-stats td.stats-enemy { color: var(--enemy); }
+#match-end .match-end-rematch { min-width: 200px; }
+#match-end .level-choice { justify-content: flex-start; }
+/* A phone in landscape (about 340 to 390 px high): a tighter card, so the kicker, title, reason, statistics,
+   [Fight again] and the island choice fit without scrolling. */
 @media (max-height: 430px) {
-  /* The card sits under the match bar, not over it: the clock and both health bars stay in view. */
-  #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
-  #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
-  #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
-  #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
-  #match-end .match-end-stats { margin-bottom: var(--space-4); }
-  #match-end .match-end-stats td { padding-top: 1px; }
+  #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+  /* a draw has no picture: the card sits under the match bar, so the clock and both health bars stay in view */
+  #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
+  #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
+  #match-end .match-end-title { font-size: var(--text-result); }
+  #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
+  #match-end .match-end-stats { margin-bottom: var(--space-3); }
+  #match-end .match-end-stats td { padding: 3px 0 3px var(--space-4); }
+  #match-end .match-end-stats .stats-label { padding-left: 0; }
   #match-end .match-end-rematch { height: var(--tap); }
-  #match-end .level-choice { margin-top: var(--space-3); }
+  #match-end .level-choice { margin-top: var(--space-2); }
 }
 /* Armed 0.7 s after the card appears (match_hud.js REMATCH_ARM_MS): it fades in meanwhile. */
 #match-end:not([hidden]) .match-end-rematch { animation: rematch-arm var(--dur-arm) ease-in both; }
@@ -822,12 +1007,13 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   left: 50%;
   top: max(34%, calc(var(--under-line) + 44px)); /* never up under the turn line on a short screen */
   transform: translate(-50%, -50%);
-  max-width: 90vw;
+  max-width: 90%;
   box-sizing: border-box;
   padding: var(--space-4) var(--space-6);
-  border-radius: var(--radius-bubble);
-  background: var(--glass);
-  box-shadow: 0 0 0 1.5px var(--you), 0 0 18px color-mix(in srgb, var(--you) 45%, transparent);
+  border: 1px solid var(--dock-rim);
+  border-radius: var(--radius-panel);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: inset 4px 0 0 var(--you), var(--dock-lit), var(--shadow-card); /* a plate with your side's stripe */
   text-align: center;
   white-space: nowrap;
   opacity: 0;
@@ -839,18 +1025,26 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-moments .match-banner-name { display: flex; align-items: center; justify-content: center; gap: var(--space-3); font-size: var(--text-banner); line-height: 1.1; }
 #match-moments .match-banner-name::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: var(--radius-round); corner-shape: round; background: var(--you); box-shadow: 0 0 8px var(--you); }
 #match-moments .match-banner-goal { margin-top: var(--space-2); font: var(--weight-body) var(--text-l)/1.3 var(--font-body); color: var(--on-glass-dim); }
+/* The alert line: no panel, the display face held readable on the island by its shadow, centred under the top dock; a line
+   about a loss or an attack stands between two alert marks. */
 #match-moments .match-line {
   position: absolute;
   left: 50%;
   top: var(--under-hud);
   transform: translateX(-50%);
+  max-width: 94%;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  color: var(--on-glass);
+  font: var(--weight-display) var(--text-alert)/1.1 var(--font-display);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  text-shadow: var(--text-shadow-hud);
+  white-space: nowrap;
   opacity: 0;
 }
-/* A line about a loss or an attack carries the alert mark beside its words. */
-#match-moments .match-line .icon { display: none; color: var(--alert); }
+#match-moments .match-line .icon { display: none; color: var(--alert); filter: var(--icon-shadow-hud); }
 #match-moments .match-line:is([data-line="hqHit"], [data-line="buildingHit"], [data-line="hqLostOwn"], [data-line="lastMinute"]) .icon { display: block; }
 /* Two identical keyframes: swapping data-run restarts the fade without a reflow (as the edge markers' pulse). */
 #match-moments .match-line.on[data-run="a"] { animation: moment-line-a var(--dur-line) ease-out both; }
@@ -880,11 +1074,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #health-bars .health-bar[data-tone="repair"] .health-fill { background: var(--accent); }
 #health-bars .health-progress { position: absolute; left: 0; top: calc(100% + 2px); width: 100%; height: 2px; background: var(--on-glass-dim); transform-origin: left center; }
 
-/* ---- The online lobby (ui/play_overlay.js): a card in the middle with the primary button, and a
-   small banner under the HUD ("On air", "Lost the signal…", "Waiting for the other team…"), so it never
-   covers the clock. The layer catches no taps, only the card does, so the
-   island can be panned and zoomed around it. Under the rotate screen (40), over the game's
-   controls and over the end screen (#match-end, 30), so the banner is not dimmed by it. ---- */
+/* ---- The online lobby (ui/play_overlay.js): the start screen, the waiting card, the overlay's own end card and a
+   small banner under the HUD ("Lost the signal…", "Waiting for the other team…"), so it never covers the clock.
+   The layer catches no taps, only its cards do, so the island can be panned and zoomed around them. Under the
+   rotate screen (40), over the game's controls and over the end screen (#match-end, 20). ---- */
 #play-overlay {
   position: fixed;
   inset: 0;
@@ -912,9 +1105,7 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #play-overlay [hidden] { display: none !important; } /* over every display rule of the card's parts */
 #play-overlay h1 { font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
 .wordmark-accent { color: var(--accent); }
-#play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; } /* "Nobody wins tonight" takes two lines on a laptop */
-#play-overlay .play-tagline { margin-top: var(--space-1); }
-#play-overlay .sticker { position: absolute; top: calc(var(--space-5) * -1); right: calc(var(--space-6) * -1); }
+#play-overlay h1.is-result { font-size: var(--text-result); line-height: 1; white-space: normal; }
 #play-overlay p {
   margin: var(--space-3) 0 0;
   font-size: var(--text-l);
@@ -922,11 +1113,10 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   color: var(--on-glass-dim);
 }
 #play-overlay :is(#play-button, #rematch-button) { min-width: 240px; margin-top: var(--space-5); }
-/* [Play the computer] under the primary button: the same width, the secondary look. */
+/* [Fight the AI] under the primary button: the same width, the secondary look. */
 #play-overlay .play-bot { min-width: 240px; margin-top: var(--space-3); }
-/* The arena choice under [Play] and under [Rematch] on the end screen (src/ui/play_overlay.js): a label and
-   thumb-sized pills, the chosen one filled and circled with a marker; on the Play card only while the match's
-   level is still open. */
+/* The arena choice under [Fight again] on the end screen (src/ui/play_overlay.js): a label and thumb-sized pills,
+   the chosen one filled and circled with a marker. */
 :is(#play-overlay, #match-end) .level-choice {
   display: flex;
   align-items: center;
@@ -946,33 +1136,34 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   pointer-events: none;
 }
 :is(#play-overlay, #match-end) .level-choice[hidden] { display: none; }
-/* [How to play] under the choice on the Play card (ui/play_overlay.js): a quiet text button. */
+/* How to play and Settings under the buttons: quiet buttons in the display face, no plate. */
 #play-overlay .play-how {
   height: var(--tap);
   min-width: 0;
-  margin-top: var(--space-2);
-  padding: 0 var(--space-4);
+  margin: 0;
+  padding: 2px var(--space-4) 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--on-glass);
-  font: var(--weight-body) var(--text-m)/1 var(--font-body);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font: var(--weight-display) var(--text-button)/1 var(--font-display);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
 }
 #play-overlay .play-how:active { background: rgba(var(--on-glass-rgb), 0.16); }
-/* The waiting card's progress mark (ui/play_overlay.js `wait`): a short dash moving to and fro along a
-   faint track. It never fills, so it says nothing about when or whether anyone joins. */
-#play-overlay .play-wait { width: 120px; margin: var(--space-4) auto var(--space-1); }
+/* The waiting card's progress mark (ui/play_overlay.js `wait`): a yellow run that slides to and fro along a faint
+   track. It never fills, so it says nothing about when or whether anyone joins. */
+#play-overlay .play-wait { width: 100%; }
 #play-overlay .play-wait::after {
   content: "";
-  width: 30%;
+  width: 20%;
   right: auto;
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0), var(--accent), rgba(var(--accent-rgb), 0));
   animation: play-wait var(--dur-wait) ease-in-out infinite alternate;
 }
-@keyframes play-wait { from { transform: translateX(0); } to { transform: translateX(233%); } }
+@keyframes play-wait { from { transform: translateX(0); } to { transform: translateX(400%); } }
 #play-overlay .play-banner {
   position: absolute;
   left: 50%;
@@ -983,50 +1174,54 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   gap: var(--space-2);
   animation: kit-fade var(--enter) both;
 }
-/* "On air": the live dot (alert, beside its words). */
+/* At the end the card fills the middle: "Waiting for the other team…" goes under it, at the bottom. */
+html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var(--edge-s), env(safe-area-inset-bottom)); }
 #play-overlay .play-banner[data-live]::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
 
-/* ---- The start screen (ui/play_overlay.js `start`, polish task 13): the drifting island is the picture.
-   The wordmark sits at the top left beside the menu button, straight on the island with the dark text
-   shadow (wiki Art-Brand: the one exception to "text sits on glass"); one glass panel at the bottom holds
-   the island cards on the left and the actions on the right, so the middle of the picture stays clear.
-   The layer catches no taps, only the panel: the island pans and zooms around it. Fits 844 x 390 with
-   three cards (the max-height block below). ---- */
-#play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }
-#play-overlay .start-brand {
-  position: absolute;
-  top: var(--top);
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-4));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  text-shadow: var(--text-shadow);
+/* ---- The start screen (ui/play_overlay.js `start`, brand B #108). The menu ('menu'): the key art (#start-art)
+   over the whole screen, under the menu button and the page's messages, a dark scrim on its left 40 %, and on it one
+   column right of the menu button: the mark, the wordmark, the tagline, the level line in yellow, the two buttons,
+   How to play and Settings. The waiting card ('waiting') in the middle and a third visitor's ('watch') at the
+   bottom sit over the live island. Fits 667 x 375 (the max-height block below). ---- */
+#start-art {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--glass-solid);
+  pointer-events: auto; /* nothing of the island shows: a tap on the picture moves nothing behind it */
   animation: kit-fade var(--enter) both;
+  touch-action: none; /* no double-tap zoom on the picture (iOS ignores user-scalable=no) */
 }
-#play-overlay .start-wordmark { margin: 0; font-size: var(--text-wordmark); line-height: 0.95; white-space: nowrap; }
-#play-overlay .start-brand .play-tagline { margin-top: var(--space-1); }
-#play-overlay .start-brand .sticker { position: absolute; top: var(--space-1); left: calc(100% + var(--space-3)); right: auto; }
+#start-art[hidden] { display: none; }
+#start-art[data-kind="island"] { pointer-events: none; } /* the island behind it pans and zooms; only the scrim stays */
+#start-art .start-art-picture[hidden] { display: none; }
+#start-art .start-art-picture { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; }
+#start-art::after { content: ""; position: absolute; inset: 0; background: var(--scrim-art); }
+#play-overlay .start-screen { position: absolute; inset: 0; pointer-events: none; }
+#play-overlay .start-screen[data-view="waiting"] { background: var(--scrim-wait); } /* the island dimmed behind the waiting card; it still pans */
 #play-overlay .start-panel {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
-  width: fit-content;
-  margin: 0 auto; /* centred without a transform: kit-enter animates `translate` */
+  top: var(--top);
+  bottom: max(var(--edge-s), env(safe-area-inset-bottom));
+  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--tap) + var(--space-5));
   box-sizing: border-box;
-  max-width: calc(100vw - 2 * max(var(--edge), env(safe-area-inset-left), env(safe-area-inset-right)));
+  width: var(--start-w);
   display: flex;
-  align-items: stretch;
-  gap: var(--space-5);
-  padding: var(--space-4) var(--space-5);
-  background: var(--glass);
-  border-radius: var(--radius-bubble);
-  box-shadow: var(--hairline), var(--shadow-card);
+  flex-direction: column;
+  justify-content: center;
   color: var(--on-glass);
-  pointer-events: auto;
+  pointer-events: none;
   animation: kit-enter var(--enter) both;
 }
-#play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; }
+#play-overlay .start-panel > * { pointer-events: auto; }
+#play-overlay .start-brand { display: flex; flex-direction: column; align-items: flex-start; }
+#play-overlay .start-mark { display: block; width: var(--mark); height: var(--mark); margin-bottom: var(--space-3); }
+#play-overlay .start-wordmark { margin: 0; font-size: var(--text-wordmark-l); line-height: 0.92; white-space: nowrap; }
+#play-overlay .start-brand p { margin: 0; }
+#play-overlay .start-tagline { margin-top: var(--space-4) !important; color: var(--on-glass-dim); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#play-overlay .start-level { margin-top: var(--space-2) !important; }
+#play-overlay :is(.start-level, .wait-level) { color: var(--accent); white-space: nowrap; }
+#play-overlay .start-islands { display: flex; flex-direction: column; min-width: 0; margin-top: var(--space-3); }
 #play-overlay .start-label {
   margin-bottom: var(--space-2);
   color: var(--on-glass-dim);
@@ -1034,99 +1229,291 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   letter-spacing: var(--track-label);
   text-transform: uppercase;
 }
-#play-overlay .island-cards { display: flex; gap: var(--space-3); }
+/* A choice of islands (two or more): compact pills with the island's name, the chosen one in yellow. */
+#play-overlay .island-cards { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #play-overlay .island-card {
   position: relative;
   box-sizing: border-box;
-  width: 200px;
+  height: var(--tap);
   margin: 0;
-  padding: 0 0 var(--space-2);
+  padding: 0 var(--space-4);
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
+  align-items: center;
   border: 0;
-  border-radius: var(--radius-tile);
-  background: rgba(var(--on-glass-rgb), 0.06);
+  border-radius: var(--radius-pill);
+  background: rgba(var(--on-glass-rgb), 0.1);
   box-shadow: var(--outline);
   color: var(--on-glass);
-  font: var(--weight-body) var(--text-s)/1.25 var(--font-body);
-  text-align: left;
+  font: var(--weight-label) var(--text-m)/1 var(--font-body);
+  white-space: nowrap;
   touch-action: manipulation;
 }
-#play-overlay .island-cards[data-count="1"] .island-card { width: 260px; }
+#play-overlay .island-card :is(.island-picture, .island-blurb, .island-length, .island-size) { display: none; }
 #play-overlay button.island-card { cursor: pointer; }
 #play-overlay button.island-card:active { translate: 0 1px; }
 #play-overlay button.island-card:disabled { opacity: 0.55; translate: none; cursor: default; }
-/* The chosen island: a lime edge and the lime glow (the marker circle of a pill would cross the card's words). */
-#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.35); }
-#play-overlay .island-picture {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-xs) var(--radius-xs);
-  background: var(--glass-solid);
-}
-#play-overlay .island-name { margin: var(--space-1) var(--space-3) 0; font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
-#play-overlay .island-size {
-  margin-left: var(--space-1);
-  color: var(--accent);
-  font: var(--weight-display) var(--text-note)/1 var(--font-hand);
-  letter-spacing: 0;
-}
-#play-overlay .island-blurb { margin: 0 var(--space-3); color: var(--on-glass-dim); }
-#play-overlay .island-length { margin: 0 var(--space-3); color: var(--on-glass-dim); font: 700 var(--text-xs)/1.2 var(--font-mono); }
-#play-overlay .start-note { margin: var(--space-2) 0 0; max-width: 260px; font-size: var(--text-m); line-height: 1.3; color: var(--on-glass); }
-#play-overlay .start-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 240px;
-}
+#play-overlay button.island-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+#play-overlay .start-note { margin: var(--space-2) 0 0; font-size: var(--text-m); line-height: 1.3; color: var(--on-glass); }
+#play-overlay .start-actions { display: flex; flex-direction: column; align-items: stretch; margin-top: var(--space-5); }
 #play-overlay .start-status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0 0 var(--space-3);
-  max-width: 260px;
-  font-size: var(--text-l);
+  font-size: var(--text-m);
   line-height: 1.3;
   color: var(--on-glass-dim);
-  text-align: center;
 }
 #play-overlay .start-status[data-live] { color: var(--on-glass); font-weight: var(--weight-label); }
 #play-overlay .start-status[data-live]::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--radius-round); corner-shape: round; background: var(--alert); }
-#play-overlay .start-actions .play-wait { margin: 0 auto var(--space-3); }
-#play-overlay .start-actions #play-button { min-width: 240px; }
-#play-overlay .start-actions .play-bot { min-width: 240px; margin-top: var(--space-3); }
-#play-overlay .start-links { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
-#play-overlay .start-links .play-how { margin-top: 0; color: var(--on-glass-dim); }
-/* Without buttons (waiting, a third visitor, moving to another island) the actions are only words. */
-#play-overlay .start-panel[data-mode="status"] .start-actions { min-width: 200px; }
-/* A phone in landscape: smaller cards and a smaller wordmark, so three cards and the actions fit 844 x 390. */
+#play-overlay .start-actions #play-button { width: 100%; min-width: 0; margin: 0; }
+#play-overlay .start-actions .play-bot { width: 100%; min-width: 0; height: var(--control); margin-top: var(--space-3); font: var(--weight-display) var(--text-cta)/1 var(--font-display); letter-spacing: var(--track-display); text-transform: uppercase; background: var(--glass); }
+#play-overlay .start-actions .play-bot:active { background: color-mix(in srgb, var(--on-glass) 26%, var(--glass-solid)); }
+#play-overlay .start-links { display: flex; gap: var(--space-5); margin: var(--space-2) 0 0 calc(var(--space-4) * -1); }
+
+/* The waiting card: the island strip with the level line, the two seats either side of "VS", the progress mark and
+   the line. A third visitor's card ('watch') has no seats and no mark and sits at the bottom, clear of the island. */
+#play-overlay .wait-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  width: min(92vw, var(--wait-w));
+  margin: 0 auto; /* centred without a transform on x: kit-enter animates `translate` */
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--glass);
+  border-radius: var(--radius-bubble);
+  box-shadow: var(--hairline), var(--shadow-card);
+  color: var(--on-glass);
+  text-align: center;
+  pointer-events: auto;
+  animation: kit-enter var(--enter) both;
+}
+#play-overlay .wait-card[data-view="watch"] { top: auto; bottom: max(var(--edge), env(safe-area-inset-bottom)); transform: none; width: min(92vw, var(--start-w-watch)); padding-bottom: var(--space-4); }
+#play-overlay .wait-strip { position: relative; height: var(--strip-h); overflow: hidden; background: var(--glass-solid); }
+#play-overlay .wait-picture { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+#play-overlay .wait-strip::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(var(--shadow-rgb), 0), rgba(var(--shadow-rgb), 0.8)); }
+#play-overlay .wait-level { position: absolute; left: var(--space-6); bottom: var(--space-3); z-index: 1; margin: 0; text-align: left; }
+#play-overlay .wait-seats { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: var(--space-5) var(--space-6) 0; }
+#play-overlay .wait-seat { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+#play-overlay .seat-face { box-sizing: border-box; width: var(--seat); height: var(--seat); border-radius: var(--radius-tile); }
+#play-overlay .seat-you .seat-face { position: relative; isolation: isolate; overflow: hidden; background: var(--mark-url) center / 70% no-repeat, rgba(var(--on-glass-rgb), 0.08); box-shadow: inset 0 0 0 3px var(--you); }
+#play-overlay .seat-you .seat-face.has-picture { background: none; outline: 3px solid var(--you); outline-offset: -3px; } /* the ring over the picture */
+#play-overlay .seat-picture { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+#play-overlay .seat-picture[hidden] { display: none; }
+/* The profile chip (issue #109): top right, left of the menu button, the avatar and the name; it takes no taps. */
+#play-overlay .start-profile { position: absolute; top: var(--safe-t); right: calc(var(--menu-w) + var(--safe-r) + var(--space-3)); display: flex; align-items: center; gap: var(--space-2); height: var(--hud-h); color: var(--on-glass); font: var(--weight-label) var(--text-m)/1 var(--font-body); text-shadow: var(--text-shadow-hud); pointer-events: none; }
+#play-overlay .start-profile[hidden] { display: none; }
+#play-overlay .start-profile-picture { width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; box-shadow: 0 0 0 1.5px var(--you); }
+#play-overlay .seat-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  background: rgba(var(--on-glass-rgb), 0.03);
+  color: var(--accent);
+  font: var(--weight-display) var(--text-vs)/1 var(--font-display);
+}
+#play-overlay .seat-name { font: var(--weight-label) var(--text-m)/1.2 var(--font-body); color: var(--on-glass-dim); }
+#play-overlay .seat-you .seat-name { color: var(--you); }
+#play-overlay .wait-vs { padding: 0 var(--space-5) var(--space-6); color: var(--on-glass-dim); font: var(--weight-display) var(--text-vs)/1 var(--font-display); letter-spacing: var(--track-display); }
+#play-overlay .wait-card .play-wait { width: auto; margin: var(--space-5) var(--space-6) 0; }
+#play-overlay .wait-card .wait-status { justify-content: center; margin: var(--space-4) var(--space-6) var(--space-5); font-size: var(--text-l); color: var(--on-glass); }
+#play-overlay .wait-card[data-view="watch"] .wait-status { margin: var(--space-4) var(--space-6) 0; }
+#play-overlay .wait-card .wait-note { margin: var(--space-1) var(--space-6) 0; font-size: var(--text-m); color: var(--on-glass-dim); }
+/* A phone in landscape (667 x 375 to 844 x 390): a smaller wordmark and buttons, so the column fits. */
 @media (max-height: 430px) {
-  #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
-  #play-overlay .start-brand .play-tagline { font-size: 18px; }
-  #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
-  #play-overlay .island-cards { gap: var(--space-2); }
-  #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
-  #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
-  #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
-  #play-overlay .island-size { font-size: 18px; }
-  #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
-  #play-overlay .start-note { font-size: var(--text-s); }
-  #play-overlay .start-actions { min-width: 210px; }
-  #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
-  #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
-  #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
+  #play-overlay .start-panel { width: var(--start-w-s); }
+  #play-overlay .start-mark { width: var(--mark-s); height: var(--mark-s); margin-bottom: var(--space-2); }
+  #play-overlay .start-wordmark { font-size: var(--text-wordmark); }
+  #play-overlay .start-tagline { margin-top: var(--space-3) !important; font-size: var(--text-xs); }
+  #play-overlay .start-level { font-size: var(--text-xs); }
+  /* a choice of islands takes the mark's and the tagline's room, its pills on one line */
+  #play-overlay .start-panel:has(.start-islands:not([hidden])) :is(.start-mark, .start-tagline) { display: none; }
+  #play-overlay .island-cards { flex-wrap: nowrap; width: max-content; }
+  #play-overlay .island-card { padding: 0 var(--space-3); font-size: var(--text-s); }
+  #play-overlay .start-islands { margin-top: var(--space-2); }
+  #play-overlay .start-actions { margin-top: var(--space-4); }
+  #play-overlay .start-actions #play-button { height: var(--control); }
+  #play-overlay .start-actions .play-bot { height: var(--tap); margin-top: var(--space-2); font-size: var(--text-note); }
+  #play-overlay .start-status { margin-bottom: var(--space-2); }
   #play-overlay .start-links { margin-top: 0; }
+  #play-overlay .wait-strip { height: var(--strip-h-s); }
+  #play-overlay .wait-seats { padding-top: var(--space-4); }
+  #play-overlay .wait-card .play-wait { margin-top: var(--space-4); }
+  #play-overlay .wait-card .wait-status { margin: var(--space-3) var(--space-6) var(--space-4); }
 }
 
-/* ---- Leave match in the settings sheet (ui/leave_match.js, task 13): a wide row that asks first. ---- */
-#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; }
+/* ---- The settings sheet (ui/settings_sheet.js, issue #107): the menu button's dialog. A dimmed backdrop
+   over everything but the rotate notice (40), and the sheet docked right, the full height of the screen, in
+   tabs (Sound, Display, Game). The backdrop catches every tap, so none reaches the map, and a tap on it
+   closes the sheet. The head (title, close, tabs) stays; the body scrolls when a tab does not fit. ---- */
+#settings-sheet, #how-to-play {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: var(--scrim);
+  touch-action: none;
+}
+#settings-sheet[hidden], #how-to-play[hidden] { display: none; }
+@keyframes sheet-from-right { from { opacity: 0; translate: var(--space-6) 0; } to { opacity: 1; translate: 0 0; } }
+#settings-sheet .sheet-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  width: var(--sheet-w);
+  display: flex;
+  flex-direction: column;
+  padding-right: env(safe-area-inset-right);
+  border-radius: 0;
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: inset 1px 0 0 rgba(var(--shadow-rgb), 0.9), -8px 0 24px rgba(var(--shadow-rgb), 0.35);
+  animation: sheet-from-right var(--enter) both;
+}
+#settings-sheet .sheet-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: max(var(--space-2), env(safe-area-inset-top)) var(--space-3) var(--space-4) var(--space-5);
+  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
+}
+#settings-sheet .sheet-head .sheet-tabs { grid-column: 1 / -1; margin-right: var(--space-2); }
+#settings-sheet h2, #how-to-play h2 { font-size: var(--text-title); line-height: 1.1; }
+/* :not(#none) lifts these to the icon tile rule's weight (its list holds two ids), so the later rule wins */
+#settings-sheet .sheet-close:not(#none) { background: transparent; box-shadow: none; color: var(--on-glass); }
+#settings-sheet .sheet-close:not(#none):active { background: rgba(var(--on-glass-rgb), 0.16); }
+
+/* Tabs in a sheet's head (ui/sheet_tabs.js): a sunk segmented bar; the chosen tab is a yellow plate. */
+.sheet-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-tile);
+  background: rgba(var(--shadow-rgb), 0.4);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+}
+.sheet-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--tab-h);
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--on-glass);
+  font: var(--weight-label) var(--text-xs)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sheet-tab:active { background: rgba(var(--on-glass-rgb), 0.12); }
+.sheet-tab[aria-selected="true"] { background: var(--accent); color: var(--glass-solid); cursor: default; }
+.sheet-tab:focus-visible { outline: 2px solid var(--on-glass); outline-offset: -2px; }
+.sheet-pane[hidden] { display: none; }
+/* A sheet's body: it scrolls on its own, one finger; with more below it fades out over its last 28 px. */
+:is(#settings-sheet .sheet-body, #debug-panel .debug-body, #how-to-play .htp-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--on-glass-rgb), 0.5) transparent;
+}
+:is(#settings-sheet .sheet-body, #debug-panel .debug-body, #how-to-play .htp-body)[data-more] { -webkit-mask-image: var(--fade-more); mask-image: var(--fade-more); }
+
+#settings-sheet .sheet-rows { display: flex; flex-direction: column; padding: var(--space-1) var(--space-5) var(--space-5); }
+#settings-sheet .sheet-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex: none;
+  width: 100%;
+  min-height: var(--tap);
+  margin: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-bottom: 1px solid rgba(var(--on-glass-rgb), 0.1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--on-glass);
+  font: var(--weight-body) var(--text-body)/1.2 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#settings-sheet button.sheet-row:active { background: rgba(var(--on-glass-rgb), 0.08); }
+#settings-sheet .sheet-label { flex: none; display: flex; align-items: center; gap: var(--space-3); }
+#settings-sheet .sheet-label .icon { color: var(--accent); }
+#settings-sheet .sheet-value { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+/* A slider: the part up to the value yellow, the rest a pale groove; a steel thumb. The row is the 44 px target. */
+#settings-sheet input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 220px;
+  height: var(--tap);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-bar); background: linear-gradient(to right, var(--accent) calc(var(--value, 0.5) * 100%), rgba(var(--on-glass-rgb), 0.22) 0); }
+#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
+#settings-sheet input[type="range"]::-moz-range-progress { height: var(--bar); border-radius: var(--radius-bar); background: var(--accent); }
+#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; margin-top: -10px; border: 0; border-radius: var(--radius-xs); background: var(--steel-top); box-shadow: inset 0 0 0 2px rgba(var(--shadow-rgb), 0.85), 0 1px 3px rgba(var(--shadow-rgb), 0.5); }
+#settings-sheet input[type="range"]::-moz-range-thumb { width: 20px; height: 26px; border: 0; border-radius: var(--radius-xs); background: var(--steel-top); box-shadow: inset 0 0 0 2px rgba(var(--shadow-rgb), 0.85), 0 1px 3px rgba(var(--shadow-rgb), 0.5); }
+#settings-sheet input[type="range"]:active::-webkit-slider-thumb { background: var(--accent-press); }
+/* A switch: off is a pale groove with a bone knob, on is a yellow plate with a dark knob. */
+:is(#settings-sheet .sheet-track, #debug-panel .debug-track, .kit-switch) {
+  position: relative;
+  flex: none;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.22);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.6);
+}
+:is(#settings-sheet .sheet-track, #debug-panel .debug-track, .kit-switch)::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(var(--switch-h) - 6px);
+  height: calc(var(--switch-h) - 6px);
+  border-radius: var(--radius-xs);
+  background: var(--on-glass);
+}
+:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, #debug-panel .debug-toggle[aria-checked="true"] .debug-track, .kit-switch.is-selected) { background: var(--accent); box-shadow: none; }
+:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, #debug-panel .debug-toggle[aria-checked="true"] .debug-track, .kit-switch.is-selected)::after { left: calc(var(--switch-w) - var(--switch-h) + 3px); background: var(--glass-solid); }
+/* Quality: four chips beside the label, small enough for the narrowest sheet. */
+#settings-sheet .sheet-choices { display: flex; gap: 3px; }
+#settings-sheet .sheet-choices button {
+  height: var(--chip-h);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-xs);
+  background: rgba(var(--on-glass-rgb), 0.06);
+  box-shadow: inset 0 0 0 1px rgba(var(--shadow-rgb), 0.9);
+  font: var(--weight-label) var(--text-xs)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+}
+#settings-sheet .sheet-choices button[aria-pressed="true"] { background: var(--accent); box-shadow: none; color: var(--glass-solid); cursor: default; }
+
+/* Leave match (ui/leave_match.js, task 13): the Game tab's last row, a red-edged button that asks first. */
+#settings-sheet .sheet-leave { cursor: default; flex-wrap: wrap; border-bottom: 0; padding-top: var(--space-3); }
 #settings-sheet .sheet-leave[hidden] { display: none; }
 #settings-sheet .sheet-leave-buttons { display: flex; gap: var(--space-2); }
 #settings-sheet .sheet-leave-buttons button {
@@ -1135,118 +1522,23 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
   min-width: var(--box-w);
   padding: 0 var(--space-5);
   border: 0;
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.1);
+  border-radius: var(--radius-tile);
+  background: rgba(var(--on-glass-rgb), 0.08);
   box-shadow: var(--outline);
   color: var(--on-glass);
-  font: var(--weight-label) var(--text-l)/1 var(--font-body);
+  font: var(--weight-display) var(--text-button)/1 var(--font-display);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
   cursor: pointer;
   touch-action: manipulation;
 }
 #settings-sheet .sheet-leave-buttons button[hidden] { display: none; }
-#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.28); }
-#settings-sheet .sheet-leave-confirm { background: var(--alert) !important; box-shadow: none !important; color: var(--glass-solid) !important; }
+#settings-sheet .sheet-leave-buttons button:active { background: rgba(var(--on-glass-rgb), 0.24); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-open { background: transparent; box-shadow: inset 0 0 0 2px var(--alert); color: var(--alert); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-open:active { background: rgba(var(--alert-rgb), 0.16); }
+#settings-sheet .sheet-leave-buttons .sheet-leave-confirm { background: var(--alert); box-shadow: none; color: var(--glass-solid); }
 #settings-sheet .sheet-leave-note { flex-basis: 100%; color: var(--alert); font-size: var(--text-m); }
 #settings-sheet .sheet-leave-note[hidden] { display: none; }
-
-/* ---- The settings sheet (ui/settings_sheet.js): the menu button's dialog. A dimmed backdrop over
-   everything but the rotate notice (40) and a panel in the middle; the backdrop catches every tap,
-   so none reaches the map, and a tap on it closes the sheet. Two columns where there is room;
-   a phone in landscape (about 390 px high) scrolls the panel rather than overflow. Rows take
-   .sheet-row (a later task's row: sheet.addRow); .sheet-wide spans both columns. ---- */
-#settings-sheet, #how-to-play {
-  position: fixed;
-  inset: 0;
-  z-index: 35;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--scrim);
-  touch-action: none;
-}
-#settings-sheet[hidden], #how-to-play[hidden] { display: none; }
-#settings-sheet .sheet-panel {
-  box-sizing: border-box;
-  width: min(92vw, 660px);
-  max-height: calc(100% - 2 * var(--edge));
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  box-shadow: var(--hairline), var(--shadow-card);
-  animation: kit-enter var(--enter) both;
-}
-#settings-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
-#settings-sheet h2, #how-to-play h2 { font-size: var(--text-title); line-height: 1.1; }
-#settings-sheet .sheet-close, #how-to-play .htp-close { background: transparent; box-shadow: none; }
-:is(#settings-sheet .sheet-close, #how-to-play .htp-close):active { background: rgba(var(--on-glass-rgb), 0.16); }
-#settings-sheet .sheet-rows { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-6); }
-#settings-sheet .sheet-row {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--tap);
-  margin: 0;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-tile);
-  background: transparent;
-  color: var(--on-glass);
-  font: var(--weight-body) var(--text-body)/1.2 var(--font-body);
-  text-align: left;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-#settings-sheet button.sheet-row:active { background: rgba(var(--on-glass-rgb), 0.1); }
-#settings-sheet .sheet-wide { grid-column: 1 / -1; }
-#settings-sheet .sheet-label { flex: none; display: flex; align-items: center; gap: var(--space-3); }
-#settings-sheet .sheet-label .icon { color: var(--accent); }
-#settings-sheet .sheet-value { color: var(--on-glass-dim); font-size: var(--text-m); }
-/* A slider: a pale track and a lime thumb; the row is the 44 px target. */
-#settings-sheet input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1 1 0;
-  min-width: 0;
-  height: var(--tap);
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-#settings-sheet input[type="range"]::-webkit-slider-runnable-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-moz-range-track { height: var(--bar); border-radius: var(--radius-bar); background: rgba(var(--on-glass-rgb), 0.22); }
-#settings-sheet input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
-#settings-sheet input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: var(--radius-round); corner-shape: round; background: var(--accent); box-shadow: 0 0 0 3px var(--glass-solid); }
-#settings-sheet input[type="range"]:active::-webkit-slider-thumb { background: var(--on-glass); }
-/* A switch: off is pale, on is lime with a dark knob. */
-:is(#settings-sheet .sheet-track, .kit-switch) {
-  position: relative;
-  flex: none;
-  width: var(--switch-w);
-  height: var(--switch-h);
-  border-radius: var(--radius-pill);
-  background: rgba(var(--on-glass-rgb), 0.22);
-}
-:is(#settings-sheet .sheet-track, .kit-switch)::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: calc(var(--switch-h) - 6px);
-  height: calc(var(--switch-h) - 6px);
-  border-radius: var(--radius-round); corner-shape: round;
-  background: var(--on-glass);
-}
-:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected) { background: var(--accent); }
-:is(#settings-sheet .sheet-switch[aria-checked="true"] .sheet-track, .kit-switch.is-selected)::after { left: calc(var(--switch-w) - var(--switch-h) + 3px); background: var(--glass-solid); }
-#settings-sheet .sheet-choices { display: flex; gap: var(--space-3); }
-#settings-sheet .sheet-choices button[aria-pressed="true"] { cursor: default; }
-#settings-sheet .sheet-developer { margin-top: var(--space-3); border-top: 1px solid rgba(var(--on-glass-rgb), 0.2); border-radius: 0; font-size: var(--text-m); color: var(--on-glass-dim); }
-@media (max-width: 520px) {
-  #settings-sheet .sheet-rows { grid-template-columns: 1fr; }
-}
 
 /* ---- The hint line (ui/hints_view.js): the Host's bubble at the bottom centre, above [Box] and the
    side switch (bottom + the button + gap), under the buttons' layer (18) and catching no taps.
@@ -1287,36 +1579,58 @@ html:has(#match-moments:not([hidden]) .match-banner.on) #hint { visibility: hidd
 /* While a building is being placed its own line speaks: one bubble at a time. */
 html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; transition: none; }
 
-/* ---- The How to play card (ui/how_to_play.js): a dimmed backdrop and one panel, six drawings in two
-   rows of three, sized to fit 844 x 390 without scrolling. A tap on the backdrop closes it. ---- */
-#how-to-play { z-index: 36; }
+/* ---- How to play (ui/how_to_play.js, issue #107): the whole screen, its cards straight on the dimmed island, in
+   two tabs (Controls, Tanks). The head (title, tabs, close, the goal) stays; the cards scroll under it when
+   they do not fit. Columns follow the body's width: Controls 4 from about 800 px, 3 from 600, else 2; Tanks
+   5, 3, 2. A tap on the backdrop or below the cards closes it. ---- */
+#how-to-play { z-index: 36; background: var(--scrim-strong); }
 #how-to-play .htp-panel {
+  position: absolute;
+  inset: 0;
   box-sizing: border-box;
-  width: min(94vw, 780px);
-  max-height: calc(100% - 2 * var(--edge-s));
-  overflow-y: auto;
-  padding: var(--space-3) var(--space-5) var(--space-4);
-  box-shadow: var(--hairline), var(--shadow-card);
-  animation: kit-enter var(--enter) both;
+  display: flex;
+  flex-direction: column;
+  padding: 0 max(var(--space-4), env(safe-area-inset-right)) 0 max(var(--space-4), env(safe-area-inset-left));
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: kit-fade var(--enter) both;
 }
-#how-to-play .htp-head { display: flex; align-items: center; gap: var(--space-4); }
-#how-to-play h2 { flex: none; }
-#how-to-play .htp-head p { flex: 1 1 0; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2) var(--space-5); }
-#how-to-play .htp-cell { display: flex; flex-direction: column; align-items: center; text-align: center; }
-#how-to-play .htp-art { height: 68px; }
-/* A phone in landscape: all seven drawings in two rows of four (the last one takes the two cells
-   that are left), so nothing scrolls. */
-@media (max-height: 430px) and (min-width: 700px) {
-  #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
-  #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
-  #how-to-play .htp-art { height: 52px; }
-  #how-to-play .htp-cell:last-child { grid-column: span 2; }
-  #how-to-play .htp-panel .htp-roles { margin-top: 0; }
+#how-to-play .htp-head {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 2px var(--space-4);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
 }
-#how-to-play h3 { margin: var(--space-1) 0 2px; font: var(--weight-label) var(--text-l)/1.2 var(--font-body); }
-#how-to-play .htp-cell p { margin: 0; font-size: var(--text-xs); line-height: 1.3; color: var(--on-glass-dim); }
-#how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-xs); line-height: 1.3; text-align: center; color: var(--on-glass-dim); }
+#how-to-play .htp-head .sheet-tabs { width: 200px; }
+#how-to-play .htp-head .htp-close { margin-right: calc(-1 * var(--space-2)); }
+#how-to-play .htp-goal { grid-column: 1 / -1; margin: 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
+#how-to-play .htp-body { container-type: inline-size; margin-top: var(--space-2); padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+#how-to-play :is(.htp-grid, .htp-tanks) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@container (min-width: 560px) { #how-to-play :is(.htp-grid, .htp-tanks) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 760px) {
+  #how-to-play .htp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #how-to-play .htp-tanks { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* A card: a steel plate with a lit top edge; its drawing or picture in a band across the top. */
+#how-to-play .htp-cell {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+  background: linear-gradient(var(--steel-top), var(--steel-foot));
+  box-shadow: var(--plate-edge);
+}
+#how-to-play .htp-art { display: flex; justify-content: center; flex: none; height: 40px; background: rgba(var(--shadow-rgb), 0.25); }
+#how-to-play .htp-art svg { width: auto; height: 100%; }
+#how-to-play h3 { margin: var(--space-2) var(--space-4) 2px; color: var(--accent); font: var(--weight-label) var(--text-s)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#how-to-play .htp-cell p { margin: 0 var(--space-4) var(--space-2); font-size: var(--text-xs); line-height: 1.28; color: var(--on-glass); }
+#how-to-play .htp-picture { height: 84px; background: linear-gradient(var(--steel-light), var(--steel-light-foot)); }
+#how-to-play .htp-picture img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#how-to-play .htp-tank-card h3 { margin-bottom: 2px; color: var(--on-glass); font: var(--weight-display) var(--text-banner)/1 var(--font-display); letter-spacing: var(--track-display); }
+#how-to-play .htp-at { margin: 0 var(--space-4) var(--space-2); color: var(--accent); font: var(--weight-label) var(--text-xs)/1.2 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
+#how-to-play .htp-roles { margin: var(--space-3) 0 0; font-size: var(--text-s); line-height: 1.3; color: var(--on-glass-dim); }
 #how-to-play .htp-art svg { display: block; overflow: visible; fill: none; stroke: var(--on-glass); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #how-to-play .htp-you { stroke: var(--you); }
 #how-to-play .htp-enemy { stroke: var(--enemy); }
@@ -1331,9 +1645,6 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #how-to-play .htp-hp-left { stroke: var(--warn); opacity: 1; }
 #how-to-play .htp-mid { stroke: var(--on-glass); stroke-width: 1.4; }
 #how-to-play .htp-note text { fill: var(--on-glass); stroke: none; font: var(--weight-body) var(--text-xs) var(--font-body); text-anchor: middle; opacity: 0.8; }
-@media (max-width: 560px) {
-  #how-to-play .htp-grid { grid-template-columns: repeat(2, 1fr); }
-}
 
 /* ---- Edge markers (ui/edge_markers.js): over the canvas, inside the safe area, clear of the HUD and the buttons
    (the page slides them along the edge). Each is a 44 px tap target with a small glass pill: a dot and,
@@ -1447,28 +1758,36 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   #play-overlay .sticker { top: calc(var(--space-6) * -1); }
 }
 
-/* ---- The options bar (ui/options_bar.js): bottom centre, clear of the building menu (right) and [Box] (left).
-   A toggle is pressed (aria-pressed) when it is on for every selected tank it applies to. ---- */
-#options {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+/* ---- The action tiles (ui/options_bar.js #options, and a building's options in #build-menu): 52 px, an icon and a short word
+   (or the price of an option that costs money). On (a toggle on for every selected unit it applies to): a yellow plate with a
+   dark icon. Greyed while it cannot be had (short of money, an upgrade under way). The dock itself is in the context row above. ---- */
+:is(#controls .option-button, .kit-action) {
+  box-sizing: border-box;
+  width: var(--tile);
+  min-width: 0;
+  height: var(--tile);
+  margin: 0;
+  padding: var(--space-2) 0 0;
   display: flex;
-  gap: var(--space-3);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--tile-ground);
+  box-shadow: inset 0 0 0 1px var(--tile-rim);
+  color: var(--on-glass);
+  font: var(--weight-label) var(--text-tile-label)/1 var(--font-body);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
 }
-#options[hidden] { display: none; }
-/* The sandbox (its West / East switch beside [Box]): the bar starts right of the switch instead of the centre, so a long line never
-   runs over it (story 01). Two halves of --side-switch-w and the 2px gap between them. */
-#controls:has(#side-switch) #options {
-  left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--box-w) + var(--space-3) + 2 * 88px + 2px + var(--space-3));
-  transform: none;
-}
-#controls .option-button { min-width: var(--tap); padding: 0 var(--space-5); font-size: var(--text-l); }
-/* The repair or building line beside the buttons: on its own glass, as every text. */
-#controls .option-status { align-self: center; display: flex; align-items: center; box-sizing: border-box; min-height: var(--line-h); padding: 0 var(--space-4); border-radius: var(--radius-pill); background: var(--glass); color: var(--on-glass); font: var(--weight-body) var(--text-s)/1 var(--font-body); white-space: nowrap; }
-#controls .option-status[hidden] { display: none; }
-html[data-lobby]:not([data-lobby="playing"]) #options { display: none; }
+:is(#controls .option-button, .kit-action) .option-label { color: var(--on-glass-dim); white-space: nowrap; }
+:is(#controls .option-button, .kit-action)[data-priced] .option-label { font: var(--weight-number) var(--text-tile)/1 var(--font-mono); letter-spacing: 0; color: var(--accent); }
+#controls :is(#options, #build-menu) .option-button:is(:active, .is-pressed) { background: rgba(var(--on-glass-rgb), 0.16); }
+#controls :is(#options, #build-menu) .option-button[aria-pressed="true"], .kit-action.is-selected { background: var(--accent); box-shadow: var(--accent-glow); color: var(--glass-solid); }
+:is(#controls .option-button[aria-pressed="true"], .kit-action.is-selected) .option-label { color: var(--glass-solid); }
+#controls :is(#options, #build-menu) .option-button[data-state="short"], .kit-action.is-disabled { background: var(--tile-ground); opacity: 0.5; }
+html[data-lobby]:not([data-lobby="playing"]) :is(#options, .option-status) { display: none; }
 
 /* ---- The long-press tooltip (ui/help.js, story 15): what a menu or options button is and does; above the button, catches no taps. ---- */
 #tooltip {
@@ -1524,50 +1843,49 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-stage { position: relative; width: 844px; height: 390px; overflow: hidden; transform: translateZ(0); background-size: cover; background-position: center; border-radius: var(--radius-s); }
 /* On a phone the page's own margin goes, so a stage is the screen edge to edge. */
 @media (max-width: 880px) { #kit .kit-stage { margin-left: calc(-1 * var(--space-5)); } }
-#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .start-brand, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
+#kit .kit-stage :is(#loading, #play-overlay .play-card, #play-overlay .start-panel, #play-overlay .wait-card, #start-art, #match-end, .match-end-card, .sheet-panel, .htp-panel, #build-menu, #tooltip, .play-banner) { animation: none; }
 #kit .kit-stage #loading { opacity: 1; }
 /* A stage is a phone in landscape, but a media query sees the laptop's window: the short-screen rules
    (every @media (max-height: 430px) block above) once more for the stages. tests/kit_tokens.test.js keeps
    the two in step. */
-#kit .kit-stage #match-end { box-sizing: border-box; padding-top: calc(var(--top) + var(--hud-h)); }
-#kit .kit-stage #match-end .match-end-card { padding: var(--space-3) var(--space-6) var(--space-3); }
-#kit .kit-stage #match-end .match-end-title { margin-bottom: var(--space-1); font-size: var(--text-result-s); }
-#kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-3); font-size: var(--text-m); }
-#kit .kit-stage #match-end .match-end-stats { margin-bottom: var(--space-4); }
-#kit .kit-stage #match-end .match-end-stats td { padding-top: 1px; }
+#kit .kit-stage #match-end { box-sizing: border-box; padding: var(--edge-s) 0; }
+#kit .kit-stage #match-end[data-outcome="draw"] { padding-top: calc(var(--top) + var(--hud-h)); }
+#kit .kit-stage #match-end .match-end-card { width: min(92vw, 460px); padding: var(--space-3) var(--space-6); }
+#kit .kit-stage #match-end .match-end-title { font-size: var(--text-result); }
+#kit .kit-stage #match-end .match-end-reason { margin-bottom: var(--space-2); font-size: var(--text-m); }
+#kit .kit-stage #match-end .match-end-stats { margin-bottom: var(--space-3); }
+#kit .kit-stage #match-end .match-end-stats td { padding: 3px 0 3px var(--space-4); }
+#kit .kit-stage #match-end .match-end-stats .stats-label { padding-left: 0; }
 #kit .kit-stage #match-end .match-end-rematch { height: var(--tap); }
-#kit .kit-stage #match-end .level-choice { margin-top: var(--space-3); }
-#kit .kit-stage #how-to-play .htp-panel { width: min(97vw, 830px); padding: var(--space-2) var(--space-4) var(--space-3); }
-#kit .kit-stage #how-to-play .htp-grid { grid-template-columns: repeat(4, 1fr); gap: var(--space-1) var(--space-3); }
-#kit .kit-stage #how-to-play .htp-art { height: 52px; }
-#kit .kit-stage #how-to-play .htp-cell:last-child { grid-column: span 2; }
-#kit .kit-stage #how-to-play .htp-panel .htp-roles { margin-top: 0; }
-#kit .kit-stage #loading { gap: var(--space-3); }
-#kit .kit-stage #loading-mark { width: 56px; height: 56px; }
+#kit .kit-stage #match-end .level-choice { margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-panel { width: var(--start-w-s); }
+#kit .kit-stage #play-overlay .start-mark { width: var(--mark-s); height: var(--mark-s); margin-bottom: var(--space-2); }
+#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark); }
+#kit .kit-stage #play-overlay .start-tagline { margin-top: var(--space-3) !important; font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .start-level { font-size: var(--text-xs); }
+#kit .kit-stage #play-overlay .start-panel:has(.start-islands:not([hidden])) :is(.start-mark, .start-tagline) { display: none; }
+#kit .kit-stage #play-overlay .island-cards { flex-wrap: nowrap; width: max-content; }
+#kit .kit-stage #play-overlay .island-card { padding: 0 var(--space-3); font-size: var(--text-s); }
+#kit .kit-stage #play-overlay .start-islands { margin-top: var(--space-2); }
+#kit .kit-stage #play-overlay .start-actions { margin-top: var(--space-4); }
+#kit .kit-stage #play-overlay .start-actions #play-button { height: var(--control); }
+#kit .kit-stage #play-overlay .start-actions .play-bot { height: var(--tap); margin-top: var(--space-2); font-size: var(--text-note); }
+#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); }
+#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
+#kit .kit-stage #play-overlay .wait-strip { height: var(--strip-h-s); }
+#kit .kit-stage #play-overlay .wait-seats { padding-top: var(--space-4); }
+#kit .kit-stage #play-overlay .wait-card .play-wait { margin-top: var(--space-4); }
+#kit .kit-stage #play-overlay .wait-card .wait-status { margin: var(--space-3) var(--space-6) var(--space-4); }
 #kit .kit-stage #play-overlay h1 { font-size: var(--text-wordmark-s); }
 #kit .kit-stage #play-overlay h1.is-result { font-size: var(--text-result-s); }
 #kit .kit-stage #play-overlay .play-card { padding: var(--space-5) var(--space-6) var(--space-3); }
 #kit .kit-stage #play-overlay :is(#play-button, #rematch-button) { margin-top: var(--space-4); }
 #kit .kit-stage #play-overlay .sticker { top: calc(var(--space-6) * -1); }
+#kit .kit-stage #loading { gap: var(--space-3); }
+#kit .kit-stage #loading-mark { width: 56px; height: 56px; }
 /* Page-wide rules (a banner or an open menu anywhere moves or hides every hint) must not reach across stages. */
 #kit .kit-stage #hint.hint-on { visibility: visible; opacity: 1; }
 #kit .kit-stage #hint:not(.hint-top) { top: auto; bottom: calc(var(--edge) + var(--control) + var(--space-3)); }
-/* The start screen's short-screen rules (task 13), on the kit's phone-sized stages. */
-#kit .kit-stage #play-overlay .start-wordmark { font-size: var(--text-wordmark-s); }
-#kit .kit-stage #play-overlay .start-brand .play-tagline { font-size: 18px; }
-#kit .kit-stage #play-overlay .start-panel { gap: var(--space-4); padding: var(--space-3) var(--space-4); }
-#kit .kit-stage #play-overlay .island-cards { gap: var(--space-2); }
-#kit .kit-stage #play-overlay .island-card { width: 138px; padding-bottom: var(--space-1); font-size: var(--text-xs); }
-#kit .kit-stage #play-overlay .island-cards[data-count="1"] .island-card { width: 200px; font-size: var(--text-s); }
-#kit .kit-stage #play-overlay .island-name { margin: 3px var(--space-2) 0; font-size: 18px; }
-#kit .kit-stage #play-overlay .island-size { font-size: 18px; }
-#kit .kit-stage #play-overlay :is(.island-blurb, .island-length) { margin: 0 var(--space-2); }
-#kit .kit-stage #play-overlay .start-note { font-size: var(--text-s); }
-#kit .kit-stage #play-overlay .start-actions { min-width: 210px; }
-#kit .kit-stage #play-overlay .start-actions #play-button { min-width: 210px; height: 48px; }
-#kit .kit-stage #play-overlay .start-actions .play-bot { min-width: 210px; margin-top: var(--space-2); }
-#kit .kit-stage #play-overlay .start-status { margin-bottom: var(--space-2); font-size: var(--text-m); }
-#kit .kit-stage #play-overlay .start-links { margin-top: 0; }
 #kit .kit-on-glass { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); padding: var(--space-4) var(--space-5); }
 /* The marks the game draws on the terrain in WebGL, redrawn here from their mirrored tokens. */
 #kit .kit-marks { position: absolute; left: 60px; top: 110px; display: flex; align-items: center; gap: var(--space-4); }
@@ -1577,3 +1895,68 @@ html.kit-on, html.kit-on body { height: auto; overflow: auto; -webkit-user-selec
 #kit .kit-ring { width: 62px; height: 40px; border-radius: var(--radius-round); corner-shape: round; border: 2px solid var(--select); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--select) 50%, transparent) 0 2px, transparent 2px 7px); }
 #kit .kit-ring-target { border-color: var(--target); background: none; }
 #kit .kit-box-select { width: 80px; height: 46px; box-sizing: border-box; border: 1.5px solid var(--you); border-radius: var(--radius-xs); background: color-mix(in srgb, var(--you) 14%, transparent); }
+
+/* ---- The Android install guide (ui/android_guide.js, #119): a card over the start screen. Over the rotate
+   screen (40) and the loading screen (35), so it is the first thing an Android browser shows, also upright.
+   The layer takes every tap, so the start screen behind it cannot be pressed. ---- */
+#android-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  box-sizing: border-box;
+  background: var(--scrim);
+  overflow: auto;
+  animation: kit-fade var(--enter) both;
+}
+#android-guide[hidden] { display: none; }
+#android-guide .guide-card {
+  box-sizing: border-box;
+  width: min(100%, 520px);
+  max-height: 100%;
+  margin: auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: kit-enter var(--enter) both;
+}
+#android-guide h2 { margin: 0; font-size: var(--text-banner); line-height: 1; }
+#android-guide .guide-steps {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: guide;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  text-align: left;
+  font-size: var(--text-l);
+  line-height: 1.3;
+  color: var(--on-glass);
+}
+#android-guide .guide-steps li { display: flex; align-items: baseline; gap: var(--space-3); counter-increment: guide; }
+#android-guide .guide-steps li::before {
+  content: counter(guide);
+  flex: none;
+  width: 1.6em;
+  text-align: center;
+  color: var(--accent);
+  font: var(--weight-display) var(--text-l)/1.3 var(--font-display);
+}
+#android-guide .guide-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); }
+#android-guide .guide-download { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+#android-guide .guide-browser { height: var(--control-l); }
+#android-guide .guide-version { margin: var(--space-3) 0 0; min-height: 1.2em; font-size: var(--text-m); color: var(--on-glass-dim); }
+@media (max-height: 500px) {
+  #android-guide { padding: var(--space-2); }
+  #android-guide .guide-card { padding: var(--space-4) var(--space-5); width: min(100%, 640px); }
+  #android-guide h2 { font-size: var(--text-wordmark-s); }
+  #android-guide .guide-steps { margin-top: var(--space-3); gap: var(--space-1); }
+  #android-guide .guide-buttons { margin-top: var(--space-3); }
+  #android-guide .guide-version { margin-top: var(--space-2); }
+}
