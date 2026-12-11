@@ -36,6 +36,8 @@ const KINDS = {
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
   mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
     plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.5, 'hull left': 0.42, 'hull right': 0.42 } },
+  lynx: { length: [4.8, 5.2], maxWidth: 2.7, near: 4000, far: 800, mask: true, // the Lynx (issue #140): the Bison's lighter cousin, narrow tracks, the turret ring on the origin
+    plates: { 'hull top': 0.42, 'hull back': 0.26 }, logos: { 'turret top': 0.5, 'turret left': 0.34, 'turret right': 0.34 } },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
     plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.1, 'gun left': 0.6, 'gun right': 0.6 } },
 };
@@ -234,6 +236,24 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
   });
 }
 
+test('tanks: the Lynx is the Bison\'s lighter cousin (owner, #140: it must read lighter and smaller next to it): shorter, narrower, lower, a thinner and shorter gun, fewer triangles; its turret ring on the origin', () => {
+  const lynx = model('tank_lynx'), heavy = model('tank_heavy');
+  const hullLength = (m) => m.nodes.hull.mesh.max[0] - m.nodes.hull.mesh.min[0];
+  const width = (m) => m.max[2] - m.min[2];
+  const reach = (m) => m.nodes.muzzle.world[0] - m.nodes.turret.world[0];
+  const bore = (m) => m.nodes.gun.mesh.max[1] - m.nodes.gun.mesh.min[1]; // the gun's thickest part, its root
+  assert.ok(hullLength(lynx) <= 0.75 * hullLength(heavy), `hull length Lynx ${hullLength(lynx).toFixed(2)} vs Bison ${hullLength(heavy).toFixed(2)} m`);
+  assert.ok(width(lynx) <= 0.75 * width(heavy), `width Lynx ${width(lynx).toFixed(2)} vs Bison ${width(heavy).toFixed(2)} m`);
+  assert.ok(lynx.nodes.gun.world[1] <= heavy.nodes.gun.world[1] - 0.15, `gun height Lynx ${lynx.nodes.gun.world[1].toFixed(2)} vs Bison ${heavy.nodes.gun.world[1].toFixed(2)} m`);
+  assert.ok(bore(lynx) <= 0.65 * bore(heavy), `gun root Lynx ${bore(lynx).toFixed(2)} vs Bison ${bore(heavy).toFixed(2)} m`);
+  assert.ok(reach(lynx) <= 0.8 * reach(heavy), `gun reach Lynx ${reach(lynx).toFixed(2)} vs Bison ${reach(heavy).toFixed(2)} m`);
+  assert.ok(lynx.tris < heavy.tris && model('tank_lynx_far').tris <= model('tank_heavy_far').tris, 'no more triangles than the Bison');
+  for (const name of ['tank_lynx', 'tank_lynx_far']) {
+    const n = model(name).nodes;
+    assert.ok(Math.abs(n.turret.world[0]) < 1e-4 && Math.abs(n.turret.world[2]) < 1e-4, `${name}: the turret ring on the origin (the sim turns the muzzle about the unit's centre)`);
+  }
+});
+
 test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForward and muzzleHeight, within 0.15 m)', () => {
   for (const kind of Object.keys(KINDS).filter((k) => k !== 'salvage' && k !== 'artillery')) { // the salvage tank has no muzzle fields; the Scorpion's is the raised pod (below)
     const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
@@ -383,6 +403,7 @@ const GRILLES = {
   salvage: [{ name: 'engine deck', min: [-0.18, 1.28, 0.25], max: [0.18, 1.32, 0.6], facing: [0, 1, 0] }],
   buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
   mortar: [{ name: 'cab nose', min: [2.85, 1.22, -0.4], max: [2.95, 1.42, 0.4], facing: [1, 0, 0] }],
+  lynx: [{ name: 'engine deck', min: [-1.95, 1.3, 0.3], max: [-1.45, 1.34, 0.7], facing: [0, 1, 0] }],
   artillery: [{ name: 'cab nose', min: [3.5, 1.15, -0.45], max: [3.65, 1.35, 0.45], facing: [1, 0, 0] }],
 };
 
@@ -392,11 +413,11 @@ const GRILLES = {
 // TEXCOORD_0 is glTF's (v = 0 at the image's top row): the near model's islands in the top 384
 // rows, the far model's in the bottom 128.
 const PAINTED_PARTS = new Set([0, 2, 3]);
-// camo only on the Bison, the Scorpion, the Jackal (owner, 10 December 2026) and the Beetle (#139; tools/blender/kit/tanks.py CAMO_KINDS),
+// camo only on the Bison, the Scorpion, the Jackal (owner, 10 December 2026), the Beetle (#139) and the Lynx (#140; tools/blender/kit/tanks.py CAMO_KINDS),
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar', 'lynx']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];

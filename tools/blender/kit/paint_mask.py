@@ -359,7 +359,7 @@ def _plates(geos):
 # by `share` (base, second, third: about 45 / 35 / 20 %). No islands inside islands: every cell is one tone. A model
 # holds only a few dozen cells, so the seed is picked per kind (a search over seeds 1-160, area-weighted on the
 # near model's painted faces) to land near those shares: heavy 44 / 35 / 21, light 45 / 35 / 19, artillery 46 / 35 / 19, mortar
-# 48 / 31 / 22.
+# 48 / 31 / 22, lynx 42 / 36 / 22.
 CAMO = {
     "tank_heavy": {"style": "bands", "cell": 1.75, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71,
                    "turn": (0.62, 0.18, -0.1)},
@@ -369,6 +369,8 @@ CAMO = {
                        "turn": (0.48, -0.2, 0.16)},
     "tank_mortar": {"style": "bands", "cell": 1.45, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 93,
                     "turn": (0.5, 0.2, -0.14)},
+    "tank_lynx": {"style": "bands", "cell": 1.45, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 24,
+                  "turn": (-0.5, 0.2, 0.14)},
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
     "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
@@ -803,8 +805,60 @@ def _mortar_marks(p, n, part, texel):
     return NONE_G
 
 
+# the Lynx (tanks.lynx_hull, hull-relative x plus LYNX_DX): two grilles on the engine deck behind the turret, slats across the
+# hull every 8 cm; two on the rear plate either side of the number plate, slats level every 7 cm
+LYNX_DX = 0.25  # tanks.LYNX_DX
+LYNX_DECK = 1.32  # tanks.SPECS tank_lynx deck
+LYNX_GRILLES = ([((LYNX_DX - 1.95, s * 0.5, LYNX_DECK), (0.75, 0.55, 0.04), 0.08, 0, (0.0, 0.0, 1.0)) for s in (1, -1)]
+                + [((LYNX_DX - 2.46, s * 0.5, 0.86), (0.04, 0.4, 0.2), 0.07, 2, (-1.0, 0.0, 0.0)) for s in (1, -1)])
+
+
+def _lynx_marks(p, n, part, texel):
+    """The Lynx's G: the grilles (LYNX_GRILLES); seams across the deck and the glacis and along the deck's middle behind the
+    turret; the driver's hatch on the glacis' right; a chevron on its left; rims round the turret's two hatches; seams down
+    the upper hull's sloped sides; a bolt row along the fenders' edges; a stencil on each sloped side's front."""
+    x, y, z = p.x - LYNX_DX, p.y, p.z  # hull-relative x
+    g = _grilles(p, n, texel, LYNX_GRILLES)
+    if g is not None:
+        return g
+    w = 0.018
+    if part == 0 and n.z > 0.9 and abs(z - LYNX_DECK) < 0.01:  # the deck
+        if abs(x + 2.3) < w or abs(x - 1.2) < w:
+            return LINE_G
+        if -2.3 < x < -1.5 and abs(y) < w:
+            return LINE_G
+    if part == 0 and n.z > 0.9 and n.x > 0.1 and 1.45 < x < 2.3:  # the glacis
+        if abs(x - 2.18) < w and abs(y) < 1.02:
+            return LINE_G
+        g = _hatch((x - 1.68) * 0.94, y + 0.64, 0.17, 0.2)  # the driver's hatch (right)
+        if g is not None:
+            return g
+        if abs(x - 1.53) < 0.02 and abs(y + 0.64) < 0.12:  # its hinge
+            return RIM_G
+        if _chevron(x - 1.9, y - 0.68, half=0.22, depth=0.13):
+            return SIGN_G
+    if part == 2 and n.z > 0.7:  # the turret roof: rims round the cupola and the hatch
+        for hy, r in ((0.32, 0.22), (-0.32, 0.18)):
+            g = _round_hatch(x + LYNX_DX + 0.22, y - hy, r)
+            if g is not None:
+                return g
+    if part == 0 and abs(n.y) > 0.6 and n.z > 0.3:  # the upper hull's sloped sides
+        for sx in (-1.3, 0.1):
+            if abs(x - sx) < w:
+                return LINE_G
+        if 1.2 < x < 1.7 and 1.1 < z < 1.2:  # a stencil
+            k = int((x - 1.2) / 0.06)
+            if k % 2 == 0 or k == 5:
+                return STENCIL_G
+    if part == 0 and abs(n.y) > 0.9 and abs(abs(y) - 1.32) < 0.01 and 0.99 < z < 1.03 and texel < 0.045:  # the fenders' edges (near)
+        t = (x + 2.4) / 0.2
+        if abs(t - round(t)) * 0.2 < 0.02:
+            return BOLT_G
+    return NONE_G
+
+
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
-         "tank_mortar": _mortar_marks, "tank_artillery": _arty_marks}
+         "tank_mortar": _mortar_marks, "tank_lynx": _lynx_marks, "tank_artillery": _arty_marks}
 
 
 def _sharp_edges(geo):

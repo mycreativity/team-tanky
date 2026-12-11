@@ -8,12 +8,14 @@
 // fire at its target (src/sim/bot.js artyTarget: the largest seen enemy group, else the enemy HQ). Schema version 3 (issue #139): the
 // Beetle (mortar truck) after them: the action BuyMortar and the inputs own_mortar, enemy_mortar, afford_mortar, enemy_badger_seen; your game drives it
 // (src/sim/bot.js beetleStep: flee what is inside its minRange + 10 m, escort a Mule, shell a seen Badger from 50-58 m, never within a Hornet's reach).
+// Schema version 4 (issue #140): the Lynx (light long-range tank) after them: the action BuyLynx and the inputs own_lynx, afford_lynx; your
+// game fights it as a light tank and holds it 46-47 m from a seen Badger's footprint (src/sim/bot.js lynxHold).
 using System;
 using System.Linq;
 using Unity.Sentis;
 using UnityEngine;
 
-public enum BotAction { Wait, BuyLight, BuyHeavy, BuySalvage, BuyBuggy, PlaceWorkshop, UpgradeWorkshop, PlaceGunTurret, PlaceRocketTurret, DefendBase, AttackEnemy, Scout, BuyScorpion, FireVolley, BuyMortar }
+public enum BotAction { Wait, BuyLight, BuyHeavy, BuySalvage, BuyBuggy, PlaceWorkshop, UpgradeWorkshop, PlaceGunTurret, PlaceRocketTurret, DefendBase, AttackEnemy, Scout, BuyScorpion, FireVolley, BuyMortar, BuyLynx }
 
 /// <summary>What the bot's side knows this tick (src/sim/bot.js macroFacts). Times in match seconds; never seen = float.NegativeInfinity.</summary>
 public class BotFacts
@@ -35,6 +37,8 @@ public class BotFacts
     // Version 3 (issue #139): the Beetle.
     public int ownMortar, foeMortar;                               // own Beetles live or queued; enemy Beetles seen or remembered
     public bool foeBadgerSeen;                                     // a standing enemy gun turret (Badger) was seen
+    // Version 4 (issue #140): the Lynx.
+    public int ownLynx;                                            // own Lynxes live or queued
 }
 
 public class UnityBotController : MonoBehaviour
@@ -51,6 +55,7 @@ public class UnityBotController : MonoBehaviour
     const float WorkshopCost = 300000, UpgradeCost = 200000, GunTurretCost = 150000, RocketTurretCost = 200000;
     const float ArtilleryCost = 450000, RackCost = 200000, ArtyMax = 1, UpgradeFrom = 240; // story 01
     const float MortarCost = 80000, MortarScale = 4; // issue #139
+    const float LynxCost = 90000, LynxScale = 4; // issue #140
 
     Worker worker;
     System.Random rng;
@@ -68,7 +73,7 @@ public class UnityBotController : MonoBehaviour
     static float B(bool v) => v ? 1 : 0;
     static bool Afford(float money, float cost) => money >= cost; // money is a whole number
 
-    /// <summary>The observation vector, ai/ai_schema.json order: 66 facts, then the 14 valid_* bits (Mask without Wait): 80 values.</summary>
+    /// <summary>The observation vector, ai/ai_schema.json order: 68 facts, then the 15 valid_* bits (Mask without Wait): 83 values.</summary>
     public static float[] Observe(BotFacts f, bool[] mask)
     {
         var v = new System.Collections.Generic.List<float> { f.money / 1000000, f.now / MatchTime };
@@ -92,6 +97,7 @@ public class UnityBotController : MonoBehaviour
         v.Add(f.ownArtillery / ArtyMax); v.Add(f.foeArtillery / 2f); v.Add(B(f.artyReady > 0)); v.Add(B(Afford(free, ArtilleryCost)));
         v.Add(B(free >= UpgradeCost + ArtilleryCost)); v.Add(B(free - Spare >= RackCost)); v.Add(B(f.hasWorkshop && f.wsLevel >= 3)); v.Add(Recently(f.now, f.threatAt, Recent)); v.Add(B(f.artyGroup));
         v.Add(f.ownMortar / MortarScale); v.Add(f.foeMortar / MortarScale); v.Add(B(Afford(free, MortarCost))); v.Add(B(f.foeBadgerSeen));
+        v.Add(f.ownLynx / LynxScale); v.Add(B(Afford(free, LynxCost)));
         for (int i = 1; i < mask.Length; i++) v.Add(B(mask[i]));
         return v.Select(Clamp).ToArray();
     }
@@ -116,6 +122,7 @@ public class UnityBotController : MonoBehaviour
             room && Afford(free, ArtilleryCost) && (f.hasWorkshop && f.wsBuilt >= 1 ? f.wsLevel : 0) >= 2 && !f.noArtillery && f.ownArtillery < ArtyMax,
             !f.noArtillery && f.artyReady > 0,
             room && Afford(free, MortarCost) && f.hqHp > 0, // the Beetle, bought at the HQ
+            room && Afford(free, LynxCost) && f.hqHp > 0, // the Lynx, bought at the HQ (issue #140)
         };
     }
 

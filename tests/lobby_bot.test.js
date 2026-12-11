@@ -462,7 +462,7 @@ test('a finished match calls the game log once with its shape; an abandoned one 
   assert.equal(g.mode, 'computer');
   assert.deepEqual([g.level, g.seed, g.winner, g.reason, g.sides[1].hq], ['fixture', 1, 0, 'base', 0]);
   assert.deepEqual(g.sides.map((s) => s.player), ['human', 'bot']);
-  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, salvage: 0, buggy: 0, mortar: 0, artillery: 0 });
+  assert.deepEqual(g.sides[0].bought, { light: 2, heavy: 0, salvage: 0, buggy: 0, mortar: 0, lynx: 0, artillery: 0 });
   assert.equal(g.sides[0].spent, 200);
   assert.ok(!Number.isNaN(Date.parse(g.ended)));
   env.lobby.close(a);
