@@ -23,22 +23,23 @@ import { closestOnTriangle, cross, mix, nodeTriangles, readMask, sampleMask } fr
 
 const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 // `plates`: per node and face (top, left +z, right -z, back -x in glTF axes) the smallest height in metres of its
-// biggest number plate there (#111: a big tactical number on the roof, smaller ones on the sides and the back)
+// biggest number plate there (#111: a big tactical number on the roof, smaller ones on the sides and the back);
+// `logos`: per node and face the smallest side in metres of its biggest logo plate (the side's logo, a decal)
 const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840, mask: true,
-    plates: { 'hull top': 0.5, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33, 'turret left': 0.28, 'turret right': 0.28 } },
+    plates: { 'hull top': 0.5, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33 }, logos: { 'hull top': 0.95, 'turret left': 0.38, 'turret right': 0.38 } },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
-    plates: { 'turret top': 0.55, 'turret left': 0.33, 'turret right': 0.33, 'hull back': 0.3 } },
+    plates: { 'turret top': 0.55, 'turret left': 0.33, 'turret right': 0.33, 'hull back': 0.3 }, logos: { 'turret top': 0.95, 'turret left': 0.5, 'turret right': 0.5 } },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
-    plates: { 'hull top': 0.3 } },
+    plates: { 'turret top': 0.38, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'hull top': 0.8, 'hull left': 0.6, 'hull right': 0.6 } },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
-    plates: { 'hull top': 0.3 } },
+    plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
-    plates: { 'hull top': 0.3 } },
+    plates: { 'gun top': 0.6, 'gun left': 0.36, 'gun right': 0.36, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'hull top': 0.75, 'gun left': 0.6, 'gun right': 0.6 } },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
 // kinds with a paint mask (tools/blender/kit/paint_mask.py) also carry TEXCOORD_0 (into the mask)
-// and TEXCOORD_1 (the number plates: u 0..3 across three digit slots, v 0..1 up; (-1, -1) elsewhere)
+// and TEXCOORD_1 (the number plates: u 0..2 across two digit slots; the logo plates: u 4..5; v 0..1 up; (-1, -1) elsewhere)
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
 
 /** {json, bin} of a GLB file. */
@@ -275,13 +276,14 @@ test('tanks: the Scorpion\'s raised muzzle is where the sim starts its rockets (
   assert.ok(Math.abs(up - RULES.artillery.muzzleHeight) <= 0.2, `height ${up.toFixed(2)} m, RULES ${RULES.artillery.muzzleHeight}`);
 });
 
-test('tanks: every tank model uses only _PART 0..6; the side paint (0, 2, 3, 4, 6) and own colours (1, 5)', () => {
+test('tanks: every tank model uses only _PART 0..6; the paint (0, 2, 3), fittings (4), own colours (1, 5) and the pennant (6, the Hare only since #111)', () => {
   for (const kind of Object.keys(KINDS)) for (const name of [`tank_${kind}`, `tank_${kind}_far`]) {
     for (const p of model(name).parts) assert.ok([0, 1, 2, 3, 4, 5, 6].includes(p), `${name} _PART ${p}`);
+    assert.equal(model(name).parts.has(6), kind === 'buggy', `${name}: _PART 6 only on the Hare's pennant`);
   }
   for (const name of ['tank_salvage', 'tank_salvage_far']) {
     const parts = model(name).parts;
-    for (const p of [0, 2, 3, 6]) assert.ok(parts.has(p), `${name} has painted part ${p}`);
+    for (const p of [0, 2, 3]) assert.ok(parts.has(p), `${name} has painted part ${p}`);
   }
 });
 
@@ -529,14 +531,15 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
   });
 
   // #111: two-digit tactical numbers (TEXCOORD_1 u 0..2: tens, ones) on painted parts, on the roof (read from the
-  // rear) and the sides; the recognition panel's emblem (u 4..5) on the accent (_PART 6)
+  // rear) and the sides; the side's logo (u 4..5, square) on painted parts, a decal over the camo of its place
   const where = Object.entries(spec.plates).map(([key, h]) => `${key} ${h} m`).join(', ');
-  test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and an emblem plate on its recognition panel (u 4..5, _PART 6), (-1, -1) elsewhere`, async () => {
+  const logos = Object.entries(spec.logos).map(([key, a]) => `${key} ${a} m`).join(', ');
+  test(`paint: ${base} carries number plates (${where} high at least, 1.5 times as wide; TEXCOORD_1 u 0..2, v 0..1, read left to right, upright; on plain paint: R ${PLATE_R[kind] ?? 0}, G 128, B 0) and logo plates (${logos} square at least; u 4..5 on a painted part, the camo under them: G 128, B 0), (-1, -1) elsewhere`, async () => {
     const mask = await readMask(`${base}_mask.png`);
     for (const name of [base, `${base}_far`]) {
       const json = readGlb(`${MODELS}${name}.glb`).json;
       const size = {}; // per node and face: the biggest number plate's [width, height] in metres
-      let emblems = 0;
+      const logoSize = {}; // per node and face: the biggest logo plate's side in metres
       for (const node of json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name)) {
         for (const t of nodeTriangles(name, node)) {
           const plate = t.uv1.every(([u]) => u >= 0);
@@ -544,15 +547,9 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
             for (const c of t.uv1) assert.deepEqual(c, [-1, -1], `${name} ${node}: TEXCOORD_1 off a plate`);
             continue;
           }
-          const emblem = t.uv1.every(([u]) => u >= 4 - 1e-4);
-          if (emblem) {
-            assert.equal(t.part, 6, `${name} ${node}: an emblem plate is the accent (_PART 6)`);
-            for (const [u, v] of t.uv1) assert.ok(u <= 5 + 1e-4 && v >= -1e-4 && v <= 1 + 1e-4, `${name} ${node}: emblem uv ${u}, ${v}`);
-            emblems++;
-            continue;
-          }
-          assert.ok(PAINTED_PARTS.has(t.part), `${name} ${node}: a number plate is a painted part (${t.part}), or the shader draws no number`);
-          for (const [u, v] of t.uv1) assert.ok(u >= -1e-4 && u <= 2 + 1e-4 && v >= -1e-4 && v <= 1 + 1e-4, `${name} ${node}: plate uv ${u}, ${v}`);
+          const logo = t.uv1.every(([u]) => u >= 4 - 1e-4);
+          assert.ok(PAINTED_PARTS.has(t.part), `${name} ${node}: a plate is a painted part (${t.part}), or the shader draws nothing`);
+          for (const [u, v] of t.uv1) assert.ok(u >= (logo ? 4 : 0) - 1e-4 && u <= (logo ? 5 : 2) + 1e-4 && v >= -1e-4 && v <= 1 + 1e-4, `${name} ${node}: plate uv ${u}, ${v}`);
           const e1 = [0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), e2 = [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]);
           const nrm = cross(e1, e2), len = Math.hypot(...nrm), n = nrm.map((x) => x / len);
           // the directions u and v grow along: solve for their gradients in the triangle's plane
@@ -569,11 +566,17 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
           if (!top) assert.ok(gv[1] > 0, `${name} ${node}: plate v runs up`);
           const texel = sampleMask(mask, ...mix(t.uv0, [1 / 3, 1 / 3, 1 / 3]));
           assert.equal(texel[2], 0, `${name} ${node}: no wear under a plate`);
-          assert.equal(texel[0], PLATE_R[kind] ?? 0, `${name} ${node}: plain paint under a plate (R ${PLATE_R[kind] ?? 0}), so the digits never sit on a camo patch`);
+          if (!logo) assert.equal(texel[0], PLATE_R[kind] ?? 0, `${name} ${node}: plain paint under a number plate (R ${PLATE_R[kind] ?? 0}), so the digits never sit on a camo patch`);
           assert.equal(texel[1], 128, `${name} ${node}: no markings under a plate`);
           const side = top ? 'top' : n[2] > 0.7 ? 'left' : n[2] < -0.7 ? 'right' : n[0] < -0.7 ? 'back' : n[0] > 0.7 ? 'front' : null;
           if (!side) continue;
           const key = `${node} ${side}`;
+          if (logo) {
+            const w = 1 / Math.hypot(...gu), h = 1 / Math.hypot(...gv);
+            assert.ok(Math.abs(w - h) <= 0.01, `${name} ${key}: a logo plate is square (${w.toFixed(2)} x ${h.toFixed(2)})`);
+            logoSize[key] = Math.max(logoSize[key] ?? 0, h);
+            continue;
+          }
           const wh = [2 / Math.hypot(...gu), 1 / Math.hypot(...gv)];
           if (!size[key] || wh[1] > size[key][1]) size[key] = wh;
         }
@@ -598,8 +601,14 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
           }
         }
       }
-      console.log(`# ${name}: number plates ${Object.entries(size).map(([k, [w, h]]) => `${k} ${w.toFixed(2)} x ${h.toFixed(2)}`).join(', ')}; ${emblems} emblem triangles`);
-      assert.ok(emblems >= 2, `${name}: an emblem plate on the recognition panel (${emblems} triangles)`);
+      console.log(`# ${name}: number plates ${Object.entries(size).map(([k, [w, h]]) => `${k} ${w.toFixed(2)} x ${h.toFixed(2)}`).join(', ')}; logos ${Object.entries(logoSize).map(([k, a]) => `${k} ${a.toFixed(2)}`).join(', ')}`);
+      for (const [key, a] of Object.entries(spec.logos)) {
+        assert.ok(logoSize[key], `${name}: a logo plate on the ${key}`);
+        assert.ok(logoSize[key] >= a - 1e-3, `${name}: the ${key} logo is ${logoSize[key].toFixed(2)} m, want ${a} m`);
+      }
+      // #111: no team-coloured panels, bands or blocks: _PART 6 is only the Hare's pennant
+      const flag = json.nodes.filter((n) => n.mesh !== undefined).flatMap((n) => nodeTriangles(name, n.name)).filter((t) => t.part === 6);
+      assert.ok(flag.length <= (kind === 'buggy' ? 12 : 0), `${name}: ${flag.length} accent (_PART 6) triangles`);
       for (const [key, h] of Object.entries(spec.plates)) {
         assert.ok(size[key], `${name}: a number plate on the ${key}`);
         const [w, ph] = size[key];

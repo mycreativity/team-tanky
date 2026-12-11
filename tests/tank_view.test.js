@@ -9,7 +9,8 @@ import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js'
 
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
-const { createTankMaterial, setCamoTones, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
+const { createTankMaterial, setCamoTones, setSideLogo, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
+const { EMBLEMS, EMBLEM_GRID, LOGO_COLOURS, DEFAULT_LOGOS } = await import('../src/ui/logos.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -119,8 +120,8 @@ test('loadTankMasks: a mask that cannot be loaded is null, the others load', asy
 });
 
 // Tactical numbers (Task 9, issue #111): the serial on the number plates (TEXCOORD_1, three's uv1, u 0..2), two digits in
-// the off-white stencil, from the digit atlas (assets/models/tank_digits.png); the side's emblem on the recognition
-// panel (u 4..5) from the emblem atlas (assets/models/tank_emblems.png).
+// the off-white stencil, from the digit atlas (assets/models/tank_digits.png); the side's logo on the logo plates
+// (u 4..5), a decal from the emblem atlas (assets/models/tank_emblems.png) in the logo colour with a keyline.
 
 test("plateNumber: the serial as the plates' two-digit number 10..99 (an older serial wraps into it); none for no serial or a wreck", () => {
   assert.equal(plateNumber({ serial: 10 }), 10);
@@ -133,24 +134,48 @@ test("plateNumber: the serial as the plates' two-digit number 10..99 (an older s
   assert.equal(plateNumber({ serial: 17 }, true), -1, 'a wreck');
 });
 
-test('the material: uNumber -1 and the atlases null by default; given, bound, with the side\'s emblem cell', () => {
+test('the material: uNumber -1 and the atlases null by default; given, bound, with the side\'s logo', () => {
   const own = createTankMaterial(shared, 0, new THREE.Texture()).userData.own;
   assert.equal(own.uNumber.value, -1);
   assert.equal(own.uDigits.value, null);
   assert.equal(own.uEmblems.value, null);
-  assert.equal(own.uEmblem.value, -1, 'no atlas, no emblem');
+  assert.equal(own.uLogoOn.value, 0, 'no atlas, no logo');
   const digits = new THREE.Texture(), emblems = new THREE.Texture();
   for (const side of [0, 1]) {
     const own2 = createTankMaterial(shared, side, new THREE.Texture(), digits, { kind: 'heavy', emblems }).userData.own;
     assert.equal(own2.uDigits.value, digits);
     assert.equal(own2.uEmblems.value, emblems);
-    assert.equal(own2.uEmblem.value, SIDES[side].emblem);
-    assert.equal(own2.uEmblemCells.value, 2);
+    assert.equal(own2.uLogoOn.value, 1);
+    assert.equal(own2.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[side].emblem), 'the side\'s default emblem');
+    assert.equal(own2.uLogo.value.getHexString(), new THREE.Color(SIDES[side].logo.colour.hex).getHexString());
+    assert.equal(own2.uFlag.value.getHexString(), new THREE.Color(SIDES[side].accent).getHexString(), 'the pennant in the logo colour');
+    assert.deepEqual(own2.uEmblemGrid.value.toArray(), EMBLEM_GRID);
     assert.equal(own2.uNumber.value, -1, 'buildTank sets the number');
   }
 });
 
-test("the shader: the plates' coordinate only where the geometry has uv1, two digits in the stencil over the paint, the emblem over the accent, under mud and char", () => {
+test('setSideLogo: one side\'s logo on every material of that side at once (#124 sets a player\'s own); unknown ids fall back', () => {
+  const a = createTankMaterial(shared, 1, new THREE.Texture(), null, { kind: 'light', emblems: new THREE.Texture() }).userData.own;
+  const b = createTankMaterial(shared, 1, null).userData.own; // a building of side 1: its flag
+  const other = createTankMaterial(shared, 0, null).userData.own;
+  const violet = LOGO_COLOURS.find((c) => c.id === 'violet');
+  setSideLogo(1, { emblem: 'kraken', colour: 'violet' });
+  try {
+    for (const own of [a, b]) {
+      assert.equal(own.uEmblem.value, EMBLEMS.indexOf('kraken'));
+      assert.equal(own.uLogo.value.getHexString(), new THREE.Color(violet.hex).getHexString());
+      assert.equal(own.uKeyline.value.getHexString(), new THREE.Color(violet.keyline).getHexString());
+      assert.equal(own.uFlag.value.getHexString(), new THREE.Color(violet.hex).getHexString());
+    }
+    assert.equal(other.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[0].emblem), 'the other side keeps its own');
+    setSideLogo(1, { emblem: 'no-such', colour: 'plaid' });
+    assert.equal(a.uEmblem.value, EMBLEMS.indexOf(DEFAULT_LOGOS[1].emblem));
+  } finally {
+    setSideLogo(1, DEFAULT_LOGOS[1]);
+  }
+});
+
+test("the shader: the plates' coordinate only where the geometry has uv1, two digits in the stencil over the paint, the logo as a decal, under mud and char", () => {
   const m = createTankMaterial(shared, 0, new THREE.Texture(), new THREE.Texture());
   const shader = {
     uniforms: {},
@@ -158,7 +183,7 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
     fragmentShader: '#include <lights_fragment_begin>\n#include <lights_fragment_maps>\n#include <lights_fragment_end>\n',
   };
   m.onBeforeCompile(shader);
-  assert.ok(shader.uniforms.uDigits && shader.uniforms.uNumber && shader.uniforms.uEmblems && shader.uniforms.uEmblem && shader.uniforms.uStencil);
+  assert.ok(shader.uniforms.uDigits && shader.uniforms.uNumber && shader.uniforms.uEmblems && shader.uniforms.uEmblem && shader.uniforms.uStencil && shader.uniforms.uLogo && shader.uniforms.uKeyline);
   assert.match(shader.vertexShader, /#ifdef USE_UV1\s+vTankPlate\s*=\s*uv1;\s+#else\s+vTankPlate\s*=\s*vec2\(-1\.0\);\s+#endif/);
   assert.doesNotMatch(shader.vertexShader, /attribute vec2 uv1/, 'three declares uv1 itself (USE_UV1)');
   const f = shader.fragmentShader;
@@ -166,16 +191,19 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   const digits = at('textureGrad(uDigits'), emblem = at('textureGrad(uEmblems');
   assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
   assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
-  assert.ok(at('uEmblem >= 0.0 && vTankPlate.x >= 4.0') < emblem, 'the emblem on u >= 4');
+  assert.ok(at('if (vTankPlate.x >= 4.0)') < emblem, 'the logo on u >= 4');
+  assert.ok(at('if (uLogoOn < 0.5 || uEmblem < 0.0) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
+  assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
+  assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(uEmblem \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');
   assert.ok(at('texture2D(uMask') < digits, 'after the mask');
   assert.match(f, /mix\(tankPaint, uStencil, 0\.92 \* ink\)/);
-  assert.match(f, /mix\(tankFlag, uEmblemInk, 0\.95 \* ink\)/);
-  assert.match(f, /vTankPaint\.z \* \(tankFlag - 1\.0\)/, 'the flag part takes the emblem');
+  assert.match(f, /tankPaint = mix\(uKeyline, uLogo, smoothstep\(0\.35, 0\.65, logo\.r\)\)/, 'the logo colour by R over the keyline');
+  assert.match(f, /vTankPaint\.z \* \(tankFlag - 1\.0\)/, 'the flag part (the pennant) in the logo colour');
   assert.doesNotMatch(f, /mask\.a\b/, 'the plates come from TEXCOORD_1 alone: the mask is opaque, its alpha means nothing');
   for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) {
     assert.ok(digits < at(later), `the digits before ${later}`);
-    assert.ok(emblem < at(later), `the emblem before ${later}`);
+    assert.ok(emblem < at(later), `the logo before ${later}`);
   }
 });
 

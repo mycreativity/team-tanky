@@ -1,10 +1,11 @@
 // The side colours and the units' paint (src/ui/sides.js, issue #111): realistic paint per vehicle kind, the sides
-// told apart by recognition markings (the accent) and on screen by the marks (SIDE_COLOR), apart in lightness as
-// well as hue for colour-blind players.
+// told apart by their logos (src/ui/logos.js: a decal on every unit) and on screen by the logo colour's mark
+// (SIDE_COLOR); the defaults apart in lightness as well as hue for colour-blind players.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIDES, SIDE_COLOR, CAMO_KINDS, KIND_PAINT, FITTINGS, BUILDING_PAINT, STENCIL, EMBLEM_INK, SELECT_COLOR, TARGET_COLOR, paintOf } from '../src/ui/sides.js';
+import { SIDES, SIDE_COLOR, CAMO_KINDS, KIND_PAINT, FITTINGS, BUILDING_PAINT, STENCIL, SELECT_COLOR, TARGET_COLOR, paintOf, sideOf } from '../src/ui/sides.js';
+import { DEFAULT_LOGOS, logoColour } from '../src/ui/logos.js';
 
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb = (hex) => [16, 8, 0].map((k) => (parseInt(hex.slice(1), 16) >> k) & 255);
@@ -21,7 +22,7 @@ const hsv = (hex) => {
 const apart = (a, b) => { const d = Math.abs(hsv(a).h - hsv(b).h); return Math.min(d, 360 - d); };
 const HEX = /^#[0-9a-f]{6}$/;
 
-test('sides: two sides, each with a team name, a mark, an accent, an emblem and a three-tone camo scheme; SIDE_COLOR is the marks', () => {
+test('sides: two sides, each with a team name, a mark, an accent, a logo and a three-tone camo scheme; SIDE_COLOR is the marks', () => {
   assert.equal(SIDES.length, 2);
   for (const s of SIDES) {
     for (const k of ['mark', 'accent']) assert.match(s[k], HEX, k);
@@ -29,12 +30,24 @@ test('sides: two sides, each with a team name, a mark, an accent, an emblem and 
     for (const c of s.camo) assert.match(c, HEX);
     assert.ok(typeof s.team === 'string' && s.team && typeof s.place === 'string' && s.place);
   }
-  assert.deepEqual(SIDES.map((s) => s.emblem), [0, 1], 'west the anchor, east the mountain peak');
+  assert.deepEqual(SIDES.map((s) => s.logo.emblemId), ['anchor', 'peak'], 'west the anchor, east the mountain peak');
   assert.deepEqual(SIDE_COLOR, SIDES.map((s) => s.mark));
   assert.deepEqual(SIDES.map((s) => s.team), ['Blue', 'White']);
 });
 
-test('recognition colours: west sky blue, east off-white, clearly apart in lightness, off the selection, target and refused colours', () => {
+test('the side follows its logo: the mark is the logo colour\'s screen mark, the accent (pennant, flag) the logo colour, the team name the colour\'s', () => {
+  for (const [side, s] of SIDES.entries()) {
+    const c = logoColour(DEFAULT_LOGOS[side].colour);
+    assert.equal(s.mark, c.mark);
+    assert.equal(s.accent, c.hex);
+    assert.equal(s.team, c.name);
+  }
+  const violet = sideOf(1, { emblem: 'owl', colour: 'violet' });
+  assert.deepEqual([violet.team, violet.mark, violet.accent, violet.logo.emblemId, violet.place], ['Violet', logoColour('violet').mark, logoColour('violet').hex, 'owl', 'east massif']);
+  assert.deepEqual(violet.camo, SIDES[1].camo, 'the camo stays the side\'s');
+});
+
+test('default marks: west sky blue, east off-white, clearly apart in lightness, off the selection, target and refused colours', () => {
   const [west, east] = SIDES;
   for (const k of ['accent', 'mark']) {
     assert.ok(ratio(west[k], east[k]) >= 1.7, `${k}s ${ratio(west[k], east[k]).toFixed(2)} apart in luminance`);
@@ -49,8 +62,6 @@ test('recognition colours: west sky blue, east off-white, clearly apart in light
       }
     }
   }
-  // the emblem's ink reads on both panels
-  for (const s of SIDES) assert.ok(ratio(EMBLEM_INK, s.accent) >= 6, `the emblem ink on ${s.accent}: ${ratio(EMBLEM_INK, s.accent).toFixed(1)}`);
 });
 
 test('camo schemes: every tone a "green tank" tone family, the base an olive green, the schemes apart from each other', () => {

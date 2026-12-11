@@ -18,7 +18,8 @@ every texel under alpha 0, and with it the camo, markings and wear.
     The number plates are not in the mask: the shader finds them through TEXCOORD_1 alone (u >= 0
     on a plate, (-1, -1) elsewhere). A plate's texels (faces with nmode "plate") are the plain base
     paint (R 0, or PLATE_R's tone; G 128, B 0), so the digits never sit on a camo patch, a marking
-    or a chip.
+    or a chip. A logo plate (u >= 4) keeps the camo R of its place (G 128, B 0): the logo is a decal,
+    the shader discards the plate round the emblem's keyline.
 
 Texture coordinates (glTF's convention: u right, v = 0 at the image's top row; the loader must
 not flip Y):
@@ -30,8 +31,8 @@ not flip Y):
         B 0) of their own in the region.
     TEXCOORD_1 (Blender layer "UVMap2", Geo.uv2)  the plates (issue #111): on a number plate u runs
         0..2 across its two digit slots (tens, ones), left to right as seen from in front of the
-        plate (tanks.plate_quad sets it; roof plates read from the rear), on an emblem plate (on the
-        recognition panel, _PART 6) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
+        plate (tanks.plate_quad sets it; roof plates read from the rear), on a logo plate (on a painted
+        part; the side's logo from the emblem atlas, src/ui/logos.js) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
         every other corner is (-1, -1).
 
 The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
@@ -882,12 +883,15 @@ def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     p = a * w[0] + b * w[1] + c * w[2]
     n = _face_normal(geo, i)
     part = int(round(geo.part[geo.f[i][0]]))
-    if geo.nmode[i] == "plate":  # the number plate: plain paint (PLATE_R's tone), no markings or wear under the digits
+    logo = geo.nmode[i] == "plate" and geo.uv2[3 * i][0] >= 4.0
+    if geo.nmode[i] == "plate" and not logo:  # the number plate: plain paint (PLATE_R's tone), no markings or wear under the digits
         return (PLATE_R.get(kind, 0), NONE_G, 0), p
     if kind in ZONES:
         r = LEVELS[ZONES[kind](p, part)]
     else:
         r = 0 if part == MARKED_PART or kind in NO_CAMO else _camo_r(p, kind, step)
+    if logo:  # #111: a logo plate is a decal: the face's own camo under it (the shader discards round the emblem)
+        return (r, NONE_G, 0), p
     g = marks(p, n, part, texel) if marks else NONE_G
     if kind in WEAR:  # the buildings: their own chip reach, B scaled
         reach, scale = WEAR[kind]
@@ -1122,79 +1126,6 @@ def bake_digits(path):
                     px, py = x + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0
                     c = int(px // DIGIT_CELL)
                     if c == cell and _inked(px - left, py, glyphs[c]):
-                        n += 1
-            out.append((round(255 * n / 16.0),))
-    write_png(path, width, height, out, channels=1)
-    return out
-
-
-
-# ---------------------------------------------------------------------------
-# The recognition panels' emblem atlas (issue #111)
-# ---------------------------------------------------------------------------
-
-# assets/models/tank_emblems.png: 128 x 64, one channel (greyscale), two square cells of 64 px: 0 the west's anchor,
-# 1 the east's mountain peak (src/ui/sides.js SIDES emblem). 255 ink, 0 none, anti-aliased by 4 x 4 samples a texel;
-# drawn upright as an image (the game uploads it flipped, as the digit atlas). Bold shapes that still read at a few
-# pixels: the shape, not only the panel's colour, tells the sides apart. Margins of at least 3 px keep the filtering
-# and the mips from mixing the cells.
-EMBLEMS_SIZE = (128, 64)
-EMBLEM_CELL = 64
-
-
-def _tri_in(px, py, a, b, c):
-    d1 = (px - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (py - b[1])
-    d2 = (px - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (py - c[1])
-    d3 = (px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1])
-    neg = d1 < 0 or d2 < 0 or d3 < 0
-    pos = d1 > 0 or d2 > 0 or d3 > 0
-    return not (neg and pos)
-
-
-def _near(px, py, line, r):
-    return any(_seg_d2(px, py, a, b) <= r * r for a, b in zip(line, line[1:]))
-
-
-def _anchor(px, py):
-    """The anchor: a ring on top, the shank, the stock across it, the curved arms with their flukes."""
-    if abs(math.hypot(px - 32.0, py - 11.5) - 5.2) <= 2.3:
-        return True
-    if _near(px, py, [(32.0, 16.5), (32.0, 54.0)], 3.2) or _near(px, py, [(19.0, 23.5), (45.0, 23.5)], 2.8):
-        return True
-    arms = _arc(32.0, 35.0, 20.0, 19.0, 200, 340, 20)
-    if _near(px, py, arms, 2.9):
-        return True
-    for tip, inner in ((arms[0], (arms[0][0] + 4.0, arms[0][1] - 9.5)), (arms[-1], (arms[-1][0] - 4.0, arms[-1][1] - 9.5))):
-        out = (tip[0] - (inner[0] - tip[0]) * 0.55, tip[1] - 6.0)
-        if _tri_in(px, py, (tip[0], tip[1] + 3.0), inner, out):
-            return True
-    return False
-
-
-def _mountain(px, py):
-    """The mountain peak: a big peak and a smaller one beside it, a jagged snow line cut across the big one."""
-    big = ((4.0, 57.0), (27.0, 7.0), (50.0, 57.0))
-    small = ((30.0, 57.0), (46.0, 25.0), (61.0, 57.0))
-    if _tri_in(px, py, *big):
-        return not _near(px, py, [(15.5, 32.0), (20.5, 27.0), (25.0, 33.0), (29.5, 27.5), (34.0, 32.5), (38.0, 32.0)], 1.7)
-    return _tri_in(px, py, *small)
-
-
-EMBLEMS = (_anchor, _mountain)
-
-
-def bake_emblems(path):
-    """Writes the emblem atlas (EMBLEMS_SIZE, greyscale) to `path`; deterministic. Returns the texels (rows from the top)."""
-    width, height = EMBLEMS_SIZE
-    out = []
-    for y in range(height):
-        for x in range(width):
-            cell = x // EMBLEM_CELL
-            n = 0
-            for sy in range(4):
-                for sx in range(4):
-                    px, py = x - cell * EMBLEM_CELL + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0
-                    if 3.0 <= px <= EMBLEM_CELL - 3.0 and 3.0 <= py <= height - 3.0 and EMBLEMS[cell](px, py):
                         n += 1
             out.append((round(255 * n / 16.0),))
     write_png(path, width, height, out, channels=1)

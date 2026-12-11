@@ -1,0 +1,4 @@
+{"name": "emblems-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 0, "cost": 0.0387135, "credit_delta": 0.0, "credit_left": 1.4090315, "seconds": 9.3, "files": ["img/raw/emblems-sheet.png"]}
+{"name": "emblems-c", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 0, "cost": 0.039444, "credit_delta": 0.0, "credit_left": 1.3703180000000001, "seconds": 10.0, "files": ["img/raw/emblems-c.png"]}
+{"name": "emblems-b", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 0, "cost": 0.0392265, "credit_delta": 0.0, "credit_left": 1.3703180000000001, "seconds": 10.6, "files": ["img/raw/emblems-b.png"]}
+{"name": "emblems-a", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 0, "cost": 0.0469095, "credit_delta": 0.0, "credit_left": 1.3703180000000001, "seconds": 17.7, "files": ["img/raw/emblems-a.png"]}

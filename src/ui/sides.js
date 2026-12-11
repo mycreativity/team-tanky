@@ -1,23 +1,18 @@
 // The two sides' colours and the units' paint (issue #111: realistic colours; the factions are paused, both
 // sides drive the same models). One source for the tanks, the bases, the HUD and the check images. sRGB hex.
 //
-// A unit's paint belongs to its kind, not to its side: the sides are told apart by recognition markings, as
-// real armies do (a panel on the roof with the side's emblem, a band round the turret, the pennant: the
-// models' _part 6 in the side's `accent`), and on screen by the `mark` colour (rings, meters, pips, edge markers).
+// A unit's paint belongs to its kind, not to its side. The sides are told apart by their players' logos
+// (src/ui/logos.js: an emblem and a colour, painted on every unit as a decal), and on screen by the logo colour's
+// `mark` (rings, meters, pips, edge markers, the banner). There are no team-coloured panels or bands on the models;
+// only the pennant and the base's flag (the models' _part 6) take the logo colour.
 //
-// SIDES, per side:
-//   team, place  the opening banner's name ("Blue · west bay", src/ui/moments.js)
+// SIDES, per side (from logos.js DEFAULT_LOGOS until a player's own logo comes with their profile, issue #124):
+//   team, place  the opening banner's name ("Blue · west bay", src/ui/moments.js): the logo colour's name
 //   mark         SIDE_COLOR: the rings, point marks, meters, pips and edge markers (written to the screen as
-//                it is). West sky blue, east off-white: apart in lightness as well as hue (tests/sides.test.js
-//                keeps a luminance ratio for colour-blind players), and off SELECT_COLOR's yellow,
-//                TARGET_COLOR's orange and the refused red
-//   accent       the recognition colour of the models' _part 6 (the roof panel, the turret band, the pennant,
-//                the Hare's bonnet panel, the base's flag): sky blue and a warm off-white. The marks are the same
-//                two colours tuned for the screen: a deeper blue and a neutral off-white, because a warm white sits
-//                too near the selection yellow for a blue-blind (tritan) player (tests/kit_tokens.test.js)
-//   emblem       the cell of the emblem atlas drawn on the roof panel (assets/models/tank_emblems.png,
-//                tools/blender/kit/paint_mask.py bake_emblems): 0 an anchor (west), 1 a mountain peak (east).
-//                The shape, not only the colour, tells the sides apart
+//                it is): the logo colour's `mark`. The defaults, sky blue and off-white, are apart in lightness as
+//                well as hue (tests/sides.test.js, tests/kit_tokens.test.js keep it for colour-blind players)
+//   accent       the logo colour itself: the pennant and the base's flag (_part 6)
+//   logo         the resolved logo (logos.js resolveLogo): {emblem: the atlas cell, emblemId, colour: the palette entry}
 //   camo         the camo scheme of the CAMO_KINDS (the Bison, the Jackal, the Scorpion; tools/blender/kit/tanks.py):
 //                [base, second, third] tone, all three "green tank" tones. West a NATO-like three-tone (olive
 //                green, dark earth brown, near-black green), east olive with sand stripes and a darker olive.
@@ -27,17 +22,25 @@
 //   salvage  the Mule: an olive cab and hull, a steel-grey load bed, the crane in yellow (its black-yellow hazard
 //            stripes are mask lines, paint_mask.py)
 //   buggy    the Hare: bare galvanised steel all over (the roll cage is dark metal, the seats canvas: model colours);
-//            its one coloured panel, the bonnet, is a _part 6 plate in the side's accent; the third tone is the dark
-//            board under its tactical numbers (paint_mask.py PLATE_R), as the off-white would not read on bare steel
+//            the third tone is the dark board under its tactical numbers (paint_mask.py PLATE_R), as the off-white
+//            would not read on bare steel
 // FITTINGS: the stowage boxes, racks, bags and jerrycans of every unit: canvas khaki, not team coloured.
 // BUILDING_PAINT: the bases' and structures' walls: a neutral olive concrete (the team shows by the flag).
-// STENCIL: the off-white of the two-digit tactical numbers; EMBLEM_INK: the emblem's ink on the recognition panel.
-// tools/blender/kit/tanks.py reads this file for its check images.
+// STENCIL: the off-white of the two-digit tactical numbers.
+// tools/blender/kit/tanks.py reads this file (and logos.js) for its check images.
 
-export const SIDES = [
-  { team: 'Blue', place: 'west bay', mark: '#38a6ee', accent: '#4fb8f5', emblem: 0, camo: ['#59632f', '#5c4a33', '#262b20'] },
-  { team: 'White', place: 'east massif', mark: '#eef0f3', accent: '#ece6d6', emblem: 1, camo: ['#5f6433', '#ad9a6b', '#3d4327'] },
-];
+import { DEFAULT_LOGOS, resolveLogo } from './logos.js';
+
+const PLACES = ['west bay', 'east massif'];
+const CAMO = [['#59632f', '#5c4a33', '#262b20'], ['#5f6433', '#ad9a6b', '#3d4327']];
+
+/** One side's entry for logo {emblem, colour} (ids). */
+export function sideOf(side, logo = DEFAULT_LOGOS[side]) {
+  const l = resolveLogo(logo, side);
+  return { team: l.colour.name, place: PLACES[side], mark: l.colour.mark, accent: l.colour.hex, logo: l, camo: CAMO[side] };
+}
+
+export const SIDES = [sideOf(0), sideOf(1)];
 
 export const SIDE_COLOR = SIDES.map((s) => s.mark);
 
@@ -53,7 +56,6 @@ export const KIND_PAINT = {
 export const FITTINGS = '#857a55';
 export const BUILDING_PAINT = '#7c7b68';
 export const STENCIL = '#ebe7da';
-export const EMBLEM_INK = '#1c2117';
 
 /** A unit's (or a building's: kind null) three tones and fittings for side `side`: {paint, tones: [second, third], fittings, accent, camo}. */
 export function paintOf(kind, side = 0) {
