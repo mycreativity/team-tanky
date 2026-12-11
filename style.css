@@ -925,6 +925,13 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #match-hud .pip-heavy { width: 9px; height: 9px; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
+/* issue #138: 20 pips a side, narrow screens (a phone in landscape, 844 px): smaller pips and gap so the plate, which grows leftwards from the menu button, stays on the screen */
+@media (max-width: 900px) {
+  #match-hud .force { gap: 1px 2px; }
+  #match-hud .pip-light { width: 4px; height: 4px; }
+  #match-hud .pip-heavy { width: 6px; height: 6px; }
+  #match-hud .pip-buggy { width: 3px; height: 3px; }
+}
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
