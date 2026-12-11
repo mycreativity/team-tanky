@@ -20,7 +20,7 @@ export const KINDS = {
   // The Beetle (issue #139): a mortar truck. `indirect`: it lobs shells over cover at a target it sees, never inside RULES.mortar.minRange (src/sim/combat.js).
   mortar:  { class: 'vehicle', gun: 'mortar', buyAt: 'hq', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true },
   // The Lynx (issue #150): a cheap tracked light tank from the HQ, the mini Bison. It does not fell pines.
-  lynx:    { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 7, engine: 'heavy', shot: 'light', model: false },
+  lynx:    { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 7, engine: 'heavy', shot: 'light' },
   artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
 };
 // The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.

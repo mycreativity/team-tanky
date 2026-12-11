@@ -169,7 +169,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 3.0, H: 1.1, gun: 2.6 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
+const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, lynx: { L: 5.0, W: 2.64, H: 0.82, gun: 2.75 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
 
 /** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
@@ -177,7 +177,7 @@ export function tankModelNames() {
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `tank_<kind>_mask` for the kinds with one. */
-const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'artillery'];
+const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'lynx', 'artillery'];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => `tank_${k}_mask`);
 }

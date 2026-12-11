@@ -17,13 +17,13 @@ test('the Lynx is an HQ kind with the spec values', () => {
   assert.equal(KINDS.lynx.gun, 'cannon');
   assert.equal(KINDS.lynx.engine, 'heavy');
   assert.equal(KINDS.lynx.shot, 'light');
-  assert.equal(KINDS.lynx.model, false);
+  assert.notEqual(KINDS.lynx.model, false, 'its model is built (tank_lynx, #151)');
   assert.ok(!KINDS.lynx.fells, 'it does not fell pines');
   assert.equal(UNIT_NAMES.lynx, 'Lynx');
   const r = RULES.lynx;
   assert.deepEqual(
     [r.hp, r.speedFactor, r.range, r.damage, r.reload, r.shellSpeed, r.uphillK, r.waterFactor, r.crater, r.turretRate, r.bodyRadius, r.muzzleForward, r.muzzleHeight],
-    [90, 1.15, 48, 20, 1.8, 100, 1.4, 1, 1.0, 1.5, 2.8, 3.2, 2.0]);
+    [90, 1.15, 48, 20, 1.8, 100, 1.4, 1, 1.0, 1.5, 2.8, 3.68, 1.64]); // bodyRadius and the muzzle measured on tank_lynx (#151)
   assert.equal(RULES.cost.lynx, 90000);
   assert.equal(RULES.buildTime.lynx, 8);
   assert.equal(RULES.vision.lynx, 60);

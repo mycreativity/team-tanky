@@ -13,7 +13,7 @@
 //                well as hue (tests/sides.test.js, tests/kit_tokens.test.js keep it for colour-blind players)
 //   accent       the logo colour itself: the pennant and the base's flag (_part 6)
 //   logo         the resolved logo (logos.js resolveLogo): {emblem: the atlas cell, emblemId, colour: the palette entry}
-//   camo         the camo scheme of the CAMO_KINDS (the Bison, the Jackal, the Scorpion, the Beetle; tools/blender/kit/tanks.py):
+//   camo         the camo scheme of the CAMO_KINDS (the Bison, the Jackal, the Scorpion, the Beetle, the Lynx; tools/blender/kit/tanks.py):
 //                [base, second, third] tone, all three "green tank" tones. West a NATO-like three-tone (olive
 //                green, dark earth brown, near-black green), east olive with sand stripes and a darker olive.
 //                On a level the tones lean a little towards its ground with a contrast floor (src/render/
@@ -45,7 +45,7 @@ export const SIDES = [sideOf(0), sideOf(1)];
 export const SIDE_COLOR = SIDES.map((s) => s.mark);
 
 /** The kinds that wear a side's camo scheme (tanks.py CAMO_KINDS). */
-export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar'];
+export const CAMO_KINDS = ['heavy', 'light', 'artillery', 'mortar', 'lynx'];
 
 /** The other kinds' paint: [paint (R 0), second tone (R 128), third tone (R 255)]. */
 export const KIND_PAINT = {

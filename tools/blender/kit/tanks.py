@@ -237,16 +237,16 @@ OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
-KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_artillery"]
+KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
 LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
-          "tank_artillery": (4000, 800)}
-CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar"}  # the Bison, the Jackal, the Scorpion, the Beetle: the kinds with camo
+          "tank_lynx": (4000, 800), "tank_artillery": (4000, 800)}
+CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar", "tank_lynx"}  # the Bison, the Jackal, the Scorpion, the Beetle, the Lynx: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
 MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
-PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_mortar", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
+PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_mortar", "tank_lynx", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
 PAINTED = (P_HULL, P_TURRET, P_GUN)
@@ -523,6 +523,13 @@ SPECS = {
         "turret_x": 0.0, "turret_h": 0.1, "gun_x": -0.22, "gun_z": 0.32,
         "barrel": MORT_TUBE[0] * math.cos(MORT_TUBE[2]), "rise": MORT_TUBE[0] * math.sin(MORT_TUBE[2]), "antenna": 1.3,
     },
+    # the light tank "Lynx" (issue #140): the turret ring on the origin (the hull built LYNX_DX forward of it), so the sim's muzzle
+    # (muzzleForward along the turret from the unit's centre) is the barrel's tip at any turret heading
+    "tank_lynx": {
+        "length": 5.0, "width": 2.64, "deck": 1.32,
+        "turret_x": 0.0, "turret_h": 0.62, "gun_x": 0.93, "gun_z": 0.32, "barrel": 2.75,
+        "antenna": 1.3,
+    },
     # the crane: the jib's hook (the muzzle) hangs `rise` above the mantlet, `barrel` ahead of it
     "tank_salvage": {
         "length": 6.2, "width": 3.2, "deck": 1.3,
@@ -728,26 +735,48 @@ def heavy_turret_outline():
     return [(1.32, 0.0)] + half + [(-1.94, 0.0)] + [(x, -y) for x, y in reversed(half)]
 
 
+def wedge_turret_shell(g, tx, z0, z1, b, pt, sx=1.0, sy=1.0):
+    """The Bison's turret (heavy_turret_outline scaled `sx` along x and `sy` along y, about the ring at x `tx`) as one loft
+    from `z0` to `z1`: an undercut foot, the vertical sides, the wedge's roof sloping down to two tips beside the mantlet's
+    recess (its front pulled back 0.98 sx at the tips), the roof and the foot bevelled `b` (soft). Shared by the Bison and
+    the Lynx (its smaller cousin, the same angular face). Returns the scaled outline."""
+    outline = [(sx * x, sy * y) for x, y in heavy_turret_outline()]
+    x_w, span = 0.9 * sx, 1.08 * sx  # the wedge plates start at x_w, reach their tips span further on
+
+    def plan(wedge):
+        """The outline with the wedge's front pulled back by `wedge` at its tips (its roof slopes
+        down to them)."""
+        return [(x - wedge * (x - x_w) / span if x > x_w else x, y) for x, y in outline]
+
+    def ring(z, pts, grow=0.0):
+        return [Vector((tx + x, y, z)) for x, y in offset2d(pts, grow)]
+
+    flat, top = plan(0.0), plan(0.98 * sx)
+    sections = [ring(z0, flat, -b), ring(z0 + b, flat), ring(z1 - b, top, -0.02), ring(z1, top, -b - 0.02)]
+    loft_bands(g, sections, P_TURRET, pt, soft=(0, 2))
+    return outline
+
+
+def wedge_side_logos(g, tx, outline, z0, z1, b, xl, zc, size, pt):
+    """A logo plate `size` square on both long sides of a wedge_turret_shell (from its `outline`), centred `xl` from the
+    ring along x and `zc` up: the side's face there is the outline's long edge, leaning in 2 cm from the foot's ring to the
+    roof's."""
+    (ax, ay), (bx, by) = outline[3], outline[4]
+    lean = 0.02 / (z1 - z0 - 2 * b)
+    y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
+    for side in (1, -1):
+        # the face's normal: off +-y by the outline edge's angle in plan, tilted up by the lean
+        logo_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), size, P_TURRET, pt)
+
+
 def heavy_turret(s, far, ring_p):
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
     z0, z1 = deck + 0.02, deck + h
-    outline = heavy_turret_outline()
     b = 0.08  # the bevel round the roof and the foot
-
-    def plan(wedge):
-        """The outline with the wedge's front pulled back by `wedge` at its tips (its roof slopes
-        down to them)."""
-        return [(x - wedge * (x - 0.9) / 1.08 if x > 0.9 else x, y) for x, y in outline]
-
-    def ring(z, pts, grow=0.0):
-        return [Vector((tx + x, y, z)) for x, y in offset2d(pts, grow)]
-
     # one loft: an undercut foot, the vertical sides, the wedge's sloping roof, the bevelled roof
-    flat, top = plan(0.0), plan(0.98)
-    sections = [ring(z0, flat, -b), ring(z0 + b, flat), ring(z1 - b, top, -0.02), ring(z1, top, -b - 0.02)]
-    loft_bands(g, sections, P_TURRET, pt, soft=(0, 2))
+    outline = wedge_turret_shell(g, tx, z0, z1, b, pt)
     _, gun_p, _ = pivots(s)
     # the mantlet in the wedge's recess, round the gun's root
     if far:
@@ -769,14 +798,7 @@ def heavy_turret(s, far, ring_p):
     # #111 (the owner): the side's logo big on the turret: on the roof behind the hatches (kept on the far model) and on
     # both sides between the side boxes and the cheeks; the number is on the glacis (heavy_hull)
     logo_plate(g, (tx - 1.22, 0.0, z1), UP, 1.1, P_TURRET, pt, right=(0.0, -1.0, 0.0))
-    # the side's face there is the outline's long edge, leaning in 2 cm from the foot's ring to the roof's
-    (ax, ay), (bx, by) = outline[3], outline[4]
-    lean = 0.02 / (z1 - z0 - 2 * b)
-    xl, zc = 0.18, z0 + 0.4
-    y_face = ay + (by - ay) * (xl - ax) / (bx - ax) - 0.02 * (zc - z0 - b) / (z1 - z0 - 2 * b)
-    for side in (1, -1):
-        # the face's normal: off +-y by the outline edge's angle in plan, tilted up by the lean
-        logo_plate(g, (tx + xl, side * y_face, zc), ((by - ay) / (ax - bx), side, lean), 0.58, P_TURRET, pt)
+    wedge_side_logos(g, tx, outline, z0, z1, b, 0.18, z0 + 0.4, 0.58, pt)
     if far:
         return g
     # the commander's sight (a tall box, front left), the gunner's sight (right), two hatches
@@ -1891,6 +1913,194 @@ def mort_gun(s, far, gun_p):
 
 
 # ---------------------------------------------------------------------------
+# Lynx: a light tracked tank, the Bison's lighter cousin (issue #140)
+# ---------------------------------------------------------------------------
+
+# The turret ring stands on the origin (the sim turns the muzzle about the unit's centre, so the flame leaves the barrel's
+# tip at any turret heading) and the hull is built LYNX_DX forward of it: the turret sits a little back on the hull, as on
+# the sheet. Running gear (x, z, r in the side plane): four road wheels on trailing arms, the raised front idler, the rear
+# drive sprocket; the belt's inner face wraps them, its pads touch the ground (z = 0)
+LYNX_DX = 0.25
+LYNX_BELT_Z = shapes.TRACK_THICK + shapes.TRACK_PAD
+LYNX_ROAD_R = 0.3
+LYNX_ROAD_SIDES = 11  # the road wheels' sides (near)
+LYNX_ROAD = [(LYNX_DX + 1.35 - 0.9 * i, LYNX_BELT_Z + LYNX_ROAD_R, LYNX_ROAD_R) for i in range(4)]
+LYNX_IDLER = (LYNX_DX + 2.1, 0.55, 0.18)
+LYNX_SPROCKET = (LYNX_DX - 2.08, 0.62, 0.24)
+LYNX_TRACK_W, LYNX_TRACK_Y = 0.42, 1.07  # belt width, centre line (|y|): narrow tracks
+LYNX_LOW_W = 0.78  # the lower hull's half width between the tracks
+LYNX_ARM_Y = 0.84  # the suspension arms' centre plane (|y|), between the lower hull and the road wheels' inner faces
+LYNX_GLACIS = ((1.45, 1.29), (2.3, 0.98))  # hull-relative (x, top z) where the glacis starts (after its chamfer) and ends
+LYNX_BASKET = (-1.12, -1.5, 0.68, 0.14, 0.5)  # the turret's rear basket: x from, x to (from the ring), half width, floor and rail z above the turret foot
+
+
+def lynx_glacis_z(x):
+    """The glacis' top z at hull-relative x (one plane from LYNX_GLACIS's first point to its second)."""
+    (xa, za), (xb, zb) = LYNX_GLACIS
+    return za + (zb - za) * (x - xa) / (xb - xa)
+
+
+def lynx_hull_sections(far):
+    """The hull as one loft along x (rear to nose, hull-relative x; built LYNX_DX forward): a slim T-shaped section (the narrow
+    lower hull between the tracks, high off the ground; thin fenders over the tracks; the upper hull's sides sloping in to the
+    deck; the top edges chamfered 5 cm), a short chamfer ring at the rear plate's top, the belly rising to the rear plate,
+    the flat deck, a chamfer into the long glacis (one plane), the belly rising to the nose under it, and the fenders
+    dropping over the idler. Rows: (x, belly z, fender underside z, fender top z, top z, fender half width, deck half
+    width). Far: without the rear chamfer ring and the ring where the belly starts to rise."""
+    hw_low, b = LYNX_LOW_W, 0.05
+    rows = [
+        (-2.46, 0.62, 0.98, 1.04, 1.25, 1.28, 1.06),  # the rear plate's top edge
+        (-2.4, 0.56, 0.98, 1.04, 1.32, 1.32, 1.1),
+        (-1.95, 0.46, 0.98, 1.04, 1.32, 1.32, 1.1),   # the belly rises to the rear plate
+        (1.33, 0.46, 0.98, 1.04, 1.32, 1.32, 1.1),    # the deck's front edge
+        (LYNX_GLACIS[0][0], 0.46, 0.98, 1.04, LYNX_GLACIS[0][1], 1.32, 1.1),  # chamfer into the glacis
+        (1.85, 0.46, 0.93, 0.98, lynx_glacis_z(1.85), 1.32, 1.09),  # the belly starts to rise to the nose
+        (LYNX_GLACIS[1][0], 0.6, 0.84, 0.89, LYNX_GLACIS[1][1], 1.32, 1.08),  # the glacis meets the nose plate
+        (2.5, 0.74, 0.84, 0.885, 0.94, 1.26, 1.02),   # the nose
+    ]
+    if far:
+        rows = [rows[k] for k in (1, 2, 3, 4, 6, 7)]
+    sections = []
+    for x, z_lo, z_sp, z_f, z_top, w, wt in rows:
+        half = [(hw_low, z_lo), (hw_low, z_sp), (w, z_sp), (w, z_f), (wt, z_top - b), (wt - b, z_top)]
+        ring_ = [(0.0, z_lo)] + half + [(0.0, z_top)] + [(-y, z) for y, z in reversed(half)]
+        sections.append([Vector((LYNX_DX + x, y, z)) for y, z in ring_])
+    # ring vertices: 0 belly centre, 1-6 the +y half, 7 the top centre, 8-13 the -y half; the chamfer bands (5-6, 8-9)
+    # round, every other lengthwise edge sharp
+    return sections, {0, 1, 2, 3, 4, 7, 10, 11, 12, 13}
+
+
+def lynx_hull(s, far):
+    g = Geo()
+    pt = paint()
+    dx = LYNX_DX
+    sections, crease = lynx_hull_sections(far)
+    loft_bands(g, sections, P_HULL, pt, soft=() if far else (0, 3), crease=crease)
+    # the tracks: a narrow belt round the wheels, open to the side (no skirts: the wheels, the arms and the belly's height
+    # show); links on the run below the fenders
+    circles = [LYNX_IDLER, LYNX_SPROCKET] + LYNX_ROAD
+    if far:
+        drop = shapes.TRACK_PAD  # no pads: the belt itself stands on the ground
+        circles = [(x, z - drop, r) for x, z, r in circles]
+    path = convex_path(circles, TAU / (6 if far else 10))
+    for side in (1, -1):
+        y = side * LYNX_TRACK_Y
+        shapes.track_run(g, path, LYNX_TRACK_W, 0.28, P_TRACK, track_shader, links=not far, y=y, pads_below=0.5)
+        ax = Vector((0.0, side, 0.0))
+        idler, sprocket, road = circles[0], circles[1], circles[2:]
+        for x, z, r in road:  # far: each wheel just its outer face, an 8-sided disc
+            shapes.wheel(g, (x, y, z), ax, r, 0.3, 8 if far else LYNX_ROAD_SIDES, P_TRACK, road_wheel_shader(x, z, r, HUB),
+                         rim=0.78, hub=0.3, face_only=far)
+        x, z, r = idler
+        shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.6, hub=0.35, face_only=far)
+        x, z, r = sprocket
+        shapes.wheel(g, (x, y, z), ax, r, 0.3, 8, P_TRACK, wheel_shader(METAL), rim=0.85, hub=0.4, face_only=far)
+    # #111: the tactical number big on the glacis (read from the rear, facing up for the game camera) and on the rear plate
+    gx = 1.88
+    nrm = (LYNX_GLACIS[0][1] - LYNX_GLACIS[1][1], 0.0, LYNX_GLACIS[1][0] - LYNX_GLACIS[0][0])
+    number_plate(g, (dx + gx, 0.0, lynx_glacis_z(gx)), nrm, 0.42, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    number_plate(g, (dx + (-2.4 if far else -2.46), 0.0, 0.94), (-1.0, 0.0, 0.0), 0.26, P_HULL, pt)  # far: no rear chamfer ring
+    if far:
+        return g
+    # the suspension: a trailing arm from a pivot on the lower hull, ahead of each road wheel, back down to its hub (the
+    # sheet's arms, seen between the wheels), a pivot boss
+    steel = metal(METAL)
+    for side in (1, -1):
+        y = side * LYNX_ARM_Y
+        for x, z, r in LYNX_ROAD:
+            pivot = (x + 0.36, y, z + 0.2)
+            board(g, (x, y, z), pivot, 0.11, 0.07, (0.0, 1.0, 0.0), P_TRACK, steel)
+            box_at(g, pivot, (0.12, 0.1, 0.12), P_TRACK, steel)
+    # lamps: headlamps on the fenders' fronts, red lamps on the rear plate; tow hooks on the nose, a towing bar at the rear
+    for side in (1, -1):
+        box_at(g, (dx + 2.34, side * 1.16, 0.94), (0.14, 0.16, 0.11), P_METAL, glow(LAMP))
+        box_at(g, (dx - 2.475, side * 1.0, 1.12), (0.04, 0.16, 0.08), P_METAL, glow(REAR_LAMP))
+        box_at(g, (dx + 2.53, side * 0.55, 0.82), (0.08, 0.1, 0.12), P_METAL, steel)
+    box_at(g, (dx - 2.5, 0.0, 0.7), (0.08, 0.9, 0.1), P_METAL, steel)
+    return g
+
+
+def lynx_turret(s, far, ring_p):
+    """The Bison's turret smaller (wedge_turret_shell at 0.6 x 0.62): low, the same wedge face; a mantlet; a commander's
+    cupola and a loader's hatch, a sight; a mesh basket on the rear with one bag in it; one whip antenna."""
+    g = Geo()
+    tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
+    pt = paint(grime=0.0, ao_lo=0.5)
+    z0, z1 = deck + 0.02, deck + h
+    b = 0.06
+    outline = wedge_turret_shell(g, tx, z0, z1, b, pt, sx=0.6, sy=0.62)
+    _, gun_p, _ = pivots(s)
+    if far:
+        box_at(g, (gun_p.x + 0.07, 0.0, gun_p.z), (0.36, 0.42, 0.3), P_TURRET, pt)
+    else:
+        shapes.bevel_box(g, (gun_p.x + 0.07, 0.0, gun_p.z), (0.36, 0.42, 0.3), P_TURRET, pt, bevel=0.05)
+    # the mesh basket across the bustle: a floor, dark mesh walls (back and sides) and lighter top rails, open at the top;
+    # one canvas bag in it, standing a little above the rails
+    xa, xb, hw, zf, zr = LYNX_BASKET
+    fit = paint(grime=0.0, ao_lo=0.5)
+    mesh = metal(hexc("#4e5354"), ao_lo=0.6)
+    rail = metal(METAL_LIGHT, ao_lo=0.6)
+    xm, xl = tx + (xa + xb) / 2, xa - xb
+    if far:
+        box_at(g, (xm, 0.0, z0 + (zf + zr) / 2), (xl, 2 * hw, zr - zf), P_METAL, mesh)
+        box_at(g, (xm + 0.02, 0.12, z0 + zr + 0.03), (0.26, 0.62, 0.06), P_FIT, fit)
+    else:
+        # the floor; the walls open: posts (seven across the back, two more along each side), a rail half way up and
+        # one round the top (seen through, so it reads as a basket, not a box)
+        box_at(g, (xm, 0.0, z0 + zf), (xl, 2 * hw, 0.03), P_METAL, mesh)
+        wall, xr = zr - zf, tx + xb + 0.0125
+        for k in range(7):
+            box_at(g, (xr, -hw + 0.0125 + k * (2 * hw - 0.025) / 6, z0 + zf + wall / 2), (0.025, 0.025, wall), P_METAL, mesh)
+        for side in (1, -1):
+            for k in (1, 2):
+                box_at(g, (tx + xb + k * xl / 3, side * (hw - 0.0125), z0 + zf + wall / 2), (0.025, 0.025, wall), P_METAL, mesh)
+            for zz, th in ((zf + wall / 2, 0.025), (zr, 0.035)):
+                box_at(g, (xm, side * (hw - 0.0125), z0 + zz), (xl + 0.03, th, th), P_METAL, rail if th > 0.03 else mesh)
+        for zz, th in ((zf + wall / 2, 0.025), (zr, 0.035)):
+            box_at(g, (xr, 0.0, z0 + zz), (th, 2 * hw, th), P_METAL, rail if th > 0.03 else mesh)
+        shapes.bevel_box(g, (xm + 0.02, 0.12, z0 + zf + 0.2), (0.3, 0.68, 0.4), P_FIT, fit, bevel=0.08)
+    # one whip antenna at the back left corner (kept on the far model: it sets its height)
+    whip(g, tx - 0.86, 0.56, z1, s["antenna"])
+    # #111: the side's logo on the roof behind the hatches (kept far) and on both sides; the number is on the glacis
+    logo_plate(g, (tx - 0.76, -0.06, z1), UP, 0.5, P_TURRET, pt, right=(0.0, -1.0, 0.0))
+    wedge_side_logos(g, tx, outline, z0, z1, b, -0.12, z0 + 0.3, 0.34, pt)
+    if far:
+        return g
+    # the commander's cupola (left) and the loader's flat hatch (right), a sight box at the front left
+    shapes.wheel(g, (tx - 0.22, 0.32, z1 + 0.05), UP, 0.22, 0.1, 10, P_TURRET, pt, rim=0.8, hub=0.45)
+    shapes.wheel(g, (tx - 0.22, -0.32, z1 + 0.02), UP, 0.18, 0.04, 10, P_TURRET, pt, rim=0.82, hub=0.45)
+    shapes.bevel_box(g, (tx + 0.3, 0.5, z1 + 0.08), (0.24, 0.18, 0.16), P_TURRET, pt, bevel=0.03)
+    box_at(g, (tx + 0.425, 0.5, z1 + 0.1), (0.02, 0.12, 0.06), P_METAL, glow(GLASS))
+    return g  # the hatch rims are painted in the mask (paint_mask._lynx_marks)
+
+
+def lynx_gun(s, far, gun_p):
+    """A slim medium gun: a tapered root out of the mantlet, a thin barrel (about 0.6 of the Bison's), a fume extractor past
+    half way and a collar at the muzzle."""
+    g = Geo()
+    pt = paint(grime=0.0, ao_lo=0.55)
+    z = gun_p.z
+    x0 = gun_p.x - 0.05
+    tip = gun_p.x + s["barrel"]
+    if far:
+        shapes.tube(g, (x0, 0.0, z), (x0 + 0.42, 0.0, z), 0.1, 6, P_GUN, pt)
+        shapes.tube(g, (x0 + 0.42, 0.0, z), (tip, 0.0, z), 0.075, 6, P_GUN, pt)
+        return g
+    n = 10
+
+    def rings(x_r):
+        return [[Vector((x, math.cos(TAU * i / n) * r, z + math.sin(TAU * i / n) * r)) for i in range(n)] for x, r in x_r]
+
+    shapes.loft(g, rings([(x0, 0.115), (x0 + 0.34, 0.1), (x0 + 0.45, 0.075)]), P_GUN, pt, crease=set())
+    shapes.tube(g, (x0 + 0.43, 0.0, z), (tip, 0.0, z), 0.068, n, P_GUN, pt)
+    fume = x0 + (tip - x0) * 0.55
+    shapes.loft(g, rings([(fume - 0.2, 0.07), (fume - 0.12, 0.1), (fume + 0.12, 0.1), (fume + 0.18, 0.07)]), P_GUN, pt,
+                close_ends=False, crease=set())
+    shapes.loft(g, rings([(tip - 0.16, 0.07), (tip - 0.13, 0.083), (tip, 0.083)]), P_GUN, pt, crease=set())
+    return g
+
+
+# ---------------------------------------------------------------------------
 # Salvage: a tracked recovery tank with a crane
 # ---------------------------------------------------------------------------
 
@@ -2196,6 +2406,7 @@ BUILDERS = {
     "tank_salvage": (salvage_hull, salvage_crane, salvage_jib),
     "tank_buggy": (buggy_hull, buggy_turret, buggy_gun),
     "tank_mortar": (mort_hull, mort_turntable, mort_gun),
+    "tank_lynx": (lynx_hull, lynx_turret, lynx_gun),
     "tank_artillery": (arty_hull, arty_turntable, arty_pod),
 }
 EXTRA = {"tank_artillery": ARTY_LEGS}  # kinds with more nodes: name -> (x, side), children of hull (the legs)
@@ -2370,6 +2581,7 @@ SHEET_VIEWS = {
     "tank_salvage": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_buggy": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_mortar": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
+    "tank_lynx": [(212, 30), (180, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_artillery": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
 }
 
@@ -2430,7 +2642,8 @@ def render_checks(cam, kinds):
               ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4),
               ("tank_buggy", -4, -9, 0.7), ("tank_buggy", 6, 12, math.pi - 0.6),
               ("tank_artillery", -1, -2, 0.15), ("tank_artillery", 15, 13, math.pi - 0.2),
-              ("tank_mortar", -9, 12, 0.3), ("tank_mortar", 22, -12, math.pi + 0.2)]
+              ("tank_mortar", -9, 12, 0.3), ("tank_mortar", 22, -12, math.pi + 0.2),
+              ("tank_lynx", -24, 8, 0.2), ("tank_lynx", 8, -12, math.pi - 0.3)]
     for far in (False, True):
         objs = []
         for i, (kind, x, y, yaw) in enumerate(layout):
@@ -2448,7 +2661,7 @@ def kind_tones(kind, side=0):
     text = open(os.path.join(kit.ROOT, "src", "ui", "sides.js"), encoding="utf-8").read()
     short = kind.replace("tank_", "")
     m = re.search(r"\s%s: \['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]" % short, text)
-    if m and short not in ("heavy", "light", "artillery", "mortar"):
+    if m and short not in ("heavy", "light", "artillery", "mortar", "lynx"):
         return tuple(hexc(h) for h in m.groups())
     if kind in CAMO_KINDS:
         rows = re.findall(r"\['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]", text.split("const CAMO = ")[1].split(";")[0])

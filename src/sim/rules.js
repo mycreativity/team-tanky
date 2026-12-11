@@ -40,8 +40,9 @@ export const RULES = {
   // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. Measured on tank_mortar (tools/blender/kit/tanks.py): the
   // turntable stands on the unit's centre, so muzzleForward and muzzleHeight are the tube's mouth at any turret heading; bodyRadius covers the bumper.
   mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.9, turretRate: 1.5, muzzleForward: 0.73, muzzleHeight: 3.33, crater: 0.9, uphillK: 1.8, waterFactor: 1 },
-  // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. bodyRadius, muzzleForward and muzzleHeight are placeholders until its model.
-  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.2, muzzleHeight: 2.0, crater: 1.0, uphillK: 1.4, waterFactor: 1 },
+  // The Lynx (issue #150): a cheap tracked light tank, the mini Bison. Measured on tank_lynx (tools/blender/kit/tanks.py): the turret ring
+  // stands on the unit's centre, so muzzleForward and muzzleHeight are the barrel's tip at any turret heading; bodyRadius reaches the nose plate.
+  lynx: { hp: 90, speedFactor: 1.15, range: 48, damage: 20, reload: 1.8, shellSpeed: 100, bodyRadius: 2.8, turretRate: 1.5, muzzleForward: 3.68, muzzleHeight: 1.64, crater: 1.0, uphillK: 1.4, waterFactor: 1 },
   // The Scorpion (story 01; src/sim/artillery.js): manual rocket artillery. It fires only on a fire order at a ground point its side sees
   // right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
   // (long range only: beyond every vision radius, the Hare's 85 m, and every direct-fire range, the Bison's 55 m) out to `range` 1000 m,
