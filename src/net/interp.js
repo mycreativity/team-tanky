@@ -52,35 +52,68 @@ const lerp = (a, b, f) => a + (b - a) * f;
  *   `snap` {t, tanks: [{id, side, kind, x, z, heading, turret, hp, mud}]} (decodeSnap's tanks)
  */
 export function createSnapshotBuffer({
-  delay = INTERP_DELAY, maxExtrapolate = MAX_EXTRAPOLATE, gap = SNAP_GAP, keep = 40, window = 45,
+  delay = INTERP_DELAY, maxExtrapolate = MAX_EXTRAPOLATE, gap = SNAP_GAP, keep = 40, window = 45, pooled = true,
 } = {}) {
-  let snaps = []; // {t, arrival, tanks: Map(id -> tank)}, oldest first
+  let snaps = []; // {t, arrival, tanks: Map(id -> tank), list: the same tanks as an array}, oldest first
   let offsets = []; // arrival - t of the last `window` snapshots
-  let lastRender = -Infinity;
+  const last = new Float64Array(1).fill(-Infinity); // the last render time; in an array so that writing it boxes no number (a closure variable would)
+  // Issue #118: sample() allocates nothing in steady state. Its result array and the unit objects in it are reused from
+  // frame to frame (a unit by tank id, dropped from the pool when the tank is gone): read them within the frame, copy
+  // what is needed later (online_view.js keeps a wreck's turret as a number for this reason). `pooled: false` makes a new
+  // array and new objects every call, the old behaviour (the tests compare the two).
+  const pool = new Map(); // id -> {u, gen}
+  const out = [];
+  let gen = 0;
+  /** The unit object to fill for tank `id` this sample: its pooled one, or null (a new object) when not pooled. */
+  function slot(id) {
+    if (!pooled) return null;
+    let e = pool.get(id);
+    if (!e) { e = { u: blankUnit(), gen }; pool.set(id, e); }
+    e.gen = gen;
+    return e.u;
+  }
+  function begin() {
+    gen++;
+    if (pooled) out.length = 0;
+    return pooled ? out : [];
+  }
+  function finish(list) {
+    if (pooled && pool.size > list.length) for (const [id, e] of pool) if (e.gen !== gen) pool.delete(id);
+    return list;
+  }
 
   function reset() {
+    pool.clear();
     snaps = [];
     offsets = [];
-    lastRender = -Infinity;
+    last[0] = -Infinity;
   }
 
   function renderTime(now) {
     if (!snaps.length) return null;
     let offset = Infinity;
     for (const o of offsets) if (o < offset) offset = o;
-    const rt = Math.max(now - offset - delay, lastRender);
-    lastRender = rt;
+    const rt = Math.max(now - offset - delay, last[0]);
+    last[0] = rt;
     return rt;
   }
 
   /** A unit between tank a (or null) and tank b at fraction f of dt seconds. */
   function between(a, b, f, dt) {
-    if (!a) return unit(b, b.x, b.z, b.heading, b.turret, b.hp, b.mud, 0);
+    const u = slot(b.id) ?? blankUnit();
+    if (!a) return setUnit(u, b, b.x, b.z, b.heading, b.turret, b.hp, b.mud, 0, b.unfold ?? 0);
+    // Written straight into the unit (no call with a dozen numbers: those get boxed, a heap number each, when the call is not inlined).
+    const g = Math.min(f, 1);
+    const heading = lerpAngle(a.heading, b.heading, f);
+    u.x = a.x + (b.x - a.x) * f; u.z = a.z + (b.z - a.z) * f; u.heading = heading;
+    u.turret = lerpAngle(a.turret, b.turret, f);
+    u.hp = a.hp + (b.hp - a.hp) * g; u.mud = a.mud + (b.mud - a.mud) * g;
+    u.speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
+    const au = a.unfold ?? 0;
+    u.unfold = Math.min(1, Math.max(0, au + ((b.unfold ?? 0) - au) * g)); // the Scorpion's legs and pod (story 01)
+    u.prevX = u.x; u.prevZ = u.z; u.prevHeading = heading; u.prevTurret = u.turret;
+    setStatic(u, b);
     const tow = b.tow && a.tow && a.tow.id === b.tow.id ? b.tow : null; // the same load in both: interpolate its pose
-    const x = lerp(a.x, b.x, f), z = lerp(a.z, b.z, f), heading = lerpAngle(a.heading, b.heading, f);
-    const speed = dt > 0 ? ((b.x - a.x) * Math.cos(heading) + (b.z - a.z) * Math.sin(heading)) / dt : 0;
-    const u = unit(b, x, z, heading, lerpAngle(a.turret, b.turret, f), lerp(a.hp, b.hp, Math.min(f, 1)), lerp(a.mud, b.mud, Math.min(f, 1)), speed,
-      Math.min(1, Math.max(0, lerp(a.unfold ?? 0, b.unfold ?? 0, Math.min(f, 1))))); // the Scorpion's legs and pod (story 01)
     if (tow) {
       const tx = lerp(a.tow.x, tow.x, f), tz = lerp(a.tow.z, tow.z, f), th = lerpAngle(a.tow.heading, tow.heading, f);
       u.tow = { ...tow, x: tx, z: tz, heading: th, turret: lerpAngle(a.tow.turret ?? a.tow.heading, tow.turret ?? tow.heading, f), lift: lerp(a.tow.lift ?? 1, tow.lift ?? 1, f), prevX: tx, prevZ: tz, prevHeading: th };
@@ -89,29 +122,32 @@ export function createSnapshotBuffer({
   }
 
   function sample(now) {
+    return finish(sampleInto(begin(), now));
+  }
+
+  function sampleInto(out, now) {
     const rt = renderTime(now);
-    if (rt === null) return [];
+    if (rt === null) return out;
     const n = snaps.length;
     const newest = snaps[n - 1];
     if (rt >= newest.t) { // past the newest: extrapolate a little, then hold
       const prev = n > 1 ? snaps[n - 2] : null;
       const dt = prev ? newest.t - prev.t : 0;
       const ahead = rt - newest.t;
-      if (!prev || dt <= 0 || dt > gap) return list(newest, null, 0, 0);
+      if (!prev || dt <= 0 || dt > gap) return list(out, newest, null, 0, 0);
       const held = ahead > maxExtrapolate;
-      return list(newest, prev, 1 + Math.min(ahead, maxExtrapolate) / dt, dt, held);
+      return list(out, newest, prev, 1 + Math.min(ahead, maxExtrapolate) / dt, dt, held);
     }
-    if (rt <= snaps[0].t) return list(snaps[0], null, 0, 0);
+    if (rt <= snaps[0].t) return list(out, snaps[0], null, 0, 0);
     let i = n - 2;
     while (i > 0 && snaps[i].t > rt) i--;
     const a = snaps[i], b = snaps[i + 1];
     const dt = b.t - a.t;
-    if (dt > gap) return list(b, null, 0, 0); // a stall: jump to the newer one
+    if (dt > gap) return list(out, b, null, 0, 0); // a stall: jump to the newer one
     // Interpolating from a towards b: express it as b's tanks with `a` as the start.
     const f = (rt - a.t) / dt;
-    const out = [];
-    for (const tb of b.tanks.values()) out.push(between(a.tanks.get(tb.id) ?? null, tb, f, dt));
-    for (const ta of a.tanks.values()) if (!b.tanks.has(ta.id)) out.push(between(null, ta, 0, 0)); // until b's time
+    for (let i = 0; i < b.list.length; i++) { const tb = b.list[i]; out.push(between(a.tanks.get(tb.id) ?? null, tb, f, dt)); }
+    for (let i = 0; i < a.list.length; i++) { const ta = a.list[i]; if (!b.tanks.has(ta.id)) out.push(between(null, ta, 0, 0)); } // until b's time
     return out;
   }
 
@@ -119,9 +155,9 @@ export function createSnapshotBuffer({
    * The units of snapshot `s`; with `from` (an earlier snapshot), from `from` through `s` by
    * fraction f (> 1 extrapolates). `held`: the motion has stopped, speed 0.
    */
-  function list(s, from, f, dt, held = false) {
-    const out = [];
-    for (const t of s.tanks.values()) {
+  function list(out, s, from, f, dt, held = false) {
+    for (let i = 0; i < s.list.length; i++) {
+      const t = s.list[i];
       if (!from) { out.push(between(null, t, 0, 0)); continue; }
       const u = between(from.tanks.get(t.id) ?? null, t, f, dt);
       if (held) u.speed = 0;
@@ -143,7 +179,8 @@ export function createSnapshotBuffer({
         if (snap.t >= newest.t - gap) return false;
         reset();
       }
-      snaps.push({ t: snap.t, arrival, tanks: new Map(snap.tanks.map((t) => [t.id, t])) });
+      const byId = new Map(snap.tanks.map((t) => [t.id, t]));
+      snaps.push({ t: snap.t, arrival, tanks: byId, list: Array.from(byId.values()) }); // `list`: the same tanks in the same order, for a loop that allocates no iterator
       if (snaps.length > keep) snaps.shift();
       offsets.push(arrival - snap.t);
       if (offsets.length > window) offsets.shift();
@@ -157,10 +194,25 @@ export function createSnapshotBuffer({
   };
 }
 
-function unit(t, x, z, heading, turret, hp, mud, speed, unfold = t.unfold ?? 0) {
+/** A unit with every field in place, the numbers as fractions so V8 gives them double slots it rewrites in place (a Smi slot would box a new number at the first fraction). */
+function blankUnit() {
   return {
-    id: t.id, side: t.side, kind: t.kind, serial: t.serial ?? 0, deploy: t.deploy ?? 0, unfold, x, z, heading, turret, hp, mud, speed,
-    tow: t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null, auto: t.auto ?? false, repair: t.repair ?? null, exit: t.exit ?? null, // from the newer snapshot, not interpolated
-    prevX: x, prevZ: z, prevHeading: heading, prevTurret: turret,
+    id: 0, side: 0, kind: '', serial: 0, deploy: 0, unfold: 0.5, x: 0.5, z: 0.5, heading: 0.5, turret: 0.5, hp: 0.5, mud: 0.5, speed: 0.5,
+    tow: null, auto: false, repair: null, exit: null, prevX: 0.5, prevZ: 0.5, prevHeading: 0.5, prevTurret: 0.5,
   };
+}
+
+/** The fields that come from the newer snapshot, not interpolated. */
+function setStatic(u, t) {
+  u.id = t.id; u.side = t.side; u.kind = t.kind; u.serial = t.serial ?? 0; u.deploy = t.deploy ?? 0;
+  u.tow = t.tow ? { ...t.tow, prevX: t.tow.x, prevZ: t.tow.z, prevHeading: t.tow.heading } : null; // a tow is a new object (only a salvage tank with a load): not pooled
+  u.auto = t.auto ?? false; u.repair = t.repair ?? null; u.exit = t.exit ?? null;
+}
+
+/** Every field of `u` from tank `t` held as it is (a tank only in one snapshot). */
+function setUnit(u, t, x, z, heading, turret, hp, mud, speed, unfold) {
+  u.unfold = unfold; u.x = x; u.z = z; u.heading = heading; u.turret = turret; u.hp = hp; u.mud = mud; u.speed = speed;
+  u.prevX = x; u.prevZ = z; u.prevHeading = heading; u.prevTurret = turret;
+  setStatic(u, t);
+  return u;
 }

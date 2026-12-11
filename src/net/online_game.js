@@ -183,6 +183,22 @@ export function createOnline(level, stage, terrain, models, wear, {
   let gridKey = null, hexesAt = -Infinity, pristine = null;
   const placeMatch = { level, nav: null, hqs: null, structures: [], tanks: [], wrecks: [] }; // what canPlace reads on the page (it runs no match)
   const withShape = (s) => ({ ...s, ...(STRUCTURES[s.kind] ?? NO_SHAPE), ...{ x: s.x, z: s.z } });
+  // Issue #118: the buildings with their shape, rebuilt only when the view hands out a new object for one (a message brought it);
+  // between messages the same object stays and only `built` and `hp` (the view's easing, online_view.js) are copied. One array, reused.
+  const shaped = new Map(), shapedOut = [], routeUnits = []; // id -> {src, o}
+  const NO_STRUCTURES = [];
+  function shapedStructures(list) {
+    shapedOut.length = 0;
+    for (const s of list) {
+      let e = shaped.get(s.id);
+      if (!e) { e = { src: null, o: null }; shaped.set(s.id, e); }
+      if (e.src !== s) { e.src = s; e.o = withShape(s); }
+      else { e.o.built = s.built; e.o.hp = s.hp; }
+      shapedOut.push(e.o);
+    }
+    if (shaped.size > list.length) { const live = new Set(list.map((s) => s.id)); for (const id of shaped.keys()) if (!live.has(id)) shaped.delete(id); }
+    return shapedOut;
+  }
 
   let side = null;
   let state = null; // the lobby state of the last welcome
@@ -634,10 +650,11 @@ export function createOnline(level, stage, terrain, models, wear, {
       hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
       events = f.events; newMatch = f.newMatch;
       for (const u of units) kinds.set(u.id, u.kind);
-      const ids = new Set(selection.ids());
-      tanks.showRoutes(units.filter((u) => ids.has(u.id)));
+      routeUnits.length = 0;
+      for (const u of units) if (selection.has(u.id)) routeUnits.push(u);
+      tanks.showRoutes(routeUnits);
       if (f.newMatch) { fade.reset(); structView.reset(); leavePlacement(); selStructure = null; gridKey = null; }
-      structures = (f.structures ?? []).map(withShape);
+      structures = shapedStructures(f.structures ?? NO_STRUCTURES);
       for (const s of structures) kinds.set(s.id, s.kind); // a turret's shot flash and sound
       if (selStructure !== null && (selStructure === -1 - side ? !(hqs[side].hp > 0) : !structures.some((k) => k.id === selStructure && !k.ruin))) selStructure = null; // the HQ (story 15) or the building fell
       doorWanted(units, doorFlags, wsDoors);
