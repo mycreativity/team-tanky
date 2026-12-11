@@ -352,9 +352,11 @@ test('no maximum: 5,000 detonations in a row, each under 2 ms of rule time', () 
   assert.equal(warm.craters.length, 5000, 'every crater is kept');
   assert.equal(warm.destruction.n, 5000);
   // A call over 2 ms is a pause of the machine (a garbage collection, another process), not rule work: the median is
-  // about 0.04 ms and the p99 under 1 ms. A test that fails on one pause would be useless, so at most 0.1% may be over.
+  // about 0.04 ms and the p99 under 1 ms. A test that fails on one pause would be useless: at most 0.5% may be over (CI
+  // on the shared runner, the whole suite in parallel, had 6 of 5,000 at up to 4.7 ms; #128). The p99 under 2 ms is the
+  // budget.
   const over = times.filter((t) => t >= 2).length;
-  assert.ok(over <= 5, `${over} detonations took 2 ms or more (max ${stat.max} ms)`);
+  assert.ok(over <= 25, `${over} detonations took 2 ms or more (max ${stat.max} ms)`);
   assert.ok(stat.p99 < 2, `p99 ${stat.p99} ms`);
   assert.ok(level.props.some((p) => treeState(warm, p.id) === 'shattered'));
 });
