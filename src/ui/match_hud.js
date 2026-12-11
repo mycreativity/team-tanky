@@ -2,7 +2,7 @@
 // the sandbox and the online game (which reads the server's snapshots) use it alike:
 //   - the top dock (issue #106, brand B): one steel plate flush with the top right corner of the screen, HUD_H high. Left to
 //     right: your side (`.match-player`: the avatar and name of issue #109 online, from update's `players`; in the sandbox the
-//     label "You" in your side's colour; the force count under the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
+//     label "You" in your side's colour; the force count beside the name), your bar, the clock "m:ss" counting down from RULES.matchTime (15:00),
 //     the enemy's bar and the enemy's side ("Enemy"). The bars are the HQ health meters (RULES.hq.hp full; update's `hq` is
 //     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
 //     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
@@ -199,7 +199,7 @@ export function createMatchHud({ onRematch } = {}) {
   const model = createMoments();
   let endTimer = 0; // the pending appearance of the end card
   const force = createForceCount();
-  labelYou.after(force.you); // under the label (style.css: the player slot is a column)
+  labelYou.after(force.you); // beside the name, on its line (style.css .match-player)
   labelEnemy.after(force.enemy);
   let shownAt = null; // performance.now() when the end card last appeared
   let lastLiveAt = null; // performance.now() of the last frame drawn with a side and no result (see endCardDelay)
