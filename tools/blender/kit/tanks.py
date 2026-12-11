@@ -2178,7 +2178,7 @@ MASK_TINTS = {"west": 0, "east": 1, "steel": 0}
 def mask_material(kind, tint, plates=True):
     """A check material (never exported): the vertex colour, times the camo tone R picks on the
     painted parts (_PART 0, 2, 3), darker or lighter by G, towards bare steel by B, the plates (TEXCOORD_1 u >= 0)
-    a light grey unless not `plates` (the buy pictures: no number). Roughly what
+    a light grey unless not `plates` (the buy pictures: no number), the fittings and the accent in the side's colours. Roughly what
     src/render/tank_view.js draws (Task 8)."""
     name = "mask_%s_%s%s" % (kind, tint, "" if plates else "_noplate")
     if name in bpy.data.materials:
@@ -2247,7 +2247,13 @@ def mask_material(kind, tint, plates=True):
     painted = math_node("ADD", math_node("LESS_THAN", part.outputs["Fac"], 0.5),
                         math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], 1.5), math_node("LESS_THAN", part.outputs["Fac"], 3.5)))
     lit = mix(1.0, vc.outputs["Color"], plated, "MULTIPLY")
-    out = mix(painted, vc.outputs["Color"], lit)
+    # #111: the fittings in FITTINGS and the recognition panels and pennant (_PART 6) in the side's accent, as in the game
+    # (the buy pictures, "steel": a grey flag, no side)
+    fit_c, accent_c = NEUTRAL_SIDE[1:] if tint == "steel" else side_colours()[MASK_TINTS[tint]][1:]
+    is_part = lambda k: math_node("MULTIPLY", math_node("GREATER_THAN", part.outputs["Fac"], k - 0.5), math_node("LESS_THAN", part.outputs["Fac"], k + 0.5))
+    unpainted = mix(is_part(P_FIT), vc.outputs["Color"], mix(1.0, vc.outputs["Color"], fit_c, "MULTIPLY"))
+    unpainted = mix(is_part(P_FLAG), unpainted, mix(1.0, vc.outputs["Color"], accent_c, "MULTIPLY"))
+    out = mix(painted, unpainted, lit)
     # the buildings' marked metal (_PART 7, paint_mask.MARKED_PART): its own colour darker or lighter by G, worn by B
     own = nodes.new("ShaderNodeVectorMath")
     own.operation = "SCALE"

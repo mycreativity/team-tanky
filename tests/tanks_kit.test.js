@@ -26,7 +26,7 @@ const MODELS = fileURLToPath(new URL('../assets/models/', import.meta.url));
 // biggest number plate there (#111: a big tactical number on the roof, smaller ones on the sides and the back)
 const KINDS = {
   light: { length: [5.4, 5.8], maxWidth: 3.1, near: 4000, far: 800, rebuilt: 1840, mask: true,
-    plates: { 'hull top': 0.3 } },
+    plates: { 'hull top': 0.5, 'hull left': 0.4, 'hull right': 0.4, 'hull back': 0.33, 'turret left': 0.28, 'turret right': 0.28 } },
   heavy: { length: [7.0, 7.4], maxWidth: 3.8, near: 4500, far: 800, rebuilt: 3000, mask: true,
     plates: { 'turret top': 0.55, 'turret left': 0.33, 'turret right': 0.33, 'hull back': 0.3 } },
   salvage: { length: [6.0, 6.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 2000, mask: true,
