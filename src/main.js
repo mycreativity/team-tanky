@@ -112,7 +112,7 @@ import { createTerrainView } from './render/terrain_view.js';
 import { createFogView } from './render/fog_view.js';
 import { samplerCounts } from './render/sampler_count.js';
 import { createUnitFade } from './render/unit_fade.js';
-import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
+import { eventVisibleTo, maskEvent, seesTank, visibleTo } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
@@ -169,6 +169,7 @@ import { createCombatView } from './render/combat_view.js';
 import { createAudio } from './audio/engine.js';
 import { createCues, FADE_S } from './audio/cues.js';
 import { createHintsView } from './ui/hints_view.js';
+import { createBattleLog } from './ui/battle_log.js';
 import { createAwareness, glideAt, GLIDE_S } from './ui/awareness.js';
 import { createEdgeMarkers } from './ui/edge_markers.js';
 import { createHowToPlay, makeHintRows } from './ui/how_to_play.js';
@@ -427,6 +428,21 @@ async function main() {
       markIn.ring = lay.ring; markIn.keepouts = lay.keepouts; markIn.keepCount = lay.keepCount;
     }
     marks.update(awareness.markers, awareness.update(markIn), side);
+  }
+  // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
+  const NO_STRUCTURES = Object.freeze([]);
+  const battleLog = createBattleLog({ open: () => getSetting('battleLog'), setOpen: (v) => setSetting('battleLog', v) });
+  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
+  const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
+  function logFrame() {
+    if (play.newMatch) battleLog.reset();
+    const side = play.logSide; // the side in a match, also after its result (the lines stay for the end card); null outside one
+    logCtx.side = side; logCtx.ended = side !== null && play.markSide === null;
+    logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
+    logCtx.structures = play.structures ?? NO_STRUCTURES;
+    let events = play.events;
+    if (logCtx.ended && events.length) { logEnd.length = 0; for (const e of events) if (e.type === 'destroyed' && e.kind === 'hq') logEnd.push(e); events = logEnd; }
+    battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
@@ -693,6 +709,7 @@ async function main() {
     if (play && hints.current) hintClear(); // after the tanks have moved (centreOf)
     if (marks) markFrame(); // after the frame's units and events
     zoomSlider?.sync(); // after rig.update(): the wheel, a glide or the aim zoom moved it
+    if (play) logFrame();
     soundFrame(time); // after the tanks have moved
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
@@ -849,6 +866,7 @@ async function main() {
     play.hud = createMatchHud({
       onRematch() {
         awareness.reset(); // tank ids repeat in the next match
+        battleLog.reset();
         audio.unlock(); // a user gesture (online, play.rematch unlocks too)
         cues.fadePhrases(); // the end phrase fades out, it is not cut
         play.rematch();
@@ -1316,6 +1334,10 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
+    get logSide() { return side; },
+    /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
+    get matchTime() { return match.time; },
+    unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
     /** Mean position of the side's live tanks, or null. */
     centroid(s) {
       const ts = live(s);
@@ -1352,7 +1374,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
       play.events = drainEvents(match);
       if (!match.result) { // what the fog hides does not show (an in-place filter)
         let k = 0;
-        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = e;
+        for (const e of play.events) if (eventVisibleTo(match, side, e)) play.events[k++] = maskEvent(match, side, e); // masked as the server does: a hidden killer's id goes (the battle log would name it)
         play.events.length = k;
         memory.update(match);
         for (const e of memory.fresh) play.events.push(e); // craters and soot made in the fog, seen now

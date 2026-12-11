@@ -6,7 +6,7 @@
 // start, after every loss and after a reconnect alike. A side with more live tanks of a kind than
 // it has pips (it bought them, task 17) gets a pip more, so a kind shows as many pips as it ever
 // had live at once, the lost ones dimmed; a tank bought after a loss lights a dimmed pip again.
-// At most RULES.unitCap tanks a side, so the row stays short. The DOM is written only when a side's
+// At most RULES.unitCap (20) tanks a side, so the row stays short (20 light pips are about 180 px). The DOM is written only when a side's
 // live count of a kind changes. forceCountInto is pure (Node tests); createForceCount makes DOM.
 
 import { RULES } from '../sim/rules.js';

@@ -116,7 +116,7 @@ export const RULES = {
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 200000, // money per side at the start (owner, 7 December 2026: 200K instead of two tanks; 300K made the start too easy)
   cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
-  unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
+  unitCap: 20, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
   buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, artillery: 20 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: the HQ's and the Workshop's each

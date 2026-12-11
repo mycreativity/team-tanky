@@ -8,7 +8,7 @@
 //     (onClose stays for the caller). Focus moves to the first tile when it opens.
 //   - in the top dock (match_hud.js), pinned over its reserved end: the coin, your money and what it earns, "340K +2.5K/s" (whole
 //     units, src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
-//     to +4K/s over the match; its tooltip says where it is going (rateTitle). Then the one tank counter "5/8" (alert at the cap).
+//     to +4K/s over the match; its tooltip says where it is going (rateTitle). Then the one tank counter "5/20" (alert at the cap).
 //   - a buy tile, 52 px: the unit's picture on light steel, its price on a dark foot, and a bar along the foot that fills as the
 //     money comes in. While you cannot pay for it the tile looks dimmed and its price turns alert (data-state 'short'); at the
 //     cap (RULES.unitCap live tanks) all look greyed (data-state 'full'; the tank counter says why). A tap buys one (onBuy):
@@ -63,7 +63,7 @@ export function rateTitle(shownRate) {
   return shownRate === end ? `Income ${end}` : `Income ${shownRate} now, rising to ${end} at ${at}`;
 }
 
-/** The one tank counter: live tanks of any kind over the cap, "5/8". */
+/** The one tank counter: live tanks of any kind over the cap, "5/20". */
 export function tankCountText(live) {
   return `${live}/${RULES.unitCap}`;
 }

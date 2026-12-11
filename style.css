@@ -21,7 +21,8 @@
   --zoom-rail-edge: #6b737b;                /* its 1 px outline */
   --zoom-level: #a8a296;                    /* the rail below the thumb: the zoom now */
   --panel-border: #50575e;                  /* every panel's 1 px opaque border; panels carry no shadow and no inner highlight */
-  --glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
+  --log-rgb: 20, 23, 26;                    /* the battle log's fade (#137): #14171A, 94 % in the corner to none at the edge */
+--glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
   --steel-top: #33373c;                     /* a plate's gradient, top to foot (the HUD's docks, the tiles) */
   --steel-foot: #25282c;
   --steel-light: #c9c6bf;                   /* the light steel behind a unit's picture on a build tile */
@@ -713,6 +714,50 @@ html[data-lobby]:not([data-lobby="playing"]) #zoom-slider { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
+/* ---- The battle log (ui/battle_log.js, issue #137): bottom left, flush with the edges, no border; the ground is a radial
+   fade out from the corner (#14171A, 94 % in the corner, 75 % halfway, none at the top and the right). Up to 8 lines, oldest
+   on top, opacity 1 down to .3 (inline); Chivo Mono 9 px, the actor bold, the time dim. The layer takes no taps (they reach
+   the map); only the closed log's edge tab does. Under the controls (z 18), the edge markers and the top dock. ---- */
+#battle-log {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 15;
+  width: min(260px, 62vw);
+  pointer-events: none;
+  font: 400 9px/12px var(--font-mono);
+  color: var(--on-glass);
+}
+#battle-log[data-state="idle"] { display: none; }
+#battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
+#battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+#battle-log[data-state="closed"] .battle-log-lines { display: none; }
+#battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battle-log .battle-log-line b { font-weight: 700; }
+#battle-log .battle-log-time { color: var(--on-glass-dim); }
+/* The sandbox's side switch sits at the bottom left: the lines stand on top of it ([Box] is gone, #141). */
+html:has(#side-switch) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
+#battle-log .battle-log-tab { display: none; }
+#battle-log[data-state="closed"] .battle-log-tab {
+  display: block;
+  position: fixed;
+  left: 0;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  width: 12px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--glass);
+  color: var(--on-glass-dim);
+  font: 700 11px/44px var(--font-mono);
+  text-align: center;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
+
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
    money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
 #money {
@@ -953,6 +998,13 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(va
 #match-hud .pip-heavy { width: 9px; height: 9px; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
+/* issue #138: 20 pips a side, narrow screens (a phone in landscape, 844 px): smaller pips and gap so the plate, which grows leftwards from the menu button, stays on the screen */
+@media (max-width: 900px) {
+  #match-hud .force { gap: 1px 2px; }
+  #match-hud .pip-light { width: 4px; height: 4px; }
+  #match-hud .pip-heavy { width: 6px; height: 6px; }
+  #match-hud .pip-buggy { width: 3px; height: 3px; }
+}
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
