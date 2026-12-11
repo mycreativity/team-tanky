@@ -27,7 +27,8 @@
 //   salvage  the Mule: an olive cab and hull, a steel-grey load bed, the crane in yellow (its black-yellow hazard
 //            stripes are mask lines, paint_mask.py)
 //   buggy    the Hare: bare galvanised steel all over (the roll cage is dark metal, the seats canvas: model colours);
-//            its one coloured panel, the bonnet, is a _part 6 plate in the side's accent
+//            its one coloured panel, the bonnet, is a _part 6 plate in the side's accent; the third tone is the dark
+//            board under its tactical numbers (paint_mask.py PLATE_R), as the off-white would not read on bare steel
 // FITTINGS: the stowage boxes, racks, bags and jerrycans of every unit: canvas khaki, not team coloured.
 // BUILDING_PAINT: the bases' and structures' walls: a neutral olive concrete (the team shows by the flag).
 // STENCIL: the off-white of the two-digit tactical numbers; EMBLEM_INK: the emblem's ink on the recognition panel.
@@ -46,7 +47,7 @@ export const CAMO_KINDS = ['heavy', 'light', 'artillery'];
 /** The other kinds' paint: [paint (R 0), second tone (R 128), third tone (R 255)]. */
 export const KIND_PAINT = {
   salvage: ['#5b6131', '#6e716d', '#d9a227'],
-  buggy: ['#9a9d97', '#9a9d97', '#9a9d97'],
+  buggy: ['#9a9d97', '#9a9d97', '#2b2d2b'],
 };
 
 export const FITTINGS = '#857a55';

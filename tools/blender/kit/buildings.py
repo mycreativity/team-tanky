@@ -821,7 +821,7 @@ def turret_objects(name, colours=None):
 
 
 WHITE_PAINT = (1.0, 1.0, 1.0)  # the painted parts' colour under a mask material (it paints them)
-CHECK_TINTS = ("bluegrey", "redbrown")  # tanks.MASK_TINTS for the check images of side 0 and side 1
+CHECK_TINTS = ("west", "east")  # tanks.MASK_TINTS for the check images of side 0 and side 1
 
 
 def unpainted(colours):
@@ -983,7 +983,7 @@ def model_objects(model, far, colours=None):
 def save_blend(path, models, cam=None):
     """A .blend of `models` for a look in Blender: per model the near model (left) and the far one (right) in the side 0 paint,
     a row per model, the 3D views in solid shading with the vertex colours shown. With `cam`, a render of the step next to it
-    (the same name, .png) from the three-quarter front, with the mask (the bluegrey check tint)."""
+    (the same name, .png) from the three-quarter front, with the mask (the west check tint)."""
     sides = tanks.side_colours()
 
     def place(prefix, turn):

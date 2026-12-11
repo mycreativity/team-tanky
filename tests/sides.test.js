@@ -93,7 +93,8 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
   assert.ok(hsv(olive).h >= 60 && hsv(olive).h <= 95, 'the Mule is olive');
   assert.ok(hsv(steel).s <= 0.1, 'its load bed steel grey');
   assert.ok(hsv(crane).h >= 35 && hsv(crane).h <= 50 && hsv(crane).s >= 0.7, 'its crane yellow');
-  assert.ok(KIND_PAINT.buggy.every((c) => hsv(c).s <= 0.1 && luminance(c) >= 0.25), 'the Hare is bare galvanised steel');
+  assert.ok(KIND_PAINT.buggy.slice(0, 2).every((c) => hsv(c).s <= 0.1 && luminance(c) >= 0.25), 'the Hare is bare galvanised steel');
+  assert.ok(ratio(KIND_PAINT.buggy[2], STENCIL) >= 7, 'its number boards are dark under the off-white stencil');
   for (const side of [0, 1]) assert.equal(paintOf(null, side).paint, BUILDING_PAINT);
   assert.ok(hsv(BUILDING_PAINT).s <= 0.2, 'the buildings a neutral olive concrete');
   // the fittings are a canvas khaki, the numbers an off-white stencil (not a team colour)

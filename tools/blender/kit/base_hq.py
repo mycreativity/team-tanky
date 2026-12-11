@@ -525,7 +525,7 @@ TURN = math.radians(float(kit.ARGS[kit.ARGS.index("--turn") + 1]) if "--turn" in
 def save_blend(path, cam=None):
     """A .blend of the HQ for a look in Blender: the near model (left) and the far one (right) in the side 0 paint, the 3D views
     in solid shading with the vertex colours shown. With `cam`, a render of the step next to it (the same name, .png), turned
-    TURN, with the mask (the bluegrey check tint)."""
+    TURN, with the mask (the west check tint)."""
     sides = tanks.side_colours()
     if cam is not None:
         objs = []

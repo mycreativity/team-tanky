@@ -1,4 +1,4 @@
-// The digit atlas of the unit numbers (Task 9; tools/blender/kit/paint_mask.py bake_digits, written
+// The digit atlas of the unit numbers (Task 9; two-digit tactical numbers with 5 px strokes since #111; tools/blender/kit/paint_mask.py bake_digits, written
 // by the tanks.py build): assets/models/tank_digits.png, 256 x 32, 8-bit greyscale (one channel),
 // ten stencil digits 0-9 left to right, each in a cell 25.6 px wide (the shader samples at
 // (digit + fract(u)) / 10), white ink on black, upright as an image (the shader's texture is
@@ -58,7 +58,7 @@ test('digits: ten glyphs, each inked inside its own cell with clear margins, no 
     if (x < left + 3 || x + 1 > right - 3 || y < 2 || y >= H - 2) assert.equal(v, 0, `margin texel (${x}, ${y}) is empty`);
     if (v > 127) counts[cell]++;
   }
-  for (let d = 0; d < 10; d++) assert.ok(counts[d] >= 60 && counts[d] <= 300, `digit ${d}: ${counts[d]} inked texels`);
+  for (let d = 0; d < 10; d++) assert.ok(counts[d] >= 60 && counts[d] <= 360, `digit ${d}: ${counts[d]} inked texels`);
   // no two glyphs alike: compare each cell's 25 columns (integer part of the cell) pixel by pixel
   const glyph = (d) => { const x0 = Math.ceil(d * W / 10); const out = []; for (let y = 0; y < H; y++) for (let x = 0; x < 25; x++) out.push(grey[y * W + x0 + x] > 127 ? 1 : 0); return out; };
   for (let a = 0; a < 10; a++) for (let b = a + 1; b < 10; b++) {

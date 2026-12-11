@@ -7,15 +7,18 @@ every texel under alpha 0, and with it the camo, markings and wear.
     R  camo zone: 0 base paint, 128 the second tone, 255 the third (src/ui/sides.js `camo`);
        texels a zone border crosses hold the mean of 4 x 4 samples (anti-aliased), so the shader
        picks the zone by thresholds at 0.25 and 0.75 of a linearly filtered sample and gets a
-       clean curve. The third tone lies only inside the second (camo_zone), so base and third
-       never share a texel and no border reads as a false second tone
+       clean curve. The camo kinds wear bands (issue #111): all three tones touch each other, so a
+       base/third border can hold one texel that reads as the second tone (a hairline, not seen
+       at play zoom). Kinds in ZONES (the Mule) use R for paint by part and place instead (cab,
+       load bed, crane), and the Hare's number boards are R 255 (PLATE_R)
     G  markings: 128 none; darker panel lines, hatch rims and stencils; lighter painted markings
        (a tactical sign)
     B  wear: 0 none, up to 255 bare metal: chips (up to 7.5 cm from sharp edges, anti-aliased
        rims) and faint streaks down the sides
     The number plates are not in the mask: the shader finds them through TEXCOORD_1 alone (u >= 0
     on a plate, (-1, -1) elsewhere). A plate's texels (faces with nmode "plate") are the plain base
-    paint (R 0, G 128, B 0), so the digits never sit on a camo patch, a marking or a chip.
+    paint (R 0, or PLATE_R's tone; G 128, B 0), so the digits never sit on a camo patch, a marking
+    or a chip.
 
 Texture coordinates (glTF's convention: u right, v = 0 at the image's top row; the loader must
 not flip Y):
@@ -25,9 +28,11 @@ not flip Y):
         wheels, fittings, bare metal and the accent (_PART 1, 4, 5 and 6: the shader paints only 0,
         2 and 3) all point at one small neutral block (R 0, G 128,
         B 0) of their own in the region.
-    TEXCOORD_1 (Blender layer "UVMap2", Geo.uv2)  the number plates: on each plate u runs 0..3
-        across its three digit slots, left to right as seen from in front of the plate, and v
-        0..1 from its bottom edge up; every other corner is (-1, -1).
+    TEXCOORD_1 (Blender layer "UVMap2", Geo.uv2)  the plates (issue #111): on a number plate u runs
+        0..2 across its two digit slots (tens, ones), left to right as seen from in front of the
+        plate (tanks.plate_quad sets it; roof plates read from the rear), on an emblem plate (on the
+        recognition panel, _PART 6) u runs 4..5 across the emblem; v 0..1 from the bottom edge up;
+        every other corner is (-1, -1).
 
 The buildings (buildings.py, base_hq.py; Task 12) use the same bake keyed by model name (their NO_CAMO, MARKS and WEAR
 entries are registered there): no camo (NO_CAMO: R 0, as tanks.py's kinds outside CAMO_KINDS), no plates (no TEXCOORD_1 >= 0), a mask of 1024 px for the big ones (`regions`), faces in a geo's
@@ -303,11 +308,12 @@ def unwrap(geos, region, size=SIZE):
 
 
 def _plates(geos):
-    """TEXCOORD_1 on the number plates: per connected group of "plate" faces, u 0..3 along the
-    viewer's right, v 0..1 up."""
+    """TEXCOORD_1 on number plates a builder left without it: per connected group of "plate" faces,
+    u 0..2 along the viewer's right, v 0..1 up."""
     up = Vector((0.0, 0.0, 1.0))
     for geo in geos:
-        faces = [i for i, nm in enumerate(geo.nmode) if nm == "plate"]
+        # plates whose builder gave their TEXCOORD_1 (tanks.plate_quad: the number and emblem plates since #111) keep it
+        faces = [i for i, nm in enumerate(geo.nmode) if nm == "plate" and geo.uv2[3 * i][0] < 0.0]
         groups = []
         for i in faces:
             keys = {_key(geo.v[k]) for k in geo.f[i]}
@@ -330,7 +336,7 @@ def _plates(geos):
             for i in members:
                 for k, vi in enumerate(geo.f[i]):
                     p = geo.v[vi]
-                    geo.uv2[3 * i + k] = (3.0 * (p.dot(right) - r0) / (r1 - r0), (p.z - z0) / (z1 - z0))
+                    geo.uv2[3 * i + k] = (2.0 * (p.dot(right) - r0) / (r1 - r0), (p.z - z0) / (z1 - z0))
 
 
 # ---------------------------------------------------------------------------
@@ -343,12 +349,25 @@ def _plates(geos):
 # per metre, `warp` in metres; `t2`, `t3` are the thresholds of the second and third tone,
 # calibrated once per kind (on the near model's painted area: about 37 / 37 / 26 % of it), not per
 # model, so near and far match.
+#
+# Issue #111 (the owner: the blotches "look like stains"): the camo kinds wear "bands", real disruptive camouflage:
+# large angular bands with hard straight edges that run across hull and turret, the tones touching each other.
+# A Voronoi pattern in 3D (Euclidean: every border between two cells is a straight plane) in a turned frame,
+# stretched `stretch` times along one axis so the cells are bands about cell x (cell * stretch) metres, its points
+# moved by a light warp (`warp` metres) so no edge runs exactly along the hull's axes; each cell's hash picks a tone
+# by `share` (base, second, third: about 45 / 35 / 20 %). No islands inside islands: every cell is one tone. A model
+# holds only a few dozen cells, so the seed is picked per kind (a search over seeds 1-160, area-weighted on the
+# near model's painted faces) to land near those shares: heavy 44 / 35 / 21, light 45 / 35 / 19, artillery 46 / 35 / 19.
 CAMO = {
-    "tank_heavy": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.5, "t3": 0.36, "ring": 0.03, "seed": 61},
-    "tank_light": {"style": "blotch", "freq": 0.7, "warp": 0.5, "t2": 0.432, "t3": 0.585, "ring": 0.03, "seed": 83},
+    "tank_heavy": {"style": "bands", "cell": 1.75, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71,
+                   "turn": (0.62, 0.18, -0.1)},
+    "tank_light": {"style": "bands", "cell": 1.55, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 159,
+                   "turn": (-0.55, 0.22, 0.12)},
+    "tank_artillery": {"style": "bands", "cell": 1.75, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 117,
+                       "turn": (0.48, -0.2, 0.16)},
+    # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
     "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
-    "tank_artillery": {"style": "blotch", "freq": 0.62, "warp": 0.55, "t2": 0.397, "t3": 0.519, "ring": 0.03, "seed": 131},
 }
 CAMO_DEFAULT = {"style": "angular", "cell": 1.3, "seed": 17, "share": (0.45, 0.3)}  # kinds not tuned yet
 _TURN = Matrix.Rotation(0.53, 3, "Z") @ Matrix.Rotation(0.31, 3, "X") @ Matrix.Rotation(-0.22, 3, "Y")  # off the hull's axes
@@ -365,10 +384,35 @@ def _field(q, c, seed):
     return 0.72 * kit.vnoise(q, f, seed) + 0.28 * kit.vnoise(q, 2.1 * f, seed + 5)
 
 
+def _bands(p, c):
+    """The "bands" zone at `p`: the nearest of jittered points on a grid of `cell` metres in a turned, stretched frame."""
+    tz, tx, ty = c["turn"]
+    q = (Matrix.Rotation(tz, 3, "Z") @ Matrix.Rotation(tx, 3, "X") @ Matrix.Rotation(ty, 3, "Y")) @ Vector(p)
+    s, w = c["seed"], c["warp"]
+    q = q + Vector((kit.vnoise(q, 0.45, s + 1) - 0.5, kit.vnoise(q, 0.45, s + 2) - 0.5, kit.vnoise(q, 0.45, s + 3) - 0.5)) * (2.0 * w)
+    q = Vector((q.x / c["stretch"], q.y, q.z))
+    cell = c["cell"]
+    gx, gy, gz = (math.floor(q[k] / cell) for k in range(3))
+    best, pick = 1e9, 0.0
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                ix, iy, iz = gx + dx, gy + dy, gz + dz
+                fp = Vector(((ix + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s)) * cell, (iy + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 1)) * cell,
+                             (iz + 0.15 + 0.7 * kit.hash01(ix, iy, iz, s + 2)) * cell))
+                d = (q - fp).length_squared
+                if d < best:
+                    best, pick = d, kit.hash01(ix, iy, iz, s + 3)
+    a, b = c["share"]
+    return 0 if pick < a else 1 if pick < a + b else 2
+
+
 def camo_zone(p, kind):
     """The camo zone (0 base, 1 second tone, 2 third tone) at point `p` (model frame, metres): a
-    deterministic 3D pattern of painted patches about 1-2 m across."""
+    deterministic 3D pattern (bands about 1.5-4 m for the camo kinds since #111)."""
     c = CAMO.get(kind, CAMO_DEFAULT)
+    if c["style"] == "bands":
+        return _bands(p, c)
     q = _TURN @ Vector(p)
     if c["style"] == "blotch":
         q = _warped(q, c)
@@ -400,6 +444,7 @@ def camo_zone(p, kind):
 # ---------------------------------------------------------------------------
 
 LINE_G, RIM_G, STENCIL_G, SIGN_G, SLAT_G, BOLT_G, EDGE_G = 92, 80, 100, 178, 52, 96, 150
+HAZARD_G = 0  # #111: the hazard stripes' black (the shader's HAZARD_G: below SLAT_G, nearly black)
 
 
 def grille(p, n, centre, size, pitch, axis, facing, texel=0.0, frame=0.04, slat=0.45, g=SLAT_G):
@@ -583,6 +628,10 @@ def _salvage_marks(p, n, part, texel):
     the crane housing's roof hatch; panel seams on the deck; bolt rows along the skirts; a stencil on
     each front skirt; a chevron on each side of the cab's nose."""
     x, y, z = p.x, p.y, p.z
+    if part == 3 and x > SALV_TX + 0.3 + 1.6:  # #111: black-yellow hazard stripes on the jib's head end, 12 cm wide
+        return HAZARD_G if ((x + z) / 0.24) % 2.0 < 1.0 else NONE_G
+    if part == 2 and x < SALV_TX - 1.1 and 1.75 < z < 2.35:  # and round the counterweight's rounded back
+        return HAZARD_G if ((y + z) / 0.24) % 2.0 < 1.0 else NONE_G
     g = _grilles(p, n, texel, SALVAGE_GRILLES)
     if g is not None:
         return g
@@ -796,8 +845,12 @@ def _camo_r(p, kind, step):
     if all(camo_zone(p + dx * sx + dy * sy, kind) == z for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))):
         return LEVELS[z]
     offs = [(k + 0.5) / 4.0 - 0.5 for k in range(4)]
-    total = sum(LEVELS[camo_zone(p + dx * sx + dy * sy, kind)] for sx in offs for sy in offs)
-    return int(round(total / 16.0))
+    zones = [camo_zone(p + dx * sx + dy * sy, kind) for sx in offs for sy in offs]
+    if 0 in zones and 2 in zones:
+        # base and third tone meet here (the bands touch every way since #111): a mean would read as the second
+        # tone's hairline, so the texel takes the zone most of its samples are in (a one-texel step, no line)
+        return LEVELS[max((0, 1, 2), key=lambda k: (zones.count(k), -k))]
+    return int(round(sum(LEVELS[zz] for zz in zones) / 16.0))
 
 
 def _steps(geo, i, q):
@@ -812,14 +865,29 @@ def _steps(geo, i, q):
     return (e1 * (m11 / det) + e2 * (-m10 / det), e1 * (-m01 / det) + e2 * (m00 / det))
 
 
+def _salvage_zone(p, part):
+    """The Mule's tone zones (#111): the crane (housing, counterweight, jib: parts 2 and 3) yellow (2), the load bed
+    behind the crane (the rear deck and the winch frames) steel grey (1), the rest olive (0)."""
+    if part in (2, 3):
+        return 2
+    return 1 if p.x < -1.95 and p.z > 1.22 and abs(p.y) < 1.5 else 0
+
+
+ZONES = {"tank_salvage": _salvage_zone}
+PLATE_R = {"tank_buggy": 255}  # #111: the Hare's number plates on a dark board (its third tone): bare steel is too light for the stencil
+
+
 def _texel(geo, i, w, sharp, kind, marks, texel, step=None):
     a, b, c = (geo.v[k] for k in geo.f[i])
     p = a * w[0] + b * w[1] + c * w[2]
     n = _face_normal(geo, i)
     part = int(round(geo.part[geo.f[i][0]]))
-    if geo.nmode[i] == "plate":  # the number plate: plain base paint, no markings or wear under the digits
-        return (0, NONE_G, 0), p
-    r = 0 if part == MARKED_PART or kind in NO_CAMO else _camo_r(p, kind, step)
+    if geo.nmode[i] == "plate":  # the number plate: plain paint (PLATE_R's tone), no markings or wear under the digits
+        return (PLATE_R.get(kind, 0), NONE_G, 0), p
+    if kind in ZONES:
+        r = LEVELS[ZONES[kind](p, part)]
+    else:
+        r = 0 if part == MARKED_PART or kind in NO_CAMO else _camo_r(p, kind, step)
     g = marks(p, n, part, texel) if marks else NONE_G
     if kind in WEAR:  # the buildings: their own chip reach, B scaled
         reach, scale = WEAR[kind]
@@ -963,8 +1031,8 @@ def write_preview(path, img, size=SIZE):
 # Margins of at least 3 px on every side keep linear filtering and the mips from mixing cells.
 DIGITS_SIZE = (256, 32)
 DIGIT_CELL = DIGITS_SIZE[0] / 10.0
-STROKE = 4.0
-_DL, _DR, _DT, _DB = 6.4, 19.2, 5.0, 27.0  # the glyph box: stroke centres, in a cell's pixels
+STROKE = 5.0  # #111: bolder and larger than the three-digit plates' 4 px, so a big tactical number reads at play zoom
+_DL, _DR, _DT, _DB = 6.4, 19.2, 4.6, 27.4  # the glyph box: stroke centres, in a cell's pixels
 _DM = (_DT + _DB) / 2.0
 _DCX = (_DL + _DR) / 2.0
 
@@ -982,7 +1050,7 @@ def _glyphs():
     g = {}
     # 0: a stadium, bridged top and bottom
     g[0] = ([_arc(C, T + rx, rx, rx, 0, 180) + _arc(C, B - rx, rx, rx, 180, 360) + [(R, T + rx)]],
-            [(C - 0.9, 0, C + 0.9, T + 3.0), (C - 0.9, B - 3.0, C + 0.9, 32)])
+            [(C - 1.1, 0, C + 1.1, T + 3.5), (C - 1.1, B - 3.5, C + 1.1, 32)])
     # 1: a stem, a flag and a foot
     g[1] = ([[(C - 4.2, T + 4.6), (C + 0.8, T), (C + 0.8, B)], [(C - 4.4, B), (C + 5.6, B)]], [])
     # 2: a hook, a diagonal and a base
@@ -1004,7 +1072,7 @@ def _glyphs():
     # 8: two loops, the top one smaller, bridged top and bottom
     tr = (M - T) / 2.0 + 0.3
     g[8] = ([_arc(C, T + tr, rx - 0.8, tr, 0, 360, 24), _arc(C, B - (B - T - 2 * tr) / 2.0, rx, (B - T - 2 * tr) / 2.0, 0, 360, 24)],
-            [(C - 0.9, 0, C + 0.9, T + 3.0), (C - 0.9, B - 3.0, C + 0.9, 32)])
+            [(C - 1.1, 0, C + 1.1, T + 3.5), (C - 1.1, B - 3.5, C + 1.1, 32)])
     # 9: the 6 turned half round about the cell's centre
     w, h = DIGIT_CELL, float(DIGITS_SIZE[1])
     lines6, bridges6 = g[6]
@@ -1044,6 +1112,10 @@ def bake_digits(path):
         for x in range(width):
             cell = int((x + 0.5) // DIGIT_CELL)
             left = cell * DIGIT_CELL
+            # the whole texels at least 3 px inside the cell: a stroke's overshoot is cut flat there
+            if x < math.ceil(left + 3.0) or x + 1 > math.floor(left + DIGIT_CELL - 3.0):
+                out.append((0,))
+                continue
             n = 0
             for sy in range(4):
                 for sx in range(4):
@@ -1055,3 +1127,75 @@ def bake_digits(path):
     write_png(path, width, height, out, channels=1)
     return out
 
+
+
+# ---------------------------------------------------------------------------
+# The recognition panels' emblem atlas (issue #111)
+# ---------------------------------------------------------------------------
+
+# assets/models/tank_emblems.png: 128 x 64, one channel (greyscale), two square cells of 64 px: 0 the west's anchor,
+# 1 the east's mountain peak (src/ui/sides.js SIDES emblem). 255 ink, 0 none, anti-aliased by 4 x 4 samples a texel;
+# drawn upright as an image (the game uploads it flipped, as the digit atlas). Bold shapes that still read at a few
+# pixels: the shape, not only the panel's colour, tells the sides apart. Margins of at least 3 px keep the filtering
+# and the mips from mixing the cells.
+EMBLEMS_SIZE = (128, 64)
+EMBLEM_CELL = 64
+
+
+def _tri_in(px, py, a, b, c):
+    d1 = (px - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (py - b[1])
+    d2 = (px - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (py - c[1])
+    d3 = (px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1])
+    neg = d1 < 0 or d2 < 0 or d3 < 0
+    pos = d1 > 0 or d2 > 0 or d3 > 0
+    return not (neg and pos)
+
+
+def _near(px, py, line, r):
+    return any(_seg_d2(px, py, a, b) <= r * r for a, b in zip(line, line[1:]))
+
+
+def _anchor(px, py):
+    """The anchor: a ring on top, the shank, the stock across it, the curved arms with their flukes."""
+    if abs(math.hypot(px - 32.0, py - 11.5) - 5.2) <= 2.3:
+        return True
+    if _near(px, py, [(32.0, 16.5), (32.0, 54.0)], 3.2) or _near(px, py, [(19.0, 23.5), (45.0, 23.5)], 2.8):
+        return True
+    arms = _arc(32.0, 35.0, 20.0, 19.0, 200, 340, 20)
+    if _near(px, py, arms, 2.9):
+        return True
+    for tip, inner in ((arms[0], (arms[0][0] + 4.0, arms[0][1] - 9.5)), (arms[-1], (arms[-1][0] - 4.0, arms[-1][1] - 9.5))):
+        out = (tip[0] - (inner[0] - tip[0]) * 0.55, tip[1] - 6.0)
+        if _tri_in(px, py, (tip[0], tip[1] + 3.0), inner, out):
+            return True
+    return False
+
+
+def _mountain(px, py):
+    """The mountain peak: a big peak and a smaller one beside it, a jagged snow line cut across the big one."""
+    big = ((4.0, 57.0), (27.0, 7.0), (50.0, 57.0))
+    small = ((30.0, 57.0), (46.0, 25.0), (61.0, 57.0))
+    if _tri_in(px, py, *big):
+        return not _near(px, py, [(15.5, 32.0), (20.5, 27.0), (25.0, 33.0), (29.5, 27.5), (34.0, 32.5), (38.0, 32.0)], 1.7)
+    return _tri_in(px, py, *small)
+
+
+EMBLEMS = (_anchor, _mountain)
+
+
+def bake_emblems(path):
+    """Writes the emblem atlas (EMBLEMS_SIZE, greyscale) to `path`; deterministic. Returns the texels (rows from the top)."""
+    width, height = EMBLEMS_SIZE
+    out = []
+    for y in range(height):
+        for x in range(width):
+            cell = x // EMBLEM_CELL
+            n = 0
+            for sy in range(4):
+                for sx in range(4):
+                    px, py = x - cell * EMBLEM_CELL + (sx + 0.5) / 4.0, y + (sy + 0.5) / 4.0
+                    if 3.0 <= px <= EMBLEM_CELL - 3.0 and 3.0 <= py <= height - 3.0 and EMBLEMS[cell](px, py):
+                        n += 1
+            out.append((round(255 * n / 16.0),))
+    write_png(path, width, height, out, channels=1)
+    return out
