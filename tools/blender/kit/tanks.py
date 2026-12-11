@@ -32,7 +32,8 @@ reader, the check scene) come from props.py, imported as a module. props.py keep
 when it cleans assets/models (it does not build them).
 
 Output (assets/models/, only these files are written):
-    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_artillery (the Scorpion, story 01:
+    near + _far: tank_light, tank_heavy, tank_salvage, tank_buggy (the Hare, story 04), tank_mortar (the Beetle, issue #139),
+    tank_artillery (the Scorpion, story 01:
     nodes hull, turret (turntable), gun (the launcher pod, its pitch pivot), muzzle, and leg_fl/fr/rl/rr (children of hull at
     their hinges, folded straight up; deployed each turns LEG_SWING about the length axis, foot out and down onto the ground))
     tank_<kind>_mask.png: each kind's paint mask (paint_mask.py: 512 x 512 opaque RGB, R camo zone (the camo bands of
@@ -42,7 +43,7 @@ Output (assets/models/, only these files are written):
     shader draws a unit's two-digit number with it on the number plates, TEXCOORD_1 u 0..2), written with every build.
     The logos' emblem atlas (assets/models/tank_emblems.png, #111) is not built here: tools/images/emblem_atlas.py makes
     it from the generated emblem art; the shader draws the side's logo with it on the logo plates (u 4..5)
-    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_artillery.png: 160 px wide pictures for
+    assets/ui/tank_light.png, tank_heavy.png, tank_salvage.png, tank_buggy.png, tank_mortar.png, tank_artillery.png: 160 px wide pictures for
     the buy buttons (transparent, a three-quarter view, in a neutral steel paint that suits both sides, with the mask's camo,
     markings and wear in steel tones and no number; rendered, so not byte-for-byte the same from run to run)
 Check images go to shots/tanks/: per kind the sheet's six views (`<kind>_view1..6.png`, in the
@@ -191,6 +192,25 @@ Shape language:
            Far: each tyre a plain 8-sided drum, the cab and bed lofts without their chamfer rings, one windscreen
            pane, box mirrors, housings and bumper; an 8-sided turntable with the cheeks, the pod a box with a dark
            tube face; each leg a strut and a pad; no mudguards, lamps or rack.
+    mortar  the Beetle (issue #139), about 5.5 m long and 2.6 m wide: a compact four-wheeled armoured truck (after
+           art/references/tanks/mortar_wheeled_sheet.jpg; an original design), four big off-road tyres (20 sides, rubber round
+           a steel disc, their backs closed) under flared wheel arches. The cab and the chassis under the bed are two lofts with
+           the Scorpion's section (arty_section): a short flat roof rounded into a sloped armoured windscreen with two slit
+           windows, a slit in each upper side, a short hood, a nose with round headlamps, a frame standing proud round the
+           painted grille, a heavy bumper; the open bed with low side walls and a tailgate, a whip antenna at the cab's back
+           corner, a fuel drum under each side between the axles, a step under each door, tail lamps and a tow hitch. On the
+           bed: two bomb racks against the walls by the cab (a frame and six rounds upright), ammunition crates at the rear
+           corners, all outside the turntable's sweep. The turret is a low round turntable on the hull's origin (so the sim's
+           muzzle, turned about the unit's centre, is the tube's mouth at any heading) with the mortar's square baseplate; the
+           gun (`gun`, its origin the breech pivot) a short fat tube (r 0.2 m, 1.9 m) raised 60 degrees toward the front: a
+           rounded breech cap, a clamp collar, a flared mouth with a dark bore (the muzzle at its centre), a bipod down to the
+           turntable and a sight; fixed in pitch (the view merges turret and gun into one part) and in the fittings' canvas
+           olive, as the sheet's olive mortar, so it shows over the camo. Number plates on the cab roof, the bed walls' sides
+           and the tailgate, logo plates on the cab roof and doors; painted in the mask: the grille's slats, the doors, the
+           hood panel and a chevron, the walls' stakes and rail, the tailgate's hinge and latches, deck seams, the turntable's
+           bolts. Far: the lofts without their chamfer rings, 8-sided tyre drums, plain box walls, crates and racks, no
+           arches, lamps, steps or drums; an 8-sided turntable and baseplate, the tube an 8-sided turned shape, the bipod two
+           bars.
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
