@@ -685,6 +685,50 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #side-switch button:first-child { border-radius: var(--radius-pill) 0 0 var(--radius-pill); padding-left: var(--space-5); }
 #side-switch button:last-child { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; padding-right: var(--space-5); }
 
+/* ---- The battle log (ui/battle_log.js, issue #137): bottom left, flush with the edges, no border; the ground is a radial
+   fade out from the corner (#14171A, 94 % in the corner, 75 % halfway, none at the top and the right). Up to 8 lines, oldest
+   on top, opacity 1 down to .3 (inline); Chivo Mono 9 px, the actor bold, the time dim. The layer takes no taps (they reach
+   the map); only the closed log's edge tab does. Under the controls (z 18), the edge markers and the top dock. ---- */
+#battle-log {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 15;
+  width: min(260px, 62vw);
+  pointer-events: none;
+  font: 400 9px/12px var(--font-mono);
+  color: var(--on-glass);
+}
+#battle-log[data-state="idle"] { display: none; }
+#battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(20, 23, 26, 0.94) 0, rgba(20, 23, 26, 0.75) 55%, rgba(20, 23, 26, 0) 100%); }
+#battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
+#battle-log[data-state="closed"] .battle-log-lines { display: none; }
+#battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battle-log .battle-log-line b { font-weight: 700; }
+#battle-log .battle-log-time { color: var(--on-glass-dim); }
+/* [Box] (and the sandbox's side switch) still sit at the bottom left: the lines stand on top of them (gone with [Box], #141). */
+html:has(#select-box) #battle-log .battle-log-lines { padding-bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 44px + var(--space-2)); }
+#battle-log .battle-log-tab { display: none; }
+#battle-log[data-state="closed"] .battle-log-tab {
+  display: block;
+  position: fixed;
+  left: 0;
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  width: 12px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: var(--glass);
+  color: var(--on-glass-dim);
+  font: 700 11px/44px var(--font-mono);
+  text-align: center;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+html[data-lobby]:not([data-lobby="playing"]) #battle-log { display: none; }
+
 /* Money (ui/buy_panel.js): pinned over the top dock's reserved end, left of the menu button; part of the solid plate, so it takes taps. The coin, the
    money and its rate, a groove, the units "5/8" (alert at the cap). Fixed widths (monospaced): nothing shifts as it counts. */
 #money {

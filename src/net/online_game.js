@@ -439,7 +439,7 @@ export function createOnline(level, stage, terrain, models, wear, {
   const hudArgs = { time: 0, side: 0, result: null, units: null, stats: null, hq: null, hqHit: false, buildingHit: null, ws: [null, null] }; // reused every frame
   const hqItems = [{ x: 0, y: 0, fill: 1, tone: 'ok' }, { x: 0, y: 0, fill: 1, tone: 'ok' }];
   const _hq = { visible: false, share: 1, low: false };
-  let events = [], newMatch = false; // the last frame's, for the edge markers
+  let events = [], newMatch = false, matchT = 0; // the last frame's, for the edge markers
   let money = [0, 0];
   let build = null; // the own side's build queue (online_view.js)
   const buyArgs = { money: 0, rate: 0, side: 0, units: null, build: null, buildWs: null, wsLevel: 0, hqUp: true }; // reused every frame
@@ -631,6 +631,9 @@ export function createOnline(level, stage, terrain, models, wear, {
     onLobbyChange(fn) { lobbyListeners.push(fn); },
     /** Debug hook (?debug: tanky.lobby): the overlay set to any state, for screenshots of states that do not hold still. */
     showState(over) { overlay.set({ connected, state, joining, side, rematch, result, endHud: !!hud, levels: LEVELS, choice, locked: matchLevel !== null, matchLevel, loading, profile: profileStore.get(), ...over }); },
+    /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
+    get matchTime() { return matchT; },
+    unitKind(id) { return kinds.get(id); },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
@@ -648,7 +651,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       units = f.units;
       wrecks = f.wrecks;
       hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
-      events = f.events; newMatch = f.newMatch;
+      events = f.events; newMatch = f.newMatch; matchT = f.t;
       for (const u of units) kinds.set(u.id, u.kind);
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);

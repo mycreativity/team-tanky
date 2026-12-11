@@ -80,6 +80,11 @@ export const HOW_TO_PLAY = [
     art: svg(`${TANK('htp-you', 20, 44)}${BASE_ART(92, 36, 'htp-enemy')}<path class="htp-hp" d="M74 18H110"/><path class="htp-hp htp-hp-left" d="M74 18H96"/>${TAP(98, 42)}`),
   },
   {
+    title: 'Battle log',
+    text: 'The log at the bottom left tells what happens: units and buildings lost or built, your base under attack. Swipe it left to hide it; tap the small tab at the edge to bring it back.',
+    art: svg(`<path class="htp-route" d="M12 30H70M12 40H84M12 50H56"/><path class="htp-route" d="M96 40H64"/>${TAP(96, 40)}`),
+  },
+  {
     title: 'Salvage',
     text: `Wrecks and scrap are worth money. A ${U.salvage} tows one home to your base. The scrapyard in the middle belongs to nobody: fight for it. Tap Automatic to let it work alone.`,
     art: svg(`${WRECK(100, 40)}${TANK('htp-you', 52, 40)}<path class="htp-route" d="M64 40H88"/>${BASE_ART(18, 40, 'htp-you')}<path class="htp-route" d="M38 40H42"/>`),
