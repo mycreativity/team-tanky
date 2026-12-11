@@ -7,6 +7,7 @@
 // props and wrecks do not hide anything, and a ridge narrower than VISION_CELL can slip between two samples.
 //
 // visibleTo(match, side, x, z)       is the point in the side's vision? side null: always (spectator)
+// unitsSee / unitsSeeTank           the same with only the side's live units as viewers (the Beetle's spotters, issue #139)
 // seesTank(match, side, tank)        an own tank always, an enemy only when visibleTo, or while it is revealed: a Scorpion for
 //                                    RULES.artillery.revealTime s after each volley (`revealUntil`, artillery.js), wherever it is
 // eventVisibleTo / maskEvent         which events a side is told of, and what a told event still hides
@@ -88,6 +89,27 @@ export function visibleTo(match, side, x, z) {
   }
   return false;
 }
+
+/**
+ * Issue #139 (the Beetle's spotters): whether a live unit of `side` sees (x, z): visibleTo with only the side's tanks as viewers, not
+ * its HQ or placed buildings. An indirect shooter fires only at what this says (or at a revealed tank): the spotter can be shot.
+ */
+export function unitsSee(match, side, x, z) {
+  if (side !== 0 && side !== 1) return true;
+  const level = match.level;
+  const ty = level ? sampleHeight(level, x, z) + TARGET_H : 0;
+  for (let k = 0; k < match.tanks.length; k++) {
+    const t = match.tanks[k];
+    if (t.side !== side || t.hp <= 0) continue;
+    const r = radiusOf(t);
+    if ((t.x - x) ** 2 + (t.z - z) ** 2 > r * r) continue;
+    if (!level || clearLine(level, t.x, sampleHeight(level, t.x, t.z) + EYE_TANK, t.z, x, ty, z)) return true;
+  }
+  return false;
+}
+
+/** seesTank with unitsSee: an own tank, a revealed one, or one a live unit of `side` sees now (issue #139). */
+export const unitsSeeTank = (match, side, tank) => side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || unitsSee(match, side, tank.x, tank.z);
 
 export function seesTank(match, side, tank) {
   return side !== 0 && side !== 1 || tank.side === side || tank.revealUntil > match.time || visibleTo(match, side, tank.x, tank.z);
