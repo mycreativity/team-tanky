@@ -18,7 +18,8 @@
   --glass-rgb: 28, 31, 34;
   --glass: rgba(28, 31, 34, 0.75);          /* every panel (#136): #1C1F22 at 75 % alpha, no gradient; with --panel-border below */
   --panel-border: #50575e;                  /* every panel's 1 px opaque border; panels carry no shadow and no inner highlight */
-  --glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
+  --log-rgb: 20, 23, 26;                    /* the battle log's fade (#137): #14171A, 94 % in the corner to none at the edge */
+--glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
   --steel-top: #33373c;                     /* a plate's gradient, top to foot (the HUD's docks, the tiles) */
   --steel-foot: #25282c;
   --steel-light: #c9c6bf;                   /* the light steel behind a unit's picture on a build tile */
@@ -700,7 +701,7 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   color: var(--on-glass);
 }
 #battle-log[data-state="idle"] { display: none; }
-#battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(20, 23, 26, 0.94) 0, rgba(20, 23, 26, 0.75) 55%, rgba(20, 23, 26, 0) 100%); }
+#battle-log[data-state="open"] { background: radial-gradient(ellipse 100% 100% at 0 100%, rgba(var(--log-rgb), 0.94) 0, rgba(var(--log-rgb), 0.75) 55%, rgba(var(--log-rgb), 0) 100%); }
 #battle-log .battle-log-lines { box-sizing: border-box; padding: 40px 12px calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left)); }
 #battle-log[data-state="closed"] .battle-log-lines { display: none; }
 #battle-log .battle-log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
