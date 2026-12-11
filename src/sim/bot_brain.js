@@ -8,7 +8,7 @@
 // their places: the actions buy_scorpion and fire_volley (bot.js fires its loaded Scorpions at their target), the inputs own_artillery
 // and the rest of the Scorpion block after the version-1 features; upgrade_workshop also covers the Rocket rack (level 2 to 3, only with
 // a Scorpion). Schema version 3 (issue #139): the Beetle ('mortar'), appended the same way: the action buy_mortar after fire_volley, the
-// inputs own_mortar, enemy_mortar and afford_mortar after the version-2 features (bot.js drives it: escort, siege, flight). MODEL_KINDS
+// inputs own_mortar, enemy_mortar, afford_mortar and enemy_badger_seen after the version-2 features (bot.js drives it: escort, siege, flight). MODEL_KINDS
 // are the version-1 kinds with a buy_<kind> action and count entries each. Adding a kind or an action: append it
 // (its buy action and its inputs), bump SCHEMA_VERSION, `node tools/ai/schema.mjs`, re-record, retrain, commit the new model.
 
@@ -106,6 +106,7 @@ const FEATURES = [
   ['own_mortar', 'own Beetles, live (also in a door) or queued / MORTAR_SCALE', (f) => (f.mortars ?? f.own.mortar ?? 0) / MORTAR_SCALE],
   ['enemy_mortar', 'enemy Beetles in sight or seen lately / MORTAR_SCALE', (f) => (f.foe.mortar ?? 0) / MORTAR_SCALE],
   ['afford_mortar', '1 when money minus repair owed pays a Beetle', (f) => +canAfford(f.money - f.owed, 'mortar')],
+  ['enemy_badger_seen', '1 when a standing enemy gun turret (Badger) was seen', (f) => +!!f.foeBadgerSeen],
 ];
 // Last: which actions are valid now (maskOf), so the model knows what it may choose without learning the rules of the mask.
 const VALID = ACTIONS.slice(1).map((a) => [`valid_${a}`, `1 when ${a} is valid now (the mask)`]);

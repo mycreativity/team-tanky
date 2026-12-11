@@ -87,8 +87,8 @@
 // is no combat tank here (no muster slot, strike, focus or defence order, not in the `combat` / `fighting` / `foeGuns` facts): it fires
 // by itself at what its side sees. Each think, in this order: an enemy unit or building within RULES.mortar.minRange + BEETLE_FLEE m (it
 // never fires that close) sends it away to BEETLE_CLEAR m from it; else, with a Mule out, it escorts the nearest one, holding
-// BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy turret seen, it holds BEETLE_SIEGE m from it behind its own
-// unit nearest the turret (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
+// BEETLE_ESCORT m behind it (on the Mule's home side); else, with an enemy Badger (gun turret) seen, it holds BEETLE_SIEGE m from it behind its own
+// unit nearest the turret, never within a seen Hornet's or the enemy HQ launcher's reach (the spotter: its side must see the turret for it to fire); else it holds BEHIND_MUSTER m behind the muster.
 // Cost: think() only reads the match (a few dozen distance tests and a handful of
 // nearestDrivable looks around a point); the route searches happen when the orders are
 // carried out. The driver carries out at most one order a step (each for one or two tanks,
@@ -166,6 +166,7 @@ const BEHIND_MUSTER = 12; // metres behind the muster (towards the own HQ) a Bee
 const BEETLE_SPREAD = 6; // metres between the hold points of two Beetles
 const BEETLE_SLACK = 8; // metres a Beetle may be off its hold point before it is sent again
 const BEETLE_RESEND = 3; // seconds between two hold orders to the same Beetle
+const HORNET_MARGIN = 4; // metres past a Hornet's reach (from its middle: half its footprint and a little) a sieging Beetle keeps
 
 /**
  * A computer player for `side`. `seed` seeds its randomness. Returns {side, think(match) ->
@@ -561,13 +562,13 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const own = {}, foeKinds = {};
     for (const t of match.tanks) if (t.side === side && t.hp > 0) own[t.kind] = (own[t.kind] ?? 0) + 1; // also those in a door
     for (const e of known) foeKinds[e.kind] = (foeKinds[e.kind] ?? 0) + 1;
-    let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false;
+    let hp = 0, foeHp = 0, turrets = 0, foeBuildingsSeen = 0, foeWsSeen = false, foeBadgerSeen = false;
     for (const t of combat) hp += t.hp;
     for (const e of known) if (e.kind !== 'buggy' && e.kind !== 'mortar') foeHp += e.hp; // scouts are no fighting force; Beetles as `combat`
     for (const k of match.structures ?? []) {
       if (k.ruin) continue;
       if (k.side === side && STRUCTURES[k.kind]?.group === 'turret') turrets++;
-      if (k.side === foe && k.seen?.[side]) { foeBuildingsSeen++; if (k.kind === 'workshop') foeWsSeen = true; }
+      if (k.side === foe && k.seen?.[side]) { foeBuildingsSeen++; if (k.kind === 'workshop') foeWsSeen = true; if (k.kind === 'gunTurret') foeBadgerSeen = true; }
     }
     const near = (e) => distTo(e, home) <= HQ_DEFEND_R || (ws && distTo(e, ws) <= HQ_DEFEND_R);
     return {
@@ -575,7 +576,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       own, foe: foeKinds, pending: pendingCount(match, side), live: liveCount(match, side),
       combat: combat.length, fighting: fighting.length, hp, foeHp, foeGuns,
       ws: ws ? { built: ws.built, level: ws.level, upgrade: ws.upgrade } : null, wsLevel: workshopLevel(match, side), wsHadAt, siteless, turrets,
-      foeWsSeen, foeBuildingsSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
+      foeWsSeen, foeBuildingsSeen, foeBadgerSeen, threatAt, raiderNear: foes.some(near), hqHurtAt, wsHurtAt, lastMacroAt, defendUntil, striking,
       strikeable: foeHq.hp > 0 || !!lastBuilding(match, foeHq), heavySeenAt, everSalvage, wrecks: match.wrecks.filter(salvageable).length,
       buggyAt, idleScouts: scouts.filter((t) => !toured.has(t.id) && t !== spotter).length, placeAt, upgradeAt,
       placing: placingAt !== null && now - placingAt < PLACE_DROPPED, // an unsent order is dropped at the next think (createBotDriver)
@@ -617,7 +618,11 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     const foeBuildings = (match.structures ?? []).filter((k) => k.side === foe && !k.ruin && k.seen?.[side]);
     const threats = [...seenNow, ...foeBuildings, ...(foeHq.hp > 0 ? [foeHq] : [])];
     const mules = mine.filter((t) => t.kind === 'salvage');
-    const turrets = foeBuildings.filter((k) => STRUCTURES[k.kind]?.group === 'turret');
+    const badgers = foeBuildings.filter((k) => k.kind === 'gunTurret'); // F3: a Hornet (rocketTurret, range 60) outranges the siege band
+    const hornets = foeBuildings.filter((k) => k.kind === 'rocketTurret');
+    const hornetReach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax) + HORNET_MARGIN;
+    const hqReach = RULES.hq.defence.range + HORNET_MARGIN + 10; // the HQ's own launcher, measured from its walls
+    const safe = (p) => !hornets.some((k) => distTo(k, p) <= hornetReach) && !(foeHq.hp > 0 && distTo(foeHq, p) <= hqReach);
     const helpers = mine.filter((t) => t.kind !== 'mortar' && t.kind !== 'salvage');
     beetles.forEach((t, i) => {
       if (orders.length >= MAX_ORDERS) return;
@@ -652,16 +657,22 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         const d = distTo(t, mule), behind = (t.x - mule.x) * back.x + (t.z - mule.z) * back.z;
         inBand = d >= BEETLE_ESCORT[0] && d <= BEETLE_ESCORT[1] && behind > 0.5 * d;
         why = 'beetle-escort';
-      } else if (turrets.length) {
-        // Siege: out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells.
-        const k = nearestOf(turrets, t), spot = nearestOf(helpers, k);
+      }
+      if (!goal && badgers.length) {
+        // Siege: out of a Badger's reach, behind its own unit nearest the turret (the spotter), so its side sees what it shells; never
+        // where a seen Hornet or the enemy HQ's launcher reaches (range plus the full height bonus).
+        const k = nearestOf(badgers, t), spot = nearestOf(helpers, k);
         const dir = spot && distTo(spot, k) > 1 ? unit(spot.x - k.x, spot.z - k.z, 1, 0) : unit(home.x - k.x, home.z - k.z, 1, 0);
         const mid = (BEETLE_SIEGE[0] + BEETLE_SIEGE[1]) / 2;
-        goal = { x: k.x + dir.x * mid - dir.z * off, z: k.z + dir.z * mid + dir.x * off };
-        const d = distTo(t, k);
-        inBand = d >= BEETLE_SIEGE[0] && d <= BEETLE_SIEGE[1];
-        why = 'beetle-siege';
-      } else {
+        const g = { x: k.x + dir.x * mid - dir.z * off, z: k.z + dir.z * mid + dir.x * off };
+        if (safe(g)) {
+          goal = g;
+          const d = distTo(t, k);
+          inBand = d >= BEETLE_SIEGE[0] && d <= BEETLE_SIEGE[1];
+          why = 'beetle-siege';
+        }
+      }
+      if (!goal) {
         // Nothing to guard or shell: behind the muster, out of the first clash.
         const { site, ux, uz } = geo;
         goal = { x: site.x - ux * BEHIND_MUSTER - uz * off, z: site.z - uz * BEHIND_MUSTER + ux * off };

@@ -37,7 +37,7 @@ test('ai/ai_schema.json is the brain\'s lists, in order (node tools/ai/schema.mj
   const names = OBSERVATION.map((o) => o.name), v1 = names.indexOf('spare_rocket_turret');
   assert.deepEqual(names.slice(v1 + 1, v1 + 3), ['own_artillery', 'enemy_artillery'], 'the Scorpion\'s inputs after the version-1 features');
   const v2 = names.indexOf('artillery_group');
-  assert.deepEqual(names.slice(v2 + 1, v2 + 4), ['own_mortar', 'enemy_mortar', 'afford_mortar'], 'the Beetle\'s inputs after the version-2 features (version 3)');
+  assert.deepEqual(names.slice(v2 + 1, v2 + 5), ['own_mortar', 'enemy_mortar', 'afford_mortar', 'enemy_badger_seen'], 'the Beetle\'s inputs after the version-2 features (version 3)');
   assert.ok(names.slice(-2).every((n) => n.startsWith('valid_')) && names.at(-1) === 'valid_buy_mortar', 'the mask inputs last');
   for (const pre of ['own_', 'enemy_', 'afford_', 'spare_']) {
     const names = OBSERVATION.map((o) => o.name).filter((n) => n.startsWith(pre) && UNIT_KINDS.includes(n.slice(pre.length)));

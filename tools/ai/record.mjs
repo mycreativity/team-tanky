@@ -59,7 +59,7 @@ function vary(f, rng) {
   // Issue #139 (schema version 3): the Beetle, its Mule and scrap, and enemy turrets seen.
   if (p(0.2)) { g.mortars = Math.floor(rng() * 4); g.own.mortar = Math.min(g.mortars, Math.floor(rng() * 4)); }
   if (p(0.1)) g.foe = { ...g.foe, mortar: Math.floor(rng() * 4) };
-  if (p(0.15)) { g.foeWsSeen = rng() < 0.5; g.foeBuildingsSeen = +g.foeWsSeen + Math.floor(rng() * 3); }
+  if (p(0.15)) { g.foeWsSeen = rng() < 0.5; g.foeBadgerSeen = rng() < 0.5; g.foeBuildingsSeen = +g.foeWsSeen + +g.foeBadgerSeen + Math.floor(rng() * 2); }
   if (p(0.1)) g.wrecks = 0;
   return g;
 }

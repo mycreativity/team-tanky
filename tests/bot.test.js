@@ -742,18 +742,21 @@ test('repair money: what the tank in the repair bay still costs stays out of the
 });
 
 // Issue #139 (the Beetle, schema version 3): the teacher buys it to guard its Mules, and bot.js drives it (the model has no driving).
-test('Beetle: a teacher run on the fixture with a Mule out buys a Beetle within 3 minutes', () => {
+test('Beetle: a teacher run on the fixture with a Mule out buys a Beetle, the first only after its Workshop is placed (F2, no Badger seen), within 2 minutes of it', () => {
   // The fixture has no neutral scrap: a scrapyard in the middle, so the Mule has something to fetch ("scrap left on the island").
   const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
   for (const seed of [1, 2]) {
     const muleAt = [Infinity, Infinity];
-    const { logs } = duel(yard, seed, { maxTime: 180, botOpts: TEACH, onStep: (m) => {
+    const { logs, events } = duel(yard, seed, { maxTime: 400, botOpts: TEACH, onStep: (m) => {
       for (const t of m.tanks) if (t.kind === 'salvage' && t.hp > 0 && !(t.exit && !t.exit.arrived)) muleAt[t.side] = Math.min(muleAt[t.side], m.time);
     } });
     for (const s of [0, 1]) {
       const buy = logs[s].find((l) => l.order.type === 'buy' && l.order.kind === 'mortar');
       assert.ok(muleAt[s] < 180, `seed ${seed} side ${s}: a Mule is out`);
-      assert.ok(buy && buy.time > muleAt[s] && buy.time <= 180, `seed ${seed} side ${s}: a Beetle bought after its Mule came out (${muleAt[s].toFixed(0)} s), by 180 s: ${buy?.time}`);
+      const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
+      console.log(`# seed ${seed} side ${s}: Mule out ${muleAt[s].toFixed(0)} s, Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${buy?.time.toFixed(0)} s`);
+      assert.ok(buy && buy.time > muleAt[s], `seed ${seed} side ${s}: a Beetle bought after its Mule came out`);
+      assert.ok(ws && buy.time > ws.time && buy.time <= ws.time + 120, `seed ${seed} side ${s}: the first Beetle after the Workshop saving, within 120 s of it`);
     }
   }
 });

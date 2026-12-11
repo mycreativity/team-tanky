@@ -6,8 +6,8 @@
 // Keep the constants below equal to the game's RULES (src/sim/rules.js) the model was trained with. Schema version 2 (story 01): the
 // Scorpion's actions (BuyScorpion, FireVolley) and inputs come after the version-1 ones; FireVolley means: order your ready Scorpion to
 // fire at its target (src/sim/bot.js artyTarget: the largest seen enemy group, else the enemy HQ). Schema version 3 (issue #139): the
-// Beetle (mortar truck) after them: the action BuyMortar and the inputs own_mortar, enemy_mortar, afford_mortar; your game drives it
-// (src/sim/bot.js beetleStep: flee what is inside its minRange + 10 m, escort a Mule, shell a seen turret from 50-58 m).
+// Beetle (mortar truck) after them: the action BuyMortar and the inputs own_mortar, enemy_mortar, afford_mortar, enemy_badger_seen; your game drives it
+// (src/sim/bot.js beetleStep: flee what is inside its minRange + 10 m, escort a Mule, shell a seen Badger from 50-58 m, never within a Hornet's reach).
 using System;
 using System.Linq;
 using Unity.Sentis;
@@ -34,6 +34,7 @@ public class BotFacts
     public bool artyGroup, noArtillery;                            // a ready one's target is a seen group; the bot plays without the Scorpion
     // Version 3 (issue #139): the Beetle.
     public int ownMortar, foeMortar;                               // own Beetles live or queued; enemy Beetles seen or remembered
+    public bool foeBadgerSeen;                                     // a standing enemy gun turret (Badger) was seen
 }
 
 public class UnityBotController : MonoBehaviour
@@ -67,7 +68,7 @@ public class UnityBotController : MonoBehaviour
     static float B(bool v) => v ? 1 : 0;
     static bool Afford(float money, float cost) => money >= cost; // money is a whole number
 
-    /// <summary>The observation vector, ai/ai_schema.json order: 65 facts, then the 14 valid_* bits (Mask without Wait): 79 values.</summary>
+    /// <summary>The observation vector, ai/ai_schema.json order: 66 facts, then the 14 valid_* bits (Mask without Wait): 80 values.</summary>
     public static float[] Observe(BotFacts f, bool[] mask)
     {
         var v = new System.Collections.Generic.List<float> { f.money / 1000000, f.now / MatchTime };
@@ -90,7 +91,7 @@ public class UnityBotController : MonoBehaviour
         v.Add(B(f.money >= WorkshopCost)); v.Add(B(free - Spare >= UpgradeCost)); v.Add(B(free - Spare >= GunTurretCost)); v.Add(B(free - Spare >= RocketTurretCost));
         v.Add(f.ownArtillery / ArtyMax); v.Add(f.foeArtillery / 2f); v.Add(B(f.artyReady > 0)); v.Add(B(Afford(free, ArtilleryCost)));
         v.Add(B(free >= UpgradeCost + ArtilleryCost)); v.Add(B(free - Spare >= RackCost)); v.Add(B(f.hasWorkshop && f.wsLevel >= 3)); v.Add(Recently(f.now, f.threatAt, Recent)); v.Add(B(f.artyGroup));
-        v.Add(f.ownMortar / MortarScale); v.Add(f.foeMortar / MortarScale); v.Add(B(Afford(free, MortarCost)));
+        v.Add(f.ownMortar / MortarScale); v.Add(f.foeMortar / MortarScale); v.Add(B(Afford(free, MortarCost))); v.Add(B(f.foeBadgerSeen));
         for (int i = 1; i < mask.Length; i++) v.Add(B(mask[i]));
         return v.Select(Clamp).ToArray();
     }
