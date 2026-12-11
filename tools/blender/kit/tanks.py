@@ -408,24 +408,30 @@ def wheel(geo, x, y, z, r, w, side, n, tone, hub=True):
 DIGIT_ASPECT = 0.8  # a digit cell's width over its height (paint_mask.DIGITS_SIZE: 25.6 x 32 px)
 
 
-def plate_quad(geo, centre, normal, right, w, h, part, shader, u0, slots):
+def plate_quad(geo, centre, normal, right, w, h, part, shader, u0, slots, crown=0.0):
     """One quad `w` x `h` 6 mm proud of `centre` (a point on the face) along `normal`, `right` its reading direction
     (made square to the normal), 2 triangles, nmode "plate", with its own TEXCOORD_1: u from `u0` to `u0 + slots`
-    left to right as read, v 0..1 from its bottom edge up (paint_mask._plates keeps it)."""
+    left to right as read, v 0..1 from its bottom edge up (paint_mask._plates keeps it). `crown` (m) bends it over a
+    crowned deck: two quads, their shared middle line lifted `crown` along the normal (4 triangles)."""
     n = Vector(normal).normalized()
     r = Vector(right)
     r = (r - n * r.dot(n)).normalized()
     up = n.cross(r)
     face = Vector(centre) + n * 0.006
-    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
-    ids = [geo.vert(face + r * (sx * w / 2) + up * (sz * h / 2), part) for sx, sz in corners]
-    uv = [(u0 + slots * (sx + 1) / 2.0, (sz + 1) / 2.0) for sx, sz in corners]
-    geo.tri(ids[0], ids[1], ids[2], shader, "plate", outward=n, uv2=(uv[0], uv[1], uv[2]))
-    geo.tri(ids[0], ids[2], ids[3], shader, "plate", outward=n, uv2=(uv[0], uv[2], uv[3]))
-    return 2
+    cols = (-1, 0, 1) if crown else (-1, 1)
+    tris = 0
+    for sa, sb in zip(cols, cols[1:]):
+        corners = ((sa, -1), (sb, -1), (sb, 1), (sa, 1))
+        ids = [geo.vert(face + r * (sx * w / 2) + up * (sz * h / 2) + n * (crown * (1 - abs(sx))), part)
+               for sx, sz in corners]
+        uv = [(u0 + slots * (sx + 1) / 2.0, (sz + 1) / 2.0) for sx, sz in corners]
+        geo.tri(ids[0], ids[1], ids[2], shader, "plate", outward=n, uv2=(uv[0], uv[1], uv[2]))
+        geo.tri(ids[0], ids[2], ids[3], shader, "plate", outward=n, uv2=(uv[0], uv[2], uv[3]))
+        tris += 2
+    return tris
 
 
-def number_plate(geo, centre, normal, h, part, shader, right=None):
+def number_plate(geo, centre, normal, h, part, shader, right=None, crown=0.0):
     """A tactical number plate (#111: two digits, off-white in the game's shader) `h` high and two digit cells wide on a
     face, `normal` its outward direction (level, or leaning a little: the plate leans with the face); on a level
     face it reads left to right as seen from in front, on a roof (`right` given: its reading direction) from the
@@ -434,10 +440,10 @@ def number_plate(geo, centre, normal, h, part, shader, right=None):
     n = Vector(normal).normalized()
     if right is None:
         right = (-n).cross(UP)
-    return plate_quad(geo, centre, n, right, 2 * DIGIT_ASPECT * h, h, part, shader, 0.0, 2)
+    return plate_quad(geo, centre, n, right, 2 * DIGIT_ASPECT * h, h, part, shader, 0.0, 2, crown)
 
 
-def logo_plate(geo, centre, normal, size, part, shader, right=None):
+def logo_plate(geo, centre, normal, size, part, shader, right=None, crown=0.0):
     """A logo plate (#111): a square `size` on a face for the side's logo, which the game's shader draws from the emblem
     atlas (src/ui/logos.js, assets/models/tank_emblems.png) in the side's logo colour with a keyline, and discards
     around it (a decal: the face's own paint shows round the emblem). `part` must be a painted part (0, 2 or 3); the
@@ -446,13 +452,17 @@ def logo_plate(geo, centre, normal, size, part, shader, right=None):
     n = Vector(normal).normalized()
     if right is None:
         right = (-n).cross(UP)
-    return plate_quad(geo, centre, n, right, size, size, part, shader, 4.0, 1)
+    return plate_quad(geo, centre, n, right, size, size, part, shader, 4.0, 1, crown)
 
 
-def whip(geo, x, y, z0, h):
-    """A whip antenna: a base block and a thin mast."""
+def whip(geo, x, y, z0, h, mast_sides=0):
+    """A whip antenna: a base block and a thin mast (a square bar, or an open `mast_sides`-sided tube: 3 is the cheapest)."""
     box_at(geo, (x, y, z0 + 0.06), (0.12, 0.12, 0.12), P_METAL, metal(METAL))
-    box_at(geo, (x, y, z0 + 0.12 + h / 2), (0.035, 0.035, h), P_METAL, metal(METAL))
+    if mast_sides:
+        shapes.revolve(geo, (x, y, z0 + 0.12), UP, [(0.02, 0.0), (0.02, h)], mast_sides, P_METAL, metal(METAL),
+                       cap_top=False)  # no caps: the foot sits in the block, the tip is 4 cm across
+    else:
+        box_at(geo, (x, y, z0 + 0.12 + h / 2), (0.035, 0.035, h), P_METAL, metal(METAL))
 
 
 # ---------------------------------------------------------------------------
@@ -1122,6 +1132,7 @@ def buggy_hull(s, far):
     pt = paint()
     steel = metal(METAL_LIGHT, ao_lo=0.8)
     dark = metal(METAL, ao_lo=0.7)
+    ac = paint(grime=0.0, ao_lo=0.75)  # the pennant (_part 6: the side's flag colour in the game's shader)
     for x in BUGGY_WHEEL_X:
         for side in (1, -1):
             buggy_wheel(g, x, side, far)
@@ -1162,14 +1173,15 @@ def buggy_hull(s, far):
         return Vector((xc, 0.0, z0 + k * (xc - x0))), Vector((-k, 0.0, 1.0)).normalized()
 
     c, n = slope(0.56, 1.0)
-    number_plate(g, c - n * (0.021 if far else 0.024), n, 0.34, P_HULL, pt, right=(0.0, -1.0, 0.0))  # the deck is crowned: corners on it
+    # the deck is crowned: the plates bend over it (their middle line lifted), their edges on it
+    number_plate(g, c - n * (0.017 if far else 0.020), n, 0.34, P_HULL, pt, right=(0.0, -1.0, 0.0), crown=0.02)
     # #111: the side's logo on the nose's top (the bonnet)
     c, n = slope(1.1, 1.56)
-    logo_plate(g, c - n * (0.023 if far else 0.027), n, 0.46, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, c - n * (0.018 if far else 0.022), n, 0.46, P_HULL, pt, right=(0.0, -1.0, 0.0), crown=0.024)
     if far:
         # the tail's spare tyre and the whip with its pennant set the box: kept, plain
         shapes.tube(g, (-1.72, 0.0, 1.06), (-1.87, 0.0, 1.0), 0.36, 4, P_TRACK, tyre_shader(-1.8, 1.03, 0.36, 0.6, disc=WHEEL_DISC))  # 4 sides: room for the logos (#111)
-        whip(g, -1.5, -0.5, 0.82, s["antenna"])
+        whip(g, -1.5, -0.5, 0.82, s["antenna"], mast_sides=3)  # 3 sides: room for the bent bonnet plates (#111)
         box_at(g, (-1.5 - 0.17, -0.5, 0.82 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, ac)
         return g
     # long-travel suspension. Front: double A-arms from the tub to the upright, a coilover laid
@@ -1762,7 +1774,7 @@ def salvage_hull(s, far):
     # bar; the side's logo on the cab's doors (and on the crane housing's roof, salvage_crane)
     number_plate(g, (1.0, -0.06, 2.6), UP, 0.55, P_HULL, pt, right=(0.0, -1.0, 0.0))
     for side in (1, -1):
-        logo_plate(g, (1.25, side * SALV_CAB_W, 1.78), (0.0, side, 0.0), 0.62, P_HULL, pt)
+        logo_plate(g, (1.25, side * SALV_CAB_W, 1.63), (0.0, side, 0.0), 0.6, P_HULL, pt)  # under the side window
     if far:
         return g
     for side in (1, -1):

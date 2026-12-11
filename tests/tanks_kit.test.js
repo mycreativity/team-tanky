@@ -38,6 +38,22 @@ const KINDS = {
     plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.1, 'gun left': 0.6, 'gun right': 0.6 } },
 };
 const ATTRIBUTES = ['COLOR_0', 'NORMAL', 'POSITION', '_PART'];
+// the plate cover check: barycentric points across a plate's triangle (inset from its edges), how far in front of it
+// a face may not be (metres)
+const COVER_SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [0.45, 0.45, 0.1], [0.1, 0.45, 0.45], [0.45, 0.1, 0.45]];
+const COVER_REACH = 0.04;
+/** Distance along unit `dir` from `o` to triangle `p` (Moller-Trumbore, either facing), or null. */
+function rayHit(o, dir, p) {
+  const e1 = [0, 1, 2].map((k) => p[1][k] - p[0][k]), e2 = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
+  const h = cross(dir, e2), a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+  if (Math.abs(a) < 1e-12) return null;
+  const s = [0, 1, 2].map((k) => o[k] - p[0][k]), u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / a;
+  if (u < 0 || u > 1) return null;
+  const q = cross(s, e1), v = (dir[0] * q[0] + dir[1] * q[1] + dir[2] * q[2]) / a;
+  if (v < 0 || u + v > 1) return null;
+  const d = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a;
+  return d > 0 ? d : null;
+}
 // kinds with a paint mask (tools/blender/kit/paint_mask.py) also carry TEXCOORD_0 (into the mask)
 // and TEXCOORD_1 (the number plates: u 0..2 across two digit slots; the logo plates: u 4..5; v 0..1 up; (-1, -1) elsewhere)
 const ATTRIBUTES_MASKED = ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0', 'TEXCOORD_1', '_PART'];
@@ -598,6 +614,21 @@ for (const [kind, spec] of Object.entries(KINDS).filter(([, s]) => s.mask)) {
             const at = [0, 1, 2].map((k) => best.bary[0] * best.f.p[0][k] + best.bary[1] * best.f.p[1][k] + best.bary[2] * best.f.p[2][k]);
             const d = [0, 1, 2].reduce((a, k) => a + n[k] * (c[k] - at[k]), 0);
             assert.ok(d >= -1e-3 && d <= 0.025, `${name} ${node}: a plate corner ${d >= 0 ? 'floats' : 'is sunk'} ${(100 * d).toFixed(1)} cm off its face (${c.map((v) => v.toFixed(2))})`);
+          }
+        }
+      }
+      // and nothing covers a plate: from points across it (inset 10 %), a ray along its normal meets no face of its node
+      // within COVER_REACH (a crowned deck over a sunk plate, a handle or a step in front of it)
+      for (const node of json.nodes.filter((n) => n.mesh !== undefined).map((n) => n.name)) {
+        const tris = nodeTriangles(name, node);
+        const solid = tris.filter((t) => !t.uv1.every(([u]) => u >= 0));
+        for (const t of tris.filter((q) => q.uv1.every(([u]) => u >= 0))) {
+          const nrm = cross([0, 1, 2].map((k) => t.p[1][k] - t.p[0][k]), [0, 1, 2].map((k) => t.p[2][k] - t.p[0][k]));
+          const len = Math.hypot(...nrm), n = nrm.map((x) => x / len);
+          for (const w of COVER_SAMPLES) {
+            const o = [0, 1, 2].map((k) => w[0] * t.p[0][k] + w[1] * t.p[1][k] + w[2] * t.p[2][k] + n[k] * 1e-4);
+            const hit = solid.map((f) => rayHit(o, n, f.p)).filter((d) => d !== null && d <= COVER_REACH);
+            assert.equal(hit.length, 0, `${name} ${node}: a plate is covered ${hit.length ? (100 * Math.min(...hit)).toFixed(1) : ''} cm in front of (${o.map((v) => v.toFixed(2))})`);
           }
         }
       }
