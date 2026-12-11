@@ -1586,6 +1586,7 @@ export function createTankView(stage, level, models, opts = {}) {
     _cands.length = 0;
     for (const t of tanks.values()) {
       if (!t.removeMover || !view) { t.casts = true; t.castK = 1; continue; } // not in view, or no focus: every tank casts, as before
+      if (!t.lod.visible || t.memory) { t.casts = true; continue; } // hidden in a bay, or a fog ghost: no slot taken from a visible tank
       const c = t.cand ??= { id: t.id, d: 0, cast: true, t }; // one record per tank: no garbage per frame
       c.d = Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z);
       _cands.push(c);
