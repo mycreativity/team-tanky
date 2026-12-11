@@ -231,7 +231,7 @@ Coolify settings of the app: environment variables `ADMIN_TOKEN` (the admin page
 
 ## Android app
 
-`app/` is a Capacitor shell that carries a copy of the game and takes live updates from this server (`/app/*`, `server/app_bundle.js`). It has its own `package.json`. The root `npm test` and the Docker image leave it out. To build a debug APK, run `npm --prefix app ci && npm --prefix app run apk` (needs JDK 21 and the Android SDK). Prerequisites, scripts and how to test on a phone are in `app/README.md`.
+`app/` is a Capacitor shell that carries a copy of the game and takes live updates from this server (`/app/*`, `server/app_bundle.js`). It has its own `package.json`. The root `npm test` and the Docker image leave it out. To build a debug APK, run `npm --prefix app ci && npm --prefix app run apk` (needs JDK 21 and the Android SDK). For the iPhone (development only, needs Xcode and an Apple ID): `npm --prefix app run ios:build`, then `ios:run`. Prerequisites, scripts and how to test on a phone are in `app/README.md`.
 
 ## Where things are
 
