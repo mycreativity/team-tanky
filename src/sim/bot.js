@@ -165,7 +165,7 @@ const BEETLE_SIEGE = [50, 58]; // metres from a seen enemy turret a Beetle holds
 const BEHIND_MUSTER = 12; // metres behind the muster (towards the own HQ) a Beetle with nothing to do holds
 const BEETLE_SPREAD = 6; // metres between the hold points of two Beetles
 const BEETLE_SLACK = 8; // metres a Beetle may be off its hold point before it is sent again
-const BEETLE_RESEND = 2; // seconds between two hold orders to the same Beetle
+const BEETLE_RESEND = 3; // seconds between two hold orders to the same Beetle
 
 /**
  * A computer player for `side`. `seed` seeds its randomness. Returns {side, think(match) ->
@@ -329,7 +329,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     // The spotter (story 01): with a Scorpion of its own, its first scout watches where the volleys land.
     const spotter = artillery && mine.some((t) => t.kind === 'artillery') ? scouts[0] ?? null : null;
     for (const t of scouts) { if (orders.length >= MAX_ORDERS) break; if (toured.has(t.id) || t === spotter) scoutStep(match, t, seenNow, now, t === spotter); }
-    beetleStep(match, mine, seenNow, now); // issue #139
+    beetleStep(match, mine, seenNow, now, true); // issue #139: the flight first (urgent), the holds last (beetleStep below)
 
     const used = new Set(); // tanks with an order this think
     const fighting = combat.filter((t) => mem.get(t.id).role !== 'retreat');
@@ -483,6 +483,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (sendHome(match, t, m, goalOk ? 'again' : 'goal')) used.add(t.id);
       }
     }
+    beetleStep(match, mine, seenNow, now, false); // issue #139: escort, siege or hold, only with orders to spare (never before a fight's)
     return orders.splice(0, MAX_ORDERS);
   }
 
@@ -607,8 +608,8 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
     return null;
   }
 
-  /** The Beetles' driving (issue #139, see the header): flee, escort a Mule, besiege a seen turret, or hold behind the muster. */
-  function beetleStep(match, mine, seenNow, now) {
+  /** The Beetles' driving (issue #139, see the header): with `flee` only the flight, else escort a Mule, besiege a seen turret, or hold behind the muster. */
+  function beetleStep(match, mine, seenNow, now, flee) {
     const beetles = mine.filter((t) => t.kind === 'mortar');
     for (const [id] of beetle) if (!beetles.some((t) => t.id === id)) beetle.delete(id);
     if (!beetles.length) return;
@@ -632,6 +633,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
       let foeNear = null, fd = near;
       for (const e of threats) { const d = distTo(e, t); if (d < fd) { foeNear = e; fd = d; } }
       if (foeNear) {
+        if (!flee) return; // handled by the first pass
         if (t.path && t.dest && distTo(t.dest, foeNear) >= near && now - b.at < BEETLE_RESEND * 2) return;
         const away = unit(t.x - foeNear.x, t.z - foeNear.z, t.x - home.x, t.z - home.z, -1);
         const p = { x: foeNear.x + away.x * BEETLE_CLEAR, z: foeNear.z + away.z * BEETLE_CLEAR };
@@ -639,6 +641,7 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
         if (q) { b.at = now; b.goal = q; orders.push({ type: 'move', ids: [t.id], x: round(q.x), z: round(q.z), why: 'beetle-flee', kind: 'beetle' }); }
         return;
       }
+      if (flee) return;
       let goal = null, why = null, inBand = false;
       const mule = nearestOf(mules, t);
       if (mule) {
