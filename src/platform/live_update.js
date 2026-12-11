@@ -31,6 +31,7 @@ import { PROTOCOL_VERSION } from '../net/protocol.js';
 
 export const MANIFEST_FILE = 'capawesome-live-update-manifest.json';
 export const STORE_TEXT = 'Update the app in the Play Store';
+export const STORE_TEXT_IOS = 'Install a new build of the app';
 export const BROKEN_TEXT = 'The server has a broken update; try again later';
 export const UPDATING_TEXT = 'Updating…';
 export const RESTART_TEXT = 'Update ready: close and reopen the app';
@@ -158,6 +159,16 @@ function check(LiveUpdate, g, opts) {
   return run;
 }
 
+/** Resolves once canSwitchNow(getLobbyState()) holds (polled; the lobby state has no event). */
+function untilMatchEnds(getLobbyState, pollMs) {
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      if (canSwitchNow(getLobbyState())) { clearInterval(timer); resolve(); }
+    }, pollMs);
+    timer.unref?.(); // Node (tests): a pending wait must not keep the process alive
+  });
+}
+
 async function switchTo(LiveUpdate, closeSocket) {
   try { closeSocket(); } catch { /* already closed */ }
   await LiveUpdate.reload();
@@ -169,18 +180,19 @@ async function switchTo(LiveUpdate, closeSocket) {
  * @param {{g?: object, getLobbyState: () => string|null, notice: (text: string) => void,
  *   closeSocket?: () => void, holdPlay?: () => void, fetchJson?, fetchText?, digest?}} opts
  */
-export async function startLiveUpdates({ g = globalThis, getLobbyState = () => null, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, ...opts } = {}) {
+export async function startLiveUpdates({ g = globalThis, getLobbyState = () => null, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, pollMs = 1000, ...opts } = {}) {
   if (!isApp(g)) return;
   const LiveUpdate = plugin('LiveUpdate', g);
   if (!LiveUpdate) return;
   const r = await check(LiveUpdate, g, opts);
   if (!r) return;
   if (r.action === 'download') {
-    if (!canSwitchNow(getLobbyState())) return;
-    if (isIOSApp(g)) notice(RESTART_TEXT);
-    else await switchTo(LiveUpdate, closeSocket);
+    // The bundle is set as the next; mid-match it is kept until the match ends, then applied.
+    const apply = () => (isIOSApp(g) ? notice(RESTART_TEXT) : switchTo(LiveUpdate, closeSocket));
+    if (canSwitchNow(getLobbyState())) await apply();
+    else untilMatchEnds(getLobbyState, pollMs).then(apply).catch((err) => console.warn('live update: after the match:', err));
   } else if (r.action === 'store') {
-    notice(STORE_TEXT);
+    notice(isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT);
   } else if (r.action === 'broken') {
     notice(BROKEN_TEXT);
     holdPlay();
@@ -213,6 +225,6 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
     }
   }
   if (!outdated) { reload(); return; }
-  notice(r?.action === 'store' ? STORE_TEXT : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
+  notice(r?.action === 'store' ? (isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT) : r?.action === 'broken' ? BROKEN_TEXT : UPDATING_TEXT);
   holdPlay();
 }

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { webcrypto } from 'node:crypto';
 import {
   decideUpdate, checkForUpdate, canSwitchNow, startLiveUpdates, appReload, ownBundleId,
-  STORE_TEXT, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT,
+  STORE_TEXT, STORE_TEXT_IOS, BROKEN_TEXT, UPDATING_TEXT, RESTART_TEXT,
 } from '../src/platform/live_update.js';
 import { showUpdateNotice, UPDATE_NOTICE_ID } from '../src/platform/update_notice.js';
 import { buildManifest } from '../server/app_bundle.js';
@@ -341,10 +341,47 @@ test('iOS: startLiveUpdates downloads and sets the next bundle, then shows the r
 test('iOS: startLiveUpdates during a match sets the next bundle quietly, as on Android', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const notices = [];
-  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => 'playing', notice: (t) => notices.push(t) });
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => 'playing', notice: (t) => notices.push(t), pollMs: 1e6 });
   assert.ok(LiveUpdate.names().includes('setNextBundle'));
   assert.ok(!LiveUpdate.names().includes('reload'));
   assert.deepEqual(notices, []);
+});
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('iOS: an update kept during a match shows the restart notice once the match ends, not before', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const notices = [];
+  let state = 'playing';
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => state, notice: (t) => notices.push(t), pollMs: 5 });
+  await sleep(40);
+  assert.deepEqual(notices, []);
+  state = 'ended'; await sleep(20);
+  assert.deepEqual(notices, []);
+  state = 'idle'; await sleep(30);
+  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.ok(!LiveUpdate.names().includes('reload'));
+});
+
+test('Android: an update kept during a match reloads once the match ends, not before', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  let state = 'playing', closed = 0;
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'android' }), getLobbyState: () => state, notice: () => {}, closeSocket: () => closed++, pollMs: 5 });
+  await sleep(40);
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.equal(closed, 0);
+  state = 'full'; await sleep(30);
+  assert.equal(LiveUpdate.names().at(-1), 'reload');
+  assert.equal(closed, 1);
+});
+
+test('store wording: the iOS app says to install a new build, Android keeps the Play Store text', async () => {
+  assert.equal(STORE_TEXT_IOS, 'Install a new build of the app');
+  for (const [platform, text] of [['ios', STORE_TEXT_IOS], ['android', STORE_TEXT]]) {
+    const notices = [];
+    await startLiveUpdates({ g: fakeApp(fakeLiveUpdate({ versionCode: '1' }), { platform, latest: { ...LATEST, minShell: 2 } }), getLobbyState: () => null, notice: (t) => notices.push(t) });
+    assert.deepEqual(notices, [text], platform);
+  }
 });
 
 test('iOS: appReload (protocol mismatch) with a new bundle → the restart notice and Play held; no LiveUpdate.reload(), no location.reload()', async () => {
