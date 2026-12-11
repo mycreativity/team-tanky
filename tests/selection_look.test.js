@@ -1,7 +1,7 @@
 // Story 19: the selection marks' footprint geometry (render/mark_shapes.js), and one yellow for the selection.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectLoop, rectGrid } from '../src/render/mark_shapes.js';
+import { rectLoop, rectGrid, smoothRoute } from '../src/render/mark_shapes.js';
 import { SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 
 const FP = { x: 10, z: 20, heading: 0.7, length: 12, width: 8 };
@@ -55,4 +55,24 @@ test('structure view: an own HQ selection draws outline + fill marks, cached unt
   assert.equal(g.getAttribute('aColor').version, before, 'unchanged selection: nothing rebuilt');
   view.update([], null, 0, null, null);
   assert.equal(marks.visible, false);
+});
+
+test('smoothRoute (#123): a bend becomes a curve, the ends stay, a straight stays straight', () => {
+  const out = smoothRoute(0, 0, [{ x: 20, z: 0 }, { x: 20, z: 20 }]);
+  const end = out[out.length - 1];
+  assert.deepEqual(end, { x: 20, z: 20 }, 'the destination is kept');
+  assert.ok(out.length > 4, 'the corner is cut into several points');
+  assert.ok(!out.some((p) => p.x === 20 && p.z === 0), 'no point on the sharp corner');
+  let pts = [{ x: 0, z: 0 }, ...out], sharpest = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const d1 = Math.atan2(b.z - a.z, b.x - a.x), d2 = Math.atan2(c.z - b.z, c.x - b.x);
+    sharpest = Math.max(sharpest, Math.abs(Math.atan2(Math.sin(d2 - d1), Math.cos(d2 - d1))));
+  }
+  assert.ok(sharpest < Math.PI / 6, `every turn under 30° (was ${(sharpest * 180 / Math.PI).toFixed(1)}°)`);
+  for (const p of out) assert.ok(Math.hypot(p.x - 20, p.z) > 0.5 || p.z > 0, 'cut near the corner only');
+  assert.ok(out.every((p) => p.x <= 20 + 1e-9 && p.z >= -1e-9), 'inside the corner, never outside the path');
+  assert.ok(out.filter((p) => p.z === 0).every((p) => p.x <= 17 + 1e-9), 'the straight before the bend is kept up to `cut` (3 m)');
+  assert.deepEqual(smoothRoute(0, 0, [{ x: 5, z: 0 }]), [{ x: 5, z: 0 }], 'one segment: unchanged');
+  assert.deepEqual(smoothRoute(0, 0, []), [], 'no path: nothing');
 });
