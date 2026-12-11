@@ -85,3 +85,23 @@ test('the committed ground and atlas parse with the sizes ground.json and textur
   assert.equal(atlas.layers, 1);
   assert.equal(atlas.mipmaps.length, Math.log2(atlas.width) + 1);
 });
+
+test('astcSupported: the extension on a probe context, which is let go; no WebGL 2 or a throw means no', async () => {
+  const { register } = await import('node:module');
+  register('./helpers/three_loader.mjs', import.meta.url);
+  const { astcSupported } = await import('../src/render/textures.js');
+  let lost = 0;
+  const gl = (has) => ({ getExtension: (n) => (n === 'WEBGL_lose_context' ? { loseContext: () => lost++ } : n === 'WEBGL_compressed_texture_astc' && has ? {} : null) });
+  assert.equal(astcSupported(() => gl(true)), true);
+  assert.equal(astcSupported(() => gl(false)), false);
+  assert.equal(lost, 2);
+  assert.equal(astcSupported(() => null), false);
+  assert.equal(astcSupported(() => { throw new Error('no canvas'); }), false);
+});
+
+test('textureBytes: RGBA8 with every mip level, or the compressed bytes', async () => {
+  const { textureBytes } = await import('../src/render/textures.js');
+  assert.equal(textureBytes({ size: 2, layers: 3 }), (4 + 1) * 4 * 3);
+  assert.equal(textureBytes({ size: 4 }), (16 + 4 + 1) * 4);
+  assert.equal(textureBytes({ compressed: { mipmaps: [{ data: new Uint8Array(32) }, { data: new Uint8Array(16) }] } }), 48);
+});
