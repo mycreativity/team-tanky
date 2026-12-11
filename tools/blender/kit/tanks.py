@@ -217,15 +217,16 @@ OUT_DIR = kit.OUT_DIR
 SHOT_DIR = os.path.join(kit.ROOT, "shots", "tanks")
 UI_DIR = os.path.join(kit.ROOT, "assets", "ui")
 
-KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_artillery"]
+KINDS = ["tank_light", "tank_heavy", "tank_salvage", "tank_buggy", "tank_mortar", "tank_artillery"]
 NAMES = KINDS + [k + "_far" for k in KINDS]  # exported files, without .glb
 # triangles (near, far) per kind (tests/tanks_kit.test.js KINDS)
-LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_artillery": (4000, 800)}
-CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery"}  # the Bison, the Jackal, the Scorpion: the only kinds with camo
+LIMITS = {"tank_heavy": (4500, 800), "tank_light": (4000, 800), "tank_salvage": (4000, 800), "tank_buggy": (2500, 500), "tank_mortar": (3500, 700),
+          "tank_artillery": (4000, 800)}
+CAMO_KINDS = {"tank_heavy", "tank_light", "tank_artillery", "tank_mortar"}  # the Bison, the Jackal, the Scorpion, the Beetle: the kinds with camo
 # (owner, 10 December 2026); the others' masks have R 0 everywhere (the plain side paint), their markings, wear and plates stay
 paint_mask.NO_CAMO.update(k for k in KINDS if k not in CAMO_KINDS)
 MASKED = set(KINDS)  # kinds with a paint mask (assets/models/<kind>_mask.png) and TEXCOORD_0/1 in their GLBs
-PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
+PLAIN_KINDS = {"tank_heavy", "tank_light", "tank_salvage", "tank_buggy", "tank_mortar", "tank_artillery"}  # kinds in the smooth shape: no per-face colour jitter at all (unjitter)
 TANK_PARTS = {"hull": 0, "tracks": 1, "turret": 2, "gun": 3, "fittings": 4, "metal": 5, "flag": 6}
 P_HULL, P_TRACK, P_TURRET, P_GUN, P_FIT, P_METAL, P_FLAG = 0, 1, 2, 3, 4, 5, 6
 PAINTED = (P_HULL, P_TURRET, P_GUN)
@@ -469,6 +470,8 @@ def whip(geo, x, y, z0, h, mast_sides=0):
 # Specs (near and far share them: the same box and pivots)
 # ---------------------------------------------------------------------------
 
+MORT_TUBE = (1.9, 0.17, math.radians(60))  # the Beetle's mortar tube: length (breech pivot to mouth), radius, elevation
+
 SPECS = {
     "tank_heavy": {
         "length": 7.2, "width": 3.7, "deck": 1.42,
@@ -491,6 +494,14 @@ SPECS = {
     "tank_artillery": {
         "length": 7.0, "width": 3.0, "deck": 1.35,
         "turret_x": -1.4, "turret_h": 0.22, "gun_x": -1.0, "gun_z": 0.42, "barrel": 2.76, "rise": 0.2,
+    },
+    # the mortar truck "Beetle" (issue #139): the turntable on the origin, `gun` the mortar tube from its breech pivot on the
+    # baseplate, raised MORT_TUBE's elevation toward the front (fixed: it turns with the turret, never pitches on its own); the
+    # muzzle is the mouth's centre
+    "tank_mortar": {
+        "length": 5.5, "width": 2.56, "deck": 1.36,
+        "turret_x": 0.0, "turret_h": 0.1, "gun_x": -0.22, "gun_z": 0.32,
+        "barrel": MORT_TUBE[0] * math.cos(MORT_TUBE[2]), "rise": MORT_TUBE[0] * math.sin(MORT_TUBE[2]), "antenna": 1.3,
     },
     # the crane: the jib's hook (the muzzle) hangs `rise` above the mantlet, `barrel` ahead of it
     "tank_salvage": {
@@ -1605,6 +1616,258 @@ def arty_leg(x, side, far):
 
 
 # ---------------------------------------------------------------------------
+# Mortar: the "Beetle" (issue #139), a small four-wheeled armoured truck with a fat mortar tube on a turntable on its open bed
+# ---------------------------------------------------------------------------
+
+# The turntable stands on the hull's origin (turret_x 0), so the sim's muzzle (RULES.mortar muzzleForward along the turret from
+# the unit's centre) is the tube's mouth at every turret heading; the truck is built 0.25 m forward of it (the test allows 0.3).
+MORT_WHEEL_R, MORT_WHEEL_W, MORT_WHEEL_Y = 0.6, 0.46, 1.02  # the big off-road tyres: radius, width, centre line (|y|)
+MORT_TYRE_SIDES = 20  # the tyres' sides (near)
+MORT_WHEELS_X = (1.95, -1.45)  # the front axle under the cab's nose, the rear one under the bed
+MORT_GRILLE = ((2.885, 0.0, 1.32), (0.04, 0.9, 0.26))  # the front grille on the nose plate: centre, size (paint_mask)
+MORT_W = 1.2  # the cab's and the bed's half width over the tyres
+MORT_LOW_W, MORT_LOW_Z = 0.7, 1.26  # the narrow chassis between the tyres: half width, the wide part's underside
+MORT_WALL = (-2.36, 0.95, 0.42, 0.07)  # the bed's low side walls: x from, x to, height above the deck, thickness
+
+
+def mort_cab_sections(far):
+    """The armoured cab as one loft along x, back to nose (arty_section's ring): a chamfer ring at the back wall, the short flat
+    roof, a rounded edge into the sloped armoured windscreen, the hood, the nose (its corners angled in plan) and its chamfer
+    ring. Far: without the three chamfer rings."""
+    lw, lz = MORT_LOW_W, MORT_LOW_Z
+    rows = [  # (x, belly z, low half width, wide part's underside, side half width, belt line, top half width, top z, chamfer)
+        (0.95, 0.74, 0.66, lz + 0.03, 1.15, 1.74, 0.96, 2.45, 0.1),  # the back wall's chamfer ring
+        (1.0, 0.7, lw, lz, MORT_W, 1.76, 1.0, 2.5, 0.13),
+        (1.92, 0.7, lw, lz, MORT_W, 1.76, 1.0, 2.5, 0.13),  # the roof's front edge
+        (2.04, 0.7, lw, lz, MORT_W, 1.76, 1.03, 2.43, 0.11),  # rounded into the windscreen
+        (2.42, 0.7, lw, lz, MORT_W, 1.76, 1.13, 1.97, 0.08),  # the windscreen's foot, the hood's back
+        (2.8, 0.72, lw, lz, 1.14, 1.72, 1.08, 1.88, 0.07),  # the nose: corners angled in plan
+        (2.88, 0.77, 0.66, lz - 0.02, 1.06, 1.69, 1.01, 1.83, 0.05),  # the nose's chamfer ring
+    ]
+    if far:
+        rows = [rows[k] for k in (1, 2, 4, 5)]
+    return [arty_section(*r) for r in rows]
+
+
+def mort_bed_sections(far):
+    """The chassis under the bed (narrow between the tyres, the deck plate over them) as one loft along x, from a chamfer ring
+    at the rear into the cab's back wall."""
+    deck = SPECS["tank_mortar"]["deck"]
+    lz = MORT_LOW_Z
+    z_side = (lz + deck) / 2
+    rows = [
+        (-2.42, 0.78, 0.64, lz + 0.03, MORT_W - 0.05, z_side, MORT_W - 0.05, deck - 0.04, 0.04),
+        (-2.36, 0.74, MORT_LOW_W, lz, MORT_W, z_side, MORT_W, deck, 0.05),
+        (0.98, 0.74, MORT_LOW_W, lz, MORT_W, z_side, MORT_W, deck, 0.05),
+    ]
+    if far:
+        rows = rows[1:]
+    return [arty_section(*r) for r in rows]
+
+
+def mort_wheel(g, x, side, far):
+    """One big off-road tyre (rubber round a steel disc) with its back closed; far: a plain 8-sided drum."""
+    r, w = MORT_WHEEL_R, MORT_WHEEL_W
+    n = 8 if far else MORT_TYRE_SIDES
+    z = wheel_lift(r, n, side)
+    y = side * MORT_WHEEL_Y
+    sh = tyre_shader(x, z, r, 0.55, disc=WHEEL_DISC)
+    if far:
+        return shapes.tube(g, (x, y - side * w / 2, z), (x, y + side * w / 2, z), r, n, P_TRACK, sh)
+    count = shapes.wheel(g, (x, y, z), Vector((0.0, side, 0.0)), r, w, n, P_TRACK, sh, rim=0.55, hub=0.28)
+    count += shapes.wheel(g, (x, y, z), Vector((0.0, -side, 0.0)), r, w, n, P_TRACK, sh, face_only=True)
+    return count
+
+
+def mort_fender(g, x, side, part, shader, segs=4):
+    """A flared wheel arch over a tyre: a plate bent round it (seen from the side, an arc about the axle), standing a little
+    out from the body (the sheet's arches)."""
+    zc = wheel_lift(MORT_WHEEL_R, MORT_TYRE_SIDES, side)
+    r0, r1 = MORT_WHEEL_R + 0.06, MORT_WHEEL_R + 0.11
+    y0, y1 = side * (MORT_WHEEL_Y - MORT_WHEEL_W / 2 - 0.02), side * (MORT_WHEEL_Y + MORT_WHEEL_W / 2 + 0.05)
+    a0, a1 = 0.32, math.pi - 0.32
+    sections = []
+    for k in range(segs + 1):
+        a = a0 + (a1 - a0) * k / segs
+        c, s = math.cos(a), math.sin(a)
+        sections.append([Vector((x + c * r, y, zc + s * r)) for r, y in ((r0, y0), (r0, y1), (r1, y1), (r1, y0))])
+    first = len(g.f)
+    n = shapes.loft(g, sections, part, shader)
+    soften(g, first, first + 8 * segs)
+    return n
+
+
+def slit(g, a, b, normal, h, shader):
+    """A slit window: a thin dark pane `h` high from a to b (its long edge, on the face), standing a little proud along
+    `normal`; `normal` x (b - a) points up the face."""
+    a, b, n = Vector(a), Vector(b), Vector(normal).normalized()
+    up = n.cross(b - a).normalized()
+    pts = [p + up * t + n * o for p in (a, b) for t in (0.0, h) for o in (-0.01, 0.012)]
+    return add_hull(g, pts, P_METAL, shader)
+
+
+def mort_upper_side(z):
+    """The cab's upper side (from the belt line leaning in to the roof chamfer): (|y| at z, the outward normal's (y, z))."""
+    (ya, za), (yb, zb) = (MORT_W, 1.76), (1.0, 2.37)
+    ny, nz = zb - za, -(yb - ya)
+    k = math.hypot(ny, nz)
+    return ya + (yb - ya) * (z - za) / (zb - za), (ny / k, nz / k)
+
+
+def mort_rack(g, x, side, far):
+    """A bomb rack against a bed wall by the cab: a low steel frame holding two rows of three rounds upright (their fins in
+    it, their noses out of it). Far: the frame and the noses' top as one box."""
+    deck = SPECS["tank_mortar"]["deck"]
+    y = side * 0.83
+    steel = metal(METAL_LIGHT, ao_lo=0.6)
+    if far:
+        box_at(g, (x, y, deck + 0.21), (0.44, 0.32, 0.42), P_FIT, paint(grime=0.0, ao_lo=0.5))
+        return
+    shapes.bevel_box(g, (x, y, deck + 0.14), (0.46, 0.34, 0.28), P_FIT, paint(grime=0.0, ao_lo=0.5), bevel=0.025)
+    rnd = metal(hexc("#8a8770"), ao_lo=0.6)  # the rounds' bodies, a dull brass-olive, any side
+    for i in (-1, 0, 1):
+        for j in (-1, 1):
+            base = (x + i * 0.14, y + j * 0.08, deck + 0.28)
+            shapes.revolve(g, base, UP, [(0.058, 0.0), (0.058, 0.12), (0.0, 0.25)], 6, P_METAL, rnd, cap_top=False)
+    box_at(g, (x, y, deck + 0.3), (0.5, 0.04, 0.04), P_METAL, steel)  # the strap across the noses
+
+
+def mort_hull(s, far):
+    g = Geo()
+    deck = s["deck"]
+    pt = paint()
+    fit = paint(grime=0.0, ao_lo=0.5)
+    steel = metal(METAL)
+    glass = glow(GLASS)
+    for side in (1, -1):
+        for x in MORT_WHEELS_X:
+            mort_wheel(g, x, side, far)
+    loft_bands(g, mort_cab_sections(far), P_HULL, pt, soft=() if far else (0, 2, 5), crease=ARTY_CREASE)
+    loft_bands(g, mort_bed_sections(far), P_HULL, pt, soft=() if far else (0,), crease=ARTY_CREASE)
+    # the bed's low walls (the sides and the tailgate): plates on the deck's edges
+    x0, x1, wh, wt = MORT_WALL
+    wall = box_at if far else shapes.bevel_box
+    kw = {} if far else {"bevel": 0.02}
+    for side in (1, -1):
+        wall(g, ((x0 + x1) / 2, side * (MORT_W - wt / 2), deck + wh / 2), (x1 - x0, wt, wh), P_HULL, pt, **kw)
+    wall(g, (x0 - wt / 2, 0.0, deck + (wh - 0.02) / 2), (wt, 2 * MORT_W, wh + 0.02), P_HULL, pt, **kw)
+    # the bumper (it sets the front) and the tow hitch (the rear), the whip at the cab's back corner (the height)
+    (box_at if far else shapes.bevel_box)(g, (2.92, 0.0, 0.86), (0.16, 2.3, 0.3), P_METAL, steel, **({} if far else {"bevel": 0.04}))
+    box_at(g, (x0 - wt - 0.035, 0.0, 0.86), (0.07, 0.4, 0.14), P_METAL, steel)
+    whip(g, 1.12, -0.8, 2.5, 1.3)
+    # the slit windows: two in the armoured windscreen, one in each upper side (kept far: they make it a cab)
+    (wx0, wz0), (wx1, wz1) = (2.04, 2.43), (2.42, 1.97)
+    nx, nz = wz0 - wz1, wx1 - wx0
+    k = math.hypot(nx, nz)
+    nx, nz = nx / k, nz / k
+    f = 0.32  # the slits' foot, this share up the windscreen from its top
+    fx, fz = wx0 + (wx1 - wx0) * (1 - f), wz0 + (wz1 - wz0) * (1 - f)
+    for ya, yb in ((0.12, 0.78), (-0.78, -0.12)):
+        slit(g, (fx, ya, fz), (fx, yb, fz), (nx, 0.0, nz), 0.12, glass)
+    for side in (1, -1):
+        yy, (ny, nz2) = mort_upper_side(2.08)
+        a, b = (1.25, side * yy, 2.08), (1.85, side * yy, 2.08)
+        slit(g, a, b, (0.0, side * ny, nz2), 0.11, glass) if side < 0 else slit(g, b, a, (0.0, side * ny, nz2), 0.11, glass)
+    # #111: the tactical number big on the cab's roof (read from the rear) beside the side's logo, the number on the bed walls'
+    # sides and the tailgate, the logo on the doors
+    number_plate(g, (1.46, -0.38, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    logo_plate(g, (1.46, 0.48, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
+    for side in (1, -1):
+        number_plate(g, (-1.25, side * MORT_W, deck + wh / 2), (0.0, side, 0.0), 0.3, P_HULL, pt)
+        logo_plate(g, (1.47, side * MORT_W, 1.51), (0.0, side, 0.0), 0.42, P_HULL, pt)
+    number_plate(g, (x0 - wt, 0.0, deck + wh / 2 - 0.01), (-1.0, 0.0, 0.0), 0.3, P_HULL, pt)
+    # behind the bed, on the walls by the cab: two bomb racks; at the rear corners: ammunition crates (all off the turntable's
+    # sweep: the tube, its bipod and baseplate turn within 0.75 m of the origin)
+    for side in (1, -1):
+        mort_rack(g, 0.62, side, far)
+    crate = box_at if far else shapes.bevel_box
+    ck = {} if far else {"bevel": 0.03}
+    crate(g, (-1.82, 0.68, deck + 0.19), (0.62, 0.42, 0.38), P_FIT, fit, **ck)
+    crate(g, (-1.82, -0.7, deck + 0.17), (0.5, 0.38, 0.34), P_FIT, fit, **ck)
+    if not far:
+        crate(g, (-1.78, 0.66, deck + 0.38 + 0.13), (0.42, 0.32, 0.26), P_FIT, fit, **ck)
+        crate(g, (-1.2, -0.78, deck + 0.13), (0.36, 0.26, 0.26), P_FIT, fit, **ck)
+    if far:
+        return g
+    # wheel arches; a step under each door; headlamps and the grille's surround on the nose; tail lamps
+    for side in (1, -1):
+        for x in MORT_WHEELS_X:
+            mort_fender(g, x, side, P_HULL, pt)
+        box_at(g, (1.18, side * 1.08, 0.78), (0.26, 0.28, 0.05), P_METAL, metal(METAL_LIGHT))
+        shapes.tube(g, (2.86, side * 0.8, 1.44), (2.91, side * 0.8, 1.44), 0.1, 8, P_METAL, glow(LAMP))
+        box_at(g, (x0 - wt - 0.01, side * 0.95, 1.16), (0.03, 0.18, 0.1), P_METAL, glow(REAR_LAMP))
+    (gx, gy, gz), (_, sy, sz) = MORT_GRILLE
+    for zz in (gz - sz / 2 - 0.02, gz + sz / 2 + 0.02):
+        box_at(g, (gx + 0.015, gy, zz), (0.03, sy + 0.08, 0.04), P_HULL, pt)
+    for yy in (gy - sy / 2 - 0.02, gy + sy / 2 + 0.02):
+        box_at(g, (gx + 0.015, yy, gz), (0.03, 0.04, sz), P_HULL, pt)
+    # a fuel tank under each side of the bed between the axles (the sheet's green drums)
+    for side in (1, -1):
+        shapes.tube(g, (-0.62, side * 0.98, 0.88), (0.62, side * 0.98, 0.88), 0.2, 10, P_FIT, fit)
+    return g
+
+
+def mort_turntable(s, far, ring_p):
+    """The turntable: a low round base on the bed (a soft bevel round its top, a band round it) and the mortar's square
+    baseplate on it under the breech."""
+    g = Geo()
+    deck = s["deck"]
+    pt = paint(grime=0.0, ao_lo=0.5)
+    _, gun_p, _ = pivots(s)
+    n = 8 if far else 16
+
+    def ring(z, r):
+        return [Vector((ring_p.x + math.cos(TAU * i / n) * r, math.sin(TAU * i / n) * r, z)) for i in range(n)]
+
+    if far:
+        shapes.loft(g, [ring(deck, 0.66), ring(deck + 0.1, 0.66)], P_TURRET, pt)
+        box_at(g, (gun_p.x, 0.0, deck + 0.135), (0.64, 0.64, 0.07), P_TURRET, pt)
+        return g
+    loft_bands(g, [ring(deck, 0.66), ring(deck + 0.06, 0.66), ring(deck + 0.1, 0.62)], P_TURRET, pt, soft=(1,), crease=set())
+    shapes.loft(g, [ring(deck + 0.015, 0.675), ring(deck + 0.065, 0.675)], P_TURRET, pt, close_ends=False, crease=set())
+    shapes.bevel_box(g, (gun_p.x, 0.0, deck + 0.135), (0.64, 0.64, 0.07), P_TURRET, pt, bevel=0.025)
+    return g
+
+
+def mort_gun(s, far, gun_p):
+    """The mortar (its origin the breech pivot on the baseplate): a short fat tube raised MORT_TUBE's elevation toward the
+    front, a rounded breech cap, a clamp collar, a flared mouth with a dark bore (the muzzle at the mouth's centre), a bipod
+    from the collar down to the turntable ahead of the breech and a sight on the collar's left. It turns with the turret and
+    never pitches on its own (the view draws turret and gun as one part)."""
+    g = Geo()
+    L, r, el = MORT_TUBE
+    deck = s["deck"]
+    pt = paint(grime=0.0, ao_lo=0.55)
+    d = Vector((math.cos(el), 0.0, math.sin(el)))
+    dark = glow(GRILLE)
+    if far:
+        shapes.revolve(g, gun_p, d, [(0.15, -0.16), (r + 0.02, -0.06, True), (r, 0.0), (r, L - 0.2, True), (r + 0.03, L - 0.2), (r + 0.03, L)],
+                       8, P_GUN, pt, cap_bottom=True, cap_top=False)
+        shapes.revolve(g, gun_p, d, [(r - 0.005, L - 0.001), (0.0, L - 0.001)], 8, P_METAL, dark, cap_top=False)
+        for side in (1, -1):
+            board(g, gun_p + d * 0.96, (gun_p.x + 0.72, side * 0.42, deck + 0.12), 0.06, 0.06, (1.0, 0.0, 0.0), P_METAL, metal(METAL_LIGHT))
+        return g
+    n = 14
+    prof = [(0.1, -0.2), (0.17, -0.16), (0.205, -0.08), (0.205, 0.04), (r, 0.12, True), (r, 0.86, True), (r + 0.035, 0.88),
+            (r + 0.035, 1.04), (r, 1.06, True), (r, L - 0.22, True), (r + 0.03, L - 0.19), (r + 0.035, L - 0.02), (r - 0.025, L)]
+    shapes.revolve(g, gun_p, d, prof, n, P_GUN, pt, cap_bottom=True, cap_top=False)
+    shapes.revolve(g, gun_p, d, [(r - 0.025, L), (r - 0.025, L - 0.16), (0.0, L - 0.16)], n, P_METAL, dark, cap_top=False)
+    # the bipod: two legs from the collar splayed out and down to feet on the turntable, a cross screw between them
+    leg = metal(METAL_LIGHT, ao_lo=0.6)
+    top = gun_p + d * 0.96
+    feet = [Vector((gun_p.x + 0.72, side * 0.42, deck + 0.12)) for side in (1, -1)]
+    for f in feet:
+        shapes.tube(g, top, f, 0.032, 6, P_METAL, leg)
+        box_at(g, f - Vector((0.0, 0.0, 0.01)), (0.14, 0.1, 0.04), P_METAL, leg)
+    a, b = (top + (feet[0] - top) * 0.55), (top + (feet[1] - top) * 0.55)
+    shapes.tube(g, a, b, 0.025, 6, P_METAL, leg)
+    # the sight on the collar's left, a small box leaning with the tube
+    rot = Matrix.Rotation(-el, 3, "Y") @ Matrix.Rotation(0.0, 3, "Z")
+    box_at(g, gun_p + d * 1.0 + Vector((0.0, r + 0.08, 0.0)), (0.16, 0.08, 0.1), P_METAL, metal(METAL), rot=rot)
+    return g
+
+
+# ---------------------------------------------------------------------------
 # Salvage: a tracked recovery tank with a crane
 # ---------------------------------------------------------------------------
 
@@ -1909,6 +2172,7 @@ BUILDERS = {
     "tank_light": (light_hull, light_turret, light_gun),
     "tank_salvage": (salvage_hull, salvage_crane, salvage_jib),
     "tank_buggy": (buggy_hull, buggy_turret, buggy_gun),
+    "tank_mortar": (mort_hull, mort_turntable, mort_gun),
     "tank_artillery": (arty_hull, arty_turntable, arty_pod),
 }
 EXTRA = {"tank_artillery": ARTY_LEGS}  # kinds with more nodes: name -> (x, side), children of hull (the legs)
@@ -2082,6 +2346,7 @@ SHEET_VIEWS = {
     "tank_light": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_salvage": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_buggy": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
+    "tank_mortar": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
     "tank_artillery": [(212, 30), (0, 4), (90, 12), (-90, 12), (180, 89.9), (150, 30)],
 }
 
@@ -2141,7 +2406,8 @@ def render_checks(cam, kinds):
               ("tank_heavy", 4, 6, math.pi - 0.1), ("tank_light", 17, -9, math.pi + 0.3), ("tank_heavy", 21, 1, math.pi),
               ("tank_salvage", -6, 4, 0.5), ("tank_salvage", 12, -2, math.pi + 0.4),
               ("tank_buggy", -4, -9, 0.7), ("tank_buggy", 6, 12, math.pi - 0.6),
-              ("tank_artillery", -1, -2, 0.15), ("tank_artillery", 15, 13, math.pi - 0.2)]
+              ("tank_artillery", -1, -2, 0.15), ("tank_artillery", 15, 13, math.pi - 0.2),
+              ("tank_mortar", -9, 12, 0.3), ("tank_mortar", 22, -12, math.pi + 0.2)]
     for far in (False, True):
         objs = []
         for i, (kind, x, y, yaw) in enumerate(layout):
@@ -2159,7 +2425,7 @@ def kind_tones(kind, side=0):
     text = open(os.path.join(kit.ROOT, "src", "ui", "sides.js"), encoding="utf-8").read()
     short = kind.replace("tank_", "")
     m = re.search(r"\s%s: \['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]" % short, text)
-    if m and short not in ("heavy", "light", "artillery"):
+    if m and short not in ("heavy", "light", "artillery", "mortar"):
         return tuple(hexc(h) for h in m.groups())
     if kind in CAMO_KINDS:
         rows = re.findall(r"\['(#[0-9a-f]{6})', '(#[0-9a-f]{6})', '(#[0-9a-f]{6})'\]", text.split("const CAMO = ")[1].split(";")[0])

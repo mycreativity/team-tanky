@@ -34,6 +34,8 @@ const KINDS = {
     plates: { 'hull top': 0.5, 'turret left': 0.32, 'turret right': 0.32, 'hull back': 0.28 }, logos: { 'turret top': 0.55, 'hull left': 0.6, 'hull right': 0.6 } },
   buggy: { length: [3.4, 4.0], maxWidth: 2.2, near: 2500, far: 500, rebuilt: 1100, mask: true,
     plates: { 'hull top': 0.3 }, logos: { 'hull top': 0.44, 'hull left': 0.26, 'hull right': 0.26 } },
+  mortar: { length: [5.3, 5.7], maxWidth: 2.7, near: 3500, far: 700, mask: true, // the Beetle (issue #139): a four-wheeled truck, the tube fixed at 60 degrees
+    plates: { 'hull top': 0.5, 'hull left': 0.3, 'hull right': 0.3, 'hull back': 0.3 }, logos: { 'hull top': 0.5, 'hull left': 0.42, 'hull right': 0.42 } },
   artillery: { length: [7.0, 7.4], maxWidth: 3.3, near: 4000, far: 800, rebuilt: 3000, mask: true, // the Scorpion (story 01): a six-wheeled truck, legs folded
     plates: { 'hull top': 0.5, 'hull left': 0.38, 'hull right': 0.38, 'hull back': 0.32 }, logos: { 'gun top': 1.1, 'gun left': 0.6, 'gun right': 0.6 } },
 };
@@ -190,7 +192,7 @@ const close = (a, b, eps = 1e-4) => a.every((v, i) => Math.abs(v - b[i]) <= eps)
       assert.ok(Math.abs(h.max[0] + h.min[0]) <= 0.6, 'the hull is centred on the origin along x');
       assert.ok(Math.abs(m.max[2] + m.min[2]) <= 0.05, 'the model is centred on the origin along z');
       const muzzle = m.nodes.muzzle.world;
-      if (kind !== 'salvage' && kind !== 'artillery') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed: own tests below
+      if (kind !== 'salvage' && kind !== 'artillery' && kind !== 'mortar') { // the salvage tank's hook hangs over the cab, the Scorpion's pod lies on its bed, the Beetle's tube points up: own tests below
       if (kind !== 'buggy') assert.ok(muzzle[0] > h.max[0], // the buggy's gun stands on a ring above the cage, not past the nose
         `the gun points along +X, past the nose (muzzle x ${muzzle[0].toFixed(2)})`);
       assert.ok(Math.abs(muzzle[0] - m.nodes.gun.mesh.max[0]) <= 0.05, 'the muzzle is at the barrel tip');
@@ -237,6 +239,20 @@ test('tanks: the muzzles are where the sim starts its shells (RULES muzzleForwar
     const m = model(`tank_${kind}`).nodes.muzzle.world; // forward along x from the hull centre, up along y
     assert.ok(Math.abs(m[0] - RULES[kind].muzzleForward) <= 0.15, `${kind}: muzzle ${m[0].toFixed(2)} m forward, RULES ${RULES[kind].muzzleForward}`);
     assert.ok(Math.abs(m[1] - RULES[kind].muzzleHeight) <= 0.15, `${kind}: muzzle ${m[1].toFixed(2)} m up, RULES ${RULES[kind].muzzleHeight}`);
+  }
+});
+
+test('tanks: the Beetle\'s mortar tube stands on the turntable over the hull centre, raised about 60 degrees toward the front, the muzzle at its mouth above the cab', () => {
+  for (const name of ['tank_mortar', 'tank_mortar_far']) {
+    const m = model(name), n = m.nodes;
+    assert.ok(Math.abs(n.turret.world[0]) < 1e-4, `${name}: the turntable on the origin (the sim turns the muzzle about the unit's centre)`);
+    const dx = n.muzzle.world[0] - n.gun.world[0], dy = n.muzzle.world[1] - n.gun.world[1];
+    const el = Math.atan2(dy, dx) * 180 / Math.PI;
+    assert.ok(el >= 55 && el <= 65 && Math.abs(n.muzzle.world[2]) <= 0.01, `${name}: the tube rises ${el.toFixed(1)} degrees along +X on the centre line`);
+    assert.ok(Math.hypot(dx, dy) >= 1.6 && Math.hypot(dx, dy) <= 2.2, `${name}: a short tube (${Math.hypot(dx, dy).toFixed(2)} m)`);
+    // the mouth's rim leans past its centre by the tube's radius times cos 60: the muzzle lies just under the gun's top
+    assert.ok(n.muzzle.world[1] >= n.gun.mesh.max[1] - 0.15 && n.muzzle.world[1] <= n.gun.mesh.max[1], `${name}: the muzzle at the tube's mouth (${n.muzzle.world[1].toFixed(2)}, gun top ${n.gun.mesh.max[1].toFixed(2)})`);
+    assert.ok(n.muzzle.world[1] > 3, `${name}: the mouth stands well above the cab roof (${n.muzzle.world[1].toFixed(2)} m)`);
   }
 });
 
@@ -366,6 +382,7 @@ const GRILLES = {
     { name: 'engine deck', min: [0.55, 1.9, 0.4], max: [1.13, 2.0, 0.85], facing: [0, 1, 0] }],
   salvage: [{ name: 'engine deck', min: [-0.18, 1.28, 0.25], max: [0.18, 1.32, 0.6], facing: [0, 1, 0] }],
   buggy: [{ name: 'nose', min: [1.2, 0.6, -0.08], max: [1.46, 0.9, 0.08], facing: [0.29, 0.957, 0] }],
+  mortar: [{ name: 'cab nose', min: [2.85, 1.22, -0.4], max: [2.95, 1.42, 0.4], facing: [1, 0, 0] }],
   artillery: [{ name: 'cab nose', min: [3.5, 1.15, -0.45], max: [3.65, 1.35, 0.45], facing: [1, 0, 0] }],
 };
 
@@ -375,11 +392,11 @@ const GRILLES = {
 // TEXCOORD_0 is glTF's (v = 0 at the image's top row): the near model's islands in the top 384
 // rows, the far model's in the bottom 128.
 const PAINTED_PARTS = new Set([0, 2, 3]);
-// camo only on the Bison, the Scorpion and the Jackal (owner, 10 December 2026; tools/blender/kit/tanks.py CAMO_KINDS),
+// camo only on the Bison, the Scorpion, the Jackal (owner, 10 December 2026) and the Beetle (#139; tools/blender/kit/tanks.py CAMO_KINDS),
 // since #111 in bands: large angular patches whose tones touch. The Mule uses R for its paint by part and place
 // (olive cab and hull 0, steel-grey load bed 128, yellow crane 255: ZONED); the Hare is R 0 but for its dark number
 // boards (R 255, PLATE_R); both keep their markings, wear and plates
-const CAMO_KINDS = new Set(['heavy', 'artillery', 'light']);
+const CAMO_KINDS = new Set(['heavy', 'artillery', 'light', 'mortar']);
 const ZONED = { salvage: [1, 2] }; // the zones besides the base a kind paints by place (each on at least 3 %)
 const PLATE_R = { buggy: 255 }; // R under the number plates (0 elsewhere)
 const ZONES = [0, 128, 255];

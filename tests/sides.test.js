@@ -85,7 +85,7 @@ test('camo schemes: every tone a "green tank" tone family, the base an olive gre
 });
 
 test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a steel bed and a yellow crane, the Hare bare steel, buildings neutral', () => {
-  assert.deepEqual(CAMO_KINDS, ['heavy', 'light', 'artillery']);
+  assert.deepEqual(CAMO_KINDS, ['heavy', 'light', 'artillery', 'mortar']);
   for (const kind of CAMO_KINDS) for (const side of [0, 1]) {
     const p = paintOf(kind, side);
     assert.equal(p.camo, true);
