@@ -1,9 +1,11 @@
 import UIKit
 import Capacitor
 
-// The game's own bridge view controller (Main.storyboard): no home indicator while playing, and the
-// first swipe from the screen edge only reveals it instead of leaving the app.
+// The game's own bridge view controller (Main.storyboard). The home indicator is hidden by
+// Capacitor itself: its CAPBridgeViewController extension (non-open, so it cannot be overridden
+// here) returns the SystemBars plugin's hideHomeIndicator, which capacitor.config.json's
+// SystemBars "hidden": true sets. Added here: the first swipe from a screen edge only reveals the
+// indicator instead of leaving the app.
 class TankyViewController: CAPBridgeViewController {
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 }
