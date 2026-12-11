@@ -1527,6 +1527,11 @@ export async function createPropsView(level, quality = {}, opts = {}) {
     get lodDistance() { return lodDistance; },
     /** geometry:screen: where a prop is as small as on the laptop at LOD_DISTANCE (props_layout.js screenDistanceFor). */
     setScreenDistance(d) { screenDistance = d; applyLod(); },
+    /** prewarm.js (#117): a felled pine's meshes (made at the first fall otherwise), out of the scene; null without pines. */
+    prewarmRoot() {
+      const p = props.find((q) => q.kind.startsWith('pine_') && models.get(q.kind));
+      return p ? fallMeshesOf(p)?.group ?? null : null;
+    },
     get screenDistance() { return screenDistance; },
     /** trees:impostors: where far pines become impostors (impostor_layout.js impostorDistanceFor; Infinity: none). */
     setImpostorDistance(d) { impostorDistance = d; applyLod(); },

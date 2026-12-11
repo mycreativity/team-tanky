@@ -969,6 +969,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
   if (blobs) group.add(blobs.mesh);
 
+  let warmRoot = null; // prewarmRoot
   let lodDistance = LOD_DISTANCE; // the near-to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
@@ -1406,6 +1407,25 @@ export function createTankView(stage, level, models, opts = {}) {
       for (const map of both) for (const t of map.values()) if (t.lod.levels[1]) t.lod.levels[1].distance = d;
     },
     get lodDistance() { return lodDistance; },
+    /**
+     * Stand-ins for prewarm.js (#117): a live tank of every kind for both sides and a wreck, with the outline, made
+     * once and kept out of the scene (and never disposed, so their programs stay), so a page that starts without
+     * tanks (the sandbox, the online start screen) has their programs compiled before the first one appears.
+     */
+    prewarmRoot() {
+      if (warmRoot) return warmRoot;
+      warmRoot = new THREE.Group();
+      let id = -1;
+      for (const kind of KINDS) {
+        for (const [side, burnt] of [[0, false], [1, false], [0, true]]) {
+          const t = buildTank({ id: id--, side, kind, serial: 1 }, burnt);
+          group.remove(t.lod);
+          warmRoot.add(t.lod);
+          for (const o of t.sils ?? []) o.visible = true;
+        }
+      }
+      return warmRoot;
+    },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

@@ -82,6 +82,7 @@
 //                           buttons in the debug panel
 //   ?tanklod=screen         the tanks switch to their far models by size on screen (props_layout.js tankLodDistanceFor,
 //                           #117); off by default (the far kit shows less), the switch stays at 300 m
+//   ?prewarm=off            no shader prewarm at load (render/prewarm.js, #117), for measuring what it costs
 //   ?frames=full|<n>        the frame cap (render/frame_cap.js, #117): by default, while the game draws continuously on a
 //                           screen faster than 60 Hz, only every n-th display frame is drawn (120 Hz: 60 fps; 90 Hz: all);
 //                           full draws every display frame, a whole number 1-8 forces that divisor (a test hook)
@@ -133,6 +134,7 @@ import { getSetting, setSetting, onSettingChange } from './ui/settings.js';
 import { createSettingsSheet } from './ui/settings_sheet.js';
 import { createLeaveRow } from './ui/leave_match.js';
 import { createEffects } from './render/effects.js';
+import { prewarmPrograms } from './render/prewarm.js';
 import { buildNavGrid, regionAt } from './world/navgrid.js';
 import { createMatch, orderMove, orderAttack, orderBuy, matchBusy, stepMatch, drainEvents, groupSlots } from './sim/match.js';
 import { createClock, createTank, SIM_DT, gradeAt } from './sim/drive.js';
@@ -655,6 +657,7 @@ async function main() {
     stage.updateMovers(); // after the tanks have moved
     water.update(performance.now() / 1000);
     if (effects) effects.render(); else stage.renderer.render(stage.scene, rig.camera);
+    if (debug && !window.tanky.firstFrameAt) window.tanky.firstFrameAt = performance.now(); // #117: load-time measurements
     document.documentElement.dataset.state = 'ready';
     loading.finish(); // the first frame is drawn: the loading screen fades out
     audio.load(); // after the first frame; a no-op from then on
@@ -923,6 +926,18 @@ async function main() {
       feedFrames(ms, n = 1) { for (let i = 0; i < n; i++) frameTime(ms); return stage.renderer.getPixelRatio(); },
     };
   }
+  // Shader prewarm (render/prewarm.js, #117): every program the match can need, compiled now behind the loading
+  // screen (nothing is drawn): the hidden effects, the terrain's aim and placement variants, and the lit programs with
+  // the movers' shadow on as in a match (the online start screen has no tanks yet, so it is off until the first).
+  rig.update();
+  const mover = stage.mover;
+  const prewarm = params.get('prewarm') === 'off' ? null : prewarmPrograms(stage.renderer, stage.scene, rig.camera, {
+    target: effects ? effects.sceneTarget : null,
+    variants: terrain.prewarmVariants,
+    roots: [play?.tanks?.prewarmRoot?.(), props.prewarmRoot?.()].filter(Boolean), // stand-ins: tanks, wrecks, outline; a felled pine
+    lightStates: stage.shadows !== 'off' && !mover.castShadow ? [{ apply() { mover.castShadow = true; }, restore() { mover.castShadow = false; } }] : [],
+  });
+  if (debug) window.tanky.prewarm = prewarm; // {ms, programs}
   // The start screen's island pictures are decoded before the first frame (the loading screen fades out
   // at it): no card that fills in afterwards. A slow or missing picture waits at most PICTURES_WAIT_MS.
   // The start screen's late face (the match length in Chivo Mono) too:

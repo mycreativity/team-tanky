@@ -1108,6 +1108,19 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     material.needsUpdate = true;
   }
 
+  /**
+   * The match's define variants (aim, placement) for prewarm.js (#117): each {root, on(), off()} switches the define
+   * on and back without touching the overlay's state, so the programs can be compiled before they are needed.
+   */
+  const prewarmVariants = ['TERRAIN_AIM', 'TERRAIN_PLACE'].map((name) => {
+    let had = false;
+    return {
+      root: mesh,
+      on() { had = name in (material.defines ?? {}); setDefine(name, true); },
+      off() { setDefine(name, had); },
+    };
+  });
+
   /** Switches the debug grid overlay (grid_overlay.js) on or off; one shader recompile each way. */
   function setGrid(on) {
     on = !!on;
@@ -1150,5 +1163,5 @@ export function createTerrainView(level, renderer, quality = {}, ground = null, 
     gridOverlay.rebuild();
   }
 
-  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear };
+  return { group, mesh, material, uniforms, update, rebuildTextures, setGrid, setPlacement, setPlacementFocus, setAimHexes, refreshAimHexes, heightRange: range, wear, prewarmVariants };
 }
