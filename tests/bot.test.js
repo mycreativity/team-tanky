@@ -151,15 +151,20 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // and the Mules' escorts, so strikes rarely end a base.
   // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
   // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
-  const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion and the Beetle): 1 by destruction
+  // Issue #140 (#152, schema version 4, the Lynx: the teacher buys it as the Mule's escort and against a seen Badger with no Beetle at
+  // hand, bot.js holds it 46-47 m from a seen Badger): the teacher 17 / 31 with 2 base wins on the arm64 laptop (17 / 30 with 1 in the x86
+  // CI image; before the Lynx it measured 20 / 28 with 2 here, the stored 1 was stale), seeds 49-96 28 / 20 with 2.
+  const TEACHER_BASE = 2; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion, the Beetle and the Lynx): 2 by destruction (arm64)
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
   // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
   // Before #145: MODEL_BASE_BAR = 13 - SLACK - 3: #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
   // Owner decision (11 December 2026, option 1 on #145): with the Beetle the game is more defensive, so the bar is re-baselined to what
   // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
-  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays. The Lynx retrain (schema 4, #152) measures it again.
-  const MODEL_BASE_BAR = 1;
+  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays.
+  // Issue #140 (#152, schema version 4, the Lynx; same ruling: the measured minimum of both platforms, at least 1): the retrained
+  // schema-4 model gets 3 base kills of 48 on the arm64 laptop (25 / 22) and 3 in the x86 CI image (24 / 23).
+  const MODEL_BASE_BAR = 3;
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
@@ -185,6 +190,8 @@ test('the Workshop (story 06): the bot places one behind its HQ on island_03, bu
     assert.ok(heavyBuys.length > 0, `side ${side} buys a Bison (or, after the upgrade, a Scorpion) after it`);
     for (const up of logs[side].filter((l) => l.order.type === 'upgrade')) assert.ok(up.time >= 240, `side ${side} upgrades only from minute 4 (${up.time})`);
   }
+  // Issue #140 (schema version 4): the model still buys the Beetle, and the Lynx.
+  for (const kind of ['mortar', 'lynx']) assert.ok(logs.flat().some((l) => l.order.type === 'buy' && l.order.kind === kind), `the model buys a ${kind}`);
   // Without the Scorpion overlay the bot is the model alone: no model kind needs level 2, so it never upgrades (the 200K would buy nothing).
   const { logs: plain } = duel(level, 4, { maxTime: 800, botOpts: { artillery: false } });
   assert.ok(!plain.flat().some((l) => l.order.type === 'upgrade'), 'without the Scorpion it never upgrades');
