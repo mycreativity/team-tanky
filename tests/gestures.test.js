@@ -270,3 +270,13 @@ test('a third finger before the box armed, then lifts: nothing at all', () => {
   g.pointerUp(1, 150, 100, 60);
   assert.deepEqual(log, []);
 });
+
+test('onTap runs synchronously inside pointerUp (iOS grants audio only inside the gesture; #148)', () => {
+  let inside = false, seen = false;
+  const g = createGestures({ onPan() {}, onZoom() {}, onHover() {}, onTap: () => { seen = inside; } });
+  g.pointerDown(1, 10, 10, 0);
+  inside = true;
+  g.pointerUp(1, 10, 10, 50);
+  inside = false;
+  assert.equal(seen, true);
+});

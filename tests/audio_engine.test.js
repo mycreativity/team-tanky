@@ -526,21 +526,35 @@ test('loading: a sound file URL that does not parse skips that sound only', asyn
   assert.ok(warnings.some((w) => /odd not loaded/.test(w)), warnings.join('\n'));
 });
 
-test('loading: a sound file answered with status 0 and type basic (the iOS app\'s media files) loads; an opaque or HTTP error one does not', async () => {
+test('loading: the status of a response is ignored (status 0, 404, opaque); decodable bytes load, an empty body does not', async () => {
   const base = fakeFetch();
   const fetch = async (url) => {
     const name = String(url).split('/').pop();
     const res = await base(url);
-    if (name === 'manifest.json') return res;
+    if (name === 'manifest.json') return { ...res, ok: false, status: 0 }; // the manifest parses whatever the status
     if (name === 'click.m4a') return { ...res, ok: false, status: 0, type: 'opaque' };
-    if (name === 'sea.m4a') return { ...res, ok: false, status: 404, type: 'basic' };
-    return { ...res, ok: false, status: 0, type: 'basic' };
+    if (name === 'sea.m4a') return { ok: false, status: 0, type: 'basic', arrayBuffer: async () => ({ byteLength: 0 }) };
+    return { ...res, ok: false, status: 404, type: 'basic' };
   };
   const audio = await ready({ fetch });
   assert.equal(audio.has('boom'), true);
-  assert.equal(audio.has('click'), false);
+  assert.equal(audio.has('click'), true);
   assert.equal(audio.has('sea'), false);
-  assert.ok(warnings.some((w) => /sea not loaded: sea.m4a: HTTP 404/.test(w)), warnings.join('\n'));
+  assert.ok(warnings.some((w) => /sea not loaded: sea.m4a: empty body \(HTTP 0\)/.test(w)), warnings.join('\n'));
+});
+
+test('status: not started before the tap; then the context state and the decoded, total and failed counts', async () => {
+  const audio = createAudio({ phone: true, settings, manifestUrl: 'http://test/assets/audio/manifest.json', fetch: fakeFetch() });
+  assert.deepEqual({ ...audio.status() }, { state: 'not started', decoded: 0, total: 0, failed: 0 });
+  audio.unlock();
+  audio.load();
+  await flush(); await flush();
+  const st = audio.status();
+  assert.equal(st.state, last.state);
+  assert.equal(st.total, MANIFEST.sounds.length);
+  assert.equal(st.failed, 1, 'broken.m4a does not decode');
+  assert.equal(st.decoded, st.total - 1);
+  assert.equal(audio.status(), st, 'one object: no allocation per frame');
 });
 
 test('play: nothing before the tap, nothing while hidden; no context and no error before a tap', async () => {
