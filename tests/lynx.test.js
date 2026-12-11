@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { KINDS } from '../src/sim/kinds.js';
+import { RULES } from '../src/sim/rules.js';
+import { UNIT_NAMES } from '../src/ui/names.js';
+import { fixtureLevel } from '../tools/level_fixture.js';
+import { buildNavGrid } from '../src/world/navgrid.js';
+import { SIM_DT, createTank } from '../src/sim/drive.js';
+import { createMatch, drainEvents, stepMatch } from '../src/sim/match.js';
+import { STRUCTURE_ID } from '../src/sim/structures.js';
+
+test('the Lynx is an HQ kind with the spec values', () => {
+  assert.equal(KINDS.lynx.code, 7);
+  assert.equal(KINDS.lynx.class, 'vehicle');
+  assert.equal(KINDS.lynx.buyAt, 'hq');
+  assert.equal(KINDS.lynx.needLevel, 1);
+  assert.equal(KINDS.lynx.gun, 'cannon');
+  assert.equal(KINDS.lynx.engine, 'heavy');
+  assert.equal(KINDS.lynx.shot, 'light');
+  assert.equal(KINDS.lynx.model, false);
+  assert.ok(!KINDS.lynx.fells, 'it does not fell pines');
+  assert.equal(UNIT_NAMES.lynx, 'Lynx');
+  const r = RULES.lynx;
+  assert.deepEqual(
+    [r.hp, r.speedFactor, r.range, r.damage, r.reload, r.shellSpeed, r.uphillK, r.waterFactor, r.crater, r.turretRate, r.bodyRadius, r.muzzleForward, r.muzzleHeight],
+    [90, 1.15, 48, 20, 1.8, 100, 1.4, 1, 1.0, 1.5, 2.8, 3.2, 2.0]);
+  assert.equal(RULES.cost.lynx, 90000);
+  assert.equal(RULES.buildTime.lynx, 8);
+  assert.equal(RULES.vision.lynx, 60);
+});
+
+// Fights: setup as tests/mortar.test.js (both HQs moved off the island, so only the units see and shoot).
+const level = fixtureLevel();
+const nav = buildNavGrid(level);
+function setup({ seed = 1, tanks = [], structures = [] } = {}) {
+  const m = createMatch(level, nav, { mode: 'duel', seed, opening: false });
+  m.money = [10000000, 10000000];
+  m.hqs[0].x = m.hqs[0].z = -1000; m.hqs[1].x = m.hqs[1].z = -2000;
+  m.tanks = tanks.map((t) => createTank(t));
+  m.structures.push(...structures);
+  m.nextId = 1000;
+  return m;
+}
+const alive = (m, side) => m.tanks.filter((t) => t.side === side && t.hp > 0).length;
+/** Steps until one side has no live tank (or `max` seconds); returns the survivors per side. */
+function fight(m, max = 120) {
+  for (let i = 0; i < Math.round(max / SIM_DT) && alive(m, 0) > 0 && alive(m, 1) > 0; i++) { stepMatch(m); drainEvents(m); }
+  return [alive(m, 0), alive(m, 1)];
+}
+
+test('a Lynx loses to one Bison', () => {
+  for (const seed of [1, 2, 3]) {
+    const m = setup({ seed, tanks: [{ id: 1, side: 0, kind: 'lynx', x: 100, z: 140 }, { id: 2, side: 1, kind: 'heavy', x: 140, z: 140 }] });
+    assert.deepEqual(fight(m), [0, 1], `seed ${seed}`);
+  }
+});
+
+test('a Lynx loses to two Jackals', () => {
+  for (const seed of [1, 2, 3]) {
+    const m = setup({ seed, tanks: [{ id: 1, side: 0, kind: 'lynx', x: 100, z: 140 }, { id: 2, side: 1, kind: 'light', x: 140, z: 136 }, { id: 3, side: 1, kind: 'light', x: 140, z: 144 }] });
+    const [a, b] = fight(m);
+    assert.equal(a, 0, `seed ${seed}: the Lynx is gone`);
+    assert.ok(b >= 1, `seed ${seed}: a Jackal is left`);
+  }
+});
+
+test('a Lynx at 47 m destroys a Badger and takes no damage', () => {
+  const badger = { id: STRUCTURE_ID, side: 1, kind: 'gunTurret', x: 147, z: 140, heading: 0, length: 4, width: 4, height: 4, hp: RULES.structure.gunTurret.hp, built: 1, level: 1, upgrade: 0, ruin: false, seen: [true, true], hitAt: null };
+  const m = setup({ tanks: [{ id: 1, side: 0, kind: 'lynx', x: 100, z: 140 }], structures: [badger] });
+  for (let i = 0; i < Math.round(60 / SIM_DT) && m.structures.includes(badger) && !badger.ruin && badger.hp > 0; i++) { stepMatch(m); drainEvents(m); }
+  assert.ok(badger.ruin || badger.hp <= 0 || !m.structures.includes(badger), 'the Badger is destroyed');
+  assert.equal(m.tanks[0].hp, RULES.lynx.hp, 'the Lynx took no damage');
+});
