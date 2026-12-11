@@ -1,18 +1,24 @@
-// The menu button (top left) and the settings sheet it opens: Sound and Ambience sliders, a
-// Haptics switch (only where navigator.vibrate exists), Quality (Auto, High, Medium, Low), a
-// "Show frame rate" switch, a Full screen row (where the browser has it) and, last, a Developer
-// row that opens the debug panel. The values live in settings.js; the sheet only shows them.
-// Later tasks add rows with sheet.addRow(element) (they land above the Developer row); they do
-// not add corner buttons. The sheet closes with [x], a tap outside it and Escape. It is DOM
-// only and never asks for a canvas frame: the match keeps running behind it, and the backdrop
-// is a sibling of the canvas, so a tap on the sheet never reaches the map's gestures.
+// The menu button (top left) and the settings sheet it opens: a sheet docked right, the full height
+// of the screen, in three tabs (issue #107; sheet_tabs.js remembers the last one for the session).
+// Sound: Sound and Ambience sliders and a Haptics switch (only where navigator.vibrate exists).
+// Display: Quality (Auto, High, Medium, Low), a "Show frame rate" switch and a Full screen row
+// (where the browser has it). Game: the rows later tasks add with sheet.addRow(element) (How to
+// play, Hints, Show hints again: above the Developer row; Leave match with {last: true}: under it)
+// and the Developer row that opens the debug panel. The values live in settings.js; the sheet only
+// shows them. The head (title, tabs, close) stays; the body scrolls when a tab does not fit. The
+// sheet closes with [x], a tap outside it and Escape. It is DOM only and never asks for a canvas
+// frame: the match keeps running behind it, and the backdrop is a sibling of the canvas, so a tap
+// on the sheet never reaches the map's gestures.
 
 import { fullscreenActive, fullscreenSupported, toggleFullscreen } from './fullscreen.js';
 import { QUALITY_CHOICES, qualityPressed } from './settings.js';
 import { icon } from './icons.js';
+import { createTabs } from './sheet_tabs.js';
 import { isApp } from '../platform/app.js';
 
 const QUALITY_LABEL = { auto: 'Auto', high: 'High', medium: 'Medium', low: 'Low' };
+/** The sheet's tabs, in order. */
+export const SETTINGS_TABS = Object.freeze(['Sound', 'Display', 'Game']);
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -43,9 +49,18 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   close.innerHTML = icon('close');
   close.setAttribute('aria-label', 'Close settings');
   head.append(el('h2', '', 'Settings'), close);
-  const rows = el('div', 'sheet-rows');
-  panel.append(head, rows);
+  const body = el('div', 'sheet-body');
+  const tabs = createTabs({ names: SETTINGS_TABS, key: 'tanky.tab.settings', label: 'Settings', body });
+  head.append(tabs.list);
+  panel.append(head, body);
   root.append(panel);
+  const pane = (name) => {
+    const rows = el('div', 'sheet-rows');
+    tabs.panes[name].append(rows);
+    return rows;
+  };
+  const sound = pane('Sound'), display = pane('Display'), game = pane('Game');
+  let rows = sound;
 
   const button = el('button');
   button.id = 'menu-button';
@@ -70,7 +85,9 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     input.max = '1';
     input.step = '0.05';
     input.value = String(settings.getSetting(key));
-    input.addEventListener('input', () => settings.setSetting(key, Number(input.value)));
+    const fill = () => input.style.setProperty('--value', input.value); // the filled part of the track
+    input.addEventListener('input', () => { settings.setSetting(key, Number(input.value)); fill(); });
+    fill();
     row.append(labelEl(label, iconName), input);
     rows.append(row);
   };
@@ -89,6 +106,9 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
 
   slider('Sound', 'sound');
   slider('Ambience', 'ambience');
+  if (typeof navigator !== 'undefined' && navigator.vibrate) toggle('Haptics', 'haptics');
+
+  rows = display;
   const quality = el('div', 'sheet-row sheet-wide');
   quality.append(el('span', 'sheet-label', 'Quality'));
   const choices = el('div', 'sheet-choices');
@@ -104,7 +124,6 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
   }
   quality.append(choices);
   rows.append(quality);
-  if (typeof navigator !== 'undefined' && navigator.vibrate) toggle('Haptics', 'haptics');
   toggle('Show frame rate', 'showFps');
 
   if (!isApp() && fullscreenSupported(document)) {
@@ -120,6 +139,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
     rows.append(row);
   }
 
+  rows = game;
   const developer = el('button', 'sheet-row sheet-action sheet-wide sheet-developer');
   developer.type = 'button';
   const developerState = el('span', 'sheet-value');
@@ -139,6 +159,7 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
       developerState.textContent = developerOpen() ? 'Hide panel' : 'Show panel';
       for (const fn of openers) fn();
       root.hidden = false;
+      tabs.refresh();
       button.setAttribute('aria-expanded', 'true');
       close.focus({ preventScroll: true });
     },
@@ -148,11 +169,17 @@ export function createSettingsSheet({ settings, preset, onPreset, onDeveloper, d
       button.setAttribute('aria-expanded', 'false');
       button.focus({ preventScroll: true });
     },
-    /** A row for a later task (How to play, Leave match): `.sheet-row` styled, above Developer. */
-    addRow(row, { wide = false } = {}) {
+    /** The tab shown now, and a way to show another (the kit page, screenshots). */
+    tabs,
+    /**
+     * A row for a later task: `.sheet-row` styled, in `tab` (Game by default), above Developer, or under
+     * it with `last` (Leave match).
+     */
+    addRow(row, { wide = false, tab = 'Game', last = false } = {}) {
       row.classList.add('sheet-row');
       if (wide) row.classList.add('sheet-wide');
-      rows.insertBefore(row, developer);
+      const into = tabs.panes[tab]?.firstChild ?? game;
+      if (into === game && !last) game.insertBefore(row, developer); else into.append(row);
       return row;
     },
   };

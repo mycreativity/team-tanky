@@ -361,13 +361,27 @@ export function spawnSpot(match, side, kind, building = null) {
   const start = planStart(nav, base);
   const region = start ? regionAt(nav, start.x, start.z) : 0;
   const r = RULES[kind].bodyRadius;
+  // The live tanks and the wrecks near enough to matter, once per call (issue #115: a unit that cannot get out searches
+  // every step): every point of the search lies within SPAWN_SEARCH of (ax, az) and every way out within `reach`, so a
+  // body farther than that plus its clearance and a margin can neither cover a point nor touch a way out.
+  const reach = Math.max(SPAWN_SEARCH, Math.hypot(fx - ax, fz - az)) + 2;
+  const near = spawnBodies;
+  let count = 0;
+  const add = (o) => {
+    const br = bodyRadius(o), body = r + br + SPAWN_GAP, lane = LANE_SHARE * (r + br) + SPAWN_GAP;
+    if (Math.hypot(o.x - ax, o.z - az) >= reach + Math.max(body, lane)) return;
+    if (near.length < 4 * (count + 1)) near.push(0, 0, 0, 0);
+    near[4 * count] = o.x; near[4 * count + 1] = o.z; near[4 * count + 2] = body; near[4 * count + 3] = lane;
+    count++;
+  };
+  for (const o of match.tanks) if (o.hp > 0) add(o);
+  for (const o of match.wrecks) add(o);
   const free = (x, z) => {
     if (!(speedAt(nav, x, z) > 0) || (region && regionAt(nav, x, z) !== region)) return false;
     if (site && (site.length ? baseDistance(site, x, z) < r : Math.hypot(x - site.x, z - site.z) < BUILDING_R + r)) return false;
-    for (const o of match.tanks) if (o.hp > 0 && Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + SPAWN_GAP) return false;
-    for (const o of match.wrecks) if (Math.hypot(x - o.x, z - o.z) < r + bodyRadius(o) + SPAWN_GAP) return false;
+    for (let i = 0; i < count; i++) if (within(x - near[4 * i], z - near[4 * i + 1], near[4 * i + 2])) return false;
     if (site) { // the way from the building's front to the spot is clear too
-      for (const o of [...match.tanks.filter((k) => k.hp > 0), ...match.wrecks]) if (distToSegment(o.x, o.z, fx, fz, x, z) < LANE_SHARE * (r + bodyRadius(o)) + SPAWN_GAP) return false;
+      for (let i = 0; i < count; i++) if (nearSegment(near[4 * i], near[4 * i + 1], fx, fz, x, z, near[4 * i + 3])) return false;
     }
     return true;
   };
@@ -375,7 +389,7 @@ export function spawnSpot(match, side, kind, building = null) {
     const n = rad ? Math.max(8, Math.round((2 * Math.PI * rad) / SPAWN_RING)) : 1;
     // Straight ahead first, then outwards to both sides (left before right).
     for (let k = 0; k <= n / 2; k++) {
-      for (const sgn of k && k < n / 2 ? [1, -1] : [1]) {
+      for (const sgn of k && k < n / 2 ? BOTH_SIDES : AHEAD_ONLY) {
         const a = facing + sgn * (k * 2 * Math.PI) / n;
         const x = ax + Math.cos(a) * rad, z = az + Math.sin(a) * rad;
         if (free(x, z)) return { x, z, heading: Math.atan2(centre.z - z, centre.x - x) };
@@ -412,11 +426,28 @@ function makeRoom(match, side, building = null) {
   }
 }
 
-/** Distance from (px, pz) to the segment (ax, az)-(bx, bz). */
-function distToSegment(px, pz, ax, az, bx, bz) {
+const BOTH_SIDES = [1, -1], AHEAD_ONLY = [1]; // spawnSpot's sides of a ring, left first
+
+/** spawnSpot's bodies near the search: x, z, the clearance of a point and of the way out, four numbers each; reused. */
+const spawnBodies = [];
+
+/**
+ * Math.hypot(dx, dz) < limit, without the square root where the answer is plain: the squared length decides unless it
+ * lies within a hair (1e-9 relative, far above rounding) of limit squared, and there Math.hypot itself does, so the
+ * answer is always the one Math.hypot gives.
+ */
+function within(dx, dz, limit) {
+  const d2 = dx * dx + dz * dz, l2 = limit * limit;
+  if (d2 < l2 * (1 - 1e-9)) return true;
+  if (d2 > l2 * (1 + 1e-9)) return false;
+  return Math.hypot(dx, dz) < limit;
+}
+
+/** True when (px, pz) is nearer than `limit` to the segment (ax, az)-(bx, bz) (its nearest point compared as within() does). */
+function nearSegment(px, pz, ax, az, bx, bz, limit) {
   const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
   const k = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2)) : 0;
-  return Math.hypot(px - (ax + dx * k), pz - (az + dz * k));
+  return within(px - (ax + dx * k), pz - (az + dz * k), limit);
 }
 
 /** A move order ends an attack order, and a salvage tank's automatic mode and claim (a load stays: it drives home when idle). */

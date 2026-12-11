@@ -1,11 +1,18 @@
-// The How to play card (style.css #how-to-play): the controls on one screen with small line
-// drawings (inline SVG, drawn in the interface's tokens by the .htp-* rules), no scrolling at
-// 844 x 390 (six cards), and the ring legend and the tanks' roles under them. Opened from the settings sheet's "How to play" row and from the Play card; closes with
-// [x], a tap outside the card and Escape. The backdrop is a sibling of the canvas, so no tap
-// reaches the map. DOM only; no canvas frames are asked for.
+// How to play (style.css #how-to-play): a sheet over the whole screen in two tabs (issue #107;
+// sheet_tabs.js remembers the last one for the session). Controls: a card per control with a small
+// line drawing (inline SVG, drawn in the interface's tokens by the .htp-* rules) and the ring
+// legend as the last card. Tanks: a card per unit kind (its picture, name, where it is built and
+// its role, help.js ROLE) and the repair line under them. The head (title, tabs, close, the goal)
+// stays; the cards scroll under it when they do not fit (a small phone). Opened from the settings
+// sheet's "How to play" row and from the Play card; closes with [x], a tap outside the cards and
+// Escape. The backdrop is a sibling of the canvas, so no tap reaches the map. DOM only; no canvas
+// frames are asked for.
 // Also the settings rows (makeHintRows, hintActions): "How to play", the "Hints" on/off switch and "Show hints again", which only resets the seen list.
 import { UNIT_NAMES as U } from './names.js';
 import { icon } from './icons.js';
+import { ROLE } from './help.js';
+import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
+import { createTabs } from './sheet_tabs.js';
 
 const TANK = (cls, x, y, flip = 1) =>
   `<g class="htp-tank ${cls}" transform="translate(${x} ${y}) scale(${flip * 1.15} 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><circle r="4.2"/><path d="M4 0H15"/></g>`;
@@ -14,12 +21,28 @@ const RING = (cls, x, y, r) => `<ellipse class="htp-ring ${cls}" cx="${x}" cy="$
 const svg = (body) => `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${body}</svg>`;
 
 /** The two tanks' roles (polish task 19), one line under the cards. */
-export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; scout with a Hare, deploy it, tap Fire, then tap ground you see, far away. A hurt tank can still drive: tap Repair to send it through your base's repair door.`;
+export const REPAIR_NOTE = 'A hurt tank can still drive: tap Repair to send it through your base\'s repair door.';
+export const ROLES = `${U.heavy}: long range, holds ground. ${U.light}: fast, strikes up close and from the side. ${U.artillery}: rocket artillery from an upgraded Workshop; scout with a Hare, deploy it, tap Fire, then tap ground you see, far away. ${REPAIR_NOTE}`;
 
 /** The goal line under the title. */
 export const GOAL = 'Destroy the enemy HQ and its Workshop. If 15 minutes run out first, the side whose buildings took more damage loses.';
-/** The ring legend, one line under the cards (it was a card of its own). */
-export const RINGS_NOTE = 'Rings: pale, on its way. Amber, attacking (dashed: no sight). Red, no route there.';
+/** The ring legend: the Controls tab's last card ("Rings: " is its title). */
+export const RINGS_NOTE = 'Rings: yellow, on its way. Orange, attacking (dashed: no sight). Red, no route there.'; // the colours the island draws (src/ui/sides.js SELECT_COLOR, TARGET_COLOR)
+const RINGS_CARD = {
+  title: 'Rings',
+  text: RINGS_NOTE.replace(/^Rings: /, '').replace(/^./, (c) => c.toUpperCase()),
+  art: `<svg viewBox="0 0 120 68" width="120" height="68" aria-hidden="true">${['htp-pale', 'htp-amber', 'htp-red'].map((cls, i) => `<ellipse class="htp-ring ${cls}" cx="${22 + 38 * i}" cy="36" rx="15" ry="9.3"/>`).join('')}</svg>`,
+};
+
+/** Where a kind is built, for its card on the Tanks tab. */
+export function builtAt(kind) {
+  const k = KINDS[kind];
+  if (!k) return '';
+  if (k.buyAt === 'workshop') return k.needLevel > 1 ? 'Built at an upgraded Workshop' : 'Built at the Workshop';
+  return 'Built at the HQ';
+}
+/** The Tanks tab: a card per unit kind in the buy order. */
+export const TANK_CARDS = UNIT_KINDS.map((kind) => ({ kind, name: U[kind], at: builtAt(kind), role: (ROLE[kind] ?? '').replace(/\s*Built at the Workshop\./, '').replace(/One at a time, built at an upgraded Workshop\./, 'One at a time.') })); // the card says where it is built
 
 const BASE_ART = (x, y, cls) => `<g class="htp-base ${cls}"><rect x="${x - 17}" y="${y - 10}" width="34" height="20" rx="2"/><path d="M${x - 17} ${y - 3}H${x + 17}"/></g>`;
 const WRECK = (x, y) => `<g class="htp-wreck" transform="translate(${x} ${y}) scale(1.15 1.15)"><rect x="-10" y="-6" width="20" height="12" rx="2"/><path d="M-5 -3L5 3M5 -3L-5 3"/></g>`;
@@ -65,7 +88,7 @@ export const HOW_TO_PLAY = [
 
 /**
  * @param {{onOpen?: () => void}} [opts]
- * @returns {{element: HTMLElement, open(): void, close(): void, isOpen(): boolean}}
+ * @returns {{element: HTMLElement, tabs: object, open(): void, close(): void, isOpen(): boolean}}
  */
 export function createHowToPlay({ onOpen = () => {} } = {}) {
   const root = document.createElement('div');
@@ -81,16 +104,21 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
   const title = document.createElement('h2');
   title.textContent = 'How to play';
   const goal = document.createElement('p');
+  goal.className = 'htp-goal';
   goal.textContent = GOAL;
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'htp-close';
   close.innerHTML = icon('close');
   close.setAttribute('aria-label', 'Close how to play');
-  head.append(title, goal, close);
+  const body = document.createElement('div');
+  body.className = 'htp-body';
+  const tabs = createTabs({ names: ['Controls', 'Tanks'], key: 'tanky.tab.howToPlay', label: 'How to play', body });
+  head.append(title, tabs.list, close, goal);
+
   const grid = document.createElement('div');
   grid.className = 'htp-grid';
-  for (const item of HOW_TO_PLAY) {
+  for (const item of [...HOW_TO_PLAY, RINGS_CARD]) {
     const cell = document.createElement('section');
     cell.className = 'htp-cell';
     const art = document.createElement('div');
@@ -103,22 +131,50 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     cell.append(art, h, p);
     grid.append(cell);
   }
-  const roles = document.createElement('p');
-  roles.className = 'htp-roles';
-  roles.textContent = `${RINGS_NOTE} ${ROLES}`;
-  panel.append(head, grid, roles);
+  tabs.panes.Controls.append(grid);
+
+  const tanks = document.createElement('div');
+  tanks.className = 'htp-tanks';
+  for (const t of TANK_CARDS) {
+    const cell = document.createElement('section');
+    cell.className = 'htp-cell htp-tank-card';
+    const pic = document.createElement('div');
+    pic.className = 'htp-picture';
+    const img = document.createElement('img');
+    img.src = `./assets/ui/tank_${t.kind}.png`;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    pic.append(img);
+    const h = document.createElement('h3');
+    h.textContent = t.name;
+    const at = document.createElement('span');
+    at.className = 'htp-at';
+    at.textContent = t.at;
+    const p = document.createElement('p');
+    p.textContent = t.role;
+    cell.append(pic, h, at, p);
+    tanks.append(cell);
+  }
+  const repair = document.createElement('p');
+  repair.className = 'htp-roles';
+  repair.textContent = REPAIR_NOTE;
+  tabs.panes.Tanks.append(tanks, repair);
+  panel.append(head, body);
   root.append(panel);
   document.body.append(root);
 
   let returnTo = null;
   const api = {
     element: root,
+    tabs,
     isOpen: () => !root.hidden,
     open() {
       if (!root.hidden) return;
       onOpen();
       returnTo = document.activeElement;
       root.hidden = false;
+      tabs.refresh();
       close.focus({ preventScroll: true });
     },
     close() {
@@ -128,7 +184,9 @@ export function createHowToPlay({ onOpen = () => {} } = {}) {
     },
   };
   close.addEventListener('click', () => api.close());
-  root.addEventListener('click', (e) => { if (e.target === root) api.close(); });
+  // a tap beside the cards closes it: the sheet's edges and the body's empty foot
+  const outside = new Set([root, body, ...Object.values(tabs.panes)]); // not the head or the panel's padding: a tap that misses a tab keeps the sheet
+  root.addEventListener('click', (e) => { if (outside.has(e.target)) api.close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && api.isOpen()) api.close(); });
   return api;
 }

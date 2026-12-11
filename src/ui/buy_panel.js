@@ -1,35 +1,34 @@
-// Money and the building menu (polish task 17, story 15; style.css #money, #build-menu, #buy), driven by plain data so the
+// Money and the building menu (polish task 17, story 15, issue #106; style.css #money, #build-menu, #buy), driven by plain data so the
 // sandbox and the online game use it alike:
-//   - story 15: the buy buttons live in a context menu (#build-menu, bottom right) that is open only while the own HQ ('hq') or the own
-//     Workshop ('workshop') is selected: a header (the building's name, its line: the queue or the upgrade, its options such as
-//     [Upgrade], and [✕]), the units row (#buy: only the kinds bought at that building, cheap to expensive) and, for the HQ, the
-//     buildings row (ui/build_mode.js #build-sheet). Focus moves to the first item when it opens; [✕] (onClose) closes it.
-//   - top left, beside the menu button: your money and what it earns, "340K · +2.5K/s" (whole units,
-//     src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
-//     to +4K/s over the match; its tooltip says where it is going (rateTitle).
-//   - in the menu, within thumb reach: one button per tank kind with a small picture of the tank
-//     (assets/ui/tank_<kind>.png), its price, and a bar along its foot that fills as the money
-//     comes in. While you cannot pay for it the button looks dimmed (data-state 'short'); at the
-//     cap (RULES.unitCap live tanks) both look greyed (data-state 'full'; the one tank counter
-//     "5/8" beside the money says why, whatever the kind). A tap buys one (onBuy):
-//     the button stays tappable when dimmed (aria-disabled, not disabled), so a tap that cannot buy
-//     still gets the refused cue from the caller.
-//   - the build queue (t33; src/sim/build.js): a small count on a button says how many units of its kind
-//     wait in the queue, and a thin bar along its top shows how far the unit being built is (on that
-//     kind's button). With RULES.buildQueueMax units queued all buttons look greyed (data-state
-//     'queue') and the note above the buttons says "Build queue full" (a full unit limit says
-//     "Unit limit"). `build` is the own side's {queue, left, ready} (the match's, or the snapshot's).
-//   - the Workshop (story 06): a kind bought there (kinds.js buyAt 'workshop': the Bison, later the Scorpion) is queued in the
-//     Workshop's own queue (`buildWs`, same shape; its count and build bar show on the kind's button as the HQ's do, its 'queue'
+//   - story 15: the buy tiles live in a context dock (#build-menu, flush with the bottom right corner, issue #106) that is open only
+//     while the own HQ ('hq') or the own Workshop ('workshop') is selected: the units row (#buy: only the kinds bought at that
+//     building, cheap to expensive), for the HQ the buildings row (ui/build_mode.js #build-sheet), and the building's options as
+//     action tiles (options_bar.js optionTile: [Upgrade], [Rocket rack] with its price). The building's line (the queue or the
+//     upgrade) and the dock's note sit left of the dock with no panel (.context-status). A tap on the map or Escape closes it
+//     (onClose stays for the caller). Focus moves to the first tile when it opens.
+//   - in the top dock (match_hud.js), pinned over its reserved end: the coin, your money and what it earns, "340K +2.5K/s" (whole
+//     units, src/sim/money.js). Issue #90: the rate rises with the clock (the sent match.rate), so the text grows from +2.5K/s
+//     to +4K/s over the match; its tooltip says where it is going (rateTitle). Then the one tank counter "5/8" (alert at the cap).
+//   - a buy tile, 52 px: the unit's picture on light steel, its price on a dark foot, and a bar along the foot that fills as the
+//     money comes in. While you cannot pay for it the tile looks dimmed and its price turns alert (data-state 'short'); at the
+//     cap (RULES.unitCap live tanks) all look greyed (data-state 'full'; the tank counter says why). A tap buys one (onBuy):
+//     the tile stays tappable when dimmed (aria-disabled, not disabled), so a tap that cannot buy
+//     still gets the refused cue from the caller. The unit's name is in its aria-label and long-press tooltip.
+//   - the build queue (t33; src/sim/build.js): a small count on a tile says how many units of its kind
+//     wait in the queue, and the tile of the kind being built is ringed in yellow with a thin bar along its top that shows how
+//     far it is. With RULES.buildQueueMax units queued all tiles look greyed (data-state 'queue') and the note beside the dock
+//     says "Build queue full" (a full unit limit says "Unit limit"). `build` is the own side's {queue, left, ready}.
+//   - the Workshop (story 06): a kind bought there (kinds.js buyAt 'workshop': the Bison, the Scorpion) is queued in the
+//     Workshop's own queue (`buildWs`, same shape; its count and build bar show on the kind's tile as the HQ's do, its 'queue'
 //     state counts that queue only). Without a finished Workshop of the kind's needLevel (`wsLevel`: 0 none, 1, 2; an upgrade
-//     under way counts as 1) the button is 'locked': greyed, a small lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
-//     level-1 Workshop) in place of the picture; still tappable (the caller gives the refused cue).
+//     under way counts as 1) the tile is 'locked': greyed, a lock and "Needs Workshop" (or "Needs Workshop upgrade" with a
+//     level-1 Workshop) on its foot in place of the price; still tappable (the caller gives the refused cue).
 //   - story 01 (owner, 9 December 2026): a kind with a per-side maximum (kinds.js `max`: the Scorpion, 1) is 'locked' too while the side
 //     has that many alive or in a build queue (ownedOf: the page's own units and queues; the server counts those waiting to drive out
 //     as well and refuses 'max'), its line "Max 1".
 //   - story 11: with the own HQ destroyed (`hqUp` false) a kind bought at the HQ is 'locked' too, its line "Needs HQ" (the match goes
 //     on while a Workshop stands; the sim refuses those buys 'locked').
-// The DOM is written only when a shown value changes (whole money, the rate, a button's state or
+// The DOM is written only when a shown value changes (whole money, the rate, a tile's state or
 // its bar in steps of FILL_STEPS); a frame allocates nothing unless one of them changed. The pure
 // helpers (moneyText, buyStateInto, liveOf) have Node tests; the DOM is made only by
 // createBuyPanel.
@@ -41,6 +40,7 @@ import { UNIT_NAMES } from './names.js';
 import { KINDS, UNIT_KINDS } from '../sim/kinds.js';
 import { describe, hideHelp } from './help.js';
 import { icon } from './icons.js';
+import { fillOptionTile } from './options_bar.js';
 
 export const BUY_KINDS = UNIT_KINDS.slice().sort((a, b) => RULES.cost[a] - RULES.cost[b]); // story 15: cheap to expensive
 const FILL_STEPS = 50; // the bar moves in 2 % steps
@@ -132,7 +132,7 @@ export function queueInfoInto(build, out, buildWs = null) {
   return out;
 }
 
-const LOCK = icon('lock', 14);
+const LOCK = icon('lock', 16);
 const TITLE = { hq: 'HQ', workshop: 'Workshop' };
 
 /**
@@ -145,18 +145,22 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   money.id = 'money';
   money.setAttribute('role', 'status');
   money.setAttribute('aria-label', 'Your money');
-  money.innerHTML = `<span class="money-amount">0</span><span class="money-sep" aria-hidden="true">·</span><span class="money-rate">+0/s</span><span class="money-count" aria-label="Tanks">${icon('tankLight', 18)}<span class="money-count-n">0/8</span></span>`;
-  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count-n');
+  money.innerHTML = `<span class="money-cash">${icon('money', 18)}<span class="money-amount">0</span><span class="money-rate">+0/s</span></span><span class="money-count" aria-label="Tanks">${icon('unit', 16)}<span class="money-count-n">0/8</span></span>`;
+  const amount = money.querySelector('.money-amount'), rateEl = money.querySelector('.money-rate'), countEl = money.querySelector('.money-count-n'), countBox = money.querySelector('.money-count');
+  const row = parent.querySelector('.context-row') ?? parent; // ui/hud.js: the bottom right row of a line and a dock
 
   const menu = document.createElement('div');
   menu.id = 'build-menu';
   menu.setAttribute('role', 'group');
   menu.hidden = true;
-  menu.innerHTML = '<div class="menu-head"><span class="menu-title"></span><span class="menu-status" role="status"></span><span class="menu-options"></span><button type="button" class="menu-close" aria-label="Close menu"></button></div>';
-  menu.querySelector('.menu-close').innerHTML = icon('close', 20);
-  const titleEl = menu.querySelector('.menu-title'), statusEl = menu.querySelector('.menu-status'), optionsEl = menu.querySelector('.menu-options');
-  menu.querySelector('.menu-close').addEventListener('click', () => onClose());
-  describe(menu.querySelector('.menu-close'), 'close');
+  menu.innerHTML = '<span class="menu-title"></span><span class="menu-options"></span>';
+  const titleEl = menu.querySelector('.menu-title'), optionsEl = menu.querySelector('.menu-options');
+  // The building's line and the dock's note, left of the dock with no panel (issue #106).
+  const statusBox = document.createElement('div');
+  statusBox.className = 'context-status menu-line';
+  statusBox.hidden = true;
+  statusBox.innerHTML = '<span class="menu-status" role="status"></span>';
+  const statusEl = statusBox.querySelector('.menu-status');
   const group = document.createElement('div');
   group.id = 'buy';
   group.setAttribute('role', 'group');
@@ -170,7 +174,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     const at = KINDS[kind].buyAt === 'workshop' ? 'workshop' : 'hq';
     b.dataset.at = at;
     b.hidden = true;
-    b.innerHTML = `<img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="buy-price"></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
+    b.innerHTML = `<span class="tile-picture" aria-hidden="true"><img class="buy-picture" src="${BUY_IMAGE[kind]}" alt="" draggable="false"></span><span class="buy-name" aria-hidden="true">${LABEL[kind]}</span><span class="buy-queued" aria-hidden="true"></span><span class="tile-foot"><span class="buy-price"></span><span class="buy-lock" aria-hidden="true">${LOCK}<span class="buy-lock-note"></span></span></span><span class="buy-build" aria-hidden="true"><span class="buy-build-fill"></span></span><span class="buy-bar" aria-hidden="true"><span class="buy-fill"></span></span>`;
     b.addEventListener('click', () => onBuy(kind));
     describe(b, `unit:${kind}`); // the long-press tooltip (help.js)
     group.appendChild(b);
@@ -179,9 +183,10 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
   const note = document.createElement('div');
   note.id = 'buy-note';
   note.setAttribute('role', 'status');
-  menu.append(group, note);
+  menu.insertBefore(group, optionsEl);
+  statusBox.append(note);
   parent.appendChild(money);
-  parent.appendChild(menu);
+  row.append(statusBox, menu);
 
   const shown = { money: -1, rate: -1, live: -1, menu: null, status: '', options: '' };
   const _s = { state: 'short', fill: 0 };
@@ -200,10 +205,10 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
     update({ money: cash = 0, rate = 0, side = 0, units = null, build = null, buildWs = null, wsLevel = Infinity, hqUp = true, menu: open = null, status = '', options = [] } = {}) {
       const whole = formatMoney(wholeMoney(cash)), r = formatRate(rate);
       if (whole !== shown.money) { shown.money = whole; amount.textContent = whole; }
-      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; rateEl.title = rateTitle(r); }
+      if (r !== shown.rate) { shown.rate = r; rateEl.textContent = r; money.title = rateTitle(r); }
       const live = liveOf(units, side) + pendingOf(build, buildWs);
       const queued = build ? build.queue.length : 0, queuedWs = buildWs ? buildWs.queue.length : 0;
-      if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); }
+      if (live !== shown.live) { shown.live = live; countEl.textContent = tankCountText(live); countBox.classList.toggle('at-cap', live >= RULES.unitCap); }
       if (open !== shown.menu) {
         shown.menu = open;
         menu.hidden = !open;
@@ -214,7 +219,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         for (const k of buttons) k.b.hidden = k.at !== open;
         if (open) queueMicrotask(() => menu.querySelector('.buy-button:not([hidden]), .build-card')?.focus({ preventScroll: true })); // after the build sheet's own update this frame
       }
-      if (!open) return;
+      if (!open) { if (!statusBox.hidden) statusBox.hidden = true; return; }
       if (status !== shown.status) { shown.status = status; statusEl.textContent = status; }
       let key = '';
       for (const o of options) key += `${o.id}|${o.label}|${o.busy || (o.short && cash < o.price)};`;
@@ -227,7 +232,7 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
           el.type = 'button';
           el.className = 'option-button';
           el.dataset.option = o.id;
-          el.textContent = o.label;
+          fillOptionTile(el, o); // an action tile: an icon and a short word or the price (the whole label is its name)
           if (o.busy || (o.short && cash < o.price)) { el.dataset.state = 'short'; el.setAttribute('aria-disabled', 'true'); } // greyed: the reason is the line or the money
           el.addEventListener('click', () => onOption(o.id));
           describe(el, `option:${o.id}`);
@@ -253,13 +258,18 @@ export function createBuyPanel(parent, { onBuy, onClose = () => {}, onOption = (
         if (_q[k.kind] !== k.count) { k.count = _q[k.kind]; k.queued.textContent = k.count ? `×${k.count}` : ''; }
         const p = _q.head === k.kind ? _q.progress : _q.wsHead === k.kind ? _q.wsProgress : -1;
         const bstep = p >= 0 ? Math.round(p * FILL_STEPS) + 1 : 0; // 0: not a head; 1..: progress
-        if (bstep !== k.buildStep) { k.buildStep = bstep; k.build.style.visibility = bstep ? 'visible' : 'hidden'; if (bstep) k.buildFill.style.transform = `scaleX(${(bstep - 1) / FILL_STEPS})`; }
+        if (bstep !== k.buildStep) {
+          if ((bstep > 0) !== (k.buildStep > 0)) k.b.classList.toggle('is-building', !!bstep); // the kind being built: ringed in yellow
+          k.buildStep = bstep; k.build.style.visibility = bstep ? 'visible' : 'hidden'; if (bstep) k.buildFill.style.transform = `scaleX(${(bstep - 1) / FILL_STEPS})`;
+        }
         const step = Math.round(s.fill * FILL_STEPS);
         if (step !== k.fillStep) { k.fillStep = step; k.fill.style.transform = `scaleX(${step / FILL_STEPS})`; }
       }
       const q = open === 'workshop' ? queuedWs : queued;
       const text = live >= RULES.unitCap ? 'Unit limit' : q >= RULES.buildQueueMax ? 'Build queue full' : '';
       if (text !== noteText) { noteText = text; note.textContent = text; }
+      const quiet = !status && !text; // no line and no note: nothing left of the dock
+      if (statusBox.hidden !== quiet) statusBox.hidden = quiet;
     },
   };
 }

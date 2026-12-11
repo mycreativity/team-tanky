@@ -134,6 +134,7 @@ import { orderRepair } from '../src/sim/repair.js';
 import { encodeFull, encodeSnap, createKnown, stampLog, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { createFogMemory } from '../src/sim/fog_memory.js';
 import { createBot as defaultCreateBot, createBotDriver } from '../src/sim/bot.js';
+import { randomProfile } from '../src/net/profile.js';
 
 export const SNAP_EVERY = 2; // steps per snapshot: 15 a second at SIM_DT = 1/30
 export const ORDER_EVERY = 10; // steps per order credit of a side: 3 orders a second
@@ -164,7 +165,7 @@ function randomToken() {
  */
 export function createLobby({
   createMatch, now, send, newToken = randomToken, botWait = null, createBot = (side) => defaultCreateBot(side), log = () => {}, gameLog = () => {},
-  random = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
+  random = Math.random, profileRandom = Math.random, defaultLevel = null, hasLevel = (name) => name === defaultLevel, rulesInfo = null, closeConn = null, newMatchId = randomToken,
 }) {
   // Old pages (issue #32, protocol.js PROTOCOL_VERSION): a hello whose `v` differs is never seated and never gets a match (its standing
   // is 'full'), so it never reads money on a scale it does not know. A page from before the version existed cannot be told to reload,
@@ -178,7 +179,9 @@ export function createLobby({
   const OUTDATED_CLOSES = 6;
   const OUTDATED_WINDOW = 600;
   const conns = new Map(); // conn -> {token, side, match, log, stamps: its stamp cursor (see the header), known, stale, eventsFrom, queue: orders}
-  let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null}
+  let seats = [null, null]; // {token, goneSince: seconds | null}, or the bot's {token: null, bot: true, goneSince: null, profile}
+  const profiles = new Map(); // token -> {name, avatar} (issue #109: its hello or a later 'profile' message)
+  const PROFILES_MAX = 4096; // a bound on the map: past it, it is cleared (a seated player's next hello or profile sets its own again)
   let state = 'idle'; // 'idle' | 'waiting' | 'playing' | 'ended'
   let level = null; // the match's level folder, from the first Play until the seats are cleared
   let nextLevel = null; // on the end screen: the rematch's level, named by the first to ask
@@ -216,7 +219,22 @@ export function createLobby({
     if (msg.state === 'ended') { msg.rematch = [...rematch]; msg.nextLevel = nextLevel; }
     const rules = rulesInfo?.(); // the published rules of the match (t39): {version, diff}
     if (rules) msg.rules = rules;
+    if (seats[0] || seats[1]) msg.players = [0, 1].map(seatProfile); // issue #109: the two seats' names and avatars
     send(conn, msg);
+  }
+
+  /** Seat `side`'s {name, avatar}: the player's own, the bot's per-match one, or null. */
+  function seatProfile(side) {
+    const s = seats[side];
+    if (!s) return null;
+    if (s.bot) return s.profile;
+    if (!profiles.has(s.token)) setProfile(s.token, randomProfile(profileRandom)); // a page that sent none (an old one): a name all the same, so no seat stands out
+    return profiles.get(s.token);
+  }
+
+  function setProfile(token, profile) {
+    if (!profiles.has(token) && profiles.size >= PROFILES_MAX) profiles.clear();
+    profiles.set(token, profile);
   }
 
   /** The connection holds no stamps (of this match) any more. */
@@ -242,6 +260,11 @@ export function createLobby({
     if (rules) full.rules = rules;
     if (send(conn, full) !== false) { c.match = matchId; c.log = log; c.stamps = count; c.known = known; c.stale = false; }
     else { c.stale = true; c.known = null; }
+  }
+
+  /** Every connection after hello gets its welcome again (nothing else). */
+  function broadcastWelcome() {
+    for (const [conn, c] of conns) if (c.token !== null) welcome(conn);
   }
 
   /** Every connection after hello gets its welcome; seated ones the full state too when `full`. */
@@ -324,7 +347,7 @@ export function createLobby({
   function startBotMatch(isClosed = false) {
     closed = isClosed;
     botSide = seats[0] ? 1 : 0;
-    seats[botSide] = { token: null, bot: true, goneSince: null };
+    seats[botSide] = { token: null, bot: true, goneSince: null, profile: randomProfile(profileRandom) }; // a name like a person's (the owner: nobody is told)
     startMatch();
   }
 
@@ -343,7 +366,7 @@ export function createLobby({
     clearEvents();
   }
 
-  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION, resume = null) {
+  function hello(conn, c, token, pageLevel, v = PROTOCOL_VERSION, profile = null, resume = null) {
     if (c.token !== null) return welcome(conn); // already known: just the standing again
     if (v !== PROTOCOL_VERSION) { // an old page (see the top of createLobby)
       c.outdated = true;
@@ -362,6 +385,7 @@ export function createLobby({
     }
     c.level = pageLevel ?? null;
     c.token = token ?? newToken();
+    if (profile) setProfile(c.token, profile);
     c.side = sideOf(c.token);
     if (c.side !== null) seats[c.side].goneSince = null;
     welcome(conn);
@@ -508,11 +532,20 @@ export function createLobby({
     message(conn, msg) {
       const c = conns.get(conn);
       if (!c || !msg) return;
-      if (msg.type === 'hello') return hello(conn, c, msg.token, msg.level, msg.v, msg.resume ?? null);
+      if (msg.type === 'hello') {
+        const seated = sideOf(msg.token ?? '') !== null;
+        hello(conn, c, msg.token, msg.level, msg.v, msg.profile ?? null, msg.resume ?? null);
+        if (seated && msg.profile) broadcastWelcome(); // a seated player's name may have changed: the other side sees it
+        return;
+      }
       if (c.token === null || c.outdated) return; // nothing before hello; nothing from an old page
       if (msg.type === 'play') return play(conn, c, msg.level);
       if (msg.type === 'playBot') return playBot(conn, c, msg.level);
       if (msg.type === 'leave') return leave(conn, c);
+      if (msg.type === 'profile') { // issue #109: a new name or avatar; everybody's welcome shows it when the player is seated
+        setProfile(c.token, msg.profile);
+        return c.side !== null ? broadcastWelcome() : welcome(conn);
+      }
       if (msg.type === 'rematch') {
         if (state === 'ended' && c.side === null && botSide !== null && !closed && !left.has(c.token)) return takeOver(conn, c);
         if (state !== 'ended' || c.side === null) return;
