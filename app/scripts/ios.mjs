@@ -7,7 +7,7 @@
 //
 // build needs TANKY_IOS_TEAM: the team id of the Apple ID signed in under Xcode > Settings >
 // Accounts (a free personal team is enough), so no team id is committed. run picks the one
-// connected iPhone, or the device named by TANKY_IOS_DEVICE (a name or identifier from
+// connected iPhone, or the device named by TANKY_IOS_DEVICE (a name, identifier or udid from
 // `xcrun devicectl list devices`). sim uses TANKY_IOS_SIM (a simulator name), else the first
 // available iPhone. Xcode is used from /Applications/Xcode.app when xcode-select points at the
 // Command Line Tools, so no sudo is needed.
@@ -42,8 +42,16 @@ const env = developerEnv();
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit', env });
 
 function xcodebuild(sdk, destination, extra = []) {
-  run('xcodebuild', ['-project', project, '-scheme', 'App', '-configuration', 'Debug',
-    '-sdk', sdk, '-destination', destination, '-derivedDataPath', derived, ...extra, 'build']);
+  const args = ['-project', project, '-scheme', 'App', '-configuration', 'Debug',
+    '-sdk', sdk, '-destination', destination, '-derivedDataPath', derived, ...extra, 'build'];
+  try {
+    execFileSync('xcodebuild', args, { stdio: ['inherit', 'inherit', 'pipe'], env });
+  } catch (err) {
+    const stderr = String(err.stderr ?? '');
+    process.stderr.write(stderr);
+    if (/Unable to find a destination/.test(stderr)) console.error('ios: hint: Developer Mode must be on (Settings > Privacy & Security > Developer Mode) and the iPhone unlocked.');
+    process.exit(typeof err.status === 'number' ? err.status : 1);
+  }
   const product = path.join(derived, `Build/Products/Debug-${sdk}/App.app`);
   if (!fs.existsSync(product)) fail(`the build gave no ${product}`);
   return product;
@@ -59,9 +67,16 @@ function devices() {
 function pickDevice() {
   const wanted = process.env.TANKY_IOS_DEVICE;
   const all = devices();
-  const found = wanted
-    ? all.filter((d) => d.identifier === wanted || d.deviceProperties?.name === wanted)
-    : all.filter((d) => d.connectionProperties?.tunnelState === 'connected' || d.connectionProperties?.transportType === 'wired');
+  let found;
+  if (wanted) {
+    found = all.filter((d) => d.identifier === wanted || d.hardwareProperties?.udid === wanted || d.deviceProperties?.name === wanted);
+  } else {
+    found = all.filter((d) => d.connectionProperties?.tunnelState === 'connected' || d.connectionProperties?.transportType === 'wired');
+    if (!found.length) { // a paired phone can list as tunnelState disconnected and still be buildable
+      const paired = all.filter((d) => d.hardwareProperties?.reality === 'physical' && d.connectionProperties?.pairingState === 'paired');
+      if (paired.length === 1) found = paired;
+    }
+  }
   // devicectl takes its own identifier; xcodebuild's -destination wants the hardware udid.
   if (found.length === 1) return { id: found[0].identifier, udid: found[0].hardwareProperties?.udid };
   const names = all.map((d) => `${d.deviceProperties?.name} (${d.identifier}, ${d.connectionProperties?.tunnelState})`).join('\n  ');

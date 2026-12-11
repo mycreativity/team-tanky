@@ -141,7 +141,8 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 - Updates apply at the next start on iOS, never in-process (`isIOSApp`, `src/platform/live_update.js`):
   in WKWebView the first module load after the plugin's in-process reload into a downloaded bundle
   can fail, which left a white page, a rollback and a blocked bundle (#120). Android still reloads
-  at once outside a match.
+  at once outside a match. An update that arrives during a match is kept; when the match ends the
+  iOS app shows the restart notice (Android reloads).
 - An iPhone cannot vibrate from a web page; the settings sheet hides the Haptics switch there.
 
 ### Test on the iPhone
@@ -158,6 +159,20 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
    restart the app. It downloads only the manifest and `style.css`, sets it as the next bundle and
    shows "Update ready: close and reopen the app". Close the app (swipe it away) and open it again:
    it starts on the new bundle.
+
+#### Troubleshooting
+
+- `codesign` asks for the `login` keychain password and your Mac password is refused: test it with
+  `security unlock-keychain ~/Library/Keychains/login.keychain-db`. On managed Macs the keychain
+  often still has an older password. Enter that one, then choose Always Allow.
+- A free team gets one development certificate. It cannot be revoked in Xcode, so a second Mac
+  (or a lost private key) cannot sign until the first certificate is gone; use the Mac that made it.
+- `Unable to find a destination`: Developer Mode must be on (Settings > Privacy & Security >
+  Developer Mode) and the phone unlocked; the script prints this hint too.
+- With no `TANKY_IOS_DEVICE`, the script takes the one paired physical iPhone even when
+  `devicectl` shows its tunnel as disconnected. `TANKY_IOS_DEVICE` also matches the hardware udid.
+- The app hides the home indicator and defers the screen-edge gestures (`TankyViewController.swift`),
+  so the first swipe from an edge only reveals the indicator.
 
 In the Simulator (`npm run ios:sim`), the console of the page shows with
 `xcrun simctl launch --console-pty booted nl.mycreativity.teamtanky`, and
