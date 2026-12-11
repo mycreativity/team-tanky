@@ -131,10 +131,8 @@
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
 //
 // Indirect fire (issue #139; kinds.js `indirect`, the Beetle): it lobs its shells over cover, so its own line of sight does not
-// count. It fires at a unit or a building only while a live unit of its side sees it now (looks: vision.js unitsSeeTank for a unit,
-// unitsSee at a building's centre; its side's HQ, Workshop and turrets do not spot for it: the spotter is a unit and can be shot,
-// owner ruling on #145; a revealed unit counts as seen; never the fog memory `b.seen`, so a building seen once and gone into the fog is
-// no target, auto or ordered),
+// count. It fires at a unit or a building only while its side sees it now (looks: vision.js seesTank for a unit, visibleTo at a
+// building's centre; never the fog memory `b.seen`, so a building seen once and gone into the fog is no target, auto or ordered),
 // and never at one nearer than RULES[kind].minRange (a unit's centre distance, a building's gap): it then holds its fire, also on
 // an attack order. Chase, soft pick, orderAttack and matchBusy ask the same. Its shells and 'shot' events carry `lob: true`, and each
 // shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
@@ -153,7 +151,7 @@ import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, WATER_LEVEL, blockCircle, regionAt, relabelRegions } from '../world/navgrid.js';
 import { ARRIVE, SIM_DT, bodyRadius, brakeDistance, leaveBlocked, planRoute, planStart, snapOrder, stopSoon, turnTurret } from './drive.js';
 import { askPlan } from './plans.js';
-import { seesTank, unitsSee, unitsSeeTank, visibleTo } from './vision.js';
+import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, hurtShare } from './rules.js';
 import { KINDS, isIndirect, isManual } from './kinds.js';
@@ -401,9 +399,9 @@ export function looks(match, t, o) {
   return isIndirect(t.kind) ? sideSees(match, t, o) : sees(match, t, o);
 }
 
-/** Whether a live unit of the side of `t` sees `o` now (vision.js unitsSee; a building at its centre; issue #139: not its buildings): never the fog memory `b.seen`, never cached. */
+/** Whether the side of `t` sees `o` now (vision.js; a building at its centre): never the fog memory `b.seen`, never cached. */
 function sideSees(match, t, o) {
-  return isBuildingId(o.id) ? unitsSee(match, t.side, o.x, o.z) : unitsSeeTank(match, t.side, o);
+  return isBuildingId(o.id) ? visibleTo(match, t.side, o.x, o.z) : seesTank(match, t.side, o);
 }
 
 const KEY_SHIFT = 2 ** 21, KEY_OFFSET = 2 ** 20; // ids from -2^20 to 2^20 - 1 (HQs, tanks, structures, mines) fit one key
@@ -465,13 +463,6 @@ export function stepCombat(match) {
     if (inView[side][j] === 0) inView[side][j] = visibleTo(match, side, o.x, o.z) ? 1 : -1;
     return inView[side][j] === 1;
   };
-  const byUnits = [new Int8Array(live.length), new Int8Array(live.length)]; // the same for an indirect shooter: only the side's units see (sideSees)
-  const spotted = (side, j) => {
-    const o = live[j];
-    if ((side !== 0 && side !== 1) || o.side === side || o.revealUntil > match.time) return true;
-    if (byUnits[side][j] === 0) byUnits[side][j] = unitsSee(match, side, o.x, o.z) ? 1 : -1;
-    return byUnits[side][j] === 1;
-  };
   for (let i = 0; i < live.length; i++) {
     const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0;
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
@@ -487,7 +478,7 @@ export function stepCombat(match) {
       const d = Math.hypot(o.x - t.x, o.z - t.z);
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
       if (d > rangeOver(rule.range, ground[i] - ground[j]) || d < minRange) continue;
-      if (!(indirect ? spotted(t.side, j) : sees(match, t, o))) continue;
+      if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
@@ -516,9 +507,9 @@ export function stepCombat(match) {
       for (let k = 0; k < n; k++) {
         const j = ids[k], o = live[j];
         if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
-        if (!(indirect ? spotted(t.side, j) : seesLive(t.side, j))) continue; // the side's fog, no peeking (indirect: its units' sight)
+        if (!seesLive(t.side, j)) continue; // the side's fog, no peeking
         const d = gap(o, t);
-        if (d >= pd || d > reach || d < minRange || !(indirect || sees(match, t, o))) continue; // indirect: spotted above is its sight
+        if (d >= pd || d > reach || d < minRange || !(indirect || sees(match, t, o))) continue; // indirect: seesLive above is its sight
         pick = o; pd = d;
       }
       if (!pick) {

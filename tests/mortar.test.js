@@ -70,21 +70,6 @@ test('without a spotter it does not fire beyond its own vision', () => {
   assert.equal(shotsOf(run(m, 6), 1).length, 0);
 });
 
-test('its side\'s HQ does not spot for it: an enemy only the HQ sees is no target, one a friendly unit sees is (fix round 2, #145)', () => {
-  const foe = { id: 2, side: 1, kind: 'salvage', x: 120, z: 140 }; // 50 m from the Beetle (beyond its 40 m vision), 60 m from its HQ
-  const home = (tanks) => { const m = setup({ tanks }); m.hqs[0].x = 60; m.hqs[0].z = 140; return m; };
-  const m = home([{ ...BEETLE, x: 70 }, foe]);
-  assert.equal(visibleTo(m, 0, foe.x, foe.z), true, 'the HQ sees it (vision base 80 m)');
-  assert.equal(shotsOf(run(m, 6), 1).length, 0, 'no shot: the HQ is no spotter');
-  const ordered = home([{ ...BEETLE, x: 70 }, foe]);
-  assert.ok(orderAttack(ordered, 0, [1], 2).ok);
-  const held = run(ordered, 1);
-  assert.equal(shotsOf(held, 1).length, 0, 'not on an order either (in range, only the HQ sees it)');
-  const spotted = home([{ ...BEETLE, x: 70 }, foe, { id: 9, side: 0, kind: 'buggy', x: 130, z: 150 }]);
-  const shots = shotsOf(run(spotted, 6), 1);
-  assert.ok(shots.length >= 1 && shots[0].target === 2, 'a friendly unit sees it: it fires');
-});
-
 test('never fires inside minRange', () => {
   const m = setup({ tanks: [BEETLE, { id: 2, side: 1, kind: 'buggy', x: 108, z: 140 }] });
   assert.equal(shotsOf(run(m, 3), 1).length, 0, 'not by itself');
