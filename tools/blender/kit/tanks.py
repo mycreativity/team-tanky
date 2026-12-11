@@ -470,7 +470,7 @@ def whip(geo, x, y, z0, h, mast_sides=0):
 # Specs (near and far share them: the same box and pivots)
 # ---------------------------------------------------------------------------
 
-MORT_TUBE = (1.9, 0.17, math.radians(60))  # the Beetle's mortar tube: length (breech pivot to mouth), radius, elevation
+MORT_TUBE = (1.9, 0.2, math.radians(60))  # the Beetle's mortar tube: length (breech pivot to mouth), radius, elevation
 
 SPECS = {
     "tank_heavy": {
@@ -1833,7 +1833,8 @@ def mort_gun(s, far, gun_p):
     """The mortar (its origin the breech pivot on the baseplate): a short fat tube raised MORT_TUBE's elevation toward the
     front, a rounded breech cap, a clamp collar, a flared mouth with a dark bore (the muzzle at the mouth's centre), a bipod
     from the collar down to the turntable ahead of the breech and a sight on the collar's left. It turns with the turret and
-    never pitches on its own (the view draws turret and gun as one part)."""
+    never pitches on its own (the view draws turret and gun as one part). The tube is in the fittings' canvas olive (as the
+    sheet's olive mortar on the grey truck, any side): a light stroke over the camo that still reads at the widest zoom."""
     g = Geo()
     L, r, el = MORT_TUBE
     deck = s["deck"]
@@ -1841,16 +1842,16 @@ def mort_gun(s, far, gun_p):
     d = Vector((math.cos(el), 0.0, math.sin(el)))
     dark = glow(GRILLE)
     if far:
-        shapes.revolve(g, gun_p, d, [(0.15, -0.16), (r + 0.02, -0.06, True), (r, 0.0), (r, L - 0.2, True), (r + 0.03, L - 0.2), (r + 0.03, L)],
-                       8, P_GUN, pt, cap_bottom=True, cap_top=False)
+        shapes.revolve(g, gun_p, d, [(0.15, -0.16), (r + 0.03, -0.06, True), (r, 0.0), (r, L - 0.2, True), (r + 0.03, L - 0.2), (r + 0.03, L)],
+                       8, P_FIT, pt, cap_bottom=True, cap_top=False)
         shapes.revolve(g, gun_p, d, [(r - 0.005, L - 0.001), (0.0, L - 0.001)], 8, P_METAL, dark, cap_top=False)
         for side in (1, -1):
             board(g, gun_p + d * 0.96, (gun_p.x + 0.72, side * 0.42, deck + 0.12), 0.06, 0.06, (1.0, 0.0, 0.0), P_METAL, metal(METAL_LIGHT))
         return g
     n = 14
-    prof = [(0.1, -0.2), (0.17, -0.16), (0.205, -0.08), (0.205, 0.04), (r, 0.12, True), (r, 0.86, True), (r + 0.035, 0.88),
+    prof = [(0.11, -0.2), (r, -0.16), (r + 0.035, -0.08), (r + 0.035, 0.04), (r, 0.12, True), (r, 0.86, True), (r + 0.035, 0.88),
             (r + 0.035, 1.04), (r, 1.06, True), (r, L - 0.22, True), (r + 0.03, L - 0.19), (r + 0.035, L - 0.02), (r - 0.025, L)]
-    shapes.revolve(g, gun_p, d, prof, n, P_GUN, pt, cap_bottom=True, cap_top=False)
+    shapes.revolve(g, gun_p, d, prof, n, P_FIT, pt, cap_bottom=True, cap_top=False)
     shapes.revolve(g, gun_p, d, [(r - 0.025, L), (r - 0.025, L - 0.16), (0.0, L - 0.16)], n, P_METAL, dark, cap_top=False)
     # the bipod: two legs from the collar splayed out and down to feet on the turntable, a cross screw between them
     leg = metal(METAL_LIGHT, ao_lo=0.6)

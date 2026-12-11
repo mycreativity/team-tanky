@@ -760,8 +760,8 @@ MORT_WALL = (-2.36, 0.95, 0.42, 1.2)  # the bed's side walls (tanks.MORT_WALL): 
 def _mortar_marks(p, n, part, texel):
     """The Beetle's G: the front grille (MORT_GRILLES); the doors (an outline over the lower and the upper cab side round the
     slit, a handle); the hood's panel (an outline, a seam) and a chevron on its right half, pointing forward; the bed walls'
-    stakes and top rail; the tailgate's hinge and latches; seams on the deck; a bolt ring round the turntable's band; a
-    light band round the mortar tube under its mouth."""
+    stakes and top rail; the tailgate's hinge and latches; seams on the deck; a bolt ring round the turntable's band (the
+    tube is fittings: no mask)."""
     x, y, z = p.x, p.y, p.z
     g = _grilles(p, n, texel, MORT_GRILLES)
     if g is not None:
@@ -800,11 +800,6 @@ def _mortar_marks(p, n, part, texel):
         a = math.atan2(y, x) / (math.pi / 12)
         if abs(a - round(a)) < 0.12 and abs(z - (deck + 0.04)) < 0.015:
             return BOLT_G
-    if part == 3:  # the tube: a light band (a painted marking) a hand under the mouth's collar
-        el = math.radians(60)
-        h = (x + 0.22) * math.cos(el) + (z - deck - 0.32) * math.sin(el)  # along the tube from the breech pivot
-        if 1.5 < h < 1.6:
-            return SIGN_G
     return NONE_G
 
 
