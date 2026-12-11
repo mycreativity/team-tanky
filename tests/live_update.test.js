@@ -341,36 +341,46 @@ test('iOS: startLiveUpdates downloads and sets the next bundle, then shows the r
 test('iOS: startLiveUpdates during a match sets the next bundle quietly, as on Android', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const notices = [];
-  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => 'playing', notice: (t) => notices.push(t), pollMs: 1e6 });
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => 'playing', notice: (t) => notices.push(t), watch: manualWatch().watch });
   assert.ok(LiveUpdate.names().includes('setNextBundle'));
   assert.ok(!LiveUpdate.names().includes('reload'));
   assert.deepEqual(notices, []);
 });
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const flush = () => new Promise((r) => setImmediate(r));
+
+/** A manual watch: tick() runs the registered poll once. */
+function manualWatch() {
+  const w = { fn: null, stopped: false, tick: () => w.fn?.() };
+  w.watch = (fn) => { w.fn = fn; return () => { w.stopped = true; }; };
+  return w;
+}
 
 test('iOS: an update kept during a match shows the restart notice once the match ends, not before', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   const notices = [];
   let state = 'playing';
-  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => state, notice: (t) => notices.push(t), pollMs: 5 });
-  await sleep(40);
+  const w = manualWatch();
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'ios' }), getLobbyState: () => state, notice: (t) => notices.push(t), watch: w.watch });
+  w.tick(); await flush();
   assert.deepEqual(notices, []);
-  state = 'ended'; await sleep(20);
+  state = 'ended'; w.tick(); await flush();
   assert.deepEqual(notices, []);
-  state = 'idle'; await sleep(30);
+  state = 'idle'; w.tick(); await flush();
   assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.ok(w.stopped);
   assert.ok(!LiveUpdate.names().includes('reload'));
 });
 
 test('Android: an update kept during a match reloads once the match ends, not before', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
   let state = 'playing', closed = 0;
-  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'android' }), getLobbyState: () => state, notice: () => {}, closeSocket: () => closed++, pollMs: 5 });
-  await sleep(40);
+  const w = manualWatch();
+  await startLiveUpdates({ g: fakeApp(LiveUpdate, { platform: 'android' }), getLobbyState: () => state, notice: () => {}, closeSocket: () => closed++, watch: w.watch });
+  w.tick(); await flush();
   assert.ok(!LiveUpdate.names().includes('reload'));
   assert.equal(closed, 0);
-  state = 'full'; await sleep(30);
+  state = 'full'; w.tick(); await flush();
   assert.equal(LiveUpdate.names().at(-1), 'reload');
   assert.equal(closed, 1);
 });

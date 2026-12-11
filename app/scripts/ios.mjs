@@ -11,7 +11,7 @@
 // `xcrun devicectl list devices`). sim uses TANKY_IOS_SIM (a simulator name), else the first
 // available iPhone. Xcode is used from /Applications/Xcode.app when xcode-select points at the
 // Command Line Tools, so no sudo is needed.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,13 +44,15 @@ const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit', env });
 function xcodebuild(sdk, destination, extra = []) {
   const args = ['-project', project, '-scheme', 'App', '-configuration', 'Debug',
     '-sdk', sdk, '-destination', destination, '-derivedDataPath', derived, ...extra, 'build'];
-  try {
-    execFileSync('xcodebuild', args, { stdio: ['inherit', 'inherit', 'pipe'], env });
-  } catch (err) {
-    const stderr = String(err.stderr ?? '');
-    process.stderr.write(stderr);
+  // stderr streams to the terminal and is tee'd to a log, so the hint can scan it without a buffer limit
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tanky-xcodebuild-')), 'stderr.log');
+  const r = spawnSync('/bin/bash', ['-c', 'exec xcodebuild "$@" 2> >(tee "$TANKY_XCODEBUILD_LOG" >&2)', 'xcodebuild', ...args],
+    { stdio: 'inherit', env: { ...env, TANKY_XCODEBUILD_LOG: log } });
+  if (r.status !== 0) {
+    let stderr = '';
+    try { stderr = fs.readFileSync(log, 'utf8'); } catch { /* no log */ }
     if (/Unable to find a destination/.test(stderr)) console.error('ios: hint: Developer Mode must be on (Settings > Privacy & Security > Developer Mode) and the iPhone unlocked.');
-    process.exit(typeof err.status === 'number' ? err.status : 1);
+    process.exit(r.status ?? 1);
   }
   const product = path.join(derived, `Build/Products/Debug-${sdk}/App.app`);
   if (!fs.existsSync(product)) fail(`the build gave no ${product}`);
@@ -80,7 +82,7 @@ function pickDevice() {
   // devicectl takes its own identifier; xcodebuild's -destination wants the hardware udid.
   if (found.length === 1) return { id: found[0].identifier, udid: found[0].hardwareProperties?.udid };
   const names = all.map((d) => `${d.deviceProperties?.name} (${d.identifier}, ${d.connectionProperties?.tunnelState})`).join('\n  ');
-  fail(`${found.length ? 'more than one' : 'no'} connected iPhone${wanted ? ` matches ${wanted}` : ''}; set TANKY_IOS_DEVICE. Devices:\n  ${names || '(none)'}`);
+  fail(`${found.length ? 'more than one' : 'no'} ${wanted ? 'connected' : 'connected or paired'} iPhone${wanted ? ` matches ${wanted}` : ''}; set TANKY_IOS_DEVICE. Devices:\n  ${names || '(none)'}`);
 }
 
 function pickSimulator() {

@@ -159,13 +159,19 @@ function check(LiveUpdate, g, opts) {
   return run;
 }
 
-/** Resolves once canSwitchNow(getLobbyState()) holds (polled; the lobby state has no event). */
-function untilMatchEnds(getLobbyState, pollMs) {
+/** Calls `fn` every second until the returned stop function runs (the lobby state has no event). */
+function intervalWatch(fn) {
+  const timer = setInterval(fn, 1000);
+  timer.unref?.(); // Node (tests): a pending wait must not keep the process alive
+  return () => clearInterval(timer);
+}
+
+/** Resolves once canSwitchNow(getLobbyState()) holds; `watch(fn)` runs fn repeatedly and returns a stop function. */
+function untilMatchEnds(getLobbyState, watch) {
   return new Promise((resolve) => {
-    const timer = setInterval(() => {
-      if (canSwitchNow(getLobbyState())) { clearInterval(timer); resolve(); }
-    }, pollMs);
-    timer.unref?.(); // Node (tests): a pending wait must not keep the process alive
+    const stop = watch(() => {
+      if (canSwitchNow(getLobbyState())) { stop?.(); resolve(); }
+    });
   });
 }
 
@@ -180,7 +186,7 @@ async function switchTo(LiveUpdate, closeSocket) {
  * @param {{g?: object, getLobbyState: () => string|null, notice: (text: string) => void,
  *   closeSocket?: () => void, holdPlay?: () => void, fetchJson?, fetchText?, digest?}} opts
  */
-export async function startLiveUpdates({ g = globalThis, getLobbyState = () => null, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, pollMs = 1000, ...opts } = {}) {
+export async function startLiveUpdates({ g = globalThis, getLobbyState = () => null, notice = () => {}, closeSocket = () => {}, holdPlay = () => {}, watch = intervalWatch, ...opts } = {}) {
   if (!isApp(g)) return;
   const LiveUpdate = plugin('LiveUpdate', g);
   if (!LiveUpdate) return;
@@ -190,7 +196,7 @@ export async function startLiveUpdates({ g = globalThis, getLobbyState = () => n
     // The bundle is set as the next; mid-match it is kept until the match ends, then applied.
     const apply = () => (isIOSApp(g) ? notice(RESTART_TEXT) : switchTo(LiveUpdate, closeSocket));
     if (canSwitchNow(getLobbyState())) await apply();
-    else untilMatchEnds(getLobbyState, pollMs).then(apply).catch((err) => console.warn('live update: after the match:', err));
+    else untilMatchEnds(getLobbyState, watch).then(apply).catch((err) => console.warn('live update: after the match:', err));
   } else if (r.action === 'store') {
     notice(isIOSApp(g) ? STORE_TEXT_IOS : STORE_TEXT);
   } else if (r.action === 'broken') {

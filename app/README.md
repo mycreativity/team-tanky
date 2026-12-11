@@ -172,7 +172,7 @@ to a name or identifier from `xcrun devicectl list devices`; `TANKY_IOS_SIM` pic
 - With no `TANKY_IOS_DEVICE`, the script takes the one paired physical iPhone even when
   `devicectl` shows its tunnel as disconnected. `TANKY_IOS_DEVICE` also matches the hardware udid.
 - The home indicator is hidden by `SystemBars` `hidden: true` in `capacitor.config.json` (Capacitor's own
-  override, which cannot be subclassed); `TankyViewController.swift` defers the screen-edge gestures,
+  override, which cannot be subclassed); `TankyViewController.swift` (the root of `SceneDelegate`) defers the screen-edge gestures,
   so the first swipe from an edge only reveals the indicator.
 
 In the Simulator (`npm run ios:sim`), the console of the page shows with
