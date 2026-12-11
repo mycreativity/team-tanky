@@ -1787,7 +1787,9 @@ def mort_hull(s, far):
     for side in (1, -1):
         yy, (ny, nz2) = mort_upper_side(2.08)
         a, b = (1.25, side * yy, 2.08), (1.85, side * yy, 2.08)
-        slit(g, a, b, (0.0, side * ny, nz2), 0.11, glass) if side < 0 else slit(g, b, a, (0.0, side * ny, nz2), 0.11, glass)
+        if side > 0:  # the slit's long edge runs so that normal x edge points up the face
+            a, b = b, a
+        slit(g, a, b, (0.0, side * ny, nz2), 0.11, glass)
     # #111: the tactical number big on the cab's roof (read from the rear) beside the side's logo, the number on the bed walls'
     # sides and the tailgate, the logo on the doors
     number_plate(g, (1.46, -0.38, 2.5), UP, 0.5, P_HULL, pt, right=(0.0, -1.0, 0.0))
@@ -1883,7 +1885,7 @@ def mort_gun(s, far, gun_p):
     a, b = (top + (feet[0] - top) * 0.55), (top + (feet[1] - top) * 0.55)
     shapes.tube(g, a, b, 0.025, 6, P_METAL, leg)
     # the sight on the collar's left, a small box leaning with the tube
-    rot = Matrix.Rotation(-el, 3, "Y") @ Matrix.Rotation(0.0, 3, "Z")
+    rot = Matrix.Rotation(-el, 3, "Y")
     box_at(g, gun_p + d * 1.0 + Vector((0.0, r + 0.08, 0.0)), (0.16, 0.08, 0.1), P_METAL, metal(METAL), rot=rot)
     return g
 
