@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   liveShadowFade, SHADOW_MAX_RADIUS, SHADOW_FADE_START,
   nextShadowWindow, shadowLimit, limitRadius, WINDOW_SCALE, RADIUS_STEP, LIMIT_MARGIN,
+  pixelsPerTexel, shadowMapSizeFor, shadowTapsFor, FEW_TAPS_BELOW, FEW_TAPS_SPREAD,
 } from '../src/render/shadow_window.js';
 
 test('full strength up close, nothing from the cap on', () => {
@@ -182,4 +183,39 @@ test('a pinch from 130 m to 350 m draws the shadow map once instead of five time
     assert.equal(pinchRedraws(350, 130, k, null), 5, `${device}, back in, no limit`);
     assert.ok(pinchRedraws(350, 130, k, LIMIT) <= 1, `${device}, back in, with the limit`); // 0 when the last step's tolerance still holds at 130 m
   }
+});
+
+// The opt-in layers shadowMap:screen and shadowTaps:screen (#116). Drawing buffer widths: the
+// laptop 1600 CSS px at pixel ratio 2; a phone 844 CSS px at 2 (medium), 1.5 (low) and 1 (adapted).
+test('pixels per shadow texel: 3 on the laptop, fewer on a phone', () => {
+  assert.ok(Math.abs(pixelsPerTexel(3200, 4096) - 3) < 1e-9);
+  assert.ok(Math.abs(pixelsPerTexel(1688, 4096) - 1.5825) < 1e-9, 'phone, medium');
+  assert.ok(Math.abs(pixelsPerTexel(1266, 2048) - 2.37375) < 1e-9, 'phone, low');
+});
+
+test('shadowMap:screen: the laptop keeps its map, a phone gets the laptop\'s texels per pixel', () => {
+  assert.equal(shadowMapSizeFor(4096, 3200), 4096);
+  assert.equal(shadowMapSizeFor(4096, 5120), 4096, 'never above the shadows level\'s size');
+  assert.equal(shadowMapSizeFor(4096, 1688), 2304, 'phone, medium');
+  assert.equal(shadowMapSizeFor(2048, 1266), 1792, 'phone, low');
+  assert.equal(shadowMapSizeFor(2048, 3200), 2048, 'shadows:low on a laptop');
+  assert.equal(shadowMapSizeFor(4096, 600), 1024, 'never under 1024');
+  assert.equal(shadowMapSizeFor(4096, 0), 4096, 'no layout yet: the fixed size');
+  for (const width of [844, 1266, 1688, 2532, 3200]) {
+    const size = shadowMapSizeFor(4096, width);
+    assert.equal(size % 256, 0);
+    if (size > 1024 && size < 4096) assert.ok(pixelsPerTexel(width, size) <= 3 && pixelsPerTexel(width, size) > 3 * (size - 256) / size);
+  }
+});
+
+test('shadowTaps:screen: 17 taps on the laptop, 9 where a texel is under 2.5 pixels', () => {
+  assert.equal(FEW_TAPS_BELOW, 2.5);
+  assert.equal(shadowTapsFor(3200, 4096), 17);
+  assert.equal(shadowTapsFor(1688, 4096), 9, 'phone, medium');
+  assert.equal(shadowTapsFor(1266, 2048), 9, 'phone, low');
+  assert.equal(shadowTapsFor(1688, 2304), 17, 'with shadowMap:screen the texels are the laptop\'s size on screen');
+  assert.equal(shadowTapsFor(0, 4096), 17);
+  // The 9 taps are as spread as the 17: a 3 x 3 at radius r and a ring at r / 2 have, per axis,
+  // (6 + 6 / 4) / 17 r^2; a 3 x 3 at s r has 6 / 9 s^2 r^2.
+  assert.ok(Math.abs(FEW_TAPS_SPREAD - Math.sqrt((7.5 / 17) / (6 / 9))) < 0.005);
 });

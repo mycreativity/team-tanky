@@ -28,7 +28,7 @@
 // or it would never show in the default view (target L4).
 
 import * as THREE from 'three';
-import { nextShadowWindow, liveShadowFade, shadowLimit } from './shadow_window.js';
+import { nextShadowWindow, liveShadowFade, shadowLimit, shadowMapSizeFor, shadowTapsFor, FEW_TAPS_SPREAD } from './shadow_window.js';
 
 // Towards the sun (target L1). The level's level.json defines the sun; createStage copies
 // it in here, so this default only matters before a level is loaded.
@@ -94,10 +94,33 @@ const MAX_PIXEL_RATIO = 2;
 export const LIVE_SHADOW_GLSL = /* glsl */ `
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     DirectionalLightShadow liveShadowLight;
+    vec4 liveShadowCoord;
     #pragma unroll_loop_start
     for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
       liveShadowLight = directionalLightShadows[ i ];
-      liveShadow = min( liveShadow, receiveShadow ? getShadow( directionalShadowMap[ i ], liveShadowLight.shadowMapSize, liveShadowLight.shadowBias, liveShadowLight.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0 );
+      liveShadowCoord = vDirectionalShadowCoord[ i ];
+      #ifndef LIVE_SHADOW_FEW_TAPS
+        liveShadow = min( liveShadow, receiveShadow ? getShadow( directionalShadowMap[ i ], liveShadowLight.shadowMapSize, liveShadowLight.shadowBias, liveShadowLight.shadowRadius, liveShadowCoord ) : 1.0 );
+      #else
+        // shadowTaps:screen (#116): three.js's getShadow with 9 of its 17 taps, a 3 x 3 at
+        // FEW_TAPS_SPREAD of the radius (as wide an edge). The same frustum test.
+        liveShadowCoord.xyz /= liveShadowCoord.w;
+        liveShadowCoord.z += liveShadowLight.shadowBias;
+        if ( receiveShadow && liveShadowCoord.x >= 0.0 && liveShadowCoord.x <= 1.0 && liveShadowCoord.y >= 0.0 && liveShadowCoord.y <= 1.0 && liveShadowCoord.z <= 1.0 ) {
+          vec2 lso = liveShadowLight.shadowRadius * ${FEW_TAPS_SPREAD.toFixed(2)} / liveShadowLight.shadowMapSize;
+          liveShadow = min( liveShadow, (
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( - lso.x, - lso.y ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( 0.0, - lso.y ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( lso.x, - lso.y ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( - lso.x, 0.0 ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy, liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( lso.x, 0.0 ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( - lso.x, lso.y ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( 0.0, lso.y ), liveShadowCoord.z ) +
+            texture2DCompare( directionalShadowMap[ i ], liveShadowCoord.xy + vec2( lso.x, lso.y ), liveShadowCoord.z )
+          ) * ( 1.0 / 9.0 ) );
+        }
+      #endif
     }
     #pragma unroll_loop_end
     liveShadow = mix( 1.0, liveShadow, uLiveShadowFade );
@@ -111,6 +134,8 @@ function srgbVec(hex) {
 }
 
 const hazed = new WeakSet(); // materials applyHaze has already set up
+// shadowTaps:screen (#116): set by createStage before any material is compiled; one value for the page.
+let fewShadowTaps = false;
 
 /** Shared by every hazed material; the stage updates them. */
 export const hazeUniforms = {
@@ -201,7 +226,7 @@ export function applyHaze(material) {
         vHazeWorld = (modelMatrix * hazeWorld).xyz;
       }`,
     );
-    shader.fragmentShader = HAZE_PARS + shader.fragmentShader.replace('#include <fog_fragment>', HAZE_GLSL);
+    shader.fragmentShader = (fewShadowTaps ? '#define LIVE_SHADOW_FEW_TAPS\n' : '') + HAZE_PARS + shader.fragmentShader.replace('#include <fog_fragment>', HAZE_GLSL);
   };
   // The default cache key is onBeforeCompile's source, which is now the same wrapper for
   // every hazed material, so the wrapped function and any own key must be part of it.
@@ -261,10 +286,13 @@ function setSunDirection(dir) {
 setSunDirection(SUN_DIR.toArray());
 
 /**
- * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, maxPixelRatio?: number, antialias?: boolean}} [opts]
+ * @param {{sun?: number[], shadows?: 'off'|'low'|'high', shadowLevel?: object, shadowMap?: 'screen'|'fixed', shadowTaps?: 'screen'|'full', maxPixelRatio?: number, antialias?: boolean}} [opts]
  *   `sun`: direction towards the sun, from the level; `shadows`: the quality layer (default
  *   high); `shadowLevel`: the level (world/level.js), whose box limits the shadow window
- *   (shadow_window.js shadowLimit; without it the window follows the view alone); `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
+ *   (shadow_window.js shadowLimit; without it the window follows the view alone); `shadowMap`
+ *   and `shadowTaps`: the quality layers of those names (#116; default fixed and full: the look
+ *   as designed). `screen` goes by the drawing buffer's longer side as it is here, at the
+ *   start: a later resize or a lower pixel ratio does not change the map or the shaders; `maxPixelRatio`: the largest device pixel ratio drawn (the `resolution` layer;
  *   default 2; main.js lowers it at runtime with setPixelRatio); `antialias`: MSAA on the
  *   canvas (default true). With effects:on the scene is drawn into the effects' own target and
  *   the canvas only gets one full-screen quad, which MSAA cannot change, so main.js turns it
@@ -274,10 +302,17 @@ setSunDirection(SUN_DIR.toArray());
 export function createStage(canvas, opts = {}) {
   if (opts.sun) setSunDirection(opts.sun);
   const shadows = SHADOW_MAP_SIZE[opts.shadows] ? opts.shadows : opts.shadows === 'off' ? 'off' : 'high';
-  const mapSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
+  const fixedSize = SHADOW_MAP_SIZE[shadows] ?? SHADOW_MAP_SIZE.low;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: opts.antialias ?? true, stencil: true, powerPreference: 'high-performance' });
   const maxRatio = opts.maxPixelRatio > 0 ? opts.maxPixelRatio : MAX_PIXEL_RATIO;
   renderer.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, maxRatio)));
+  // The drawing buffer's longer side (a phone held upright at load counts as in landscape).
+  const bufferWidth = Math.max(canvas.clientWidth, canvas.clientHeight) * renderer.getPixelRatio();
+  const mapSize = opts.shadowMap === 'screen' ? shadowMapSizeFor(fixedSize, bufferWidth) : fixedSize;
+  // A smaller map has larger texels: the filter is narrowed by as much, so an edge keeps its width in metres.
+  const baseRadius = SHADOW_RADIUS * mapSize / fixedSize;
+  const taps = opts.shadowTaps === 'screen' && shadows !== 'off' ? shadowTapsFor(bufferWidth, mapSize) : 17;
+  fewShadowTaps = taps === 9;
   renderer.shadowMap.enabled = shadows !== 'off';
   // PCF with a radius rather than PCFSoftShadowMap, which ignores the radius. With the
   // cached window (2.4 view radii, 4096 texels at shadows:high) a texel is about 0.125 m
@@ -304,7 +339,7 @@ export function createStage(canvas, opts = {}) {
   // the ground, the tors or the crowns at 25 m, 40 m and 130 m.
   sun.shadow.bias = 0;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = SHADOW_RADIUS;
+  sun.shadow.radius = baseRadius;
   sun.shadow.autoUpdate = false; // cached: drawn again only when setShadowFocus says so
   scene.add(sun, sun.target);
 
@@ -315,7 +350,7 @@ export function createStage(canvas, opts = {}) {
   mover.shadow.mapSize.set(MOVER_MAP_SIZE, MOVER_MAP_SIZE);
   mover.shadow.bias = sun.shadow.bias;
   mover.shadow.normalBias = sun.shadow.normalBias;
-  mover.shadow.radius = sun.shadow.radius;
+  mover.shadow.radius = SHADOW_RADIUS;
   scene.add(mover, mover.target);
   const movers = new Set();
 
@@ -377,7 +412,7 @@ export function createStage(canvas, opts = {}) {
     dirty = false;
     // A window held smaller by the limit has smaller texels: the filter is widened by as
     // much, so a shadow's edge is as wide in metres as without the limit.
-    sun.shadow.radius = SHADOW_RADIUS * (next.wide ?? next.radius) / next.radius;
+    sun.shadow.radius = baseRadius * (next.wide ?? next.radius) / next.radius;
     if (!next.redraw) return;
     aimLight(sun, next.x, 0, next.z, next.radius, mapSize);
     sun.shadow.needsUpdate = true;
@@ -489,5 +524,7 @@ export function createStage(canvas, opts = {}) {
     /** Number of the latest drawing of the sun's map (staticCaster: userData.shadowPass). */
     get shadowPass() { return shadowPass; },
     get shadowWindow() { return window_; },
+    /** The sun's shadow map size and the taps read per map (the shadowMap and shadowTaps layers), for ?debug. */
+    shadowInfo: { mapSize, taps, bufferWidth },
   };
 }

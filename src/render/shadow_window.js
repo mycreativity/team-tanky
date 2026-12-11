@@ -109,3 +109,40 @@ export function liveShadowFade(viewRadius) {
   const t = Math.min(1, Math.max(0, (viewRadius - SHADOW_FADE_START * SHADOW_MAX_RADIUS) / ((1 - SHADOW_FADE_START) * SHADOW_MAX_RADIUS)));
   return 1 - t * t * (3 - 2 * t);
 }
+
+// The two opt-in trade-offs of #116 (quality layers shadowMap and shadowTaps; both default to
+// today's look). Both rest on one number: screen pixels per shadow texel, which does not
+// change with the zoom while the window follows the view (window width = 2 * WINDOW_SCALE *
+// view radius, and the view radius is about VIEW_RADIUS_PER_WIDTH view widths), so it is
+// fixed by the drawing buffer's width and the map's size.
+export const VIEW_RADIUS_PER_WIDTH = 0.8; // 0.80 in a 16:9 window, 0.75 on a phone in landscape (measured)
+export const REFERENCE_BUFFER_WIDTH = 3200; // the laptop the look was made on: 1600 CSS px at pixel ratio 2
+export const MAP_SIZE_STEP = 256, MAP_SIZE_MIN = 1024;
+export const FEW_TAPS_BELOW = 2.5; // pixels per texel
+
+/** Screen pixels per shadow texel at the focus, for a drawing buffer `bufferWidth` pixels wide. */
+export function pixelsPerTexel(bufferWidth, mapSize) {
+  return (2 * WINDOW_SCALE * VIEW_RADIUS_PER_WIDTH * bufferWidth) / mapSize;
+}
+
+/**
+ * shadowMap:screen: the smallest map (in steps of 256, never under 1024, never over the
+ * `shadows` level's own `fixedSize`) that gives this drawing buffer as many texels per screen
+ * pixel as the reference laptop gets from 4096. A phone at pixel ratio 2 (1688 px): 2304.
+ */
+export function shadowMapSizeFor(fixedSize, bufferWidth) {
+  if (!(bufferWidth > 0)) return fixedSize;
+  const wanted = Math.ceil((bufferWidth * 4096) / REFERENCE_BUFFER_WIDTH / MAP_SIZE_STEP) * MAP_SIZE_STEP;
+  return Math.min(fixedSize, Math.max(MAP_SIZE_MIN, wanted));
+}
+
+/**
+ * shadowTaps:screen: 9 taps instead of three.js's 17 where a shadow texel is under
+ * FEW_TAPS_BELOW screen pixels. The 17 are a 3 x 3 at the full radius plus a ring at half of
+ * it; the ring only adds steps a quarter of a texel apart, under a pixel there.
+ */
+export function shadowTapsFor(bufferWidth, mapSize) {
+  return bufferWidth > 0 && pixelsPerTexel(bufferWidth, mapSize) < FEW_TAPS_BELOW ? 9 : 17;
+}
+// The 9 taps sit at this share of the radius: the same spread (variance) as the 17, so an edge is as wide.
+export const FEW_TAPS_SPREAD = 0.81;

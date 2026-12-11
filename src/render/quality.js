@@ -13,6 +13,8 @@ export const QUALITY_LAYERS = [
   { name: 'geometry', levels: ['screen', 'full'], default: 'full' },
   { name: 'trees', levels: ['impostors', 'models'], default: 'models' },
   { name: 'ground', levels: ['light', 'full'], default: 'full' },
+  { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
+  { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -51,6 +53,12 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   crater colours, tracks pressed into the ground's colour; no tread painting, relief, crater
  *   shadow, wet ruts or glints). The full shader was too large for Adreno 5xx/6xx: on a
  *   OnePlus 7 (Adreno 640) a low frame took about 130 ms, 7 fps, and fewer pixels hardly helped.
+ * - shadowMap:fixed and shadowTaps:full on every preset (#116): the look as it is. The two opt-ins
+ *   are for the owner to judge on a phone: shadowMap:screen sizes the sun's shadow map by the
+ *   drawing buffer (shadow_window.js shadowMapSizeFor: 2304 instead of 4096 on a phone at pixel
+ *   ratio 2, 42 MB instead of 134 MB; edges as wide in metres, a little blockier), and
+ *   shadowTaps:screen reads 9 shadow texels instead of 17 per map where a texel is under 2.5
+ *   screen pixels (shadowTapsFor: every phone; a laptop keeps 17).
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
