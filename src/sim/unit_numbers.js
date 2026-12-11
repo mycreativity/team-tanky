@@ -6,7 +6,7 @@
 // the side (0..89): the server and both players' pages see the same numbers because the number itself is what
 // a tank carries (tank.serial, sent in the tank tuple). Pure: no draw from match.rng, so the sim stays as
 // deterministic as before.
-// The wrap: a side has at most RULES.unitCap (8) live and queued units, so two live units share a number only
+// The wrap: a side has at most RULES.unitCap (20) live and queued units, so two live units share a number only
 // when one of them outlived 89 units of its side built after it; the number is for the eye (plates, the
 // selection line), nothing keys on it.
 

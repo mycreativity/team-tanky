@@ -7,8 +7,8 @@
 //     [hp0, hp1]; each fill hugs its side's end and shrinks towards it; story 11: with a side's HQ down and a Workshop still
 //     standing the meter shows that Workshop's health instead, outlined (class hq-ws, aria "Your Workshop" / "Enemy
 //     Workshop"): update's `ws` [share | null per side], from workshopLeftInto). Then the plate runs on under the money
-//     (ui/buy_panel.js #money) and the menu button (#menu-button, the settings sheet's): those keep their own modules and are
-//     pinned by CSS over the plate's reserved right end, so this element's box (an edge-marker keep-out) never changes width.
+//     (ui/buy_panel.js #money), which keeps its own module and is pinned by CSS over the plate's reserved right end (the menu
+//     button, #menu-button, is its own dock at the top left), so this element's box (an edge-marker keep-out) never changes width.
 //   - the force count (ui/force_count.js) under each side's label: a pip per tank, dimmed when lost; fed by update's `units`
 //     (the live tanks), skipped without them.
 //   - the match's moments (ui/moments.js, task 08) in their own layer (#match-moments, so the

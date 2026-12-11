@@ -95,7 +95,7 @@ test('the shader reads the mask before mud, soot, char and memory', () => {
   const f = shader.fragmentShader;
   const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
   const mask = at('texture2D(uMask');
-  for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) assert.ok(mask < at(later), `the mask before ${later}`);
+  for (const later of ['0.5 * vTankMud', 'texelFetch(uSootMap', 'tankChar > 0.0', 'tankMemory > 0.0']) assert.ok(mask < at(later), `the mask before ${later}`);
 });
 
 test('tankMaskNames: every kind, and exactly the mask files there are', () => {
@@ -189,10 +189,10 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   const f = shader.fragmentShader;
   const at = (s) => { const i = f.indexOf(s); assert.ok(i >= 0, `${s} in the fragment shader`); return i; };
   const digits = at('textureGrad(uDigits'), emblem = at('textureGrad(uEmblems');
-  assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
+  assert.ok(at('tankNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
   assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
   assert.ok(at('if (vTankPlate.x >= 4.0)') < emblem, 'the logo on u >= 4');
-  assert.ok(at('if (uLogoOn < 0.5) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
+  assert.ok(at('if (tankLogoOn < 0.5) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
   // a far logo never takes a neighbouring cell's ink: the sample stays inside the cell's empty margin and the
   // footprint at 2 texels (mip level 1 at most)
   assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
@@ -207,7 +207,7 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.match(f, /tankPaint = mix\(uKeyline, uLogo, smoothstep\(0\.35, 0\.65, logo\.r\)\)/, 'the logo colour by R over the keyline');
   assert.match(f, /vTankPaint\.z \* \(tankFlag - 1\.0\)/, 'the flag part (the pennant) in the logo colour');
   assert.doesNotMatch(f, /mask\.a\b/, 'the plates come from TEXCOORD_1 alone: the mask is opaque, its alpha means nothing');
-  for (const later of ['0.5 * vTankMud', 'uSoot[i]', 'uChar > 0.0', 'uMemory > 0.0']) {
+  for (const later of ['0.5 * vTankMud', 'texelFetch(uSootMap', 'tankChar > 0.0', 'tankMemory > 0.0']) {
     assert.ok(digits < at(later), `the digits before ${later}`);
     assert.ok(emblem < at(later), `the logo before ${later}`);
   }

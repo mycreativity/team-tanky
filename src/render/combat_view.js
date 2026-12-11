@@ -51,7 +51,7 @@ import {
 import { RULES } from '../sim/rules.js';
 import { shotOf } from '../sim/kinds.js';
 
-export const TRACER_MAX = 32; // shells drawn at once
+export const TRACER_MAX = 64; // shells drawn at once (#138: 20 tanks a side)
 // The particle pools and every blast's particle counts per quality preset (combat_fx.js
 // FX_PRESET, with the point cap and the view thinning): laptops get the full effect; phones
 // keep as much as their fill allows.

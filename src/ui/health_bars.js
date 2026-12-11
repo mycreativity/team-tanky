@@ -14,7 +14,7 @@
 
 import { RULES } from '../sim/rules.js';
 
-export const BAR_MAX = 24;
+export const BAR_MAX = 48;
 const LOW = 0.5, CRITICAL = 0.25; // fill below which the bar turns amber, red
 // The bar's box around its point (style.css .health-bar: left -15px, top -8px, 30 x 4 px).
 export const BAR_BOX = { left: -15, top: -8, width: 30, height: 4 };

@@ -15,14 +15,14 @@
    rgba(var(--glass-rgb), 0.5). */
 :root {
   /* colour: surfaces (wiki Art-Brand "Colour") */
-  --glass-rgb: 22, 24, 27;
-  --glass: rgba(22, 24, 27, 0.96);          /* gunmetal: panels, the HUD's docks, cards: text sits on steel, never on the island */
+  --glass-rgb: 28, 31, 34;
+  --glass: rgba(28, 31, 34, 0.75);          /* every panel (#136): #1C1F22 at 75 % alpha, no gradient; with --panel-border below */
+  --panel-border: #50575e;                  /* every panel's 1 px opaque border; panels carry no shadow and no inner highlight */
   --glass-solid: #101112;                   /* the ground: the loading and rotate screens; text on yellow and on bone */
   --steel-top: #33373c;                     /* a plate's gradient, top to foot (the HUD's docks, the tiles) */
   --steel-foot: #25282c;
   --steel-light: #c9c6bf;                   /* the light steel behind a unit's picture on a build tile */
   --steel-light-foot: #8e8b84;
-  --plate-edge: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.55);  /* a plate's lit top edge and dark rim */
   --on-glass: #f1ece2;                      /* all text on steel: bone */
   --on-glass-rgb: 241, 236, 226;
   --on-glass-dim: rgba(241, 236, 226, 0.72); /* second-rank text */
@@ -55,18 +55,13 @@
   --place-no: #e0503c;
   /* shadows and glows: a glow appears once and settles, it never pulses */
   --accent-glow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 2px 0 rgba(0, 0, 0, 0.55);  /* a yellow plate: lit top, heavy foot */
-  --hairline: inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
-  --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
-  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.5);
+    --outline: inset 0 0 0 1.5px rgba(241, 236, 226, 0.4);  /* a secondary button's edge */
   --shadow-sticker: 0 2px 6px rgba(0, 0, 0, 0.45);
   --text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);            /* the one text straight on the island: a status beside its buttons */
   --text-shadow-hud: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7);  /* HUD words with no panel: the selection's line, the alert line */
   --icon-shadow-hud: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.6));
   /* the HUD's docks (issue #106): flush with the screen edge, the plate's gradient, a dark rim on the inner sides */
-  --dock-rim: rgba(0, 0, 0, 0.9);
-  --dock-lit: inset 0 1px 0 rgba(255, 255, 255, 0.18);    /* a dock's lit top edge */
-  --shadow-dock: 0 4px 8px -2px rgba(0, 0, 0, 0.6);       /* under a dock; no sideways spread, so two docks side by side show no seam */
-  --shadow-dock-up: 0 -3px 8px -2px rgba(0, 0, 0, 0.5);   /* over a dock at the bottom */
+  --dock-rim: var(--panel-border);
   --groove-dark: rgba(0, 0, 0, 0.7);                       /* a groove cut into the steel: a dark line with a light edge */
   --groove-light: rgba(255, 255, 255, 0.12);
   --meter-track: rgba(0, 0, 0, 0.5);                       /* the empty part of a side's bar in the top dock */
@@ -97,10 +92,10 @@
   --text-button: 16px;            /* a control over the island */
   --text-cta: 21px;               /* the primary button */
   --text-clock: 21px;
-  --text-dock-clock: 18px;        /* the clock in the top dock */
+  --text-dock-clock: 16px;        /* the clock in the top dock */
   --text-alert: 22px;             /* the alert line under the top dock */
-  --text-tile: 11px;              /* a price on a 52 px tile */
-  --text-tile-label: 10px;        /* a word on a 52 px tile, a lock reason */
+  --text-tile: 10px;              /* a price on a 46 px tile */
+  --text-tile-label: 9px;         /* a word on a 46 px tile, a lock reason */
   --text-banner: 24px;
   --text-title: 26px;             /* a sheet's title */
   --text-result: 44px;            /* the end card's title */
@@ -127,7 +122,7 @@
   --space-6: 24px;
   --edge: 12px;
   --edge-s: 8px;
-  --face-hud: 28px;               /* a player's avatar in the top dock and the profile chip (issue #109) */
+  --face-hud: 25px;               /* a player's avatar in the top dock and the profile chip (issue #109) */
   --name-hud: 7.5em;              /* the longest name the dock shows whole */
   --tap: 44px;                    /* the smallest thumb target */
   --control: 48px;                /* a button over the island ([Box], the options) */
@@ -135,15 +130,16 @@
   --box-w: 64px;                  /* [Box]'s least width: the side switch starts right of it */
   --tile-w: 86px;                 /* a buy tile */
   --tile-h: 66px;
-  --hud-h: 36px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
-  --tile: 52px;                   /* a tile in the bottom dock (build or action) */
-  --tile-foot-h: 18px;
-  --dock-pad: 6px;                /* round the tiles in the bottom dock */
-  --dock-gap: 4px;                /* between two tiles */
-  --radius-dock: 6px;                /* the one cut corner of a dock, inside the screen */
-  --menu-w: 44px;                 /* the menu button at the top dock's corner: a thumb wide */
-  --money-w: 220px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
+  --hud-h: 32px;                  /* every dock of the match HUD is this high (issue #106): the lines under it are placed from this */
+  --tile: 46px;                   /* a tile in the bottom dock (build or action; #136: 8/9 of 52) */
+  --tile-foot-h: 16px;
+  --dock-pad: 5px;                /* round the tiles in the bottom dock */
+  --dock-gap: 3.5px;                /* between two tiles */
+  --radius-dock: 6px;             /* the one rounded corner of a dock, inside the screen */
+  --menu-w: 32px;                 /* the menu button's own dock at the top left (its hit area is --tap square) */
+  --money-w: 196px;               /* the money slot of the top dock: coin, amount, rate, groove, units (fixed: the dock never changes width) */
   --safe-t: env(safe-area-inset-top, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --line-h: 30px;                 /* a turn line or small banner under the HUD */
@@ -360,10 +356,9 @@ button, input { font-family: inherit; }
   height: var(--tap);
   margin: 0;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-tile);
   background: var(--glass);
-  box-shadow: var(--hairline);
   color: var(--accent);
   cursor: pointer;
   touch-action: manipulation;
@@ -374,14 +369,14 @@ button, input { font-family: inherit; }
 /* A panel (the settings sheet, How to play) and a bubble (cards, the Host's lines). The HUD's docks have their own plate (below). */
 :is(#settings-sheet .sheet-panel, #how-to-play .htp-panel, #message, .kit-panel) {
   background: var(--glass);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  box-shadow: var(--hairline);
   color: var(--on-glass);
 }
 :is(#play-overlay .play-card, #match-end .match-end-card, #android-guide .guide-card, .kit-card) {
   background: var(--glass);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-bubble);
-  box-shadow: var(--hairline), var(--shadow-card);
   color: var(--on-glass);
 }
 /* A small line of words on glass: the lobby's banner, the quality note, the placement line, the app's update notice. */
@@ -389,6 +384,7 @@ button, input { font-family: inherit; }
   box-sizing: border-box;
   min-height: var(--line-h);
   padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-pill);
   background: var(--glass);
   color: var(--on-glass);
@@ -405,8 +401,7 @@ button, input { font-family: inherit; }
   padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
   border: 1px solid var(--dock-rim);
   border-radius: var(--radius-bubble);
-  background: linear-gradient(var(--steel-top), var(--steel-foot)); /* brand B: a steel plate, as the banner */
-  box-shadow: var(--dock-lit), var(--shadow-card);
+  background: var(--glass);
   color: var(--on-glass);
   font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
   text-align: left;
@@ -514,15 +509,16 @@ button, input { font-family: inherit; }
 /* The ?admin test values banner (main.js): a sticker at the top centre. */
 #test-flag { position: fixed; top: var(--space-2); left: 50%; z-index: 50; translate: -50% 0; rotate: none; pointer-events: auto; text-decoration: none; }
 
-/* ---- The top dock (issue #106; ui/match_hud.js): one steel plate flush with the top right corner, --hud-h high, its one cut
-   corner at the bottom left; the corners at the screen edge are square and carry no rim. The safe area is padding inside it.
-   Three modules share it and keep their own elements: #match-hud is the plate (the match: sides, bars, clock) and runs on under
-   #money (ui/buy_panel.js, pinned over its reserved end, --money-w) to the menu button (the settings sheet's) in the corner.
+/* ---- The top dock (issue #106; ui/match_hud.js): one translucent panel (--glass, 1 px --panel-border) flush with the top right corner, --hud-h
+   high, its one rounded corner at the bottom left; the corners at the screen edge are square and carry no border. The safe area is
+   padding inside it. Two modules share it and keep their own elements: #match-hud is the panel (the match: sides, bars, clock) and
+   runs on under #money (ui/buy_panel.js, pinned over its reserved end, --money-w, 10 px from the right edge). The menu button (the
+   settings sheet's, ui/settings_sheet.js) is its own small dock at the top left corner, bottom right corner rounded (#136).
    So #match-hud's box (an edge-marker keep-out) never changes width. ---- */
 #menu-button {
   position: fixed;
   top: 0;
-  right: 0;
+  left: 0;
   z-index: 21;
   box-sizing: content-box;
   display: flex;
@@ -531,34 +527,31 @@ button, input { font-family: inherit; }
   width: var(--menu-w);
   height: var(--hud-h);
   margin: 0;
-  padding: var(--safe-t) var(--safe-r) 0 0;
+  padding: var(--safe-t) 0 0 var(--safe-l);
   border: 0;
-  border-left: 1px solid var(--dock-rim);
-  border-bottom: 1px solid var(--dock-rim);
-  border-radius: 0 0 0 var(--radius-dock); /* alone (the start screen, the lobby): a small dock of its own */
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: var(--dock-lit), var(--shadow-dock);
+  border-right: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--panel-border);
+  border-radius: 0 0 var(--radius-dock) 0; /* flush with the top and left edges; the one rounded corner is inside the screen */
+  background: var(--glass);
   color: var(--on-glass);
   cursor: pointer;
   touch-action: manipulation;
 }
-#menu-button::after { content: ""; position: absolute; inset: 0 0 calc(var(--hud-h) - var(--tap)) 0; } /* the hit area: a thumb high */
+#menu-button::after { content: ""; position: absolute; top: 0; left: 0; width: var(--tap); height: var(--tap); } /* the hit area: a thumb square, though the dock is smaller */
 #menu-button:is(:active, [aria-expanded="true"]) { color: var(--accent); }
-/* Beside the match the two read as one plate: no rim, no cut, a groove between them. */
-#match-hud:not([hidden]) ~ #menu-button { border-left: 0; border-radius: 0; }
-:is(#match-hud:not([hidden]) ~ #menu-button, #money)::before, #money .money-count::before {
+:is(#money)::before, #money .money-count::before {
   content: "";
   position: absolute;
   left: 0;
-  top: calc(var(--safe-t) + (var(--hud-h) - 20px) / 2);
+  top: calc(var(--safe-t) + (var(--hud-h) - 18px) / 2);
   width: 2px;
-  height: 20px;
+  height: 18px;
   background: linear-gradient(to right, var(--groove-dark) 50%, var(--groove-light) 50%);
 }
-#money .money-count::before { top: calc(50% - 10px); }
+#money .money-count::before { top: calc(50% - 9px); }
 
 /* ---- The debug panel (ui/debug_panel.js, issue #107): docked left, the full height of the screen, in tabs
-   (Stats, Quality, Overlays). Under the menu button (21), whose corner it leaves free: the head starts right
+   (Stats, Quality, Overlays). Under the menu button (21) at the top left: the head starts right
    of it. The head stays; the body scrolls. ---- */
 #debug-panel {
   position: fixed;
@@ -572,7 +565,7 @@ button, input { font-family: inherit; }
   flex-direction: column;
   padding-left: env(safe-area-inset-left);
   background: var(--glass);
-  box-shadow: inset -1px 0 0 rgba(var(--shadow-rgb), 0.9), 8px 0 24px rgba(var(--shadow-rgb), 0.3);
+  border-right: 1px solid var(--panel-border);
   color: var(--on-glass);
   font: var(--weight-body) var(--text-m)/1.3 var(--font-body);
   touch-action: none;
@@ -583,8 +576,8 @@ button, input { font-family: inherit; }
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) max(var(--edge), env(safe-area-inset-left));
-  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.7);
+  padding: max(var(--edge), env(safe-area-inset-top)) var(--space-3) var(--space-3) calc(var(--menu-w) + var(--space-4)); /* right of the menu button (the panel's own left padding is the safe area) */
+  border-bottom: 1px solid var(--panel-border);
 }
 #debug-panel .debug-head .sheet-tabs { grid-column: 1 / -1; }
 #debug-panel .debug-title { color: var(--accent); font: var(--weight-label) var(--text-xs)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; }
@@ -697,26 +690,26 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
 #money {
   position: absolute;
   top: 0;
-  right: calc(var(--menu-w) + var(--safe-r));
+  right: 0;
   z-index: 1;
   box-sizing: border-box;
-  width: var(--money-w);
+  width: calc(var(--money-w) + var(--safe-r));
   height: calc(var(--hud-h) + var(--safe-t));
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--safe-t) var(--space-3) 0 var(--space-4);
+  padding: var(--safe-t) calc(10px + var(--safe-r)) 0 var(--space-4);
   pointer-events: auto; /* part of the solid top plate */
   color: var(--on-glass);
-  font-size: var(--text-l);
+  font-size: calc(var(--text-l) * 8 / 9);
   line-height: 1;
   white-space: nowrap;
 }
 #money .money-cash { display: flex; align-items: center; gap: var(--space-2); }
 #money .money-cash .icon { color: var(--money); }
 #money .money-amount { min-width: 5ch; }
-#money .money-rate { min-width: 7ch; font-size: var(--text-xs); color: var(--income); }
+#money .money-rate { min-width: 7ch; font-size: calc(var(--text-xs) * 8 / 9); color: var(--income); }
 #money .money-count { position: relative; display: flex; align-items: center; gap: var(--space-1); padding-left: var(--space-3); }
 #money .money-count-n { min-width: 4ch; }
 #money .money-count .icon { color: var(--on-glass-dim); }
@@ -768,11 +761,10 @@ html[data-lobby]:not([data-lobby="playing"]) #select-box { display: none; }
   box-sizing: content-box;
   height: var(--tile);
   padding: var(--dock-pad) calc(var(--dock-pad) + var(--safe-r)) calc(var(--dock-pad) + var(--safe-b)) var(--dock-pad);
-  border-top: 1px solid var(--dock-rim);
-  border-left: 1px solid var(--dock-rim);
+  border-top: 1px solid var(--panel-border);
+  border-left: 1px solid var(--panel-border);
   border-radius: var(--radius-dock) 0 0 0;
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: var(--dock-lit), var(--shadow-dock-up);
+  background: var(--glass);
   color: var(--on-glass);
   pointer-events: auto; /* a tap between two tiles never orders the tanks behind the dock */
   animation: kit-fade var(--enter) both;
@@ -815,7 +807,7 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(:active, .is-pressed) { background: linear-gradient(var(--steel-light), var(--steel-light)); }
 :is(#controls .buy-button, #controls .build-card, .kit-tile):is(.is-building, .is-selected) { box-shadow: inset 0 0 0 2px var(--accent); }
 #controls :is(.buy-button, .build-card) .tile-picture { position: absolute; inset: 0 0 var(--tile-foot-h) 0; pointer-events: none; }
-#controls :is(.buy-picture, .build-picture) { position: absolute; left: -6px; top: -4px; width: 64px; height: 40px; object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
+#controls :is(.buy-picture, .build-picture) { position: absolute; left: -3px; top: -3px; width: 52px; height: 33px; object-fit: contain; filter: var(--tile-picture); pointer-events: none; }
 #controls .build-card .build-picture[hidden] { display: none; }
 #controls :is(.buy-button, .build-card) .tile-foot {
   position: absolute;
@@ -852,8 +844,9 @@ html:has(#build-menu:not([hidden])) #hint { bottom: auto; top: var(--under-line)
 #controls .buy-button[data-state="locked"] .buy-price { display: none; }
 #controls .buy-button[data-state="locked"] .buy-lock { display: block; }
 #controls .buy-button .buy-lock .icon { position: absolute; left: 50%; bottom: calc(100% + 4px); translate: -50% 0; color: var(--on-glass); filter: var(--icon-shadow-hud); }
-#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: var(--track-label); text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
+#controls :is(.buy-lock-note, .build-note) { display: block; font: var(--weight-label) var(--text-tile-label)/1 var(--font-body); letter-spacing: -0.06em; overflow-wrap: anywhere; font-size: max(8px, var(--text-tile-label) - 1px); padding: 0; text-transform: uppercase; text-align: center; white-space: normal; color: var(--on-glass); }
 #controls .build-card .build-note:empty { display: none; }
+#controls :is(.buy-button, .build-card) .tile-foot:has(:is(.buy-lock-note, .build-note):not(:empty)) { padding-inline: 0; } /* the longest reason ("Needs Workshop") fills the 46 px tile edge to edge */
 #controls .build-card:has(.build-note:not(:empty)) .build-price { display: none; }
 #controls .buy-button[hidden] { display: none; }
 #buy-note { font-size: var(--text-s); }
@@ -885,25 +878,24 @@ html[data-lobby]:not([data-lobby="playing"]) #build-confirm { display: none; }
 #match-hud {
   position: fixed;
   top: 0;
-  right: calc(var(--menu-w) + var(--safe-r));
+  right: 0;
   z-index: 17;
   box-sizing: content-box;
   height: var(--hud-h);
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--safe-t) var(--money-w) 0 var(--space-3);
-  border-left: 1px solid var(--dock-rim);
-  border-bottom: 1px solid var(--dock-rim);
+  padding: var(--safe-t) calc(var(--money-w) + var(--safe-r)) 0 var(--space-3);
+  border-left: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--panel-border);
   border-radius: 0 0 0 var(--radius-dock);
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: var(--dock-lit), var(--shadow-dock);
+  background: var(--glass);
   color: var(--on-glass);
-  font: var(--weight-body) var(--text-l)/1.2 var(--font-body);
+  font: var(--weight-body) calc(var(--text-l) * 8 / 9)/1.2 var(--font-body);
   pointer-events: auto; /* the plate is solid: a tap on it never orders the field under it */
 }
-/* An ended online match hides the money (above): the plate stops at the menu button. */
-html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--space-3); }
+/* An ended online match hides the money (above): the panel's reserved end shrinks to a small padding. */
+html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: calc(var(--space-3) + var(--safe-r)); }
 /* A side's slot: its label in its colour (never colour alone: yours is on the left and says so), the force count beside it, one line. */
 #match-hud .match-player { flex: none; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-width: 60px; height: var(--hud-h); overflow: hidden; } /* one line: avatar, name, force count (#121 follow-up: nothing under the name) */
 #match-hud .match-player > :not(.player-face) { min-width: 0; }
@@ -915,7 +907,7 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .side-label { line-height: 1; color: var(--you); }
 #match-hud .side-enemy { color: var(--enemy); }
 /* The HQ health meters beside the clock (yours left, the enemy's right): each filling hugs its side's end and shrinks towards it. */
-#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 48px; height: 5px; border-radius: var(--radius-bar); background: var(--meter-track); overflow: hidden; }
+#match-hud .hq-meter { flex: none; box-sizing: border-box; width: 43px; height: 4px; border-radius: var(--radius-bar); background: var(--meter-track); overflow: hidden; }
 #match-hud .hq-fill { width: 100%; height: 100%; background: var(--you); transform-origin: left center; }
 #match-hud .hq-enemy .hq-fill { background: var(--enemy); transform-origin: right center; }
 #match-hud .hq-low .hq-fill { background: var(--alert); }
@@ -933,6 +925,13 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
 #match-hud .pip-heavy { width: 9px; height: 9px; }
 #match-hud .pip-buggy { width: 4px; height: 4px; }
 #match-hud .pip-lost { display: none; } /* the dock counts what is left; one row, never clipped */
+/* issue #138: 20 pips a side, narrow screens (a phone in landscape, 844 px): smaller pips and gap so the plate, which grows leftwards from the menu button, stays on the screen */
+@media (max-width: 900px) {
+  #match-hud .force { gap: 1px 2px; }
+  #match-hud .pip-light { width: 4px; height: 4px; }
+  #match-hud .pip-heavy { width: 6px; height: 6px; }
+  #match-hud .pip-buggy { width: 3px; height: 3px; }
+}
 
 /* ---- The end screen (brand B, #108): over the game's buttons (#controls 18) and the frame-rate line (19), under the
    menu button (21: Settings and Leave match stay in reach) and the rotate notice (40). A win
@@ -1015,10 +1014,10 @@ html[data-lobby]:not([data-lobby="playing"]) #match-hud { padding-right: var(--s
   max-width: 90%;
   box-sizing: border-box;
   padding: var(--space-4) var(--space-6);
-  border: 1px solid var(--dock-rim);
+  border: 1px solid var(--panel-border);
+  border-left: 4px solid var(--you); /* a plate with your side's stripe */
   border-radius: var(--radius-panel);
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: inset 4px 0 0 var(--you), var(--dock-lit), var(--shadow-card); /* a plate with your side's stripe */
+  background: var(--glass);
   text-align: left;
   white-space: nowrap;
   opacity: 0;
@@ -1288,8 +1287,8 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
   box-sizing: border-box;
   overflow: hidden;
   background: var(--glass);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-bubble);
-  box-shadow: var(--hairline), var(--shadow-card);
   color: var(--on-glass);
   text-align: center;
   pointer-events: auto;
@@ -1308,7 +1307,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #play-overlay .seat-picture { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
 #play-overlay .seat-picture[hidden] { display: none; }
 /* The profile chip (issue #109): top right, left of the menu button, the avatar and the name; it takes no taps. */
-#play-overlay .start-profile { position: absolute; top: var(--safe-t); right: calc(var(--menu-w) + var(--safe-r) + var(--space-3)); display: flex; align-items: center; gap: var(--space-2); height: var(--hud-h); color: var(--on-glass); font: var(--weight-label) var(--text-m)/1 var(--font-body); text-shadow: var(--text-shadow-hud); pointer-events: none; }
+#play-overlay .start-profile { position: absolute; top: var(--safe-t); right: calc(var(--safe-r) + var(--space-3)); display: flex; align-items: center; gap: var(--space-2); height: var(--hud-h); color: var(--on-glass); font: var(--weight-label) var(--text-m)/1 var(--font-body); text-shadow: var(--text-shadow-hud); pointer-events: none; }
 #play-overlay .start-profile[hidden] { display: none; }
 #play-overlay .start-profile-picture { width: var(--face-hud); height: var(--face-hud); border-radius: var(--radius-sticker); object-fit: cover; box-shadow: 0 0 0 1.5px var(--you); }
 #play-overlay .seat-empty {
@@ -1374,8 +1373,8 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
   flex-direction: column;
   padding-right: env(safe-area-inset-right);
   border-radius: 0;
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: inset 1px 0 0 rgba(var(--shadow-rgb), 0.9), -8px 0 24px rgba(var(--shadow-rgb), 0.35);
+  background: var(--glass);
+  border-left: 1px solid var(--panel-border);
   animation: sheet-from-right var(--enter) both;
 }
 #settings-sheet .sheet-head {
@@ -1389,7 +1388,7 @@ html[data-lobby="ended"] #play-overlay .play-banner { top: auto; bottom: max(var
 #settings-sheet .sheet-head .sheet-tabs { grid-column: 1 / -1; margin-right: var(--space-2); }
 #settings-sheet h2, #how-to-play h2 { font-size: var(--text-title); line-height: 1.1; }
 /* :not(#none) lifts these to the icon tile rule's weight (its list holds two ids), so the later rule wins */
-#settings-sheet .sheet-close:not(#none) { background: transparent; box-shadow: none; color: var(--on-glass); }
+#settings-sheet .sheet-close:not(#none) { background: transparent; border: 0; box-shadow: none; color: var(--on-glass); }
 #settings-sheet .sheet-close:not(#none):active { background: rgba(var(--on-glass-rgb), 0.16); }
 
 /* Tabs in a sheet's head (ui/sheet_tabs.js): a sunk segmented bar; the chosen tab is a yellow plate. */
@@ -1623,8 +1622,8 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--radius-tile);
-  background: linear-gradient(var(--steel-top), var(--steel-foot));
-  box-shadow: var(--plate-edge);
+  background: var(--glass);
+  border: 1px solid var(--panel-border);
 }
 #how-to-play .htp-art { display: flex; justify-content: center; flex: none; height: 40px; background: rgba(var(--shadow-rgb), 0.25); }
 #how-to-play .htp-art svg { width: auto; height: 100%; }
@@ -1682,6 +1681,7 @@ html:has(#build-hint:not([hidden])) #hint { visibility: hidden; opacity: 0; tran
 #edge-markers .edge-marker[hidden] { display: none; }
 :is(#edge-markers .edge-pill, .kit-edge) {
   box-sizing: border-box;
+  border: 1px solid var(--panel-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1801,8 +1801,8 @@ html[data-lobby]:not([data-lobby="playing"]) :is(#options, .option-status) { dis
   max-width: min(300px, calc(100vw - 16px));
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-tile);
-  background: var(--glass-solid);
-  box-shadow: var(--hairline), var(--shadow-card);
+  background: var(--glass);
+  border: 1px solid var(--panel-border);
   color: var(--on-glass);
   font: var(--weight-body) var(--text-s)/1.35 var(--font-body);
   pointer-events: none;

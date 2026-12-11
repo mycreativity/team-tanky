@@ -4,9 +4,10 @@
 // Models (tools/blender/kit/tanks.py): both sides drive tank_<kind> (tank_light, tank_heavy, tank_salvage),
 // each a near and a _far GLB with the nodes hull > turret > gun (the muzzle empty is not kept by
 // loadKitModel; shells will need it). The gun does not move on its own yet, so it is merged into
-// the turret's geometry: two meshes (two draw calls, and two in the shadow pass) per tank. A
-// three.js LOD per tank shows the near model within LOD_DISTANCE (300 m, the props' distance) of
-// the camera and the far model beyond; their boxes match (tanks_kit.test.js), so the switch does
+// the turret's geometry. Tanks are drawn instanced (issue #131, "Pools" in createTankView): one InstancedMesh per kind,
+// side, look (live or wreck), LOD level and part, so the draw calls do not grow with the number of tanks. Each tank
+// shows the near model within LOD_DISTANCE (300 m, the props' distance) of the camera and the far model beyond (three's
+// LOD rule, tank_instances.js lodLevel); their boxes match (tanks_kit.test.js), so the switch does
 // not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
 // unless ?tanklod=screen); the hidden-unit outline (story 13) is on both levels. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
@@ -52,13 +53,13 @@
 // the ground as for a prop, so a tank in a hill's shade is in shade. albedo is the vertex colour
 // times the paint of its part (the kind's camo or steel, above) times the family's lift. Mud darkens the lower hull:
 // a band MUD_BAND metres high darkens towards the ground by up to MUD_DARK times min(mud, 1),
-// and the tracks (_part 1) darken as a whole. Every tank has its own material (one program), so
-// its bake and mud are uniforms.
+// and the tracks (_part 1) darken as a whole. A tank's bake, mud, char, fade, memory, plate number and soot row are
+// instance attributes of its pool (a single mesh, the bases and structures: its material's own uniforms).
 //
 // Shadows: tanks cast into the stage's movers' map (stage.addMover), never into the cached
 // sun map. The movers' map is fitted around every mover, so only the tanks in view (within the
 // view radius plus MOVER_MARGIN of the focus, update's `view`) are movers; the others cast
-// nothing. One tank stays a mover even when none is in view, so the map is never switched off
+// nothing (each pool's caster holds the movers and draws only into the movers' map; the pool itself, on screen). One tank stays a mover even when none is in view, so the map is never switched off
 // and on again while panning (which would recompile every lit material).
 //
 // Ground marks: one draped mesh, rebuilt each update, with every ring and line; its vertex
@@ -113,6 +114,8 @@ import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides
 import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
+import { createSlots, createPack, lodLevel, createCasterSelect } from './tank_instances.js';
+import { TANK_SHADOW_CAP } from './quality.js';
 
 export { towedPose };
 export const KINDS = UNIT_KINDS;
@@ -159,6 +162,8 @@ const FILL_STEP = 1.5; // metres between a rectangle fill's vertices, so it lies
 const RING_DROP = 1.5; // metres below the ground at its centre where a ring is cut off
 const MAX_MARK_VERTS = 32768;
 const BLOB = { strength: 0.45, scale: 1.25 }; // darkness, size against the hull's footprint
+const BLOB_NO_CAST = 0.5; // a live tank without a real shadow (#133) has a blob this much darker (a share of BLOB.strength), eased in and out over BLOB_FADE_S
+const BLOB_FADE_S = 0.6;
 
 // ---------------------------------------------------------------------------
 // Models
@@ -372,12 +377,24 @@ const SOOT_RADIUS = [1.0, 1.7]; // metres
 const SOOT_DARK = 0.012; // the char's colour: near black
 const SOOT_FRINGE = '0.09, 0.055, 0.03'; // the brown scorch round it
 
+// Per tank (issue #131): an instanced tank (tank_view.js's pools, USE_INSTANCING) takes its bake, mud, char, fade,
+// memory, plate number, logo switch and soot row from instance attributes; a single mesh (the bases, the structures)
+// from the uniforms of its own material. Either way the vertex shader hands them to the fragment shader as varyings.
 const TANK_VERTEX_PARS = /* glsl */ `
 attribute float _part;
 varying vec3 vTankL; // the position in the mesh's own frame (hull or turret), for the soot
 varying float vTankTop; // 1 on the turret and gun
+uniform vec2 uMud;  // band height (m), darkness at the ground (a single mesh; an instance has its own darkness)
+#ifdef USE_INSTANCING
+attribute vec4 aTankBake;  // ground y under the tank, sun-clear height (m), bake sun, bake sky
+attribute vec4 aTankLook;  // mud darkness, char, fade, memory
+attribute vec4 aTankPlate; // plate number, logo on, soot row (-1 none), unused
+#else
 uniform vec4 uBake; // ground y under the tank, sun-clear height (m), bake sun, bake sky
-uniform vec2 uMud;  // band height (m), darkness at the ground
+uniform float uChar, uFade, uMemory, uNumber;
+#endif
+varying vec4 vTankLook;  // char, fade, memory, plate number
+varying vec2 vTankPlateOn; // logo on (0 or 1), soot row (-1: no soot)
 varying float vTankLit;
 varying vec3 vTankP;
 varying float vTankSky;
@@ -391,13 +408,25 @@ varying vec2 vTankPlate; // the plates (TEXCOORD_1, three's uv1: u 0..2 a number
 
 const TANK_VERTEX_MAIN = /* glsl */ `
   {
-    vec4 tankWorld = modelMatrix * vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      vec4 tankBake = aTankBake;
+      float tankMud = aTankLook.x;
+      vTankLook = vec4(aTankLook.yzw, aTankPlate.x);
+      vTankPlateOn = aTankPlate.yz;
+      vec4 tankWorld = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+    #else
+      vec4 tankBake = uBake;
+      float tankMud = uMud.y;
+      vTankLook = vec4(uChar, uFade, uMemory, uNumber);
+      vTankPlateOn = vec2(1.0, -1.0);
+      vec4 tankWorld = modelMatrix * vec4(transformed, 1.0);
+    #endif
     vTankP = tankWorld.xyz;
-    float above = tankWorld.y - uBake.x;
-    vTankLit = max(smoothstep(uBake.y - ${CLEAR_SOFT.toFixed(2)}, uBake.y + ${CLEAR_SOFT.toFixed(2)}, above), uBake.z);
-    vTankSky = mix(uBake.w, 1.0, smoothstep(0.0, ${SKY_FADE_HEIGHT.toFixed(1)}, above));
+    float above = tankWorld.y - tankBake.x;
+    vTankLit = max(smoothstep(tankBake.y - ${CLEAR_SOFT.toFixed(2)}, tankBake.y + ${CLEAR_SOFT.toFixed(2)}, above), tankBake.z);
+    vTankSky = mix(tankBake.w, 1.0, smoothstep(0.0, ${SKY_FADE_HEIGHT.toFixed(1)}, above));
     float track = 1.0 - step(0.5, abs(_part - 1.0));
-    vTankMud = uMud.y * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
+    vTankMud = tankMud * max(1.0 - smoothstep(0.0, uMud.x, above), track * 0.8);
     float part = floor(_part + 0.5);
     vTankL = transformed;
     vTankTop = part == 2.0 || part == 3.0 ? 1.0 : 0.0;
@@ -435,17 +464,16 @@ uniform float uHasMask;  // 0: no mask (bases, structures, kinds without one): t
 uniform vec3 uCamo1, uCamo2; // the second and third tone by the mask's R (a camo kind: its side's scheme) (linear)
 varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (tank_digits.png: 0-9 left to right)
-uniform float uNumber;     // the number on the plates (plateNumber), -1: none
+varying vec4 vTankLook;    // char (0 a live tank, 1 a burnt-out wreck), fade (fog of war: 1 shown, below 1 an enemy fading in,
+                           // a dither, no blending), memory (story 14: 1 a remembered enemy under the fog), plate number (-1 none)
+varying vec2 vTankPlateOn; // logo on (0: a wreck), soot row (-1: none)
 uniform sampler2D uEmblems; // the emblem atlas (tank_emblems.png: R ink, G keyline area; cells row by row from the top)
 uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolveLogo always gives one)
-uniform float uLogoOn;      // 0: no logo (a wreck, no atlas): the logo plates are discarded
+uniform float uLogoOn;      // 0: no logo atlas: the logo plates are discarded (a wreck: vTankPlateOn.x 0)
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
 varying vec2 vTankPlate;
-uniform float uChar;  // 0 a live tank, 1 a burnt-out wreck
-uniform float uFade;  // fog of war: 1 shown, below 1 an enemy fading in (a dither, no blending)
-uniform float uMemory; // fog memory (story 14): 1 a remembered enemy under the fog, drawn desaturated and darker
-uniform vec4 uSoot[${SOOT_MAX}];
+uniform highp sampler2D uSootMap; // the soot marks (t36): SOOT_MAX texels per row, one row per live tank (tank_view.js)
 varying vec3 vTankL;
 varying float vTankTop;
 varying float vTankLit;
@@ -470,7 +498,9 @@ float wNoise(vec3 p) {
 `;
 
 const TANK_LIGHT = /* glsl */ `
-  if (uFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;
+  float tankChar = vTankLook.x, tankFade = vTankLook.y, tankMemory = vTankLook.z, tankNumber = vTankLook.w;
+  float tankLogoOn = uLogoOn * vTankPlateOn.x;
+  if (tankFade < 1.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > tankFade) discard;
   vec3 tankN = normalize(vTankN);
   vec3 tankPaint = uPaint;
   vec3 tankFlag = uFlag; // the pennant and the base's flag: the side's logo colour
@@ -497,20 +527,20 @@ const TANK_LIGHT = /* glsl */ `
     tankPaint = mix(tankPaint, vec3(${BARE_STEEL}), mask.b * ${WEAR_SHARE});
     markedG = mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, mask.g) * hazard / mix(${MARK_RANGE[0]}, ${MARK_RANGE[1]}, 128.0 / 255.0);
     markedWear = mask.b * ${WEAR_SHARE};
-    if (uNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
+    if (tankNumber >= 0.0 && vTankPlate.x >= 0.0 && vTankPlate.x < 3.0) {
       // The tactical number: slot 0 the tens (left as seen from in front), 1 the ones; the off-white
       // stencil over the paint. The plate is where TEXCOORD_1 is (u >= 0); the mask is
       // opaque RGB and its alpha means nothing (a premultiplying decoder, WebKit, would otherwise
       // wipe the colour under alpha 0).
       float slot = min(floor(vTankPlate.x), 1.0);
-      float digit = mod(floor((uNumber + 0.5) / (slot < 0.5 ? 10.0 : 1.0)), 10.0);
+      float digit = mod(floor((tankNumber + 0.5) / (slot < 0.5 ? 10.0 : 1.0)), 10.0);
       float ink = textureGrad(uDigits, vec2((digit + clamp(vTankPlate.x - slot, 0.0, 1.0)) / 10.0, vTankPlate.y), plateDx, plateDy).r;
       tankPaint = mix(tankPaint, uStencil, ${STENCIL_SHARE} * ink);
     }
     if (vTankPlate.x >= 4.0) {
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
-      if (uLogoOn < 0.5) discard;
+      if (tankLogoOn < 0.5) discard;
       vec2 cell = vec2(mod(uEmblem, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(uEmblem / uEmblemGrid.x));
       float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
       vec2 logoUv = (cell + clamp(vTankPlate - vec2(4.0, 0.0), inset, 1.0 - inset)) / uEmblemGrid;
@@ -522,10 +552,11 @@ const TANK_LIGHT = /* glsl */ `
   diffuseColor.rgb *= vec3(1.0) + vTankPaint.x * (tankPaint - 1.0) + vTankPaint.y * (uFit - 1.0) + vTankPaint.z * (tankFlag - 1.0);
   if (vTankMarked > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb * markedG, vec3(${BARE_STEEL}), markedWear);
   diffuseColor.rgb *= uAlbedo * mix(vec3(1.0), vec3(0.62, 0.52, 0.42), vTankMud) * (1.0 - 0.5 * vTankMud);
-  {
+  if (vTankPlateOn.y >= 0.0) {
     float soot = 0.0;
+    int sootRow = int(vTankPlateOn.y + 0.5);
     for (int i = 0; i < ${SOOT_MAX}; i++) {
-      vec4 sp = uSoot[i];
+      vec4 sp = texelFetch(uSootMap, ivec2(i, sootRow), 0);
       float r = abs(sp.w);
       if (r > 0.0 && (sp.w < 0.0) == (vTankTop > 0.5)) {
         r *= 0.65 + 0.7 * wNoise(vTankL * 3.0 + float(i) * 5.0); // ragged edge
@@ -537,7 +568,7 @@ const TANK_LIGHT = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_FRINGE}), smoothstep(0.0, 0.5, soot) * 0.9);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SOOT_DARK}) + 0.02 * wNoise(vTankL * 9.0), smoothstep(0.45, 0.85, soot) * 0.98);
   }
-  if (uChar > 0.0) {
+  if (tankChar > 0.0) {
     // Burnt out (board r6-B): cool soot black over the paint, ash grey streaks on the faces
     // turned up, small rusty spots where the paint burnt off, a little of the old colour left
     // in places; smooth noise in world space (about 2.5 per metre).
@@ -549,9 +580,9 @@ const TANK_LIGHT = /* glsl */ `
     vec3 burnt = mix(soot, rust, smoothstep(0.62, 0.8, n2) * ${WRECK.rustShare});
     burnt = mix(burnt, vec3(${WRECK.ash.join(', ')}) * (0.8 + 0.4 * n2), smoothstep(0.5, 0.9, tankN.y) * ${WRECK.ashShare} * (0.5 + n1));
     burnt = mix(burnt, diffuseColor.rgb * 0.3, smoothstep(0.72, 0.86, n1) * 0.4) + grey * 0.03;
-    diffuseColor.rgb = mix(diffuseColor.rgb, burnt, uChar);
+    diffuseColor.rgb = mix(diffuseColor.rgb, burnt, tankChar);
   }
-  if (uMemory > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.8, ${MEMORY_LOOK} * uMemory);
+  if (tankMemory > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.8, ${MEMORY_LOOK} * tankMemory);
   float sunAmount = max((dot(tankN, uSunDir) + uFamily.x) / (1.0 + uFamily.x), 0.0);
   float liveShadow = 1.0;
   if (sunAmount > 0.0 && vTankLit > 0.0) { // else the sun term is 0 whatever the shadow maps say (#116)
@@ -616,9 +647,11 @@ export function setCamoTones(tones) {
  * scheme, shared and set by setCamoTones), markings and wear on the painted parts; null (a model without a mask): the
  * plain paint. `digits`: the unit numbers' atlas (loadTankDigits); the number itself is `userData.own.uNumber`
  * (plateNumber; -1 none). `emblems`: the emblem atlas (loadTankEmblems); the side's logo comes from its shared
- * uniforms (setSideLogo); `userData.own.uLogoOn` 0 hides it (no atlas; buildTank sets 0 on a wreck).
+ * uniforms (setSideLogo); `userData.own.uLogoOn` 0 hides it (no atlas). On an InstancedMesh (tank_view.js's pools,
+ * #131) bake, mud darkness, char, fade, memory, the number, the logo switch and the soot row come from instance
+ * attributes instead (TANK_VERTEX_PARS); `sootMap`: the view's shared soot texture uniform ({value: DataTexture}).
  */
-export function createTankMaterial(shared, side = 0, mask = null, digits = null, { kind = null, emblems = null } = {}) {
+export function createTankMaterial(shared, side = 0, mask = null, digits = null, { kind = null, emblems = null, sootMap = null } = {}) {
   const colours = paintOf(kind, side);
   const logo = LOGO_UNIFORMS[side] ?? LOGO_UNIFORMS[0];
   const tones = colours.camo ? CAMO_UNIFORMS[side] ?? CAMO_UNIFORMS[0] : {
@@ -648,7 +681,7 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     uChar: { value: 0 },
     uFade: { value: 1 },
     uMemory: { value: 0 },
-    uSoot: { value: Array.from({ length: SOOT_MAX }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    uSootMap: sootMap ?? { value: null }, // tank_view.js's soot texture, shared by every tank material of a view; none for a single mesh (no soot)
     uAlbedo: { value: new THREE.Vector3(...TANK_FAMILY.albedo) },
     uFamily: { value: new THREE.Vector3(TANK_FAMILY.wrap, TANK_FAMILY.sat, TANK_FAMILY.gain) },
   };
@@ -658,7 +691,11 @@ export function createTankMaterial(shared, side = 0, mask = null, digits = null,
     shader.vertexShader = TANK_VERTEX_PARS + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${TANK_VERTEX_MAIN}`)
       .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
-        vTankN = normalize(mat3(modelMatrix) * objectNormal);`);
+        #ifdef USE_INSTANCING
+          vTankN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+        #else
+          vTankN = normalize(mat3(modelMatrix) * objectNormal);
+        #endif`);
     shader.fragmentShader = TANK_FRAGMENT_PARS + shader.fragmentShader
       .replace('#include <lights_fragment_begin>', TANK_LIGHT)
       .replace('#include <lights_fragment_maps>', '')
@@ -916,6 +953,7 @@ void main() {
 }
 `;
 
+const BLOB_MAX = 128; // blobs drawn (a 100-tank fight, wrecks too); more are left out
 function createBlobs(terrainUniforms, capacity) {
   const plane = new THREE.PlaneGeometry(2, 2, 6, 6);
   plane.rotateX(-Math.PI / 2);
@@ -959,7 +997,7 @@ function createBlobs(terrainUniforms, capacity) {
  * @param {Map<string, object|null>} models loadKitModel results by name (tankModelNames());
  *   a missing or null model is drawn as boxes; and the masks by name (loadTankMasks; missing or
  *   null: the plain paint)
- * @param {{terrain?: object}} [opts] terrain: the terrain view, whose grid uniforms drape the
+ * @param {{terrain?: object, preset?: string, shadowCap?: {threshold, nearest}}} [opts] preset / shadowCap: the cap on real tank shadows (quality.js TANK_SHADOW_CAP; none by default); terrain: the terrain view, whose grid uniforms drape the
  *   marks and blobs on the drawn ground (without it there are no marks or blobs)
  * @returns {{group, update(units, alpha, view?), setWrecks(wrecks), setSelection(ids), showOrder({x, z, ok}),
  *   showTarget(id), showRoutes(units), scorch(id, x, y, z, dx, dz), onHits(events), clearSoot(id), centreOf(id), lengthOf(id), animating: boolean, dispose()}}
@@ -970,13 +1008,20 @@ function createBlobs(terrainUniforms, capacity) {
 const OUTLINE_GREEN = new THREE.Color('#a8d476'), OUTLINE_STONE = new THREE.Color('#d9d3c4');
 const TINTS = [null, OUTLINE_GREEN, OUTLINE_STONE]; // by occluder: nothing (no outline), trees and bushes, buildings and rocks
 const OUTLINE_ALPHA = 0.55; // the rim's strength; the unit's own colour is not drawn, so a hidden unit is a light ring on a faint fill, not a ghost
+// Drawn on the outline pools (#131): an InstancedMesh per part, the tint per instance (aTint: TINTS by the occluder).
 function createOutlineMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTint: { value: OUTLINE_GREEN.clone() }, uAlpha: { value: OUTLINE_ALPHA } },
-    vertexShader: `varying vec3 vN; varying vec3 vV;
-      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 uTint; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
-      void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uTint, uAlpha * (0.22 + 0.78 * smoothstep(0.3, 0.8, rim))); }`,
+    uniforms: { uAlpha: { value: OUTLINE_ALPHA } },
+    vertexShader: `attribute vec3 aTint; varying vec3 vTint; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vec4 p = vec4(position, 1.0); vec3 n = normal;
+        #ifdef USE_INSTANCING
+          p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
+        #endif
+        vec4 mv = modelViewMatrix * p; vN = normalize(normalMatrix * n); vV = -mv.xyz; vTint = aTint; gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float uAlpha; varying vec3 vTint; varying vec3 vN; varying vec3 vV;
+      void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vTint, uAlpha * (0.22 + 0.78 * smoothstep(0.3, 0.8, rim))); }`,
     transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
     stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilRef: 1, // the unit's own visible pixels hold stencil 1 (markUnit): the ring never draws on the unit itself
   });
@@ -1031,7 +1076,7 @@ export function createTankView(stage, level, models, opts = {}) {
   setCamoTones(levelCamoTones(level, GROUND_COLORS)); // Task 12b: this level's camo tones, for every material
   const shadows = stage.shadows !== 'off';
   const outline = opts.outline ?? shadows;
-  let hasCam = false, frameNo = 0;
+  let frameNo = 0;
   const camPos = new THREE.Vector3();
   const occluders = outline ? createOccluders(level, opts.buildings ?? (() => [])) : null;
   /** 1 trees / bushes, 2 buildings / rocks: what stands between the camera and the point (x, y, z), 0 for nothing. */
@@ -1066,7 +1111,7 @@ export function createTankView(stage, level, models, opts = {}) {
 
   const marks = opts.terrain ? createGroundMarks(opts.terrain.uniforms) : null;
   if (marks) group.add(marks.mesh);
-  const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
+  const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, BLOB_MAX) : null;
   if (blobs) group.add(blobs.mesh);
 
   let warmRoot = null; // prewarmRoot
@@ -1086,92 +1131,282 @@ export function createTankView(stage, level, models, opts = {}) {
   let fireCount = 0;
   const orders = []; // {x, z, ok, t0} at a point, or {target: id, t0} on a tank
 
-  /** A tank's meshes: an LOD with the near and the far hierarchy, sharing one material; `burnt` a wreck's. */
-  function buildTank(unit, burnt = false) {
-    const kit = kits.get(unit.kind) ?? kits.get('light');
-    const material = createTankMaterial(shared, unit.side, kit.mask ?? null, digits, { kind: kit.scrap ? null : unit.kind, emblems });
-    if (kit.mask && digits) material.userData.own.uNumber.value = plateNumber(unit, burnt); // Task 9: wrecks none
-    if (burnt) material.userData.own.uLogoOn.value = 0; // #111: a wreck shows no logo
+  // ---- Pools (issue #131): the tanks are drawn instanced
+  // Every kind, side (null: scrap), look (live or wreck) and LOD level has one InstancedMesh per part (the hull, the
+  // turret with its gun, the jib or pod, each leg), sharing the material of its kind, side and look, so a frame draws
+  // a few dozen tank draw calls however many tanks there are. The pools are made up front, all of them in `group`
+  // (prewarm.js compiles them with the scene) and hidden while empty, and packed again every frame (pack): each drawn
+  // tank writes each part's world matrix and its per-tank values (aTankBake, aTankLook, aTankPlate: the material's
+  // instance attributes) into the pool of that part. A tank keeps its pose as before in an Object3D hierarchy of its
+  // own, `lod` (meshes with the model's geometry, never drawn and never in the scene: the movers' map is fitted round
+  // them, stage.addMover, and scorch, the hook and the cable read their frames). The live pools also have an outline
+  // pool per part (story 13) holding only the tanks with something in front of them.
+  // Culling and LOD: the pools are packed at the start of every render (stage.onRender) with that render's camera, so
+  // the LOD level is the one for this frame and a pool holds only the tanks whose bounding sphere is in the camera's
+  // frustum (as three.js culled every tank mesh before #131). Without the hook (tests) they are packed in update.
+  // Shadows: each part geometry has a caster (shared by the sides and looks), holding the movers (the tanks in view of the focus, on screen or not:
+  // a tank just off screen still casts into view, as before); it draws only into the movers' map, never in the main
+  // pass, and onBeforeShadow keeps the sun's cached map empty of tanks (a tank that casts without being a mover must
+  // never end up there). Soot (t36) lives in one float texture, a row of SOOT_MAX marks per live tank
+  // (createSlots: the row stays the tank's while the instances move every frame).
+  const SOOT_ROWS = 64; // the soot texture's first height; doubled when more live tanks need a row
+  const POOL_START = 8; // a pool's first capacity; doubled when a frame needs more
+  const sootSlots = createSlots();
+  const sootMap = { value: null };
+  let sootData = null;
+  function sootTexture(rows) {
+    const data = new Float32Array(SOOT_MAX * 4 * rows);
+    if (sootData) data.set(sootData);
+    sootData = data;
+    const tex = new THREE.DataTexture(data, SOOT_MAX, rows, THREE.RGBAFormat, THREE.FloatType);
+    tex.minFilter = tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    sootMap.value?.dispose();
+    sootMap.value = tex;
+  }
+  sootTexture(SOOT_ROWS);
+  function sootRow() {
+    const row = sootSlots.alloc();
+    if (sootSlots.capacity > sootMap.value.image.height) sootTexture(sootMap.value.image.height * 2);
+    return row;
+  }
+  function freeSootRow(row) {
+    if (row < 0) return;
+    sootData.fill(0, row * SOOT_MAX * 4, (row + 1) * SOOT_MAX * 4);
+    sootMap.value.needsUpdate = true;
+    sootSlots.free(row);
+  }
+
+  const silhouette = outline ? createOutlineMaterial() : null;
+  const hiddenMaterial = new THREE.MeshBasicMaterial(); // the pose meshes' (never drawn)
+  let camRef = null; // the camera of the current (or last) render: LOD, culling, what hides a unit (outline)
+  const moverCamera = () => stage.mover?.shadow?.camera ?? null;
+  const pack = createPack();
+  const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sphere = new THREE.Sphere();
+  let cull = false; // a camera of this render is known: pack only what is in its frustum
+  const pools = []; // every pool, live and wreck, the casters and the outline pools
+  const casters = new Map(); // model geometry -> its caster pool
+  const lookOf = new Map(); // `${kit}|${side}|${burnt}` -> {material, levels: [[pool per part], [...]]}
+
+  /** A geometry of its own over the model's attributes (shared, uploaded once), with this pool's instance attributes. */
+  function poolGeometry(base, names) {
+    const g = new THREE.BufferGeometry();
+    g.setIndex(base.getIndex());
+    for (const [name, a] of Object.entries(base.attributes)) g.setAttribute(name, a);
+    for (const [name, size] of names) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(POOL_START * size), size).setUsage(THREE.DynamicDrawUsage));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    return g;
+  }
+  const TANK_ATTRS = [['aTankBake', 4], ['aTankLook', 4], ['aTankPlate', 4]], OUTLINE_ATTRS = [['aTint', 3]];
+  function makePool(base, material, name, outlined) {
+    const attrs = outlined === 'outline' ? OUTLINE_ATTRS : outlined === 'caster' ? [] : TANK_ATTRS; // a caster: the depth pass reads the matrices alone
+    const geometry = poolGeometry(base, attrs);
+    const mesh = new THREE.InstancedMesh(geometry, material, POOL_START);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.name = name;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.frustumCulled = false; // the instances move every frame
+    mesh.matrixAutoUpdate = false;
+    const pool = { mesh, geometry, attrs, cap: POOL_START, n: 0, outline: null, caster: null };
+    if (outlined === 'outline') {
+      mesh.renderOrder = 8;
+      mesh.castShadow = false;
+    } else if (outlined === 'caster') { // the movers, into the movers' map only
+      mesh.castShadow = shadows;
+      let range = -1;
+      const off = (r, o, camera, shadowCamera, g) => { range = geometry.drawRange.count; geometry.drawRange.count = 0; }; // renderBufferDirect draws nothing
+      const on = () => { if (range !== -1) geometry.drawRange.count = range; range = -1; };
+      mesh.onBeforeRender = off; // never in the main pass
+      mesh.onAfterRender = on;
+      mesh.onBeforeShadow = (r, o, camera, shadowCamera) => { if (shadowCamera !== moverCamera()) off(); }; // never into the sun's cached map
+      mesh.onAfterShadow = on;
+    } else {
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      if (shadows) { // one caster per geometry: the depth pass does not care for side or look, so the sides and the wrecks of a kind share it
+        let c = casters.get(base);
+        if (!c) { c = makePool(base, material, `${name.replace(/^\S+ (\S+) \S+/, 'tank $1')} caster`, 'caster'); casters.set(base, c); }
+        pool.caster = c;
+      }
+      if (outlined) pool.outline = makePool(base, silhouette, `${name} outline`, 'outline');
+    }
+    group.add(mesh);
+    pools.push(pool);
+    return pool;
+  }
+  /** Doubles a pool's room (its instance buffers are new; the old ones are left to the garbage collector). */
+  function growPool(pool) {
+    pool.cap *= 2;
+    for (const [name, size] of pool.attrs) pool.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * size), size).setUsage(THREE.DynamicDrawUsage));
+    pool.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(pool.cap * 16), 16).setUsage(THREE.DynamicDrawUsage);
+  }
+  /** The geometries of a level's parts, in the order buildTank lists their nodes: hull, top, jib or pod, legs. */
+  function partGeometries(parts) {
+    const list = [parts.hull];
+    if (parts.top) list.push(parts.top);
+    if (parts.jib) list.push(parts.jib);
+    for (const l of parts.legs ?? []) list.push(l.geometry);
+    return list;
+  }
+  /** The material and pools of a kit's kind, side and look (made once). */
+  function lookFor(kitName, kit, side, burnt) {
+    const key = `${kitName}|${side}|${burnt ? 1 : 0}`;
+    let look = lookOf.get(key);
+    if (look) return look;
+    const material = createTankMaterial(shared, side, kit.mask ?? null, digits, { kind: kit.scrap ? null : kitName, emblems, sootMap });
     if (outline && !burnt) Object.assign(material, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); // markUnit: a visible pixel of a live unit
-    if (burnt) material.userData.own.uChar.value = kit.scrap ? SCRAP_CHAR : 1;
-    const lod = new THREE.LOD();
+    const levels = [kit.near, kit.far].map((parts, level) => partGeometries(parts).map((g, i) =>
+      makePool(g, material, `${burnt ? 'wrecks' : 'tanks'} ${kitName} ${side} ${level ? 'far' : 'near'} ${i}`, outline && !burnt)));
+    look = { material, levels };
+    lookOf.set(key, look);
+    return look;
+  }
+  for (const kind of KINDS) for (const side of [0, 1]) for (const burnt of [false, true]) lookFor(kind, kits.get(kind), side, burnt);
+  // Pack at every render with its camera; update and setWrecks only pack themselves without the hook (repack).
+  const renderHook = stage.onRender?.((camera) => packAll(camera)) ?? null;
+  const repack = () => { if (!renderHook) packAll(); };
+  for (const kind of SCRAP_KINDS) lookFor(kind, kits.get(kind), null, true);
+
+  const _cam = new THREE.Vector3(), _at = new THREE.Vector3();
+  /** Puts tank `t`'s parts at its LOD level into their pools when it is on screen (and its outline), and into the casters when it is a mover. */
+  function packTank(t) {
+    if (camRef) {
+      _at.setFromMatrixPosition(t.lod.matrixWorld);
+      t.level = lodLevel(_cam.distanceTo(_at) / camRef.zoom, t.level, lodDistance, LOD_HYSTERESIS);
+    }
+    const nodes = t.levels[t.level], pls = t.look.levels[t.level];
+    const shown = !cull || _frustum.intersectsSphere(_sphere.copy(t.bounds).applyMatrix4(t.lod.matrixWorld));
+    if (t.removeMover && t.casts) {
+      for (let k = 0; k < nodes.length; k++) {
+        const c = pls[k].caster;
+        if (!c) continue;
+        const i = pack.put(c, c.cap);
+        if (i >= 0) c.mesh.instanceMatrix.array.set(nodes[k].matrixWorld.elements, i * 16);
+      }
+    }
+    if (!shown) return;
+    const occ = t.occ > 0 ? TINTS[t.occ] : null;
+    for (let k = 0; k < nodes.length; k++) {
+      const pool = pls[k], i = pack.put(pool, pool.cap);
+      if (i < 0) continue;
+      const a = pool.geometry.attributes;
+      pool.mesh.instanceMatrix.array.set(nodes[k].matrixWorld.elements, i * 16);
+      a.aTankBake.array.set(t.bakeV, i * 4);
+      const look = a.aTankLook.array, plate = a.aTankPlate.array, o = i * 4;
+      look[o] = t.mud; look[o + 1] = t.char; look[o + 2] = t.fade; look[o + 3] = t.memory;
+      plate[o] = t.number; plate[o + 1] = t.logoOn; plate[o + 2] = t.sootN ? t.sootRow : -1; plate[o + 3] = 0; // no soot yet: the shader skips the lookups
+      if (occ && pool.outline) {
+        const op = pool.outline, j = pack.put(op, op.cap);
+        if (j < 0) continue;
+        op.mesh.instanceMatrix.array.set(nodes[k].matrixWorld.elements, j * 16);
+        occ.toArray(op.geometry.attributes.aTint.array, j * 3);
+      }
+    }
+  }
+  /** Packs every drawn tank, wreck and towed wreck into the pools and casters (header), for `camera` (null: no culling, the last LOD). */
+  function packAll(camera = null) {
+    cull = !!camera;
+    if (camera) {
+      camRef = camera;
+      _cam.setFromMatrixPosition(camera.matrixWorld); // three.js has updated it for this render
+      _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    }
+    for (let attempt = 0; attempt < 8; attempt++) {
+      pack.begin();
+      for (const map of both) for (const t of map.values()) if (t.lod.visible) packTank(t);
+      if (pack.end()) break;
+      for (const p of pack.overflow) growPool(p);
+    }
+    for (let k = 0; k < pools.length; k++) {
+      const p = pools[k], m = p.mesh;
+      m.count = p.n;
+      m.visible = p.n > 0;
+      if (p.n === 0) continue;
+      m.instanceMatrix.needsUpdate = true;
+      for (let q = 0; q < p.attrs.length; q++) p.geometry.attributes[p.attrs[q][0]].needsUpdate = true;
+    }
+  }
+
+  /** A tank's pose hierarchy (an LOD of the near and the far parts, never drawn) and its per-tank values; `burnt` a wreck's. */
+  function buildTank(unit, burnt = false) {
+    const kitName = kits.has(unit.kind) ? unit.kind : 'light';
+    const kit = kits.get(kitName);
+    const look = lookFor(kitName, kit, kit.scrap ? null : unit.side, burnt);
+    const lod = new THREE.Object3D();
     lod.name = `${burnt ? 'wreck' : 'tank'} ${unit.id}`;
     const pivots = [];
     const meshes = [];
+    const levels = [];
     const jibs = [], hooks = [], pods = [], legs = [];
-    let silhouette = null;
-    const sils = [];
-    for (const [parts, distance] of [[kit.near, 0], [kit.far, lodDistance]]) {
-      const hull = new THREE.Mesh(parts.hull, material);
-      const parts3 = [hull];
+    for (const parts of [kit.near, kit.far]) {
+      const hull = new THREE.Mesh(parts.hull, hiddenMaterial);
+      const nodes = [hull]; // in partGeometries' order
       let top = null; // scrap has no turret
       if (parts.top) {
-        top = new THREE.Mesh(parts.top, material); // turret and gun, turning about the turret node
+        top = new THREE.Mesh(parts.top, hiddenMaterial); // turret and gun, turning about the turret node
         top.position.copy(parts.turretAt);
         hull.add(top);
-        parts3.push(top);
+        nodes.push(top);
       }
       if (parts.jib && unit.kind === 'artillery') { // the Scorpion's launcher pod, pitching about its rear end (story 01)
-        const pod = new THREE.Mesh(parts.jib, material);
+        const pod = new THREE.Mesh(parts.jib, hiddenMaterial);
         pod.position.copy(parts.gunAt);
         top.add(pod);
-        pods.push(pod); parts3.push(pod);
+        pods.push(pod); nodes.push(pod);
       } else if (parts.jib) {
-        const jib = new THREE.Mesh(parts.jib, material); // the crane jib, pitching about the mantlet
+        const jib = new THREE.Mesh(parts.jib, hiddenMaterial); // the crane jib, pitching about the mantlet
         jib.position.copy(parts.gunAt);
         top.add(jib);
         const hook = new THREE.Object3D();
         hook.position.set(HOOK.fwd, HOOK.up, 0);
         jib.add(hook);
-        jibs.push(jib); hooks.push(hook); parts3.push(jib);
+        jibs.push(jib); hooks.push(hook); nodes.push(jib);
       }
       for (const l of parts.legs ?? []) { // its stabiliser legs, turning about the hull's length axis at their hinges
-        const leg = new THREE.Mesh(l.geometry, material);
+        const leg = new THREE.Mesh(l.geometry, hiddenMaterial);
         leg.position.copy(l.at);
         leg.userData.out = l.at.z < 0 ? -1 : 1; // the foot swings away from the hull (glTF z is minus Blender's y)
         hull.add(leg);
-        legs.push(leg); parts3.push(leg);
+        legs.push(leg); nodes.push(leg);
       }
-      for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
-      if (outline && !burnt) { // on both levels: a far tank behind trees keeps its outline (#117: the far switch is near on a phone)
-        hull.onBeforeRender = (r, sc, camera) => { camPos.copy(camera.position); hasCam = true; }; // the camera for occluderOf (the outline meshes themselves are hidden until needed)
-        silhouette ??= createOutlineMaterial();
-        for (const m of parts3) { // the unit's own parts again, drawn only where something nearer is in front (and not over its own visible pixels)
-          const o = new THREE.Mesh(m.geometry, silhouette);
-          o.renderOrder = 8;
-          o.visible = false; // until something is found in front of the unit (update)
-          sils.push(o);
-          m.add(o);
-        }
-      }
+      meshes.push(...nodes);
       if (top) pivots.push(top);
-      lod.addLevel(hull, distance, distance > 0 ? LOD_HYSTERESIS : 0);
+      lod.add(hull);
+      levels.push(nodes);
     }
-    group.add(lod);
+    lod.updateMatrixWorld(true);
+    if (!kit.bounds) { // the kind's bounding sphere in the hull's frame, wide enough for the turret, jib, pod and legs to turn
+      const box = new THREE.Box3().setFromObject(lod.children[0]);
+      kit.bounds = box.getBoundingSphere(new THREE.Sphere());
+      kit.bounds.radius += 1.5;
+    }
     return {
-      id: unit.id, side: unit.side, kind: unit.kind, silhouette, sils: sils.length ? sils : null, lod, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, material, size: kit.size,
+      id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
-      removeMover: null,
+      removeMover: null, occ: 0,
+      casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
+      // the per-tank values of the instance attributes (the material's own uniforms before #131)
+      bakeV: [0, 0, 1, 1], mud: 0, char: burnt ? (kit.scrap ? SCRAP_CHAR : 1) : 0, fade: 1, memory: 0,
+      number: kit.mask && digits ? plateNumber(unit, burnt) : -1, // Task 9: wrecks none
+      logoOn: burnt ? 0 : 1, // #111: a wreck shows no logo
+      sootRow: burnt ? -1 : sootRow(),
     };
   }
 
   function disposeTank(t) {
     setMover(t, false);
     if (t.cable) group.remove(t.cable); // the geometry and material are shared
-    group.remove(t.lod);
-    t.material.dispose();
-    t.silhouette?.dispose();
+    freeSootRow(t.sootRow);
+    t.sootRow = -1;
   }
 
   function setMover(t, on) {
     if (on === !!t.removeMover) return;
     if (on) {
-      for (const m of t.meshes) m.castShadow = shadows;
-      t.removeMover = stage.addMover(t.lod);
+      t.removeMover = stage.addMover(t.lod); // the movers' map is fitted round its pose meshes; the pools draw it into the map
     } else {
-      // Off before the removal: a mesh that casts without being a mover would be drawn into
-      // the cached sun map.
-      for (const m of t.meshes) m.castShadow = false;
       t.removeMover();
       t.removeMover = null;
     }
@@ -1203,7 +1438,6 @@ export function createTankView(stage, level, models, opts = {}) {
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
-      t.lod.updateMatrixWorld(true);
       for (const p of t.pivots) p.rotation.y = -(pose.turret - pose.heading);
       const tp = towedPose(u, alpha, _tp);
       // How far the crane has swung round to its load (1: pointing at it). Just after a pick-up it
@@ -1212,24 +1446,21 @@ export function createTankView(stage, level, models, opts = {}) {
       const align = tp ? (lifting ? Math.min(1, tp.lift / LIFT_LAG) : Math.max(0, Math.cos(pose.turret - Math.atan2(tp.z - pose.z, tp.x - pose.x)))) : 0;
       t.lod.visible = !(u.exit && (u.exit.hid & 1));
       if (t.pods.length || t.legs.length) poseArtillery(t, unfoldOf(u)); // the Scorpion unfolds (story 01)
-      if (t.jibs.length) { // the crane: the jib hangs down over the load while towing
-        for (const j of t.jibs) j.rotation.z = -TOW_JIB * align;
-        if (tp) t.lod.updateMatrixWorld(true);
-      }
+      if (t.jibs.length) for (const j of t.jibs) j.rotation.z = -TOW_JIB * align; // the crane: the jib hangs down over the load while towing
+      t.lod.updateMatrixWorld(true); // the pose meshes are not in the scene: their frames (the pools' matrices) are kept here
       t.drawn.set(pose.x, pose.y, pose.z);
       t.heading = pose.heading;
-      if (t.sils && hasCam && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
+      if (outline && camRef && ((frameNo + t.id) & 3) === 0) { // what is in front of it, a few times a second: the outline is drawn only behind a tree, bush, rock or building
         const inBay = !!u.exit || floors.some((f) => baseDistance(f.b, pose.x, pose.z) === 0);
-        const occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
-        if (occ) t.silhouette.uniforms.uTint.value.copy(TINTS[occ]);
-        for (const o of t.sils) o.visible = occ > 0;
+        camPos.setFromMatrixPosition(camRef.matrixWorld);
+        t.occ = inBay ? 0 : occluderOf(pose.x, pose.y + 1.5, pose.z);
       }
       if (t.sootN && u.hp >= (RULES[u.kind]?.hp ?? Infinity)) clearSoot(t.id); // repaired (src/sim/repair.js): hp back at max clears the soot
       const b = bakeAt(level, pose.x, pose.z, _bk);
-      t.material.userData.own.uBake.value.set(pose.y, b.clear, b.sun, b.sky);
-      t.material.userData.own.uMud.value.y = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
-      t.material.userData.own.uFade.value = fadeOf ? fadeOf(u.id) : 1;
-      t.material.userData.own.uMemory.value = u.memory ? 1 : 0;
+      t.bakeV[0] = pose.y; t.bakeV[1] = b.clear; t.bakeV[2] = b.sun; t.bakeV[3] = b.sky;
+      t.mud = MUD_DARK * Math.min(1, Math.max(0, u.mud ?? 0));
+      t.fade = fadeOf ? fadeOf(u.id) : 1;
+      t.memory = u.memory ? 1 : 0;
       t.sky = b.sky;
       if (tp) {
         const w = _tw; // reused; buildTank and poseWreck keep nothing of it
@@ -1259,6 +1490,8 @@ export function createTankView(stage, level, models, opts = {}) {
     for (const id of selection) if (!tanks.has(id)) selection.delete(id);
     lastView = view;
     updateMovers();
+    selectCasters(view);
+    repack();
     drawGround();
   }
 
@@ -1267,7 +1500,7 @@ export function createTankView(stage, level, models, opts = {}) {
   function poseArtillery(t, unfold) {
     const p = artilleryPose(unfold, _art);
     for (const pod of t.pods) pod.rotation.z = p.pitch;
-    for (const leg of t.legs) leg.rotation.x = leg.userData.out * LEG_SWING * p.legs;
+    for (const leg of t.legs) leg.rotation.x = leg.userData.out * LEG_SWING * p.legs; // (the caller updates the frames)
   }
 
   // ---- Soot marks (t36)
@@ -1291,10 +1524,15 @@ export function createTankView(stage, level, models, opts = {}) {
     // Out to the surface against the travel: the hull a box of the model's size, the turret a round.
     const k = onTop ? t.size.width * 0.32 : Math.min(t.size.length / 2 / (Math.abs(d.x) || 1e-3), t.size.width / 2 / (Math.abs(d.z) || 1e-3));
     const c = part.worldToLocal(_sc.set(x, y, z));
-    const slot = t.material.userData.own.uSoot.value[t.sootN % SOOT_MAX];
+    if (t.sootRow < 0) return;
+    const o = (t.sootRow * SOOT_MAX + (t.sootN % SOOT_MAX)) * 4; // the mark's texel in the tank's row of the soot texture
     const r = SOOT_RADIUS[0] + (SOOT_RADIUS[1] - SOOT_RADIUS[0]) * rand();
     // 0.8 of the way out: the mark spreads over the roof edge and the side
-    slot.set(c.x - d.x * k * 0.8, onTop ? 0.6 + 0.3 * rand() : c.y + 0.1 + 0.5 * rand(), c.z - d.z * k * 0.8, onTop ? -r : r);
+    sootData[o] = c.x - d.x * k * 0.8;
+    sootData[o + 1] = onTop ? 0.6 + 0.3 * rand() : c.y + 0.1 + 0.5 * rand();
+    sootData[o + 2] = c.z - d.z * k * 0.8;
+    sootData[o + 3] = onTop ? -r : r;
+    sootMap.value.needsUpdate = true;
     t.sootN++;
   }
   /** The 'hit' events of `events` that struck a live tank leave their soot marks. */
@@ -1308,7 +1546,10 @@ export function createTankView(stage, level, models, opts = {}) {
   function clearSoot(id) {
     const t = tanks.get(id);
     if (!t) return;
-    for (const v of t.material.userData.own.uSoot.value) v.w = 0;
+    if (t.sootRow >= 0) {
+      for (let i = 0; i < SOOT_MAX; i++) sootData[(t.sootRow * SOOT_MAX + i) * 4 + 3] = 0;
+      sootMap.value.needsUpdate = true;
+    }
     t.sootN = 0;
   }
 
@@ -1330,6 +1571,33 @@ export function createTankView(stage, level, models, opts = {}) {
       t.inView = inView;
     }
     for (const map of both) for (const t of map.values()) setMover(t, t.inView || (!any && t === nearest));
+  }
+
+  // #133: on the phone presets (opts.shadowCap, else TANK_SHADOW_CAP[opts.preset]) only the live tanks nearest the camera focus keep a real shadow
+  // when many are in view (tank_instances.js createCasterSelect); a tank without one keeps its blob, eased darker (castK).
+  const casterCap = opts.shadowCap ?? TANK_SHADOW_CAP[opts.preset] ?? null;
+  const casterSelect = createCasterSelect(casterCap);
+  const _cands = [];
+  let castAt = 0;
+  function selectCasters(view) {
+    if (!casterCap) return;
+    const now = performance.now(), dt = castAt ? Math.min(0.1, (now - castAt) / 1000) : 0;
+    castAt = now;
+    _cands.length = 0;
+    for (const t of tanks.values()) {
+      if (!t.removeMover || !view) { t.casts = true; t.castK = 1; continue; } // not in view, or no focus: every tank casts, as before
+      if (!t.lod.visible || t.memory) { t.casts = true; continue; } // hidden in a bay, or a fog ghost: no slot taken from a visible tank
+      const c = t.cand ??= { id: t.id, d: 0, cast: true, t }; // one record per tank: no garbage per frame
+      c.d = Math.hypot(t.drawn.x - view.x, t.drawn.z - view.z);
+      _cands.push(c);
+    }
+    casterSelect.select(_cands);
+    const step = dt / BLOB_FADE_S;
+    for (let i = 0; i < _cands.length; i++) {
+      const c = _cands[i], t = c.t;
+      t.casts = c.cast;
+      t.castK = t.casts ? Math.min(1, t.castK + step) : Math.max(0, t.castK - step);
+    }
   }
 
   const _qt = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -1384,8 +1652,8 @@ export function createTankView(stage, level, models, opts = {}) {
     t.drawn.set(pose.x, pose.y, pose.z);
     t.heading = pose.heading;
     const b = bakeAt(level, pose.x, pose.z, _bw);
-    t.material.userData.own.uBake.value.set(pose.y - sink, b.clear, b.sun, b.sky);
-    t.material.userData.own.uMud.value.y = MUD_DARK * 0.4;
+    t.bakeV[0] = pose.y - sink; t.bakeV[1] = b.clear; t.bakeV[2] = b.sun; t.bakeV[3] = b.sky;
+    t.mud = MUD_DARK * 0.4;
     t.sky = b.sky;
   }
 
@@ -1402,7 +1670,7 @@ export function createTankView(stage, level, models, opts = {}) {
         same = !!t;
         if (t && (t.wx !== list[i].x || t.wz !== list[i].z)) { poseWreck(t, list[i]); t.wx = list[i].x; t.wz = list[i].z; shoved = true; }
       }
-      if (same) { if (shoved) { updateMovers(); drawGround(); } return; }
+      if (same) { if (shoved) { updateMovers(); repack(); drawGround(); } return; }
     }
     let changed = false;
     const seen = new Set();
@@ -1411,15 +1679,15 @@ export function createTankView(stage, level, models, opts = {}) {
       if (!wrecks.has(w.id)) { wrecks.set(w.id, buildWreck(w)); changed = true; }
     }
     for (const [id, t] of wrecks) if (!seen.has(id)) { disposeTank(t); wrecks.delete(id); changed = true; }
-    if (changed) { updateMovers(); drawGround(); }
+    if (changed) { updateMovers(); repack(); drawGround(); }
   }
 
   function drawGround() {
     if (blobs) {
       let i = 0;
       for (const map of both) for (const t of map.values()) {
-        if (i >= 64) break;
-        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength) * (0.7 + 0.3 * (t.sky ?? 1)));
+        if (i >= BLOB_MAX) break;
+        blobs.blob.setXYZW(i, t.drawn.x, t.drawn.z, t.heading, (t.wreck ? WRECK.blob : BLOB.strength * (1 + BLOB_NO_CAST * (1 - t.castK))) * (0.7 + 0.3 * (t.sky ?? 1)));
         blobs.size.setXY(i, (t.size.length / 2) * BLOB.scale, (t.size.width / 2) * BLOB.scale);
         i++;
       }
@@ -1505,26 +1773,16 @@ export function createTankView(stage, level, models, opts = {}) {
      */
     setLodDistance(d) {
       lodDistance = d;
-      for (const map of both) for (const t of map.values()) if (t.lod.levels[1]) t.lod.levels[1].distance = d;
+      repack();
     },
     get lodDistance() { return lodDistance; },
     /**
-     * Stand-ins for prewarm.js (#117): a live tank of every kind for both sides and a wreck, with the outline, made
-     * once and kept out of the scene (and never disposed, so their programs stay), so a page that starts without
-     * tanks (the sandbox, the online start screen) has their programs compiled before the first one appears.
+     * For prewarm.js (#117): nothing to add since #131. Every pool (each kind, side, look and LOD level, and the
+     * outline pools) is made with the view and stays in `group`, hidden while empty, so compiling the scene compiles
+     * their programs (and their depth programs: the pools cast) before the first tank appears. An empty group.
      */
     prewarmRoot() {
-      if (warmRoot) return warmRoot;
-      warmRoot = new THREE.Group();
-      let id = -1;
-      for (const kind of KINDS) {
-        for (const [side, burnt] of [[0, false], [1, false], [0, true]]) {
-          const t = buildTank({ id: id--, side, kind, serial: 1 }, burnt);
-          group.remove(t.lod);
-          warmRoot.add(t.lod);
-          for (const o of t.sils ?? []) o.visible = true;
-        }
-      }
+      warmRoot ??= new THREE.Group();
       return warmRoot;
     },
     /** The selected tank ids (selection rings; their routes show). */
@@ -1596,7 +1854,11 @@ export function createTankView(stage, level, models, opts = {}) {
       wrecks.clear();
       for (const t of towed.values()) disposeTank(t);
       towed.clear();
+      renderHook?.();
       cableGeo?.dispose(); cableMat?.dispose();
+      for (const p of pools) { group.remove(p.mesh); p.mesh.dispose(); p.geometry.dispose(); }
+      for (const look of lookOf.values()) look.material.dispose();
+      silhouette?.dispose(); hiddenMaterial.dispose(); sootMap.value?.dispose();
       for (const o of [marks?.mesh, blobs?.mesh]) if (o) { o.geometry.dispose(); o.material.dispose(); group.remove(o); }
     },
   };

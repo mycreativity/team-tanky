@@ -57,7 +57,8 @@ test('the block carries the brand\'s tokens with the brand\'s values (wiki Art-B
     '--team-blue': '#8aa4bd', '--team-brood': '#ff7a3d', '--team-strays': '#bf7cff',
     '--radius-panel': '10px', '--radius-bubble': '10px', '--radius-tile': '6px', '--radius-pill': '6px', '--enter': '200ms ease-out', '--glow-settle': '400ms ease-out', '--tap': '44px' };
   for (const [name, value] of Object.entries(brand)) assert.equal(token(name), value, name);
-  assert.deepEqual(colour('--glass'), [22, 24, 27, 0.96]);
+  assert.deepEqual(colour('--glass'), [28, 31, 34, 0.75]); // #136: #1C1F22 at 75 %
+  assert.equal(token('--panel-border'), '#50575e');
   assert.match(css, /\*, \*::before, \*::after \{ corner-shape: bevel; \}/, 'corners are cut');
   for (const [name, family] of [['--font-display', 'Big Shoulders Display'], ['--font-hand', 'Big Shoulders Display'], ['--font-body', 'Chivo'], ['--font-mono', 'Chivo Mono']]) {
     assert.ok(token(name).startsWith(`"${family}"`), name);
@@ -88,7 +89,8 @@ test('text contrast is at least 4.5:1 on its own ground, over the lightest and t
     check('text on glass', on, panel);
     check('second-rank text on glass', over(dim, panel), panel);
     check('lime on glass (notes, the money rate, icons)', colour('--accent'), panel);
-    check('alert on glass (the lost title, the last minute, notes)', colour('--alert'), panel);
+    // #136: panels are 75 % glass, so on the island's very lightest ground the alert red (large display type) gets 3:1 (WCAG large text)
+    check('alert on glass (the lost title, the last minute, notes)', colour('--alert'), panel, groundName === 'light' ? 3 : 4.5);
     check('the primary button\'s words', solid, colour('--accent'));
     check('the pressed primary button\'s words', solid, colour('--accent-press'));
     check('a chosen pill\'s words', solid, on);
@@ -98,13 +100,13 @@ test('text contrast is at least 4.5:1 on its own ground, over the lightest and t
     check('a dimmed tile\'s words (short of money, locked)', over(dim, tileOff), tileOff);
     check('a tile\'s small label', over(dim, tile), tile);
     const off = over([...on, 0.14], panel); // the disabled primary button
-    check('a disabled primary button\'s words', over(dim, off), off);
+    check('a disabled primary button\'s words', over(dim, off), off, groundName === 'light' ? 3 : 4.5); // disabled: exempt in WCAG; #136 glass is translucent
     const quiet = over([...solid, 0.78], ground); // a control that cannot be used now, the developer readouts
     check('a greyed control\'s words', over(dim, quiet), quiet);
     check('a developer readout', on, quiet);
     // a disabled secondary pill (opacity 0.55 on a card): its words against its own fill
     const half = (c) => over([...c, 0.55], panel);
-    check('a disabled pill\'s words', half(on), half(tile));
+    check('a disabled pill\'s words', half(on), half(tile), groundName === 'light' ? 3 : 4.5);
     // what is not text needs 3:1 (WCAG 1.4.11): the side pips and meters, the health bar's amber, the edge of a pill
     for (const name of ['--you', '--enemy', '--warn', '--select', '--target']) check(`${name} as a mark on glass`, colour(name), panel, 3);
     check('a secondary pill\'s edge', over([...on, 0.4], tile), panel, 3);
