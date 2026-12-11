@@ -634,6 +634,8 @@ export function createOnline(level, stage, terrain, models, wear, {
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined: never seen). */
     get matchTime() { return matchT; },
     unitKind(id) { return kinds.get(id); },
+    /** For the battle log: the side while in a match, also after its result; null outside one. */
+    get logSide() { return state === 'playing' && seated() && view.hasMatch ? side : null; },
     get markSide() { return state === 'playing' && seated() && view.hasMatch && !result ? side : null; },
     /** The opening view: none of its own (the level's, until the side is known). */
     startView() { return null; },
@@ -652,6 +654,7 @@ export function createOnline(level, stage, terrain, models, wear, {
       wrecks = f.wrecks;
       hqs[0].hp = f.hq[0]; hqs[1].hp = f.hq[1];
       events = f.events; newMatch = f.newMatch; matchT = f.t;
+      if (f.newMatch) kinds.clear(); // ids repeat in a rematch; the log would name a killer by an old match's kind (the combat view only reads a kind for a unit it has just been given)
       for (const u of units) kinds.set(u.id, u.kind);
       routeUnits.length = 0;
       for (const u of units) if (selection.has(u.id)) routeUnits.push(u);

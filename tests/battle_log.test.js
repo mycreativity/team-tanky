@@ -2,7 +2,7 @@
 // killer once the event lost its `by`, nothing without a side), the "under attack" throttle, expiry and the cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineOf, createLogModel, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
+import { lineOf, createLogModel, createLogController, isSwipe, swipeMayStart, SWIPE_PX, clockText, maxLines, lineOpacity, LINE_TTL, ATTACK_GAP, MAX_LINES } from '../src/ui/battle_log.js';
 import { STRUCTURE_ID } from '../src/sim/structures.js';
 import { maskEvent } from '../src/sim/vision.js';
 import { RULES } from '../src/sim/rules.js';
@@ -87,4 +87,82 @@ test('fog: a killer the side cannot see is not named (vision.js maskEvent drops 
   const e = maskEvent(match, 0, { type: 'destroyed', id: 8, side: 0, kind: 'buggy', by: 7 });
   assert.equal(e.by, undefined);
   assert.equal(text(e), 'Your Hare was destroyed');
+});
+
+// ---- the controller (what the view draws) ----
+const built = (side = 0) => ({ type: 'built', side, kind: 'light', id: 1 });
+const big = { width: 844, height: 390 };
+const mk = (isOpen = true) => { const saved = []; const c = createLogController({ open: () => isOpen, setOpen: (v) => { isOpen = v; saved.push(v); } }); return { c, saved }; };
+const cx = (o = {}) => ({ side: 0, ended: false, now: 0, time: 0, structures: [], ...o });
+
+test('the tab and the lines show only in a match: idle outside one, open or closed inside', () => {
+  const { c } = mk(false);
+  c.update([], cx({ side: null }), big);
+  assert.equal(c.state, 'idle');
+  c.update([], cx(), big);
+  assert.equal(c.state, 'closed');
+  c.choose(true);
+  assert.equal(c.state, 'open');
+  c.update([], cx({ side: null }), big);
+  assert.equal(c.state, 'idle');
+});
+
+test('choose is remembered once, and only when it changes', () => {
+  const { c, saved } = mk(true);
+  c.choose(true); c.choose(false); c.choose(false); c.choose(true);
+  assert.deepEqual(saved, [false, true]);
+});
+
+test('the lines reset on a side change, a new match, and when the match is left', () => {
+  const { c } = mk();
+  c.update([built(0)], cx({ side: 0 }), big);
+  assert.equal(c.shown.length, 1);
+  c.update([], cx({ side: 1, now: 1 }), big);
+  assert.equal(c.shown.length, 0, 'the sandbox side switch');
+  c.update([built(1)], cx({ side: 1, now: 2 }), big);
+  c.reset();
+  c.update([], cx({ side: 1, now: 3 }), big);
+  assert.equal(c.shown.length, 0, 'a new match');
+  c.update([built(1)], cx({ side: 1, now: 4 }), big);
+  c.update([], cx({ side: null, now: 5 }), big);
+  assert.equal(c.shown.length, 0, 'left the match');
+});
+
+test('after the result the lines stay, with no expiry, and the HQ line lands; a rematch clears them', () => {
+  const { c } = mk();
+  c.update([built(0)], cx({ now: 0 }), big);
+  c.update([{ type: 'destroyed', id: -2, side: 1, kind: 'hq' }], cx({ now: 1, ended: true }), big);
+  c.update([], cx({ now: 1000, ended: true }), big);
+  assert.deepEqual(c.shown.map((l) => `${l.actor} ${l.text}`), ['You built a Jackal', 'Enemy HQ was destroyed']);
+  c.reset();
+  c.update([], cx({ now: 1001 }), big);
+  assert.equal(c.shown.length, 0);
+});
+
+test('a quiet frame changes nothing: same lines array, same version; expiry and screen size move it', () => {
+  const { c } = mk();
+  c.update([built(0)], cx({ now: 0 }), big);
+  const arr = c.shown, v = c.version;
+  c.update([], cx({ now: 1 }), big);
+  assert.equal(c.shown, arr);
+  assert.equal(c.version, v);
+  c.update([], cx({ now: LINE_TTL + 1 }), big);
+  assert.notEqual(c.version, v);
+  assert.equal(c.shown.length, 0);
+  for (let i = 0; i < 8; i++) c.update([built(0)], cx({ now: 100 + i }), big);
+  assert.equal(c.shown.length, 8);
+  c.update([], cx({ now: 108 }), { width: 844, height: 340 });
+  assert.equal(c.shown.length, 5, 'a short screen shows the newest 5');
+});
+
+test('swipe threshold: far enough, more sideways than vertical, the right way; buttons do not start it', () => {
+  assert.equal(isSwipe(-SWIPE_PX, 5, -1), true);
+  assert.equal(isSwipe(-SWIPE_PX + 1, 0, -1), false);
+  assert.equal(isSwipe(-SWIPE_PX, SWIPE_PX + 1, -1), false, 'mostly vertical');
+  assert.equal(isSwipe(SWIPE_PX, 0, -1), false, 'the wrong way');
+  assert.equal(isSwipe(SWIPE_PX, 3, 1), true);
+  const el = (hit) => ({ closest: (sel) => (hit && sel.includes('button') ? {} : null) });
+  assert.equal(swipeMayStart(el(true)), false);
+  assert.equal(swipeMayStart(el(false)), true);
+  assert.equal(swipeMayStart(null), true);
 });

@@ -6,7 +6,7 @@
 //
 // A line is {at, time, actor, text}: `actor` is the bold part ("Your Bison", "Enemy Hare"), `text` the rest ("destroyed a
 // Hare"), `time` the match clock "m:ss" counting down as the match HUD's (from `time`, the elapsed match seconds), `at` the seconds the page drew it. Lines
-// expire LINE_TTL seconds after they came; the newest are kept, at most `max` shown (fewer on a small screen: maxLines).
+// expire LINE_TTL seconds after they came; the newest are kept, at most `max` shown (fewer on a small screen: maxLines). After the result they stay for the end card until a rematch.
 // Events (the capture points are gone since #53, so there is no capture line): a unit or a building destroyed (by whom,
 // when the event says), a building finished, a unit built, your HQ or Workshop under attack (one line a
 // ATTACK_GAP seconds), a Workshop upgraded. Enemy lines come only for what the events tell (the fog's work).
@@ -73,25 +73,31 @@ function attacked(e, side, structures) {
   return null;
 }
 
+const NO_STRUCTURES = Object.freeze([]);
+
 /**
  * The log's model. feed(events, ctx) per drawn frame with ctx {side, now (seconds, any steady clock), time (match
- * seconds elapsed), structures, kindOf}; lines[] the live ones, oldest first. feed returns true when the list changed.
+ * seconds elapsed), structures, kindOf}; lines[] the live ones, oldest first. feed returns true when the list changed;
+ * `version` counts the changes (the view draws when it moves). Nothing is allocated on a frame that changes nothing.
  */
 export function createLogModel() {
-  let lines = [];
+  const lines = [];
   const lastAttack = new Map(); // building key -> `now` of its last line
+  let version = 0;
   return {
     get lines() { return lines; },
-    reset() { lines = []; lastAttack.clear(); },
+    get version() { return version; },
+    reset() { if (lines.length) version++; lines.length = 0; lastAttack.clear(); },
     /** Drops the lines older than LINE_TTL at `now`; true when any went. */
     expire(now) {
-      const n = lines.length;
-      lines = lines.filter((l) => now - l.at < LINE_TTL);
-      return lines.length !== n;
+      let n = 0;
+      while (n < lines.length && now - lines[n].at >= LINE_TTL) n++; // oldest first, so the expired ones are a prefix
+      if (n) { lines.splice(0, n); version++; }
+      return n > 0;
     },
-    feed(events, { side, now, time, structures = [], kindOf }) {
+    feed(events, { side, now, time, structures = NO_STRUCTURES, kindOf }) {
       if (side !== 0 && side !== 1) return false;
-      let changed = this.expire(now);
+      let changed = false;
       for (const e of events) {
         let l = lineOf(e, side, structures, kindOf);
         if (!l) {
@@ -103,7 +109,8 @@ export function createLogModel() {
         lines.push({ at: now, time: clockText(RULES.matchTime - time), ...l });
         changed = true;
       }
-      if (lines.length > MAX_LINES) lines = lines.slice(-MAX_LINES);
+      if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+      if (changed) version++;
       return changed;
     },
   };
@@ -112,17 +119,65 @@ export function createLogModel() {
 /** The opacity of line `i` of `n` (oldest first): the newest 1, each older 0.1 less. */
 export const lineOpacity = (i, n) => Math.max(0.3, 1 - OPACITY_STEP * (n - 1 - i));
 
-// ---- the view -------------------------------------------------------------------------------------------------
-const SWIPE_PX = 40; // a horizontal drag this far hides (over the log) or opens (from the tab)
+export const SWIPE_PX = 40; // a horizontal drag this far hides (over the log) or opens (from the tab)
+
+/** True when a drag by (dx, dy) is a swipe in `dir` (-1 left, 1 right): far enough and more sideways than up or down. */
+export const isSwipe = (dx, dy, dir) => dx * dir >= SWIPE_PX && Math.abs(dy) < Math.abs(dx);
+
+/** True when a touch that began on `target` may start the hide swipe: not on a button, link or field (their taps are theirs). */
+export const swipeMayStart = (target) => !target?.closest?.('button, [role="button"], a, input, select, textarea');
 
 /**
- * The log's DOM (#battle-log, a fixed layer with no pointer events: taps reach the map) and its edge tab. `open` /
- * `setOpen` the remembered choice (settings 'battleLog'). The swipe left is watched on the document without stopping
- * anything, so the map under it sees the same touch.
- * @returns {{element: HTMLElement, update(events, ctx, size): void, reset(): void, setOpen(open: boolean): void}}
+ * The log's state without a DOM (Node tests it): `open` / `setOpen` the remembered choice (settings 'battleLog').
+ * update(events, ctx, size) once per frame, ctx as the model's feed plus `ended` (the match has its result: the lines stay
+ * for the end card, nothing expires, until a rematch). The log hides (state 'idle', lines dropped) outside a match and
+ * starts over when the side changes (the sandbox's switch) or the match is new (reset()).
+ * `state` is 'open' | 'closed' (the edge tab shows) | 'idle' (nothing shows); `shown` the lines to draw.
+ */
+export function createLogController({ open, setOpen }) {
+  const model = createLogModel();
+  let isOpen = open(), active = false, lastSide = null, max = MAX_LINES, changes = 0;
+  const shown = [];
+  let shownKey = '';
+  const self = {
+    get state() { return !active ? 'idle' : isOpen ? 'open' : 'closed'; },
+    get isOpen() { return isOpen; },
+    /** The lines to draw (the newest `max`, oldest first); the same array until `version` moves. */
+    get shown() { return shown; },
+    /** Moves when the drawn lines change (a new line, an expiry, a reset, the line count). */
+    get version() { return changes; },
+    choose(v) { if (v !== isOpen) { isOpen = v; setOpen(v); } },
+    reset() { model.reset(); },
+    update(events, ctx, size) {
+      active = ctx.side === 0 || ctx.side === 1;
+      if (!active) { model.reset(); lastSide = null; } else {
+        if (lastSide !== null && ctx.side !== lastSide) model.reset();
+        lastSide = ctx.side;
+        if (events.length) model.feed(events, ctx); else if (!ctx.ended) model.expire(ctx.now);
+      }
+      max = maxLines(size.width, size.height);
+      const key = `${model.version}|${max}`;
+      if (key !== shownKey) {
+        shownKey = key;
+        shown.length = 0;
+        const ls = model.lines;
+        for (let i = Math.max(0, ls.length - max); i < ls.length; i++) shown.push(ls[i]);
+        changes++;
+      }
+    },
+  };
+  return self;
+}
+
+// ---- the view -------------------------------------------------------------------------------------------------
+
+/**
+ * The log's DOM (#battle-log, a fixed layer with no pointer events: taps reach the map) and its edge tab. The swipe left is
+ * watched on the document without stopping anything, so the map under it sees the same touch.
+ * @returns {{element: HTMLElement, update(events, ctx, size): void, reset(): void}}
  */
 export function createBattleLog({ open, setOpen }) {
-  const model = createLogModel();
+  const ctl = createLogController({ open, setOpen });
   const element = document.createElement('div');
   element.id = 'battle-log';
   const list = document.createElement('div');
@@ -131,65 +186,52 @@ export function createBattleLog({ open, setOpen }) {
   const tab = document.createElement('button');
   tab.type = 'button';
   tab.className = 'battle-log-tab';
-  tab.textContent = '›';
+  tab.textContent = '\u203a';
   tab.title = 'Show the battle log';
   tab.setAttribute('aria-label', 'Show the battle log');
   element.append(list, tab);
   document.body.appendChild(element);
 
-  let isOpen = open(), max = MAX_LINES, shown = '', active = false;
-  const apply = () => { element.dataset.state = isOpen && active ? 'open' : isOpen ? 'idle' : 'closed'; };
-  function choose(v) { if (v === isOpen) return; isOpen = v; setOpen(v); apply(); }
-
   // The tab: a tap or a swipe right opens it.
   let tabStart = null;
-  tab.addEventListener('pointerdown', (e) => { tabStart = { id: e.pointerId, x: e.clientX }; try { tab.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } }); // captured: the move follows the finger off the 12 px tab
-  tab.addEventListener('pointermove', (e) => { if (tabStart?.id === e.pointerId && e.clientX - tabStart.x >= SWIPE_PX) { tabStart = null; choose(true); } });
+  tab.addEventListener('pointerdown', (e) => { tabStart = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { tab.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } }); // captured: the move follows the finger off the 12 px tab
+  tab.addEventListener('pointermove', (e) => { if (tabStart?.id === e.pointerId && isSwipe(e.clientX - tabStart.x, e.clientY - tabStart.y, 1)) { tabStart = null; ctl.choose(true); } });
   tab.addEventListener('pointerup', () => { tabStart = null; });
-  tab.addEventListener('click', () => choose(true));
+  tab.addEventListener('click', () => ctl.choose(true));
 
-  // A swipe left that starts over the open log hides it.
+  // A swipe left that starts over the open log (not on a button) hides it.
   let drag = null;
   document.addEventListener('pointerdown', (e) => {
-    if (!isOpen || !active) return;
+    drag = null;
+    if (ctl.state !== 'open' || !swipeMayStart(e.target)) return;
     const r = list.getBoundingClientRect();
-    drag = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   }, true);
   document.addEventListener('pointermove', (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (dx <= -SWIPE_PX && Math.abs(dy) < -dx) { drag = null; choose(false); }
+    if (drag && drag.id === e.pointerId && isSwipe(e.clientX - drag.x, e.clientY - drag.y, -1)) { drag = null; ctl.choose(false); }
   }, true);
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { drag = null; }, true);
 
-  function render() {
-    const ls = model.lines.slice(-max);
-    const key = ls.map((l) => l.at + l.actor + l.text).join('|');
-    if (key === shown) return;
-    shown = key;
-    list.replaceChildren(...ls.map((l, i) => {
-      const row = document.createElement('div');
-      row.className = 'battle-log-line';
-      row.style.opacity = String(lineOpacity(i, ls.length));
-      const t = document.createElement('span'); t.className = 'battle-log-time'; t.textContent = l.time;
-      const a = document.createElement('b'); a.textContent = l.actor;
-      row.append(t, ' ', a, ' ', l.text);
-      return row;
-    }));
-  }
-
-  apply();
+  let drawn = -1;
   return {
     element,
-    /** Once per drawn frame: `events` this frame's, ctx as the model's feed (side null: no match, the log hides). */
+    /** Once per drawn frame: `events` this frame's, ctx as the controller's update. */
     update(events, ctx, size) {
-      active = ctx.side === 0 || ctx.side === 1;
-      max = maxLines(size.width, size.height);
-      if (active) { if (events.length) model.feed(events, ctx); else model.expire(ctx.now); } else model.reset();
-      apply();
-      render();
+      ctl.update(events, ctx, size);
+      if (element.dataset.state !== ctl.state) element.dataset.state = ctl.state;
+      if (drawn === ctl.version) return;
+      drawn = ctl.version;
+      const ls = ctl.shown;
+      list.replaceChildren(...ls.map((l, i) => {
+        const row = document.createElement('div');
+        row.className = 'battle-log-line';
+        row.style.opacity = String(lineOpacity(i, ls.length));
+        const t = document.createElement('span'); t.className = 'battle-log-time'; t.textContent = l.time;
+        const a = document.createElement('b'); a.textContent = l.actor;
+        row.append(t, ' ', a, ' ', l.text);
+        return row;
+      }));
     },
-    reset() { model.reset(); shown = ''; list.replaceChildren(); },
-    setOpen(v) { isOpen = v; apply(); },
+    reset() { ctl.reset(); },
   };
 }

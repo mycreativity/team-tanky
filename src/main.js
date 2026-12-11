@@ -428,13 +428,19 @@ async function main() {
     marks.update(awareness.markers, awareness.update(markIn), side);
   }
   // The battle log (ui/battle_log.js): lines for the frame's events, bottom left; open or closed is remembered.
+  const NO_STRUCTURES = Object.freeze([]);
   const battleLog = createBattleLog({ open: () => getSetting('battleLog'), setOpen: (v) => setSetting('battleLog', v) });
-  const logCtx = { side: null, now: 0, time: 0, structures: null, kindOf: null };
+  const logCtx = { side: null, ended: false, now: 0, time: 0, structures: NO_STRUCTURES, kindOf: (id) => play.unitKind(id) };
+  const logEnd = []; // the deciding step's events after the result: only an HQ's fall is public (the sandbox stops the fog filter there)
   function logFrame() {
     if (play.newMatch) battleLog.reset();
-    logCtx.side = play.markSide; logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
-    logCtx.structures = play.structures ?? []; logCtx.kindOf = (id) => play.unitKind(id);
-    battleLog.update(play.events, logCtx, size);
+    const side = play.logSide; // the side in a match, also after its result (the lines stay for the end card); null outside one
+    logCtx.side = side; logCtx.ended = side !== null && play.markSide === null;
+    logCtx.now = performance.now() / 1000; logCtx.time = play.matchTime;
+    logCtx.structures = play.structures ?? NO_STRUCTURES;
+    let events = play.events;
+    if (logCtx.ended && events.length) { logEnd.length = 0; for (const e of events) if (e.type === 'destroyed' && e.kind === 'hq') logEnd.push(e); events = logEnd; }
+    battleLog.update(events, logCtx, size);
   }
   function soundFrame(time) {
     soundFocus.x = rig.focus.x; soundFocus.z = rig.focus.z; soundFocus.width = rig.viewWidth;
@@ -1321,6 +1327,7 @@ function createSandbox(level, stage, terrain, models, wear, presetName, audio, c
     /** For the edge markers (main.js markFrame): the tanks and the side to mark for (null after the result). */
     get units() { return match.tanks; },
     get markSide() { return match.result ? null : side; },
+    get logSide() { return side; },
     /** For the battle log: the match seconds elapsed, and a unit's kind by id (undefined once it is gone). */
     get matchTime() { return match.time; },
     unitKind(id) { return match.tanks.find((t) => t.id === id)?.kind; },
