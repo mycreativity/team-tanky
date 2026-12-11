@@ -109,6 +109,7 @@ import { mulberry32, DEFAULT_SEED } from './rng.js';
 import { nextSerial } from './unit_numbers.js';
 import { RULES, hurtShare } from './rules.js';
 import { KINDS, isKind } from './kinds.js';
+import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { SIM_DT, bodyRadius, createTank, createTrackLog, planRoute, planStart, snapOrder, stepDrive } from './drive.js';
 import { attackInRange, dropPick, isSoft, steerAttacks, stepCombat } from './combat.js';
 import { askPlan, createPlans, endPlans, startPlans } from './plans.js';
@@ -463,6 +464,8 @@ function endAttack(t) {
   t.target = null; t.attackAngle = null; t.chase = null; t.pick = null; t.home = null; t.sight = null;
 }
 
+const bodyGrid = createBodyGrid(); // stepMatch's body grid, filled again every step
+
 /**
  * One step of SIM_DT: attack orders chase or stop, every live tank drives (drive.js) in the
  * order of match.tanks, then combat (combat.js; not with `combat: false`), the clock, and in
@@ -480,14 +483,20 @@ export function stepMatch(match) {
   if (match.combat) steerAttacks(match);
   const bodies = [];
   for (const t of match.tanks) if (t.hp > 0) bodies.push(t);
-  const tankBodies = bodies.slice(); // a salvage tank sees no wrecks (salvage.js)
+  const tanks = bodies.length;
   for (const w of match.wrecks) bodies.push(w);
+  // The bodies in a grid (issue #132): each tank looks only at those near it. A salvage tank sees no wrecks (salvage.js): the tank view.
+  const grid = fillBodyGrid(bodyGrid, bodies, tanks);
+  let bi = -1; // t's index in bodies
   for (const t of match.tanks) {
+    if (t.hp > 0) bi++;
     if (t.hp <= 0 || (t.exit && !t.exit.arrived)) continue; // an exiting tank is moved by build.js
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
-    if (stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? tankBodies : bodies, match.tracks, mayPlan, fell)) {
+    const halted = stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? grid.tankView : grid, match.tracks, mayPlan, fell);
+    grid.move(bi); // into its new cell, for the tanks after it
+    if (halted) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
       t.haltedAt = match.time;
       // Giving up the route ends an attack order too, unless the target is in range.

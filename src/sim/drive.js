@@ -96,11 +96,15 @@
 // src/sim/plans.js). A tank that must plan again but is refused waits its turn: it brakes
 // straight along its nose (it never enters blocked ground or another body doing so) and
 // asks again next step.
-// Why this way: it costs one pass over the others per tank per step for the cap and the
-// overlap test, and up to eleven passes while steering past something (16 tanks: a few
-// thousand distance tests a step). A shared flow field or reciprocal velocity obstacles
-// would be smoother in big crowds but cost more, and with at most 16 tanks the local rules
-// keep them apart and moving.
+// Why this way: it costs one pass over the others near the tank per step for the cap and the
+// overlap test, and up to eleven passes while steering past something. The match passes the
+// others as a body grid (body_grid.js, issue #132): stepDrive gathers once the bodies within
+// a safe bound of every test (PROBE plus the clearance and the largest reach; further for the
+// speed cap when the tank is fast enough to need it), in the list's order, so the tests find
+// the same bodies, ties and "first" as over the whole list, at a cost that grows with the
+// crowd round a tank rather than with all tanks. A shared flow field or reciprocal velocity
+// obstacles would be smoother in big crowds but cost more, and the local rules keep the
+// tanks apart and moving.
 
 import { sampleHeight } from '../world/level.js';
 import { TANK_RADIUS, cellIndex, fellRegions, mudAt, nearestDrivable, regionAt, segmentClear, segmentPassable, speedAt } from '../world/navgrid.js';
@@ -141,6 +145,7 @@ const HELD_PROGRESS = 2; // metres nearer the destination along the route: a hel
 const GIVE_UP_NEAR = 2.5; // seconds held within NEAR of the destination: the tank stops there
 const GIVE_UP_FAR = 8; // seconds held anywhere: the tank stops
 const NEAR = 15; // metres
+const NEAR_SLACK = 1; // metres added to every radius gatherNear is asked for (rounding)
 
 /**
  * A tank at rest at (x, z). `heading` and `turret` are world angles in radians
@@ -247,7 +252,8 @@ export function planRoute(nav, tank, x, z) {
 /**
  * One step of SIM_DT for one tank. `speedFactor` scales the ground speed. `others` are the
  * other live tanks and the wrecks ({x, z} with `r` or a `kind`); the tank itself may be in
- * the list and is skipped. Track stamps go to `tracks` (createTrackLog). `mayPlan(tank)`, when
+ * the list and is skipped. `others` may also be a body grid of that list (body_grid.js
+ * fillBodyGrid, or its tankView): the same result, looking only at the cells near the tank. Track stamps go to `tracks` (createTrackLog). `mayPlan(tank)`, when
  * given, is asked before every route search (the match's budget, src/sim/plans.js): refused,
  * the tank waits its turn, braking along its nose. Returns true when the tank gave up its
  * order this step (path and dest cleared), false otherwise. `fell(tank, cell)`, when given, starts the pines of a
@@ -264,13 +270,17 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   const r = bodyRadius(tank);
   const here = cellIndex(nav, tank.x, tank.z);
   const stranded = here < 0 || nav.speed[here] === 0;
+  // The others that can matter this step, with their reach (see gatherNear), once for all the tests below.
+  const maxReach = Math.max(r, TANK_RADIUS) + (others.grid ? others.grid.maxRad : 0);
+  const nearRadius = Math.max(PROBE + CLEARANCE, SNAP + EXIT_MARGIN) + maxReach + NEAR_SLACK;
+  gatherNear(tank, r, others, nearRadius);
   let target, waiting = false;
   if (stranded) {
     // Head for the nearest drivable ground no body covers and keep that exit until out
     // (searching again only if it became blocked too); plan again once there.
     const exit = tank.stranded;
     if (!exit || speedAt(nav, exit.x, exit.z) === 0) {
-      tank.stranded = nearestExit(nav, tank, r, others, exit ? SNAP + EXIT_MARGIN : SNAP);
+      tank.stranded = nearestExit(nav, tank, exit ? SNAP + EXIT_MARGIN : SNAP);
       if (!tank.stranded) return halt(tank);
     }
     target = tank.stranded;
@@ -304,7 +314,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // Steer past others in the way (not while stranded: the exit is the only way out).
   let avoiding = false, holder = null;
   if (!stranded && !waiting && others.length) {
-    const steer = steerPast(nav, tank, r, target, others, Math.min(PROBE, left), left <= PROBE);
+    const steer = steerPast(nav, tank, r, target, Math.min(PROBE, left), left <= PROBE);
     if (steer) { avoiding = steer !== target; target = steer; }
     else { avoiding = true; holder = inTheWay; } // nothing clear: keep the route heading and let the speed cap hold it
   }
@@ -328,7 +338,10 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
   // ... and braking in time for others ahead along the nose.
   let heldBy = false;
   if (others.length) {
-    const cap = Math.sqrt(2 * ACCEL * Math.max(0, freeAhead(tank, r, others) - GAP));
+    // A body farther than this cannot bring the cap below `wanted` (its hit is at least its distance less two reaches).
+    const matters = (wanted * wanted) / (2 * ACCEL) + GAP + 2 * maxReach + NEAR_SLACK;
+    if (others.grid && matters > nearRadius) gatherNear(tank, r, others, matters);
+    const cap = Math.sqrt(2 * ACCEL * Math.max(0, freeAhead(tank) - GAP));
     if (cap < wanted) { wanted = cap; heldBy = true; holder = aheadBody; }
   }
   const dv = ACCEL * SIM_DT;
@@ -341,7 +354,7 @@ export function stepDrive(nav, tank, speedFactor, others, tracks, mayPlan = null
     const nx = tank.x + Math.cos(tank.heading) * step, nz = tank.z + Math.sin(tank.heading) * step;
     const to = cellIndex(nav, nx, nz);
     const intoBlocked = to < 0 || nav.speed[to] === 0;
-    const bumped = to < 0 || (intoBlocked && !stranded) ? null : bumps(tank, r, nx, nz, others);
+    const bumped = to < 0 || (intoBlocked && !stranded) ? null : bumps(tank, nx, nz);
     // A pine on the way to the steering point (a route through it, not a steer past others): knock it over and wait.
     if (fells && intoBlocked && !stranded && !waiting && to >= 0 && nav.fellTree[to] > 0 && !segmentClear(nav, tank, target)) fell(tank, to);
     if (to < 0 || (intoBlocked && !stranded)) tank.speed = 0;
@@ -457,7 +470,7 @@ function halt(tank) {
  * covers (every circle of `others` at least its radius plus the tank's away), or null.
  * Ties go to the first cell in scan order; with no others this is nearestDrivable.
  */
-function nearestExit(nav, tank, r, others, maxDist) {
+function nearestExit(nav, tank, maxDist) {
   const { minX, minZ, cell, nx, nz, speed } = nav;
   const x = tank.x, z = tank.z;
   const ix0 = Math.max(0, Math.ceil((x - maxDist - minX) / cell)), ix1 = Math.min(nx - 1, Math.floor((x + maxDist - minX) / cell));
@@ -469,14 +482,44 @@ function nearestExit(nav, tank, r, others, maxDist) {
     const d2 = (cx - x) * (cx - x) + (cz - z) * (cz - z);
     if (!(d2 <= bestD2 && (best === null || d2 < bestD2))) continue;
     let covered = false;
-    for (const o of others) {
-      if (o === tank) continue;
-      const R = reach(r, o);
+    for (let k = 0; k < nearCount; k++) {
+      const o = near[k], R = nearReach[k];
       if ((cx - o.x) ** 2 + (cz - o.z) ** 2 < R * R) { covered = true; break; }
     }
     if (!covered) { best = { x: cx, z: cz }; bestD2 = d2; }
   }
   return best;
+}
+
+// The others near the tank being stepped, in the order of `others`, and their reach (reach(r, o)):
+// filled by gatherNear at the start of stepDrive, read by nearestExit, blocker, freeAhead and bumps.
+let near = [], nearReach = new Float64Array(64), nearCount = 0;
+
+/**
+ * Fills near / nearReach with the others (not the tank itself) that may lie within `radius`
+ * metres of the tank: all of a plain list, or those in the grid cells round it when `others`
+ * is a body grid (body_grid.js, or its tankView), in the list's order either way. Each body's
+ * reach is worked out once here rather than in every loop (bodyRadius reads RULES).
+ */
+function gatherNear(tank, r, others, radius) {
+  nearCount = 0;
+  const g = others.grid;
+  if (g) {
+    const k = g.query(tank.x, tank.z, radius, others.length);
+    if (nearReach.length < k) nearReach = new Float64Array(Math.max(k, nearReach.length * 2));
+    const ids = g.out, bodies = g.bodies, rad = g.rad, wreck = g.wreck;
+    for (let j = 0; j < k; j++) {
+      const i = ids[j], o = bodies[i];
+      if (o === tank) continue;
+      near[nearCount] = o; nearReach[nearCount++] = (wreck[i] ? TANK_RADIUS : r) + rad[i];
+    }
+  } else {
+    if (nearReach.length < others.length) nearReach = new Float64Array(Math.max(others.length, nearReach.length * 2));
+    for (const o of others) {
+      if (o === tank) continue;
+      near[nearCount] = o; nearReach[nearCount++] = reach(r, o);
+    }
+  }
 }
 
 // What the last steerPast found in the way and what the last freeAhead found ahead (scratch
@@ -490,9 +533,9 @@ let inTheWay = null, aheadBody = null;
  * heading is clear; `inTheWay` is then the nearest circle in the way. Tanks driving the
  * same way are followed, not steered past.
  */
-function steerPast(nav, tank, r, target, others, probe, atDest) {
+function steerPast(nav, tank, r, target, probe, atDest) {
   let base = Math.atan2(target.z - tank.z, target.x - tank.x);
-  let first = blocker(tank, r, Math.cos(base), Math.sin(base), probe, others, base, atDest);
+  let first = blocker(tank, Math.cos(base), Math.sin(base), probe, base, atDest);
   inTheWay = first;
   if (!first) return target;
   // Within PROBE metres of the destination and in sight of it, aim at the destination itself
@@ -501,7 +544,7 @@ function steerPast(nav, tank, r, target, others, probe, atDest) {
   if (dd <= PROBE && segmentClear(nav, tank, d)) {
     base = Math.atan2(d.z - tank.z, d.x - tank.x);
     probe = dd; atDest = true;
-    first = blocker(tank, r, Math.cos(base), Math.sin(base), probe, others, base, atDest);
+    first = blocker(tank, Math.cos(base), Math.sin(base), probe, base, atDest);
     if (!first) return { x: d.x, z: d.z };
     inTheWay = first;
   }
@@ -518,7 +561,7 @@ function steerPast(nav, tank, r, target, others, probe, atDest) {
     const s = (oncoming ? i < STEER_TRIES : i % 2 === 0) ? away : -away;
     const h = base + s * k * STEER_STEP;
     const cx = Math.cos(h), cz = Math.sin(h);
-    if (blocker(tank, r, cx, cz, probe, others, base, atDest)) continue;
+    if (blocker(tank, cx, cz, probe, base, atDest)) continue;
     const p = { x: tank.x + cx * LOOKAHEAD, z: tank.z + cz * LOOKAHEAD };
     if (segmentClear(nav, tank, p)) return p;
   }
@@ -532,16 +575,16 @@ function steerPast(nav, tank, r, target, others, probe, atDest) {
  * needs the two radii. Tanks moving the same way as the route heading `base` are left out
  * (they are followed).
  */
-function blocker(tank, r, cx, cz, probe, others, base, atDest) {
+function blocker(tank, cx, cz, probe, base, atDest) {
   let best = null, bestT = Infinity;
-  for (const o of others) {
-    if (o === tank) continue;
+  for (let k = 0; k < nearCount; k++) {
+    const o = near[k];
     if (o.path && o.speed >= FOLLOW_SPEED && Math.cos(o.heading - base) > FOLLOW_COS) continue;
     const dx = o.x - tank.x, dz = o.z - tank.z;
     const t = dx * cx + dz * cz; // along the heading
     if (t <= 0) continue; // behind or beside: this heading moves away from it
     // No clearance needed from a circle nearest the destination itself: the tank stops there.
-    const R = reach(r, o) + (atDest && t >= probe ? 0 : CLEARANCE);
+    const R = nearReach[k] + (atDest && t >= probe ? 0 : CLEARANCE);
     const c = Math.min(t, probe);
     const ex = dx - cx * c, ez = dz - cz * c; // from the closest point of the segment
     if (ex * ex + ez * ez < R * R && t < bestT) { best = o; bestT = t; }
@@ -553,13 +596,12 @@ function blocker(tank, r, cx, cz, probe, others, base, atDest) {
  * Metres the tank can drive along its nose before its circle touches another; Infinity when
  * nothing is ahead. `aheadBody` is then the circle it would touch first (or null).
  */
-function freeAhead(tank, r, others) {
+function freeAhead(tank) {
   const cx = Math.cos(tank.heading), cz = Math.sin(tank.heading);
   let free = Infinity;
   aheadBody = null;
-  for (const o of others) {
-    if (o === tank) continue;
-    const R = reach(r, o);
+  for (let k = 0; k < nearCount; k++) {
+    const o = near[k], R = nearReach[k];
     const dx = o.x - tank.x, dz = o.z - tank.z;
     const t = dx * cx + dz * cz;
     if (t <= 0) continue;
@@ -572,10 +614,9 @@ function freeAhead(tank, r, others) {
 }
 
 /** The circle that moving the tank to (nx, nz) would bring it closer to while overlapping it, or null. */
-function bumps(tank, r, nx, nz, others) {
-  for (const o of others) {
-    if (o === tank) continue;
-    const R = reach(r, o);
+function bumps(tank, nx, nz) {
+  for (let k = 0; k < nearCount; k++) {
+    const o = near[k], R = nearReach[k];
     const d2 = (nx - o.x) ** 2 + (nz - o.z) ** 2;
     if (d2 < R * R && d2 < (tank.x - o.x) ** 2 + (tank.z - o.z) ** 2) return o;
   }
