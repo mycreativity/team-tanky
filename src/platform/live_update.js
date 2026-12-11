@@ -200,9 +200,9 @@ export async function appReload({ g = globalThis, notice = () => {}, closeSocket
   delete opts.getLobbyState;
   const r = await check(LiveUpdate, g, opts);
   if (r?.action === 'download' || nextSet.has(LiveUpdate)) {
-    if (isIOSApp(g)) { // no in-process switch on iOS (see the header): the match is gone, so Play waits for the restart
+    if (isIOSApp(g)) { // no in-process switch on iOS (see the header); Play waits for the restart only when this bundle cannot talk to the server
       notice(RESTART_TEXT);
-      holdPlay();
+      if (outdated) holdPlay();
       return;
     }
     try {

@@ -1,6 +1,7 @@
 // The iOS app from the command line (see the iOS section of app/README.md).
 //
 //   node scripts/ios.mjs build    a Debug build for the connected iPhone, signed with the owner's team
+//   node scripts/ios.mjs check-team  fails at once without TANKY_IOS_TEAM (ios:build runs it before cap sync)
 //   node scripts/ios.mjs run      installs that build on the connected iPhone and launches it
 //   node scripts/ios.mjs sim      a Debug build for the Simulator (no signing), installed and launched
 //
@@ -76,10 +77,17 @@ function pickSimulator() {
   return sim;
 }
 
-const command = process.argv[2];
-if (command === 'build') {
+function teamId() {
   const team = process.env.TANKY_IOS_TEAM;
   if (!team) fail('set TANKY_IOS_TEAM to your team id (Xcode > Settings > Accounts, or the OU of your "Apple Development" certificate)');
+  return team;
+}
+
+const command = process.argv[2];
+if (command === 'check-team') {
+  teamId(); // ios:build runs this before cap sync, so a missing team fails at once
+} else if (command === 'build') {
+  const team = teamId();
   // A free personal team gets a provisioning profile only for registered devices, so build for
   // the connected iPhone (and register it) rather than for any iOS device.
   const device = pickDevice();

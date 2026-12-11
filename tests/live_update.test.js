@@ -347,17 +347,30 @@ test('iOS: startLiveUpdates during a match sets the next bundle quietly, as on A
   assert.deepEqual(notices, []);
 });
 
-test('iOS: appReload with a new bundle → the restart notice and Play held; no LiveUpdate.reload(), no location.reload()', async () => {
+test('iOS: appReload (protocol mismatch) with a new bundle → the restart notice and Play held; no LiveUpdate.reload(), no location.reload()', async () => {
   const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
-  const g = fakeApp(LiveUpdate, { platform: 'ios' });
+  const g = fakeApp(LiveUpdate, { platform: 'ios', latest: { ...LATEST, protocol: PROTOCOL_VERSION + 1 } });
   const notices = [];
   let held = 0, closed = 0;
-  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++ });
+  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++, closeSocket: () => closed++, outdated: true });
   assert.ok(LiveUpdate.names().includes('setNextBundle'));
   assert.ok(!LiveUpdate.names().includes('reload'));
   assert.deepEqual(notices, [RESTART_TEXT]);
   assert.equal(held, 1);
   assert.equal(closed, 0);
+  assert.deepEqual(g.reloads, []);
+});
+
+test('iOS: appReload (redeploy, same protocol) with a new bundle → the restart notice, Play not held, no reload', async () => {
+  const LiveUpdate = fakeLiveUpdate({ current: 'a'.repeat(16) });
+  const g = fakeApp(LiveUpdate, { platform: 'ios' });
+  const notices = [];
+  let held = 0;
+  await appReload({ g, notice: (t) => notices.push(t), holdPlay: () => held++ });
+  assert.ok(LiveUpdate.names().includes('setNextBundle'));
+  assert.ok(!LiveUpdate.names().includes('reload'));
+  assert.deepEqual(notices, [RESTART_TEXT]);
+  assert.equal(held, 0);
   assert.deepEqual(g.reloads, []);
 });
 
