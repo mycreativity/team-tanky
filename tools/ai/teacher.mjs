@@ -96,6 +96,7 @@ function buyChoice(f, calm, hqUp) {
 /** Issue #139: a Beetle to guard a Mule that has scrap to fetch, or to shell a seen enemy Badger (gun turret; a Hornet outranges it). */
 export function wantsMortar(f) {
   const n = f.mortars ?? f.own.mortar ?? 0;
+  if (KINDS.mortar.max && n >= KINDS.mortar.max) return false; // the kinds.js cap (the mask forbids more)
   return ((f.own.salvage ?? 0) > 0 && f.wrecks > 0 && n < MORTAR_ESCORT) || (!!f.foeBadgerSeen && n < MORTAR_SIEGE);
 }
 

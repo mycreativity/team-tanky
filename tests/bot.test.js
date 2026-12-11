@@ -782,3 +782,35 @@ test('Beetle: with a Mule out it escorts it, holding 15 to 25 m behind it', () =
   assert.ok(gap >= 15 - 3 && gap <= 25 + 3, `the Beetle holds ${gap.toFixed(1)} m from the Mule`);
   assert.ok(beetle.x < mule.x, 'on the Mule\'s home side (behind it)');
 });
+
+test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds where a seen Hornet reaches (range plus the full height bonus)', async () => {
+  const { pickSite } = await import('../src/sim/bot_build.js');
+  const { structureMaxHp } = await import('../src/sim/structures.js');
+  const place = (m, kind, prefer = 'front') => {
+    m.money[1] = 1e6;
+    const o = pickSite(m, 1, kind, prefer);
+    const r = orderPlace(m, 1, kind, o.x, o.z);
+    assert.ok(r.ok, `${kind} placed: ${r.reason}`);
+    const s = m.structures.find((k) => k.id === r.id);
+    s.built = 1; s.hp = structureMaxHp(s); s.seen = [true, true];
+    m.money[1] = 0;
+    return s;
+  };
+  const setup = () => staged([{ side: 0, kind: 'mortar', x: 150, z: 141 }, { side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 430, z: 141 }]);
+  // A Badger alone: the Beetle holds 50 to 58 m from it.
+  const m = setup(), beetle = m.tanks[0];
+  const badger = place(m, 'gunTurret');
+  const d = runBot(m, createBot(0, { seed: 4 }), 30, (mm) => { mm.tanks[1].path = null; }); // the spotter stands
+  const gap = Math.hypot(beetle.x - badger.x, beetle.z - badger.z);
+  assert.ok(d.stats.why['beetle-siege'] >= 1, JSON.stringify(d.stats.why));
+  assert.ok(gap >= 50 - 4 && gap <= 58 + 4, `${gap.toFixed(1)} m from the Badger`);
+  // A Hornet beside it: no siege hold within its reach.
+  const m2 = setup(), b2 = m2.tanks[0];
+  place(m2, 'gunTurret');
+  const hornet = place(m2, 'rocketTurret');
+  const reach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax);
+  let closest = Infinity;
+  const d2 = runBot(m2, createBot(0, { seed: 4 }), 30, (mm) => { mm.tanks[1].path = null; closest = Math.min(closest, Math.hypot(b2.x - hornet.x, b2.z - hornet.z)); });
+  assert.ok(!(d2.stats.why['beetle-siege'] > 0), `no siege inside a Hornet's reach: ${JSON.stringify(d2.stats.why)}`);
+  assert.ok(closest > reach, `${JSON.stringify(d2.stats.why)} ${JSON.stringify(m2.structures.map((k) => [k.kind, Math.round(k.x), Math.round(k.z)]))} the Beetle kept ${closest.toFixed(1)} m from the Hornet (reach ${reach.toFixed(1)} m)`);
+});
