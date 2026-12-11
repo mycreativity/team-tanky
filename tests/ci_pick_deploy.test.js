@@ -50,6 +50,21 @@ test('retries a commit whose ci deploy job failed or was skipped', () => {
   }
 });
 
+test('a ci deploy job skipped because a newer push cancelled the run is retried (Forgejo marks it success)', () => {
+  // Seen on 50ba5cc, 2026-12-11: `ci / deploy (push)` success, description "Has been skipped".
+  const commits = [sha(2), sha(1)];
+  const skipped = { ...ago(1, DEPLOY_CONTEXT, 'success'), description: 'Has been skipped' };
+  const statuses = { [sha(2)]: [...green, skipped] };
+  assert.equal(pick({ commits, statuses, live: sha(1) }).sha, sha(2));
+});
+
+test('a ci deploy that succeeded over 30 minutes ago while live is still older is retried', () => {
+  const commits = [sha(2), sha(1)];
+  const old = { ...ago(31, DEPLOY_CONTEXT, 'success'), description: 'Successful in 1s' };
+  const statuses = { [sha(2)]: [...green, old] };
+  assert.equal(pick({ commits, statuses, live: sha(1) }).sha, sha(2));
+});
+
 test('live outside the window: newest green of the window', () => {
   const commits = [sha(3), sha(2)];
   const statuses = { [sha(3)]: [st(TEST_CONTEXT, 'failure')], [sha(2)]: green };
