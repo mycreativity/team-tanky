@@ -1,0 +1,18 @@
+A 16:9 reference sheet for a 3D artist: six views of one small tracked battle tank for a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is both the style and the shape reference: it shows the big heavy tank of the game, the Bison. Match its painted, stylised-realistic rendering, its soft warm light from the right, its weathered blue-grey paint with olive-green stowage boxes and rust-brown dirt, its angular wedge-faced armour and its plain pale warm-grey background in every cell. Take the style, the paint and the family look from image 1, not its size.
+
+The vehicle: the little brother of the tank in image 1, a light tank about 5.5 metres long against the Bison's 7.5. Same angular wedge-faced turret and slab-sided hull, but shorter and a little taller in proportion, so it looks compact and sturdy, almost chunky. Four road wheels a side instead of seven, a shorter, thicker gun barrel with a plain muzzle, one small hatch and one short antenna on the turret, a single olive stowage box on the turret rear. Blank, unmarked plates everywhere.
+
+The cells, in reading order:
+1. three-quarter view from the front left, looking down at about 35 degrees;
+2. pure side view from the left;
+3. pure rear view;
+4. pure front view;
+5. straight from above, front to the left;
+6. three-quarter view from the rear right, looking down at about 35 degrees.
+Every cell shows the same vehicle, the same size, whole and centred, with its soft shadow on the ground.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

@@ -358,7 +358,8 @@ def _plates(geos):
 # moved by a light warp (`warp` metres) so no edge runs exactly along the hull's axes; each cell's hash picks a tone
 # by `share` (base, second, third: about 45 / 35 / 20 %). No islands inside islands: every cell is one tone. A model
 # holds only a few dozen cells, so the seed is picked per kind (a search over seeds 1-160, area-weighted on the
-# near model's painted faces) to land near those shares: heavy 44 / 35 / 21, light 45 / 35 / 19, artillery 46 / 35 / 19.
+# near model's painted faces) to land near those shares: heavy 44 / 35 / 21, light 45 / 35 / 19, artillery 46 / 35 / 19, mortar
+# 48 / 31 / 22.
 CAMO = {
     "tank_heavy": {"style": "bands", "cell": 1.75, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 71,
                    "turn": (0.62, 0.18, -0.1)},
@@ -366,6 +367,8 @@ CAMO = {
                    "turn": (-0.55, 0.22, 0.12)},
     "tank_artillery": {"style": "bands", "cell": 1.75, "stretch": 1.9, "warp": 0.1, "share": (0.45, 0.35), "seed": 117,
                        "turn": (0.48, -0.2, 0.16)},
+    "tank_mortar": {"style": "bands", "cell": 1.45, "stretch": 1.8, "warp": 0.1, "share": (0.45, 0.35), "seed": 93,
+                    "turn": (0.5, 0.2, -0.14)},
     # outside tanks.CAMO_KINDS (NO_CAMO): kept for the record, unused
     "tank_salvage": {"style": "blotch", "freq": 0.66, "warp": 0.5, "t2": 0.411, "t3": 0.406, "ring": 0.03, "seed": 97},
     "tank_buggy": {"style": "blotch", "freq": 0.9, "warp": 0.4, "t2": 0.286, "t3": 0.534, "ring": 0.03, "seed": 113},
@@ -748,8 +751,60 @@ def _arty_marks(p, n, part, texel):
     return NONE_G
 
 
+# the Beetle's front grille on the nose plate (tanks.MORT_GRILLE, a frame round it in the mesh): level slats every 7 cm
+MORT_GRILLES = [((2.885, 0.0, 1.32), (0.04, 0.9, 0.26), 0.07, 2, (1.0, 0.0, 0.0))]
+MORT_DECK = 1.36  # tanks.SPECS tank_mortar deck
+MORT_WALL = (-2.36, 0.95, 0.42, 1.2)  # the bed's side walls (tanks.MORT_WALL): x from, x to, height, outer face |y|
+
+
+def _mortar_marks(p, n, part, texel):
+    """The Beetle's G: the front grille (MORT_GRILLES); the doors (an outline over the lower and the upper cab side round the
+    slit, a handle); the hood's panel (an outline, a seam) and a chevron on its right half, pointing forward; the bed walls'
+    stakes and top rail; the tailgate's hinge and latches; seams on the deck; a bolt ring round the turntable's band (the
+    tube is fittings: no mask)."""
+    x, y, z = p.x, p.y, p.z
+    g = _grilles(p, n, texel, MORT_GRILLES)
+    if g is not None:
+        return g
+    w = 0.018
+    deck = MORT_DECK
+    if part == 0 and abs(n.y) > 0.6 and 1.0 < x < 1.95 and z > 1.27:  # the cab's sides: the doors
+        g = _hatch(x - 1.47, z - 1.8, 0.4, 0.5)
+        if g is not None:
+            return g
+        if abs(x - 1.8) < 0.05 and abs(z - 1.72) < 0.025:  # the handle
+            return RIM_G
+    if part == 0 and n.z > 0.85 and n.x > 0.05 and 2.42 < x < 2.82:  # the hood
+        g = _hatch(x - 2.61, y, 0.15, 0.85)
+        if g is not None:
+            return g
+        if _chevron(x - 2.61, y + 0.5, half=0.24, depth=0.12):
+            return SIGN_G
+    if part == 0 and n.z > 0.9 and abs(z - deck) < 0.01 and MORT_WALL[0] < x < MORT_WALL[1]:  # the deck: seams across it
+        for sx in (-1.62, -0.84, 0.72):
+            if abs(x - sx) < w:
+                return LINE_G
+    x0, x1, wh, wy = MORT_WALL
+    if part == 0 and abs(n.y) > 0.9 and abs(abs(y) - wy) < 0.01 and x0 < x < x1 and deck < z < deck + wh:  # the walls' sides
+        if abs(z - (deck + wh - 0.06)) < w:  # the top rail
+            return LINE_G
+        t = (x - x0) / ((x1 - x0) / 6)
+        if abs(t - round(t)) * (x1 - x0) / 6 < w and 0.2 < round(t) < 5.8:  # five stakes
+            return LINE_G
+    if part == 0 and n.x < -0.9 and x < x0 - 0.06 and z > deck - 0.03:  # the tailgate
+        if abs(z - (deck + 0.04)) < w:
+            return LINE_G
+        if abs(abs(y) - 0.95) < 0.05 and abs(z - (deck + 0.3)) < 0.04:  # the latches
+            return RIM_G
+    if part == 2 and abs(n.z) < 0.5 and texel < 0.045:  # the turntable's band: bolts every 15 degrees (near only)
+        a = math.atan2(y, x) / (math.pi / 12)
+        if abs(a - round(a)) < 0.12 and abs(z - (deck + 0.04)) < 0.015:
+            return BOLT_G
+    return NONE_G
+
+
 MARKS = {"tank_heavy": _heavy_marks, "tank_light": _light_marks, "tank_salvage": _salvage_marks, "tank_buggy": _buggy_marks,
-         "tank_artillery": _arty_marks}
+         "tank_mortar": _mortar_marks, "tank_artillery": _arty_marks}
 
 
 def _sharp_edges(geo):

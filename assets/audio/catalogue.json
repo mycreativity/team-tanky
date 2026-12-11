@@ -170,6 +170,66 @@
       ]
     },
     {
+      "id": "shot.mortar.a1",
+      "name": "Shot, Beetle: Mortar: a hollow thunk, the cannon pitched far down and muffled over a knock in a tube (qubodup, craigsmith) (variant 1)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_mortar",
+      "candidate": "a",
+      "file": "shot_mortar_a1.m4a",
+      "duration": 0.97,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a mortar truck (Beetle): a round leaving its tube"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
+      "id": "shot.mortar.a2",
+      "name": "Shot, Beetle: Mortar: a hollow thunk, the cannon pitched far down and muffled over a knock in a tube (qubodup, craigsmith) (variant 2)",
+      "group": "Combat",
+      "category": "shot",
+      "sound": "shot_mortar",
+      "candidate": "a",
+      "file": "shot_mortar_a2.m4a",
+      "duration": 0.97,
+      "bus": "effects",
+      "loop": false,
+      "used": true,
+      "usedBy": [
+        "shot by a mortar truck (Beetle): a round leaving its tube"
+      ],
+      "source": [
+        {
+          "title": "Cannon Shot",
+          "author": "qubodup",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/187767/"
+        },
+        {
+          "title": "S20-48 A squad firing 37mm anti tank guns.wav",
+          "author": "craigsmith",
+          "licence": "CC0 1.0",
+          "page": "https://freesound.org/s/675587/"
+        }
+      ]
+    },
+    {
       "id": "deploy.servo.a1",
       "name": "Scorpion unfolds or folds: Mech servo whirr and stomp, pitched down (Breviceps) (variant 1)",
       "group": "Combat",

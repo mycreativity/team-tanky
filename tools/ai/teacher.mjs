@@ -10,6 +10,10 @@
 // otherwise. Measured on island_03 (seeds 1-48, old opening, the teacher itself): saving for it from minute 4 with any army bought
 // 98-109 Scorpions and ended 0-2 duels by a base kill (8 without the Scorpion); buying only from spare money bought none above a
 // price of 300; this rule at 450 from minute 7 bought 33 with 8 base kills (seeds 49-96: 28 and 3, 6 without the Scorpion).
+// The Beetle (issue #139, schema version 3; bot.js drives it: it escorts a Mule, shells a seen turret, flees what comes too close): it
+// buys one when it has a Mule and scrap lies on the island and it has fewer than MORTAR_ESCORT Beetles (live or queued), or when an enemy
+// Badger (gun turret) has been seen and it has fewer than MORTAR_SIEGE; after the salvage tank, keeping the reserve; the first one only
+// once the Workshop saving is over (unless a Badger was seen).
 
 import { RULES } from '../../src/sim/rules.js';
 import { KINDS } from '../../src/sim/kinds.js';
@@ -29,6 +33,8 @@ const TURRET_AT = 300; // seconds into the match: turrets even without a Worksho
 const TURRET_HURT = RECENT; // seconds after a hit on its HQ (and after an enemy seen near it: bot_brain.js threat_recent) in which it builds turrets
 const TURRET_SEEN = 60; // seconds an enemy Bison seen keeps it choosing the rocket turret
 const RACK_RESERVE = 150000; // money left after buying the Rocket rack (150K)
+export const MORTAR_ESCORT = 2; // Beetles at most bought to guard the Mules (issue #139)
+export const MORTAR_SIEGE = 3; // Beetles at most once an enemy turret was seen
 
 /** The rule bot's macro choice for facts `f` (see the header). */
 export function teacher(f, mask) {
@@ -72,6 +78,9 @@ function buyChoice(f, calm, hqUp) {
     if (want && !rush && own === 0 && now < SALVAGE_AFTER) return null;
     if (want && !rush) return canAfford(free, 'salvage') ? 'salvage' : null;
   }
+  const reserveNow = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
+  // Issue #139: the first Beetle waits for the Workshop saving (F2), unless an enemy Badger was seen.
+  if (!rush && wantsMortar(f) && !(saving && (f.mortars ?? f.own.mortar ?? 0) === 0 && !f.foeBadgerSeen) && canAfford(money - reserveNow, 'mortar')) return 'mortar';
   const buggies = f.own.buggy ?? 0;
   if (!rush && !saving && calm && f.everSalvage && buggies < (f.combat >= STRIKE_MIN ? BUGGY_MAX : 1) && now >= f.buggyAt && canAfford(free, 'buggy')) return 'buggy';
   const heavies = f.own.heavy ?? 0, lights = f.own.light ?? 0;
@@ -82,6 +91,13 @@ function buyChoice(f, calm, hqUp) {
   if (kind === 'heavy' && !rush && holdForScorpion(f, calm)) return null;
   const reserve = (f.combat && now >= RESERVE_AFTER ? RESERVE : 0) + f.owed;
   return canAfford(money - reserve, kind) ? kind : null;
+}
+
+/** Issue #139: a Beetle to guard a Mule that has scrap to fetch, or to shell a seen enemy Badger (gun turret; a Hornet outranges it). */
+export function wantsMortar(f) {
+  const n = f.mortars ?? f.own.mortar ?? 0;
+  if (KINDS.mortar.max && n >= KINDS.mortar.max) return false; // the kinds.js cap (the mask forbids more)
+  return ((f.own.salvage ?? 0) > 0 && f.wrecks > 0 && n < MORTAR_ESCORT) || (!!f.foeBadgerSeen && n < MORTAR_SIEGE);
 }
 
 /** The Scorpion takes the place of the next Bison (see the header): a level-2 Workshop, a Hare, no Scorpion, from UPGRADE_AT, calm,

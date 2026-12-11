@@ -22,13 +22,14 @@ const SHARE = { min: 0, max: 1 };
 const COUNT = { min: 1, integer: true };
 
 const GUN_TANK = { hp: POS, speedFactor: POS, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, bodyRadius: POS, turretRate: POS, muzzleForward: NONNEG, muzzleHeight: NONNEG, crater: NONNEG, uphillK: NONNEG, waterFactor: POS };
+const MORTAR_FIELDS = new Set(['minRange', 'arc', 'splash', 'splashShare', 'buildingShare', 'revealTime']);
 const NO_GUN = { min: 0, max: 0 }; // the salvage tank has no gun: its gun numbers stay exactly 0
 
 export const LIMITS = {
   ...Object.fromEntries(UNIT_KINDS.filter((k) => KINDS[k].gun).flatMap((k) => Object.entries(GUN_TANK).map(([f, l]) => [`${k}.${f}`, l]))),
   ...Object.fromEntries(Object.entries({ hp: POS, speedFactor: POS, range: NO_GUN, damage: NO_GUN, reload: NO_GUN, shellSpeed: NO_GUN, bodyRadius: POS, turretRate: POS, crater: NO_GUN, uphillK: NONNEG, waterFactor: POS,
     towSpeedFactor: POS, deliverRadius: POS, ownShare: SHARE, enemyShare: SHARE, dangerRange: NONNEG, pickupSlack: NONNEG, skipTime: NONNEG, hookReach: NONNEG, pushSpeed: POS, pushSlow: { min: 0, max: 1, exclusiveMin: true }, liftTime: { min: 0.5 } }).map(([f, l]) => [`salvage.${f}`, l])),
-  ...Object.fromEntries(Object.entries({ minRange: NONNEG, volley: COUNT, rackVolley: COUNT, volleyGap: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, revealTime: NONNEG }).map(([f, l]) => [`artillery.${f}`, l])),
+  ...Object.fromEntries(Object.entries({ minRange: NONNEG, volley: COUNT, rackVolley: COUNT, volleyGap: NONNEG, arc: { min: 0, max: 1 }, spreadBase: NONNEG, spreadPerM: NONNEG, splash: NONNEG, splashShare: SHARE, buildingShare: SHARE, deployTime: NONNEG, foldTime: NONNEG, revealTime: NONNEG }).flatMap(([f, l]) => [`artillery.${f}`, ...(MORTAR_FIELDS.has(f) ? [`mortar.${f}`] : [])].map((key) => [key, l]))), // the Beetle shares the indirect-fire limits of the fields it has
   damageSlow: SHARE, damageReload: { min: 0, max: 5 }, 'damageSmoke.wisp': SHARE, 'damageSmoke.thick': SHARE,
   reloadJitter: SHARE, uphillMin: SHARE, heightBonusPerMetre: NONNEG, heightBonusMax: NONNEG, chaseLeash: NONNEG, treeCover: SHARE, splashFriendly: SHARE, movingDodge: SHARE, dodgeSpeed: POS,
   matchTime: POS, 'duelStart.light': { min: 0, integer: true }, 'duelStart.heavy': { min: 0, integer: true },
@@ -41,11 +42,11 @@ export const LIMITS = {
   ...Object.fromEntries(['gunTurret', 'rocketTurret'].flatMap((k) => Object.entries({ hp: POS, cost: POS, buildTime: { min: 0.5 }, range: POS, damage: NONNEG, reload: { min: 0.1 }, shellSpeed: POS, turretRate: POS, muzzleHeight: NONNEG, crater: NONNEG }).map(([f, l]) => [`structure.${k}.${f}`, l]))),
   'structure.rocketTurret.minRange': NONNEG, 'structure.rocketTurret.arc': { min: 0, max: 1 }, 'structure.rocketTurret.splash': NONNEG, 'structure.rocketTurret.splashShare': SHARE,
   turretCap: { min: 0, integer: true }, 'vision.gunTurret': NONNEG, 'vision.rocketTurret': NONNEG,
-  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.artillery': NONNEG, 'vision.base': NONNEG, 'vision.workshop': NONNEG,
+  'vision.light': NONNEG, 'vision.heavy': NONNEG, 'vision.salvage': NONNEG, 'vision.buggy': NONNEG, 'vision.mortar': NONNEG, 'vision.artillery': NONNEG, 'vision.base': NONNEG, 'vision.workshop': NONNEG,
   'hq.hp': POS, 'hq.defence.range': POS, 'hq.defence.damage': NONNEG, 'hq.defence.reload': { min: 0.1 }, 'hq.defence.muzzleHeight': NONNEG, 'hq.defence.shellSpeed': POS, 'hq.defence.crater': NONNEG, 'hq.defence.arc': { min: 0, max: 1 },
   'scrap.heap': NONNEG, 'scrap.car': NONNEG, 'scrap.bars': NONNEG, 'scrapRadius.heap': POS, 'scrapRadius.car': POS, 'scrapRadius.bars': POS,
-  income: NONNEG, incomeEnd: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS, 'cost.artillery': POS, // money: whole numbers (below)
-  unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, buildQueueMax: COUNT,
+  income: NONNEG, incomeEnd: NONNEG, startMoney: NONNEG, 'cost.light': POS, 'cost.heavy': POS, 'cost.salvage': POS, 'cost.buggy': POS, 'cost.mortar': POS, 'cost.artillery': POS, // money: whole numbers (below)
+  unitCap: COUNT, 'buildTime.light': { min: 0.5 }, 'buildTime.salvage': { min: 0.5 }, 'buildTime.heavy': { min: 0.5 }, 'buildTime.buggy': { min: 0.5 }, 'buildTime.mortar': { min: 0.5 }, 'buildTime.artillery': { min: 0.5 }, buildQueueMax: COUNT,
   'repair.rate': POS, 'repair.costShare': { min: 0, max: 0.95 },
   doorTime: POS, exitSpeed: POS, abandonTime: POS,
   'bot.easy': { min: 0.05, max: 10 }, 'bot.normal': { min: 0.05, max: 10 }, 'bot.hard': { min: 0.05, max: 10 },

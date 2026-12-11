@@ -1,0 +1,18 @@
+A 16:9 reference sheet for a 3D artist: six views of one small military mortar carrier for a stylised real-time tank strategy game, laid out as 3 columns and 2 rows of equal cells.
+
+Image 1 is the style reference: match its painted, stylised-realistic rendering, its soft warm light from the right, its weathered blue-grey paint with olive-green stowage boxes and rust-brown dirt, and its plain pale warm-grey background in every cell. Take only the style, the paint and the cell layout from image 1, not the vehicle.
+
+The vehicle: a compact four-wheeled armoured truck, about 5.5 metres long, clearly smaller and squatter than the eight-wheeled vehicle in image 1. A short armoured cab at the front with narrow slit windows, and an open flat cargo bed behind it with low hinged side walls. On a round turntable in the middle of the bed stands one short, very fat smooth mortar tube on a simple baseplate and bipod, raised steeply to about 60 degrees, its muzzle pointing forward over the cab. Around the tube: two racks of stubby round mortar bombs and a couple of olive ammunition crates. Four big off-road tyres. Blank, unmarked plates everywhere.
+
+The cells, in reading order:
+1. three-quarter view from the front left, looking down at about 35 degrees;
+2. pure side view from the left;
+3. pure rear view, the open bed and the tube visible from behind;
+4. pure front view;
+5. straight from above, front to the left;
+6. three-quarter view from the rear right, looking down at about 35 degrees.
+Every cell shows the same vehicle, the same size, whole and centred, with its soft shadow on the ground.
+
+The cells are separated by flat pure magenta (#FF00FF) gutters about 12 pixels wide, with a magenta margin round the outside. Nothing crosses a gutter. No pink or magenta anywhere inside a cell.
+
+No text, no lettering, no numbers, no logos, no insignia, no flags, no watermark, no interface, no border.

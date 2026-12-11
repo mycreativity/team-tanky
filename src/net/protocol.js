@@ -121,7 +121,7 @@
 //            target and whether the tank sees it (combat.js; the ring is dashed while false); a Scorpion's also
 //            `reload` (seconds left, 1/100) and `fire` ({x, z} of its pending fire order, or null): own only, never the enemy's
 //   wrecks   [id, side, kind, x, z, heading, turret] per destroyed tank (not the ones in tow: they ride in their tank's tuple)
-//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash] per shell in flight: it
+//   shells   [id, fromX, fromY, fromZ, toX, toY, toZ, t0, flight, arc, splash, lob] (lob: 1 for a Beetle shell lobbed over cover, else 0) per shell in flight: it
 //            leaves `from` at match time t0 and lands at `to` after `flight` seconds
 //   soot     [x, z, r] per permanent explosion mark (src/sim/hq.js addSoot), rounded to 1/1000; the
 //            'soot' event passes through roundDeep
@@ -182,9 +182,10 @@ import { eventVisibleTo, maskEvent, seesTank, visibleTo } from '../sim/vision.js
  * decision of 9 December 2026): a fire order at fogged ground is refused 'fog' and a pending one dropped with the event 'fireLost';
  * a page of 3 would aim anywhere and not say why, so it reloads. 5 (issue #114): a snap carries routes, structures and build queues
  * only when they changed, and a full may hold only the stamps from `stamps.from` on (after a backed-up connection); a page of 4
- * would show no buildings after the first snap without them and an empty track log after such a full.
+ * would show no buildings after the first snap without them and an empty track log after such a full. 6 (issue #139): the shell
+ * tuple ends with the `lob` flag (a Beetle's mortar round); a page of 5 would draw it as a rocket.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 export const MAX_MESSAGE_BYTES = 4096; // longest client message; the server drops longer ones
 export const MAX_IDS = 32; // tank ids in one order at most
@@ -301,7 +302,7 @@ function thin(path) {
 }
 
 function shellTuple(s) {
-  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0)];
+  return [s.id, r2(s.from.x), r2(s.from.y), r2(s.from.z), r2(s.to.x), r2(s.to.y), r2(s.to.z), r3(s.t0), r3(s.flight), r2(s.arc ?? 0), r2(s.splash ?? 0), s.lob ? 1 : 0];
 }
 
 /** The shells in flight the `side` may see: either end in its vision (src/sim/vision.js). */
@@ -510,7 +511,7 @@ export function decodeTank(a) {
 }
 
 function decodeShell(a) {
-  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0 };
+  return { id: a[0], from: { x: a[1], y: a[2], z: a[3] }, to: { x: a[4], y: a[5], z: a[6] }, t0: a[7], flight: a[8], arc: a[9] ?? 0, splash: a[10] ?? 0, lob: a[11] === 1 };
 }
 
 const decodeWreck = (a) => ({ id: a[0], side: a[1], kind: a[2], x: a[3], z: a[4], heading: a[5], turret: a[6] });

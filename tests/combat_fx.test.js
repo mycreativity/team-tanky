@@ -438,3 +438,139 @@ test('backblast (story 01): a Scorpion launch throws dust behind the muzzle, bac
   setThin(phone, viewThin(40, low.thinFloor));
   assert.ok(emitBackblast(phone, 0, 0, 0, 1, 0, rand) < n, 'fewer puffs on the phone preset, zoomed in');
 });
+
+// ---- Issue #143: the Beetle's mortar rounds do not look like rockets
+const lanePuffs = (fx, pool, lane) => laneCount(fx[pool], lane);
+const rocketShell = { id: 1, from: { x: 0, y: 2, z: 0 }, to: { x: 60, y: 0, z: 0 }, t0: 0, flight: 2, arc: 36 };
+const lobShell = { ...rocketShell, id: 2, lob: true };
+
+test('#143 rocketTrail: a lob shell sheds no trail and no exhaust flame; a rocket still does', async () => {
+  const { emitRocketTrail } = await import('../src/render/combat_fx.js');
+  const rand = mulberry32(3), head = {}, prev = {};
+  tracerAt(rocketShell, 1, 1, head); tracerAt(rocketShell, 0.98, 1, prev);
+  const lob = createFx();
+  assert.equal(emitRocketTrail(lob, lobShell, head, prev, 4, 0, rand), 0);
+  assert.equal(lanePuffs(lob, 'matte', 'trail') + lanePuffs(lob, 'glow', 'flash'), 0, 'no trail or flash particles for a lob shell');
+  const rocket = createFx();
+  assert.ok(emitRocketTrail(rocket, rocketShell, head, prev, 4, 0, rand) > 0);
+  assert.equal(lanePuffs(rocket, 'matte', 'trail'), 4);
+  assert.equal(lanePuffs(rocket, 'glow', 'flash'), 1);
+});
+
+const shotEvent = (id, extra = {}) => ({ type: 'shot', id, shell: 9, x: 10, y: 3, z: 20, to: { x: 50, y: 0, z: 20 }, flight: 2, arc: 0, ...extra });
+const flat = () => 0;
+
+test('#143 a Beetle shot: a small flame up along the tube and a grey puff, no backblast and no cannon smoke', async () => {
+  const { emitShotEvent, MORTAR_SHOT } = await import('../src/render/combat_fx.js');
+  const fx = createFx(), rand = mulberry32(4);
+  emitShotEvent(fx, shotEvent(5, { lob: true, arc: 24 }), 'mortar', null, flat, rand);
+  assert.equal(lanePuffs(fx, 'matte', 'dust'), 0, 'no backblast');
+  assert.equal(lanePuffs(fx, 'matte', 'muzzle'), 0, 'no cannon smoke pushed forward');
+  assert.equal(lanePuffs(fx, 'matte', 'puff'), MORTAR_SHOT.puffs);
+  const l = fx.glow.lanes.flash, g = fx.glow;
+  const n = lanePuffs(fx, 'glow', 'flash');
+  assert.ok(n > 0, 'a flame');
+  // Up along the tube (the shell's launch direction), and smaller than a cannon's flash.
+  const cannon = createFx();
+  emitShot(cannon, 10, 3, 20, 1, 0, false, 0, mulberry32(4));
+  for (let i = l.start; i < l.start + n; i++) {
+    assert.ok(g.y[i] > 3, 'above the mouth');
+    assert.ok(g.vy[i] > Math.abs(g.vx[i]), 'pointing up more than along');
+    assert.ok(g.size[i] < cannon.glow.size[l.start], 'smaller than a cannon flash');
+  }
+  // The puff rises and hangs one to two seconds.
+  const p = fx.matte, pl = p.lanes.puff;
+  for (let i = pl.start; i < pl.start + MORTAR_SHOT.puffs; i++) { assert.ok(p.vy[i] > 0); assert.ok(p.life[i] >= 1.2 && p.life[i] <= 2.0, `life ${p.life[i]}`); }
+});
+
+test('#143 a Scorpion launch still throws its backblast; a lob shell lands in an earth burst without fire', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  const fx = createFx();
+  emitShotEvent(fx, shotEvent(6, { arc: 24 }), 'artillery', null, flat, mulberry32(5));
+  assert.ok(lanePuffs(fx, 'matte', 'dust') > 0);
+  assert.equal(countOf('lob', 'fire'), 0, 'no fireball');
+  assert.ok(countOf('lob', 'earth') + countOf('lob', 'dirt') > countOf('ground', 'earth') + countOf('ground', 'dirt'), 'more earth than a cannon miss');
+  assert.ok(COLUMN.lob, 'a dust column');
+  const b = createFx();
+  emitBlast(b, 'lob', 0, 0, 0, 0, mulberry32(6));
+  assert.equal(laneCount(b.matte, 'fire'), 0);
+});
+
+test('#143 the mortar puff is counted by the preset and the view thin (phones get fewer), never none', async () => {
+  const { emitMortarShot, MORTAR_SHOT } = await import('../src/render/combat_fx.js');
+  const e = shotEvent(5, { lob: true, arc: 24 });
+  const full = createFx();
+  assert.equal(emitMortarShot(full, e, 0, mulberry32(1)), MORTAR_SHOT.puffs);
+  const phone = createFx({ scale: FX_PRESET.low.scale });
+  setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
+  const n = emitMortarShot(phone, e, 0, mulberry32(1));
+  assert.ok(n >= 1 && n < MORTAR_SHOT.puffs, `${n} puffs on a zoomed-in phone`);
+});
+
+// ---- Issue #146: Bison, Jackal (and the Lynx to come) leave a small grey smoke wisp after the flash, the same for all three
+const puffSlots = (fx) => { const p = fx.matte, l = p.lanes.puff, out = []; for (let i = l.start; i < l.start + l.size; i++) if (p.kind[i] >= 0) out.push([p.size[i], p.life[i], p.vx[i], p.vy[i], p.vz[i], p.y[i]]); return out; };
+
+test('#146 a Bison and a Jackal shot leave the same lingering smoke wisp; their flash stays', async () => {
+  const { emitShotEvent, SHOT_SMOKE } = await import('../src/render/combat_fx.js');
+  assert.ok(SHOT_SMOKE.kinds.has('heavy') && SHOT_SMOKE.kinds.has('light') && SHOT_SMOKE.kinds.has('lynx'));
+  const bison = createFx(), jackal = createFx();
+  emitShotEvent(bison, shotEvent(5), 'heavy', null, flat, mulberry32(9));
+  emitShotEvent(jackal, shotEvent(5), 'light', null, flat, mulberry32(9));
+  const b = puffSlots(bison), j = puffSlots(jackal);
+  assert.equal(b.length, SHOT_SMOKE.puffs);
+  // Same size and timing: only the flash (drawn before, its own random draws) may differ, so compare the puffs' own numbers by shape.
+  assert.equal(j.length, b.length);
+  assert.deepEqual(j, b, 'the same seed gives the very same wisp for a Bison and a Jackal');
+  for (const w of [...b, ...j]) {
+    assert.ok(w[1] >= 1.2 && w[1] <= 2.0, 'lingers one to two seconds');
+    assert.ok(w[3] > 0, 'drifts up');
+    assert.ok(w[0] >= SPEC.puff.size[0] * SHOT_SMOKE.size * 0.85 - 1e-9 && w[0] <= SPEC.puff.size[1] * SHOT_SMOKE.size * 1.15 + 1e-9, 'one size for all');
+  }
+  assert.ok(laneCount(bison.glow, 'flash') > 0 && laneCount(jackal.glow, 'flash') > 0, 'the muzzle flash stays');
+});
+
+test('#146 the wisp itself is the same for every tank: one emitter, no per-kind scale', async () => {
+  const { emitShotSmoke } = await import('../src/render/combat_fx.js');
+  const a = createFx(), c = createFx();
+  emitShotSmoke(a, 10, 3, 20, 1, 0, 0, mulberry32(2));
+  emitShotSmoke(c, 10, 3, 20, 1, 0, 0, mulberry32(2));
+  assert.deepEqual(puffSlots(a), puffSlots(c));
+  assert.equal(emitShotSmoke.length, 8, 'no kind or scale argument');
+});
+
+test('#146 no wisp for a Hare, a gun turret, a rocket turret or a Scorpion', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  for (const kind of ['buggy', 'gunTurret', 'rocketTurret', 'artillery']) {
+    const fx = createFx();
+    emitShotEvent(fx, shotEvent(5), kind, null, flat, mulberry32(3));
+    assert.equal(laneCount(fx.matte, 'puff'), 0, kind);
+  }
+});
+
+test('#146 the wisp count respects the preset and the view thin, never none', async () => {
+  const { emitShotSmoke, SHOT_SMOKE } = await import('../src/render/combat_fx.js');
+  const full = createFx();
+  assert.equal(emitShotSmoke(full, 0, 2, 0, 1, 0, 0, mulberry32(1)), SHOT_SMOKE.puffs);
+  const phone = createFx({ scale: FX_PRESET.low.scale });
+  setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
+  const n = emitShotSmoke(phone, 0, 2, 0, 1, 0, 0, mulberry32(1));
+  assert.ok(n >= 1 && n < SHOT_SMOKE.puffs, `${n} on a zoomed-in phone`);
+});
+
+test('#146 a Bison and a Jackal shot spawn the same flash and forward smoke (owner: the same for all three); turrets and the mg unchanged', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  const slots = (fx, pool, lane) => { const p = fx[pool], l = p.lanes[lane], out = []; for (let i = l.start; i < l.start + l.size; i++) if (p.kind[i] >= 0) out.push([p.x[i], p.y[i], p.z[i], p.size[i], p.vx[i], p.vy[i], p.vz[i]]); return out; };
+  const bison = createFx(), jackal = createFx();
+  emitShotEvent(bison, shotEvent(5), 'heavy', null, flat, mulberry32(11));
+  emitShotEvent(jackal, shotEvent(5), 'light', null, flat, mulberry32(11));
+  assert.equal(slots(bison, 'glow', 'flash').length, 3);
+  assert.deepEqual(slots(bison, 'glow', 'flash'), slots(jackal, 'glow', 'flash'));
+  assert.deepEqual(slots(bison, 'matte', 'muzzle'), slots(jackal, 'matte', 'muzzle'));
+  // The gun turret keeps the heavy gun's bigger flash, the Hare its small one.
+  const turret = createFx(), plain = createFx(), hare = createFx();
+  emitShotEvent(turret, shotEvent(5), 'gunTurret', null, flat, mulberry32(11));
+  emitShot(plain, 10, 3, 20, 1, 0, true, 0, mulberry32(11));
+  assert.deepEqual(slots(turret, 'glow', 'flash'), slots(plain, 'glow', 'flash'));
+  emitShotEvent(hare, shotEvent(5), 'buggy', null, flat, mulberry32(11));
+  assert.ok(slots(hare, 'glow', 'flash')[0][3] < slots(jackal, 'glow', 'flash')[0][3]);
+});

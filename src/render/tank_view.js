@@ -102,7 +102,7 @@ import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { GROUND_COLORS, TERRAIN_GLSL } from './terrain_view.js';
-import { tankPose, towedPose } from './tank_pose.js';
+import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
@@ -169,7 +169,7 @@ const BLOB_FADE_S = 0.6;
 // Models
 
 // metres: stand-in boxes (hull length, width and height, gun or jib length) and the size fallback
-const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
+const HULL_DIMS = { light: { L: 5.6, W: 3.0, H: 1.2, gun: 3 }, heavy: { L: 7.2, W: 3.7, H: 1.5, gun: 4.5 }, salvage: { L: 6.2, W: 3.2, H: 1.2, gun: 3.4 }, buggy: { L: 3.6, W: 2.0, H: 0.9, gun: 1.2 }, mortar: { L: 5.5, W: 2.6, H: 0.9, gun: 1.9 }, artillery: { L: 7.0, W: 3.0, H: 1.2, gun: 2.7 } };
 
 /** The model names a tank view needs: near and far for every kind, and the neutral scrap's (scrap_heap, scrap_car, scrap_bars: one model each, tools/blender/kit/scrap.py). */
 export function tankModelNames() {
@@ -177,7 +177,7 @@ export function tankModelNames() {
 }
 
 /** The masks there are (tools/blender/kit/paint_mask.py, assets/models/<name>.png): `tank_<kind>_mask` for the kinds with one. */
-const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'artillery'];
+const MASKED_KINDS = ['light', 'heavy', 'salvage', 'buggy', 'mortar', 'artillery'];
 export function tankMaskNames() {
   return MASKED_KINDS.filter((k) => KINDS.includes(k)).map((k) => `tank_${k}_mask`);
 }
@@ -1385,7 +1385,7 @@ export function createTankView(stage, level, models, opts = {}) {
     return {
       id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
-      removeMover: null, occ: 0,
+      removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: burnt ? (kit.scrap ? SCRAP_CHAR : 1) : 0, fade: 1, memory: 0,
@@ -1425,6 +1425,7 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
+    const wall = performance.now() / 1000; // a Beetle's recoil dip runs on the wall clock (view only)
     const seen = _seen; // reused
     seen.clear();
     for (const u of units) {
@@ -1434,7 +1435,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t && (t.side !== u.side || t.kind !== u.kind)) { disposeTank(t); t = null; }
       if (!t) { t = buildTank(u); tanks.set(u.id, t); }
       const pose = tankPose(u, alpha, heightAt, t.size, _pose);
-      t.lod.position.set(pose.x, pose.y, pose.z);
+      t.lod.position.set(pose.x, pose.y - (t.shotAt ? recoilDip(wall - t.shotAt) : 0), pose.z); // the pools take the dip from the lod's matrix
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
@@ -1535,11 +1536,16 @@ export function createTankView(stage, level, models, opts = {}) {
     sootMap.value.needsUpdate = true;
     t.sootN++;
   }
-  /** The 'hit' events of `events` that struck a live tank leave their soot marks. */
+  let recoilUntil = 0; // wall time (s) until which a Beetle's recoil dip runs (animating)
+  /** The 'hit' events of `events` that struck a live tank leave their soot marks; a Beetle's shot (lob, #143) dips the truck. */
   function onHits(events) {
     for (let k = 0; k < events.length; k++) {
       const e = events[k];
       if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
+      else if (e.type === 'shot' && e.lob) {
+        const t = tanks.get(e.id);
+        if (t) { t.shotAt = performance.now() / 1000; recoilUntil = t.shotAt + RECOIL_DIP.time; }
+      }
     }
   }
   /** Cleans tank `id` of soot (it was repaired). */
@@ -1844,8 +1850,8 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       return t ? t.drawn : null;
     },
-    /** True while a mark animates (the page keeps drawing). */
-    get animating() { return orders.length > 0; },
+    /** True while a mark animates or a Beetle dips from its recoil (the page keeps drawing). */
+    get animating() { return orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
     dispose() {
       for (const t of tanks.values()) disposeTank(t);

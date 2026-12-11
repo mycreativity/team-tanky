@@ -30,8 +30,8 @@ function setup() {
   return env;
 }
 
-test('PROTOCOL_VERSION is 5 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change); a hello without v is protocol 1', () => {
-  assert.equal(PROTOCOL_VERSION, 5);
+test('PROTOCOL_VERSION is 6 (2: money x1000; 3: the Scorpion and the serial in the tank tuple; 4: story 01, fire only at seen ground; 5: issue #114, snaps send routes, structures and build queues only on a change; 6: issue #139, the lob flag in the shell tuple); a hello without v is protocol 1', () => {
+  assert.equal(PROTOCOL_VERSION, 6);
   assert.equal(parseClientMessage('{"type":"hello"}').v, 1);
   assert.equal(parseClientMessage('{"type":"hello","v":2}').v, 2);
   assert.equal(parseClientMessage('{"type":"hello","v":"2"}').v, 1);

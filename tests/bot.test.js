@@ -138,7 +138,7 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // The per-side check: each side wins at least a third of the 48 (at a fair 50 % a side falls below that about 1 time in 100).
   // On the old level the model won 36 / 12 here, which fails it.
   // Issue #32 (money x1000, income 2500, the model retrained): the teacher 19 / 29 with 9 (TEACHER_BASE unchanged, BOT_TEACHER=1), the model 18 / 30 with 8.
-  const OLD_BASE = 7, SLACK = 3; // the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
+  // Before #145: OLD_BASE 7, SLACK 3; the old rule bot on seeds 1-48 (old opening, the story 17 level): wins 20 / 28, 7 by destruction
   // Issue #90 (income rising from 2.5K/s to 4K/s over the 15 minutes; the model not retrained, it reads money and time as before):
   // the teacher 19 / 29 with 13 base wins (TEACHER_BASE raised from 9), the model 19 / 29 with 12. With the game's opening (not this
   // test's), seeds 1-144: the model 66 / 78 with 38 base wins (before: 66 / 78 with 27), the teacher 61 / 82 with 42 (61 / 83 with 27).
@@ -146,14 +146,22 @@ test('bot against bot on island_03 (the level played): duels end by a base kill 
   // retrained schema-2 model 21 / 27 with 10. Owner (10 December 2026): two values, the bar unchanged. TEACHER_BASE is what the
   // teacher measures now (BOT_TEACHER=1 checks it); MODEL_BASE_BAR keeps #90's bar (its teacher 13, minus SLACK) so the bar is not
   // lowered by the teacher's drop.
-  const TEACHER_BASE = 7; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion): wins 17 / 31, 7 by destruction
+  // Issue #139 (#145, schema version 3, the Beetle): the teacher with the Beetle (tools/ai/teacher.mjs, bot.js beetleStep) gets 1 base
+  // win (47 by damage; without the Beetle, the same code, 8); the retrained model 1 as well. The Beetles shell every raid on the base
+  // and the Mules' escorts, so strikes rarely end a base.
+  // Fix round 1 (F2 the first Beetle after the Workshop saving, F3 siege only Badgers): the teacher still 1, the model 1; even one Beetle a
+  // side (KINDS.mortar.max 1) leaves the teacher at 2 / 1 base wins on seeds 1-48 / 49-96 (without Beetles 8 / 10).
+  const TEACHER_BASE = 1; // the teacher on seeds 1-48 (old opening, the story 17 level, #90's income, with the Scorpion and the Beetle): 1 by destruction
   // Owner (10 December 2026, issue #93): the same model and seeds give 10 base wins on the arm64 laptop but 9 on the x86 CI
   // runner (22 / 26), so the bar is 9 for now; #93 retrains for margin on both platforms and restores 13 - SLACK.
   // Issue #138 (unitCap 20): the model, trained at a cap of 8 (it reads unit_room), now gets 8 base wins on the arm64 laptop (10 before); x86 CI reads about one lower, so the bar is 7 until #93 retrains it at the new cap.
-  const MODEL_BASE_BAR = 13 - SLACK - 3; // #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
+  // Before #145: MODEL_BASE_BAR = 13 - SLACK - 3: #90's teacher (13 base wins, without the Scorpion) minus SLACK, minus 3 until #93
+  // Owner decision (11 December 2026, option 1 on #145): with the Beetle the game is more defensive, so the bar is re-baselined to what
+  // the shipped schema-3 model measures: 1 base kill of 48 on the arm64 laptop (19 / 29) and 1 in the x86 CI image (20 / 28). The old
+  // OLD_BASE - SLACK check (4) is dropped with it. The fairness check below stays. The Lynx retrain (schema 4, #152) measures it again.
+  const MODEL_BASE_BAR = 1;
   const model = botMatches(level, N, 'island_03 model');
   const base = (r) => r.reasons.base ?? 0;
-  assert.ok(base(model) >= OLD_BASE - SLACK, `every building still falls often: ${base(model)} of ${N}, the old rule bot ${OLD_BASE} (${JSON.stringify(model.reasons)})`);
   assert.ok(base(model) >= MODEL_BASE_BAR, `the model no worse than the bar: ${base(model)} vs ${MODEL_BASE_BAR} (teacher now ${TEACHER_BASE})`);
   assert.ok(model.wins[0] >= N / 3 && model.wins[1] >= N / 3, `neither side wins much more than the other: ${model.wins[0]} / ${model.wins[1]}`);
   if (process.env.BOT_TEACHER) assert.equal(base(botMatches(level, N, 'island_03 teacher', TEACH)), TEACHER_BASE, 'the stored teacher result is current');
@@ -736,4 +744,78 @@ test('repair money: what the tank in the repair bay still costs stays out of the
   };
   assert.equal(think(false)?.kind, 'light', 'control: it buys with 160');
   assert.equal(think(true), undefined, 'the repair is owed first');
+});
+
+// Issue #139 (the Beetle, schema version 3): the teacher buys it to guard its Mules, and bot.js drives it (the model has no driving).
+test('Beetle: a teacher run on the fixture with a Mule out buys a Beetle, the first only after its Workshop is placed (F2, no Badger seen), within 2 minutes of it', () => {
+  // The fixture has no neutral scrap: a scrapyard in the middle, so the Mule has something to fetch ("scrap left on the island").
+  const yard = { ...fixture, scrap: [['heap', 240, 130], ['car', 236, 152], ['bars', 246, 141]].map(([kind, x, z]) => ({ kind, x, z, heading: 0 })) };
+  for (const seed of [1, 2]) {
+    const muleAt = [Infinity, Infinity];
+    const { logs, events } = duel(yard, seed, { maxTime: 400, botOpts: TEACH, onStep: (m) => {
+      for (const t of m.tanks) if (t.kind === 'salvage' && t.hp > 0 && !(t.exit && !t.exit.arrived)) muleAt[t.side] = Math.min(muleAt[t.side], m.time);
+    } });
+    for (const s of [0, 1]) {
+      const buy = logs[s].find((l) => l.order.type === 'buy' && l.order.kind === 'mortar');
+      assert.ok(muleAt[s] < 180, `seed ${seed} side ${s}: a Mule is out`);
+      const ws = events.find((e) => e.type === 'placed' && e.side === s && e.kind === 'workshop');
+      console.log(`# seed ${seed} side ${s}: Mule out ${muleAt[s].toFixed(0)} s, Workshop placed ${ws?.time.toFixed(0)} s, first Beetle ${buy?.time.toFixed(0)} s`);
+      assert.ok(buy && buy.time > muleAt[s], `seed ${seed} side ${s}: a Beetle bought after its Mule came out`);
+      assert.ok(ws && buy.time > ws.time && buy.time <= ws.time + 120, `seed ${seed} side ${s}: the first Beetle after the Workshop saving, within 120 s of it`);
+    }
+  }
+});
+
+test('Beetle: a bot Beetle near an enemy Hare at 10 m drives away (never holds inside its minRange)', () => {
+  for (let seed = 1; seed <= 3; seed++) {
+    const m = staged([{ side: 0, kind: 'mortar', x: 200, z: 141 }, { side: 1, kind: 'buggy', x: 210, z: 141 }], seed);
+    const [beetle, hare] = m.tanks;
+    const from = { x: hare.x, z: hare.z };
+    const d = runBot(m, createBot(0, { seed }), 8);
+    assert.ok(d.stats.why['beetle-flee'] >= 1, `seed ${seed}: a flee order (${JSON.stringify(d.stats.why)})`);
+    const away = Math.hypot(beetle.x - from.x, beetle.z - from.z);
+    assert.ok(beetle.hp <= 0 || away > 10 + 8, `seed ${seed}: the Beetle drove away from the Hare (${away.toFixed(1)} m from where it was)`);
+  }
+});
+
+test('Beetle: with a Mule out it escorts it, holding 15 to 25 m behind it', () => {
+  const m = staged([{ side: 0, kind: 'mortar', x: 120, z: 141 }, { side: 0, kind: 'salvage', x: 200, z: 141 }, { side: 1, kind: 'light', x: 380, z: 100 }]);
+  const [beetle, mule] = m.tanks;
+  const d = runBot(m, createBot(0, { seed: 2 }), 25, (mm) => { mule.path = null; mule.auto = false; }); // the Mule stands still
+  const gap = Math.hypot(beetle.x - mule.x, beetle.z - mule.z);
+  assert.ok(d.stats.why['beetle-escort'] >= 1, JSON.stringify(d.stats.why));
+  assert.ok(gap >= 15 - 3 && gap <= 25 + 3, `the Beetle holds ${gap.toFixed(1)} m from the Mule`);
+  assert.ok(beetle.x < mule.x, 'on the Mule\'s home side (behind it)');
+});
+
+test('Beetle (F3): it besieges a seen Badger from 50 to 58 m, but never holds where a seen Hornet reaches (range plus the full height bonus)', async () => {
+  const { pickSite } = await import('../src/sim/bot_build.js');
+  const { structureMaxHp } = await import('../src/sim/structures.js');
+  const place = (m, kind, prefer = 'front') => {
+    m.money[1] = 1e6;
+    const o = pickSite(m, 1, kind, prefer);
+    const r = orderPlace(m, 1, kind, o.x, o.z);
+    assert.ok(r.ok, `${kind} placed: ${r.reason}`);
+    const s = m.structures.find((k) => k.id === r.id);
+    s.built = 1; s.hp = structureMaxHp(s); s.seen = [true, true];
+    m.money[1] = 0;
+    return s;
+  };
+  const setup = () => staged([{ side: 0, kind: 'mortar', x: 150, z: 141 }, { side: 0, kind: 'light', x: 200, z: 141 }, { side: 1, kind: 'light', x: 430, z: 141 }]);
+  // A Badger alone: the Beetle holds 50 to 58 m from it.
+  const m = setup(), beetle = m.tanks[0];
+  const badger = place(m, 'gunTurret');
+  const d = runBot(m, createBot(0, { seed: 4 }), 30, (mm) => { mm.tanks[1].path = null; }); // the spotter stands
+  const gap = Math.hypot(beetle.x - badger.x, beetle.z - badger.z);
+  assert.ok(d.stats.why['beetle-siege'] >= 1, JSON.stringify(d.stats.why));
+  assert.ok(gap >= 50 - 4 && gap <= 58 + 4, `${gap.toFixed(1)} m from the Badger`);
+  // A Hornet beside it: no siege hold within its reach.
+  const m2 = setup(), b2 = m2.tanks[0];
+  place(m2, 'gunTurret');
+  const hornet = place(m2, 'rocketTurret');
+  const reach = RULES.structure.rocketTurret.range * (1 + RULES.heightBonusMax);
+  let closest = Infinity;
+  const d2 = runBot(m2, createBot(0, { seed: 4 }), 30, (mm) => { mm.tanks[1].path = null; closest = Math.min(closest, Math.hypot(b2.x - hornet.x, b2.z - hornet.z)); });
+  assert.ok(!(d2.stats.why['beetle-siege'] > 0), `no siege inside a Hornet's reach: ${JSON.stringify(d2.stats.why)}`);
+  assert.ok(closest > reach, `${JSON.stringify(d2.stats.why)} ${JSON.stringify(m2.structures.map((k) => [k.kind, Math.round(k.x), Math.round(k.z)]))} the Beetle kept ${closest.toFixed(1)} m from the Hornet (reach ${reach.toFixed(1)} m)`);
 });

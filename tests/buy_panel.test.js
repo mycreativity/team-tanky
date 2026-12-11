@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { KINDS } from '../src/sim/kinds.js';
 import { RULES } from '../src/sim/rules.js';
 import { BUY_KINDS, BUY_IMAGE, tankCountText, moneyText, rateTitle, wholeMoney, buyStateInto, liveOf } from '../src/ui/buy_panel.js';
 import { incomeAt } from '../src/sim/money.js';
@@ -43,11 +44,11 @@ test('the one tank counter: live over the cap, whatever the kind', () => {
   assert.equal(tankCountText(RULES.unitCap), `${RULES.unitCap}/${RULES.unitCap}`);
 });
 
-test('BUY_KINDS is cheap to expensive (story 15): buggy, light, salvage, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
-  assert.deepEqual(BUY_KINDS, ['buggy', 'light', 'salvage', 'heavy', 'artillery']);
+test('BUY_KINDS is cheap to expensive (story 15): buggy, mortar, light, salvage, heavy, then the Scorpion (story 01); every kind has a price in RULES.cost, a label and an image path that exists', () => {
+  assert.deepEqual(BUY_KINDS, ['buggy', 'mortar', 'light', 'salvage', 'heavy', 'artillery']);
   for (const k of BUY_KINDS) {
     assert.ok(RULES.cost[k] > 0, `${k} has a price`);
-    assert.ok(BUY_IMAGE[k] && existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url)), `${k} image ${BUY_IMAGE[k]} exists`);
+    assert.ok(BUY_IMAGE[k] && (KINDS[k].model === false || existsSync(new URL(`../${BUY_IMAGE[k]}`, import.meta.url))), `${k} image ${BUY_IMAGE[k]} exists`);
   }
 });
 

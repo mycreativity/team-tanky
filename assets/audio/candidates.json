@@ -30,6 +30,15 @@
       "gain": 0.55
     },
     {
+      "name": "shot_mortar/a",
+      "files": [
+        "shot_mortar_a1.m4a",
+        "shot_mortar_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.6
+    },
+    {
       "name": "deploy_servo/a",
       "files": [
         "deploy_servo_a1.m4a",
@@ -458,6 +467,44 @@
               "len": 1.59,
               "centroid": 1138,
               "kb": 17.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sound": "shot_mortar",
+      "when": "shot by a mortar truck (Beetle): a round leaving its tube",
+      "pick": "a",
+      "candidates": [
+        {
+          "key": "a",
+          "label": "Mortar: a hollow thunk, the cannon pitched far down and muffled over a knock in a tube (qubodup, craigsmith)",
+          "line": {
+            "name": "shot_mortar",
+            "files": [
+              "shot_mortar_a1.m4a",
+              "shot_mortar_a2.m4a"
+            ],
+            "bus": "effects",
+            "gain": 0.6
+          },
+          "measured": [
+            {
+              "lufs": -19.1,
+              "tp": -3.4,
+              "limited": 6.4,
+              "len": 0.97,
+              "centroid": 567,
+              "kb": 11
+            },
+            {
+              "lufs": -19,
+              "tp": -3.3,
+              "limited": 3.3,
+              "len": 0.97,
+              "centroid": 603,
+              "kb": 11
             }
           ]
         }

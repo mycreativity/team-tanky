@@ -13,6 +13,12 @@
 //     turret, muzzleHeight above the ground).
 //     A Scorpion's launch (story 01) also throws a few brown dust puffs on the ground behind its pod (combat_fx.js
 //     emitBackblast, counts by the preset like a blast's); its rockets fly an arc with a smoke trail like the Hornet's.
+//     A Bison, a Jackal or a Lynx (issue #146) also leaves a small grey wisp at the muzzle that drifts up and lingers
+//     (combat_fx.js emitShotSmoke, SHOT_SMOKE.kinds), the same for all three.
+//     A Beetle's (issue #143; its shells and shot events carry `lob`) is a small flame up along its tube and a grey puff
+//     that hangs (combat_fx.js emitMortarShot); its round is a dark slug with the faintest thread behind it (TRACER.lob),
+//     no smoke trail, and lands in an earth-heavy burst without fire (BLASTS.lob; hit and miss events carry no lob, so
+//     the view remembers the lobbed shell ids). The truck dips from the recoil (tank_view.js, tank_pose.js recoilDip).
 //   - A hit, a miss and a destruction (combat_fx.js BLASTS, COLUMN): a brief fireball of
 //     several metres with a hot core and a short glare on the ground, metal bits or clods
 //     thrown out that arc back down and are gone where they land, and a column of dark smoke
@@ -45,7 +51,7 @@ import * as THREE from 'three';
 import { applyHaze } from './stage.js';
 import { sampleHeight } from '../world/level.js';
 import {
-  KINDS, K, SOLID_FROM, createFx, emitShot, emitBackblast, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts, spawn,
+  KINDS, K, SOLID_FROM, createFx, emitShotEvent, emitRocketTrail, emitBlast, startPlume, stepFx, fxAlpha, fxActive, clearFx, tracerAt, barrelTip, burstOffsets, trackBursts,
   createCraterLedger, craterAfter, FX_PRESET, pointCaps, viewThin, setThin, smokeLevel, emitDamageSmoke,
 } from './combat_fx.js';
 import { RULES } from '../sim/rules.js';
@@ -59,6 +65,7 @@ export const FX_SCALE = Object.fromEntries(Object.entries(FX_PRESET).map(([k, p]
 const TRACER = {
   head: { length: 1.2, halfPx: 1.3, color: '#241f1b', alpha: 0.95 }, // the slug
   trail: { length: 7, halfPx: 0.85, color: '#ebe3cf', alpha: 0.55 }, // fading to nothing behind it
+  lob: { length: 0.25, headPx: 2.5, trailPx: 0.5, trailAlpha: 0.3 }, // a Beetle's mortar round (#143): a short round dark slug, only a faint thread behind it
   minPx: 3, // the slug is at least this long on screen
 };
 // Particle colours (sRGB) at birth and at death, per kind (combat_fx.js KINDS order).
@@ -82,6 +89,7 @@ const COLORS = {
   flame: ['#ff9a2e', '#5a210c'], // unlit like the fire: orange cooling to dark red
   wisp: ['#b4b0aa', '#d2cfca'], // light grey
   dsmoke: ['#1d1a18', '#55504b'], // thick, near black
+  puff: ['#9a958d', '#c4c0b9'], // the grey smoke hanging after a Beetle's shot (#143) or a cannon tank's (#146)
   spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
@@ -343,9 +351,10 @@ export function createCombatView(stage, level, opts = {}) {
     }
   }
 
-  const BACKBLAST_AT = 3.5; // metres behind the muzzle where the backblast's ground is taken (combat_fx BACKBLAST.behind)
   let lastNow = 0; // the drawn time of the last frame: a shot event's t0 when no shell has been seen
   const splashOf = new Map(); // shell id -> splash radius, seen in flight: sizes the landing blast whatever the event carries
+  const lobbed = new Set(); // ids of Beetle mortar rounds (#143), from shells in flight and shot events: their hit and miss events carry no lob
+  const markLob = (id) => { lobbed.add(id); if (lobbed.size > 256) lobbed.delete(lobbed.values().next().value); };
   const burstTail = new Map(); // id -> mg shell kept after landing (trackBursts)
   // A building's shell: where it is drawn from (barrelTip), by shell id; null for a tank (its sim muzzle is the barrel tip).
   const tips = new Map();
@@ -358,7 +367,7 @@ export function createCombatView(stage, level, opts = {}) {
   };
   const seg = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
   function drawShells(shells, now, camera) {
-    for (const sh of shells ?? []) if (sh.splash > 0) splashOf.set(sh.id, sh.splash);
+    for (const sh of shells ?? []) { if (sh.splash > 0) splashOf.set(sh.id, sh.splash); if (sh.lob && !lobbed.has(sh.id)) markLob(sh.id); }
     if (splashOf.size > 256) splashOf.delete(splashOf.keys().next().value);
     let n = 0;
     const isMg = (sh) => shotOf(kindOf(sh.shooter)) === 'mg';
@@ -377,13 +386,14 @@ export function createCombatView(stage, level, opts = {}) {
       let ux = seg.dx, uy = seg.dy, uz = seg.dz;
       const ul = Math.hypot(ux, uy, uz) || 1;
       ux /= ul; uy /= ul; uz /= ul;
-      let headLen = TRACER.head.length;
+      let headLen = sh.lob ? TRACER.lob.length : TRACER.head.length;
       if (camera) {
         const dist = Math.hypot(seg.hx - camera.position.x, seg.hy - camera.position.y, seg.hz - camera.position.z);
         headLen = Math.max(headLen, TRACER.minPx * dist * pxWorld);
       }
-      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, TRACER.head.halfPx * (mg ? 0.7 : 1), headRgb, TRACER.head.alpha, TRACER.head.alpha);
-      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, TRACER.trail.halfPx * (mg ? 0.7 : 1), trailRgb, TRACER.trail.alpha, 0);
+      const lob = sh.lob === true;
+      segment(n * 2, seg.hx, seg.hy, seg.hz, seg.hx - ux * headLen, seg.hy - uy * headLen, seg.hz - uz * headLen, lob ? TRACER.lob.headPx : TRACER.head.halfPx * (mg ? 0.7 : 1), headRgb, TRACER.head.alpha, TRACER.head.alpha);
+      segment(n * 2 + 1, seg.hx, seg.hy, seg.hz, seg.tx, seg.ty, seg.tz, lob ? TRACER.lob.trailPx : TRACER.trail.halfPx * (mg ? 0.7 : 1), trailRgb, lob ? TRACER.lob.trailAlpha : TRACER.trail.alpha, 0);
       n++;
       }
     }
@@ -393,7 +403,8 @@ export function createCombatView(stage, level, opts = {}) {
     tGeometry.setDrawRange(0, n * 12);
   }
 
-  // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head.
+  // Rockets (a shell with an arc: the base's Hornet) shed a smoke trail and a small exhaust flame at their head (combat_fx.js
+  // emitRocketTrail); a Beetle's mortar round (sh.lob, #143) has an arc too but is no rocket: nothing.
   const TRAIL_RATE = 80; // smoke puffs a second per rocket
   let trailDebt = 0;
   const prev = { hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, dx: 0, dy: 0, dz: 0 };
@@ -405,15 +416,10 @@ export function createCombatView(stage, level, opts = {}) {
     if (camera) _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (let k = 0; k < shells.length; k++) {
       const sh = shells[k];
-      if (!(sh.arc > 0) || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
+      if (!(sh.arc > 0) || sh.lob || !tracerAt(sh, now, 1, seg, tipOf(sh))) continue;
       if (camera && !_frustum.intersectsSphere(_ball.set(_ball.center.set(seg.hx, seg.hy, seg.hz), 6))) continue; // off screen: no smoke
       tracerAt(sh, now - dt, 1, prev, tipOf(sh)); // where the head was last frame: the puffs fill the path between
-      const l = Math.hypot(seg.dx, seg.dy, seg.dz) || 1, bx = -seg.dx / l, by = -seg.dy / l, bz = -seg.dz / l, floor = groundAt(seg.hx, seg.hz);
-      spawn(fx, 'flash', seg.hx + bx * 0.3, seg.hy + by * 0.3, seg.hz + bz * 0.3, bx, by, bz, floor, Math.random, 0.35); // the flame
-      for (let i = 0; i < n; i++) {
-        const r = (i + Math.random()) / n;
-        spawn(fx, 'trail', prev.hx + (seg.hx - prev.hx) * r + bx * 0.4, prev.hy + (seg.hy - prev.hy) * r + by * 0.4, prev.hz + (seg.hz - prev.hz) * r + bz * 0.4, (Math.random() - 0.5) * 0.4, 0.2, (Math.random() - 0.5) * 0.4, floor, Math.random, 1.1);
-      }
+      emitRocketTrail(fx, sh, seg, prev, n, groundAt(seg.hx, seg.hz), Math.random);
     }
   }
 
@@ -428,25 +434,21 @@ export function createCombatView(stage, level, opts = {}) {
       const e = events[k];
       switch (e.type) {
         case 'shot': {
-          let dx = (e.to?.x ?? e.x + 1) - e.x, dz = (e.to?.z ?? e.z) - e.z;
-          const l = Math.hypot(dx, dz) || 1;
-          dx /= l; dz /= l;
+          if (e.lob && e.shell !== undefined) markLob(e.shell);
           if (shotOf(kindOf(e.id)) === 'mg' && e.shell !== undefined && e.to && !burstTail.has(e.shell)) {
             // A shell no snapshot showed still gets its burst; a snapshot's real shell replaces this one.
             burstTail.set(e.shell, { id: e.shell, synth: true, shooter: e.id, from: { x: e.x, y: e.y, z: e.z }, to: e.to, t0: lastNow, flight: e.flight, arc: e.arc ?? 0 });
           }
           const tip = e.to ? barrelTip(e, shooterOf(e.id)) : null; // the flash and smoke at the barrel tip, along the shot from there
-          if (tip) { dx = e.to.x - (e.x + tip.x); dz = e.to.z - (e.z + tip.z); const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
-          emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shotOf(kindOf(e.id)) === 'heavy', groundAt(e.x, e.z), Math.random, shotOf(kindOf(e.id)) === 'mg' ? 0.45 : undefined);
-          if (kindOf(e.id) === 'artillery') emitBackblast(fx, e.x, e.z, dx, dz, groundAt(e.x - dx * BACKBLAST_AT, e.z - dz * BACKBLAST_AT), Math.random); // the Scorpion's launch throws dust behind the pod (story 01)
+          emitShotEvent(fx, e, kindOf(e.id), tip, groundAt, Math.random); // a Beetle's: the mortar flame and puff (#143); a Scorpion's: its backblast too
           break;
         }
         case 'hit':
-          emitBlast(fx, e.splash ? 'sparks' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
+          emitBlast(fx, e.splash ? 'sparks' : lobbed.has(e.shell) ? 'lob' : e.damage > 0 ? 'tank' : 'wreck', e.x, e.y, e.z, groundAt(e.x, e.z), Math.random, e.splash ? 1 : blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'miss':
           if (e.water) emitBlast(fx, 'water', e.x, Math.max(0, e.y), e.z, Math.max(0, e.y ?? 0), Math.random, blastScale(e.blast ?? splashOf.get(e.shell)));
-          else emitBlast(fx, 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
+          else emitBlast(fx, lobbed.has(e.shell) ? 'lob' : 'ground', e.x, e.y, e.z, e.y, Math.random, craterAfter(events, k, CRATER_REF) / CRATER_REF * blastScale(e.blast ?? splashOf.get(e.shell)));
           break;
         case 'crater':
           stampCrater(e.x, e.z, e.r);
@@ -577,6 +579,7 @@ export function createCombatView(stage, level, opts = {}) {
       tracers.visible = false;
       burstTail.clear();
       splashOf.clear();
+      lobbed.clear();
       tips.clear();
       for (const c of clouds) c.obj.visible = false;
     },

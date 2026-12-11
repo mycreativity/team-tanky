@@ -130,6 +130,13 @@
 //   {type: 'crater', x, z, r}                                 right after its miss
 //   {type: 'destroyed', id, side, kind, x, z, heading, by}    by: the shooter's id
 //
+// Indirect fire (issue #139; kinds.js `indirect`, the Beetle): it lobs its shells over cover, so its own line of sight does not
+// count. It fires at a unit or a building only while its side sees it now (looks: vision.js seesTank for a unit, visibleTo at a
+// building's centre; never the fog memory `b.seen`, so a building seen once and gone into the fog is no target, auto or ordered),
+// and never at one nearer than RULES[kind].minRange (a unit's centre distance, a building's gap): it then holds its fire, also on
+// an attack order. Chase, soft pick, orderAttack and matchBusy ask the same. Its shells and 'shot' events carry `lob: true`, and each
+// shot reveals it to the enemy for RULES[kind].revealTime s (`revealUntil`, as the Scorpion's volley). No extra match.rng draw.
+//
 // A tank without a gun (hasGun: RULES[kind].range 0, the salvage tank) takes no attack order, never
 // aims or fires (its turret, the crane, follows its hull, or turns to the load in tow), has effectiveRange 0, and is shot at like any tank.
 // A destroyed tank's load in tow drops where it hung (salvage.js dropTow, 'dropped' event).
@@ -147,13 +154,12 @@ import { askPlan } from './plans.js';
 import { seesTank, visibleTo } from './vision.js';
 import { createBodyGrid, fillBodyGrid } from './body_grid.js';
 import { RULES, hurtShare } from './rules.js';
-import { KINDS } from './kinds.js';
+import { KINDS, isIndirect, isManual } from './kinds.js';
 import { baseAimPoint, canSee, canSeeBase } from './sight.js';
 import { addSoot, damageHq, hqGap, targetOf } from './hq.js';
 import { STRUCTURES, damageStructure, isBuildingId, isStructureId, sightBoxes } from './structures.js';
 import { dropTow, navOf, salvageable } from './salvage.js';
 import { hqEnemyInRange, stepDefences } from './hq_defence.js';
-import { isManual } from './kinds.js';
 import { stepArtillery } from './artillery.js';
 import { fellNear, treesFalling } from './trees.js';
 
@@ -211,7 +217,7 @@ export function orderAttack(match, side, ids, targetId) {
     t.chase = null;
     // In range: the attack replaces a move order at once. Out of range: the chase is planned
     // in the coming steps, in turn (src/sim/plans.js); until then the tank drives on.
-    if (gap(target, t) <= effectiveRange(match, t, target) && canLook(match, t, target)) stopSoon(match.nav, t);
+    if (gap(target, t) <= effectiveRange(match, t, target) && (isIndirect(t.kind) ? sideSees(match, t, target) : canLook(match, t, target))) stopSoon(match.nav, t);
   }
   return { ok: true };
 }
@@ -284,8 +290,8 @@ function softSteer(match, t) {
     const o = targetOf(match, t.pick.id);
     const out = Math.hypot(t.x - home.x, t.z - home.z) + brakeDistance(t.speed) >= RULES.chaseLeash;
     const d = o ? gap(o, t) : Infinity, range = o ? effectiveRange(match, t, o) : 0;
-    if (o && d <= range && sees(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
-    if (!o || out || !(isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
+    if (o && d <= range && looks(match, t, o)) { if (t.path && !t.pick.braked) { stopSoon(match.nav, t); t.pick.braked = true; } return; } // in range: brake once, stand and fire
+    if (!o || out || !(isIndirect(t.kind) ? sideSees(match, t, o) : isBuildingId(o.id) || seesTank(match, t.side, o))) { dropPick(t, now); stopSoon(match.nav, t); }
     else {
       const moved = t.pick.at ? Math.hypot(o.x - t.pick.x, o.z - t.pick.z) : Infinity;
       if (now - t.pick.time >= CHASE_REPLAN - EPS && (!t.path || moved > Math.max(CHASE_MOVED, CHASE_MOVED_SHARE * d)) && askPlan(match, t)) {
@@ -312,7 +318,7 @@ function follow(match, t) {
     return;
   }
   const d = gap(target, t), range = effectiveRange(match, t, target);
-  t.sight = sees(match, t, target);
+  t.sight = looks(match, t, target);
   if (d > range || !t.sight) {
     const since = t.chase ? match.time - t.chase.time : Infinity;
     const moved = t.chase ? Math.hypot(target.x - t.chase.x, target.z - t.chase.z) : Infinity;
@@ -369,7 +375,7 @@ function chase(match, t, target) {
  */
 export function attackInRange(match, t) {
   const target = t.target === null ? null : targetOf(match, t.target);
-  return !!target && gap(target, t) <= effectiveRange(match, t, target) && sees(match, t, target);
+  return !!target && gap(target, t) <= effectiveRange(match, t, target) && looks(match, t, target);
 }
 
 /**
@@ -383,6 +389,19 @@ export function sees(match, t, o) {
   const clear = canLook(match, t, o);
   if (kept) { kept.at = match.time; kept.clear = clear; } else cache.set(key, { at: match.time, clear });
   return clear;
+}
+
+/**
+ * Whether `t` may fire at `o` as far as seeing goes: an indirect shooter (kinds.js `indirect`, the Beetle) asks whether its side
+ * sees `o` now (sideSees), any other one whether it sees `o` itself (sees, cached).
+ */
+export function looks(match, t, o) {
+  return isIndirect(t.kind) ? sideSees(match, t, o) : sees(match, t, o);
+}
+
+/** Whether the side of `t` sees `o` now (vision.js; a building at its centre): never the fog memory `b.seen`, never cached. */
+function sideSees(match, t, o) {
+  return isBuildingId(o.id) ? visibleTo(match, t.side, o.x, o.z) : seesTank(match, t.side, o);
 }
 
 const KEY_SHIFT = 2 ** 21, KEY_OFFSET = 2 ** 20; // ids from -2^20 to 2^20 - 1 (HQs, tanks, structures, mines) fit one key
@@ -445,7 +464,7 @@ export function stepCombat(match) {
     return inView[side][j] === 1;
   };
   for (let i = 0; i < live.length; i++) {
-    const t = live[i], rule = RULES[t.kind];
+    const t = live[i], rule = RULES[t.kind], indirect = isIndirect(t.kind), minRange = rule.minRange ?? 0;
     if (isManual(t.kind)) { stepArtillery(match, t); continue; } // the Scorpion: its pod and its volley at an ordered point (artillery.js)
     if (!hasGun(t.kind)) { turnTurret(t, (t.tow ?? t.back) ? Math.atan2((t.tow ?? t.back).z - t.z, (t.tow ?? t.back).x - t.x) : t.heading, rule.turretRate); continue; } // the crane follows the hull, or turns to its load
     t.reload = Math.max(0, t.reload - SIM_DT);
@@ -458,8 +477,8 @@ export function stepCombat(match) {
       if (o.side === t.side || (o.exit && !o.exit.arrived)) continue; // nobody shoots a unit inside the bay
       const d = Math.hypot(o.x - t.x, o.z - t.z);
       if (d > rule.range * (1 + RULES.heightBonusMax)) continue;
-      if (d > rangeOver(rule.range, ground[i] - ground[j])) continue;
-      if (!sees(match, t, o)) continue;
+      if (d > rangeOver(rule.range, ground[i] - ground[j]) || d < minRange) continue;
+      if (!(indirect ? seesLive(t.side, j) : sees(match, t, o))) continue;
       if (o.id === t.target) { aim = o; best = -1; } // the ordered target first
       else if (d < best) { aim = o; best = d; }
     }
@@ -467,15 +486,16 @@ export function stepCombat(match) {
     const hq = t.target !== null && isBuildingId(t.target) ? targetOf(match, t.target) : null;
     if (hq) {
       ordered = hq;
-      if (gap(hq, t) <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && sees(match, t, hq)) aim = hq;
+      const d = gap(hq, t);
+      if (d <= rangeOver(rule.range, ground[i] - sampleHeight(level, hq.x, hq.z)) && d >= minRange && looks(match, t, hq)) aim = hq;
     }
     // No enemy unit to shoot and no order: the nearest enemy building (HQ or seen structure, a one under construction too) in range and sight.
     if (!aim && t.target === null) {
       let bd = Infinity;
       for (const b of buildings) {
-        if (b.side === t.side || b.hp <= 0 || b.ruin || (b.id > 0 && !b.seen?.[t.side])) continue;
-        const d = gap(b, t) - (STRUCTURES[b.kind]?.gun && b.built >= 1 ? TURRET_FIRST : 0); // a finished turret shoots back: it counts before a workshop or the HQ
-        if (d >= bd || gap(b, t) > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || !sees(match, t, b)) continue;
+        if (b.side === t.side || b.hp <= 0 || b.ruin || (!indirect && b.id > 0 && !b.seen?.[t.side])) continue; // an indirect shooter: looks asks the side's vision now instead
+        const g = gap(b, t), d = g - (STRUCTURES[b.kind]?.gun && b.built >= 1 ? TURRET_FIRST : 0); // a finished turret shoots back: it counts before a workshop or the HQ
+        if (d >= bd || g > rangeOver(rule.range, ground[i] - sampleHeight(level, b.x, b.z)) || g < minRange || !looks(match, t, b)) continue;
         aim = b; bd = d;
       }
     } else if (aim && t.pick && !isBuildingId(aim.id) && aim.id !== t.pick.id) { t.pick = null; stopSoon(match.nav, t); } // a unit in range takes priority over a chase
@@ -489,15 +509,15 @@ export function stepCombat(match) {
         if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
         if (!seesLive(t.side, j)) continue; // the side's fog, no peeking
         const d = gap(o, t);
-        if (d >= pd || d > reach || !sees(match, t, o)) continue;
+        if (d >= pd || d > reach || d < minRange || !(indirect || sees(match, t, o))) continue; // indirect: seesLive above is its sight
         pick = o; pd = d;
       }
       if (!pick) {
         for (const o of buildings) {
           if (o.side === t.side || o.hp <= 0 || o.ruin || (o.exit && !o.exit.arrived) || (t.skipPick[o.id] > match.time)) continue;
-          if (o.id > 0 && !o.seen?.[t.side]) continue; // the side's fog, no peeking
+          if (!indirect && o.id > 0 && !o.seen?.[t.side]) continue; // the side's fog, no peeking (indirect: looks, the side's vision now)
           const d = gap(o, t);
-          if (d >= pd || d > reach || !sees(match, t, o)) continue;
+          if (d >= pd || d > reach || d < minRange || !looks(match, t, o)) continue;
           pick = o; pd = d;
         }
       }
@@ -656,9 +676,12 @@ export function fireShell(match, shooter, target, rule = RULES[shooter.kind], fr
   }
   const arc = (rule.arc ?? 0) * Math.hypot(to.x - from.x, to.z - from.z); // metres the flight peaks above the straight line (Hornet rockets)
   const flight = arcLength(from, to, arc) / rule.shellSpeed;
-  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
+  const lob = isIndirect(shooter.kind) && rule === RULES[shooter.kind]; // a Beetle's shell (not the HQ launcher's, whose rule is its own)
+  const shell = { id: match.nextId++, from, to, t0: match.time + SIM_DT, flight, hit, shooter: shooter.id, target: target.id, damage: rule.damage, crater: rule.crater, arc, splash: rule.splash ?? 0, splashShare: rule.splashShare ?? 0.5, buildingShare: rule.buildingShare ?? 1, side: shooter.side, fells: KINDS[shooter.kind]?.fells === true && rule === RULES[shooter.kind] }; // fells: a Bison's shell (trees.js; the shooter may be gone when it lands)
+  if (lob) shell.lob = true;
   match.shells.push(shell);
-  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc });
+  match.events.push({ type: 'shot', id: shooter.id, shell: shell.id, target: target.id, x: from.x, y: from.y, z: from.z, to: { ...to }, flight, arc, ...(lob && { lob: true }) });
+  if (lob) shooter.revealUntil = match.time + SIM_DT + rule.revealTime; // the enemy sees where it fires from (vision.js seesTank)
   const hurt = rule === RULES[shooter.kind] ? 1 + RULES.damageReload * hurtShare(shooter.kind, shooter.hp) : 1; // not the HQ launcher's
   shooter.reload = rule.reload * hurt * (1 + (match.rng() * 2 - 1) * RULES.reloadJitter); // seeded, so server and replays agree
   return shell;
@@ -774,9 +797,15 @@ export function matchBusy(match) {
     const a = live[i], b = live[j];
     if (a.side === b.side || !fires(a.kind) && !fires(b.kind)) continue;
     const d = Math.hypot(a.x - b.x, a.z - b.z);
-    if ((d <= effectiveRange(match, a, b) && seesNow(match, a, b)) || (d <= effectiveRange(match, b, a) && seesNow(match, b, a))) return true;
+    if (reaches(match, a, b, d) || reaches(match, b, a, d)) return true;
   }
   return false;
+}
+
+/** matchBusy: whether `a` would fire at `b`, `d` metres off, where both stand (an indirect shooter: beyond minRange, the side's vision now). */
+function reaches(match, a, b, d) {
+  if (d > effectiveRange(match, a, b)) return false;
+  return isIndirect(a.kind) ? d >= (RULES[a.kind].minRange ?? 0) && sideSees(match, a, b) : seesNow(match, a, b);
 }
 
 /**

@@ -7,7 +7,9 @@
 // to these lists. Schema version 2 (story 01): the Scorpion ('artillery') was added at the end, so the version-1 inputs and actions keep
 // their places: the actions buy_scorpion and fire_volley (bot.js fires its loaded Scorpions at their target), the inputs own_artillery
 // and the rest of the Scorpion block after the version-1 features; upgrade_workshop also covers the Rocket rack (level 2 to 3, only with
-// a Scorpion). MODEL_KINDS are the version-1 kinds with a buy_<kind> action and count entries each. Adding a kind or an action: append it
+// a Scorpion). Schema version 3 (issue #139): the Beetle ('mortar'), appended the same way: the action buy_mortar after fire_volley, the
+// inputs own_mortar, enemy_mortar, afford_mortar and enemy_badger_seen after the version-2 features (bot.js drives it: escort, siege, flight). MODEL_KINDS
+// are the version-1 kinds with a buy_<kind> action and count entries each. Adding a kind or an action: append it
 // (its buy action and its inputs), bump SCHEMA_VERSION, `node tools/ai/schema.mjs`, re-record, retrain, commit the new model.
 
 import { RULES } from './rules.js';
@@ -15,11 +17,11 @@ import { KINDS } from './kinds.js';
 import { canAfford } from './money.js';
 import { parseOnnx, runOnnx } from './onnx.js';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** The unit kinds of the version-1 blocks (a buy_<kind> action and count inputs each), in kinds.js order. The Scorpion came later: see the header. */
 export const MODEL_KINDS = ['light', 'heavy', 'salvage', 'buggy'];
-/** The kind each buy action buys (buy_<kind>, and buy_scorpion: the Scorpion, story 01). */
-export const BUY_KIND = { ...Object.fromEntries(MODEL_KINDS.map((k) => [`buy_${k}`, k])), buy_scorpion: 'artillery' };
+/** The kind each buy action buys (buy_<kind>, buy_scorpion: the Scorpion, story 01, and buy_mortar: the Beetle, issue #139). */
+export const BUY_KIND = { ...Object.fromEntries(MODEL_KINDS.map((k) => [`buy_${k}`, k])), buy_scorpion: 'artillery', buy_mortar: 'mortar' };
 export const ARTY_MAX = KINDS.artillery.max; // Scorpions alive or queued at most (kinds.js max: the sim refuses more; a mask)
 export const UPGRADE_FROM = 240; // seconds into the match: the earliest Workshop upgrade (story 06: from minute 4; a mask)
 export const MACRO_EVERY = 1.5; // seconds between two macro decisions
@@ -31,6 +33,7 @@ export const SAVE_HOLD = 120; // seconds after losing its Workshop that count as
 export const DEFEND_FOR = 15; // seconds the fighting units answer a hit on the base (defend_base)
 export const SPARE = 50000; // money the `spare_*` inputs keep back (50K; issue #32: money x1000)
 export const PHASES = [20, 60, 240, 300]; // seconds into the match: the phase inputs
+export const MORTAR_SCALE = 4; // Beetle counts (own_mortar, enemy_mortar) are divided by this (issue #139)
 export const COUNT_SCALE = 10; // unit counts are divided by this (fixed, not RULES.unitCap: a changed cap must not shift what the model sees)
 
 const clamp = (v) => (v > 1 ? 1 : v < 0 || !(v === v) ? 0 : v);
@@ -41,7 +44,8 @@ export const lastHit = (f) => Math.max(f.hqHurtAt, f.wsHurtAt);
 
 /** The actions, in output order. */
 export const ACTIONS = ['wait', ...MODEL_KINDS.map((k) => `buy_${k}`), 'place_workshop', 'upgrade_workshop', 'place_gun_turret', 'place_rocket_turret', 'defend_base', 'attack_enemy', 'scout',
-  'buy_scorpion', 'fire_volley']; // version 2 (story 01): appended
+  'buy_scorpion', 'fire_volley', // version 2 (story 01): appended
+  'buy_mortar']; // version 3 (issue #139): appended
 export const ACTION = Object.fromEntries(ACTIONS.map((a, i) => [a, i]));
 export const TURRET_OF = { place_gun_turret: 'gunTurret', place_rocket_turret: 'rocketTurret' };
 
@@ -98,6 +102,11 @@ const FEATURES = [
   ['ws_rack', '1 when the own Workshop has the Rocket rack (level 3)', (f) => +!!(f.ws && f.ws.level >= 3)],
   ['threat_recent', 'enemy seen near the own HQ: 1 just now, 0 after RECENT s (story 01: a hit with no raider lately is a volley)', (f) => recent(f.now, f.threatAt, RECENT)],
   ['artillery_group', '1 when the target of a ready Scorpion is a seen group of enemy units (else their HQ or last building)', (f) => +!!f.artyGroup],
+  // Version 3 (issue #139): the Beetle.
+  ['own_mortar', 'own Beetles, live (also in a door) or queued / MORTAR_SCALE', (f) => (f.mortars ?? f.own.mortar ?? 0) / MORTAR_SCALE],
+  ['enemy_mortar', 'enemy Beetles in sight or seen lately / MORTAR_SCALE', (f) => (f.foe.mortar ?? 0) / MORTAR_SCALE],
+  ['afford_mortar', '1 when money minus repair owed pays a Beetle', (f) => +canAfford(f.money - f.owed, 'mortar')],
+  ['enemy_badger_seen', '1 when a standing enemy gun turret (Badger) was seen', (f) => +!!f.foeBadgerSeen],
 ];
 // Last: which actions are valid now (maskOf), so the model knows what it may choose without learning the rules of the mask.
 const VALID = ACTIONS.slice(1).map((a) => [`valid_${a}`, `1 when ${a} is valid now (the mask)`]);
@@ -127,7 +136,8 @@ export function maskOf(f) {
   const room = f.pending === 0 && f.live + f.pending < RULES.unitCap; // one unit in the queue at a time, and the cap
   const buy = (k) => room && canAfford(free, k) && (KINDS[k].buyAt === 'workshop' ? (f.ws?.built >= 1 ? f.ws.level : 0) >= KINDS[k].needLevel : f.hqHp > 0)
     && !(k === 'salvage' && (f.own.salvage ?? 0) >= SALVAGE_MAX) && !(k === 'buggy' && ((f.own.buggy ?? 0) >= BUGGY_MAX || f.now < f.buggyAt)) // a lost scout is replaced only after the cooldown
-    && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX));
+    && !(k === 'artillery' && (f.noArtillery || (f.own.artillery ?? 0) >= ARTY_MAX))
+    && !(k === 'mortar' && KINDS.mortar.max && (f.mortars ?? f.own.mortar ?? 0) >= KINDS.mortar.max); // kinds.js max (issue #139: the sim refuses more)
   const w = f.ws, upgradable = !!(w && w.built >= 1 && !(w.upgrade > 0)) && f.now >= f.upgradeAt && f.now >= UPGRADE_FROM;
   const turret = (k) => f.hqHp > 0 && f.turrets < RULES.turretCap && free >= s[k].cost && f.now >= f.placeAt && !f.placing;
   return ACTIONS.map((a) => {
