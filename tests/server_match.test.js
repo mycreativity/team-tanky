@@ -339,7 +339,12 @@ test('a dropped client reconnects with its token to the same side and receives f
     assert.deepEqual(f.wrecks.map((w) => w[0]), [enemy[0]]);
     assert.ok(f.craters.length >= 1);
     assert.equal(f.tanks.filter((t) => t[1] === 0).length, OWN_TANKS);
-    assert.deepEqual(f.money, [Math.round(match.money[0] * 100) / 100, null], 'and its own money');
+    // and its own money, never the enemy's. The server's loop runs on in real time, so a step of income can land between the
+    // full state and this line (#127: 1 run in 3 on the x86 CI runner): the money sent is at most what it is now and at least
+    // what it was two seconds of income ago.
+    const moneyNow = match.money[0];
+    assert.equal(f.money[1], null, 'never the enemy money');
+    assert.ok(f.money[0] <= moneyNow + 0.01 && f.money[0] >= moneyNow - 2 * match.rate[0] - 0.01, `and its own money: ${f.money[0]} sent, ${moneyNow} now`);
     assert.ok(f.routes[own[0]], 'own routes in the full state');
     // Then snaps carry on from where the full state ended.
     const s = await a2.snap();
