@@ -95,7 +95,7 @@ export const GAS_FLOOR = 0.3;
 // fills in a long fight).
 export const LANES = {
   glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
-  // puff: 40 tanks firing about once a second at two puffs of up to 2.8 s each (#146), and the Beetles' (#143).
+  // puff: 40 tanks firing about once a second at two puffs of up to 2 s each (#146): 160, the rest for the Beetles' (#143).
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
   matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160], ['puff', 192]],
@@ -123,7 +123,7 @@ export const SPEC = {
   flame: { pool: 'matte', lane: 'flame', life: [0.7, 1.3], size: [1.6, 2.7], grow: 0.5, drag: 1.6, falls: false, lift: 4.5, alpha: 1 },
   wisp: { pool: 'matte', lane: 'damage', life: [2.4, 3.6], size: [1.0, 1.6], grow: 1.5, drag: 0.8, falls: false, lift: 0.8, alpha: 0.34 },
   dsmoke: { pool: 'matte', lane: 'damage', life: [2.8, 4.0], size: [1.3, 2.0], grow: 1.6, drag: 0.7, falls: false, lift: 1.1, alpha: 0.7 },
-  puff: { pool: 'matte', lane: 'puff', life: [2.0, 2.8], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.6, fadeIn: 0.3, fadeOut: 1 }, // the grey smoke that hangs after a Beetle's shot (#143) or a Bison's, Jackal's or Lynx's (#146)
+  puff: { pool: 'matte', lane: 'puff', life: [1.2, 2.0], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.6, fadeIn: 0.3, fadeOut: 1 }, // the grey smoke that hangs after a Beetle's shot (#143) or a Bison's, Jackal's or Lynx's (#146)
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
@@ -355,7 +355,8 @@ export function emitRocketTrail(fx, sh, head, prev, n, floor, rand) {
   return 1 + n;
 }
 
-// Issue #146 (owner, 11 December 2026): after the muzzle flash of a Bison, a Jackal or the Lynx to come, a small grey
+// Issue #146 (owner, 11 December 2026): the same muzzle flash and forward smoke for a Bison, a Jackal and the Lynx to come
+// (the Jackal's size: the Bison no longer gets the heavy gun's 1.3; the gun turret still does), and after it a small grey
 // smoke wisp drifts up from the muzzle and lingers one to two seconds ('puff', as a Beetle's). The same for all three:
 // one size and timing, never scaled per tank. kinds: the unit kinds that get it (a set: the Lynx is one word); puffs:
 // count at scale 1 (times the preset's scale and the view's thin); ahead: metres in front of the muzzle; forward: m/s
@@ -375,8 +376,8 @@ export function emitShotSmoke(fx, x, y, z, dx, dz, floor, rand) {
 
 /**
  * Everything a shot event `e` of a unit or structure of `kind` makes at its muzzle: a Beetle's mortar flame and puff
- * (e.lob, or a kind whose kinds.js shot is 'mortar'), else the flash and smoke along the gun (emitShot; the heavy gun's
- * bigger, the machine gun's small), the lingering wisp of a Bison, Jackal or Lynx (#146), and a Scorpion's backblast. `tip` the barrel tip's offset of a building (barrelTip) or
+ * (e.lob, or a kind whose kinds.js shot is 'mortar'), else the flash and smoke along the gun (emitShot; the gun turret's
+ * bigger, the machine gun's small, the three cannon tanks' all the Jackal's size), the lingering wisp of a Bison, Jackal or Lynx (#146), and a Scorpion's backblast. `tip` the barrel tip's offset of a building (barrelTip) or
  * null; `groundAt(x, z)` the ground height.
  */
 export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
@@ -385,8 +386,9 @@ export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
   let dx = (e.to?.x ?? e.x + 1) - (e.x + (tip?.x ?? 0)), dz = (e.to?.z ?? e.z) - (e.z + (tip?.z ?? 0));
   const l = Math.hypot(dx, dz) || 1;
   dx /= l; dz /= l;
-  emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
-  if (SHOT_SMOKE.kinds.has(kind)) emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
+  const tank = SHOT_SMOKE.kinds.has(kind); // a Bison, Jackal or Lynx: one flash and smoke for all three (#146, the Jackal's); the gun turret keeps the heavy gun's
+  emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, !tank && shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
+  if (tank) emitShotSmoke(fx, e.x, e.y, e.z, dx, dz, groundAt(e.x, e.z), rand); // #146: the wisp that lingers (units only: a turret's kind is not in the set)
   if (kind === 'artillery') emitBackblast(fx, e.x, e.z, dx, dz, groundAt(e.x - dx * BACKBLAST.behind, e.z - dz * BACKBLAST.behind), rand); // the Scorpion's launch throws dust behind the pod (story 01)
 }
 

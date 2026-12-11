@@ -1385,7 +1385,7 @@ export function createTankView(stage, level, models, opts = {}) {
     return {
       id: unit.id, side: unit.side, kind: unit.kind, lod, levels, look, level: 1, bounds: kit.bounds, pivots, jibs, pods, legs, hook: hooks[0] ?? null, cable: null, meshes, size: kit.size,
       radius: kit.scrap || RULES[unit.kind] ? bodyRadiusOf(unit.kind) : 3, scrap: !!kit.scrap, drawn: new THREE.Vector3(), heading: 0, sootN: 0,
-      removeMover: null, occ: 0,
+      removeMover: null, occ: 0, shotAt: 0, // shotAt: wall time (s) of a Beetle's last shot, for its recoil dip (#143)
       casts: true, castK: 1, // #133: casts a real shadow now (casterCap); castK eases 1 -> 0 as it drops it, and the blob darkens by it
       // the per-tank values of the instance attributes (the material's own uniforms before #131)
       bakeV: [0, 0, 1, 1], mud: 0, char: burnt ? (kit.scrap ? SCRAP_CHAR : 1) : 0, fade: 1, memory: 0,

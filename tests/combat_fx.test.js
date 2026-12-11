@@ -480,7 +480,7 @@ test('#143 a Beetle shot: a small flame up along the tube and a grey puff, no ba
   }
   // The puff rises and hangs one to two seconds.
   const p = fx.matte, pl = p.lanes.puff;
-  for (let i = pl.start; i < pl.start + MORTAR_SHOT.puffs; i++) { assert.ok(p.vy[i] > 0); assert.ok(p.life[i] >= 1.5 && p.life[i] <= 3); }
+  for (let i = pl.start; i < pl.start + MORTAR_SHOT.puffs; i++) { assert.ok(p.vy[i] > 0); assert.ok(p.life[i] >= 1.2 && p.life[i] <= 2.0, `life ${p.life[i]}`); }
 });
 
 test('#143 a Scorpion launch still throws its backblast; a lob shell lands in an earth burst without fire', async () => {
@@ -522,7 +522,7 @@ test('#146 a Bison and a Jackal shot leave the same lingering smoke wisp; their 
   assert.equal(j.length, b.length);
   assert.deepEqual(j, b, 'the same seed gives the very same wisp for a Bison and a Jackal');
   for (const w of [...b, ...j]) {
-    assert.ok(w[1] >= 1.5 && w[1] <= 3, 'lingers one to two seconds and more');
+    assert.ok(w[1] >= 1.2 && w[1] <= 2.0, 'lingers one to two seconds');
     assert.ok(w[3] > 0, 'drifts up');
     assert.ok(w[0] >= SPEC.puff.size[0] * SHOT_SMOKE.size * 0.85 - 1e-9 && w[0] <= SPEC.puff.size[1] * SHOT_SMOKE.size * 1.15 + 1e-9, 'one size for all');
   }
@@ -555,4 +555,22 @@ test('#146 the wisp count respects the preset and the view thin, never none', as
   setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
   const n = emitShotSmoke(phone, 0, 2, 0, 1, 0, 0, mulberry32(1));
   assert.ok(n >= 1 && n < SHOT_SMOKE.puffs, `${n} on a zoomed-in phone`);
+});
+
+test('#146 a Bison and a Jackal shot spawn the same flash and forward smoke (owner: the same for all three); turrets and the mg unchanged', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  const slots = (fx, pool, lane) => { const p = fx[pool], l = p.lanes[lane], out = []; for (let i = l.start; i < l.start + l.size; i++) if (p.kind[i] >= 0) out.push([p.x[i], p.y[i], p.z[i], p.size[i], p.vx[i], p.vy[i], p.vz[i]]); return out; };
+  const bison = createFx(), jackal = createFx();
+  emitShotEvent(bison, shotEvent(5), 'heavy', null, flat, mulberry32(11));
+  emitShotEvent(jackal, shotEvent(5), 'light', null, flat, mulberry32(11));
+  assert.equal(slots(bison, 'glow', 'flash').length, 3);
+  assert.deepEqual(slots(bison, 'glow', 'flash'), slots(jackal, 'glow', 'flash'));
+  assert.deepEqual(slots(bison, 'matte', 'muzzle'), slots(jackal, 'matte', 'muzzle'));
+  // The gun turret keeps the heavy gun's bigger flash, the Hare its small one.
+  const turret = createFx(), plain = createFx(), hare = createFx();
+  emitShotEvent(turret, shotEvent(5), 'gunTurret', null, flat, mulberry32(11));
+  emitShot(plain, 10, 3, 20, 1, 0, true, 0, mulberry32(11));
+  assert.deepEqual(slots(turret, 'glow', 'flash'), slots(plain, 'glow', 'flash'));
+  emitShotEvent(hare, shotEvent(5), 'buggy', null, flat, mulberry32(11));
+  assert.ok(slots(hare, 'glow', 'flash')[0][3] < slots(jackal, 'glow', 'flash')[0][3]);
 });
