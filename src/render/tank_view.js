@@ -50,7 +50,7 @@
 //   albedo * (sun * wrap(N.L) * min(lit, liveShadow) + mix(coolShadow, sky, N.y * 0.5 + 0.5) * sky)
 // where lit and sky come from the bake under the tank (bakeAt), per vertex by its height above
 // the ground as for a prop, so a tank in a hill's shade is in shade. albedo is the vertex colour
-// times the side paint of its part (above) times the family's lift. Mud darkens the lower hull:
+// times the paint of its part (the kind's camo or steel, above) times the family's lift. Mud darkens the lower hull:
 // a band MUD_BAND metres high darkens towards the ground by up to MUD_DARK times min(mud, 1),
 // and the tracks (_part 1) darken as a whole. Every tank has its own material (one program), so
 // its bake and mud are uniforms.
@@ -110,7 +110,7 @@ import { spreadAt } from '../sim/artillery.js';
 import { shownNumber } from '../sim/unit_numbers.js';
 import { rectGrid, rectLoop, smoothRoute } from './mark_shapes.js';
 import { SIDES, SELECT_COLOR, TARGET_COLOR, paintOf, STENCIL } from '../ui/sides.js';
-import { EMBLEM_GRID, resolveLogo } from '../ui/logos.js';
+import { EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, resolveLogo } from '../ui/logos.js';
 import { levelCamoTones } from './camo_tones.js';
 import { progress, track } from '../level/loading.js';
 
@@ -414,7 +414,7 @@ const TANK_VERTEX_MAIN = /* glsl */ `
 
 // The mask (Task 8): R's two smoothsteps (around 0.25 and 0.75: zone values 0, 0.5, 1), G's
 // darkest and lightest factor (0.5 = none), the bare steel B wears towards (linear, a multiplier
-// of the neutral vertex paint as the side paint is: tanks.py's check #b4b2aa) and how far.
+// of the neutral vertex paint as the kind's paint is: tanks.py's check #b4b2aa) and how far.
 // HAZARD_G: below the first value G goes to the near black of the second (the Mule's hazard stripes, #111;
 // every other marking is above it: paint_mask.py SLAT_G 52 is the darkest).
 const CAMO_EDGE = ['0.15', '0.35', '0.65', '0.85'];
@@ -437,7 +437,7 @@ varying vec2 vTankUv;
 uniform sampler2D uDigits; // the unit numbers' digit atlas (tank_digits.png: 0-9 left to right)
 uniform float uNumber;     // the number on the plates (plateNumber), -1: none
 uniform sampler2D uEmblems; // the emblem atlas (tank_emblems.png: R ink, G keyline area; cells row by row from the top)
-uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS), -1: none
+uniform float uEmblem;      // the side's emblem cell (logos.js EMBLEMS; resolveLogo always gives one)
 uniform float uLogoOn;      // 0: no logo (a wreck, no atlas): the logo plates are discarded
 uniform vec2 uEmblemGrid;   // the atlas's columns and rows
 uniform vec3 uStencil, uLogo, uKeyline; // the numbers' off-white, the side's logo colour and its keyline (linear)
@@ -477,7 +477,12 @@ const TANK_LIGHT = /* glsl */ `
   // The plates' atlas coordinate: x = (digit + fract(u)) / 10 jumps between slots, so the mip level
   // comes from the continuous u (derivatives here, outside every branch).
   vec2 plateDx = dFdx(vTankPlate) * vec2(0.1, 1.0), plateDy = dFdy(vTankPlate) * vec2(0.1, 1.0);
-  vec2 emblemDx = dFdx(vTankPlate) / uEmblemGrid, emblemDy = dFdy(vTankPlate) / uEmblemGrid;
+  // The emblem's: its footprint held to 2 texels (mip level 1 at most) so that, with the sample kept inside the cell's
+  // margin, a far logo never reaches a neighbouring cell's ink (it aliases a little instead of bleeding).
+  vec2 emblemDx = dFdx(vTankPlate), emblemDy = dFdy(vTankPlate);
+  float emblemSqueeze = min(1.0, 2.0 / max(max(length(emblemDx), length(emblemDy)) * ${EMBLEM_CELL.toFixed(1)}, 1e-6));
+  emblemDx *= emblemSqueeze / uEmblemGrid;
+  emblemDy *= emblemSqueeze / uEmblemGrid;
   float markedG = 1.0, markedWear = 0.0; // marked metal (_part 7): G's factor (1 at G 128) and B's share
   if (uHasMask > 0.5) {
     // The mask (before mud, soot, char and memory, which go on top): the camo tone by R (linear
@@ -505,9 +510,10 @@ const TANK_LIGHT = /* glsl */ `
     if (vTankPlate.x >= 4.0) {
       // The side's logo, a decal: the emblem's cell (row 0 at the image's top; the texture is flipped on upload), the
       // keyline where G is, the logo colour by R over it, and nothing round it (the face's camo shows).
-      if (uLogoOn < 0.5 || uEmblem < 0.0) discard;
+      if (uLogoOn < 0.5) discard;
       vec2 cell = vec2(mod(uEmblem, uEmblemGrid.x), uEmblemGrid.y - 1.0 - floor(uEmblem / uEmblemGrid.x));
-      vec2 logoUv = (cell + clamp(vTankPlate - vec2(4.0, 0.0), 0.0, 1.0)) / uEmblemGrid;
+      float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)}; // the cell's empty margin
+      vec2 logoUv = (cell + clamp(vTankPlate - vec2(4.0, 0.0), inset, 1.0 - inset)) / uEmblemGrid;
       vec3 logo = textureGrad(uEmblems, logoUv, emblemDx, emblemDy).rgb;
       if (logo.g < 0.5) discard;
       tankPaint = mix(uKeyline, uLogo, smoothstep(${LOGO_EDGE[0]}, ${LOGO_EDGE[1]}, logo.r));

@@ -28,8 +28,6 @@ export const AREA = [0.45, 0.35, 0.2];
 /** The smallest OKLab distance between a unit's area-weighted colour and the ground's mean. */
 export const CONTRAST_FLOOR = 0.1;
 
-const BINS = 256;
-
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const toSrgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
@@ -69,7 +67,7 @@ export function linearFromOklab([L, a, b]) {
 }
 
 /**
- * The colours of a level's land: {mean, shade, light}, linear [r, g, b], or null when there is no land or
+ * The colour of a level's land: {mean}, linear [r, g, b] (the land's mean, by area), or null when there is no land or
  * no ground. `level`: {minX, minZ, ground: {cell, nx, nz, data (8 weights per cell, GROUND order)},
  * height: {cell, nx, nz, data}} (the Level of world/level.js); `colours`: {channel name: '#rrggbb'};
  * `step`: read every step-th cell each way. The height is read at the ground cell's place (nearest node).
@@ -78,7 +76,6 @@ export function groundTones(level, colours, step = STEP) {
   const g = level?.ground, h = level?.height;
   if (!g?.data || !h?.data) return null;
   const cols = GROUND.map((name) => linearOf(colours[name]));
-  const sums = new Float64Array(BINS * 3), counts = new Float64Array(BINS);
   const all = [0, 0, 0];
   let n = 0;
   for (let j = 0; j < g.nz; j += step) {
@@ -94,27 +91,11 @@ export function groundTones(level, colours, step = STEP) {
         const c = cols[k];
         r += w * c[0]; gr += w * c[1]; b += w * c[2];
       }
-      r /= 255; gr /= 255; b /= 255;
-      const bin = Math.min(BINS - 1, Math.floor((0.2126 * r + 0.7152 * gr + 0.0722 * b) * BINS));
-      sums[bin * 3] += r; sums[bin * 3 + 1] += gr; sums[bin * 3 + 2] += b; counts[bin]++;
-      all[0] += r; all[1] += gr; all[2] += b; n++;
+      all[0] += r / 255; all[1] += gr / 255; all[2] += b / 255; n++;
     }
   }
   if (n === 0) return null;
-  // The darker half: the bins from the darkest up, the bin at the median split by its share.
-  const shade = [0, 0, 0], light = [0, 0, 0];
-  let left = n / 2;
-  for (let bin = 0; bin < BINS; bin++) {
-    const c = counts[bin];
-    if (c === 0) continue;
-    const dark = Math.min(c, left) / c;
-    left -= dark * c;
-    for (let k = 0; k < 3; k++) {
-      shade[k] += dark * sums[bin * 3 + k];
-      light[k] += (1 - dark) * sums[bin * 3 + k];
-    }
-  }
-  return { mean: all.map((v) => v / n), shade: shade.map((v) => v / (n / 2)), light: light.map((v) => v / (n / 2)) };
+  return { mean: all.map((v) => v / n) };
 }
 
 /** OKLab distance between the area-weighted colour of `tones` ([base, second, third] as '#rrggbb') and `ground` (linear). */

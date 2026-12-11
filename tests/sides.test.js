@@ -90,7 +90,6 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
     const p = paintOf(kind, side);
     assert.equal(p.camo, true);
     assert.deepEqual([p.paint, ...p.tones], SIDES[side].camo);
-    assert.equal(p.accent, SIDES[side].accent);
     assert.equal(p.fittings, FITTINGS, 'stowage is not team coloured');
   }
   for (const kind of ['salvage', 'buggy']) {
@@ -98,7 +97,7 @@ test('paint per kind: the camo kinds wear the side scheme, the Mule olive with a
     assert.equal(a.camo, false);
     assert.deepEqual([a.paint, ...a.tones], KIND_PAINT[kind], `${kind}: the same paint for both sides`);
     assert.deepEqual([b.paint, ...b.tones], KIND_PAINT[kind]);
-    assert.notEqual(a.accent, b.accent, `${kind}: only the logo colour (the pennant, the flag) differs`);
+    assert.deepEqual(a, b, `${kind}: the same for both sides (only the logo and the pennant, drawn by the shader, differ)`);
   }
   const [olive, steel, crane] = KIND_PAINT.salvage;
   assert.ok(hsv(olive).h >= 60 && hsv(olive).h <= 95, 'the Mule is olive');

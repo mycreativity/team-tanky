@@ -66,10 +66,10 @@ test('camo tones: colour helpers round-trip (sRGB hex, linear, OKLab)', () => {
   assert.ok(Math.abs(w[0] - 1) < 1e-3 && Math.abs(w[1]) < 1e-3 && Math.abs(w[2]) < 1e-3);
 });
 
-test('ground tones: one material on all land gives that colour as mean, shade and light', () => {
+test('ground tones: one material on all land gives that colour as the mean', () => {
   const env = groundTones(synthetic(40, 30, () => only('grass')), GROUND_COLORS);
-  const grass = linearOf(GROUND_COLORS.grass);
-  for (const k of ['mean', 'shade', 'light']) assert.ok(close(env[k], grass), `${k} ${hexOf(env[k])}`);
+  assert.deepEqual(Object.keys(env), ['mean']);
+  assert.ok(close(env.mean, linearOf(GROUND_COLORS.grass)), hexOf(env.mean));
 });
 
 test('ground tones: sea cells (height at or below WATER_LEVEL) do not count', () => {
@@ -86,14 +86,12 @@ test('ground tones: the height is read at the ground cell\'s place, also on a co
   assert.ok(close(env.mean, linearOf(GROUND_COLORS.rock)), hexOf(env.mean));
 });
 
-test('ground tones: shade is the darker half of the land, light the lighter half, mean all of it (linear, by area)', () => {
+test('ground tones: the mean is all of the land (linear, by area)', () => {
   // three quarters grass, one quarter sand
   const lvl = synthetic(40, 40, (i) => only(i < 30 ? 'grass' : 'sand'));
   const env = groundTones(lvl, GROUND_COLORS, 1);
   const g = linearOf(GROUND_COLORS.grass), s = linearOf(GROUND_COLORS.sand);
-  assert.ok(close(env.shade, g), `shade ${hexOf(env.shade)}`);
   assert.ok(close(env.mean, g.map((v, k) => 0.75 * v + 0.25 * s[k]), 1e-4), `mean ${hexOf(env.mean)}`);
-  assert.ok(close(env.light, g.map((v, k) => 0.5 * v + 0.5 * s[k]), 1e-4), `light ${hexOf(env.light)}`);
   // a mixed cell is its weights' mix
   const half = new Array(8).fill(0);
   half[GROUND.indexOf('grass')] = 128; half[GROUND.indexOf('rock')] = 127;
@@ -123,10 +121,10 @@ test('camo tones: on every single ground material and on mixes the schemes lean 
 
 test('camo tones: a scheme below the floor moves away from the ground in lightness (darker on a lighter ground)', () => {
   // a ground of the west base tone itself: the scheme starts nearly on it and must move away
-  const env = { mean: linearOf(SIDES[0].camo[0]), shade: linearOf(SIDES[0].camo[0]), light: linearOf(SIDES[0].camo[0]) };
+  const env = { mean: linearOf(SIDES[0].camo[0]) };
   const tones = camoTones(env);
   assert.ok(contrastOf(tones[0], env.mean) >= CONTRAST_FLOOR - 1e-3);
-  const lighter = { mean: linearOf('#c8c0a0'), shade: linearOf('#c8c0a0'), light: linearOf('#c8c0a0') };
+  const lighter = { mean: linearOf('#c8c0a0') };
   const t2 = camoTones(lighter, SIDES, CAMO_LEAN, 0.6); // a floor that a lighter ground forces by darkening
   for (const side of [0, 1]) assert.ok(luminance(t2[side][0]) < luminance(SIDES[side].camo[0]), `side ${side} went darker: ${t2[side]}`);
 });
@@ -155,7 +153,7 @@ for (const name of PLAYABLE) {
     // the tones really moved off the scheme (the lean)
     for (const side of [0, 1]) for (const k of [0, 1, 2]) assert.notEqual(tones[side][k], SIDES[side].camo[k]);
     // no wall-clock assertion (a loaded CI runner flakes); the time is logged below
-    console.log(`${name}: ground mean ${hexOf(env.mean)} shade ${hexOf(env.shade)} light ${hexOf(env.light)}; ` +
+    console.log(`${name}: ground mean ${hexOf(env.mean)}; ` +
       `side 0 ${tones[0].join(' ')} (contrast ${contrastOf(tones[0], env.mean).toFixed(3)}), side 1 ${tones[1].join(' ')} (contrast ${contrastOf(tones[1], env.mean).toFixed(3)}); ${ms.toFixed(1)} ms`);
   });
 }

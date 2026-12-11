@@ -26,6 +26,10 @@ export const EMBLEMS = [
 
 /** The emblem atlas's grid (columns, rows); EMBLEMS fill it row by row. */
 export const EMBLEM_GRID = [6, 4];
+/** A cell's size and its empty margin, px (tools/images/emblem_atlas.py CELL, MARGIN): the shader keeps its samples
+ * inside the cell and its mip level at most 1, so a far logo never takes a neighbour's ink. */
+export const EMBLEM_CELL = 64;
+export const EMBLEM_MARGIN = 3;
 
 export const KEYLINE_DARK = '#1c2117';
 export const KEYLINE_LIGHT = '#ebe7da';

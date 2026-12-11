@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import zlib from 'node:zlib';
-import { EMBLEMS, EMBLEM_GRID, LOGO_COLOURS, DEFAULT_LOGOS, KEYLINE_DARK, KEYLINE_LIGHT, logoColour, resolveLogo } from '../src/ui/logos.js';
+import { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS, KEYLINE_DARK, KEYLINE_LIGHT, logoColour, resolveLogo } from '../src/ui/logos.js';
 import { SELECT_COLOR, TARGET_COLOR } from '../src/ui/sides.js';
 
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -112,7 +112,8 @@ function readAtlas() {
 
 test('emblem atlas: 6 x 4 cells of 64 px, opaque RGB (R ink, G keyline area, B 0), 3 px margins empty, the keyline round all the ink, every emblem bold and different', () => {
   const img = readAtlas();
-  const CELL = 64;
+  const CELL = EMBLEM_CELL, M = EMBLEM_MARGIN;
+  assert.deepEqual([CELL, M], [64, 3], 'tools/images/emblem_atlas.py CELL and MARGIN');
   assert.equal(img.width, EMBLEM_GRID[0] * CELL);
   assert.equal(img.height, EMBLEM_GRID[1] * CELL);
   assert.equal(img.depth, 8);
@@ -127,7 +128,7 @@ test('emblem atlas: 6 x 4 cells of 64 px, opaque RGB (R ink, G keyline area, B 0
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
       const [r, g, b] = at(x0 + x, y0 + y);
       assert.equal(b, 0);
-      if (x < 3 || y < 3 || x >= CELL - 3 || y >= CELL - 3) assert.deepEqual([r, g], [0, 0], `${EMBLEMS[i]}: margin texel (${x}, ${y})`);
+      if (x < M || y < M || x >= CELL - M || y >= CELL - M) assert.deepEqual([r, g], [0, 0], `${EMBLEMS[i]}: margin texel (${x}, ${y})`);
       assert.ok(g >= r, `${EMBLEMS[i]}: the keyline area holds the ink at (${x}, ${y})`);
       if (r > 127) ink++;
       if (g > 127) key++;

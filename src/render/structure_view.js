@@ -81,7 +81,7 @@ function at(f, u, v) {
 
 /**
  * The Rocket rack (story 01, Workshop level 3), made here in the tank material's format (colour and _part per vertex): a steel frame on the
- * annex roof with three launcher pods (side paint, _part 3) tipped up towards the yard, their six-tube faces dark (_part 5). Origin at the
+ * annex roof with three launcher pods (the building paint, _part 3) tipped up towards the yard, their six-tube faces dark (_part 5). Origin at the
  * frame's foot, so scaling it in y raises it out of the roof while it is bought. `far`: the far model's (the frame and the pods only).
  */
 function rackGeometry(far = false) {

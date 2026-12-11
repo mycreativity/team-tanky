@@ -10,7 +10,7 @@ import { SIDES, KIND_PAINT, FITTINGS, BUILDING_PAINT } from '../src/ui/sides.js'
 register('./helpers/three_loader.mjs', import.meta.url);
 const THREE = await import('three');
 const { createTankMaterial, setCamoTones, setSideLogo, tankMaskNames, loadTankMasks, loadTankDigits, loadTankEmblems, plateNumber } = await import('../src/render/tank_view.js');
-const { EMBLEMS, EMBLEM_GRID, LOGO_COLOURS, DEFAULT_LOGOS } = await import('../src/ui/logos.js');
+const { EMBLEMS, EMBLEM_GRID, EMBLEM_CELL, EMBLEM_MARGIN, LOGO_COLOURS, DEFAULT_LOGOS } = await import('../src/ui/logos.js');
 
 const shared = {};
 const close = (c, hex) => {
@@ -192,7 +192,13 @@ test("the shader: the plates' coordinate only where the geometry has uv1, two di
   assert.ok(at('uNumber >= 0.0') < digits && at('vTankPlate.x >= 0.0 && vTankPlate.x < 3.0') < digits, 'numbers on u 0..3');
   assert.match(f, /slot < 0\.5 \? 10\.0 : 1\.0/, 'two digits: tens and ones');
   assert.ok(at('if (vTankPlate.x >= 4.0)') < emblem, 'the logo on u >= 4');
-  assert.ok(at('if (uLogoOn < 0.5 || uEmblem < 0.0) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
+  assert.ok(at('if (uLogoOn < 0.5) discard;') < emblem, 'no logo (a wreck, no atlas): the plate is not drawn');
+  // a far logo never takes a neighbouring cell's ink: the sample stays inside the cell's empty margin and the
+  // footprint at 2 texels (mip level 1 at most)
+  assert.ok(at(`float inset = ${(EMBLEM_MARGIN / EMBLEM_CELL).toFixed(6)};`) < emblem, 'the sample inside the margin');
+  assert.match(f, /clamp\(vTankPlate - vec2\(4\.0, 0\.0\), inset, 1\.0 - inset\)/);
+  assert.match(f, /min\(1\.0, 2\.0 \/ max\(max\(length\(emblemDx\), length\(emblemDy\)\) \* 64\.0, 1e-6\)\)/, 'the footprint held to 2 texels');
+  assert.ok(at('emblemSqueeze') < at('if (uHasMask > 0.5)'), 'the derivatives outside the branches');
   assert.ok(emblem < at('if (logo.g < 0.5) discard;'), 'a decal: nothing round the keyline');
   assert.match(f, /uEmblemGrid\.y - 1\.0 - floor\(uEmblem \/ uEmblemGrid\.x\)/, 'cells row by row from the image\'s top (flipped on upload)');
   assert.ok(at('dFdx(vTankPlate)') < at('if (uHasMask > 0.5)'), 'derivatives outside the branches');

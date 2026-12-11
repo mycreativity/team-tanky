@@ -57,13 +57,14 @@ export const FITTINGS = '#857a55';
 export const BUILDING_PAINT = '#7c7b68';
 export const STENCIL = '#ebe7da';
 
-/** A unit's (or a building's: kind null) three tones and fittings for side `side`: {paint, tones: [second, third], fittings, accent, camo}. */
+/** A unit's (or a building's: kind null) three tones and fittings for side `side`: {paint, tones: [second, third], fittings, camo}
+ * (the pennant and the flag take the side's logo colour from tank_view.js's shared uFlag, not from here). */
 export function paintOf(kind, side = 0) {
   const s = SIDES[side] ?? SIDES[0];
-  if (CAMO_KINDS.includes(kind)) return { paint: s.camo[0], tones: [s.camo[1], s.camo[2]], fittings: FITTINGS, accent: s.accent, camo: true };
+  if (CAMO_KINDS.includes(kind)) return { paint: s.camo[0], tones: [s.camo[1], s.camo[2]], fittings: FITTINGS, camo: true };
   const k = KIND_PAINT[kind];
-  if (k) return { paint: k[0], tones: [k[1], k[2]], fittings: FITTINGS, accent: s.accent, camo: false };
-  return { paint: BUILDING_PAINT, tones: [BUILDING_PAINT, BUILDING_PAINT], fittings: FITTINGS, accent: s.accent, camo: false };
+  if (k) return { paint: k[0], tones: [k[1], k[2]], fittings: FITTINGS, camo: false };
+  return { paint: BUILDING_PAINT, tones: [BUILDING_PAINT, BUILDING_PAINT], fittings: FITTINGS, camo: false };
 }
 
 // Story 19: selection rings, outlines, route lines and the move marker are all this one yellow (the side colours

@@ -39,4 +39,4 @@
 - Cleanup (tools/images/emblem_atlas.py): threshold, a closing then an opening at 3 % of the emblem's size (1.2-5 %
   per emblem where needed) so thin gaps and spikes melt, fit to a 64 px cell with a 5 px keyline ring. No emblem was
   redrawn procedurally.
-- Cost: emblems-sheet $0.039, emblems-a $0.047, emblems-b $0.039, emblems-c $0.039; total $0.164 (credit left $1.37).
+- Cost: emblems-sheet $0.039, emblems-a $0.047, emblems-b $0.039, emblems-c $0.039; total $0.164 (credit left about $1.24: sheets a, b and c ran at the same time, so the log's `credit_left` of $1.37 on all three is the credit before any of them was charged; $1.37 - $0.126 = $1.24).
