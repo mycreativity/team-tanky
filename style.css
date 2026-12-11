@@ -664,12 +664,13 @@ button, input { font-family: inherit; }
   pointer-events: none;
 }
 #box-select[hidden] { display: none; }
-/* Online (ui/play_overlay.js sets data-lobby; the sandbox never does): the zoom slider only while this
-   player's match is playing, not behind the lobby card or for a third visitor. */
-html[data-lobby]:not([data-lobby="playing"]) #zoom-slider { display: none; }
+/* The zoom slider shows wherever the island can be looked at (the lobby, the start screen over the live island, a
+   third visitor, the end card on a draw); the sheets, the end card's picture and the rotate screen cover it. Not over the
+   start screen's key art (nothing of the island shows). The box select is play-only (main.js onBox). */
+html[data-start="art"] #zoom-slider { display: none; }
 /* The zoom slider (ui/zoom_slider.js, issue #141; brand file component "Zoom slider", 32 x 192 at x 812 y 86 on 844 x 390):
    no panel, only the rail, the level below the thumb and the yellow thumb on the map, flush with the right edge between
-   the top dock and the bottom-right dock. The hit area is 44 px wide (it reaches left over the map); the picture is the right 32. */
+   the top dock and the bottom-right dock (shorter on a short screen). The hit area is 44 px wide (it reaches left over the map); the picture is the right 32. */
 #zoom-slider {
   --zoom: 0.5; /* 0 zoomed out .. 1 zoomed in (set by the script) */
   position: absolute;
@@ -677,7 +678,8 @@ html[data-lobby]:not([data-lobby="playing"]) #zoom-slider { display: none; }
   right: var(--safe-r);
   box-sizing: border-box;
   width: var(--tap);
-  height: 192px;
+  /* 192 px, less on a short screen: it ends a gap above the bottom dock (tile, its padding and rim); the script measures the track */
+  height: max(88px, min(192px, calc(100dvh - var(--safe-t) - var(--hud-h) - 54px - var(--tile) - 2 * var(--dock-pad) - 1px - var(--safe-b) - var(--space-2))));
   padding: 6px 0;
   pointer-events: auto;
   touch-action: none;

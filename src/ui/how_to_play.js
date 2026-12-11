@@ -65,7 +65,7 @@ export const HOW_TO_PLAY = [
   },
   {
     title: 'Many tanks',
-    text: 'Double tap a tank to select its kind in view. Drag two fingers to box a few. Double tap the ground to let go.',
+    text: 'Double tap a tank to select its kind in view. Drag two fingers (or shift-drag the mouse) to box a few. Double tap the ground to let go.',
     art: svg(`${RING('htp-pale', 22, 28, 19)}${TANK('htp-you', 22, 26)}${RING('htp-pale', 60, 46, 19)}${TANK('htp-you', 60, 44)}${RING('htp-pale', 98, 28, 19)}${TANK('htp-you', 98, 26)}`
       + `<g class="htp-tap"><circle cx="76" cy="44" r="6"/><circle cx="76" cy="44" r="10"/></g>`),
   },

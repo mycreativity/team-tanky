@@ -204,3 +204,69 @@ test('two fingers over the map: lifting a finger selects the own tanks in the bo
   g.pointerUp(4, 600, 400, 1060);
   assert.deepEqual(sel.ids(), [1, 2], 'a two-finger tap leaves the selection');
 });
+
+test('reset after a missed pointerup: no ghost pointer, a box being dragged is dropped, the next touch is fresh', () => {
+  const { log, g } = rec();
+  g.pointerDown(1, 100, 100, 0); // its pointerup never comes (a native sheet took it)
+  g.reset();
+  g.pointerDown(2, 300, 300, 1000);
+  g.pointerUp(2, 300, 300, 1050);
+  assert.deepEqual(log, [['tap', 300, 300]], 'a tap, not a box with the ghost');
+  log.length = 0;
+  g.pointerDown(3, 100, 100, 2000);
+  g.pointerDown(4, 120, 120, 2005);
+  g.pointerMove(4, 220, 220, 2020);
+  g.reset(); // the window lost focus mid-box
+  assert.deepEqual(log.at(-1), ['box', null, true]);
+  log.length = 0;
+  g.pointerMove(3, 10, 10, 2030);
+  g.pointerUp(4, 220, 220, 2040);
+  assert.deepEqual(log, [], 'the old pointers are gone');
+  g.pointerDown(5, 1, 1, 0, true); // a shift box too
+  g.reset();
+  assert.deepEqual(log.at(-1), ['box', null, true]);
+  g.reset();
+  assert.equal(log.filter((e) => e[2] === true).length, 1, 'nothing to drop twice');
+});
+
+test('a new finger beside the one left over from a box starts a new box', () => {
+  const { log, g } = rec();
+  g.pointerDown(1, 100, 100, 0);
+  g.pointerDown(2, 120, 120, 5);
+  g.pointerMove(2, 220, 220, 20);
+  g.pointerUp(2, 220, 220, 30); // finished; finger 1 still down
+  log.length = 0;
+  g.pointerDown(3, 400, 300, 100);
+  g.pointerMove(3, 450, 330, 120);
+  assert.deepEqual(log, [['box', { x0: 100, y0: 100, x1: 450, y1: 330 }, false]]);
+  g.pointerUp(1, 100, 100, 130);
+  assert.deepEqual(log.at(-1), ['box', { x0: 100, y0: 100, x1: 450, y1: 330 }, true]);
+  g.pointerUp(3, 450, 330, 140);
+  assert.ok(!log.some((e) => e[0] === 'tap' || e[0] === 'pan'));
+});
+
+test('a mouse hover while two fingers are down is a hover and leaves the box alone', () => {
+  const hovers = [];
+  const log = [];
+  const g = createGestures({ onPan: () => log.push('pan'), onZoom() {}, onTap() {}, onHover: (x, y) => hovers.push([x, y]), onBox: (r, done) => log.push([r && { ...r }, done]) });
+  g.pointerDown(1, 100, 100, 0);
+  g.pointerDown(2, 120, 120, 5);
+  g.pointerMove(9, 500, 50, 10); // not down
+  assert.deepEqual(hovers, [[500, 50]]);
+  g.pointerMove(2, 220, 220, 20);
+  g.pointerUp(1, 100, 100, 30);
+  assert.deepEqual(log.at(-1), [{ x0: 100, y0: 100, x1: 220, y1: 220 }, true]);
+});
+
+test('a third finger before the box armed, then lifts: nothing at all', () => {
+  const { log, g } = rec();
+  g.pointerDown(1, 100, 100, 0);
+  g.pointerDown(2, 200, 200, 5);
+  g.pointerDown(3, 300, 300, 10);
+  g.pointerMove(1, 150, 100, 20);
+  g.pointerUp(3, 300, 300, 30);
+  g.pointerMove(2, 260, 260, 40);
+  g.pointerUp(2, 260, 260, 50);
+  g.pointerUp(1, 150, 100, 60);
+  assert.deepEqual(log, []);
+});

@@ -790,7 +790,9 @@ async function main() {
     onHover() {},
     onBox(r, done) {
       if (!play) return;
-      boxEl.hidden = !r || done;
+      const playing = play.markSide === 0 || play.markSide === 1; // a box only in a running match (not the lobby, the start screen or the end card)
+      boxEl.hidden = !playing || !r || done;
+      if (!playing) return;
       if (r) {
         boxEl.style.cssText = `left:${Math.min(r.x0, r.x1)}px;top:${Math.min(r.y0, r.y1)}px;width:${Math.abs(r.x1 - r.x0)}px;height:${Math.abs(r.y1 - r.y0)}px`;
         boxEl.style.setProperty('--box-color', play.side === 1 ? 'var(--enemy)' : 'var(--you)');
@@ -817,8 +819,9 @@ async function main() {
     });
     if (sandbox) controls.setSide(play.side);
     // The zoom slider on the right edge (issue #141): around the screen centre, like a pan it stops a glide and the drift.
+    const zoomRange = { min: zoom.min, max: 0 }; // reused: asked every frame
     zoomSlider = createZoomSlider(controls.element, {
-      limits: () => ({ min: zoom.min, max: rig.maxViewWidth }),
+      limits: () => { zoomRange.max = rig.maxViewWidth; return zoomRange; },
       width: () => rig.viewWidth,
       setWidth(w) { glide.on = false; stopDrift(); rig.viewWidth = w; rig.update(); requestRender(); },
     });
@@ -1718,6 +1721,10 @@ function bindPointerEvents(el, gestures) {
   el.addEventListener('pointermove', (e) => gestures.pointerMove(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointerup', (e) => gestures.pointerUp(e.pointerId, e.clientX, e.clientY, e.timeStamp));
   el.addEventListener('pointercancel', (e) => gestures.pointerCancel(e.pointerId));
+  el.addEventListener('lostpointercapture', (e) => gestures.pointerCancel(e.pointerId)); // after a pointerup a no-op; else a missed release
+  // A missed pointerup (focus lost, the page hidden, a native sheet took the touch) leaves no pointer or box behind.
+  window.addEventListener('blur', () => gestures.reset());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) gestures.reset(); });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1; // lines or pages to pixels
