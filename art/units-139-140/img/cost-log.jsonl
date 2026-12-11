@@ -1,0 +1,3 @@
+{"name": "minibison-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 1, "cost": 0.040644, "credit_delta": 0.0, "credit_left": 1.244738, "seconds": 9.9, "files": ["img/raw/minibison-sheet.png"]}
+{"name": "mortar-sheet", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 1, "cost": 0.0411975, "credit_delta": 0.0, "credit_left": 1.244738, "seconds": 10.6, "files": ["img/raw/mortar-sheet.png"]}
+{"name": "minibison-sheet-b", "model": "google/gemini-nano-banana-2.1", "aspect": "16:9", "size": "1K", "refs": 1, "cost": 0.0398325, "credit_delta": 0.0, "credit_left": 1.244738, "seconds": 9.4, "files": ["img/raw/minibison-sheet-b.png"]}
