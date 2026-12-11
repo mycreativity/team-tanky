@@ -101,14 +101,14 @@ Shape language:
            sight right, two round hatches (12 sides), a stowage basket on the bustle and boxes on
            its sides, two whip antennas. The gun: a tapered root, a smooth 12-sided barrel, a fume
            extractor half way, a collar at the muzzle. Stowage boxes on the rear deck corners; number
-           plates (one quad each, nmode "plate") on the turret's sides above the band and on the rear
-           plate. Painted in the mask, not modelled: the engine deck's two grilles, the rear plate's
+           plates (one quad each, nmode "plate") on the glacis and the rear plate, logo plates on the turret's
+           roof and sides. Painted in the mask, not modelled: the engine deck's two grilles, the rear plate's
            two, the turret roof's vent, the driver's hatch at the glacis top, panel seams, hatch rims,
            bolt rows along the skirts, a stencil and the chevron (paint_mask.py).
            Far: the same turret loft and hull loft (less its two small chamfer rings), plain skirt
            plates, a plain belt, every wheel only its outer face (an 8-sided disc: a full wheel
            costs 11 triangles per side, 14 of them more than the far budget), a plain two-step
-           8-sided gun, no hatches, sights, lamps or accent band; the same number plates.
+           8-sided gun, no hatches, sights or lamps; the same number and logo plates.
     light  tall on eight big tyres (26 sides, rubber round a steel disc), four a side evenly
            spaced. The hull is one loft along x: a V-shaped lower hull (a flat keel, plates rising
            to the V's corners between the wheels), a ledge over the wheels, sides leaning in a
@@ -117,13 +117,13 @@ Shape language:
            narrower nose. A round sensor mast with a box head behind the turret (left), two whip
            antennas at the rear, a rack of pouches and three boxes on the rear half of each side,
            bags on the rear corners, round headlamps, the driver's vision blocks, a frame standing
-           proud round the front grille on the nose; number plates on the rear plate, the sides'
-           front halves and the weapon station's boxes. Painted in the mask, not modelled: the
+           proud round the front grille on the nose; number plates on the glacis, the sides and the
+           rear door, logo plates on the rear deck, the weapon station's roof and its boxes. Painted in the mask, not modelled: the
            front grille's slats, the engine grille, the two-leaf rear door, the driver's hatch, two
            square and one round deck hatch, seams, a stencil and the chevron. The
-           remote weapon station: a low drum on the ring (an accent collar round it), a small
+           remote weapon station: a low drum on the ring (a collar round it), a small
            lofted body with a raked front and bevelled roof (turret paint), a bevelled box either
-           side (fittings, their lids in the accent), a mantlet and a sight on the roof. The gun:
+           side (fittings), a mantlet and a sight on the roof. The gun:
            a tapered sleeve, a thin 12-sided barrel, a muzzle brake.
            Far: the same hull loft, each tyre a plain 10-sided drum, boxes for racks, bags, mast
            and turret boxes, the body a two-ring loft, a two-step 6-sided gun; no hatches, lamps,
@@ -138,9 +138,9 @@ Shape language:
            windows, a lamp bar and an amber beacon on the roof, an exhaust stack behind it. The rear winch drum is two wheels back to back (the cable coil their tread, the flanges
            their faces) between side frames, the cable led to a fairlead on the rear plate over the
            hitch; stowage boxes either side of the crane. The slewing crane: a slewing ring, a round
-           housing (16 sides, a soft roof bevel) with the accent band and a round accent roof plate,
+           housing (16 sides, a soft roof bevel) with a reinforcing band and a logo plate on its roof,
            a counterweight with a rounded back (above the stowage boxes, clear of them when it
-           slews; number plates on its flat sides, a third on the rear plate), cheek plates either
+           slews; number plates on its flat sides, more on the cab roof and the rear plate; logo plates on the cab doors), cheek plates either
            side of the jib's root and a work lamp. Painted in the mask: the engine deck's two grilles,
            the cab's roof hatch and doors, the housing's hatch, seams, bolt rows, a stencil and the
            chevrons. The lattice
@@ -157,17 +157,18 @@ Shape language:
            deck behind the seats, the cockpit's sides cut low between two bucket seats, a raised scuttle, then a
            long tapered nose with a bumper tube round its tip. Long-travel suspension, all open: double A-arms
            and a coilover laid back to the A-pillar's foot in front, long trailing arms and a coilover up to the
-           main hoop behind (the springs in the accent colour). The roll cage is bent tube (smooth bends): raked
+           main hoop behind (the springs dark steel). The roll cage is bent tube (smooth bends): raked
            A-pillars from the cowl, the roof rails, the main hoop's legs, rear stays down to the raked tail,
            cross tubes at the roof's front, under the gun ring and at the hoop; a light bar on the front one.
            The engine sits open on the tail (a block, an air filter, two exhausts curving out at the back), a
            spare tyre raked back behind it, a whip antenna with a pennant. The gun ring on the cage: a drum
-           with an accent collar, a curved splash shield, an ammunition box (its lid in the accent), the
+           with a dark collar, a curved splash shield, an ammunition box, the
            pintle; the light machine gun: a receiver with spade grips and a feed, a cooling jacket, the barrel
-           and a flash hider at the muzzle. Number plates on the cockpit's sides and low on the tail; painted in
+           and a flash hider at the muzzle. Number plates on the scuttle (on a dark board) and the cockpit's
+           sides, logo plates on the nose's top and the cockpit's sides; painted in
            the mask: the front grille on the nose's top, an access panel, seams, a stencil and a chevron.
            Far: each tyre a plain 8-sided drum, the tub without chamfers or cockpit, the cage in 4-sided tubes
-           (one cross tube), a 5-sided spare drum and the whip; the drum in the accent colour, a box receiver
+           (one cross tube), a 5-sided spare drum and the whip; the drum, a box receiver
            and a 6-sided barrel; no suspension, seats, engine or light bar.
     artillery  the Scorpion (story 01), about 7.3 m long and 3.26 m wide over the legs' foot pads: a six-wheeled rocket
            launcher truck (an original design, not a replica), its tyres (17 sides, rubber round a steel disc, their
@@ -176,21 +177,20 @@ Shape language:
            part over them, sides leaning in above the belt line, the top edges chamfered (soft). The armoured cab:
            a long roof rounded into a sloped windscreen (two panes), a short cowl, a narrower nose (its corners
            angled in plan) with round headlamps, a frame standing proud round the front grille and a heavy bumper;
-           side windows, steps, mirrors, a lamp bar, the accent roof plate, a whip antenna, an exhaust stack behind
+           side windows, steps, mirrors, a lamp bar, a whip antenna, an exhaust stack behind
            it. A rack of crates on the bed behind the cab, fuel tanks and lockers under the deck plate. Number plates
-           on the cab's doors, the bed's rear plate and the pod's sides; painted in the mask: the grille's slats, the
+           on the cab's roof and doors and the bed's rear plate, logo plates on the pod's top and sides; painted in the mask: the grille's slats, the
            roof hatch, the doors, two tread plates on the deck, seams on the pod and a chevron on its top. The
-           turntable: a low round base with the accent band (the packed pod lies on it) and two cradle cheeks
+           turntable: a low round base with a band round it (the packed pod lies on it) and two cradle cheeks
            rounded over the trunnions. The launcher pod (`gun`, its pitch pivot at its rear end): a bevelled box, a
            frame round its front with six tube mouths in two rows (the tube walls standing proud, dark bores, the
-           rockets' noses in them; the muzzle at the rims' centre), two ribs, a side stripe and a top plate in the
-           accent colour, lifting lugs, a rear hatch. Four stabiliser legs (leg_* nodes) on outrigger beams under
+           rockets' noses in them; the muzzle at the rims' centre), two ribs, lifting lugs, a rear hatch. Four stabiliser legs (leg_* nodes) on outrigger beams under
            the deck, folded straight up against housings on the bed's sides: a hinge, a sleeve, the inner leg and a
            round foot pad (its sole LEG_LEN from the hinge). The pod sweeps 1.92 m round the turntable above the
            deck: nothing on the bed stands in it.
            Far: each tyre a plain 8-sided drum, the cab and bed lofts without their chamfer rings, one windscreen
-           pane, box mirrors, housings and bumper; an 8-sided turntable with the cheeks, the pod a box with the
-           stripes, the top plate and a dark tube face; each leg a strut and a pad; no mudguards, lamps or rack.
+           pane, box mirrors, housings and bumper; an 8-sided turntable with the cheeks, the pod a box with a dark
+           tube face; each leg a strut and a pad; no mudguards, lamps or rack.
 
 The script is deterministic: fixed seeds, sorted iteration, nothing depends on time; running it
 twice gives byte-identical files.
@@ -940,7 +940,6 @@ def light_turret(s, far, ring_p):
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
     fit = paint(grime=0.0, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     _, gun_p, _ = pivots(s)
     shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.1), 0.62, 10 if far else 20, P_TURRET, pt)
     z0, z1 = deck + 0.1, deck + h + 0.08
@@ -1125,7 +1124,7 @@ def buggy_wheel(g, x, side, far, spare=False):
     return count
 
 
-def buggy_coilover(g, lo, hi, steel, ac):
+def buggy_coilover(g, lo, hi, steel):
     """A coil-over damper from `lo` (on the arm) to `hi` (on the body): a thin shaft, the spring
     round its upper part (dark steel since #111: the bonnet is the Hare's only coloured panel)."""
     sweep(g, [lo, lo.lerp(hi, 0.3)], 0.02, 6, P_METAL, steel, caps=(False, False))
@@ -1135,10 +1134,8 @@ def buggy_coilover(g, lo, hi, steel, ac):
 def buggy_hull(s, far):
     g = Geo()
     pt = paint()
-    fit = paint(grime=0.0, ao_lo=0.8)  # the cage: thin tubes, the occlusion floor raised
     steel = metal(METAL_LIGHT, ao_lo=0.8)
     dark = metal(METAL, ao_lo=0.7)
-    ac = paint(grime=0.0, ao_lo=0.75)
     for x in BUGGY_WHEEL_X:
         for side in (1, -1):
             buggy_wheel(g, x, side, far)
@@ -1190,7 +1187,7 @@ def buggy_hull(s, far):
         box_at(g, (-1.5 - 0.17, -0.5, 0.82 + 0.12 + s["antenna"] - 0.1), (0.34, 0.02, 0.2), P_FLAG, ac)
         return g
     # long-travel suspension. Front: double A-arms from the tub to the upright, a coilover laid
-    # back from the lower arm to the A-pillar's foot (its spring in the side's accent colour)
+    # back from the lower arm to the A-pillar's foot (its spring dark steel)
     for side in (1, -1):
         x, z = BUGGY_WHEEL_X[0], wheel_lift(BUGGY_WHEEL_R, 16, side)
         yu = side * (BUGGY_WHEEL_Y - BUGGY_WHEEL_W / 2 - 0.05)
@@ -1198,14 +1195,14 @@ def buggy_hull(s, far):
         for zo, zi in ((z - 0.11, 0.36), (z + 0.12, 0.64)):
             sweep(g, [(x - 0.28, side * 0.3, zi), (x, yu, zo), (x + 0.22, side * 0.28, zi)], 0.022, 5, P_METAL, steel,
                   caps=(False, False))
-        buggy_coilover(g, Vector((x - 0.04, side * 0.64, z - 0.06)), Vector((0.76, side * 0.52, 1.0)), steel, ac)
+        buggy_coilover(g, Vector((x - 0.04, side * 0.64, z - 0.06)), Vector((0.76, side * 0.52, 1.0)), steel)
     # rear: a long trailing arm from under the cockpit to the hub, a coilover up to the main hoop
     for side in (1, -1):
         x, z = BUGGY_WHEEL_X[1], wheel_lift(BUGGY_WHEEL_R, 16, side)
         yu = side * (BUGGY_WHEEL_Y - BUGGY_WHEEL_W / 2 - 0.05)
         box_at(g, (x, yu, z), (0.16, 0.07, 0.22), P_METAL, dark)
         sweep(g, [(-0.4, side * 0.56, 0.4), (x + 0.1, yu, z + 0.02)], 0.045, 6, P_METAL, steel, caps=(True, False))
-        buggy_coilover(g, Vector((x + 0.08, side * 0.64, z + 0.02)), Vector((-0.88, side * 0.6, 1.12)), steel, ac)
+        buggy_coilover(g, Vector((x + 0.08, side * 0.64, z + 0.02)), Vector((-0.88, side * 0.6, 1.12)), steel)
     # two bucket seats (fittings): a cushion and a raked back
     lean = Matrix.Rotation(math.radians(-14), 3, "Y")
     for side in (1, -1):
@@ -1237,16 +1234,15 @@ def buggy_hull(s, far):
 
 
 def buggy_turret(s, far, ring_p):
-    """The gun ring on the cage: a drum (an accent collar round it), the pintle post up to the gun,
+    """The gun ring on the cage: a drum (a dark collar round it), the pintle post up to the gun,
     a curved splash shield under the gun and an ammunition box beside it."""
     g = Geo()
     tx, deck = ring_p.x, s["deck"]
     pt = paint(grime=0.0, ao_lo=0.5)
     fit = paint(grime=0.0, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     _, gun_p, _ = pivots(s)
     n = 8 if far else 16
-    # the drum (far: in the accent colour, standing in for the near model's collar)
+    # the drum
     shapes.tube(g, (tx, 0.0, deck), (tx, 0.0, deck + 0.08), 0.3, n, P_TURRET, pt)
     # the shield: a plate bent round the front of the ring under the gun, leaning out at the top
     arc = [math.radians(a) for a in range(-60, 61, 60 if far else 20)]
@@ -1257,7 +1253,7 @@ def buggy_turret(s, far, ring_p):
     shapes.loft(g, [[Vector((tx + rr * math.cos(a), rr * math.sin(a), zz)) for rr, zz in prof] for a in arc], P_TURRET, pt)
     if not far:
         soften(g, first, first + 8 * (len(arc) - 1), "round")
-    # the ammunition box on the left, its lid in the side's accent
+    # the ammunition box on the left
     (box_at if far else shapes.bevel_box)(g, (tx - 0.08, 0.2, deck + 0.18), (0.26, 0.16, 0.2), P_FIT, fit,
                                          **({} if far else {"bevel": 0.03}))
     if far:
@@ -1423,7 +1419,6 @@ def arty_hull(s, far):
     deck = s["deck"]
     pt = paint()
     fit = paint(grime=0.0, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     steel = metal(METAL)
     glass = glow(GLASS)
     # six tyres: the steered axle under the cab, the tandem under the bed
@@ -1498,12 +1493,11 @@ def arty_hull(s, far):
 
 
 def arty_turntable(s, far, ring_p):
-    """The turntable: a low round base on the bed (a soft bevel round its top, the accent band round it; the packed pod lies
+    """The turntable: a low round base on the bed (a soft bevel round its top, a band round it; the packed pod lies
     on it) and two cradle cheeks either side of the pod's pivot with the trunnions."""
     g = Geo()
     tx, deck = ring_p.x, s["deck"]
     pt = paint(grime=0.0, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     _, gun_p, _ = pivots(s)
     n = 8 if far else 16
 
@@ -1557,11 +1551,10 @@ def arty_mouth(g, x_face, tip_x, y, z, r_out, r_in, n):
 
 def arty_pod(s, far, gun_p):
     """The launcher pod: a bevelled box from the pivot along +X (the turret's frame), a frame round its front with six tube
-    mouths in it (two rows of three, recessed bores with the rockets' noses), two ribs round it, a side stripe and a top
-    plate in the accent colour, lifting lugs and a rear hatch; the muzzle (the tubes' centre) is at the mouths' rims."""
+    mouths in it (two rows of three, recessed bores with the rockets' noses), two ribs round it (the logo plates on its
+    top and sides), lifting lugs and a rear hatch; the muzzle (the tubes' centre) is at the mouths' rims."""
     g = Geo()
     pt = paint(grime=0.1, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     _, _, tip = pivots(s)
     w, h0, h1 = 1.5, -0.32, 0.72
     x0, xf = gun_p.x - 0.04, tip.x - 0.1  # the pod's back, its front face (the tube walls stand proud of it to tip.x)
@@ -1807,12 +1800,11 @@ def salvage_hull(s, far):
 
 def salvage_crane(s, far, ring_p):
     """The crane base: a slewing ring, a round housing (tapering, a soft bevel round the roof), a
-    counterweight at the back, cheek plates either side of the jib's root, the accent
-    band and roof plate, a hatch and a work lamp."""
+    counterweight at the back, cheek plates either side of the jib's root, a
+    reinforcing band, the logo plate on the roof, a hatch and a work lamp."""
     g = Geo()
     tx, deck, h = ring_p.x, s["deck"], s["turret_h"]
     pt = paint(grime=0.0, ao_lo=0.5)
-    ac = paint(grime=0.0, ao_lo=0.7)
     n = 8 if far else 16
     top = deck + h
 

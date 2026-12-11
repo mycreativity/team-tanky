@@ -152,8 +152,8 @@ const NEAR = 15; // metres
  * target (`target`), the side of it the tank takes its firing spot on (`attackAngle`), the
  * seconds until the gun is loaded (`reload`, 0 = loaded) and where the target stood when the
  * chase was last planned (`chase`, {x, z, time} or null) and whether it sees its target
- * (`sight`, null without one). `serial` is the number on its plates (Task 9): 1..999, given by the match and build.js
- * (unit_numbers.js nextSerial: the side's count offset per match, never reused in a match); 0 = none (tests, tools).
+ * (`sight`, null without one). `serial` is the number on its plates (Task 9; #111: 10..99), given by the match and build.js
+ * (unit_numbers.js nextSerial: the side's count offset per match, wrapping after 90 units); 0 = none (tests, tools).
  */
 export function createTank({ id, side, kind, x, z, heading = 0, serial = 0 }) {
   return {
