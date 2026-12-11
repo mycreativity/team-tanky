@@ -1,7 +1,7 @@
 // The game's buttons over the canvas (landscape, thumb-sized, inside the safe area; style.css
-// #controls): [Box] at the bottom left, held while another finger (or shift and the mouse) drags a rectangle, selects the
-// tanks inside it (story 15: the [All] button is gone). The sandbox adds a West / East
-// switch right of it (which side you order; the pressed one has a line in its side's colour).
+// #controls). [Box] is gone (issue #141: two fingers draw the selection box, see input/gestures.js). The sandbox adds a West / East
+// switch at the bottom left (which side you order; the pressed one has a line in its side's colour). The zoom slider on the right
+// edge (ui/zoom_slider.js, created by main.js) lives in this layer too.
 // The money (ui/buy_panel.js, task 17, story 15) lives in this layer too, pinned over the top dock's reserved end (issue #106),
 // and so does the context row at the bottom right: the selection's line (no panel) left of one dock that holds either the
 // building menu (ui/buy_panel.js #build-menu) or the action tiles (ui/options_bar.js #options), never both. The fps readout
@@ -12,20 +12,12 @@ import { SIDE_COLOR } from './sides.js';
 const SIDES = [{ side: 0, label: 'West' }, { side: 1, label: 'East' }];
 
 /**
- * @param {{onSide?: (side: number) => void, onBox?: (held: boolean) => void}} opts `onSide` given: the
- *   sandbox's side switch is shown.
+ * @param {{onSide?: (side: number) => void}} opts `onSide` given: the sandbox's side switch is shown.
  * @returns {{element: HTMLElement, setSide(side: number): void}}
  */
-export function createHud({ onSide, onBox = () => {} }) {
+export function createHud({ onSide } = {}) {
   const element = document.createElement('div');
   element.id = 'controls';
-
-  // Held: pointer capture keeps the release coming here wherever the finger is.
-  const box = button('Box', 'Hold, then drag with another finger to select tanks in a rectangle');
-  box.id = 'select-box';
-  box.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; box.setPointerCapture(e.pointerId); box.dataset.held = ''; onBox(true); });
-  for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { delete box.dataset.held; onBox(false); });
-  element.appendChild(box);
 
   // Bottom right: the selection's line and one dock (buy_panel.js, options_bar.js append into it).
   const row = document.createElement('div');

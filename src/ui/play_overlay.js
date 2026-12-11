@@ -37,7 +37,7 @@
 // syncMatchHud keeps Task 7's match HUD in step with the lobby (see there).
 // overlayModel is pure (Node tests); createPlayOverlay writes the DOM only when the model changes.
 // It also keeps <html data-lobby> at the lobby state ('connecting' before a welcome): style.css
-// hides [Box] unless it is 'playing', which only a seated player gets (a third
+// hides the zoom slider unless it is 'playing', which only a seated player gets (a third
 // visitor's state is 'full'); and <html data-start> ('art' or 'on') while the start screen is up.
 
 import { RULES } from '../sim/rules.js';
@@ -476,7 +476,7 @@ export function createPlayOverlay({ onPlay, onPlayBot = () => {}, onRematch, onC
     pictures() { return decoded; },
     set(s) {
       model = overlayModel(s);
-      // for style.css ([Box] and the building menu only while playing), screenshots and checks; before the
+      // for style.css (the zoom slider and the building menu only while playing), screenshots and checks; before the
       // early return: 'playing' and 'ended' under Task 7's HUD can give the same model
       document.documentElement.dataset.lobby = s.state ?? 'connecting';
       const me = cleanProfile(s.profile);

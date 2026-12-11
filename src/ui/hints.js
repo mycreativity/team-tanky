@@ -15,7 +15,7 @@
 //   tips     after the third single selection of the match
 // Order of the list is the order of priority. `enabled()` is the `hints` setting; `start()` /
 // `stop()` bracket a match this player plays (a visitor who only watches never starts it).
-// Events: 'select' (one tank selected), 'selectMany' ([Box], a double tap), 'move', 'attack', 'refused',
+// Events: 'select' (one tank selected), 'selectMany' (a two-finger box, a double tap), 'move', 'attack', 'refused',
 // 'noSight', 'uphill'.
 // frame(now ms, selected count, enemy in view, wrecks lying, you have a salvage tank, match time s) once per drawn frame
 // allocates nothing and returns the id shown (or null); onChange(id) fires only when it changes.
