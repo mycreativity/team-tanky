@@ -506,3 +506,53 @@ test('#143 the mortar puff is counted by the preset and the view thin (phones ge
   const n = emitMortarShot(phone, e, 0, mulberry32(1));
   assert.ok(n >= 1 && n < MORTAR_SHOT.puffs, `${n} puffs on a zoomed-in phone`);
 });
+
+// ---- Issue #146: Bison, Jackal (and the Lynx to come) leave a small grey smoke wisp after the flash, the same for all three
+const puffSlots = (fx) => { const p = fx.matte, l = p.lanes.puff, out = []; for (let i = l.start; i < l.start + l.size; i++) if (p.kind[i] >= 0) out.push([p.size[i], p.life[i], p.vx[i], p.vy[i], p.vz[i], p.y[i]]); return out; };
+
+test('#146 a Bison and a Jackal shot leave the same lingering smoke wisp; their flash stays', async () => {
+  const { emitShotEvent, SHOT_SMOKE } = await import('../src/render/combat_fx.js');
+  assert.ok(SHOT_SMOKE.kinds.has('heavy') && SHOT_SMOKE.kinds.has('light') && SHOT_SMOKE.kinds.has('lynx'));
+  const bison = createFx(), jackal = createFx();
+  emitShotEvent(bison, shotEvent(5), 'heavy', null, flat, mulberry32(9));
+  emitShotEvent(jackal, shotEvent(5), 'light', null, flat, mulberry32(9));
+  const b = puffSlots(bison), j = puffSlots(jackal);
+  assert.equal(b.length, SHOT_SMOKE.puffs);
+  // Same size and timing: only the flash (drawn before, its own random draws) may differ, so compare the puffs' own numbers by shape.
+  assert.equal(j.length, b.length);
+  assert.deepEqual(j, b, 'the same seed gives the very same wisp for a Bison and a Jackal');
+  for (const w of [...b, ...j]) {
+    assert.ok(w[1] >= 1.5 && w[1] <= 3, 'lingers one to two seconds and more');
+    assert.ok(w[3] > 0, 'drifts up');
+    assert.ok(w[0] >= SPEC.puff.size[0] * SHOT_SMOKE.size * 0.85 - 1e-9 && w[0] <= SPEC.puff.size[1] * SHOT_SMOKE.size * 1.15 + 1e-9, 'one size for all');
+  }
+  assert.ok(laneCount(bison.glow, 'flash') > 0 && laneCount(jackal.glow, 'flash') > 0, 'the muzzle flash stays');
+});
+
+test('#146 the wisp itself is the same for every tank: one emitter, no per-kind scale', async () => {
+  const { emitShotSmoke } = await import('../src/render/combat_fx.js');
+  const a = createFx(), c = createFx();
+  emitShotSmoke(a, 10, 3, 20, 1, 0, 0, mulberry32(2));
+  emitShotSmoke(c, 10, 3, 20, 1, 0, 0, mulberry32(2));
+  assert.deepEqual(puffSlots(a), puffSlots(c));
+  assert.equal(emitShotSmoke.length, 8, 'no kind or scale argument');
+});
+
+test('#146 no wisp for a Hare, a gun turret, a rocket turret or a Scorpion', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  for (const kind of ['buggy', 'gunTurret', 'rocketTurret', 'artillery']) {
+    const fx = createFx();
+    emitShotEvent(fx, shotEvent(5), kind, null, flat, mulberry32(3));
+    assert.equal(laneCount(fx.matte, 'puff'), 0, kind);
+  }
+});
+
+test('#146 the wisp count respects the preset and the view thin, never none', async () => {
+  const { emitShotSmoke, SHOT_SMOKE } = await import('../src/render/combat_fx.js');
+  const full = createFx();
+  assert.equal(emitShotSmoke(full, 0, 2, 0, 1, 0, 0, mulberry32(1)), SHOT_SMOKE.puffs);
+  const phone = createFx({ scale: FX_PRESET.low.scale });
+  setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
+  const n = emitShotSmoke(phone, 0, 2, 0, 1, 0, 0, mulberry32(1));
+  assert.ok(n >= 1 && n < SHOT_SMOKE.puffs, `${n} on a zoomed-in phone`);
+});

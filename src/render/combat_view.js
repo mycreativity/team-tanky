@@ -13,6 +13,8 @@
 //     turret, muzzleHeight above the ground).
 //     A Scorpion's launch (story 01) also throws a few brown dust puffs on the ground behind its pod (combat_fx.js
 //     emitBackblast, counts by the preset like a blast's); its rockets fly an arc with a smoke trail like the Hornet's.
+//     A Bison, a Jackal or a Lynx (issue #146) also leaves a small grey wisp at the muzzle that drifts up and lingers
+//     (combat_fx.js emitShotSmoke, SHOT_SMOKE.kinds), the same for all three.
 //     A Beetle's (issue #143; its shells and shot events carry `lob`) is a small flame up along its tube and a grey puff
 //     that hangs (combat_fx.js emitMortarShot); its round is a dark slug with the faintest thread behind it (TRACER.lob),
 //     no smoke trail, and lands in an earth-heavy burst without fire (BLASTS.lob; hit and miss events carry no lob, so
@@ -87,7 +89,7 @@ const COLORS = {
   flame: ['#ff9a2e', '#5a210c'], // unlit like the fire: orange cooling to dark red
   wisp: ['#b4b0aa', '#d2cfca'], // light grey
   dsmoke: ['#1d1a18', '#55504b'], // thick, near black
-  puff: ['#9a958d', '#c4c0b9'], // the grey smoke hanging after a Beetle shot (#143)
+  puff: ['#9a958d', '#c4c0b9'], // the grey smoke hanging after a Beetle's shot (#143) or a cannon tank's (#146)
   spark: ['#ffd890', '#ff7a28'],
 };
 const HQ_BLAST_SCALE = 2.5; // a destroyed HQ's explosion: the tank's, this much bigger
