@@ -30,6 +30,15 @@
       "gain": 0.55
     },
     {
+      "name": "shot_mortar",
+      "files": [
+        "shot_mortar_a1.m4a",
+        "shot_mortar_a2.m4a"
+      ],
+      "bus": "effects",
+      "gain": 0.6
+    },
+    {
       "name": "deploy_servo",
       "files": [
         "deploy_servo_a1.m4a",

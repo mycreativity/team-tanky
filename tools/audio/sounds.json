@@ -326,6 +326,58 @@
       }
     },
     {
+      "name": "shot_mortar",
+      "when": "shot by a mortar truck (Beetle): a round leaving its tube",
+      "category": "shot",
+      "bus": "effects",
+      "gain": 0.6,
+      "pick": "a",
+      "candidates": {
+        "a": {
+          "label": "Mortar: a hollow thunk, the cannon pitched far down and muffled over a knock in a tube (qubodup, craigsmith)",
+          "max": 1.0,
+          "fade": 0.3,
+          "variants": [
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 0.0,
+                  "len": 1.0,
+                  "af": "asetrate=29000,aresample=44100,lowpass=f=1100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 0.35,
+                  "gain": -9,
+                  "af": "asetrate=26000,aresample=44100,bandpass=f=340:width_type=q:w=1.4"
+                }
+              ]
+            },
+            {
+              "layers": [
+                {
+                  "src": "fs187767",
+                  "at": 0.0,
+                  "len": 1.0,
+                  "af": "asetrate=31500,aresample=44100,lowpass=f=1100"
+                },
+                {
+                  "src": "fs675587",
+                  "at": 3.34,
+                  "len": 0.35,
+                  "gain": -9,
+                  "af": "asetrate=28000,aresample=44100,bandpass=f=340:width_type=q:w=1.4"
+                }
+              ]
+            }
+          ],
+          "af": "aecho=0.7:0.45:14|23:0.35|0.2,highpass=f=70"
+        }
+      }
+    },
+    {
       "name": "deploy_servo",
       "when": "a Scorpion unfolds (legs out, pod up) or folds back: a hydraulic whine and a clunk",
       "category": "impact",

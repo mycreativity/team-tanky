@@ -438,3 +438,71 @@ test('backblast (story 01): a Scorpion launch throws dust behind the muzzle, bac
   setThin(phone, viewThin(40, low.thinFloor));
   assert.ok(emitBackblast(phone, 0, 0, 0, 1, 0, rand) < n, 'fewer puffs on the phone preset, zoomed in');
 });
+
+// ---- Issue #143: the Beetle's mortar rounds do not look like rockets
+const lanePuffs = (fx, pool, lane) => laneCount(fx[pool], lane);
+const rocketShell = { id: 1, from: { x: 0, y: 2, z: 0 }, to: { x: 60, y: 0, z: 0 }, t0: 0, flight: 2, arc: 36 };
+const lobShell = { ...rocketShell, id: 2, lob: true };
+
+test('#143 rocketTrail: a lob shell sheds no trail and no exhaust flame; a rocket still does', async () => {
+  const { emitRocketTrail } = await import('../src/render/combat_fx.js');
+  const rand = mulberry32(3), head = {}, prev = {};
+  tracerAt(rocketShell, 1, 1, head); tracerAt(rocketShell, 0.98, 1, prev);
+  const lob = createFx();
+  assert.equal(emitRocketTrail(lob, lobShell, head, prev, 4, 0, rand), 0);
+  assert.equal(lanePuffs(lob, 'matte', 'trail') + lanePuffs(lob, 'glow', 'flash'), 0, 'no trail or flash particles for a lob shell');
+  const rocket = createFx();
+  assert.ok(emitRocketTrail(rocket, rocketShell, head, prev, 4, 0, rand) > 0);
+  assert.equal(lanePuffs(rocket, 'matte', 'trail'), 4);
+  assert.equal(lanePuffs(rocket, 'glow', 'flash'), 1);
+});
+
+const shotEvent = (id, extra = {}) => ({ type: 'shot', id, shell: 9, x: 10, y: 3, z: 20, to: { x: 50, y: 0, z: 20 }, flight: 2, arc: 0, ...extra });
+const flat = () => 0;
+
+test('#143 a Beetle shot: a small flame up along the tube and a grey puff, no backblast and no cannon smoke', async () => {
+  const { emitShotEvent, MORTAR_SHOT } = await import('../src/render/combat_fx.js');
+  const fx = createFx(), rand = mulberry32(4);
+  emitShotEvent(fx, shotEvent(5, { lob: true, arc: 24 }), 'mortar', null, flat, rand);
+  assert.equal(lanePuffs(fx, 'matte', 'dust'), 0, 'no backblast');
+  assert.equal(lanePuffs(fx, 'matte', 'muzzle'), 0, 'no cannon smoke pushed forward');
+  assert.equal(lanePuffs(fx, 'matte', 'puff'), MORTAR_SHOT.puffs);
+  const l = fx.glow.lanes.flash, g = fx.glow;
+  const n = lanePuffs(fx, 'glow', 'flash');
+  assert.ok(n > 0, 'a flame');
+  // Up along the tube (the shell's launch direction), and smaller than a cannon's flash.
+  const cannon = createFx();
+  emitShot(cannon, 10, 3, 20, 1, 0, false, 0, mulberry32(4));
+  for (let i = l.start; i < l.start + n; i++) {
+    assert.ok(g.y[i] > 3, 'above the mouth');
+    assert.ok(g.vy[i] > Math.abs(g.vx[i]), 'pointing up more than along');
+    assert.ok(g.size[i] < cannon.glow.size[l.start], 'smaller than a cannon flash');
+  }
+  // The puff rises and hangs one to two seconds.
+  const p = fx.matte, pl = p.lanes.puff;
+  for (let i = pl.start; i < pl.start + MORTAR_SHOT.puffs; i++) { assert.ok(p.vy[i] > 0); assert.ok(p.life[i] >= 1.5 && p.life[i] <= 3); }
+});
+
+test('#143 a Scorpion launch still throws its backblast; a lob shell lands in an earth burst without fire', async () => {
+  const { emitShotEvent } = await import('../src/render/combat_fx.js');
+  const fx = createFx();
+  emitShotEvent(fx, shotEvent(6, { arc: 24 }), 'artillery', null, flat, mulberry32(5));
+  assert.ok(lanePuffs(fx, 'matte', 'dust') > 0);
+  assert.equal(countOf('lob', 'fire'), 0, 'no fireball');
+  assert.ok(countOf('lob', 'earth') + countOf('lob', 'dirt') > countOf('ground', 'earth') + countOf('ground', 'dirt'), 'more earth than a cannon miss');
+  assert.ok(COLUMN.lob, 'a dust column');
+  const b = createFx();
+  emitBlast(b, 'lob', 0, 0, 0, 0, mulberry32(6));
+  assert.equal(laneCount(b.matte, 'fire'), 0);
+});
+
+test('#143 the mortar puff is counted by the preset and the view thin (phones get fewer), never none', async () => {
+  const { emitMortarShot, MORTAR_SHOT } = await import('../src/render/combat_fx.js');
+  const e = shotEvent(5, { lob: true, arc: 24 });
+  const full = createFx();
+  assert.equal(emitMortarShot(full, e, 0, mulberry32(1)), MORTAR_SHOT.puffs);
+  const phone = createFx({ scale: FX_PRESET.low.scale });
+  setThin(phone, viewThin(40, FX_PRESET.low.thinFloor));
+  const n = emitMortarShot(phone, e, 0, mulberry32(1));
+  assert.ok(n >= 1 && n < MORTAR_SHOT.puffs, `${n} puffs on a zoomed-in phone`);
+});

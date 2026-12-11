@@ -47,3 +47,16 @@ test('on a crest the hull rests on its middle, in a dip on its ends', () => {
   const dip = (x) => Math.abs(x);
   assert.equal(tankPose(still(0, 0, 0), 1, dip, DIMS).y, 1.5); // mean of 3, 3, 0, 0
 });
+
+test('#143 recoilDip: a quick dip of about 0.15 m that is gone after 0.25 s, none before the shot', async () => {
+  const { recoilDip, RECOIL_DIP } = await import('../src/render/tank_pose.js');
+  assert.equal(RECOIL_DIP.depth, 0.15);
+  assert.equal(RECOIL_DIP.time, 0.25);
+  assert.equal(recoilDip(-0.1), 0);
+  assert.equal(recoilDip(0.25), 0);
+  assert.equal(recoilDip(Infinity), 0);
+  let max = 0, at = 0;
+  for (let t = 0; t < 0.25; t += 0.005) { const d = recoilDip(t); if (d > max) { max = d; at = t; } }
+  assert.ok(max > 0.12 && max <= 0.15, `depth ${max}`);
+  assert.ok(at < 0.08, 'quick: deepest early, then easing back');
+});

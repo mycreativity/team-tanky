@@ -16,6 +16,9 @@
 //   - a destroyed tank: a clearly bigger fireball rolling up, more and higher debris, a big
 //     dust ring and a longer, thicker smoke column, after which the wreck smokes on (plumes)
 //   - a miss in the water: a white column of spray with drops falling back and mist at its foot
+//   - a Beetle's mortar round (issue #143): no rocket: no smoke trail, no exhaust flame (emitRocketTrail skips
+//     `sh.lob`); it lands in an earth-heavy burst, a small flash and no fireball (BLASTS.lob, COLUMN.lob). Its shot is
+//     a small flame up along the tube and a grey puff, no backblast (emitMortarShot)
 //
 // Pools: two point pools of fixed size, allocated once (typed arrays, struct of arrays), so a
 // shot or a frame allocates nothing:
@@ -48,6 +51,8 @@
 //   flame   small flames burning on a fresh wreck (PLUME.burn), drawn as the fire's puffs
 //   wisp    thin light grey smoke of a tank below half its hit points (damageSmoke)
 //   dsmoke  thick dark smoke of a tank below a quarter of them
+//   puff    grey smoke that curls up after a shot and hangs one to two seconds: out of a Beetle's tube
+//           (emitMortarShot, #143); its own lane, faded in slowly so it reads as coming after the flash
 //   spark   glow: hot bits thrown out by a destruction, falling back
 //
 // Columns (one emitter each, at most COLUMN_MAX, the oldest reused): an explosion's smoke or
@@ -76,8 +81,9 @@
 // full look: no cap but the GPU's own, no thinning.
 
 import { shellAt } from '../sim/combat.js';
+import { shotOf } from '../sim/kinds.js';
 
-export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'dirt', 'metal', 'drop', 'spark'];
+export const KINDS = ['flash', 'fire', 'core', 'glare', 'smoke', 'haze', 'muzzle', 'trail', 'dust', 'plume', 'earth', 'mist', 'spout', 'flame', 'wisp', 'dsmoke', 'puff', 'dirt', 'metal', 'drop', 'spark'];
 export const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 export const SOLID_FROM = K.dirt; // kinds from here on are firm lumps
 const GRAVITY = 9.8;
@@ -91,7 +97,7 @@ export const LANES = {
   glow: [['flash', 24], ['core', 16], ['glare', 16], ['spark', 48]],
   // plume: PLUME_MAX young plumes at about 32 live puffs each (rate x life), so wrecks dying
   // together never reach the cap (a full lane would drop the columns' tops).
-  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160]],
+  matte: [['smoke', 384], ['haze', 256], ['muzzle', 64], ['trail', 256], ['dust', 128], ['plume', 448], ['earth', 256], ['debris', 288], ['water', 288], ['fire', 96], ['flame', 192], ['damage', 160], ['puff', 128]],
 };
 
 // Per kind: lane, life (s), size (m), growth (m/s, slowing to nothing at the end of its life),
@@ -116,6 +122,7 @@ export const SPEC = {
   flame: { pool: 'matte', lane: 'flame', life: [0.7, 1.3], size: [1.6, 2.7], grow: 0.5, drag: 1.6, falls: false, lift: 4.5, alpha: 1 },
   wisp: { pool: 'matte', lane: 'damage', life: [2.4, 3.6], size: [1.0, 1.6], grow: 1.5, drag: 0.8, falls: false, lift: 0.8, alpha: 0.34 },
   dsmoke: { pool: 'matte', lane: 'damage', life: [2.8, 4.0], size: [1.3, 2.0], grow: 1.6, drag: 0.7, falls: false, lift: 1.1, alpha: 0.7 },
+  puff: { pool: 'matte', lane: 'puff', life: [2.0, 2.8], size: [0.5, 0.8], grow: 1.1, drag: 1.6, falls: false, lift: 0.6, alpha: 0.5, fadeIn: 0.3 }, // the grey smoke that hangs after a Beetle shot (#143)
   spark: { pool: 'glow', lane: 'spark', life: [0.5, 1.1], size: [0.14, 0.26], grow: 0, drag: 0.3, falls: true, lift: 0, alpha: 1 },
 };
 
@@ -142,6 +149,7 @@ export const COLUMN_MAX = 24; // explosion columns rising at once
 // leaves upwards (m/s; the later ones slower), its size factor and the spread at its foot (m).
 export const COLUMN = {
   ground: { kind: 'haze', life: 1.1, rate: 22, rise: [3.5, 6.5], size: 1, spread: 0.7 },
+  lob: { kind: 'haze', life: 1.4, rate: 24, rise: [3.5, 6.5], size: 1.05, spread: 0.8 }, // a mortar round's brown dust column
   tank: { kind: 'smoke', life: 2.0, rate: 18, rise: [3, 5.5], size: 1.15, spread: 0.7 },
   destroyed: { kind: 'smoke', life: 4.5, rate: 15, rise: [3.5, 6.5], size: 1.6, spread: 1.4 },
 };
@@ -299,6 +307,69 @@ export function emitBackblast(fx, x, z, dx, dz, floor, rand) {
   return n;
 }
 
+// The Beetle's mortar shot (issue #143; owner, 11 December 2026): a small, short flame out of the tube's mouth, up along the
+// tube (the shell's launch direction), smaller than a cannon's flash; then a little grey smoke that curls up out of the tube and
+// hangs one to two seconds ('puff'). No backblast, no smoke pushed forward. flash: the cannon flash's scale; puffs: count at
+// scale 1 (times the preset's scale and the view's thin); rise: m/s out of the tube along it.
+export const MORTAR_SHOT = { flash: 0.55, puffs: 5, rise: [0.4, 1.8], size: 1.3 };
+const _u = { x: 0, y: 1, z: 0 };
+
+/** The unit direction a shot event's shell leaves its muzzle along (the slope of shellAt at its start), written into `out`; straight up without `to`. */
+export function launchDir(e, out = _u) {
+  if (!e.to) { out.x = 0; out.y = 1; out.z = 0; return out; }
+  const dx = e.to.x - e.x, dy = e.to.y - e.y + 4 * (e.arc ?? 0), dz = e.to.z - e.z, l = Math.hypot(dx, dy, dz) || 1;
+  out.x = dx / l; out.y = dy / l; out.z = dz / l;
+  return out;
+}
+
+/** A Beetle's shot event `e` (its x, y, z the tube's mouth): the small flame along the tube and the grey puff. Returns the puffs born. */
+export function emitMortarShot(fx, e, floor, rand) {
+  const u = launchDir(e), s = MORTAR_SHOT.flash;
+  for (let f = 0; f < FLASHES.length; f++) {
+    const ahead = FLASHES[f][0] * s, size = FLASHES[f][1] * s * (1 + (rand() * 2 - 1) * FLASH_JITTER.size);
+    spawn(fx, 'flash', e.x + u.x * ahead, e.y + u.y * ahead, e.z + u.z * ahead, u.x * 2, u.y * 2, u.z * 2, floor, rand, size);
+  }
+  const n = Math.max(1, Math.round(MORTAR_SHOT.puffs * fx.scale * fx.thin));
+  for (let k = 0; k < n; k++) {
+    const v = lerp(rand(), MORTAR_SHOT.rise[0], MORTAR_SHOT.rise[1]), out = 0.3 + 0.35 * k; // stacked up the tube's line: a little column, not one ball
+    spawn(fx, 'puff', e.x + u.x * out, e.y + u.y * out, e.z + u.z * out, u.x * v + (rand() - 0.5) * 0.4, u.y * v, u.z * v + (rand() - 0.5) * 0.4,
+      floor, rand, MORTAR_SHOT.size * lerp(rand(), 0.85, 1.2) * fx.thinSize);
+  }
+  return n;
+}
+
+/**
+ * The smoke trail and exhaust flame of a rocket in flight (a shell with an arc: the Hornet's, the Scorpion's) for one frame:
+ * the flame at its head `head` and `n` trail puffs on the path from `prev` (tracerAt of last frame) to it, over ground `floor`.
+ * A Beetle's mortar round (`sh.lob`, issue #143) is no rocket: nothing. Returns the particles born.
+ */
+export function emitRocketTrail(fx, sh, head, prev, n, floor, rand) {
+  if (!(sh.arc > 0) || sh.lob) return 0;
+  const l = Math.hypot(head.dx, head.dy, head.dz) || 1, bx = -head.dx / l, by = -head.dy / l, bz = -head.dz / l;
+  spawn(fx, 'flash', head.hx + bx * 0.3, head.hy + by * 0.3, head.hz + bz * 0.3, bx, by, bz, floor, rand, 0.35); // the flame
+  for (let i = 0; i < n; i++) {
+    const r = (i + rand()) / n;
+    spawn(fx, 'trail', prev.hx + (head.hx - prev.hx) * r + bx * 0.4, prev.hy + (head.hy - prev.hy) * r + by * 0.4, prev.hz + (head.hz - prev.hz) * r + bz * 0.4, (rand() - 0.5) * 0.4, 0.2, (rand() - 0.5) * 0.4, floor, rand, 1.1);
+  }
+  return 1 + n;
+}
+
+/**
+ * Everything a shot event `e` of a unit or structure of `kind` makes at its muzzle: a Beetle's mortar flame and puff
+ * (e.lob, or a kind whose kinds.js shot is 'mortar'), else the flash and smoke along the gun (emitShot; the heavy gun's
+ * bigger, the machine gun's small), and a Scorpion's backblast. `tip` the barrel tip's offset of a building (barrelTip) or
+ * null; `groundAt(x, z)` the ground height.
+ */
+export function emitShotEvent(fx, e, kind, tip, groundAt, rand) {
+  const shot = shotOf(kind);
+  if (e.lob || shot === 'mortar') { emitMortarShot(fx, e, groundAt(e.x, e.z), rand); return; }
+  let dx = (e.to?.x ?? e.x + 1) - (e.x + (tip?.x ?? 0)), dz = (e.to?.z ?? e.z) - (e.z + (tip?.z ?? 0));
+  const l = Math.hypot(dx, dz) || 1;
+  dx /= l; dz /= l;
+  emitShot(fx, e.x + (tip?.x ?? 0), e.y + (tip?.y ?? 0), e.z + (tip?.z ?? 0), dx, dz, shot === 'heavy', groundAt(e.x, e.z), rand, shot === 'mg' ? 0.45 : undefined);
+  if (kind === 'artillery') emitBackblast(fx, e.x, e.z, dx, dz, groundAt(e.x - dx * BACKBLAST.behind, e.z - dz * BACKBLAST.behind), rand); // the Scorpion's launch throws dust behind the pod (story 01)
+}
+
 // Explosions per kind of impact: [kind, count, size factor, speed out (m/s), speed up (m/s),
 // height of birth above the burst (m, times the blast's scale)]. Speeds are the most a
 // particle gets (each draws between about 0.4 and 1 of them).
@@ -320,6 +391,11 @@ export const BLASTS = {
     ['flame', 9, 1.7, 3.5, 4, 0.2], ['spark', 30, 1, 9, 15, 0.3],
   ],
   water: [['spout', 26, 1, 1.3, 17, 0.1], ['drop', 32, 1, 4.5, 14, 0.1], ['mist', 10, 1, 5, 1.2, 0.4]],
+  // A Beetle's mortar round landing (issue #143): earth-heavy, a small flash, no fireball: clods and brown dust thrown up steeply.
+  lob: [
+    ['core', 1, 0.5, 0, 0, 0.4], ['glare', 1, 0.35, 0, 0, 0.2],
+    ['earth', 30, 1.3, 3.5, 14, 0.3], ['dirt', 30, 0.75, 6, 13, 0.3], ['dust', 12, 1.4, 10, 0.5, 0.6], ['haze', 7, 1.2, 1.5, 2.2, 1.2],
+  ],
 };
 const FIXED_COUNT = new Set(['flash', 'core', 'glare']); // one or two each: kept on every preset (the fire puffs are thinned too)
 
@@ -515,7 +591,7 @@ export function fxAlpha(pool, i) {
   if (k < 0) return 0;
   const s = SPEC_BY_K[k], t = pool.age[i] / pool.life[i];
   const firm = k >= SOLID_FROM;
-  const fadeIn = k === K.flash || k === K.core || k === K.glare || firm ? 1 : Math.min(1, pool.age[i] / (k === K.fire ? 0.04 : 0.12));
+  const fadeIn = k === K.flash || k === K.core || k === K.glare || firm ? 1 : Math.min(1, pool.age[i] / (k === K.fire ? 0.04 : s.fadeIn ?? 0.12));
   const out = firm ? 1 - Math.max(0, (t - 0.85) / 0.15)
     : SOFT_FALL[k] ? (1 - t) ** 0.7 // thrown earth and spray stay dense until they come down
       : k === K.flash || k === K.fire || k === K.core || k === K.glare ? (1 - t) ** 1.2 : (1 - t) ** 1.6;

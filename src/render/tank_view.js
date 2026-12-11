@@ -102,7 +102,7 @@ import { applyHaze, LIVE_SHADOW_GLSL } from './stage.js';
 import { lightUniforms } from './props_view.js';
 import { bakeAt, CLEAR_SOFT, LOD_DISTANCE } from './props_layout.js';
 import { GROUND_COLORS, TERRAIN_GLSL } from './terrain_view.js';
-import { tankPose, towedPose } from './tank_pose.js';
+import { tankPose, towedPose, recoilDip, RECOIL_DIP } from './tank_pose.js';
 import { LEG_SWING, artilleryPose, unfoldOf } from './artillery_pose.js';
 import { baseDistance, baseGroundRange, sampleHeight, SCRAP_KINDS } from '../world/level.js';
 import { RULES, bodyRadiusOf } from '../sim/rules.js';
@@ -1425,6 +1425,7 @@ export function createTankView(stage, level, models, opts = {}) {
    */
   function update(units, alpha, view = null) {
     frameNo++;
+    const wall = performance.now() / 1000; // a Beetle's recoil dip runs on the wall clock (view only)
     const seen = _seen; // reused
     seen.clear();
     for (const u of units) {
@@ -1434,7 +1435,7 @@ export function createTankView(stage, level, models, opts = {}) {
       if (t && (t.side !== u.side || t.kind !== u.kind)) { disposeTank(t); t = null; }
       if (!t) { t = buildTank(u); tanks.set(u.id, t); }
       const pose = tankPose(u, alpha, heightAt, t.size, _pose);
-      t.lod.position.set(pose.x, pose.y, pose.z);
+      t.lod.position.set(pose.x, pose.y - (t.shotAt ? recoilDip(wall - t.shotAt) : 0), pose.z); // the pools take the dip from the lod's matrix
       _q.setFromUnitVectors(_up, _n.set(pose.normal.x, pose.normal.y, pose.normal.z));
       _qy.setFromAxisAngle(_up, -pose.heading); // the sim's heading is atan2(dz, dx), the model's front +X
       t.lod.quaternion.copy(_q).multiply(_qy);
@@ -1535,11 +1536,16 @@ export function createTankView(stage, level, models, opts = {}) {
     sootMap.value.needsUpdate = true;
     t.sootN++;
   }
-  /** The 'hit' events of `events` that struck a live tank leave their soot marks. */
+  let recoilUntil = 0; // wall time (s) until which a Beetle's recoil dip runs (animating)
+  /** The 'hit' events of `events` that struck a live tank leave their soot marks; a Beetle's shot (lob, #143) dips the truck. */
   function onHits(events) {
     for (let k = 0; k < events.length; k++) {
       const e = events[k];
       if (e.type === 'hit' && e.damage > 0 && e.id > 0) scorch(e.id, e.x, e.y, e.z, e.dx, e.dz);
+      else if (e.type === 'shot' && e.lob) {
+        const t = tanks.get(e.id);
+        if (t) { t.shotAt = performance.now() / 1000; recoilUntil = t.shotAt + RECOIL_DIP.time; }
+      }
     }
   }
   /** Cleans tank `id` of soot (it was repaired). */
@@ -1844,8 +1850,8 @@ export function createTankView(stage, level, models, opts = {}) {
       const t = tanks.get(id);
       return t ? t.drawn : null;
     },
-    /** True while a mark animates (the page keeps drawing). */
-    get animating() { return orders.length > 0; },
+    /** True while a mark animates or a Beetle dips from its recoil (the page keeps drawing). */
+    get animating() { return orders.length > 0 || performance.now() / 1000 < recoilUntil; },
     scorch, onHits, clearSoot,
     dispose() {
       for (const t of tanks.values()) disposeTank(t);

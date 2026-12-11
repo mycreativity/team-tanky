@@ -70,3 +70,16 @@ export function towedPose(unit, alpha, out = null) {
   out.x = x; out.z = z; out.heading = heading; out.turret = w.turret ?? w.heading; out.lift = w.lift ?? 1;
   return out;
 }
+
+// A Beetle's recoil (issue #143, view only): the truck dips `depth` metres at once as the mortar fires and eases back up
+// within `time` seconds (the springs taking the kick).
+export const RECOIL_DIP = { depth: 0.15, time: 0.25, down: 0.04 };
+
+/** How far (metres, >= 0) a Beetle is pushed down `age` seconds after its shot: a quick drop over RECOIL_DIP.down, easing back to 0 at RECOIL_DIP.time. */
+export function recoilDip(age) {
+  const { depth, time, down } = RECOIL_DIP;
+  if (!(age >= 0) || age >= time) return 0;
+  if (age < down) return depth * Math.sin((age / down) * Math.PI / 2);
+  const k = (age - down) / (time - down);
+  return depth * (1 - k) * (1 - k); // eased back: fast at first, settling at the end
+}
