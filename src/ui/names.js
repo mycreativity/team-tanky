@@ -1,7 +1,7 @@
 // The names players read for the units and the base defence: the one place they live. The code keeps
 // the kinds ('light', 'heavy', 'salvage', RULES.hq.defence); only what is shown on screen (buttons,
 // hints, How to play, the end card, the ?admin page) comes from here.
-export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', artillery: 'Scorpion' }; // the Scorpion: "HIMARS" is never shown on screen (owner)
+export const UNIT_NAMES = { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', mortar: 'Beetle', artillery: 'Scorpion' }; // the Scorpion: "HIMARS" is never shown on screen (owner)
 export const DEFENCE_NAME = 'Hornet';
 export const STRUCTURE_NAMES = { workshop: 'Workshop', gunTurret: 'Badger', rocketTurret: 'Hornet' }; // placed buildings (story 09; the turrets of story 05, the Badger and the Hornet in the README)
 

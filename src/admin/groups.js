@@ -78,6 +78,23 @@ const ARTILLERY = {
   crater: 'Radius in metres of the crater a rocket digs. Looks only.',
 };
 
+// The Beetle (issue #139): indirect-fire mortar truck.
+const MORTAR = {
+  hp: `Health of the ${U.mortar}. Fragile: it must stay behind the line.`,
+  range: `How far the ${U.mortar} can lob a shell, in metres. Higher: it outranges more tanks; lower: it must come closer.`,
+  minRange: `Metres round the ${U.mortar} inside which it cannot fire (the shell flies too high). Higher: easier to rush; 0: it may fire at its own feet.`,
+  damage: `Health one shell takes off a unit right where it lands (times splashShare at the edge of the splash). Higher: deadlier barrages.`,
+  reload: `Seconds between two shells of a ${U.mortar}. Higher: a slower barrage; lower: a faster one.`,
+  shellSpeed: 'Speed of the shell in m/s along its high curve. Higher: shorter flights, harder to dodge; lower: time to drive out of the way.',
+  arc: 'How high the shell arcs, as a share of the distance (the apex above the straight line). Higher: steeper, longer flights. Looks and flight time.',
+  splash: 'Radius in metres round a landing shell within which enemy units and buildings take damage. Higher: hits more of a group.',
+  splashShare: 'Share of the shell damage at the very edge of the splash (the centre takes the full damage). Higher: a flatter, deadlier splash.',
+  buildingShare: 'Share of its damage a shell does to buildings and the HQ. Higher: sieges are quicker.',
+  revealTime: `Seconds the enemy sees the ${U.mortar} after each shot, wherever it stands (a launch is hard to hide). 0: it stays hidden in the fog.`,
+  crater: 'Radius in metres of the crater a shell digs. Looks only.',
+  uphillK: `How much a slope slows the ${U.mortar}. Higher: it crawls uphill; 0: slopes do not matter.`,
+};
+
 const E = {
   damageSlow: 'Share of its speed a tank loses at 0 hp; it drops in step with the hp lost (0.2: 20 % slower near death). Higher: hurt tanks crawl; 0: damage never slows.',
   damageReload: 'Extra reload time at 0 hp as a share of the reload, in step with the hp lost (0.25: a quarter slower near death). Higher: hurt tanks fire much less; 0: no effect.',
@@ -117,6 +134,9 @@ const E = {
   'vision.salvage': `Metres round a ${U.salvage} that its side can see. Higher: ${U.salvage}s spot danger sooner.`,
   'vision.buggy': `Metres round a ${U.buggy} that its side can see: the farthest of all units. Higher: a better scout.`,
   'vision.artillery': `Metres round a ${U.artillery} that its side can see: small (owner), it needs a scout to find targets.`,
+  'vision.mortar': `Metres round a ${U.mortar} that its side can see: short, it needs a scout or a tank in front to find targets.`,
+  'cost.mortar': `Price of a ${U.mortar}. Higher: fewer mortars; lower: more of them.`,
+  'buildTime.mortar': `Seconds the base needs to build one ${U.mortar}. Higher: slower; lower: faster.`,
   'cost.artillery': `Price of a ${U.artillery} (needs the Workshop at level 2). Higher: rarer artillery.`,
   'buildTime.artillery': `Seconds the Workshop needs to build one ${U.artillery}. Higher: it arrives later.`,
   'structure.workshop.rackCost': `Price of the Rocket rack, the Workshop upgrade at level 2 that makes it level 3: ${U.artillery} volleys of artillery.rackVolley rockets. Higher: the bigger volley comes later.`,
@@ -195,7 +215,7 @@ const E = {
 
 /** Every number of RULES with its plain-English line, keyed by dotted path. */
 export const EXPLAIN = { ...E };
-const KIND_EXPLAIN = { salvage: SALVAGE, artillery: ARTILLERY }; // per-kind overrides of the tank lines
+const KIND_EXPLAIN = { salvage: SALVAGE, mortar: MORTAR, artillery: ARTILLERY }; // per-kind overrides of the tank lines
 for (const kind of UNIT_KINDS) {
   for (const k of Object.keys(RULES[kind])) {
     EXPLAIN[`${kind}.${k}`] = KIND_EXPLAIN[kind]?.[k] || TANK[k];

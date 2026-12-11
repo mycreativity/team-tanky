@@ -37,6 +37,8 @@ export const RULES = {
   heavy: { hp: 200, speedFactor: 0.8, range: 55, damage: 50, reload: 2.6, shellSpeed: 100, bodyRadius: 3.6, turretRate: 1, muzzleForward: 4.8, muzzleHeight: 1.8, crater: 1.9, uphillK: 2, waterFactor: 1 },
   // The recon buggy, "Hare" (story 04): cheap, very fast, fragile. waterFactor: times the water speed cap (1 = as the ground allows; the buggy's min(dry ground, cap x factor) in navgrid.js cellSpeed).
   buggy: { hp: 50, speedFactor: 1.7, range: 25, damage: 4, reload: 0.6, shellSpeed: 140, bodyRadius: 1.9, turretRate: 3.0, muzzleForward: 0.4, muzzleHeight: 2.1, crater: 0.25, uphillK: 0.9, waterFactor: 2.2 },
+  // The mortar truck, "Beetle" (issue #139): indirect fire (arc, minRange), splash. bodyRadius, turretRate, muzzleForward and muzzleHeight are placeholders until its model (Task 5).
+  mortar: { hp: 70, speedFactor: 1.0, range: 60, minRange: 12, damage: 12, reload: 3.0, splash: 3, splashShare: 0.5, shellSpeed: 35, arc: 0.6, buildingShare: 1.0, revealTime: 6, bodyRadius: 2.6, turretRate: 1.5, muzzleForward: 0.6, muzzleHeight: 2.6, crater: 0.9, uphillK: 1.8, waterFactor: 1 },
   // The Scorpion (story 01; src/sim/artillery.js): manual rocket artillery. It fires only on a fire order at a ground point its side sees
   // right now (owner, 9 December 2026: "alleen ... op plekken waar geen fog of war is"; no fog memory: scout it first), from `minRange`
   // (long range only: beyond every vision radius, the Hare's 85 m, and every direct-fire range, the Bison's 55 m) out to `range` 1000 m,
@@ -115,10 +117,10 @@ export const RULES = {
   incomeEnd: 4000, // money a second at RULES.matchTime (15:00) and after; the rate grows in a straight line from `income` (issue #90, owner 10 December 2026: "slowly rising to the end of the game"; src/sim/money.js incomeAt).
   // 4000, not the first proposal 5000: bot duels on island_03 with the game's opening (seeds 1-144) went 46 / 97 to side 1 at 5000, 66 / 78 at 4000 (66 / 78 before)
   startMoney: 200000, // money per side at the start (owner, 7 December 2026: 200K instead of two tanks; 300K made the start too easy)
-  cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
+  cost: { light: 100000, heavy: 250000, salvage: 150000, buggy: 60000, mortar: 80000, artillery: 450000 }, // the price of a tank (the Scorpion: owner, 9 December 2026, dearer: 450K from 300K, see tools/ai/teacher.mjs)
   unitCap: 8, // live tanks plus queued units a side may have at most (wrecks do not count)
   // The build queue (t33; src/sim/build.js): a bought unit is queued, built one at a time, then drives out of the base.
-  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, artillery: 20 }, // seconds to build one unit of a kind
+  buildTime: { light: 8, salvage: 10, heavy: 15, buggy: 5, mortar: 7, artillery: 20 }, // seconds to build one unit of a kind
   buildQueueMax: 5, // units a building may have in its queue (being built or waiting to be built) at most: the HQ's and the Workshop's each
   // Repair (t40; src/sim/repair.js): only on the player's order (the Repair button): a damaged tank drives through the base's repair
   // door, one at a time, and gets `rate` hp a second until it is full. Every hp costs money: `costShare` of the tank's price spread
@@ -127,7 +129,7 @@ export const RULES = {
   doorTime: 1, // seconds the garage door takes to open, and to close
   exitSpeed: 6, // m/s a finished unit rolls out of the bay and across the apron
   // Fog of war (t37; src/sim/vision.js): a side sees metres round its own live tanks and its HQ; enemy tanks outside that are not shown (the server does not send them).
-  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, artillery: 30, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
+  vision: { light: 70, heavy: 55, salvage: 45, buggy: 85, mortar: 40, artillery: 30, base: 80, workshop: 40, gunTurret: 50, rocketTurret: 60 },
   abandonTime: 120, // seconds with both players gone before a match ends
   // The computer player's macro policy (story 12, src/sim/bot_brain.js): the sampling temperature per difficulty (low: it nearly always takes the model's top choice).
   bot: { easy: 1.2, normal: 0.5, hard: 0.2 },

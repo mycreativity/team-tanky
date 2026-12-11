@@ -6,7 +6,7 @@ import { HINTS } from '../src/ui/hints.js';
 import { ROLES } from '../src/ui/how_to_play.js';
 
 test('the unit names are the ones players read, everywhere', () => {
-  assert.deepEqual(UNIT_NAMES, { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', artillery: 'Scorpion' });
+  assert.deepEqual(UNIT_NAMES, { light: 'Jackal', heavy: 'Bison', salvage: 'Mule', buggy: 'Hare', mortar: 'Beetle', artillery: 'Scorpion' });
   assert.equal(DEFENCE_NAME, 'Hornet');
   assert.equal(unitName('salvage'), 'Mule');
   assert.deepEqual([GROUPS.light, GROUPS.heavy, GROUPS.salvage], ['Jackal', 'Bison', 'Mule']);

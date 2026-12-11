@@ -8,6 +8,7 @@
 // manual: true = fires only on a fire order at a ground point (the Scorpion), never on its own
 // max: at most this many per side, alive or queued (match.js orderBuy refuses 'max'); none: only RULES.unitCap
 // fells: true = it knocks over fellable pines on its route and its missed shells fell them (issue #33, src/sim/trees.js); only the Bison
+// indirect: true = it fires in a high arc at a target it sees, not at one nearer than RULES minRange (the Beetle, issue #139)
 // model: false = no art yet (tests/kinds.test.js skips the model files)
 export const KINDS = {
   light:   { class: 'vehicle', gun: 'cannon', buyAt: 'hq', needLevel: 1, code: 1, engine: 'light', shot: 'light' },
@@ -16,6 +17,8 @@ export const KINDS = {
   buggy:   { class: 'vehicle', gun: 'mg', buyAt: 'hq', needLevel: 1, code: 4, engine: 'light', shot: 'mg' },
   // The Scorpion (story 01, src/sim/artillery.js): manual rocket artillery. `manual`: it never aims or fires by itself and takes no
   // attack order (combat.js hasGun is false for it); it fires a volley only at a ground point the player orders (orderFire).
+  // The Beetle (issue #139): a mortar truck. `indirect`: it lobs shells over cover at a target it sees, never inside RULES.mortar.minRange (src/sim/combat.js).
+  mortar:  { class: 'vehicle', gun: 'mortar', buyAt: 'hq', needLevel: 1, code: 6, engine: 'light', shot: 'mortar', indirect: true, model: false },
   artillery: { class: 'vehicle', gun: 'rockets', buyAt: 'workshop', needLevel: 2, code: 5, engine: 'heavy', shot: 'rocket', manual: true, max: 1 }, // owner, 9 December 2026: one per side
 };
 // The shot sound of the structure kinds that fire (story 05): the gun turret the heavy shot a little higher (`rate`), the rocket turret its own `shot_rocket`.
@@ -27,4 +30,6 @@ export const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(KINDS,
 export const isVehicle = (kind) => KINDS[kind]?.class === 'vehicle';
 export const isInfantry = (kind) => KINDS[kind]?.class === 'infantry';
 /** True for a kind that fires only on a fire order at a ground point (the Scorpion, story 01). */
+/** True for a kind that fires in a high arc and has a minimum range (the Beetle, issue #139). */
+export const isIndirect = (kind) => KINDS[kind]?.indirect === true;
 export const isManual = (kind) => KINDS[kind]?.manual === true;
