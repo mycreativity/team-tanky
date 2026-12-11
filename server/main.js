@@ -64,6 +64,7 @@ import { createBot } from '../src/sim/bot.js';
 import { SIM_DT, createClock } from '../src/sim/drive.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION, parseClientMessage } from '../src/net/protocol.js';
 import { DEFAULT_LEVEL, LEVELS } from '../src/net/levels.js';
+import { WS_DEFLATE } from './ws_deflate.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const HEARTBEAT_MS = 10000; // ping interval; a connection silent for one interval is closed
@@ -234,8 +235,8 @@ export async function startServer({
   server.on('clientError', (err, socket) => { socket.destroy(); });
   const wss = new WebSocketServer({
     server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES,
-    // Only big messages (a full state with many stamps) are compressed; snaps go as they are.
-    perMessageDeflate: { threshold: 16 * 1024, serverNoContextTakeover: true, clientNoContextTakeover: true },
+    // Snaps and full states are deflated, with context takeover (ws_deflate.js).
+    perMessageDeflate: { ...WS_DEFLATE },
   });
   wss.on('error', (err) => log(`websocket server error: ${err.message}`));
   wss.on('connection', (ws) => {
