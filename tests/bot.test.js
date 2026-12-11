@@ -113,8 +113,8 @@ function botMatches(level, n, name, botOpts = {}) {
     assert.ok(events.some((e) => e.type === 'destroyed'), `${name} seed ${seed}: tanks are destroyed`);
     for (const d of drivers) {
       assert.equal(d.stats.invalid, 0, `${name}: no order is ignored as invalid`);
-      // Issue #138 (unitCap 20): bigger fights leave a belt of wrecks at the base mouth, and on seed 9 (side 0, 710 s) a light tank stands walled in by them (region 0), so one repair order is refused as unreachable; more than one still fails.
-      assert.ok(d.stats.refused <= 1, `${name}: at most one move is refused (every goal the bot picks can be reached): ${d.stats.refused}`);
+      // Issue #147: a tank walled in by wrecks (seed 9 since #138's unitCap 20) drives over them (salvage.js walled), so no order is refused.
+      assert.equal(d.stats.refused, 0, `${name}: no move is refused (every goal the bot picks can be reached)`);
       assert.ok(d.stats.orders >= 5, `${name}: the bot gives orders`);
     }
     for (const s of [0, 1]) assert.ok(match.stats[s].bought > 0, `${name} seed ${seed}: side ${s} buys tanks`);

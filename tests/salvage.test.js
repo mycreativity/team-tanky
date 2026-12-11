@@ -8,7 +8,7 @@ import { RULES } from '../src/sim/rules.js';
 import { SIM_DT, createTank } from '../src/sim/drive.js';
 import { baseOf, createMatch, drainEvents, orderBuy, orderMove, stepMatch } from '../src/sim/match.js';
 import { effectiveRange, hasGun, matchBusy, orderAttack } from '../src/sim/combat.js';
-import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, wreckValue } from '../src/sim/salvage.js';
+import { deliveryPoint, dropTow, orderAuto, orderSalvage, reblockWrecks, stepSalvage, towPoint, walled, wreckValue } from '../src/sim/salvage.js';
 import { fixtureLevel } from '../tools/level_fixture.js';
 import { buyOut } from './helpers/queue.js';
 
@@ -458,4 +458,21 @@ test('a shoved wreck is never moved closer to a tank', () => {
   let min = d0;
   for (let i = 0; i < 30; i++) { stepMatch(m); min = Math.min(min, Math.hypot(w.x - k.x, w.z - k.z)); }
   assert.ok(min >= d0 - 1e-9, `closest ${min} vs start ${d0}`);
+});
+
+test('issue #147: a tank walled in by wrecks alone drives out over them, shoving them, and is not walled once out', () => {
+  const p = near(0, 40);
+  const ring = Array.from({ length: 10 }, (_, i) => ({ id: 900 + i, side: 0, kind: 'light', x: p.x + 7 * Math.cos(i * Math.PI / 5), z: p.z + 7 * Math.sin(i * Math.PI / 5) }));
+  const m = setup([{ side: 0, kind: 'light', x: p.x, z: p.z, heading: Math.PI }], ring);
+  const t = m.tanks[0];
+  assert.equal(walled(m, t), true, 'walled in by the ring');
+  const to = home(0);
+  assert.equal(orderMove(m, 0, [t.id], to.x + 10, to.z).ok, true, 'a move home is not refused');
+  let pushed = false;
+  for (let i = 0; i < 30 * 30 && walled(m, t); i++) { stepMatch(m); drainEvents(m); pushed ||= t.pushing; }
+  assert.equal(walled(m, t), false, 'out within 30 s');
+  assert.ok(pushed, 'it shoved a wreck on its way');
+  // A tank next to a single wreck is not walled.
+  const m2 = setup([{ side: 0, kind: 'light', x: p.x, z: p.z }], [{ id: 950, side: 0, kind: 'light', x: p.x + 5, z: p.z }]);
+  assert.equal(walled(m2, m2.tanks[0]), false);
 });

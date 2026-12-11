@@ -237,7 +237,7 @@ export function orderMove(match, side, ids, x, z) {
   }
   if (!tanks.length) return { ok: false, reason: ids.some((id) => isLifting(match, side, id)) ? 'busy' : 'no tanks' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'blocked' };
-  const nav = tanks.every((t) => t.kind === 'salvage') ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank
+  const nav = tanks.every((t) => navOf(match, t) !== match.nav) ? salvageNav(match) : match.nav; // wrecks do not stop a salvage tank (nor one they wall in, #147)
   if (tanks.length === 1) {
     const r = planRoute(nav, tanks[0], x, z);
     if (r.ok) { endOrders(match, tanks[0]); tanks[0].groupSlot = null; }
@@ -494,7 +494,8 @@ export function stepMatch(match) {
     if (t.held > YIELD_AFTER && swapLeaving(match, t)) t.held = YIELD_AFTER; // waits for the tank it swapped slots with
     if (isManual(t.kind) && stepDeploy(match, t)) continue; // the Scorpion unfolds, stands deployed or folds before it drives (artillery.js)
     const speedFactor = RULES[t.kind].speedFactor * (t.tow ? RULES.salvage.towSpeedFactor : 1) * (t.pushing ? RULES.salvage.pushSlow : 1) * Math.max(0, 1 - RULES.damageSlow * hurtShare(t.kind, t.hp));
-    const halted = stepDrive(navOf(match, t), t, speedFactor, t.kind === 'salvage' ? grid.tankView : grid, match.tracks, mayPlan, fell);
+    const nav = navOf(match, t);
+    const halted = stepDrive(nav, t, speedFactor, nav !== match.nav ? grid.tankView : grid, match.tracks, mayPlan, fell);
     grid.move(bi); // into its new cell, for the tanks after it
     if (halted) {
       if (isSoft(t)) { dropPick(t, match.time); continue; } // an auto chase (or the way home) gave up: silent, no 'halted', the target is left for a while
@@ -529,7 +530,7 @@ function giveWay(match, mover, bodies) {
   if (idle.haltedAt !== null && match.time - idle.haltedAt < YIELD_REST) return; // it just failed to get through itself
   if (Math.hypot(idle.x - mover.dest.x, idle.z - mover.dest.z) <= YIELD_NEAR_DEST) { swapSlots(match, mover, idle); return; }
   const nav = navOf(match, idle);
-  const p = yieldPoint(nav, mover, idle, idle.kind === 'salvage' ? bodies.filter((o) => o.hp !== undefined) : bodies);
+  const p = yieldPoint(nav, mover, idle, nav !== match.nav ? bodies.filter((o) => o.hp !== undefined) : bodies);
   if (p) planRoute(nav, idle, p.x, p.z);
 }
 

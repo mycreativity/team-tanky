@@ -97,7 +97,7 @@ import { KINDS } from './kinds.js';
 import { ACTION, ACTIONS, ARTY_MAX, BUY_KIND, BUGGY_MAX, lastHit, DEFEND_FOR, MACRO_EVERY, SALVAGE_MAX, THREAT_FOR, TURRET_OF, botModel, fallbackPolicy, maskOf, observe, runOnnx, sample } from './bot_brain.js';
 import { pickSite } from './bot_build.js';
 import { pendingCount } from './build.js';
-import { orderSalvage, orderAuto, salvageable } from './salvage.js';
+import { navOf, orderSalvage, orderAuto, salvageable } from './salvage.js';
 import { orderRepair, repairCost } from './repair.js';
 
 export { ARTY_MAX, BUGGY_MAX, SALVAGE_MAX, DEFEND_FOR };
@@ -213,8 +213,9 @@ export function createBot(side, { seed = 1, difficulty = 'normal', model = botMo
 
   /** A drivable point near p in the region of tank t, not marked bad; null when none. */
   function usable(match, t, p, within = 8) {
-    const region = regionAt(match.nav, t.x, t.z) || regionAt(match.nav, ...nearXZ(match, t));
-    let q = speedAt(match.nav, p.x, p.z) > 0 && (!region || regionAt(match.nav, p.x, p.z) === region) ? { x: p.x, z: p.z } : nearestDrivable(match.nav, p.x, p.z, within, region);
+    const nav = navOf(match, t); // a tank walled in by wrecks plans without them (#147)
+    const region = regionAt(nav, t.x, t.z) || regionAt(nav, ...nearXZ(nav, t));
+    let q = speedAt(nav, p.x, p.z) > 0 && (!region || regionAt(nav, p.x, p.z) === region) ? { x: p.x, z: p.z } : nearestDrivable(nav, p.x, p.z, within, region);
     if (!q) return null;
     if (bad.some((b) => Math.hypot(b.x - q.x, b.z - q.z) < 6)) return null;
     return q;
@@ -747,7 +748,7 @@ function segDist(p, a, b) {
   return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
 }
 function round(v) { return Math.round(v * 100) / 100; }
-function nearXZ(match, t) {
-  const p = nearestDrivable(match.nav, t.x, t.z, 8);
+function nearXZ(nav, t) {
+  const p = nearestDrivable(nav, t.x, t.z, 8);
   return p ? [p.x, p.z] : [t.x, t.z];
 }
