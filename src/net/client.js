@@ -165,6 +165,7 @@ export function createWakeLock({ navigator = globalThis.navigator, document = gl
  */
 export function connectGame({
   url, onWelcome, onFull, onSnap, onRefused, onState, onConnection, onRestart, onOutdated, level = null, onLevel, token: carried = null,
+  profile = () => null, // issue #109: the player's {name, avatar} (src/ui/profile_store.js), sent in every hello
   WebSocket: WS = globalThis.WebSocket, storage = defaultStorage(),
   setTimeout: later = globalThis.setTimeout.bind(globalThis), clearTimeout: cancel = globalThis.clearTimeout.bind(globalThis),
   setInterval: every = globalThis.setInterval.bind(globalThis), clearInterval: stopEvery = globalThis.clearInterval.bind(globalThis),
@@ -205,6 +206,8 @@ export function connectGame({
       const token = readToken(storage) ?? lastToken;
       const hello = token ? { type: 'hello', token, v: PROTOCOL_VERSION } : { type: 'hello', v: PROTOCOL_VERSION };
       if (level !== null) hello.level = level;
+      const p = profile();
+      if (p) hello.profile = p;
       sock.send(JSON.stringify(hello));
       onConnection?.(true);
     };

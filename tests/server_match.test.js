@@ -25,6 +25,9 @@ import { sampleHeight } from '../src/world/level.js';
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION } from '../src/net/protocol.js';
 import { RULES } from '../src/sim/rules.js';
 
+// A welcome without its `players` (issue #109: both seats' names and avatars, checked in tests/profile.test.js): the standing alone.
+const standing = (m) => { const { players, ...rest } = m; return rest; };
+
 const START_TANKS = 2 * (RULES.duelStart.light + RULES.duelStart.heavy); // both sides at the start
 const OWN_TANKS = START_TANKS / 2; // what one player is sent at the start: the enemy's tanks are out of its vision (fog of war)
 
@@ -123,7 +126,7 @@ async function twoPlayers(server) {
   a.send({ type: 'hello' });
   const wa = await a.welcome('idle');
   a.send({ type: 'play' });
-  assert.deepEqual(await a.welcome('waiting'), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01', protocol: PROTOCOL_VERSION });
+  assert.deepEqual(standing(await a.welcome('waiting')), { type: 'welcome', token: wa.token, side: 0, state: 'waiting', level: 'island_01', protocol: PROTOCOL_VERSION });
   const b = await Client.open(server.port);
   b.send({ type: 'hello' });
   const wb = await b.welcome('idle');
@@ -327,7 +330,7 @@ test('a dropped client reconnects with its token to the same side and receives f
     await sleep(300);
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01', protocol: PROTOCOL_VERSION });
+    assert.deepEqual(standing(await a2.welcome()), { type: 'welcome', token: tokenA, side: 0, state: 'playing', level: 'island_01', protocol: PROTOCOL_VERSION });
     const f = await a2.full();
     const count = f.stamps.data.length / STAMP_FLOATS;
     assert.equal(f.stamps.from, 0);
@@ -530,7 +533,7 @@ test('both gone 120 s ends the match', async () => {
     // The old token no longer has a side; a new match can start.
     const a2 = await Client.open(server.port);
     a2.send({ type: 'hello', token: tokenA });
-    assert.deepEqual(await a2.welcome(), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null, protocol: PROTOCOL_VERSION });
+    assert.deepEqual(standing(await a2.welcome()), { type: 'welcome', token: tokenA, side: null, state: 'idle', level: null, protocol: PROTOCOL_VERSION });
     a2.send({ type: 'play' });
     assert.equal((await a2.welcome('waiting')).side, 0);
     a2.close(); c.close();

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatClock, hqShares, timeLeft, resultTitle, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
+import { formatClock, hqShares, timeLeft, resultTitle, resultKicker, reasonText, rematchArmed, REMATCH_ARM_MS, endCardDelay, END_DELAY_MS, LIVE_GAP_MS } from '../src/ui/match_hud.js';
 import { healthBar, healthBarInto, hqBarInto, barUnder, createHealthBars, BAR_BOX, AVOID_MARGIN } from '../src/ui/health_bars.js';
 import { RULES } from '../src/sim/rules.js';
 
@@ -18,9 +18,12 @@ test('the clock counts down from 15:00 in whole seconds, rounded up', () => {
 
 test('the end screen\'s title and reason', () => {
   const won = { winner: 0, reason: 'base' };
-  assert.equal(resultTitle(won, 0), 'A winner!'); // the Host's words (wiki Art-Brand's string table, polish 11)
-  assert.equal(resultTitle(won, 1), 'Knocked out');
-  assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Nobody wins tonight');
+  assert.equal(resultTitle(won, 0), 'Victory'); // brand B's voice (#108)
+  assert.equal(resultTitle(won, 1), 'Defeat');
+  assert.equal(resultTitle({ winner: null, reason: 'draw' }, 0), 'Stalemate');
+  assert.equal(resultKicker(899.2), 'Match result · 15:00', 'the time played, as the clock rounds');
+  assert.equal(resultKicker(120), 'Match result · 2:00');
+  assert.equal(resultKicker(2000), 'Match result · 15:00');
   assert.equal(resultTitle(null, 0), '');
   assert.match(reasonText(won, 0, 100), /Their HQ and Workshop are destroyed/);
   assert.match(reasonText(won, 1, 100), /Your HQ and Workshop are destroyed/);
@@ -133,4 +136,15 @@ test('the end card waits for the last blast only right after live frames (#45)',
   assert.equal(endCardDelay(live, 1010), END_DELAY_MS);
   live = 90000; // frames of the new match
   assert.equal(endCardDelay(live, 90016), END_DELAY_MS);
+});
+
+test('playerLabels (issue #109): the welcome\'s names and avatars from this side\'s view; "You" / "Enemy" without them', async () => {
+  const { playerLabels } = await import('../src/ui/match_hud.js');
+  const players = [{ name: 'Rook_12', avatar: 3 }, { name: 'Iron Gull', avatar: 18 }];
+  assert.deepEqual(playerLabels(players, 0), {
+    you: { name: 'Rook_12', avatar: './assets/ui/avatars/03.jpg' }, enemy: { name: 'Iron Gull', avatar: './assets/ui/avatars/18.jpg' },
+  });
+  assert.equal(playerLabels(players, 1).you.name, 'Iron Gull');
+  assert.deepEqual(playerLabels(null, 0), { you: { name: 'You', avatar: null }, enemy: { name: 'Enemy', avatar: null } });
+  assert.deepEqual(playerLabels([{ name: '<b>', avatar: 99 }, null], 0).you, { name: 'You', avatar: null }, 'an invalid profile is never shown');
 });
