@@ -75,10 +75,15 @@ test('a Bison without a finished Workshop is refused \'locked\' (nothing changes
   assert.ok((t.x - d.x) * d.nx + (t.z - d.z) * d.nz > 0, 'in front of its build door');
   // The cap: live plus both queues.
   const room = RULES.unitCap - m.tanks.filter((k) => k.side === 0 && k.hp > 0).length;
-  for (let i = 0; i < room - 1; i++) assert.ok(orderBuy(m, 0, i % 2 ? 'heavy' : 'light').ok);
-  assert.ok(orderBuy(m, 0, 'heavy').ok);
-  assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
-  assert.equal(orderBuy(m, 0, 'heavy').reason, 'cap');
+  // Issue #138: the cap is above buildQueueMax, so the queues are widened for this check (draining them by stepping is slow).
+  const queueMax = RULES.buildQueueMax;
+  RULES.buildQueueMax = RULES.unitCap;
+  try {
+    for (let i = 0; i < room - 1; i++) assert.ok(orderBuy(m, 0, i % 2 ? 'heavy' : 'light').ok);
+    assert.ok(orderBuy(m, 0, 'heavy').ok);
+    assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
+    assert.equal(orderBuy(m, 0, 'heavy').reason, 'cap');
+  } finally { RULES.buildQueueMax = queueMax; }
 });
 
 test('the queue limit is per building: a full HQ queue does not stop a Bison', () => {

@@ -26,7 +26,7 @@ test('unit numbers: two digits 10..99, consecutive per side, wrapping from 99 to
 });
 
 test('unit numbers: live numbers stay unique in practice: a side never has more than RULES.unitCap units, far fewer than 90', () => {
-  assert.ok(RULES.unitCap <= 8, `unitCap ${RULES.unitCap}`);
+  assert.ok(RULES.unitCap <= 30, `unitCap ${RULES.unitCap}`);
   // any unitCap consecutive units of a side carry different numbers
   for (const seed of [3, 77]) {
     for (let k = 1; k <= 200; k++) {

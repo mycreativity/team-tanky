@@ -159,15 +159,19 @@ test('refusals: money, cap, a full queue; nothing changes', () => {
 test('the cap counts live tanks and queued units: a wreck frees a place', () => {
   const m = duel(withSites);
   m.money[0] = 10000000;
-  const live = m.tanks.filter((t) => t.side === 0).length;
-  for (let i = 0; i < RULES.unitCap - live; i++) {
-    assert.ok(orderBuy(m, 0, 'light').ok, String(i));
-    if (m.build[0].queue.length >= RULES.buildQueueMax) stepUntil(m, () => m.build[0].queue.length < RULES.buildQueueMax);
-  }
-  assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
-  const t = m.tanks.find((k) => k.side === 0);
-  t.hp = 0; // destroyed (still in the list until combat moves it, and it does not count either)
-  assert.ok(orderBuy(m, 0, 'light').ok);
+  const queueMax = RULES.buildQueueMax;
+  RULES.buildQueueMax = RULES.unitCap; // issue #138: the cap is above the queue, and stepping to drain it would end the duel
+  try {
+    const live = m.tanks.filter((t) => t.side === 0).length;
+    for (let i = 0; i < RULES.unitCap - live; i++) {
+      const r = orderBuy(m, 0, 'light');
+      assert.ok(r.ok, `${i}: ${r.reason}`);
+    }
+    assert.equal(orderBuy(m, 0, 'light').reason, 'cap');
+    const t = m.tanks.find((k) => k.side === 0);
+    t.hp = 0; // destroyed (still in the list until combat moves it, and it does not count either)
+    assert.ok(orderBuy(m, 0, 'light').ok);
+  } finally { RULES.buildQueueMax = queueMax; }
 });
 
 test('a side without tanks or money is not out: income comes on and it can buy again', () => {
