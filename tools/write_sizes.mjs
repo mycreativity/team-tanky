@@ -2,7 +2,7 @@
 //   node tools/write_sizes.mjs
 //   levels/<name>/sizes.json   {files: {path: bytes} of the files the page fetches for the level,
 //                               models: the model names its props use (the most: with the _mid trees)}
-//   assets/sizes.json          {files: {path: bytes}} of assets/models, assets/textures, assets/decals
+//   assets/sizes.json          {files: {path: bytes}} of assets/models, assets/textures, assets/decals, assets/compressed
 // Paths are from the site's root; sizes are on disk (the page counts decoded bytes, also when the
 // server gzips). Run it again after a level is rebuilt or an asset changes: tests/load_sizes.test.js
 // fails until it has been. The page works without these files (then without a known total).
@@ -36,9 +36,9 @@ export function levelSizes(name) {
 /** The sizes.json content of assets/. */
 export function assetSizes() {
   const files = {};
-  for (const d of ['models', 'textures', 'decals']) {
+  for (const d of ['models', 'textures', 'decals', 'compressed']) {
     for (const f of fs.readdirSync(path.join(ROOT, 'assets', d))) {
-      if (/\.(glb|jpg|png|json)$/.test(f)) files[`assets/${d}/${f}`] = size(`assets/${d}/${f}`);
+      if (/\.(glb|jpg|png|json|tktx)$/.test(f)) files[`assets/${d}/${f}`] = size(`assets/${d}/${f}`);
     }
   }
   return { files: sorted(files) };

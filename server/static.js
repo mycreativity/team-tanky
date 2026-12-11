@@ -16,7 +16,7 @@
 //     deploy, and an mtime tag would make every phone fetch all 50 MB again), and 304 when
 //     If-None-Match names it.
 //   - gzip (nginx: gzip_types ... gzip_min_length 1024) for HTML, JavaScript, CSS, JSON, SVG,
-//     .u16 and .glb of 1024 bytes or more when the request accepts gzip. Compressed once, in
+//     .u16, .glb and .tktx of 1024 bytes or more when the request accepts gzip. Compressed once, in
 //     the background (zlib.gzip, not the sync call: height.u16 is 5 MB), and kept in memory;
 //     concurrent first requests share the one compression. The gzip body has its own ETag
 //     (a strong tag names one byte sequence), and these responses carry Vary: Accept-Encoding.
@@ -56,6 +56,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.glb': 'model/gltf-binary',
   '.u16': 'application/octet-stream',
+  '.tktx': 'application/octet-stream', // ASTC textures (#135, src/render/astc_container.js); gzip takes about 13 % (ground) to 42 % (atlas) off
   '.bin': 'application/octet-stream',
   '.wasm': 'application/wasm',
   '.onnx': 'application/octet-stream', // the bot's macro model (story 12)
@@ -64,7 +65,7 @@ const MIME = {
   '.apk': 'application/vnd.android.package-archive', // the Android app (#119), served as an attachment, never gzipped
   '.woff2': 'font/woff2', // the interface's fonts (assets/fonts), not gzipped: already compressed
 };
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb']);
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.u16', '.glb', '.tktx']);
 
 const cache = new Map(); // absolute path -> Promise<{size, mtimeMs, etag, gz: Promise<{body, etag}> | null}>
 const realRoots = new Map(); // root -> Promise<real path of root>

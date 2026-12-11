@@ -20,10 +20,19 @@
 //
 // The CPU copies (pixels and the atlas bitmap) are kept, so a lost WebGL context can make
 // the textures again (makeGroundTexture / makeAtlasTexture).
+//
+// compression:astc (#135, the medium and low presets): the same ground array and atlas at the
+// medium size, encoded offline to ASTC 4x4 (tools/textures/encode_astc.py, assets/compressed/),
+// loaded as they are (loadGroundTexturesAstc, loadDecalAtlasAstc) where the GPU has
+// WEBGL_compressed_texture_astc (astcSupported). The GPU keeps them compressed: 8 bits a texel
+// instead of 32. What loadGroundTextures computes from the pixels (the layers' mean colours, the
+// variants' heights) was computed by the tool; ground.json carries the means. The kept CPU copy is
+// the compressed bytes. The wear map's tread bands come as tread.png (no CPU copy of the atlas).
 
 import * as THREE from 'three';
 import { GROUND } from '../world/level.js';
 import { track } from '../level/loading.js';
+import { parseTktx } from './astc_container.js';
 
 export const TEXTURE_SIZE = 1024;
 export const ATLAS_SIZE = 2048; // the delivered 4096 atlas, halved: a 1.5 m strip keeps 210 px across
@@ -205,8 +214,73 @@ export async function loadGroundTextures(base = 'assets/textures/', size = TEXTU
   return { size, layers, data, variant, means };
 }
 
+/** Where the compressed textures are (tools/textures/encode_astc.py). */
+export const COMPRESSED_BASE = 'assets/compressed/';
+
+/**
+ * Whether this browser's WebGL 2 has ASTC (WEBGL_compressed_texture_astc). Checked on a small
+ * canvas of its own, because the art starts loading before the renderer exists; that context is
+ * let go at once. `make` is for tests.
+ */
+export function astcSupported(make = () => document.createElement('canvas').getContext('webgl2')) {
+  let gl = null;
+  try {
+    gl = make();
+    return !!gl?.getExtension('WEBGL_compressed_texture_astc');
+  } catch {
+    return false;
+  } finally {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+/**
+ * The ground layers as ASTC (assets/compressed/ground.tktx and ground.json): {size, layers,
+ * compressed: parseTktx's result, variant, means}, the same shape as loadGroundTextures' result
+ * with `compressed` in place of `data`.
+ */
+export async function loadGroundTexturesAstc(base = COMPRESSED_BASE) {
+  const [bytes, meta] = await Promise.all([
+    fetchBlob(base + 'ground.tktx').then((b) => b.arrayBuffer()),
+    fetchBlob(base + 'ground.json').then((b) => b.text()).then((t) => JSON.parse(t)),
+  ]);
+  const compressed = parseTktx(bytes);
+  if (compressed.layers !== meta.layers || compressed.width !== meta.size || meta.means.length !== meta.layers) {
+    throw new Error(`${base}ground.tktx does not match ground.json`);
+  }
+  return { size: meta.size, layers: meta.layers, compressed, variant: meta.variant, means: meta.means };
+}
+
+/** The three.js format of an ASTC block size (RGBA_ASTC_4x4_Format and so on). */
+function astcFormat({ blockX, blockY }) {
+  const format = THREE[`RGBA_ASTC_${blockX}x${blockY}_Format`];
+  if (format === undefined) throw new Error(`no three.js format for ASTC ${blockX}x${blockY}`);
+  return format;
+}
+
+/** GPU memory of a loaded ground set or atlas, in bytes (every mip level). */
+export function textureBytes(set) {
+  if (set.compressed) return set.compressed.mipmaps.reduce((n, m) => n + m.data.length, 0);
+  const layers = set.layers ?? 1;
+  let n = 0;
+  for (let s = set.size; ; s = Math.max(1, s >> 1)) { n += s * s * 4 * layers; if (s === 1) break; }
+  return n;
+}
+
 /** The GPU texture array of loadGroundTextures' result (sRGB colour, linear height in alpha, mipmapped). */
 export function makeGroundTexture(set) {
+  if (set.compressed) {
+    const c = set.compressed;
+    const t = new THREE.CompressedArrayTexture(c.mipmaps, c.width, c.height, c.layers, astcFormat(c));
+    t.colorSpace = c.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; // SRGB8_ALPHA8_ASTC: the alpha (height) stays linear
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = false; // the mip levels are in the file
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  }
   const t = new THREE.DataArrayTexture(set.data, set.size, set.size, set.layers);
   t.format = THREE.RGBAFormat;
   t.type = THREE.UnsignedByteType;
@@ -237,8 +311,43 @@ export async function loadDecalAtlas(base = 'assets/decals/', size = ATLAS_SIZE)
   return { bitmap, kinds, size };
 }
 
+/**
+ * The decal atlas as ASTC (assets/compressed/atlas.tktx, atlas.json, tread.png): {compressed,
+ * kinds, size, tread}, the shape of loadDecalAtlas' result with `compressed` in place of `bitmap`
+ * and `tread` (wear_map.js: the two tread bands, 512 x 128) for the CPU.
+ */
+export async function loadDecalAtlasAstc(base = COMPRESSED_BASE, decals = 'assets/decals/') {
+  const [bytes, json, tread] = await Promise.all([
+    fetchBlob(base + 'atlas.tktx').then((b) => b.arrayBuffer()),
+    fetchBlob(decals + 'atlas.json').then((b) => b.text()).then((t) => JSON.parse(t)),
+    fetchBlob(base + 'tread.png').then((b) => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })),
+  ]);
+  const compressed = parseTktx(bytes);
+  if (compressed.layers !== 1 || compressed.width !== compressed.height) throw new Error(`${base}atlas.tktx is not a square atlas`);
+  const full = 4096;
+  const kinds = {};
+  for (const [kind, r] of Object.entries(json)) {
+    kinds[kind] = { x: r.x / full, y: r.y / full, w: r.w / full, h: r.h / full, strip: !!r.strip, aspect: r.w / r.h };
+  }
+  return { compressed, kinds, size: compressed.width, tread };
+}
+
 /** The GPU texture of the atlas (sRGB, straight alpha, top row first: v = 0 is the image's top). */
 export function makeAtlasTexture(atlas) {
+  if (atlas.compressed) {
+    const c = atlas.compressed;
+    const t = new THREE.CompressedTexture(c.mipmaps, c.width, c.height, astcFormat(c));
+    t.colorSpace = c.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.flipY = false; // the file's rows are top first, as the bitmap's
+    t.premultiplyAlpha = false;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = false;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  }
   const t = new THREE.Texture(atlas.bitmap);
   t.colorSpace = THREE.SRGBColorSpace;
   t.flipY = false;

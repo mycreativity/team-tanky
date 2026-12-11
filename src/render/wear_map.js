@@ -169,7 +169,10 @@ function makeTreadTexture(atlas) {
   const lengths = [];
   ['tread_dry', 'tread_wet'].forEach((kind, k) => {
     const r = atlas?.kinds?.[kind];
-    if (r) {
+    if (r && atlas.tread) { // the compressed atlas (#135) has no CPU copy: its bands come cut (tools/textures/encode_astc.py)
+      ctx.drawImage(atlas.tread, 0, k * TREAD_ROWS, TREAD_W, TREAD_ROWS, 0, k * TREAD_ROWS, TREAD_W, TREAD_ROWS);
+      lengths.push(((r.w * ATLAS_FULL) / TREAD_RIB_PX) * RIB_PERIOD);
+    } else if (r && atlas.bitmap) {
       const s = atlas.size, [b0, b1] = TREAD_BAND[kind];
       ctx.drawImage(atlas.bitmap, r.x * s, (r.y + r.h * b0) * s, r.w * s, r.h * (b1 - b0) * s, 0, k * TREAD_ROWS, TREAD_W, TREAD_ROWS);
       lengths.push(((r.w * ATLAS_FULL) / TREAD_RIB_PX) * RIB_PERIOD);

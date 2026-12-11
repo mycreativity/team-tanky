@@ -123,6 +123,7 @@ test('the line follows the first group still loading, then the processing step',
   p.step('Preparing the ground');
   assert.equal(p.stepText(), 'Preparing the ground');
   assert.equal(groupOf('assets/decals/atlas.png'), 'ground');
+  assert.equal(groupOf('assets/compressed/ground.tktx'), 'ground');
   assert.equal(groupOf('x'), 'other');
 });
 
@@ -204,6 +205,24 @@ test('stalled: false once the download is complete, however long the steps take'
   p.expect('a', 100); p.done('a');
   t += STALL_MS + 1;
   assert.equal(p.stalled(), false);
+});
+
+test('expectSizes with compressed (#135) registers the ASTC files and the atlas list, not the JPG/PNG', async () => {
+  const lists = {
+    'levels/z/sizes.json': { files: { 'levels/z/level.json': 100 }, models: [] },
+    'assets/sizes.json': { files: {
+      'assets/textures/grass.jpg': 200, 'assets/decals/atlas.png': 300, 'assets/decals/atlas.json': 10,
+      'assets/compressed/ground.tktx': 40, 'assets/compressed/ground.json': 5, 'assets/compressed/atlas.tktx': 20, 'assets/compressed/tread.png': 5,
+    } },
+  };
+  const fetchFn = async (url) => (lists[url] ? new Response(JSON.stringify(lists[url])) : new Response('no', { status: 404 }));
+  const seen = new Map();
+  await expectSizes('z', { compressed: true, fetchFn, into: { expect: (p, n) => seen.set(p, n) } });
+  assert.deepEqual([...seen.keys()].sort(), ['assets/compressed/atlas.tktx', 'assets/compressed/ground.json', 'assets/compressed/ground.tktx',
+    'assets/compressed/tread.png', 'assets/decals/atlas.json', 'levels/z/level.json']);
+  const plain = new Map();
+  await expectSizes('z', { fetchFn, into: { expect: (p, n) => plain.set(p, n) } });
+  assert.ok(plain.has('assets/textures/grass.jpg') && plain.has('assets/decals/atlas.png') && !plain.has('assets/compressed/ground.tktx'));
 });
 
 test('expectSizes starts both list fetches at once, so the page can start its own fetches beside them', () => {

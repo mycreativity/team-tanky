@@ -31,10 +31,11 @@ export function track(response, path) {
 /**
  * Registers what the page will fetch, with the sizes from the size lists (levels/<name>/sizes.json,
  * assets/sizes.json; tools/write_sizes.mjs), before the first byte. `textures`: whether the painted
- * ground loads (not with textures:low). A missing or broken list registers nothing for that part:
+ * ground loads (not with textures:low); `compressed`: as ASTC (#135: assets/compressed/ and the
+ * atlas.json, not the JPG/PNG). A missing or broken list registers nothing for that part:
  * the files then count as they start (an equal weight each), and the page loads all the same.
  */
-export async function expectSizes(levelName, { textures = true, fetchFn = globalThis.fetch.bind(globalThis), into = progress } = {}) {
+export async function expectSizes(levelName, { textures = true, compressed = false, fetchFn = globalThis.fetch.bind(globalThis), into = progress } = {}) {
   const list = async (url) => {
     try {
       const r = await fetchFn(url);
@@ -47,7 +48,9 @@ export async function expectSizes(levelName, { textures = true, fetchFn = global
   if (level?.files) for (const [path, n] of Object.entries(level.files)) into.expect(path, n);
   if (assets?.files) {
     for (const [path, n] of Object.entries(assets.files)) {
-      const ground = path.startsWith('assets/textures/') || path.startsWith('assets/decals/');
+      const ground = compressed
+        ? path.startsWith('assets/compressed/') || path === 'assets/decals/atlas.json'
+        : path.startsWith('assets/textures/') || path.startsWith('assets/decals/');
       // the tanks' models, masks and digit atlas, the level's kit models, every paint mask and the impostor atlas (main.js keeps the ones it loads: progress.only)
       const own = path.startsWith('assets/models/tank_') || /^assets\/models\/\w+_mask\.png$/.test(path) || path.startsWith('assets/models/pines_impostor')
         || (level?.models ?? []).some((m) => `assets/models/${m}.glb` === path);

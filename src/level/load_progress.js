@@ -21,7 +21,7 @@ const GROUPS = ['level', 'models', 'ground']; // the order the line names them i
 export function groupOf(path) {
   if (path.startsWith('levels/')) return 'level';
   if (path.startsWith('assets/models/')) return 'models';
-  if (path.startsWith('assets/textures/') || path.startsWith('assets/decals/')) return 'ground';
+  if (path.startsWith('assets/textures/') || path.startsWith('assets/decals/') || path.startsWith('assets/compressed/')) return 'ground';
   return 'other';
 }
 

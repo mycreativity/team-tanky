@@ -15,6 +15,7 @@ export const QUALITY_LAYERS = [
   { name: 'ground', levels: ['light', 'full'], default: 'full' },
   { name: 'shadowMap', levels: ['screen', 'fixed'], default: 'fixed' },
   { name: 'shadowTaps', levels: ['screen', 'full'], default: 'full' },
+  { name: 'compression', levels: ['astc', 'off'], default: 'off' },
 ];
 
 /** Largest device pixel ratio drawn per `resolution` level (a phone's 3 becomes at most this). */
@@ -59,6 +60,12 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
  *   ratio 2, 42 MB instead of 134 MB; edges as wide in metres, a little blockier), and
  *   shadowTaps:screen reads 9 shadow texels instead of 17 per map where a texel is under 2.5
  *   screen pixels (shadowTapsFor: every phone; a laptop keeps 17).
+ * - compression:astc on medium and low (#135): the painted ground and the decal atlas at the medium
+ *   size come as ASTC 4x4 (assets/compressed/, tools/textures/encode_astc.py) where the GPU has
+ *   WEBGL_compressed_texture_astc, else as today's JPG/PNG. The GPU keeps them compressed: a
+ *   quarter of the texture memory and of the bandwidth the ground shader reads (#89: textures were
+ *   the OnePlus 7's bottleneck), and a smaller download. It only applies to the medium size
+ *   (textures:medium and lite); textures:high always loads the JPG/PNG, so high stays as designed.
  * Water stays high everywhere: water:low measured no faster.
  * Tracks (the wear map, wear_stamp.js WEAR_CELL): 0.25 m a texel on high and medium (a track
  * reads as two ribbed bands close up), 0.5 m on low (a quarter of the memory; the bands stay
@@ -67,9 +74,9 @@ export const PIXEL_RATIO_CAP = { low: 1, medium: 1.5, high: 2 };
 const DEFAULTS = Object.fromEntries(QUALITY_LAYERS.map((l) => [l.name, l.default]));
 export const PRESETS = Object.freeze({
   low: Object.freeze({
-    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light',
+    ...DEFAULTS, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'screen', ground: 'light', compression: 'astc',
   }),
-  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen' }),
+  medium: Object.freeze({ ...DEFAULTS, detail: 'low', textures: 'medium', geometry: 'screen', compression: 'astc' }),
   high: Object.freeze({ ...DEFAULTS }),
 });
 export const PRESET_NAMES = Object.keys(PRESETS);

@@ -120,7 +120,7 @@ import { screenDistanceFor, kitModelNames, tankLodDistanceFor } from './render/p
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
-import { loadGroundTextures, loadDecalAtlas } from './render/textures.js';
+import { loadGroundTextures, loadDecalAtlas, loadGroundTexturesAstc, loadDecalAtlasAstc, astcSupported, textureBytes } from './render/textures.js';
 import { createGestures } from './input/gestures.js';
 import {
   parseQuality, formatQuality, createFpsMeter, createAutoDowngrade, lighterTextures, parseAutoStep, pinsTextures, PIXEL_RATIO_CAP, PRESETS, choosePreset, isPhone, isWeakGpu, zoomLimits,
@@ -254,8 +254,11 @@ async function main() {
   // The size lists are fetched alongside the first files, not before them (no extra round trip): the
   // progress model takes sizes registered late (the total grows, the bar waits), and the lists
   // are awaited before the models are chosen.
-  const sizesKnown = expectSizes(levelName, { textures: painted }); // never rejects
-  const art = painted ? loadArt(quality.textures) : Promise.resolve({ ground: null, atlas: null });
+  // compression:astc (#135): the ground and atlas as ASTC where the GPU has it (only at the medium size;
+  // textures:high keeps the JPG/PNG); anything else, or a failed load, takes the JPG/PNG.
+  const astc = painted && quality.compression === 'astc' && quality.textures !== 'high' && astcSupported();
+  const sizesKnown = expectSizes(levelName, { textures: painted, compressed: astc }); // never rejects
+  const art = painted ? loadArt(quality.textures, astc) : Promise.resolve({ ground: null, atlas: null, line: 'flat colours' });
   const level = await loadLevel(levelName);
   // The Android app (platform/live_update.js): the island loaded, so this bundle works: ready() now
   // (well inside the plugin's 15 s readyTimeout, not after the models), then the check for a new
@@ -277,7 +280,8 @@ async function main() {
     ...(quality.trees === 'impostors' ? Object.values(ATLAS_FILES).map((f) => `assets/models/${f}`) : []), // the far pines' atlas (createPropsView)
   ]);
   const models = loadKitModels(level, kitOpts);
-  const { ground, atlas } = await art;
+  const { ground, atlas, line: textureLine } = await art;
+  console.info(`textures: ${textureLine}`); // which path loaded (#135); also the debug panel's "ground" line
   await loading.step('Preparing the ground');
   const bounds = { minX: level.minX, minZ: level.minZ, maxX: level.minX + level.width, maxZ: level.minZ + level.depth };
 
@@ -684,7 +688,7 @@ async function main() {
         drawCalls: info.calls, triangles: info.triangles, ratio: stage.renderer.getPixelRatio(), maxRatio: resolution.max,
         devicePixelRatio: window.devicePixelRatio || 1, maxTextureSize: stage.renderer.capabilities.maxTextureSize,
         wearCell: wear ? wear.layout.cell : null, wearWanted: wear ? wear.layout.wanted : null,
-        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep,
+        tank: tankLine(), samplers: samplerCounts(stage.renderer), autoStep, textures: textureLine,
         display: frameCap.hz ? `${Math.round(frameCap.hz)} Hz, drawing ${frameCap.divisor === 1 ? 'every frame' : `1 of ${frameCap.divisor} frames`}${frameCap.forced ? ' (?frames)' : ''}` : null, // #117
       });
     }
@@ -1068,18 +1072,31 @@ function createFpsReadout() {
 
 /**
  * The painted ground layers and the decal atlas at the sizes of `level` (textures:high or
- * medium); {ground: null, atlas: null} when they fail to load.
+ * medium), as ASTC when `astc` (compression:astc on a GPU that has it; the medium size), else
+ * as JPG/PNG; a failed ASTC load falls back to the JPG/PNG. {ground, atlas, line: what loaded and
+ * its GPU memory, for the console and the debug panel}; {ground: null, atlas: null} when neither loads.
  */
-async function loadArt(level) {
+async function loadArt(level, astc = false) {
+  const mb = (n) => (n / 1048576).toFixed(1);
+  const line = (kind, ground, atlas) => `${kind}, ground ${ground.size} ${mb(textureBytes(ground))} MB + atlas ${atlas.size} ${mb(textureBytes(atlas))} MB on the GPU`;
+  if (astc) {
+    try {
+      const [ground, atlas] = await Promise.all([loadGroundTexturesAstc(), loadDecalAtlasAstc()]);
+      return { ground, atlas, line: line(`ASTC ${ground.compressed.blockX}x${ground.compressed.blockY}`, ground, atlas) };
+    } catch (err) {
+      console.warn(`Compressed textures not available, the JPG/PNG are used: ${err.message || err}`);
+      progress.settle('ground'); // the compressed files it gave up on; the JPG/PNG count as they start
+    }
+  }
   try {
     const [ground, atlas] = await Promise.all([
       loadGroundTextures(undefined, TEXTURE_SIZES[level]), loadDecalAtlas(undefined, ATLAS_SIZES[level]),
     ]);
-    return { ground, atlas };
+    return { ground, atlas, line: line('JPG/PNG', ground, atlas) };
   } catch (err) {
     console.warn(`Painted ground not available, flat colours are used: ${err.message || err}`);
     progress.settle('ground'); // the loading bar does not wait for the files it gave up on
-    return { ground: null, atlas: null };
+    return { ground: null, atlas: null, line: 'flat colours (the painted ground did not load)' };
   }
 }
 

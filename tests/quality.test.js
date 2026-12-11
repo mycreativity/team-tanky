@@ -136,9 +136,9 @@ test('geometry layer: the phone presets size the props to the screen, high keeps
   assert.equal(PRESETS.medium.geometry, 'screen');
   assert.equal(PRESETS.low.geometry, 'screen');
   // the other layers of the phone presets are their own (main's: tracks low on low), untouched by geometry
-  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x' });
+  assert.deepEqual({ ...PRESETS.medium, geometry: 'x' }, { ...PRESETS.high, detail: 'low', textures: 'medium', geometry: 'x', compression: 'astc' });
   assert.deepEqual({ ...PRESETS.low, geometry: 'x' },
-    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light' });
+    { ...PRESETS.high, shadows: 'low', detail: 'off', textures: 'medium', resolution: 'medium', tracks: 'low', geometry: 'x', ground: 'light', compression: 'astc' });
 });
 
 test('trees layer (issue #87): every preset keeps the far pine models; impostors only through ?q=', () => {
@@ -232,4 +232,14 @@ test('?q pinning textures is detected', () => {
   assert.equal(pinsTextures('effects:off,textures:high'), true);
   assert.equal(pinsTextures('effects:off'), false);
   assert.equal(pinsTextures(null), false);
+});
+
+test('compression layer (#135): ASTC ground and atlas on medium and low, high keeps the JPG/PNG path', () => {
+  const layer = QUALITY_LAYERS.find((l) => l.name === 'compression');
+  assert.deepEqual(layer.levels, ['astc', 'off']); // lowest first; the default (the look as designed) last
+  assert.equal(layer.default, 'off');
+  assert.equal(PRESETS.high.compression, 'off');
+  assert.equal(PRESETS.medium.compression, 'astc');
+  assert.equal(PRESETS.low.compression, 'astc');
+  assert.equal(parseQuality('compression:off', PRESETS.medium).compression, 'off');
 });
