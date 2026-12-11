@@ -80,6 +80,8 @@
 //                           the trees' mid models and coarser contact blobs where they are small on screen;
 //                           geometry:full is the laptop's); they win over the preset for their layer; also
 //                           buttons in the debug panel
+//   ?tanklod=screen         the tanks switch to their far models by size on screen (props_layout.js tankLodDistanceFor,
+//                           #117); off by default (the far kit shows less), the switch stays at 300 m
 //   ?frames=full|<n>        the frame cap (render/frame_cap.js, #117): by default, while the game draws continuously on a
 //                           screen faster than 60 Hz, only every n-th display frame is drawn (120 Hz: 60 fps; 90 Hz: all);
 //                           full draws every display frame, a whole number 1-8 forces that divisor (a test hook)
@@ -113,7 +115,7 @@ import { eventVisibleTo, seesTank, visibleTo } from './sim/vision.js';
 import { createFogMemory } from './sim/fog_memory.js';
 import { createDecalsView } from './render/decals_view.js';
 import { createPropsView, loadKitModels } from './render/props_view.js';
-import { screenDistanceFor, kitModelNames } from './render/props_layout.js';
+import { screenDistanceFor, kitModelNames, tankLodDistanceFor } from './render/props_layout.js';
 import { ATLAS_FILES, impostorDistanceFor } from './render/impostor_layout.js';
 import { createDetailView } from './render/detail_view.js';
 import { createWaterView, ANIM_FPS } from './render/water_view.js';
@@ -437,6 +439,7 @@ async function main() {
   const setScreenDistance = () => {
     props.setScreenDistance(screenDistanceFor(quality.geometry, size.height * resolution.max));
     props.setImpostorDistance(impostorDistanceFor(quality.trees, size.height * resolution.max));
+    play?.tanks?.setLodDistance?.(tankLodDistanceFor(params.get('tanklod'), size.height * resolution.max)); // #117: 300 m unless ?tanklod=screen
   };
   setScreenDistance();
   const zoom = zoomLimits(phone);

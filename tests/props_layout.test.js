@@ -262,3 +262,13 @@ test('nextShadowWindow: redrawn only after a quarter of the window, a 20 % zoom 
     if (!n.redraw) assert.ok(Math.abs(dx * r) + 100 * vr <= n.radius + 1e-9);
   }
 });
+
+test('tankLodDistanceFor (#117): 300 m by default; ?tanklod=screen by the drawing height, as the trees mid switch', async () => {
+  const { tankLodDistanceFor, LOD_DISTANCE: D } = await import('../src/render/props_layout.js');
+  for (const h of [0, 585, 780, 1800, NaN]) assert.equal(tankLodDistanceFor(null, h), D);
+  assert.equal(tankLodDistanceFor('fixed', 780), D);
+  assert.ok(Math.abs(tankLodDistanceFor('screen', 780) - 130) < 1e-9);
+  assert.equal(tankLodDistanceFor('screen', 1800), D);
+  assert.equal(tankLodDistanceFor('screen', 3000), D, 'never beyond 300 m');
+  assert.equal(tankLodDistanceFor('screen', 100), 60, 'the floor');
+});

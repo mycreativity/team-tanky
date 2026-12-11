@@ -7,7 +7,8 @@
 // the turret's geometry: two meshes (two draw calls, and two in the shadow pass) per tank. A
 // three.js LOD per tank shows the near model within LOD_DISTANCE (300 m, the props' distance) of
 // the camera and the far model beyond; their boxes match (tanks_kit.test.js), so the switch does
-// not jump. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
+// not jump. The switch can be set (setLodDistance, #117: main.js sets props_layout.js tankLodDistanceFor, 300 m
+// unless ?tanklod=screen); the hidden-unit outline (story 13) is on both levels. A model that cannot be loaded warns once and its tanks are drawn as boxes (hull,
 // tracks, turret, gun) in the same neutral paint and parts, so they take the side colours too.
 //
 // Side paint (src/ui/sides.js SIDES): the models carry a neutral paint, marked by _part (tanks.py:
@@ -968,6 +969,7 @@ export function createTankView(stage, level, models, opts = {}) {
   const blobs = opts.terrain ? createBlobs(opts.terrain.uniforms, 64) : null;
   if (blobs) group.add(blobs.mesh);
 
+  let lodDistance = LOD_DISTANCE; // the near-to-far switch (setLodDistance; props_layout.js tankLodDistanceFor)
   const tanks = new Map(); // id -> tank object (below)
   const wrecks = new Map(); // id -> the same kind of object, burnt, posed once (setWrecks)
   const towed = new Map(); // wreck id -> a burnt wreck mesh hanging behind a salvage tank (update), reposed every frame
@@ -997,7 +999,7 @@ export function createTankView(stage, level, models, opts = {}) {
     const jibs = [], hooks = [], pods = [], legs = [];
     let silhouette = null;
     const sils = [];
-    for (const [parts, distance] of [[kit.near, 0], [kit.far, LOD_DISTANCE]]) {
+    for (const [parts, distance] of [[kit.near, 0], [kit.far, lodDistance]]) {
       const hull = new THREE.Mesh(parts.hull, material);
       const parts3 = [hull];
       let top = null; // scrap has no turret
@@ -1029,7 +1031,7 @@ export function createTankView(stage, level, models, opts = {}) {
         legs.push(leg); parts3.push(leg);
       }
       for (const m of parts3) { m.castShadow = false; m.receiveShadow = true; meshes.push(m); }
-      if (outline && !burnt && distance === 0) {
+      if (outline && !burnt) { // on both levels: a far tank behind trees keeps its outline (#117: the far switch is near on a phone)
         hull.onBeforeRender = (r, sc, camera) => { camPos.copy(camera.position); hasCam = true; }; // the camera for occluderOf (the outline meshes themselves are hidden until needed)
         silhouette ??= createOutlineMaterial();
         for (const m of parts3) { // the unit's own parts again, drawn only where something nearer is in front (and not over its own visible pixels)
@@ -1395,6 +1397,15 @@ export function createTankView(stage, level, models, opts = {}) {
     setWrecks,
     /** The fog's fade source: fn(id) -> alpha 0..1, or null (every tank fully shown). */
     setFade(fn) { fadeOf = fn; },
+    /**
+     * The near-to-far switch in metres (#117: by size on screen, props_layout.js tankLodDistanceFor; main.js sets it at
+     * every resize), for every tank and wreck now and later. Debug: 0 far models only, Infinity near models only.
+     */
+    setLodDistance(d) {
+      lodDistance = d;
+      for (const map of both) for (const t of map.values()) if (t.lod.levels[1]) t.lod.levels[1].distance = d;
+    },
+    get lodDistance() { return lodDistance; },
     /** The selected tank ids (selection rings; their routes show). */
     setSelection(ids) {
       selection = new Set(ids);

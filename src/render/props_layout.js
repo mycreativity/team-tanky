@@ -45,6 +45,17 @@ export function screenDistanceFor(geometry, heightPx) {
   if (!(heightPx > 0)) return LOD_DISTANCE;
   return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
 }
+/**
+ * The tanks' near-to-far switch in metres (#117, tank_view.js setLodDistance). 'fixed' (the default): LOD_DISTANCE, as
+ * before. 'screen' (?tanklod=screen): by size on screen as the trees' mid switch, where a tank has the pixels it has
+ * on the MacBook at LOD_DISTANCE (about 130 m on an iPhone in landscape at a pixel ratio of 2). Off by default: the
+ * far kit lacks geometry that shows at every size a camera reaches (the Bison's roof hatches, the Hare's crew
+ * and roll cage; #117 comment), and the owner's rule is no visible difference.
+ */
+export function tankLodDistanceFor(mode, heightPx) {
+  if (mode !== 'screen' || !(heightPx > 0)) return LOD_DISTANCE;
+  return Math.min(LOD_DISTANCE, Math.max(LOD_MIN_DISTANCE, LOD_DISTANCE * heightPx / LOD_REFERENCE_HEIGHT));
+}
 export const CLEAR_SOFT = 0.75; // metres either side of the sun-clear height
 export const DETAIL_CELL = 32; // metres; detail props are gathered in cells of this size
 export const PART_MASK_ALL = 65535; // _part 0..15 all visible
